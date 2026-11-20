@@ -61,13 +61,15 @@ internal static class SpreadsheetCharts
                     {
                         Binding("xVal", "numRef", "x");
                         Binding("yVal", "numRef", "values");
-                        Require(item.Element(c + "cat") is null && item.Element(c + "val") is null, "Scatter bindings must use X and Y coordinates.");
+                        Require(item.Element(c + "cat") is null && item.Element(c + "val") is null, "Numeric chart bindings must use X and Y coordinates.");
                     }
                     else
                     {
                         Binding("cat", "strRef", "categories");
                         Binding("val", "numRef", "values");
                     }
+                    if (expectedSeries.TryGetProperty("sizes", out _)) { Binding("bubbleSize", "numRef", "sizes"); }
+                    else { Require(item.Element(c + "bubbleSize") is null, "An unexpected live chart sizes reference is present."); }
                     Require(ErrorRangesMatch(item, expectedSeries), "The live chart error ranges differ.");
                     void Binding(string element, string reference, string property)
                     {
@@ -92,15 +94,16 @@ internal static class SpreadsheetCharts
                 var kind = spec.TryGetProperty("kind", out var chartKind) ? chartKind.GetString() : "column";
                 var combo = kind == "column-line";
                 var radar = kind == "radar";
+                var numericX = kind is "scatter" or "bubble";
                 var primaryLines = combo ? spec.GetProperty("lineSeriesCount").GetInt32() : 0;
                 var secondaryLines = spec.TryGetProperty("secondaryLineSeriesCount", out var lineCount) ? lineCount.GetInt32() : 0;
                 if (plots.Length != 1 + (primaryLines > 0 ? 1 : 0) + (secondaryLines > 0 ? 1 : 0))
                 { errors.Add("The linked chart plot count differs."); continue; }
-                var verticalAxis = kind == "scatter"
+                var verticalAxis = numericX
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "l")
                     : plot?.Element(c + "valAx");
                 var grouping = spec.TryGetProperty("grouping", out var expectedGrouping) ? expectedGrouping.GetString() : null;
-                var firstAxis = kind == "scatter"
+                var firstAxis = numericX
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "b")
                     : plot?.Element(c + "catAx");
                 var layoutMatches = kind switch
@@ -112,7 +115,11 @@ internal static class SpreadsheetCharts
                         && Value(plot?.Element(c + "catAx"), "axPos") == "b" && Value(verticalAxis, "axPos") == "l"
                         && Value(verticalAxis, "crossBetween") == "midCat",
                     "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
-                        && ScatterAxesMatch() && StraightSeries(nativePlot),
+                        && NumericAxesMatch() && StraightSeries(nativePlot),
+                    "bubble" => nativePlot.Name == c + "bubbleChart" && NumericAxesMatch()
+                        && Value(nativePlot, "bubble3D") is null or "0" or "false"
+                        && Value(nativePlot, "showNegBubbles") is "0" or "false" && Value(nativePlot, "sizeRepresents") == "area"
+                        && plotSeries.All(series => Value(series, "invertIfNegative") is "0" or "false"),
                     "radar" => RadarLayoutMatches(),
                     "pie" => CircularLayoutMatches("pieChart"),
                     "doughnut" => CircularLayoutMatches("doughnutChart") && Value(nativePlot, "holeSize") == spec.GetProperty("holeSize").GetString(),
@@ -567,11 +574,10 @@ internal static class SpreadsheetCharts
                         && Value(verticalAxis, "crossBetween") == "midCat" && AxesMatch(nativePlot, firstAxis, verticalAxis)
                         && (style != "filled" || plotSeries.All(series => series.Element(c + "marker") is null));
                 }
-                bool ScatterAxesMatch()
+                bool NumericAxesMatch()
                 {
                     var axes = plot?.Elements(c + "valAx").ToArray() ?? [];
-                    var horizontalAxis = axes.FirstOrDefault(axis => Value(axis, "axPos") == "b");
-                    return axes.Length == 2 && plot?.Element(c + "catAx") is null && AxesMatch(nativePlot, horizontalAxis, verticalAxis);
+                    return axes.Length == 2 && plot?.Element(c + "catAx") is null && AxesMatch(nativePlot, firstAxis, verticalAxis);
                 }
                 bool AxesMatch(XElement group, XElement? first, XElement? second)
                     => Value(first, "axId") is { } firstId && Value(second, "axId") is { } secondId && firstId != secondId

@@ -1610,6 +1610,13 @@
     "intents": ["content", "bindings", "layout"]
   },
   {
+    "name": "live-bubble-charts",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-bubble-charts.ods.xml",
+    "expectations": "tests/fixtures/features/live-bubble-charts-expectations.json",
+    "intents": ["content", "bindings", "layout"]
+  },
+  {
     "name": "secondary-column-line-chart",
     "family": "ods",
     "source": "tests/fixtures/features/secondary-column-line-chart.ods.xml",

@@ -11,6 +11,7 @@ internal readonly record struct ChartRange(string Sheet, OdfCellReference First,
 
 internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRange? XCoordinates)
 {
+    public ChartRange? BubbleSizes { get; init; }
     public ChartStroke Stroke { get; init; }
     public ChartFill Fill { get; init; }
     public int? SliceOffset { get; init; }
@@ -28,7 +29,7 @@ internal readonly record struct ChartPointRun(int Start, int Count, ChartFill Fi
 }
 internal readonly record struct ChartMarker(string? Symbol, int Size, string? Color);
 internal sealed record ChartTitle(string? Text, ChartRange? Source);
-internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut, Area, Radar, FilledRadar }
+internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut, Area, Radar, FilledRadar, Bubble }
 internal enum ChartGrouping { Standard, Stacked, PercentStacked }
 internal enum ChartBlankMode { Gap, Span, Zero }
 internal enum ChartCrossingKind { Automatic, Minimum, Maximum, Value }
@@ -724,7 +725,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var reader = xml.Reader;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
-        { await OmitAsync(xml, "Only worksheet-linked bar, column, area, line, scatter, radar, pie and doughnut charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        { await OmitAsync(xml, "Only worksheet-linked bar, column, area, line, scatter, radar, pie, doughnut and bubble charts have a qualified mapping.").ConfigureAwait(false); return null; }
         Admit(1024);
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
         var chartWidth = reader.GetAttribute("width", Svg);
@@ -737,6 +738,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartAxisSource? xAxis = null, yAxis = null, secondaryXAxis = null, secondaryYAxis = null;
         var valid = true;
         var scatter = kind == SpreadsheetChartKind.Scatter;
+        var bubble = kind == SpreadsheetChartKind.Bubble;
+        var numericX = scatter || bubble;
         var line = kind == SpreadsheetChartKind.Line;
         var connected = line || scatter;
         var lineRadar = kind == SpreadsheetChartKind.Radar;
@@ -749,13 +752,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var area = kind == SpreadsheetChartKind.Area;
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
-        var supportsSeriesFill = bars || area || circular || filledRadar;
+        var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
         var localTable = false;
         List<ChartSeries> series = [];
         int? lineSeriesStart = null;
         int? secondaryLineStart = null;
-        ChartRange? sharedDomain = null;
+        ChartRange? sharedDomain = null, sharedBubbleY = null;
         int? holeSize = null;
         var firstSliceAngle = 0;
         var grouping = ChartGrouping.Standard;
@@ -849,7 +852,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         if (!plot || series.Count == 0 || !valid || xAxis?.CategoriesSeen == true && categories is null)
         {
-            context.Unsupported("A chart requires a plot and valid worksheet bindings. The chart is omitted.");
+            context.Unsupported(bubble ? "A bubble chart requires a plot and equally sized worksheet ranges for X, Y and size. The chart is omitted."
+                : "A chart requires a plot and valid worksheet bindings. The chart is omitted.");
             return null;
         }
         if ((bars || radar) && (categories is not { } data || series.Any(value => value.Values.Count != data.Count)))
@@ -884,9 +888,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (bands > 10) { context.Unsupported("The default doughnut hole is below the native minimum. A 10% hole is used."); }
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
-        var xFormat = scatter ? AxisFormat(xAxis?.Style, null) : null;
+        var xFormat = numericX ? AxisFormat(xAxis?.Style, null) : null;
         var yFormat = circular ? null : AxisFormat(yAxis?.Style, grouping == ChartGrouping.PercentStacked ? "0%" : null);
-        var primaryX = BuildAxis(xAxis, scatter, xFormat, false);
+        var primaryX = BuildAxis(xAxis, numericX, xFormat, false);
         var primaryY = BuildAxis(yAxis, true, yFormat, false);
         SecondaryChartAxis? alternate = null;
         if (secondaryLineStart is { } first && secondaryYAxis is { } secondaryValue)
@@ -1190,7 +1194,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             if (styles is null) { return; }
             var unbound = false;
-            var numericAxes = circular ? StyleUse.None : scatter ? StyleUse.Axes : StyleUse.YAxis | StyleUse.SecondaryYAxis;
+            var numericAxes = circular ? StyleUse.None : numericX ? StyleUse.Axes : StyleUse.YAxis | StyleUse.SecondaryYAxis;
             foreach (var style in styles.Values)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -1244,9 +1248,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsSeriesFill ? StyleUse.Series : StyleUse.None;
                 if (style.Graphic.Fill != default && (use & ~filledShapes) != 0)
-                { context.Unsupported("Chart fill formatting requires a bar, column, area, filled radar or circular series or a circular data point."); }
+                { context.Unsupported("Chart fill formatting requires a bar, column, area, filled radar, circular or bubble series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
-                    && ((use & (numericAxes | DataLabelStyles)) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
+                    && ((use & (numericAxes | DataLabelStyles)) == 0 || !numericX && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
                 if (style.PercentageDataStyle is not null && (use & ~DataLabelStyles) != 0)
                 { context.Unsupported("A chart percentage data style requires a data-label style."); }
@@ -1329,7 +1333,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }
                     Admit(checked(256 + 2L * name.Length));
                 }
-                var axis = new ChartAxisSource(bars || radar ? name : null);
+                var axis = new ChartAxisSource(bars || radar || bubble ? name : null);
                 if (secondary)
                 {
                     if (isX) { secondaryXAxis = axis; } else { secondaryYAxis = axis; }
@@ -1337,7 +1341,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (isX) { xAxis = axis; }
                 else { yAxis = axis; }
                 var axisType = reader.GetAttribute("axis-type", Chart);
-                if (axisType is not (null or "auto" or "text") || axisType == "text" && (scatter || !isX))
+                if (axisType is not (null or "auto" or "text") || axisType == "text" && (numericX || !isX))
                 {
                     if (!circular || isX) { valid = false; }
                     await OmitAsync(xml, "A non-category or nonnumeric chart axis is unsupported.").ConfigureAwait(false);
@@ -1376,10 +1380,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     {
                         if (axis.CategoriesSeen) { context.Invalid("A chart element occurs more than once in its parent."); }
                         axis.CategoriesSeen = true;
-                        if (scatter)
+                        if (numericX)
                         {
                             valid = false;
-                            await OmitAsync(xml, "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
+                            await OmitAsync(xml, bubble ? "A bubble chart requires numeric X coordinates instead of categories."
+                                : "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
                             return;
                         }
                         axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet);
@@ -1410,7 +1415,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var usesSecondaryAxis = attachedAxis is not null && attachedAxis == secondaryYAxis?.Name;
             // Calc writes circle series for ring charts. The enclosing plot makes them concentric rings.
             var compatibleSeries = overlay || seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
-            if (!compatibleSeries || attachedAxis is not null && (!(bars || radar) ||
+            if (!compatibleSeries || attachedAxis is not null && (!(bars || radar || bubble) ||
                 attachedAxis == xAxis?.Name || attachedAxis == secondaryXAxis?.Name ||
                 (usesSecondaryAxis ? !overlay : attachedAxis != yAxis?.Name)))
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
@@ -1442,12 +1447,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
             var label = labelText is null ? null : Range(labelText, sheet);
-            var domainSeen = false;
+            var domainCount = 0;
             var dataLabelSeen = false;
             var xErrorSeen = false;
             var yErrorSeen = false;
             ChartStyle? xError = null, yError = null;
-            ChartRange? domain = null;
+            ChartRange? domain = null, bubbleY = null;
             List<ChartPointRun>? points = null;
             List<ChartTrendline>? trendlines = null;
             var pointIndex = 0;
@@ -1455,15 +1460,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 (Chart, "attached-axis"));
             await ChildrenAsync(xml, async () =>
             {
-                if (xml.Is(Chart, "domain") && scatter)
+                if (xml.Is(Chart, "domain") && numericX)
                 {
-                    Once(ref domainSeen);
-                    domain = Range(reader.GetAttribute("cell-range-address", Table), sheet);
+                    if (++domainCount > (bubble ? 2 : 1)) { context.Invalid("A chart element occurs more than once in its parent."); }
+                    var source = Range(reader.GetAttribute("cell-range-address", Table), sheet);
+                    // ODF puts the bubble Y domain before X and stores the sizes as series values.
+                    if (bubble && domainCount == 1) { bubbleY = source; }
+                    else { domain = source; }
                     xml.CheckAttributes((Table, "cell-range-address"));
                     await ChildrenAsync(xml, async () =>
                     {
                         valid = false;
-                        await OmitAsync(xml, "A scatter chart domain must be a worksheet range.").ConfigureAwait(false);
+                        await OmitAsync(xml, bubble ? "A bubble chart domain must be a worksheet range."
+                            : "A scatter chart domain must be a worksheet range.").ConfigureAwait(false);
                     }).ConfigureAwait(false);
                 }
                 else if (xml.Is(Chart, "regression-curve"))
@@ -1528,11 +1537,26 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     await OmitAsync(xml, "This chart series feature is omitted.").ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
-            // Calc uses the first domain for series that omit their own X range.
-            var xCoordinates = domainSeen ? domain : sharedDomain;
+            // A series that omits a domain inherits the first definition for that dimension.
+            var xCoordinates = domainCount >= (bubble ? 2 : 1) ? domain : sharedDomain;
             if (scatter && xCoordinates is null) { valid = false; return; }
             sharedDomain ??= domain;
             if (values is not { } range || labelText is not null && label is not { Count: 1 }) { valid = false; return; }
+            ChartRange? bubbleSizes = null;
+            if (bubble)
+            {
+                var yCoordinates = domainCount > 0 ? bubbleY : sharedBubbleY;
+                if (yCoordinates is not { } y || xCoordinates is not { } x || y.Count != range.Count || x.Count != range.Count)
+                {
+                    valid = false;
+                    return;
+                }
+                sharedBubbleY ??= bubbleY;
+                bubbleSizes = range;
+                range = y;
+                ReportBubbleLabelLoss(dataLabel);
+                dataLabel = default;
+            }
             CheckLabelFormat(dataLabel);
             if (points is not null)
             {
@@ -1553,7 +1577,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (usesSecondaryAxis) { secondaryLineStart ??= series.Count; }
             series.Add(new(range, label, xCoordinates)
             {
-                Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points,
+                BubbleSizes = bubbleSizes, Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points,
                 DataLabel = dataLabel, Marker = marker, Trendlines = trendlines, XErrorBar = xBar, YErrorBar = yBar
             });
 
@@ -1565,6 +1589,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
             void AddPointStyle(ChartStyle? style, ChartDataLabel pointLabel, int count, int withinRange)
             {
+                if (bubble)
+                {
+                    ReportBubbleLabelLoss(pointLabel);
+                    return;
+                }
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
                 var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
                 var offset = circular ? style?.SliceOffset : null;
@@ -1578,6 +1607,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { xml.Unsupported("A chart point inheriting no stroke cannot retain its own stroke color or opacity."); }
                 AddRecord(ref points, new ChartPointRun(pointIndex, withinRange, area, outline, offset)
                 { DataLabel = pointLabel, Marker = pointMarker }, 256);
+            }
+
+            void ReportBubbleLabelLoss(ChartDataLabel caption)
+            {
+                if (caption.DisplayFields != ChartLabelFields.None || caption.Text is not null)
+                { xml.Unsupported("Bubble chart data labels are omitted."); }
             }
 
             ChartMarker? ReadPointMarker(ChartStyle style)
@@ -1732,6 +1767,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             "line" => SpreadsheetChartKind.Line,
             "area" => SpreadsheetChartKind.Area,
             "scatter" => SpreadsheetChartKind.Scatter,
+            "bubble" => SpreadsheetChartKind.Bubble,
             "radar" => SpreadsheetChartKind.Radar,
             "filled-radar" => SpreadsheetChartKind.FilledRadar,
             "circle" => SpreadsheetChartKind.Pie,

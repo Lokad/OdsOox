@@ -641,7 +641,7 @@ source/native rendering may differ even when coordinates survive. Elliptical arc
 mixing open/closed contours, empty paths and groups remain outside this path profile.
 
 Inline and manifest-declared charts map to editable bars and columns, areas, straight lines, XY scatter,
-radar, 2-D pies and doughnuts. Bars, columns and radar charts require a category range and equally sized
+2-D bubbles, radar, pies and doughnuts. Bars, columns and radar charts require a category range and equally sized
 value ranges.
 A local automatic plot style sets horizontal or vertical bars and clustered, stacked or percentage
 grouping. Percentage grouping takes precedence over ordinary stacking and uses a percent scale.
@@ -655,6 +655,9 @@ can use gaps. Rotated areas, gaps in stacked areas and spanning empty cells requ
 Radar series preserve solid outlines, marker visibility and point overrides, and solid fill and opacity
 for filled radar. Category and value directions are independent. Empty cells use the selected gap, zero
 or span policy. Stacked radar and radar axis titles require loss permission.
+Bubble charts keep equally sized worksheet ranges for X, Y and bubble area. Later series can reuse the
+first domains. Blank coordinates and nonpositive or blank sizes produce no bubble. Solid series fill and
+outline are preserved. Data labels, point paint and alternate empty-cell policies require loss permission.
 Clustered or stacked columns followed by ordinary lines can share one category and value axis
 pair. The combination preserves worksheet ranges, paint and line markers. An explicit series
 attachment can name the primary value axis. Line series after the primary series can name a

@@ -64,6 +64,8 @@ internal static class XlsxChartWriter
         }
         var line = chart.Kind == SpreadsheetChartKind.Line;
         var scatter = chart.Kind == SpreadsheetChartKind.Scatter;
+        var bubble = chart.Kind == SpreadsheetChartKind.Bubble;
+        var numericX = scatter || bubble;
         var area = chart.Kind == SpreadsheetChartKind.Area;
         var radar = chart.Kind is SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar;
         var circular = chart.IsCircular;
@@ -80,7 +82,7 @@ internal static class XlsxChartWriter
         {
             // OOXML radar categories advance in the opposite angular direction.
             var categoryAxis = radar ? chart.XAxis with { Reversed = !chart.XAxis.Reversed } : chart.XAxis;
-            await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", categoryAxis).ConfigureAwait(false);
+            await AxisAsync(numericX ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", categoryAxis).ConfigureAwait(false);
             await AxisAsync("valAx", "2", "1", horizontal ? "b" : "l", chart.YAxis).ConfigureAwait(false);
         }
         if (chart.SecondaryAxis is { } alternate)
@@ -119,6 +121,7 @@ internal static class XlsxChartWriter
                 SpreadsheetChartKind.Line => "lineChart",
                 SpreadsheetChartKind.Area => "areaChart",
                 SpreadsheetChartKind.Scatter => "scatterChart",
+                SpreadsheetChartKind.Bubble => "bubbleChart",
                 SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar => "radarChart",
                 SpreadsheetChartKind.Pie => "pieChart",
                 SpreadsheetChartKind.Doughnut => "doughnutChart",
@@ -138,7 +141,7 @@ internal static class XlsxChartWriter
             {
                 await Value("varyColors", "1").ConfigureAwait(false);
             }
-            else
+            else if (!bubble)
             {
                 if (bars) { await Value("barDir", horizontal ? "bar" : "col").ConfigureAwait(false); }
                 await Value("grouping", grouping switch
@@ -160,6 +163,8 @@ internal static class XlsxChartWriter
                 if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
                 if (circular) { await CircularSeriesAsync(series).ConfigureAwait(false); }
                 else { await SeriesPaintAsync(series, kind).ConfigureAwait(false); }
+                // Calc's XLSX reader consults the series flag when deciding whether to draw negative sizes.
+                if (bubble) { await Value("invertIfNegative", "0").ConfigureAwait(false); }
                 // Use the same ODF series paint for either sign.
                 if (bars) { await Value("invertIfNegative", "0").ConfigureAwait(false); }
                 if (line || scatter || kind == SpreadsheetChartKind.Radar)
@@ -195,6 +200,8 @@ internal static class XlsxChartWriter
                 {
                     await ReferenceAsync("xVal", "numRef", Formula(xCoordinates)).ConfigureAwait(false);
                     await ReferenceAsync("yVal", "numRef", Formula(series.Values)).ConfigureAwait(false);
+                    if (series.BubbleSizes is { } sizes)
+                    { await ReferenceAsync("bubbleSize", "numRef", Formula(sizes)).ConfigureAwait(false); }
                 }
                 else
                 {
@@ -221,6 +228,11 @@ internal static class XlsxChartWriter
                     await Value("gapWidth", Number(chart.Bar.GapWidth ?? 100)).ConfigureAwait(false);
                     var overlap = chart.Bar.Overlap ?? (grouping == ChartGrouping.Standard ? (int?)null : 100);
                     if (overlap.HasValue) { await Value("overlap", Number(overlap.Value)).ConfigureAwait(false); }
+                }
+                if (bubble)
+                {
+                    await Value("showNegBubbles", "0").ConfigureAwait(false);
+                    await Value("sizeRepresents", "area").ConfigureAwait(false);
                 }
                 await Value("axId", secondary ? "3" : "1").ConfigureAwait(false);
                 await Value("axId", secondary ? "4" : "2").ConfigureAwait(false);
@@ -354,7 +366,7 @@ internal static class XlsxChartWriter
 
         async Task SeriesPaintAsync(ChartSeries series, SpreadsheetChartKind kind)
         {
-            var area = kind is SpreadsheetChartKind.Area or SpreadsheetChartKind.FilledRadar;
+            var area = kind is SpreadsheetChartKind.Area or SpreadsheetChartKind.FilledRadar or SpreadsheetChartKind.Bubble;
             var bars = kind == SpreadsheetChartKind.Bar;
             if (area && series.Fill == default && series.Stroke == default) { return; }
             await Start("spPr").ConfigureAwait(false);
@@ -448,7 +460,7 @@ internal static class XlsxChartWriter
                     _ => "autoZero"
                 }).ConfigureAwait(false);
             }
-            if (!scatter && kind == "valAx") { await Value("crossBetween", line || area || radar ? "midCat" : "between").ConfigureAwait(false); }
+            if (!numericX && kind == "valAx") { await Value("crossBetween", line || area || radar ? "midCat" : "between").ConfigureAwait(false); }
             if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
             if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
             await End().ConfigureAwait(false);

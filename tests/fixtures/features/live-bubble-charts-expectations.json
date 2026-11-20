@@ -1,0 +1,274 @@
+{
+  "license": "MIT. Authored worksheet-linked bubble chart.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Scores",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "X"
+        },
+        "B1": {
+          "type": "string",
+          "value": "Y"
+        },
+        "C1": {
+          "type": "string",
+          "value": "Positive sizes"
+        },
+        "D1": {
+          "type": "string",
+          "value": "Mixed Y"
+        },
+        "E1": {
+          "type": "string",
+          "value": "Mixed sizes"
+        },
+        "F1": {
+          "type": "string",
+          "value": "Other X"
+        },
+        "G1": {
+          "type": "string",
+          "value": "Other Y"
+        },
+        "H1": {
+          "type": "string",
+          "value": "Other sizes"
+        },
+        "A2": {
+          "type": "number",
+          "value": "10"
+        },
+        "B2": {
+          "type": "number",
+          "value": "10"
+        },
+        "C2": {
+          "type": "number",
+          "value": "4"
+        },
+        "D2": {
+          "type": "number",
+          "value": "36"
+        },
+        "E2": {
+          "type": "number",
+          "value": "25"
+        },
+        "F2": {
+          "type": "number",
+          "value": "17"
+        },
+        "G2": {
+          "type": "number",
+          "value": "60"
+        },
+        "H2": {
+          "type": "number",
+          "value": "9"
+        },
+        "A3": {
+          "type": "number",
+          "value": "30"
+        },
+        "B3": {
+          "type": "number",
+          "value": "18"
+        },
+        "C3": {
+          "type": "number",
+          "value": "16"
+        },
+        "D3": {
+          "type": "number",
+          "value": "41"
+        },
+        "E3": {
+          "type": "number",
+          "value": "0"
+        },
+        "F3": {
+          "type": "number",
+          "value": "37"
+        },
+        "G3": {
+          "type": "number",
+          "value": "73"
+        },
+        "H3": {
+          "type": "number",
+          "value": "36"
+        },
+        "A4": {
+          "type": "number",
+          "value": "50"
+        },
+        "B4": {
+          "type": "number",
+          "value": "13"
+        },
+        "C4": {
+          "type": "number",
+          "value": "36"
+        },
+        "D4": {
+          "type": "number",
+          "value": "47"
+        },
+        "E4": {
+          "type": "number",
+          "value": "-16"
+        },
+        "F4": {
+          "type": "number",
+          "value": "57"
+        },
+        "G4": {
+          "type": "number",
+          "value": "63"
+        },
+        "H4": {
+          "type": "number",
+          "value": "64"
+        },
+        "A5": {
+          "type": "number",
+          "value": "70"
+        },
+        "B5": {
+          "type": "number",
+          "value": "22"
+        },
+        "C5": {
+          "type": "number",
+          "value": "64"
+        },
+        "D5": {
+          "type": "number",
+          "value": "35"
+        },
+        "F5": {
+          "type": "number",
+          "value": "77"
+        },
+        "G5": {
+          "type": "number",
+          "value": "68"
+        },
+        "H5": {
+          "type": "number",
+          "value": "90"
+        },
+        "E5": {
+          "type": "blank",
+          "value": ""
+        }
+      }
+    },
+    "bindings": {
+      "sheet": "Scores",
+      "chartBindings": [
+        {
+          "series": [
+            {
+              "label": "'Scores'!$C$1",
+              "x": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$B$2:$B$5",
+              "sizes": "'Scores'!$C$2:$C$5"
+            },
+            {
+              "label": "'Scores'!$E$1",
+              "x": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$D$2:$D$5",
+              "sizes": "'Scores'!$E$2:$E$5"
+            },
+            {
+              "label": "'Scores'!$H$1",
+              "x": "'Scores'!$F$2:$F$5",
+              "values": "'Scores'!$G$2:$G$5",
+              "sizes": "'Scores'!$H$2:$H$5"
+            },
+            {
+              "label": "'Sizes'!$A$1",
+              "x": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$B$2:$B$5",
+              "sizes": "'Sizes'!$A$2:$A$5"
+            }
+          ]
+        }
+      ]
+    },
+    "layout": {
+      "sheet": "Scores",
+      "chartLayout": [
+        {
+          "name": "Worksheet bubbles",
+          "kind": "bubble",
+          "title": "Live bubble areas",
+          "xTitle": "Distance",
+          "yTitle": "Height",
+          "xBounds": [
+            0,
+            100
+          ],
+          "yBounds": [
+            0,
+            100
+          ],
+          "legend": null,
+          "altTitle": null,
+          "description": null,
+          "anchor": "absoluteAnchor",
+          "position": [
+            180000,
+            1620000
+          ],
+          "size": [
+            6120000,
+            3600000
+          ],
+          "seriesPaint": [
+            {
+              "fill": {
+                "color": "2463A2"
+              },
+              "stroke": {
+                "color": "163C66",
+                "width": 9525
+              }
+            },
+            {
+              "fill": {
+                "color": "DC562F"
+              },
+              "stroke": {
+                "color": "8A2613",
+                "width": 9525
+              }
+            },
+            {
+              "fill": {
+                "color": "2B9066"
+              },
+              "stroke": {
+                "color": "145238",
+                "width": 9525
+              }
+            },
+            {
+              "fill": {
+                "color": "672879"
+              },
+              "stroke": {
+                "color": "37143F",
+                "width": 9525
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

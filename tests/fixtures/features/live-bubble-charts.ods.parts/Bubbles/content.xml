@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+    xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+    xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="X" style:family="chart"><style:chart-properties chart:minimum="0" chart:maximum="100"/></style:style>
+    <style:style style:name="Y" style:family="chart"><style:chart-properties chart:minimum="0" chart:maximum="100"/></style:style>
+    <style:style style:name="Positive" style:family="chart">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#2463A2" draw:stroke="solid"
+          svg:stroke-color="#163C66" svg:stroke-width="0.75pt"/>
+    </style:style>
+    <style:style style:name="Mixed" style:family="chart">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#DC562F" draw:stroke="solid"
+          svg:stroke-color="#8A2613" svg:stroke-width="0.75pt"/>
+    </style:style>
+    <style:style style:name="Other" style:family="chart">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#2B9066" draw:stroke="solid"
+          svg:stroke-color="#145238" svg:stroke-width="0.75pt"/>
+    </style:style>
+    <style:style style:name="Zero" style:family="chart">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#672879" draw:stroke="solid"
+          svg:stroke-color="#37143F" svg:stroke-width="0.75pt"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body><office:chart>
+    <chart:chart chart:class="chart:bubble" svg:width="17cm" svg:height="10cm" xlink:href=".." xlink:type="simple">
+      <chart:title><text:p>Live bubble areas</text:p></chart:title>
+      <chart:plot-area>
+        <chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="X">
+          <chart:title><text:p>Distance</text:p></chart:title>
+        </chart:axis>
+        <chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="Y">
+          <chart:title><text:p>Height</text:p></chart:title>
+        </chart:axis>
+        <chart:series chart:class="chart:bubble" chart:style-name="Positive" chart:attached-axis="primary-y"
+            chart:values-cell-range-address="Scores.C2:C5" chart:label-cell-address="Scores.C1">
+          <chart:domain table:cell-range-address="Scores.B2:B5"/>
+          <chart:domain table:cell-range-address="Scores.A2:A5"/>
+        </chart:series>
+        <chart:series chart:class="chart:bubble" chart:style-name="Mixed" chart:attached-axis="primary-y"
+            chart:values-cell-range-address="Scores.E2:E5" chart:label-cell-address="Scores.E1">
+          <chart:domain table:cell-range-address="Scores.D2:D5"/>
+        </chart:series>
+        <chart:series chart:class="chart:bubble" chart:style-name="Other" chart:attached-axis="primary-y"
+            chart:values-cell-range-address="Scores.H2:H5" chart:label-cell-address="Scores.H1">
+          <chart:domain table:cell-range-address="Scores.G2:G5"/>
+          <chart:domain table:cell-range-address="Scores.F2:F5"/>
+        </chart:series>
+        <chart:series chart:class="chart:bubble" chart:style-name="Zero" chart:attached-axis="primary-y"
+            chart:values-cell-range-address="Sizes.A2:A5" chart:label-cell-address="Sizes.A1"/>
+      </chart:plot-area>
+    </chart:chart>
+  </office:chart></office:body>
+</office:document-content>

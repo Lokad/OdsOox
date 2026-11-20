@@ -17,8 +17,9 @@
 - SUMPRODUCT retains typed arrays, dimensions, scalar broadcasting and live argument dependencies.
 - Number formats support nine more regions, including es-MX, ja-JP and pt-BR.
 - Editable charts retain live worksheet ranges, including clustered, stacked and percentage
-  bars and columns, straight lines, scatter plots, pies and doughnuts. Data labels retain live
-  captions, separators, supported positions and per-point overrides.
+  bars and columns, areas, straight lines, scatter plots, radar charts, pies and doughnuts. Two-dimensional
+  bubbles also retain editable X, Y and area ranges. Supported chart data labels retain live captions,
+  separators, positions and per-point overrides.
 - Settings-loss diagnostics identify each omitted key or registry without exposing scalar values.
 - Document settings retain independent font-embedding and common-system-font policies for editor saves.
 - Enabled Writer page-start spacing uses the compatible Word layout, with diagnostics for mode 15 conflicts.

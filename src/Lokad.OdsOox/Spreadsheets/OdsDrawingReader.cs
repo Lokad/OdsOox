@@ -399,6 +399,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 sheets.RequireChartSource(series.Values.Sheet);
                 if (series.Label is { } label) { sheets.RequireChartSource(label.Sheet); }
                 if (series.XCoordinates is { } coordinates) { sheets.RequireChartSource(coordinates.Sheet); }
+                if (series.BubbleSizes is { } sizes) { sheets.RequireChartSource(sizes.Sheet); }
                 RequireErrorSources(series.XErrorBar);
                 RequireErrorSources(series.YErrorBar);
             }
