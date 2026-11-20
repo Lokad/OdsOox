@@ -222,6 +222,7 @@ Names below use the suffix `.odt.xml`.
 | text-autospace | Mixed-script boundary spacing, named/default/automatic inheritance and resets; separate `text-autospace-expectations.json` |
 | next-paragraph-style | Live paragraph-style links, forward references, cycles, self/default links and contextual-spacing identities; separate `next-paragraph-style-expectations.json` |
 | layout-settings | Printer-dependent layout, spacing compatibility and top-gutter policy; separate `layout-settings-expectations.json` |
+| revision-session-ids | Original and saved document session IDs in the live settings table, with independent body text intent |
 | custom-tabs | Effective inherited/replaced/reset stops, alignments, leaders, indent origins and default interval; separate `custom-tabs-expectations.json` |
 | east-asian-line-breaks | Independent strict line-breaking and hanging-punctuation flags, default/named inheritance and resets; separate `east-asian-line-breaks-expectations.json` |
 | character-spacing | Effective size-dependent kerning, physical spacing, nested resets and script-size selection; separate `character-spacing-expectations.json` |

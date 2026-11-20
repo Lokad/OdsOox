@@ -21,6 +21,57 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData(" &#x9;+000530696 ", "530696", 530696U, new uint[] { 530696U })]
+    [InlineData("530696", null, 530696U, new uint[] { 530696U })]
+    [InlineData(null, "530770", null, new uint[] { 530770U })]
+    [InlineData("-2147483648", "-1", 2147483648U, new uint[] { 2147483648U, 4294967295U })]
+    public async Task RevisionSessionTablePreservesIdentityBitsAndOptionalRoot(string? sourceRoot, string? sourceSession,
+        uint? nativeRoot, uint[] nativeSessions)
+    {
+        using var source = Source(Group("configuration-settings", RevisionIds(sourceRoot, sourceSession)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.Strict, sink);
+        Assert.Empty(sink.Diagnostics);
+        await Inspect(output, path => Assert.Empty(DocumentSettingExpectations.Check(path,
+            JsonSerializer.SerializeToElement(new { revisionSessions = new { root = nativeRoot, sessions = nativeSessions } }))));
+    }
+
+    [Theory]
+    [InlineData("0", "530770", null, "530770", "RsidRoot specifies a zero revision session ID")]
+    [InlineData("530696", "0", "530696", null, "Rsid specifies a zero revision session ID")]
+    [InlineData("-1", "530770", "-1", null, "Rsid precedes RsidRoot")]
+    [InlineData("0", null, null, null, "RsidRoot specifies a zero revision session ID")]
+    public async Task UnrepresentableRevisionSessionIdsRequireLossPermission(string sourceRoot, string? sourceSession,
+        string? retainedRoot, string? retainedSession, string warning)
+    {
+        using var source = Source(Group("configuration-settings", RevisionIds(sourceRoot, sourceSession)));
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("settings.xml", strict.Diagnostic.Part);
+        Assert.StartsWith(warning, strict.Diagnostic.Message, StringComparison.Ordinal);
+        source.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.StartsWith(warning, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var equivalent = Source(Group("configuration-settings", RevisionIds(retainedRoot, retainedSession)));
+        Assert.Equal(await Convert(equivalent, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()), output);
+    }
+
+    [Theory]
+    [InlineData("RsidRoot", "long", "1", false)]
+    [InlineData("Rsid", "int", "4294967295", false)]
+    [InlineData("RsidRoot", "int", "-2147483649", false)]
+    [InlineData("Rsid", "int", "", false)]
+    [InlineData("RsidRoot", "int", "123", true)]
+    [InlineData("Rsid", "int", "456", true)]
+    public async Task RevisionSessionSettingsRejectMalformedAndDuplicateValues(string name, string type, string value, bool duplicate)
+    {
+        var item = Item(name, type, value);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task DisabledBookmarkAndFieldProtectionMatchesOmissionWithOrWithoutFormMode(bool protectForm)
@@ -542,6 +593,8 @@ public sealed class DocumentSettingsTests
     }
     private static string Group(string name, string properties) => "<c:config-item-set c:name=\"app:" + name + "\">" + properties + "</c:config-item-set>";
     private static string Item(string name, string type, string value) => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
+    private static string RevisionIds(string? root, string? session) => (root is null ? "" : Item("RsidRoot", "int", root))
+        + (session is null ? "" : Item("Rsid", "int", session));
     private static string ViewArea(string value) => Item("ViewAreaTop", "long", value) + Item("ViewAreaLeft", "long", value)
         + Item("ViewAreaWidth", "long", value) + Item("ViewAreaHeight", "long", value);
     private static string UnboundDatabaseSettings => Item("EmbeddedDatabaseName", "string", "")

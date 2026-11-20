@@ -13,6 +13,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? showChanges, protectForm;
     private bool? embedFonts, embedSystemFonts;
     private string? characterCompression;
+    private uint? revisionRoot, revisionSession;
     private Property seen;
     public bool? TabsRelativeToIndent { get; private set; }
     public bool HasFormProtectionMode => protectForm is not null;
@@ -20,9 +21,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool KeepsPageStartSpacing { get; private set; }
     public bool ProtectionEnablesTracking { get; private set; }
-    public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
+    public bool Any => revisionRoot is not null || revisionSession is not null
+        || (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
         | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey
-        | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields)) != Property.None;
+        | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -110,6 +112,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "ApplyUserData") => Property.ApplyUserData,
                     (Group.Configuration, "SaveVersionOnClose") => Property.SaveVersionOnClose,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
+                    (Group.Configuration, "RsidRoot") => Property.RevisionRoot,
+                    (Group.Configuration, "Rsid") => Property.RevisionSession,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -126,7 +130,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 {
                     _ when viewArea => "long",
                     _ when databaseName => "string",
-                    Property.DatabaseCommandType => "int",
+                    Property.DatabaseCommandType or Property.RevisionRoot or Property.RevisionSession => "int",
                     Property.PrinterLayout => "string",
                     Property.Compression => "short",
                     Property.RedlineProtectionKey => "base64Binary",
@@ -153,6 +157,16 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     if (!int.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var commandType))
                     { context.Invalid("A database command type is invalid for its int scalar type."); }
                     if (commandType != 0) { OmitDatabaseSetting(name); }
+                    continue;
+                }
+                if (property is Property.RevisionRoot or Property.RevisionSession)
+                {
+                    if (!int.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id))
+                    { context.Invalid("A document revision session ID is invalid for its int scalar type."); }
+                    if (id == 0)
+                    { context.Unsupported(name + " specifies a zero revision session ID, which Word treats as absent."); }
+                    else if (property == Property.RevisionRoot) { revisionRoot = unchecked((uint)id); }
+                    else { revisionSession = unchecked((uint)id); }
                     continue;
                 }
                 if (viewArea)
@@ -230,6 +244,11 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         var area = seen & Property.ViewArea;
         if (area != Property.None && (area != Property.ViewArea || nonzeroViewArea))
         { context.Unsupported("An incomplete or nonzero document view area has no native mapping and is omitted."); }
+        if (revisionRoot is { } first && revisionSession is { } last && last < first)
+        {
+            context.Unsupported("Rsid precedes RsidRoot in unsigned session order. The native revision table retains the root and omits the later session.");
+            revisionSession = null;
+        }
 
         void OmitDatabaseSetting(string? name) => context.Unsupported("The explicit database setting \"" + name + "\" has no native mapping and is omitted.");
     }
@@ -241,6 +260,22 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         await DocxWriter.Attribute(writer, "insDel", show ? "1" : "0").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "formatting", show ? "1" : "0").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    public async Task WriteRevisionSessionsAsync(XmlWriter writer)
+    {
+        if (revisionRoot is null && revisionSession is null) { return; }
+        await DocxWriter.Start(writer, "rsids").ConfigureAwait(false);
+        if (revisionRoot is { } first)
+        {
+            await DocxWriter.Value(writer, "rsidRoot", Hex(first)).ConfigureAwait(false);
+            await DocxWriter.Value(writer, "rsid", Hex(first)).ConfigureAwait(false);
+        }
+        if (revisionSession is { } last && last != revisionRoot)
+        { await DocxWriter.Value(writer, "rsid", Hex(last)).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+        static string Hex(uint id) => id.ToString("X8", CultureInfo.InvariantCulture);
     }
 
     public async Task WriteProtectionAsync(XmlWriter writer)
@@ -330,5 +365,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         EmbeddedDatabaseName = 1 << 24, DatabaseDataSource = 1 << 25, DatabaseCommand = 1 << 26, DatabaseCommandType = 1 << 27,
         DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType,
         ApplyUserData = 1 << 28, RedlineProtectionKey = 1 << 29, SaveVersionOnClose = 1 << 30,
-        ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32 }
+        ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32, RevisionRoot = 1UL << 33, RevisionSession = 1UL << 34 }
 }

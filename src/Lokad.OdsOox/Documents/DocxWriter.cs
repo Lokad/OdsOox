@@ -220,6 +220,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 }
                 await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity, boundaryHyphenation).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
+                await settings.WriteRevisionSessionsAsync(writer).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
         }

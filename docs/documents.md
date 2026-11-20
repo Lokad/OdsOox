@@ -35,10 +35,13 @@ sets. Policies that need document-level switches share one linked native DOCX se
 | `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
 | `CharacterCompressionType` | 0: none; 1: punctuation; 2: punctuation and Japanese Kana |
 | `CollapseEmptyCellPara` | `true` uses native collapsing of empty trailing cell paragraphs immediately after nested content; `false` requires loss permission |
+| `RsidRoot`, `Rsid` | Retain the original and saved revision-session IDs in the document table |
 
-Flags are Boolean, except string `PrinterIndependentLayout` and short-integer
-`CharacterCompressionType`; XML whitespace is accepted. Missing settings add no policy;
-duplicate/malformed settings fail. Other settings require diagnosed omission.
+Flags are Boolean. `PrinterIndependentLayout` is a string, `CharacterCompressionType` is a
+short, and revision-session IDs use signed 32-bit storage with unsigned identity bits. XML
+whitespace is accepted. Missing settings add no policy. Duplicate or malformed settings fail.
+Zero IDs and session counters that precede the root in unsigned order require loss permission.
+Writer-specific run and paragraph session markers still require loss permission.
 A Writer view area with all four signed 64-bit coordinates set to zero uses the native default.
 Nonzero or incomplete rectangles require loss permission.
 Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`, and disabled

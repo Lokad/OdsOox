@@ -1,0 +1,15 @@
+{
+  "documents": {
+    "content": {
+      "paragraphs": ["Revision session sample.", "The body stays editable."]
+    },
+    "revision-sessions": {
+      "documentSettings": {
+        "revisionSessions": {
+          "root": 530696,
+          "sessions": [530696, 530770]
+        }
+      }
+    }
+  }
+}

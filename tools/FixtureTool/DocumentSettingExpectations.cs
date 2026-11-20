@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -21,6 +22,19 @@ public static class DocumentSettingExpectations
         if (root?.Name != w + "settings") { errors.Add("The live document settings root is invalid."); return errors; }
         foreach (var property in intent.EnumerateObject())
         {
+            if (property.Name == "revisionSessions")
+            {
+                var table = Single(root, "rsids");
+                var rootNode = table is null ? null : Single(table, "rsidRoot");
+                var ancestry = property.Value.GetProperty("root");
+                if (ancestry.ValueKind == JsonValueKind.Null ? rootNode is not null : RevisionId(rootNode) != ancestry.GetUInt32())
+                { errors.Add("The original revision session differs."); }
+                var sessions = table?.Elements(w + "rsid").Select(RevisionId).ToArray() ?? [];
+                var wanted = property.Value.GetProperty("sessions").EnumerateArray().Select(id => (uint?)id.GetUInt32());
+                if (!sessions.Order().SequenceEqual(wanted.Order()))
+                { errors.Add("The revision session table differs."); }
+                continue;
+            }
             if (property.Name == "protectedParagraphs")
             {
                 using var stream = (zip.GetEntry(main) ?? throw new InvalidDataException()).Open(); var document = XDocument.Load(stream);
@@ -133,6 +147,13 @@ public static class DocumentSettingExpectations
             if (actual != property.Value.GetBoolean()) { errors.Add("Document settings behavior differs: " + property.Name); }
         }
         return errors;
+
+        uint? RevisionId(XElement? node)
+        {
+            var value = (string?)node?.Attribute(w + "val");
+            return value?.Length == 8 && uint.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var id)
+                ? id : null;
+        }
 
         static bool Zone(string? text, int expected)
         {

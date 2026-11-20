@@ -938,6 +938,13 @@
     "intents": ["layout-settings"]
   },
   {
+    "name": "revision-session-ids",
+    "family": "odt",
+    "source": "tests/fixtures/features/revision-session-ids.odt.xml",
+    "expectations": "tests/fixtures/features/revision-session-ids-expectations.json",
+    "intents": ["content", "revision-sessions"]
+  },
+  {
     "name": "custom-tabs",
     "family": "odt",
     "source": "tests/fixtures/features/custom-tabs.odt.xml",
