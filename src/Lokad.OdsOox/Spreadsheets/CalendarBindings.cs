@@ -18,7 +18,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
-        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)
+        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" or "COTH" || IsBusinessDayFunction(call.Name)
             || IsBitwiseOperation(call.Name)));
 
     private bool CompactCalendarBindings(MappedCall call)

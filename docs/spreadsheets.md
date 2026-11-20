@@ -254,6 +254,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
+| Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, COTH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
@@ -280,6 +281,10 @@ Operands round down as in Calc. Masks and values to shift must be unsigned 48-bi
 after rounding. Negative shift counts reverse direction, and wide right shifts clear the value.
 Left shifts use power-of-two scaling up to the editor's numeric limit. Recalculation requires
 a `LET`-capable consumer. Explicit unreduced ranges require loss permission.
+
+Hyperbolic functions take one scalar argument. `COTH` uses reciprocal `TANH` with a numeric
+error at zero and requires a `LET`-capable consumer. Recalculation follows the editor's
+numeric precision, coercion and domain errors. Explicit unreduced ranges require loss permission.
 
 Calc's `COM.MICROSOFT.TEXTJOIN` maps to native `TEXTJOIN` with a scalar skip-empty flag and
 up to 252 text arguments. Delimiters and text may come from rectangular ranges. Reference

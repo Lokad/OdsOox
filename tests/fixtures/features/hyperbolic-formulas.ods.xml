@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Hyperbolic">
+      <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.75"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=SINH([.A1])" office:value-type="float" office:value="999"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-2"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COSH([.A2])" office:value-type="float" office:value="3.7621956910836314"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1e+155"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=TANH([.A3])" office:value-type="float" office:value="1.0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-1e+155"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ASINH([.A4])" office:value-type="float" office:value="-357.593836594637"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ACOSH([.A5])" office:value-type="float" office:value="0.0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.5"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ATANH([.A6])" office:value-type="float" office:value="0.5493061443340549"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COTH([.A7])" office:value-type="float" office:value="1.0373147207275482"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COTH([.A8])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COTH([.A9])" office:value-type="float" office:value="1.3130352854993315"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COTH([.A10])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>word</text:p></table:table-cell>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COTH([.A11])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.75"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COTH(COTH([.A12]))" office:value-type="float" office:value="1.0896472836184616"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="0.25"/>
+        <table:table-cell table:formula="of:=COTH(ASINH(COTH([.A13])+[.B13]))" office:value-type="float" office:value="1.2662681570169867"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.5"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ASINH(SINH([.A14]))" office:value-type="float" office:value="0.5"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="-0.5"/>
+        <table:table-cell table:formula="of:=SINH(SUM([.A15:.B15]))" office:value-type="float" office:value="0.5210953054937474"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=COTH(COTH([.A16])+COTH([.B16]))" office:value-type="float" office:value="1.0183445571196348"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-1"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=COTH(IF([.A17]&gt;0;COTH([.B17]);-1))" office:value-type="float" office:value="-1.3130352854993315"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-0.25"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=COTH(SUM([.A18:.B18]))" office:value-type="float" office:value="1.0622753185155995"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COTH(1/0)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="710"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=COSH([.A20])" office:value-type="float" office:value="1.1169973830808555e+308"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="711"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=SINH([.A21])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.999999999999"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ATANH([.A22])" office:value-type="float" office:value="14.162095209226402"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

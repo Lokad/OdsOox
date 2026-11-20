@@ -1782,6 +1782,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "hyperbolic-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/hyperbolic-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/hyperbolic-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "value-projection",
     "family": "ods",
     "source": "tests/fixtures/features/value-projection.ods.xml",
