@@ -4,13 +4,17 @@ internal sealed partial class OpenFormula
 {
     private const string PeriodCountBindingPrefix = "_xlpm.p.";
     private const string RateBindingPrefix = "_xlpm.r.";
+    private const string PaymentComponentBindingPrefix = "_xlpm._";
 
-    private static bool IsAnnuity(string name) => name is "FV" or "PV" or "PMT" or "NPER" or "RATE";
+    private static bool IsAnnuity(string name) => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT";
 
     private string? CompileAnnuity(MappedCall call)
     {
         var solveRate = call.Name == "RATE";
-        if (call.Arguments.Count < 3 || call.Arguments.Count > (solveRate ? 6 : 5)) { Invalid(); }
+        var paymentComponent = call.Name is "IPMT" or "PPMT";
+        var minimum = paymentComponent ? 4 : 3;
+        var maximum = solveRate || paymentComponent ? 6 : 5;
+        if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
 
         var periodCount = call.Name == "NPER";
@@ -23,8 +27,14 @@ internal sealed partial class OpenFormula
             return null;
         }
 
-        var compact = periodCount || solveRate || call.Arguments.Any(HasPeriodCountBindings);
-        var stem = solveRate ? RateBindingPrefix : periodCount ? PeriodCountBindingPrefix : compact ? "_xlpm.a." : "_xlpm.an_";
+        var compact = periodCount || solveRate || paymentComponent || call.Arguments.Any(HasLargeAnnuityBindings);
+        var stem = call.Name switch
+        {
+            "RATE" => RateBindingPrefix,
+            "NPER" => PeriodCountBindingPrefix,
+            "IPMT" or "PPMT" => PaymentComponentBindingPrefix,
+            _ => compact ? "_xlpm.a." : "_xlpm.an_"
+        };
         var prefix = CalendarPrefix(call, stem, nested);
         // Leave room for the solver when annuity formulas are composed.
         var binding = 0;
@@ -32,18 +42,27 @@ internal sealed partial class OpenFormula
         List<((int Start, int End) Argument, string Raw, string Number)> supplied = [];
         var first = Number(0, solveRate ? "period" : "rate");
         var second = Number(1, periodCount || solveRate ? "pay" : "period");
-        var amount = Number(2, "amt");
-        var balance = Number(3, "bal");
-        var advance = Number(4, "due");
-        var result = call.Name switch
+        string result;
+        if (paymentComponent)
         {
-            "RATE" => BindAnnuityRate(call, scope, first, second, amount, balance, advance,
-                call.Arguments.Count == 6 ? Number(5, "guess") : null),
-            "NPER" => BindPeriodCount(scope, first, second, amount, balance, advance),
-            _ => BindAnnuityValue(scope, call.Name, first, second, amount, balance, advance)
-        };
+            result = BindPaymentComponent(scope, call.Name == "IPMT", first, second, Number(2, "count"),
+                Number(3, "pv"), Number(4, "fv"), Number(5, "due"));
+        }
+        else
+        {
+            var amount = Number(2, "amt");
+            var balance = Number(3, "bal");
+            var advance = Number(4, "due");
+            result = call.Name switch
+            {
+                "RATE" => BindAnnuityRate(call, scope, first, second, amount, balance, advance,
+                    call.Arguments.Count == 6 ? Number(5, "guess") : null),
+                "NPER" => BindPeriodCount(scope, first, second, amount, balance, advance),
+                _ => BindAnnuityValue(scope, call.Name, first, second, amount, balance, advance)
+            };
+            if (!solveRate) { result = $"IFERROR({result},#NUM!)"; }
+        }
 
-        if (!solveRate) { result = $"IFERROR({result},#NUM!)"; }
         // Calc evaluates expressions from left to right and coerces arguments in reverse order.
         foreach (var (_, _, value) in supplied) { result = $"IF(ISERROR({value}),{value},{result})"; }
         for (var i = supplied.Count - 1; i >= 0; i--)
@@ -57,8 +76,9 @@ internal sealed partial class OpenFormula
         if (solveRate) { arrayFormula = true; }
         return expression;
 
-        bool HasPeriodCountBindings((int Start, int End) argument) => GeneratedLetOperand(argument) is { } operand
-            && operand.Program.Declarations.Any(binding => binding.Name.StartsWith(PeriodCountBindingPrefix, StringComparison.Ordinal));
+        bool HasLargeAnnuityBindings((int Start, int End) argument) => GeneratedLetOperand(argument) is { } operand
+            && operand.Program.Declarations.Any(binding => binding.Name.StartsWith(PeriodCountBindingPrefix, StringComparison.Ordinal)
+                || binding.Name.StartsWith(PaymentComponentBindingPrefix, StringComparison.Ordinal));
 
         string Number(int index, string stem)
         {
@@ -120,5 +140,7 @@ internal sealed partial class OpenFormula
 
     private static string LogOnePlusRatioSeries(string x) => $"1+{x}*(-0.5+{x}*(1/3+{x}*(-0.25+{x}*(0.2-{x}/6))))";
 
-    private static string ExpMinusOneRatioSeries(string x) => $"1+{x}*(0.5+{x}*(1/6+{x}*(1/24+{x}/120)))";
+    private static string ExpMinusOneRatioSeries(string x) => $"1+{ExpMinusOneRatioCorrection(x)}";
+
+    private static string ExpMinusOneRatioCorrection(string x) => $"{x}*(0.5+{x}*(1/6+{x}*(1/24+{x}/120)))";
 }

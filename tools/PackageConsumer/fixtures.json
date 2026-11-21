@@ -1992,6 +1992,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "amortization-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/amortization-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/amortization-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "annuity-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/annuity-formulas.ods.xml",

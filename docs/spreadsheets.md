@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | FV, IRR, MIRR, NPER, NPV, PMT, PV, RATE, XIRR, XNPV |
+| Finance | FV, IPMT, IRR, MIRR, NPER, NPV, PMT, PPMT, PV, RATE, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -287,6 +287,11 @@ editable. An omitted balance or timing uses zero. Nonzero timing means payment a
 the start of the period. The shared formula preserves precision near zero rates.
 `PMT` requires a positive period count. Undefined powers and unrepresentable results
 return `#NUM!`. Direct multi-cell areas and reference operators require loss permission.
+
+`IPMT` and `PPMT` keep the interest and principal portions of a payment editable.
+They use the same cash-flow and timing rules and accept fractional periods from 1
+through the final payment. An out-of-range period returns `#VALUE!`. The
+calculation preserves small interest and principal amounts in long schedules.
 
 `NPER` solves for the period count with the same scalar input rules and payment timing.
 It retains precision near zero rates and when cash-flow terms nearly cancel. Equal and

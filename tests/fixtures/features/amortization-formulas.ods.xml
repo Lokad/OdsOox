@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Report">
+      <table:table-column table:number-columns-repeated="4"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.05"/>
+        <table:table-cell table:formula="of:=IPMT([.A1];[.A2];[.A3];[.A4];[.A5];[.A6])" office:value-type="float" office:value="-34.91923088077492"/>
+        <table:table-cell table:formula="of:=PPMT([.A1];[.A2];[.A3];[.A4];[.A5];[.A6])" office:value-type="float" office:value="-316.6961515037267"/>
+        <table:table-cell table:formula="of:=IPMT([.A1];[.A2];[.A3];[.A4];[.A5];[.A6])+PPMT([.A1];[.A2];[.A3];[.A4];[.A5];[.A6])" office:value-type="float" office:value="-351.61538238450163"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=IPMT(1E-16;50000000;100000000;1E10)" office:value-type="float" office:value="-5.0000001125E-7"/>
+        <table:table-cell table:formula="of:=IPMT(-1E-16;50000000;100000000;1E10)" office:value-type="float" office:value="5.0000000875E-7"/>
+        <table:table-cell table:formula="of:=PPMT(1;500;2000;1E300)" office:value-type="float" office:value="-1.425530482448353E-152"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell table:formula="of:=IPMT(1E-100;2;2;1E200;1E200)" office:value-type="float" office:value="-0.5"/>
+        <table:table-cell table:formula="of:=PPMT(-1E-20;1;4;1E20;-1E20;1)" office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=PPMT(1E-300;2;4;1E100;-1E100;1)" office:value-type="float" office:value="0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1000"/>
+        <table:table-cell table:formula="of:=IPMT(-1;2;4;1000;300;0)" office:value-type="float" office:value="-300"/>
+        <table:table-cell table:formula="of:=PPMT(-1;2;4;1000;300;0)" office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=IPMT(-1;1;4;1000;300;1)" office:value-type="float" office:value="0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="300"/>
+        <table:table-cell table:formula="of:=IPMT(0.05;0;4;1000)"/>
+        <table:table-cell table:formula="of:=PPMT(NA();1/0;4;1000)"/>
+        <table:table-cell table:formula="of:=PPMT(-1;1;4;1000;300;1)"/>
+      </table:table-row>
+      <table:table-row><table:table-cell office:value-type="float" office:value="0"/></table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>
