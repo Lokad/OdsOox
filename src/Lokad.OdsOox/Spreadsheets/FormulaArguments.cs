@@ -139,7 +139,7 @@ internal sealed partial class OpenFormula
         var cashFlowSelection = call.Name == "INDEX" ? InnermostMappedCall() switch
         {
             { Name: "NPV", Arguments.Count: > 0 } => ReadCashFlowSelection(call, periodicReturn: false),
-            { Name: "IRR" or "MIRR", Arguments.Count: 0 } => ReadCashFlowSelection(call, periodicReturn: true),
+            var parent when IsCashFlowProjection(parent) => ReadCashFlowSelection(call, periodicReturn: true),
             _ => null
         } : null;
         var opening = call.Opening;
@@ -148,7 +148,7 @@ internal sealed partial class OpenFormula
         tokens.RemoveRange(opening, tokens.Count - opening);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
         Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
-            || ComposesNativeArguments(call.Name) || unboundSumProduct || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE");
+            || ComposesNativeArguments(call.Name) || unboundSumProduct || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE" or "FVSCHEDULE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
         if (call.GeneratedLet is not null || returnsText || call.ProductFactor is not null || extent is not null)
         {

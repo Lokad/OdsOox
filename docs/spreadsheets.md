@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | CUMIPMT, CUMPRINC, FV, IPMT, IRR, MIRR, NPER, NPV, PMT, PPMT, PV, RATE, XIRR, XNPV |
+| Finance | CUMIPMT, CUMPRINC, FV, FVSCHEDULE, IPMT, IRR, MIRR, NPER, NPV, PMT, PPMT, PV, RATE, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -298,6 +298,13 @@ use Calc’s approximate floor before validation. The rate and present value
 must be positive, and timing must be `0` or `1`. An empty timing argument
 returns `#VALUE!`. A blank timing cell supplies zero. Recalculation uses a
 closed form independent of the number of payments in the range.
+
+`FVSCHEDULE` compounds a principal using a scalar rate, constant array, worksheet
+area, intersection, or `INDEX` selection. Arrays and areas ignore text, use logical
+values as one or zero, and return `#VALUE!` for an error entry. Scalar rates use
+numeric coercion and propagate errors. Recalculation retains small aggregate growth
+and avoids overflow or underflow in the intermediate product. Bare named schedules,
+unreduced computed areas, and unions require loss permission.
 
 `NPER` solves for the period count with the same scalar input rules and payment timing.
 It retains precision near zero rates and when cash-flow terms nearly cancel. Equal and

@@ -279,6 +279,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=RATE(2;230;-100;-362;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=PPMT(0.05;2;4;1000;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=CUMPRINC(0.05;4;1000;1;3;[.B1:.B3])", "Explicit areas")]
+    [InlineData("of:=FVSCHEDULE(100;Rates)", "cannot distinguish a named scalar")]
+    [InlineData("of:=FVSCHEDULE(100;[.B1:.B3]/100)", "computed schedule with an unreduced area")]
     [InlineData("of:=FV(RATE(2;230;-100;-362);2;230;-100)", "RATE in a function that combines LET scopes")]
     [InlineData("of:=CLEAN([.A1:.A2])", "CLEAN requires a scalar argument. Explicit areas")]
     [InlineData("of:=CLEAN([.A1]~[.B1])", "CLEAN requires a scalar argument. Explicit reference operators")]

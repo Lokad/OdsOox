@@ -64,7 +64,7 @@ internal sealed partial class OpenFormula
     private static string DatedCashFlowNumbers(string data) => $"IF(ISTEXT({data}),0,{data}*1)";
 
     private enum CashFlowKind { Scalar, Reference, Matrix, Named }
-    private sealed record PeriodicSelection(string Area, IReadOnlyList<string> Selectors, bool SingleWorksheet);
+    private sealed record PeriodicSelection(string Area, IReadOnlyList<string> Selectors, bool SingleWorksheet, bool ColumnOmitted);
 
     private string? CompileNpv(MappedCall call)
     {
@@ -182,7 +182,7 @@ internal sealed partial class OpenFormula
         if (token.Area is null && !(periodicReturn && (token.ConstantArray || token.PeriodicCashFlow == CashFlowKind.Named)))
         { return null; }
         IReadOnlyList<string> selectors = periodicReturn ? [IndexAxis(1), IndexAxis(2)] : call.Arguments.Skip(1).Select(Argument).ToArray();
-        return new(Argument(call.Arguments[0]), selectors, token.Area is not { } area || SameWorksheet(area));
+        return new(Argument(call.Arguments[0]), selectors, token.Area is not { } area || SameWorksheet(area), call.Arguments.Count == 2);
 
         string IndexAxis(int index) => index >= call.Arguments.Count || call.Arguments[index].Start == call.Arguments[index].End
             ? "0" : Argument(call.Arguments[index]);

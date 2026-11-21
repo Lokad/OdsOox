@@ -100,7 +100,7 @@ internal sealed partial class OpenFormula
             selectionError = scope.Bind("se", $"IF(OR({row}<0,{column}<0),#VALUE!,IF(OR({row}>{tableRows},{column}>{tableColumns}),INDEX({table},{row},{column}),0))");
             selectionSize = scope.Bind("sn", $"IF({row}=0,{tableRows},1)*IF({column}=0,{tableColumns},1)");
             // After projection Calc can reject zero on a singleton axis.
-            selection = new(table, [$"IF({tableRows}=1,1,{row})", $"IF({tableColumns}=1,1,{column})"], true);
+            selection = new(table, [$"IF({tableRows}=1,1,{row})", $"IF({tableColumns}=1,1,{column})"], true, selection.ColumnOmitted);
         }
 
         var (raw, mask) = BindCashFlowInput(input.Expression, selection, scope.Bind);
@@ -120,12 +120,15 @@ internal sealed partial class OpenFormula
         return new(amounts, ordinal, count, size, error, selectionError, selectionSize);
     }
 
-    private bool InPeriodicReturnIndexSource(MappedCall call)
+    private static bool IsCashFlowProjection(MappedCall? call)
+        => call is { Name: "IRR" or "MIRR", Arguments.Count: 0 } or { Name: "FVSCHEDULE", Arguments.Count: 1 };
+
+    private bool InCashFlowIndexSource(MappedCall call)
     {
         if (call is not { Name: "INDEX", Arguments.Count: 0 }) { return false; }
         for (var i = frames.Count - 2; i > 0; i--)
         {
-            if (frames[i].Function) { return frames[i].Mapped is { Name: "IRR" or "MIRR", Arguments.Count: 0 }; }
+            if (frames[i].Function) { return IsCashFlowProjection(frames[i].Mapped); }
         }
         return false;
     }

@@ -1520,7 +1520,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             foreach (var error in new[] { "#DIV/0!", "#N/A", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#NULL!" })
             { if (Take(error)) { return new Constant(FormulaScalar.Failure(error)); } }
-            if (TryReference(out var reference)) { References.Add(reference); return new Reference(reference); }
+            if (TryReference(out var reference)) { return ReadIntersection(reference); }
             var start = position;
             while (position < source.Length && (char.IsAsciiDigit(source[position]) || source[position] == '.')) { position++; }
             if (position > start)
@@ -1559,6 +1559,26 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         finally { depth--; }
     }
 
+    private Node ReadIntersection(Area first)
+    {
+        References.Add(first);
+        Area? overlap = first;
+        while (position < source.Length && source[position] == ' ')
+        {
+            var saved = position;
+            if (!TryReference(out var next)) { position = saved; break; }
+            References.Add(next);
+            if (overlap is null || !string.Equals(overlap.Sheet, next.Sheet, StringComparison.OrdinalIgnoreCase))
+            { overlap = null; continue; }
+            var top = Math.Max(overlap.Top, next.Top);
+            var left = Math.Max(overlap.Left, next.Left);
+            var bottom = Math.Min(overlap.Bottom, next.Bottom);
+            var right = Math.Min(overlap.Right, next.Right);
+            overlap = top <= bottom && left <= right ? new(overlap.Sheet, top, left, bottom, right) : null;
+        }
+        return overlap is null ? new Constant(FormulaScalar.Failure("#NULL!")) : new Reference(overlap);
+    }
+
     private bool TryReference(out Area area)
     {
         var saved = position; var target = sheet;
@@ -1585,9 +1605,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         if (position < source.Length && (char.IsAsciiLetterOrDigit(source[position]) || source[position] is '_' or '.'))
         { position = saved; return false; }
         // A function such as LOG10 also has the spelling of an A1 coordinate.
+        var afterCoordinate = position;
         if (Take("(")) { position = saved; return false; }
+        position = afterCoordinate;
         var bottom = row; var right = column;
         if (Take(":")) { if (!Coordinate(out bottom, out right)) { throw new FormatException(); } }
+        else { position = afterCoordinate; }
         area = new(target, Math.Min(row, bottom), Math.Min(column, right), Math.Max(row, bottom), Math.Max(column, right));
         return true;
     }
