@@ -272,6 +272,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=FLOOR(7;3;[.A1]~[.B1])", "FLOOR requires scalar arguments. Explicit reference operators")]
     [InlineData("of:=EVEN([.A1]~[.B1])", "EVEN requires a scalar argument. Explicit reference operators")]
     [InlineData("of:=XIRR({-100;230;-132};{45292;45657;46022};XIRR({-100;125};{45292;45657}))", "Nested XIRR calls")]
+    [InlineData("of:=MIRR(IF(TRUE();[.B1:.B3];[.C1:.C3]);0;0)", "conditional payment areas")]
     [InlineData("of:=CLEAN([.A1:.A2])", "CLEAN requires a scalar argument. Explicit areas")]
     [InlineData("of:=CLEAN([.A1]~[.B1])", "CLEAN requires a scalar argument. Explicit reference operators")]
     [InlineData("of:=CLEAN(INDEX([.A1:.A2];0;1))", "INDEX in a CLEAN operand requires positive literal row and column indexes.")]

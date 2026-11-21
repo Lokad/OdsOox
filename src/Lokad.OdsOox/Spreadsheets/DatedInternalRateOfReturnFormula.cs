@@ -35,7 +35,7 @@ internal sealed partial class OpenFormula
             + "ABS(XIRR({-100,121},{45657,45292})+21/121)<1E-7),FALSE())";
         var calculation = $"IF({nativeMatches},XIRR({amounts},{schedule.Days},{guess}),{solve})";
         var result = $"IF(ISERROR({guess}),{guess},IFERROR(IF({invalid},#VALUE!,{calculation}),#VALUE!))";
-        return FinishDatedCashFlowFormula(call, scope, result);
+        return FinishCashFlowFormula(call, scope, result);
     }
 
     private static string XirrNewtonIterations(MappedCall call, string prefix, DatedCashFlows schedule, string amounts, string guess)

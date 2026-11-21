@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | IRR, NPV, XIRR, XNPV |
+| Finance | IRR, MIRR, NPV, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -288,6 +288,12 @@ selects the root when several exist. Recalculation uses `LET`, `SEQUENCE` and `F
 for up to 20 Newton steps, with `#NUM!` for non-convergence. A named one-cell input
 returns `#VALUE!`. A saved Calc `Err:523` cache maps to `#NUM!` with loss permission.
 Multi-sheet areas and unions require loss permission.
+
+`MIRR` uses `IRR`'s payment order and also accepts arithmetic on literal arrays.
+Numeric zero and logicals use one period. Both rates remain editable.
+Payment errors propagate, missing signs produce `#VALUE!`, and undefined
+discount factors or fractional powers of negative ratios produce `#NUM!`.
+Conditional and computed worksheet areas require loss permission.
 
 `XIRR` pairs payments and dates in row order on a 365-day basis, with the same date
 truncation as `XNPV`. The guess selects among possible roots and defaults to 10% when

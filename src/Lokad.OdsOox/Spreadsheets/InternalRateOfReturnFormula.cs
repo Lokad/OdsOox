@@ -7,65 +7,22 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count is not (1 or 2)) { Invalid(); }
         if (call.Arguments.Count == 2 && !ScalarArgument(call, call.Arguments[1]) || !CheckSingleWorksheetAreas(call, "IRR"))
         { return null; }
-
-        var (start, end) = Unwrap(call.Arguments[0]);
-        var token = end == start + 1 ? tokens[start] : default;
-        var selection = token.CashFlowSelection;
-        if (selection is { SingleWorksheet: false })
-        { return UnsupportedReference("IRR has no qualified mapping for an INDEX selection spanning multiple worksheets."); }
-        if (token.Area is { } area && CashFlowAreaSize(area) > 1_048_576)
-        { return UnsupportedReference("IRR cannot compact an explicit cash-flow area with more than 1048576 cells."); }
-
-        var declaredSequence = token.ExplicitRange || token.ConstantArray;
-        var dynamicSequence = selection is not null || token.PeriodicCashFlow == CashFlowKind.Named;
-        if (!declaredSequence && !dynamicSequence)
-        {
-            for (var i = start; i < end; i++)
-            {
-                if (tokens[i].Text is ":" or " " || tokens[i].Area is { } unreduced && !IsSingleCell(unreduced))
-                { return UnsupportedReference("IRR cannot preserve implicit intersection of a computed cash flow with an unreduced area."); }
-            }
-        }
+        if (ReadPeriodicReturnInput(call) is not { } input) { return null; }
 
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.i_", InLetComposition()), nested: false);
         var guess = call.Arguments.Count == 1 ? "0.1" : call.Arguments[1].Start == call.Arguments[1].End ? "0"
             : BindCalcScalarNumber(scope, "g", call.Arguments[1], emptyTextIsZero: false);
-        var data = start == end ? "0" : Argument(call.Arguments[0]);
-        if (!declaredSequence && !dynamicSequence)
+        if (!input.IsSequence)
         {
-            var scalar = scope.Bind("v", data, GeneratedLetOperand(call.Arguments[0]));
+            var scalar = scope.Bind("v", input.Expression, GeneratedLetOperand(call.Arguments[0]));
             var wrongType = $"IF(ISERROR({guess}),{guess},#VALUE!)";
-            return Finish(token.Area is not null ? wrongType : $"IF(ISERROR({scalar}),{scalar},{wrongType})");
+            var result = input.IsSingleCell ? wrongType : $"IF(ISERROR({scalar}),{scalar},{wrongType})";
+            return FinishCashFlowFormula(call, scope, result);
         }
 
-        string? selectionError = null, selectionSize = null;
-        if (selection is not null)
-        {
-            var table = scope.Bind("tbl", selection.Area);
-            var tableRows = scope.Bind("tr", $"IFERROR(ROWS({table}),1)");
-            var tableColumns = scope.Bind("tc", $"IFERROR(COLUMNS({table}),1)");
-            var row = scope.Bind("sr", $"TRUNC({selection.Selectors[0]})");
-            var column = scope.Bind("sc", $"TRUNC({selection.Selectors[1]})");
-            selectionError = scope.Bind("se", $"IF(OR({row}<0,{column}<0),#VALUE!,IF(OR({row}>{tableRows},{column}>{tableColumns}),INDEX({table},{row},{column}),0))");
-            selectionSize = scope.Bind("sn", $"IF({row}=0,{tableRows},1)*IF({column}=0,{tableColumns},1)");
-            // After projection Calc can reject zero on a singleton axis.
-            selection = new(table, [$"IF({tableRows}=1,1,{row})", $"IF({tableColumns}=1,1,{column})"], true);
-        }
-
-        var (raw, mask) = BindCashFlowInput(data, selection, scope.Bind);
-        var rows = scope.Bind("nr", $"IFERROR(ROWS({raw}),1)");
-        var columns = scope.Bind("nc", $"IFERROR(COLUMNS({raw}),1)");
-        var size = scope.Bind("n", $"{rows}*{columns}");
-        var vector = scope.Bind("line", $"OR({rows}=1,{columns}=1)");
-        // Calc traverses both ranges and matrices by column for IRR.
-        var rank = scope.Bind("p", $"_xlfn.SEQUENCE({size},1,0)");
-        var coordinates = CashFlowCoordinates(rank, rows, columns, columnOrder: true, vector: true);
-        var linear = scope.Bind("z", $"IF({vector},{raw},INDEX({raw},{coordinates}))");
-        var kept = scope.Bind("k", $"IF({vector},{mask},INDEX({mask},{coordinates}))>0");
-        var error = scope.Bind("e", $"SUMPRODUCT(IF(ISERROR({linear}),{linear},0))");
-        var count = scope.Bind("l", $"SUMPRODUCT({mask})");
-        var amounts = scope.Bind("f", $"_xlfn._xlws.FILTER(IF({kept},{linear}*1,0),{kept},0)");
-        var ordinal = scope.Bind("i", $"_xlfn.SEQUENCE(ROWS({amounts}),COLUMNS({amounts}),0)");
+        var flows = BindPeriodicReturnCashFlows(scope, input);
+        var amounts = flows.Amounts;
+        var ordinal = flows.Ordinals;
         var derivative = scope.Bind("d", $"-{ordinal}*{amounts}");
         var offset = scope.Bind("o", $"{ordinal}+1");
         var epsilon = scope.Bind("tol", "1E-7");
@@ -86,29 +43,89 @@ internal sealed partial class OpenFormula
         }
 
         var solution = $"IF({delta}<{epsilon},IF(AND({guess}=0,ABS({current})<{epsilon}),0,{current}),#NUM!)";
-        var solve = $"IF({count}<2,#NUM!,IFERROR({solution},#NUM!))";
-        if (dynamicSequence && selectionSize is null) { solve = $"IF({size}=1,#VALUE!,{solve})"; }
-        var result = $"IF(ISERROR({error}),{error},{solve})";
-        if (selectionSize is not null) { result = $"IF({selectionSize}=1,#VALUE!,{result})"; }
-        result = $"IF(ISERROR({guess}),{guess},{result})";
-        if (selectionError is not null) { result = $"IF(ISERROR({selectionError}),{selectionError},{result})"; }
-        return Finish(result);
+        var solve = $"IF({flows.Count}<2,#NUM!,IFERROR({solution},#NUM!))";
+        if (input.IsNamed && flows.SelectionSize is null) { solve = $"IF({flows.InputSize}=1,#VALUE!,{solve})"; }
+        var evaluated = $"IF(ISERROR({flows.DataError}),{flows.DataError},{solve})";
+        if (flows.SelectionSize is { } selected) { evaluated = $"IF({selected}=1,#VALUE!,{evaluated})"; }
+        evaluated = $"IF(ISERROR({guess}),{guess},{evaluated})";
+        if (flows.SelectionError is { } selectionError) { evaluated = $"IF(ISERROR({selectionError}),{selectionError},{evaluated})"; }
+        return FinishCashFlowFormula(call, scope, evaluated);
+    }
 
-        string Finish(string expression)
+    private sealed record PeriodicReturnInput(string Expression, PeriodicSelection? Selection, bool IsNamed, bool IsSequence, bool IsSingleCell);
+    private sealed record PeriodicReturnCashFlows(string Amounts, string Ordinals, string Count, string InputSize, string DataError,
+        string? SelectionError, string? SelectionSize);
+
+    private PeriodicReturnInput? ReadPeriodicReturnInput(MappedCall call)
+    {
+        var (start, end) = Unwrap(call.Arguments[0]);
+        var token = end == start + 1 ? tokens[start] : default;
+        var named = token.PeriodicCashFlow == CashFlowKind.Named;
+        var selection = token.CashFlowSelection;
+        var sequence = token.ExplicitRange || token.ConstantArray || named || selection is not null;
+        if (selection is { SingleWorksheet: false })
+        { return Reject($"{call.Name} has no qualified mapping for an INDEX selection spanning multiple worksheets."); }
+        if (token.Area is { } area && CashFlowAreaSize(area) > 1_048_576)
+        { return Reject($"{call.Name} cannot compact an explicit cash-flow area with more than 1048576 cells."); }
+        if (!sequence)
         {
-            var formula = $"SUMPRODUCT({scope.Finish(call, expression)})";
-            CheckNesting(formula, "IRR");
-            arrayFormula = true;
-            return formula;
+            for (var i = start; i < end; i++)
+            {
+                if (tokens[i].Text is ":" or " " || tokens[i].Area is { } unreduced && !IsSingleCell(unreduced))
+                { return Reject($"{call.Name} cannot preserve implicit intersection of a computed cash flow with an unreduced area."); }
+                if (call.Name == "MIRR" && tokens[i].ConstantArray) { sequence = true; }
+            }
+        }
+
+        return new(start == end ? "0" : Argument(call.Arguments[0]), selection, named, sequence, token.Area is not null);
+
+        PeriodicReturnInput? Reject(string message)
+        {
+            context.Unsupported(message);
+            return null;
         }
     }
 
-    private bool InIrrIndexSource(MappedCall call)
+    private static PeriodicReturnCashFlows BindPeriodicReturnCashFlows(LetScope scope, PeriodicReturnInput input)
+    {
+        var selection = input.Selection;
+        string? selectionError = null, selectionSize = null;
+        if (selection is not null)
+        {
+            var table = scope.Bind("tbl", selection.Area);
+            var tableRows = scope.Bind("tr", $"IFERROR(ROWS({table}),1)");
+            var tableColumns = scope.Bind("tc", $"IFERROR(COLUMNS({table}),1)");
+            var row = scope.Bind("sr", $"TRUNC({selection.Selectors[0]})");
+            var column = scope.Bind("sc", $"TRUNC({selection.Selectors[1]})");
+            selectionError = scope.Bind("se", $"IF(OR({row}<0,{column}<0),#VALUE!,IF(OR({row}>{tableRows},{column}>{tableColumns}),INDEX({table},{row},{column}),0))");
+            selectionSize = scope.Bind("sn", $"IF({row}=0,{tableRows},1)*IF({column}=0,{tableColumns},1)");
+            // After projection Calc can reject zero on a singleton axis.
+            selection = new(table, [$"IF({tableRows}=1,1,{row})", $"IF({tableColumns}=1,1,{column})"], true);
+        }
+
+        var (raw, mask) = BindCashFlowInput(input.Expression, selection, scope.Bind);
+        var rows = scope.Bind("nr", $"IFERROR(ROWS({raw}),1)");
+        var columns = scope.Bind("nc", $"IFERROR(COLUMNS({raw}),1)");
+        var size = scope.Bind("n", $"{rows}*{columns}");
+        var vector = scope.Bind("line", $"OR({rows}=1,{columns}=1)");
+        // Calc traverses both ranges and matrices by column for IRR and MIRR.
+        var rank = scope.Bind("p", $"_xlfn.SEQUENCE({size},1,0)");
+        var coordinates = CashFlowCoordinates(rank, rows, columns, columnOrder: true, vector: true);
+        var linear = scope.Bind("z", $"IF({vector},{raw},INDEX({raw},{coordinates}))");
+        var kept = scope.Bind("k", $"IF({vector},{mask},INDEX({mask},{coordinates}))>0");
+        var error = scope.Bind("e", $"SUMPRODUCT(IF(ISERROR({linear}),{linear},0))");
+        var count = scope.Bind("l", $"SUMPRODUCT({mask})");
+        var amounts = scope.Bind("f", $"_xlfn._xlws.FILTER(IF({kept},{linear}*1,0),{kept},0)");
+        var ordinal = scope.Bind("i", $"_xlfn.SEQUENCE(ROWS({amounts}),COLUMNS({amounts}),0)");
+        return new(amounts, ordinal, count, size, error, selectionError, selectionSize);
+    }
+
+    private bool InPeriodicReturnIndexSource(MappedCall call)
     {
         if (call is not { Name: "INDEX", Arguments.Count: 0 }) { return false; }
         for (var i = frames.Count - 2; i > 0; i--)
         {
-            if (frames[i].Function) { return frames[i].Mapped is { Name: "IRR", Arguments.Count: 0 }; }
+            if (frames[i].Function) { return frames[i].Mapped is { Name: "IRR" or "MIRR", Arguments.Count: 0 }; }
         }
         return false;
     }

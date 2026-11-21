@@ -16,7 +16,7 @@ internal sealed partial class OpenFormula
         var years = cashFlows.Years;
         var sum = $"SUMPRODUCT({DatedCashFlowNumbers(cashFlows.Values)}/IF({years}=0,1,POWER(1+{rate},{years})))";
         var result = $"IF(ISERROR({rate}),{rate},IFERROR(IF({cashFlows.InvalidShape},#VALUE!,{sum}),#VALUE!))";
-        return FinishDatedCashFlowFormula(call, scope, result);
+        return FinishCashFlowFormula(call, scope, result);
     }
 
     private sealed record DatedCashFlows(string Values, string Positions, string Days, string Years, string InvalidShape);
@@ -52,7 +52,7 @@ internal sealed partial class OpenFormula
         return new(values, position, paired, years, outside);
     }
 
-    private string FinishDatedCashFlowFormula(MappedCall call, LetScope scope, string result)
+    private string FinishCashFlowFormula(MappedCall call, LetScope scope, string result)
     {
         var expression = $"SUMPRODUCT({scope.Finish(call, result)})";
         CheckNesting(expression, call.Name);
@@ -117,10 +117,7 @@ internal sealed partial class OpenFormula
         var error = scope.Bind("err", NativeCall("SUM", errors));
         var result = $"IF(ISERROR({rate}),{rate},IF(ISERROR({error}),{error},"
             + $"IF(AND({basis}=0,{periods}>0),#NUM!,{values})))";
-        var formula = $"SUMPRODUCT({scope.Finish(call, result)})";
-        CheckNesting(formula, "NPV");
-        arrayFormula = true;
-        return formula;
+        return FinishCashFlowFormula(call, scope, result);
 
         void FlushScalars()
         {

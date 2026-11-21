@@ -139,7 +139,7 @@ internal sealed partial class OpenFormula
         var cashFlowSelection = call.Name == "INDEX" ? InnermostMappedCall() switch
         {
             { Name: "NPV", Arguments.Count: > 0 } => ReadCashFlowSelection(call, periodicReturn: false),
-            { Name: "IRR", Arguments.Count: 0 } => ReadCashFlowSelection(call, periodicReturn: true),
+            { Name: "IRR" or "MIRR", Arguments.Count: 0 } => ReadCashFlowSelection(call, periodicReturn: true),
             _ => null
         } : null;
         var opening = call.Opening;

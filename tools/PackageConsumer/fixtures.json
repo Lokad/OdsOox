@@ -1978,6 +1978,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "mirr-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/mirr-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/mirr-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "xirr-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/xirr-formulas.ods.xml",

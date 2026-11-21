@@ -149,6 +149,7 @@ Names below use the suffix `.ods.xml`.
 | power-matrix-domains | Matrix exponentiation identities, odd roots, parity, coercion and error handling |
 | permutationa-array-formulas | Element-wise rounding, singleton broadcasting, unequal ranges and editable operand types |
 | irr-formulas | Guess-dependent roots, convergence errors, column order and editable `INDEX` selections |
+| mirr-formulas | Independent financing and reinvestment rates, column order, typed periods and error domains |
 | xirr-formulas | Dated returns with restarts, live guesses, paired shapes and signed-payment validation |
 | npv-formulas | Periodic discounting across ranges and matrices, skipped cells, live `INDEX` selection and independent cache and binding checks |
 | xnpv-formulas | Dated cash flows, differently shaped sequences, named ranges and independent cache and binding checks |
