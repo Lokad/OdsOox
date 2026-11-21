@@ -99,6 +99,21 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    [Theory]
+    [InlineData("[.B2]")]
+    [InlineData("INDEX([.B2:.C2];1;1)")]
+    public async Task VariableBalanceKeepsOneLiveOperandWithoutPackingIt(string operand)
+    {
+        using var input = Input(Cell($"of:=VDB(100;{operand};5;1.5;4;2;FALSE())", "float", "37.2"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("B2", formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("CHOOSE({1},", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
     [Fact]
     public async Task FormulaCachesRetainTypesPrecisionEmptyStringsAndMissingValues()
     {

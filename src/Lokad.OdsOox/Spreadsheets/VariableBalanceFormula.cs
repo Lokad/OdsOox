@@ -56,8 +56,15 @@ internal sealed partial class OpenFormula
             supplied.Add((slot, argument, raw, direct));
         }
 
-        (string Index, string Values)? coercionErrors = null;
-        if (supplied.Count > 0)
+        (string Condition, string Value)? coercionError = null;
+        if (supplied.Count == 1)
+        {
+            var (slot, _, raw, direct) = supplied[0];
+            var number = BindCalcNumberWithBlankCells(scope, "operand", raw, direct);
+            values[slot] = number;
+            coercionError = ($"ISERROR({number})", number);
+        }
+        else if (supplied.Count > 0)
         {
             // CHOOSE copies the operand values. Inspect the original references separately
             // so a blank cell supplies zero and a formula returning empty text gives #VALUE!.
@@ -69,7 +76,7 @@ internal sealed partial class OpenFormula
             var numbers = scope.Bind("numbers", BindCalcScalarCoercion(scope, "operands", packed));
             // Calc coerces arguments from right to left.
             var lastError = scope.Bind("lastError", $"MAX(IF(ISERROR({numbers}),{positions},0))");
-            coercionErrors = (lastError, numbers);
+            coercionError = ($"{lastError}>0", $"INDEX({numbers},{lastError})");
             for (var i = 0; i < supplied.Count; i++)
             {
                 values[supplied[i].Slot] = scope.Bind("number", $"INDEX({numbers},{i + 1})");
@@ -77,8 +84,7 @@ internal sealed partial class OpenFormula
         }
 
         var result = BindVariableBalance(scope, values[0], values[1], values[2], values[3], values[4], values[5], values[6]);
-        if (coercionErrors is { } errors)
-        { result = $"IF({errors.Index}>0,INDEX({errors.Values},{errors.Index}),{result})"; }
+        if (coercionError is { } error) { result = $"IF({error.Condition},{error.Value},{result})"; }
         for (var i = supplied.Count - 1; i >= 0; i--)
         {
             var (_, argument, raw, direct) = supplied[i];
