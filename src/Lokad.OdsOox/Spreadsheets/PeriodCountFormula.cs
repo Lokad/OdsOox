@@ -5,7 +5,7 @@ internal sealed partial class OpenFormula
     private static string BindPeriodCount(LetScope scope, string rate, string payment, string present, string future, string advance)
     {
         var basis = scope.Bind("base", Add("1", rate));
-        var rateScale = scope.Bind("rs", $"IF({rate}>=1,POWER(2,-{ScaleExponent(rate)}),1)");
+        var rateScale = scope.Bind("rs", $"IF({rate}>=1,POWER(2,-{Binary64ScaleExponent(rate)}),1)");
         var scaledRate = scope.Bind("r", $"{rate}*{rateScale}");
         var (rateHigh, rateLow) = BindSignificandParts(scope, "r", scaledRate);
 
@@ -39,7 +39,7 @@ internal sealed partial class OpenFormula
         (string Value, string Exponent, string Scale) Compound(string stem, string balance)
         {
             var magnitude = scope.Bind(stem + "mag", $"MAX(ABS({payment}),ABS({balance}))");
-            var exponent = scope.Bind(stem + "e", $"IF({magnitude}=0,0,{ScaleExponent(magnitude)})");
+            var exponent = scope.Bind(stem + "e", $"IF({magnitude}=0,0,{Binary64ScaleExponent(magnitude)})");
             var scale = scope.Bind(stem + "s", $"POWER(2,{exponent})");
             var scaledPayment = scope.Bind(stem + "p", $"{payment}/{scale}");
             var scaledBalance = scope.Bind(stem + "b", $"{balance}/{scale}");
@@ -60,10 +60,11 @@ internal sealed partial class OpenFormula
             return (scope.Bind(stem + "out", sum), exponent, scale);
         }
 
-        static string ScaleExponent(string value) => $"MAX(-1022,MIN(1023,INT(LOG({value},2))))";
         static string Add(string x, string y) => Subtract(x, $"-({y})");
         static string Subtract(string x, string y) => $"STANDARDIZE({x},{y},1)";
     }
+
+    private static string Binary64ScaleExponent(string positive) => $"MAX(-1022,MIN(1023,INT(LOG({positive},2))))";
 
     private static (string High, string Low) BindSignificandParts(LetScope scope, string stem, string value)
     {

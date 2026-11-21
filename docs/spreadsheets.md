@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | CUMIPMT, CUMPRINC, EFFECT, FV, FVSCHEDULE, IPMT, IRR, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, XIRR, XNPV |
+| Finance | CUMIPMT, CUMPRINC, EFFECT, FV, FVSCHEDULE, IPMT, IRR, ISPMT, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -292,6 +292,11 @@ return `#NUM!`. Direct multi-cell areas and reference operators require loss per
 They use the same cash-flow and timing rules and accept fractional periods from 1
 through the final payment. An out-of-range period returns `#VALUE!`. The
 calculation preserves small interest and principal amounts in long schedules.
+
+`ISPMT` computes interest for an equal-principal repayment schedule. Period
+zero uses the full principal, and fractional and signed periods are allowed.
+A zero total period count returns `#NUM!`. Binary scaling protects the result
+from intermediate overflow or underflow. Excel rounds subnormal results to zero.
 
 `CUMIPMT` and `CUMPRINC` sum over an inclusive range of payments. Both bounds
 use Calc’s approximate floor before validation. The rate and present value

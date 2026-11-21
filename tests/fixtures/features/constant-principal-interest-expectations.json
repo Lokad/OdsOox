@@ -1,0 +1,51 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Report",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "number", "value": "0.08"},
+        "A2": {"type": "number", "value": "3"},
+        "A3": {"type": "number", "value": "12"},
+        "A4": {"type": "number", "value": "1000"},
+        "A5": {"type": "missing-cache", "value": ""},
+        "A6": {"type": "missing-cache", "value": ""},
+        "B1": {"type": "number", "value": "-60"},
+        "B2": {"type": "number", "value": "-80"},
+        "B3": {"type": "missing-cache", "value": ""},
+        "B4": {"type": "number", "value": "0"},
+        "B5": {"type": "missing-cache", "value": ""},
+        "B6": {"type": "missing-cache", "value": ""},
+        "B7": {"type": "number", "value": "-2"},
+        "C1": {"type": "number", "value": "20"},
+        "C2": {"type": "number", "value": "-1.1102230246251564E304"},
+        "C3": {"type": "number", "value": "1E-140"},
+        "C4": {"type": "number", "value": "100000000"},
+        "C5": {"type": "number", "value": "1.9762625833649863E283"},
+        "C6": {"type": "number", "value": "0"},
+        "C7": {"type": "number", "value": "-100"}
+      }
+    },
+    "bindings": {
+      "sheet": "Report",
+      "formulas": {
+        "A5": {"ranges": []},
+        "A6": {"ranges": []},
+        "B1": {"ranges": [{"sheet": "Report", "bounds": [1, 1, 1, 1]}, {"sheet": "Report", "bounds": [2, 1, 2, 1]}, {"sheet": "Report", "bounds": [3, 1, 3, 1]}, {"sheet": "Report", "bounds": [4, 1, 4, 1]}]},
+        "B2": {"ranges": [{"sheet": "Report", "bounds": [1, 1, 1, 1]}, {"sheet": "Report", "bounds": [3, 1, 3, 1]}, {"sheet": "Report", "bounds": [4, 1, 4, 1]}, {"sheet": "Report", "bounds": [7, 1, 7, 1]}]},
+        "B3": {"ranges": [{"sheet": "Report", "bounds": [1, 1, 1, 1]}, {"sheet": "Report", "bounds": [2, 1, 2, 1]}, {"sheet": "Report", "bounds": [4, 1, 4, 1]}, {"sheet": "Report", "bounds": [7, 1, 7, 1]}]},
+        "B4": {"ranges": [{"sheet": "Report", "bounds": [1, 1, 1, 1]}, {"sheet": "Report", "bounds": [2, 1, 2, 1]}, {"sheet": "Report", "bounds": [3, 1, 3, 1]}, {"sheet": "Report", "bounds": [7, 1, 7, 1]}]},
+        "B5": {"ranges": [{"sheet": "Report", "bounds": [3, 1, 3, 1]}, {"sheet": "Report", "bounds": [4, 1, 4, 1]}, {"sheet": "Report", "bounds": [5, 1, 5, 1]}, {"sheet": "Report", "bounds": [6, 1, 6, 1]}]},
+        "B6": {"ranges": []},
+        "B7": {"ranges": []},
+        "C1": {"ranges": [{"sheet": "Report", "bounds": [1, 1, 1, 1]}, {"sheet": "Report", "bounds": [2, 1, 2, 1]}, {"sheet": "Report", "bounds": [3, 1, 3, 1]}, {"sheet": "Report", "bounds": [4, 1, 4, 1]}]},
+        "C2": {"ranges": []},
+        "C3": {"ranges": []},
+        "C4": {"ranges": []},
+        "C5": {"ranges": []},
+        "C6": {"ranges": []},
+        "C7": {"ranges": []}
+      }
+    }
+  }
+}
