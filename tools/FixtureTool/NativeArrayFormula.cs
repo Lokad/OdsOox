@@ -1602,7 +1602,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         }
         if (!Coordinate(out var row, out var column)) { position = saved; return false; }
         // A coordinate-shaped prefix is not a reference in a name such as DEC2HEX.
-        if (position < source.Length && (char.IsAsciiLetterOrDigit(source[position]) || source[position] is '_' or '.'))
+        if (position < source.Length && IsWordCharacter(source[position]))
         { position = saved; return false; }
         // A function such as LOG10 also has the spelling of an A1 coordinate.
         var afterCoordinate = position;
@@ -1630,9 +1630,10 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private string Word()
     {
         Space(); var start = position;
-        while (position < source.Length && (char.IsAsciiLetterOrDigit(source[position]) || source[position] is '_' or '.')) { position++; }
+        while (position < source.Length && IsWordCharacter(source[position])) { position++; }
         return source[start..position];
     }
+    private static bool IsWordCharacter(char value) => char.IsLetterOrDigit(value) || value is '_' or '.';
     private bool Take(string value) { Space(); if (!source.AsSpan(position).StartsWith(value, StringComparison.Ordinal)) { return false; } position += value.Length; return true; }
     private void Need(string value) { if (!Take(value)) { throw new FormatException("Unexpected native token."); } }
     private void Space() { while (position < source.Length && char.IsWhiteSpace(source[position])) { position++; } }

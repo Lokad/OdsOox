@@ -49,6 +49,10 @@
         <table:table-cell/>
         <table:table-cell table:formula="of:=VDB(100;INDEX(['Asset Input Value Schedule 2026'.$A$8:.$B$9];['Asset Input Value Schedule 2026'.$D$8];['Asset Input Value Schedule 2026'.$C$8]);5;1.5;4;2;FALSE())" office:value-type="float" office:value="37.18"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=SUM(VDB(100;INDEX(['Asset Input Value Schedule 2026'.$A$8:.$B$9];['Asset Input Value Schedule 2026'.$D$8];['Asset Input Value Schedule 2026'.$C$8]);5;['Asset Input Value Schedule 2026'.$A$6];['Asset Input Value Schedule 2026'.$A$4];2;FALSE());1)" office:value-type="float" office:value="23.8"/>
+      </table:table-row>
     </table:table>
     <table:table table:name="Asset Input Value Schedule 2026">
       <table:table-column/>

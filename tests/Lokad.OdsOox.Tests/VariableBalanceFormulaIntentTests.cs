@@ -16,6 +16,7 @@ public sealed class VariableBalanceFormulaIntentTests(VariableBalanceFormulaFixt
     [InlineData("B8", "'Asset Input Value Schedule 2026'!A7", "'Asset Input Value Schedule 2026'!A6", "bindings", "content")]
     [InlineData("B10", "'Asset Input Value Schedule 2026'!A1:A2", "'Asset Input Value Schedule 2026'!A1:A3", "bindings", "content")]
     [InlineData("B11", "'Asset Input Value Schedule 2026'!$C$8", "'Asset Input Value Schedule 2026'!$C$9", "bindings", "content")]
+    [InlineData("B12", "'Asset Input Value Schedule 2026'!$A$6", "'Asset Input Value Schedule 2026'!$A$5", "bindings", "content")]
     public Task SavedValuesAndLiveOperandsHaveIndependentChecks(string cell, string token, string replacement, string changed, string unchanged)
         => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, cell, token, replacement, changed, unchanged);
 
@@ -28,7 +29,7 @@ public sealed class VariableBalanceFormulaIntentTests(VariableBalanceFormulaFixt
         var ns = document.Root!.Name.Namespace;
         var formulas = document.Descendants(ns + "c").Where(cell => ((string?)cell.Attribute("r"))?.StartsWith('B') == true)
             .ToDictionary(cell => (string)cell.Attribute("r")!, cell => cell.Element(ns + "f")!);
-        foreach (var address in new[] { "B1", "B3", "B7", "B8", "B9", "B10", "B11" })
+        foreach (var address in new[] { "B1", "B3", "B7", "B8", "B9", "B10", "B11", "B12" })
         {
             Assert.Equal("array", (string?)formulas[address].Attribute("t"));
             Assert.Equal(address, (string?)formulas[address].Attribute("ref"));
