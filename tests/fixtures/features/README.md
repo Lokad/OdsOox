@@ -159,6 +159,7 @@ Names below use the suffix `.ods.xml`.
 | investment-growth-formulas | Editable growth rates and durations, signed ratios, tiny changes and extreme balances |
 | constant-principal-interest | Editable equal-principal loan interest, zero periods, and scaled arithmetic for extreme operands |
 | basic-depreciation-formulas | Editable straight-line and sum-of-years’ digits depreciation, signed periods and finite results with extreme inputs |
+| declining-balance-depreciation | Editable fixed and double-declining balances, partial periods, salvage limits and extreme ratios |
 | mirr-formulas | Independent financing and reinvestment rates, column order, typed periods and error domains |
 | xirr-formulas | Dated returns with restarts, live guesses, paired shapes and signed-payment validation |
 | npv-formulas | Periodic discounting across ranges and matrices, skipped cells, live `INDEX` selection and independent cache and binding checks |

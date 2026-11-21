@@ -9,14 +9,15 @@ internal sealed partial class OpenFormula
 
     private static bool IsScalarFinance(string name)
         => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC"
-            or "EFFECT" or "NOMINAL" or "RRI" or "PDURATION" or "ISPMT" or "SLN" or "SYD";
+            or "EFFECT" or "NOMINAL" or "RRI" or "PDURATION" or "ISPMT" or "SLN" or "SYD" or "DB" or "DDB";
 
     private string? CompileScalarFinance(MappedCall call)
     {
         var rateConversion = call.Name is "EFFECT" or "NOMINAL";
         var investmentGrowth = call.Name is "RRI" or "PDURATION";
         var constantPrincipal = call.Name == "ISPMT";
-        var depreciation = call.Name is "SLN" or "SYD";
+        var decliningBalance = call.Name is "DB" or "DDB";
+        var depreciation = decliningBalance || call.Name is "SLN" or "SYD";
         var solveRate = call.Name == "RATE";
         var paymentComponent = call.Name is "IPMT" or "PPMT";
         var cumulative = call.Name is "CUMIPMT" or "CUMPRINC";
@@ -25,6 +26,7 @@ internal sealed partial class OpenFormula
             "EFFECT" or "NOMINAL" => (2, 2),
             "RRI" or "PDURATION" or "SLN" => (3, 3),
             "ISPMT" or "SYD" => (4, 4),
+            "DB" or "DDB" => (4, 5),
             "CUMIPMT" or "CUMPRINC" => (6, 6),
             "IPMT" or "PPMT" => (4, 6),
             "RATE" => (3, 6),
@@ -55,13 +57,14 @@ internal sealed partial class OpenFormula
             "EFFECT" or "NOMINAL" => "_xlpm.rc.",
             "RRI" or "PDURATION" => "_xlpm.ig.",
             "ISPMT" => "_xlpm.cp.",
-            "SLN" or "SYD" => DepreciationBindingPrefix,
+            "SLN" or "SYD" or "DB" or "DDB" => DepreciationBindingPrefix,
             _ => compact ? "_xlpm.a." : "_xlpm.an_"
         };
         var prefix = CalendarPrefix(call, stem, nested);
         // Leave room for the solver when annuity formulas are composed.
         var binding = 0;
-        var scope = compact ? new LetScope(prefix, nested, () => prefix + Dimension(++binding)) : new LetScope(prefix, nested);
+        var scope = decliningBalance ? new LetScope(prefix, nested, NextDecliningBalanceBinding)
+            : compact ? new LetScope(prefix, nested, () => prefix + Dimension(++binding)) : new LetScope(prefix, nested);
         List<((int Start, int End) Argument, string Raw, string Number, bool Eager)> supplied = [];
         var first = Number(0, depreciation ? "cost" : solveRate || call.Name == "RRI" ? "period" : "rate");
         var second = Number(1, depreciation ? "salvage" : investmentGrowth ? "pv" : periodCount || solveRate ? "pay" : cumulative ? "count" : "period");
@@ -80,7 +83,15 @@ internal sealed partial class OpenFormula
         }
         else if (depreciation)
         {
-            result = BindDepreciation(scope, first, second, Number(2, "life"), call.Name == "SYD" ? Number(3, "period") : null);
+            var life = Number(2, "life");
+            result = call.Name switch
+            {
+                "DB" => BindFixedDecliningBalance(scope, first, second, life, Number(3, "period"),
+                    call.Arguments.Count == 5 ? Number(4, "months") : null),
+                "DDB" => BindDecliningBalance(scope, first, second, life, Number(3, "period"),
+                    call.Arguments.Count == 5 ? Number(4, "factor") : "2"),
+                _ => BindDepreciation(scope, first, second, life, call.Name == "SYD" ? Number(3, "period") : null)
+            };
         }
         else if (cumulative)
         {

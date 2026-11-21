@@ -6,16 +6,11 @@ internal sealed partial class OpenFormula
     {
         var current = scope.Bind("current", $"ABS({present})");
         var target = scope.Bind("target", $"ABS({future})");
-        // A binary scale keeps the difference of nearby normal inputs from becoming subnormal.
-        var scale = scope.Bind("scale", $"IF(MAX({current},{target})<1E-280,POWER(2,512),1)");
-        var relative = scope.Bind("relative", $"STANDARDIZE({target}*{scale},{current}*{scale},{current}*{scale})");
-        var nearby = $"IFERROR(AND({relative}>=-0.5,{relative}<=1),FALSE())";
-        // The relative difference avoids cancellation. Separate logarithms avoid overflow from distant ratios.
-        var growth = scope.Bind("growth", $"IF({nearby},{LogOnePlus(relative)},STANDARDIZE(LN({target}),LN({current}),1))");
+        var growth = BindFinanceLogRatio(scope, current, target);
 
         if (!solveRate)
         {
-            var periodGrowth = scope.Bind("periodgrowth", LogOnePlus(first));
+            var periodGrowth = scope.Bind("periodgrowth", FinanceLogOnePlus(first));
             var invalid = $"OR(SIGN({first})<=0,SIGN({present})<=0,SIGN({future})<=0)";
             return $"IF({invalid},#VALUE!,IFERROR({growth}/{periodGrowth},#NUM!))";
         }
@@ -32,8 +27,6 @@ internal sealed partial class OpenFormula
         var signed = $"IF(SIGN({residual})=0,{change},IF(SIGN(STANDARDIZE(ABS({residual}),1,1))=0,-EXP({exponent})-1,#NUM!))";
         var result = $"IF(SIGN({present})=SIGN({future}),{change},{signed})";
         return $"IF(OR(SIGN({first})<=0,SIGN({present})=0),#VALUE!,IF(SIGN({future})=0,-1,IFERROR({result},#NUM!)))";
-
-        static string LogOnePlus(string value) => $"IF(ABS({value})<1E-4,{value}*({LogOnePlusRatioSeries(value)}),LN(STANDARDIZE(1,-{value},1)))";
     }
 
     private static string BindRoundedReciprocal(LetScope scope, string periods)

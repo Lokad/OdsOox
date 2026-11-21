@@ -2,6 +2,19 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private static string BindFinanceLogRatio(LetScope scope, string current, string target)
+    {
+        // A binary scale keeps the difference of nearby normal inputs from becoming subnormal.
+        var scale = scope.Bind("scale", $"IF(MAX({current},{target})<1E-280,POWER(2,512),1)");
+        var relative = scope.Bind("relative", $"STANDARDIZE({target}*{scale},{current}*{scale},{current}*{scale})");
+        var nearby = $"IFERROR(AND({relative}>=-0.5,{relative}<=1),FALSE())";
+        // The relative difference avoids cancellation. Separate logarithms avoid overflow from distant ratios.
+        return scope.Bind("growth", $"IF({nearby},{FinanceLogOnePlus(relative)},STANDARDIZE(LN({target}),LN({current}),1))");
+    }
+
+    private static string FinanceLogOnePlus(string value)
+        => $"IF(ABS({value})<1E-4,{value}*({LogOnePlusRatioSeries(value)}),LN(STANDARDIZE(1,-{value},1)))";
+
     private static (string Value, string Power) BindNormalizedFinanceNumber(LetScope scope, string stem, string value)
     {
         var power = BindFinanceScalePower(scope, stem, value);

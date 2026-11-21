@@ -40,6 +40,15 @@ internal sealed partial class OpenFormula
         return scope.Bind(stem + "whole", $"IF({integral},{magnitude},{floor}+IF({skipApproximation},0,{crossed}))");
     }
 
+    // The caller has already bounded the magnitude below the decimal approximation limit.
+    private static string BindApproximateFloorOfBoundedMagnitude(LetScope scope, string stem, string magnitude)
+    {
+        var floor = BindNonnegativeFloor(scope, stem, magnitude);
+        var scale = BindIntegerScale(scope, stem, floor, pointwise: false);
+        var dyadic = BindDyadicFraction(scope, stem, magnitude, floor, pointwise: false);
+        return scope.Bind(stem + "whole", $"{floor}+IF({dyadic},0,{RoundAcrossInteger(magnitude, floor, scale)})");
+    }
+
     private static (string Bounded, string Floor, string Scale, string Skip) BindIntegerApproximation(
         LetScope scope, string stem, string magnitude, string boundary, bool pointwise)
     {
@@ -47,19 +56,29 @@ internal sealed partial class OpenFormula
             ? $"IF(SIGN(STANDARDIZE({magnitude},{boundary},1))<0,{magnitude},{boundary})"
             : $"MIN({magnitude},{boundary})");
         var floor = BindNonnegativeFloor(scope, stem, bounded, pointwise);
-        var positive = pointwise ? $"IF({floor}<0.1,0.1,{floor})" : $"MAX(0.1,{floor})";
-        var scale = scope.Bind(stem + "s", $"POWER(10,14-INT(LOG10({positive})))");
+        var scale = BindIntegerScale(scope, stem, floor, pointwise);
         return (bounded, floor, scale, BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor, pointwise));
+    }
+
+    private static string BindIntegerScale(LetScope scope, string stem, string floor, bool pointwise)
+    {
+        var positive = pointwise ? $"IF({floor}<0.1,0.1,{floor})" : $"MAX(0.1,{floor})";
+        return scope.Bind(stem + "s", $"POWER(10,14-INT(LOG10({positive})))");
     }
 
     private static string BindSkipDecimalApproximation(LetScope scope, string stem, string magnitude, string bounded, string floor,
         bool pointwise)
     {
         // Calc skips decimal approximation above 2^41 and for fractions with at most eleven binary places.
-        var fractionName = stem + (pointwise ? "c" : "frac");
-        var fraction = scope.Bind(fractionName, $"STANDARDIZE({bounded},{floor},1)*2048");
-        var dyadic = scope.Bind(stem + "d", $"SIGN(STANDARDIZE({fraction},QUOTIENT({fraction},1),1))=0");
+        var dyadic = BindDyadicFraction(scope, stem, bounded, floor, pointwise);
         var aboveApproximation = $"SIGN(STANDARDIZE({magnitude},{DecimalApproximationLimit},1))>0";
         return pointwise ? $"({aboveApproximation})+{dyadic}" : $"OR({aboveApproximation},{dyadic})";
+    }
+
+    private static string BindDyadicFraction(LetScope scope, string stem, string bounded, string floor, bool pointwise)
+    {
+        var fractionName = stem + (pointwise ? "c" : "frac");
+        var fraction = scope.Bind(fractionName, $"STANDARDIZE({bounded},{floor},1)*2048");
+        return scope.Bind(stem + "d", $"SIGN(STANDARDIZE({fraction},QUOTIENT({fraction},1),1))=0");
     }
 }
