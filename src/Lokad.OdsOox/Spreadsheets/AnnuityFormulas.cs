@@ -5,24 +5,26 @@ internal sealed partial class OpenFormula
     private const string PeriodCountBindingPrefix = "_xlpm.p.";
     private const string RateBindingPrefix = "_xlpm.r.";
     private const string PaymentComponentBindingPrefix = "_xlpm._";
+    private const string DepreciationBindingPrefix = "_xlpm.dp.";
 
     private static bool IsScalarFinance(string name)
         => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC"
-            or "EFFECT" or "NOMINAL" or "RRI" or "PDURATION" or "ISPMT";
+            or "EFFECT" or "NOMINAL" or "RRI" or "PDURATION" or "ISPMT" or "SLN" or "SYD";
 
     private string? CompileScalarFinance(MappedCall call)
     {
         var rateConversion = call.Name is "EFFECT" or "NOMINAL";
         var investmentGrowth = call.Name is "RRI" or "PDURATION";
         var constantPrincipal = call.Name == "ISPMT";
+        var depreciation = call.Name is "SLN" or "SYD";
         var solveRate = call.Name == "RATE";
         var paymentComponent = call.Name is "IPMT" or "PPMT";
         var cumulative = call.Name is "CUMIPMT" or "CUMPRINC";
         var (minimum, maximum) = call.Name switch
         {
             "EFFECT" or "NOMINAL" => (2, 2),
-            "RRI" or "PDURATION" => (3, 3),
-            "ISPMT" => (4, 4),
+            "RRI" or "PDURATION" or "SLN" => (3, 3),
+            "ISPMT" or "SYD" => (4, 4),
             "CUMIPMT" or "CUMPRINC" => (6, 6),
             "IPMT" or "PPMT" => (4, 6),
             "RATE" => (3, 6),
@@ -32,7 +34,9 @@ internal sealed partial class OpenFormula
         if (!ScalarArguments(call)) { return null; }
 
         var periodCount = call.Name == "NPER";
-        var nested = InLetComposition();
+        // Expose worksheet-level depreciation bindings so Calc can evaluate
+        // multiple depreciation calls in a single LET.
+        var nested = depreciation || InLetComposition();
         if (solveRate && nested)
         {
             // Calc can import RATE's dormant REDUCE branch in a result expression,
@@ -41,7 +45,7 @@ internal sealed partial class OpenFormula
             return null;
         }
 
-        var compact = periodCount || solveRate || paymentComponent || cumulative || rateConversion || investmentGrowth || constantPrincipal
+        var compact = periodCount || solveRate || paymentComponent || cumulative || rateConversion || investmentGrowth || constantPrincipal || depreciation
             || call.Arguments.Any(HasLargeAnnuityBindings);
         var stem = call.Name switch
         {
@@ -51,6 +55,7 @@ internal sealed partial class OpenFormula
             "EFFECT" or "NOMINAL" => "_xlpm.rc.",
             "RRI" or "PDURATION" => "_xlpm.ig.",
             "ISPMT" => "_xlpm.cp.",
+            "SLN" or "SYD" => DepreciationBindingPrefix,
             _ => compact ? "_xlpm.a." : "_xlpm.an_"
         };
         var prefix = CalendarPrefix(call, stem, nested);
@@ -58,8 +63,8 @@ internal sealed partial class OpenFormula
         var binding = 0;
         var scope = compact ? new LetScope(prefix, nested, () => prefix + Dimension(++binding)) : new LetScope(prefix, nested);
         List<((int Start, int End) Argument, string Raw, string Number, bool Eager)> supplied = [];
-        var first = Number(0, solveRate || call.Name == "RRI" ? "period" : "rate");
-        var second = Number(1, investmentGrowth ? "pv" : periodCount || solveRate ? "pay" : cumulative ? "count" : "period");
+        var first = Number(0, depreciation ? "cost" : solveRate || call.Name == "RRI" ? "period" : "rate");
+        var second = Number(1, depreciation ? "salvage" : investmentGrowth ? "pv" : periodCount || solveRate ? "pay" : cumulative ? "count" : "period");
         string result;
         if (rateConversion)
         {
@@ -72,6 +77,10 @@ internal sealed partial class OpenFormula
         else if (constantPrincipal)
         {
             result = BindConstantPrincipalInterest(scope, first, second, Number(2, "count"), Number(3, "pv"));
+        }
+        else if (depreciation)
+        {
+            result = BindDepreciation(scope, first, second, Number(2, "life"), call.Name == "SYD" ? Number(3, "period") : null);
         }
         else if (cumulative)
         {
@@ -123,7 +132,7 @@ internal sealed partial class OpenFormula
                 return cumulative && index == 5 ? "(-1)" : "0";
             }
             var argument = call.Arguments[index];
-            var (start, end) = cumulative || rateConversion || investmentGrowth || constantPrincipal ? Unwrap(argument) : default;
+            var (start, end) = cumulative || rateConversion || investmentGrowth || constantPrincipal || depreciation ? Unwrap(argument) : default;
             var directReference = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
             var raw = BindCalcScalarOperand(scope, stem, argument);
             var number = BindCalcNumberWithBlankCells(scope, stem, raw, directReference);

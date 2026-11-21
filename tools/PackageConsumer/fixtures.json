@@ -2034,6 +2034,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "basic-depreciation-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/basic-depreciation-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/basic-depreciation-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "annuity-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/annuity-formulas.ods.xml",

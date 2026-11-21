@@ -48,9 +48,7 @@ internal sealed partial class OpenFormula
             // Retain the rounding remainder of the sum and of its product with
             // the scaled rate. The leading payment can cancel either product.
             var adjusted = scope.Bind(stem + "sum", Add(advancePayment, scaledBalance));
-            var virtualBalance = scope.Bind(stem + "tmp", Subtract(adjusted, advancePayment));
-            var sumError = scope.Bind(stem + "se", Add(Subtract(advancePayment, Subtract(adjusted, virtualBalance)),
-                Subtract(scaledBalance, virtualBalance)));
+            var sumError = BindSumRemainder(scope, stem, advancePayment, scaledBalance, adjusted);
             var (high, low) = BindSignificandParts(scope, stem, adjusted);
             var product = scope.Bind(stem + "prod", $"{scaledRate}*{adjusted}");
             var cross = Add(Add(Subtract($"{rateHigh}*{high}", product), $"{rateHigh}*{low}"), $"{rateLow}*{high}");
@@ -65,6 +63,16 @@ internal sealed partial class OpenFormula
     }
 
     private static string Binary64ScaleExponent(string positive) => $"MAX(-1022,MIN(1023,INT(LOG({positive},2))))";
+
+    private static string BindSumRemainder(LetScope scope, string stem, string left, string right, string sum)
+    {
+        var virtualRight = scope.Bind(stem + "tmp", Difference(sum, left));
+        var leftError = Difference(left, Difference(sum, virtualRight));
+        var rightError = Difference(right, virtualRight);
+        return scope.Bind(stem + "se", Difference(leftError, $"-({rightError})"));
+
+        static string Difference(string x, string y) => $"STANDARDIZE({x},{y},1)";
+    }
 
     private static (string High, string Low) BindSignificandParts(LetScope scope, string stem, string value)
     {
