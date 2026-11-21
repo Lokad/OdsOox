@@ -9,10 +9,12 @@ internal sealed partial class OpenFormula
 
     private static bool IsScalarFinance(string name)
         => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC"
-            or "EFFECT" or "NOMINAL" or "RRI" or "PDURATION" or "ISPMT" or "SLN" or "SYD" or "DB" or "DDB";
+            or "EFFECT" or "NOMINAL" or "RRI" or "PDURATION" or "ISPMT" or "SLN" or "SYD" or "DB" or "DDB" or "VDB";
 
     private string? CompileScalarFinance(MappedCall call)
     {
+        if (call.Name == "VDB") { return CompileVariableBalance(call); }
+
         var rateConversion = call.Name is "EFFECT" or "NOMINAL";
         var investmentGrowth = call.Name is "RRI" or "PDURATION";
         var constantPrincipal = call.Name == "ISPMT";

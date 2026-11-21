@@ -2048,6 +2048,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "variable-balance-depreciation",
+    "family": "ods",
+    "source": "tests/fixtures/features/variable-balance-depreciation.ods.xml",
+    "expectations": "tests/fixtures/features/variable-balance-depreciation-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "annuity-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/annuity-formulas.ods.xml",

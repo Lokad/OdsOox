@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Report">
+      <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="10000"/>
+        <table:table-cell table:formula="of:=VDB([.A1];[.A2];[.A3];[.A4];[.A5];[.A6];[.A7])" office:value-type="float" office:value="5574.242424242425"/>
+        <table:table-cell table:formula="of:=VDB([.A1];[.A2];[.A3];[.A4];[.A5];[.A6];TRUE())"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="100"/>
+        <table:table-cell table:formula="of:=VDB(1E308;-1E308;1E308;0;1E-280;1E-70;FALSE())" office:value-type="float" office:value="2E-280"/>
+        <table:table-cell table:formula="of:=VDB(1E308;0;1000;500.25;500.75;900;TRUE())" office:value-type="float" office:value="4.5E-193"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="5.5"/>
+        <table:table-cell table:formula="of:=SUM(VDB([.A1];[.A2];[.A3];[.A4];[.A5];[.A6];[.A7]);1)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2.25"/>
+        <table:table-cell table:formula="of:=VDB([.A1];[.A2];[.A3];[.A4];[.A5];[.A6];[.A8])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="5.5"/>
+        <table:table-cell table:formula="of:=VDB([.A1];[.A2];[.A3];[.A4];[.A5];[.A6];[.A9])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1.2"/>
+        <table:table-cell table:formula="of:=VDB([.A1];[.A2];[.A3];[.A4];[.A5])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=VDB([.A1];[.A2];[.A3];[.A4];[.A5];[.A6];[.A7])"/>
+      </table:table-row>
+      <table:table-row><table:table-cell/></table:table-row>
+      <table:table-row><table:table-cell table:formula="of:=&quot;&quot;"/></table:table-row>
+      <table:table-row><table:table-cell office:value-type="boolean" office:boolean-value="true"/></table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>
