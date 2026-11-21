@@ -496,13 +496,13 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count > 254)
         { return UnsupportedReference("TEXTJOIN exceeds the XLSX limit of 252 text arguments."); }
         if (!ScalarArgument(call, call.Arguments[1])) { return null; }
-        return CheckTextAreas(call, "TEXTJOIN") ? FutureCall("TEXTJOIN", call.Arguments.Select(Argument)) : null;
+        return CheckSingleWorksheetAreas(call, "TEXTJOIN") ? FutureCall("TEXTJOIN", call.Arguments.Select(Argument)) : null;
     }
 
     private string? CompileConcat(MappedCall call)
     {
         const int NativeArguments = 253;
-        if (!CheckTextAreas(call, "CONCAT")) { return null; }
+        if (!CheckSingleWorksheetAreas(call, "CONCAT")) { return null; }
         var arguments = call.Arguments.Select(argument => argument.Start == argument.End ? "\"\"" : Argument(argument)).ToArray();
         if (arguments.Length <= NativeArguments) { return FutureCall("CONCAT", arguments); }
         // Calc accepts up to 255 arguments. Group the initial two or three into
@@ -542,7 +542,7 @@ internal sealed partial class OpenFormula
         return TokenText((call.Opening, tokens.Count)) + ")";
     }
 
-    private bool CheckTextAreas(MappedCall call, string name)
+    private bool CheckSingleWorksheetAreas(MappedCall call, string name)
     {
         foreach (var argument in call.Arguments)
         {

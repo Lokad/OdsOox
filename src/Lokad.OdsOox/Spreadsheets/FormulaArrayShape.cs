@@ -3,7 +3,7 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private bool InArrayCalculation() => arrayFormula || frames.Exists(static frame => frame.Mapped is { } parent
-        && (parent.Name == "SUMPRODUCT" || IsPairedStatistic(parent.Name)));
+        && (parent.Name == "SUMPRODUCT" || IsPairedStatistic(parent.Name) || parent is { Name: "XNPV", Arguments.Count: > 0 }));
 
     private (int Rows, int Columns)? StaticOperandExtent((int Start, int End) argument)
     {

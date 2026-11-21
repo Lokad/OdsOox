@@ -267,6 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
+| Finance | XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -280,6 +281,13 @@ require loss permission. Recalculation uses the consumer's coercion and error ru
 
 `IFNA` keeps a live scalar fallback for `#N/A` and propagates other errors. Both arguments
 are required. Direct area arguments require loss permission.
+
+`XNPV` takes a scalar rate and pairs at least two cash flows and dates in row order.
+The sequences may have different shapes with equal entry counts. Calc truncates fractional
+dates and discounts from the first date on a 365-day basis. Sequence text and blanks count
+as zero, and logicals count as 1 or 0. Rate errors propagate. Invalid schedules and
+unrepresentable discount factors produce `#VALUE!`. Recalculation uses `LET` and `SEQUENCE`.
+Multi-sheet areas and unions require loss permission.
 
 `ERROR.TYPE` preserves live scalar classification of the seven standard spreadsheet errors.
 Non-errors return `#N/A`. Explicit multi-cell areas, reference unions and Calc's internal
