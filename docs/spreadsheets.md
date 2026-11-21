@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | IRR, NPV, XNPV |
+| Finance | IRR, NPV, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -288,6 +288,14 @@ selects the root when several exist. Recalculation uses `LET`, `SEQUENCE` and `F
 for up to 20 Newton steps, with `#NUM!` for non-convergence. A named one-cell input
 returns `#VALUE!`. A saved Calc `Err:523` cache maps to `#NUM!` with loss permission.
 Multi-sheet areas and unions require loss permission.
+
+`XIRR` pairs payments and dates in row order on a 365-day basis, with the same date
+truncation as `XNPV`. The guess selects among possible roots and defaults to 10% when
+omitted or empty text. A blank cell used as the guess counts as zero. A schedule requires
+at least one positive and one negative payment. Invalid schedules and non-convergence
+return `#VALUE!`. Excel recalculation uses `REDUCE` and `LAMBDA` to try the guess and
+Calc's restart grid. The pinned Calc build uses its native `XIRR`. Nested `XIRR` calls,
+multi-sheet areas and unions require loss permission.
 
 `NPV` discounts from period one. Worksheet areas are visited by row, skipping blanks and
 text. Numbers and logicals each use one period, including zero and false. Constant

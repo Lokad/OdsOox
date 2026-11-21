@@ -11,35 +11,57 @@ internal sealed partial class OpenFormula
         // this scope intact when another translated function consumes it.
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.xnpv.", InLetComposition()), nested: false);
         var rate = BindCalcScalarNumber(scope, "r", call.Arguments[0], emptyTextIsZero: false);
-        var values = scope.Bind("v", Argument(call.Arguments[1]), GeneratedLetOperand(call.Arguments[1]));
-        var dates = scope.Bind("d", Argument(call.Arguments[2]), GeneratedLetOperand(call.Arguments[2]));
+        var cashFlows = BindDatedCashFlows(scope, call.Arguments[1], call.Arguments[2], iterative: false);
+        // The first payment is undiscounted even at a rate of minus one.
+        var years = cashFlows.Years;
+        var sum = $"SUMPRODUCT({DatedCashFlowNumbers(cashFlows.Values)}/IF({years}=0,1,POWER(1+{rate},{years})))";
+        var result = $"IF(ISERROR({rate}),{rate},IFERROR(IF({cashFlows.InvalidShape},#VALUE!,{sum}),#VALUE!))";
+        return FinishDatedCashFlowFormula(call, scope, result);
+    }
+
+    private sealed record DatedCashFlows(string Values, string Positions, string Days, string Years, string InvalidShape);
+
+    private DatedCashFlows BindDatedCashFlows(LetScope scope, (int Start, int End) paymentsArgument,
+        (int Start, int End) datesArgument, bool iterative)
+    {
+        var values = scope.Bind("v", Argument(paymentsArgument), GeneratedLetOperand(paymentsArgument));
+        var dates = scope.Bind("d", Argument(datesArgument), GeneratedLetOperand(datesArgument));
         var rows = scope.Bind("vr", $"ROWS({values})");
         var columns = scope.Bind("vc", $"COLUMNS({values})");
         var dateRows = scope.Bind("dr", $"ROWS({dates})");
         var dateColumns = scope.Bind("dc", $"COLUMNS({dates})");
         var sameShape = scope.Bind("same", $"AND({rows}={dateRows},{columns}={dateColumns})");
-        var wholeDays = scope.Bind("days", $"TRUNC({NumericSequence(dates)})");
+        var wholeDays = scope.Bind("days", $"TRUNC({DatedCashFlowNumbers(dates)})");
+        if (iterative)
+        {
+            // The Calc add-in accepts signed 32-bit date serials; its Windows adapter
+            // supplies zero when truncation produces a value outside that range.
+            wholeDays = scope.Bind("serial", $"IF(({wholeDays}<-2147483648)+({wholeDays}>2147483647),0,{wholeDays})");
+        }
 
         // Align equal-length sequences in row order without building a widened
         // row or taller column. INDEX needs numeric arrays for both coordinates.
-        var position = scope.Bind("pos", $"IF({sameShape},0,_xlfn.SEQUENCE({rows},{columns},0))");
+        var sequence = $"_xlfn.SEQUENCE({rows},{columns},0)";
+        var position = scope.Bind("pos", iterative ? sequence : $"IF({sameShape},0,{sequence})");
         var coordinate = CashFlowCoordinates(position, dateRows, dateColumns, columnOrder: false, vector: true);
         var paired = scope.Bind("paired", $"IF({sameShape},{wholeDays},INDEX({wholeDays},{coordinate}))");
         var years = scope.Bind("years", $"({paired}-INDEX({wholeDays},1,1))/365");
 
         var count = $"{rows}*{columns}";
         var outside = $"OR({count}<2,{count}<>{dateRows}*{dateColumns})";
-        // The first payment is undiscounted even at a rate of minus one.
-        var sum = $"SUMPRODUCT({NumericSequence(values)}/IF({years}=0,1,POWER(1+{rate},{years})))";
-        var result = $"IF(ISERROR({rate}),{rate},IFERROR(IF({outside},#VALUE!,{sum}),#VALUE!))";
+        return new(values, position, paired, years, outside);
+    }
+
+    private string FinishDatedCashFlowFormula(MappedCall call, LetScope scope, string result)
+    {
         var expression = $"SUMPRODUCT({scope.Finish(call, result)})";
-        CheckNesting(expression, "XNPV");
+        CheckNesting(expression, call.Name);
         // Excel otherwise applies implicit intersection to arrays bound inside LET.
         arrayFormula = true;
         return expression;
-
-        static string NumericSequence(string data) => $"IF(ISTEXT({data}),0,{data}*1)";
     }
+
+    private static string DatedCashFlowNumbers(string data) => $"IF(ISTEXT({data}),0,{data}*1)";
 
     private enum CashFlowKind { Scalar, Reference, Matrix, Named }
     private sealed record PeriodicSelection(string Area, IReadOnlyList<string> Selectors, bool SingleWorksheet);

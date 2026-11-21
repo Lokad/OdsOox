@@ -113,6 +113,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "IRR" => CompileIrr(call),
+                        "XIRR" => CompileXirr(call),
                         "NPV" => CompileNpv(call),
                         "XNPV" => CompileXnpv(call),
                         "SEARCH" => CompileSearch(call),
@@ -213,7 +214,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     if (consumer is { Name: "ERROR.TYPE" })
                     { return Unsupported("ERROR.TYPE requires a scalar argument; reference unions have no qualified mapping."); }
-                    if (consumer is { Name: "MULTINOMIAL" or "IRR" or "NPV" or "XNPV" })
+                    if (consumer is { Name: "MULTINOMIAL" or "IRR" or "XIRR" or "NPV" or "XNPV" })
                     { return Unsupported(consumer.Name + " requires separate number sequences. Reference unions are omitted."); }
                     if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
                     if (consumer is { } businessDay && IsBusinessDayFunction(businessDay.Name))
@@ -248,7 +249,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 && (IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                     && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
                     || statistic.Name == "MULTINOMIAL" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
-                    || statistic is { Name: "IRR", Arguments.Count: 0 } || InIrrIndexSource(statistic)))
+                    || statistic is { Name: "IRR", Arguments.Count: 0 } or { Name: "XIRR", Arguments.Count: < 2 }
+                    || InIrrIndexSource(statistic)))
             {
                 var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
                 if (array is null) { return null; }
@@ -361,7 +363,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 } or { Name: "IRR", Arguments.Count: 0 } || InArrayCalculation()
                     && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
-                    or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "IRR" or "NPV" or "XNPV"
+                    or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "IRR" or "XIRR" or "NPV" or "XNPV"
                     || mappedIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)

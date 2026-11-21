@@ -1978,6 +1978,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "xirr-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/xirr-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/xirr-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "npv-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/npv-formulas.ods.xml",
