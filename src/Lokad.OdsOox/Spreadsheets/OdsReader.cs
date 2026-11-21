@@ -492,11 +492,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         {
             if (legacyError)
             {
-                // These Calc codes collapse to less specific native errors in the producer's XLSX export.
+                // Calc-specific codes require a less specific native error. Use the native
+                // convergence error for Err:523, consistent with recalculation in Excel.
                 var mappedError = value switch
                 {
                     "Err:502" or "Err:504" or "Err:508" or "Err:509" or "Err:510" or "Err:511" or "Err:522" => "#VALUE!",
                     "Err:518" => "#N/A",
+                    "Err:523" => "#NUM!",
                     "#ADDIN?" or "#MACRO?" => "#NAME?",
                     _ => null
                 };

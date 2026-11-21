@@ -59,7 +59,6 @@ public sealed class SpreadsheetNativeErrorTests
     [InlineData("caption")]
     [InlineData("#SPILL!")]
     [InlineData("Err:529")]
-    [InlineData("Err:523")]
     [InlineData("#DIV/0!</text:p><text:p>#N/A")]
     [InlineData("")]
     public Task LegacyEmptyScalarsNeedOneRecognizedErrorResult(string display)
@@ -77,6 +76,7 @@ public sealed class SpreadsheetNativeErrorTests
     [InlineData("", "Err:510", "#VALUE!")] [InlineData("", "Err:511", "#VALUE!")]
     [InlineData("", "Err:518", "#N/A")]
     [InlineData("", "Err:522", "#VALUE!")]
+    [InlineData("", "Err:523", "#NUM!")]
     [InlineData("", "#ADDIN?", "#NAME?")] [InlineData("", "#MACRO?", "#NAME?")]
     [InlineData("#REF!", "Err:502", "#REF!")]
     public async Task CalcSpecificErrorOrConflictingDisplayRequiresDiagnosedLoss(string scalar, string display, string code)
