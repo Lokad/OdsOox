@@ -37,6 +37,11 @@ internal sealed partial class OpenFormula
             }
             var argument = call.Arguments[slot];
             var (first, last, signed, _) = UnwrapSignedOperand(argument);
+            if (!signed && NumericLogicalLiteral(first, last) is { } logical)
+            {
+                values[slot] = logical;
+                continue;
+            }
             if (first + 1 == last && tokens[first].Numeric)
             {
                 var literal = Argument(argument);

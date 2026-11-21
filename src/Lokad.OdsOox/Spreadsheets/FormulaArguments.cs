@@ -130,6 +130,10 @@ internal sealed partial class OpenFormula
         return true;
     }
 
+    private string? NumericLogicalLiteral(int start, int end)
+        => end == start + 2 && tokens[start + 1].Text == ")"
+            ? tokens[start].Text switch { "TRUE(" => "1", "FALSE(" => "0", _ => null } : null;
+
     private void ReplaceMapped(MappedCall call, string expression)
     {
         var extent = call.Name switch
@@ -300,10 +304,7 @@ internal sealed partial class OpenFormula
         string? DirectOperand((int Start, int End) argument)
         {
             var (first, last, signed, _) = UnwrapSignedOperand(argument);
-            if (last == first + 2 && tokens[last - 1].Text == ")" && !signed)
-            {
-                return tokens[first].Text switch { "TRUE(" => "1", "FALSE(" => "0", _ => null };
-            }
+            if (!signed && NumericLogicalLiteral(first, last) is { } logical) { return logical; }
             if (last != first + 1) { return null; }
             var token = tokens[first];
             if (token.NumericLiteral) { return TokenText(argument); }
@@ -352,7 +353,7 @@ internal sealed partial class OpenFormula
         var (start, end) = Unwrap(argument);
         // Direct logicals are numeric in Calc, while RANK keeps direct text in its sample as text.
         return (coerceText && end == start + 1 && tokens[start].Text.StartsWith('"'))
-            || (end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(") && tokens[start + 1].Text == ")")
+            || NumericLogicalLiteral(start, end) is not null
             ? "(" + data + ")*1" : data;
     }
 

@@ -84,6 +84,21 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    [Theory]
+    [InlineData("of:=VDB(100;[.A2];5;1.5;4;2;(FALSE()))", "of:=VDB(100;[.A2];5;1.5;4;2;0)")]
+    [InlineData("of:=VDB(TRUE();0;5;0;4;2;TRUE())", "of:=VDB(1;0;5;0;4;2;1)")]
+    public async Task VariableBalanceLogicalLiteralsUseNumericOperands(string logical, string numeric)
+    {
+        using var input = Input([Cell(logical, "float", "1"), Cell(numeric, "float", "1")], "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = Cells(zip);
+        var logicalFormula = Assert.IsType<XElement>(cells[0].Element(S + "f"));
+        var numericFormula = Assert.IsType<XElement>(cells[1].Element(S + "f"));
+        Assert.Equal(numericFormula.Value, logicalFormula.Value);
+        await Validate(output);
+    }
+
     [Fact]
     public async Task FormulaCachesRetainTypesPrecisionEmptyStringsAndMissingValues()
     {
