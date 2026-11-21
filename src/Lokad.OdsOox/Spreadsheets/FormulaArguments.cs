@@ -16,6 +16,9 @@ internal sealed partial class OpenFormula
         public bool IndexHasArea { get; set; }
         public string? FinanceSelectionFailure { get; set; }
         public bool HasFinanceIndexProjection { get; set; }
+        public string? FinanceSliceReference { get; set; }
+        public int FinanceSliceCount { get; set; }
+        public bool HasArrayDepreciation { get; set; }
         public LetProgram? GeneratedLet { get; set; }
         public PermutationArgument? FirstPermutation { get; set; }
         public List<PermutationArgument>? SharedPermutations { get; set; }
@@ -168,7 +171,8 @@ internal sealed partial class OpenFormula
             tokens[^1] = tokens[^1] with
             {
                 GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ProductFactor = call.ProductFactor,
-                ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure
+                ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
+                FinanceSliceReference = call.FinanceSliceReference
             };
         }
         if (cashFlowSelection is not null)
@@ -232,8 +236,17 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string CompileSumProduct(MappedCall call)
+    private string? CompileSumProduct(MappedCall call)
     {
+        if (call.HasArrayDepreciation)
+        {
+            if (call.Arguments.Count != 1)
+            { return UnsupportedReference("Live depreciation slices require one SUMPRODUCT operand."); }
+            var depreciation = SumDepreciation();
+            CheckNesting(depreciation, call.Name);
+            arrayFormula = true;
+            return depreciation;
+        }
         if (call.SharedPermutations is { } permutations) { return CompileSharedProducts(permutations, null); }
         if (call.PermutationProduct is { } product && IsCompletePermutationProduct(call, product))
         { return CompileSharedProducts(null, product); }
@@ -271,6 +284,22 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;
+
+        string SumDepreciation()
+        {
+            var argument = call.Arguments[0];
+            var scope = new LetScope(DepreciationBindingPrefix, InLetComposition(), NextVariableBalanceBinding);
+            var raw = scope.Bind("raw", TokenText(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+            var values = scope.Bind("values", Coerce(raw));
+            var sum = scope.Bind("sum", $"SUMPRODUCT({values})");
+            var rows = scope.Bind("rows", $"IFERROR(ROWS({values}),1)");
+            var columns = scope.Bind("cols", $"IFERROR(COLUMNS({values}),1)");
+            var size = scope.Bind("size", $"{rows}*{columns}");
+            var ordinal = scope.Bind("err", $"IF(ISERROR({sum}),MIN(IF(ISERROR({values}),{ColumnMajorPositions(rows, columns)},{size})),{size})");
+            // Calc visits array errors by column and Excel visits them by row.
+            var coordinates = CashFlowCoordinates(ordinal, rows, columns, columnOrder: true, vector: false);
+            return scope.Finish(call, $"IF({ordinal}<{size},INDEX({values},{coordinates}),{sum})", CompactVariableBalanceBindings);
+        }
 
         string CompileSharedProducts(IReadOnlyList<PermutationArgument>? direct, PermutationProduct? product)
         {

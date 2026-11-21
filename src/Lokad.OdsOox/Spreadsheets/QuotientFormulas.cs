@@ -51,16 +51,21 @@ internal sealed partial class OpenFormula
 
     private string PreserveEagerOperandError((int Start, int End) argument, string raw, string result, string? pairedOperand)
     {
+        var eagerError = EagerOperandCondition(argument, raw, pairedOperand);
+        return eagerError is null ? result : $"IF({eagerError},{raw},{result})";
+    }
+
+    private string? EagerOperandCondition((int Start, int End) argument, string raw, string? pairedOperand)
+    {
         // Expression errors occur before the function coerces the operands in reverse order.
         var (start, end) = Unwrap(argument);
         var single = end == start + 1;
-        if (single && IsError(tokens[start].Text)) { return result; }
+        if (single && IsError(tokens[start].Text)) { return null; }
         // Calc loses the reference type of an INDEX result with a cell error when LET binds it.
         var selection = single && tokens[start].FinanceIndexSelection ? tokens[start].Text : null;
-        var eagerError = pairedOperand is not null ? PairedEagerOperandError(raw, pairedOperand, selection)
+        return pairedOperand is not null ? PairedEagerOperandError(raw, pairedOperand, selection)
             : selection is not null ? $"IF(ISERROR({raw}),NOT(ISREF({selection})),FALSE())"
             : $"AND(ISERROR({raw}),NOT(ISREF({raw})))";
-        return $"IF({eagerError},{raw},{result})";
     }
 
     private static string PairedEagerOperandError(string raw, string peer, string? reference = null)
@@ -76,10 +81,13 @@ internal sealed partial class OpenFormula
         => BindCalcNumberWithBlankCells(scope, stem, raw, directReference: false);
 
     private static string BindCalcNumberWithBlankCells(LetScope scope, string stem, string raw, bool directReference)
+        => BindCalcNumberWithBlankCells(scope, stem, raw, directReference ? raw : null);
+
+    private static string BindCalcNumberWithBlankCells(LetScope scope, string stem, string raw, string? reference)
     {
         var number = BindCalcScalarCoercion(scope, stem, raw);
         // Calc imports an empty literal cell as blank. Formula-produced empty text gives #VALUE!.
-        if (directReference) { return scope.Bind(stem + "val", $"IF({raw}=\"\",IF(_xlfn.ISFORMULA({raw}),#VALUE!,0),{number})"); }
+        if (reference is not null) { return scope.Bind(stem + "val", $"IF({raw}=\"\",IF(_xlfn.ISFORMULA({reference}),#VALUE!,0),{number})"); }
         var emptyCell = $"IF({raw}=\"\",IF(ISREF({raw}),NOT(_xlfn.ISFORMULA({raw})),FALSE()),FALSE())";
         return scope.Bind(stem + "val", $"IF({emptyCell},0,{number})");
     }

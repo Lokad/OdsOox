@@ -104,6 +104,40 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.D3];[.E1];0)))", "B1:D3", null)]
+    [InlineData("of:=SUMPRODUCT(IFERROR(SYD(INDEX([.B1:.D3];[.E1];0);10;5;INDEX([.B1:.C2];0;[.E2]));0))",
+        "B1:D3", "B1:C2")]
+    public async Task DepreciationSlicesKeepLiveRangeEndpointsWithinSumProduct(string source, string first, string? second)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        var expression = formula.Value;
+        Assert.Contains($"_xlfn.ISFORMULA((INDEX({first},", expression, StringComparison.Ordinal);
+        Assert.Contains($"):INDEX({first},", expression, StringComparison.Ordinal);
+        Assert.Contains("SUMPRODUCT(", expression, StringComparison.Ordinal);
+        Assert.DoesNotContain("COLUMN()", expression, StringComparison.Ordinal);
+        if (second is not null)
+        {
+            Assert.Contains($"):INDEX({second},", expression, StringComparison.Ordinal);
+            Assert.Contains("_xlfn.EXPAND(", expression, StringComparison.Ordinal);
+        }
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task ScalarIndexReferenceErrorCanBeOverriddenByASliceOperand()
+    {
+        using var input = Input(Cell("of:=SUMPRODUCT(SLN(INDEX([.B1:.D3];1;1);10;INDEX([.B1:.D3];0;2)))", "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Contains("NOT(ISREF(INDEX(B1:D3,1,1)))", formula.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("of:=VDB(100;[.A2];5;1.5;4;2;(FALSE()))", "of:=VDB(100;[.A2];5;1.5;4;2;0)")]
     [InlineData("of:=VDB(TRUE();0;5;0;4;2;TRUE())", "of:=VDB(1;0;5;0;4;2;1)")]
     public async Task VariableBalanceLogicalLiteralsUseNumericOperands(string logical, string numeric)
@@ -353,7 +387,9 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=RATE(2;230;-100;-362;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=PPMT(0.05;2;4;1000;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=CUMPRINC(0.05;4;1000;1;3;[.B1:.B3])", "Explicit areas")]
-    [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1)))", "requires a scalar worksheet formula.")]
+    [InlineData("of:=SUMPRODUCT(VDB(100;10;5;1;INDEX([.B1:.B3];0;1)))", "requires a scalar worksheet formula")]
+    [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1)+1))", "each live INDEX slice as a complete operand")]
+    [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1));[.C1:.C3])", "require one SUMPRODUCT operand")]
     [InlineData("of:=FV(INDEX([.B1:.B3];0;1;1);4;-50;-500)", "requires at most three arguments")]
     [InlineData("of:=SLN(100;10;INDEX([.B1:.B3]+1;2;1))", "requires one explicit worksheet range.")]
     [InlineData("of:=SLN(100;10;INDEX([$First.$B$1:$Last.$B$3];2;1))", "requires one explicit worksheet range.")]

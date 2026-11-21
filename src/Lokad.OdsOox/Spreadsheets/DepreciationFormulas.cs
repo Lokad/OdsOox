@@ -2,10 +2,75 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private static string BindDepreciation(LetScope scope, string cost, string salvage, string life, string? period)
+    private static bool IsArrayDepreciation(string name) => name is "SLN" or "SYD";
+
+    private string? CompileArrayDepreciation(MappedCall call)
     {
-        var (basis, basisPower, _) = BindScaledFinanceDifference(scope, "basis", cost, salvage, minimumUnit: false);
-        var (scaledLife, lifePower) = BindNormalizedFinanceNumber(scope, "life", life);
+        var references = call.Arguments.Select(SliceReference).ToArray();
+        if (references.Count(reference => reference is not null) != call.FinanceSliceCount)
+        { return UnsupportedReference("Array depreciation requires each live INDEX slice as a complete operand."); }
+
+        var scope = new LetScope(DepreciationBindingPrefix, nested: true, NextVariableBalanceBinding);
+        var numbers = new string[references.Length];
+        var eagerErrors = new List<(string Raw, string Condition)>();
+        var sizes = new List<(int Slot, string Rows, string Columns)>();
+        for (var index = 0; index < references.Length; index++)
+        {
+            var argument = call.Arguments[index];
+            var (start, end) = Unwrap(argument);
+            if (start == end) { numbers[index] = "0"; continue; }
+            var slice = references[index];
+            var direct = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
+            var raw = BindFinanceOperand(scope, "operand", argument, out var failure);
+            numbers[index] = BindCalcNumberWithBlankCells(scope, "number", raw, slice ?? (direct ? raw : null));
+            if (!direct && (failure ?? EagerOperandCondition(argument, raw, null)) is { } condition)
+            { eagerErrors.Add((raw, condition)); }
+            if (slice is not null)
+            {
+                sizes.Add((index, BindOperandExtent(scope, "rows", "ROWS", raw, null),
+                    BindOperandExtent(scope, "columns", "COLUMNS", raw, null)));
+            }
+        }
+
+        var rows = Maximum("rows", sizes.Select(size => size.Rows));
+        var columns = Maximum("columns", sizes.Select(size => size.Columns));
+        if (sizes.Count > 1)
+        {
+            // Each singleton axis broadcasts. Other exhausted axes contribute a coercion error.
+            foreach (var (slot, height, width) in sizes)
+            {
+                var broadcast = $"0*_xlfn.SEQUENCE(IF({height}=1,{rows},{height}),IF({width}=1,{columns},{width}))";
+                // Calc propagates an error passed directly as EXPAND's fill argument.
+                var padded = scope.Bind("padded", $"_xlfn.EXPAND({numbers[slot]}+{broadcast},{rows},{columns},\"missing\")");
+                numbers[slot] = scope.Bind("present", $"IF(ISTEXT({padded}),#VALUE!,{padded})");
+            }
+        }
+        var result = BindDepreciation(scope, numbers[0], numbers[1], numbers[2],
+            call.Name == "SYD" ? numbers[3] : null, pointwise: true);
+        foreach (var value in numbers) { result = $"IF(ISERROR({value}),{value},{result})"; }
+        for (var index = eagerErrors.Count - 1; index >= 0; index--)
+        {
+            var (raw, condition) = eagerErrors[index];
+            result = $"IF({condition},{raw}+0*_xlfn.SEQUENCE({rows},{columns}),{result})";
+        }
+        var expression = scope.Finish(call, result, CompactVariableBalanceBindings);
+        CheckNesting(expression, call.Name);
+        return expression;
+
+        string Maximum(string stem, IEnumerable<string> extents)
+            => sizes.Count == 1 ? extents.First() : scope.Bind(stem, $"MAX({string.Join(',', extents)})");
+
+        string? SliceReference((int Start, int End) argument)
+        {
+            var (start, end) = Unwrap(argument);
+            return end == start + 1 ? tokens[start].FinanceSliceReference : null;
+        }
+    }
+
+    private static string BindDepreciation(LetScope scope, string cost, string salvage, string life, string? period, bool pointwise)
+    {
+        var (basis, basisPower, _) = BindScaledFinanceDifference(scope, "basis", cost, salvage, minimumUnit: false, pointwise);
+        var (scaledLife, lifePower) = BindNormalizedFinanceNumber(scope, "life", life, pointwise);
         if (period is null)
         {
             var straightLine = BindRestoredFinanceValue(scope, $"{basis}/{scaledLife}", $"{basisPower}-{lifePower}");
@@ -13,16 +78,17 @@ internal sealed partial class OpenFormula
         }
 
         var next = scope.Bind("next", $"STANDARDIZE(1,-{life},1)");
-        var (scaledNext, nextPower) = BindNormalizedFinanceNumber(scope, "next", next);
-        var (tail, tailPower, tailScale) = BindScaledFinanceDifference(scope, "tail", life, period, minimumUnit: true);
+        var (scaledNext, nextPower) = BindNormalizedFinanceNumber(scope, "next", next, pointwise);
+        var (tail, tailPower, tailScale) = BindScaledFinanceDifference(scope, "tail", life, period, minimumUnit: true, pointwise);
         // Keep the error from subtracting the periods in case adding one cancels the leading difference.
         // Equal periods give a tail of exactly one even when its scaled value would be subnormal.
         var remainder = BindSumRemainder(scope, "tail", $"{life}/{tailScale}", $"-({period}/{tailScale})", tail);
         var equalPeriods = scope.Bind("equal", $"SIGN({tail})=0");
         var remaining = scope.Bind("remaining", $"IF({equalPeriods},1,STANDARDIZE(STANDARDIZE({tail},-1/{tailScale},1),-{remainder},1))");
-        var (scaledRemaining, remainingPower) = BindNormalizedFinanceNumber(scope, "remaining", remaining);
+        var (scaledRemaining, remainingPower) = BindNormalizedFinanceNumber(scope, "remaining", remaining, pointwise);
         var exponent = $"{basisPower}+{remainingPower}+IF({equalPeriods},0,{tailPower})-{lifePower}-{nextPower}";
         var value = BindRestoredFinanceValue(scope, $"2*{basis}*{scaledRemaining}/{scaledLife}/{scaledNext}", exponent);
-        return $"IF(OR(SIGN({life})=0,SIGN({next})=0),#NUM!,IFERROR({value},#NUM!))";
+        var invalidLife = pointwise ? $"(SIGN({life})=0)+(SIGN({next})=0)" : $"OR(SIGN({life})=0,SIGN({next})=0)";
+        return $"IF({invalidLife},#NUM!,IFERROR({value},#NUM!))";
     }
 }

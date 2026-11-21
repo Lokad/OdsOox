@@ -137,7 +137,7 @@ internal sealed partial class OpenFormula
             var reference = kind == CashFlowKind.Named ? Bind("ref", $"ISREF({raw})") : kind == CashFlowKind.Reference ? "TRUE()" : "FALSE()";
             var columnOrder = kind == CashFlowKind.Matrix;
             var position = Bind("p", columnOrder
-                ? $"_xlfn.SEQUENCE({rows},1,0)+{rows}*_xlfn.SEQUENCE(1,{columns},0)"
+                ? ColumnMajorPositions(rows, columns)
                 : $"_xlfn.SEQUENCE({rows},{columns},0)");
             var count = Bind("k", $"SUMPRODUCT({mask})");
             var firstInvalid = Bind("i", $"MIN(IF(ISERROR({raw})+IF({reference},0,1-{mask}),{position},{size}))");

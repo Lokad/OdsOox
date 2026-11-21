@@ -374,8 +374,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var mappedIndex = function == "INDEX" && (InScalarIndexContext()
                     || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 } || IsCashFlowProjection(InnermostMappedCall()) || InArrayCalculation()
                     && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
-                var financeIndex = function == "INDEX" && !mappedIndex
-                    && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name);
+                var financeIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
+                    && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
                     || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
@@ -643,6 +643,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReturnsText { get; init; }
         public bool FinanceIndexSelection { get; init; }
         public string? FinanceSelectionFailure { get; init; }
+        public string? FinanceSliceReference { get; init; }
         public CashFlowKind PeriodicCashFlow { get; init; }
         public PeriodicSelection? CashFlowSelection { get; init; }
         public LetProgram? GeneratedLet { get; init; }

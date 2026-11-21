@@ -15,24 +15,36 @@ internal sealed partial class OpenFormula
     private static string FinanceLogOnePlus(string value)
         => $"IF(ABS({value})<1E-4,{value}*({LogOnePlusRatioSeries(value)}),LN(STANDARDIZE(1,-{value},1)))";
 
-    private static (string Value, string Power) BindNormalizedFinanceNumber(LetScope scope, string stem, string value)
+    private static (string Value, string Power) BindNormalizedFinanceNumber(LetScope scope, string stem, string value, bool pointwise = false)
     {
-        var power = BindFinanceScalePower(scope, stem, value);
+        var power = BindFinanceScalePower(scope, stem, value, pointwise);
         return (scope.Bind(stem + "scaled", $"{value}/POWER(2,{power})"), power);
     }
 
     private static (string Value, string Power, string Scale) BindScaledFinanceDifference(
-        LetScope scope, string stem, string left, string right, bool minimumUnit)
+        LetScope scope, string stem, string left, string right, bool minimumUnit, bool pointwise = false)
     {
         var minimum = minimumUnit ? ",1" : "";
-        var magnitude = scope.Bind(stem + "larger", $"MAX(ABS({left}),ABS({right}){minimum})");
-        var power = BindFinanceScalePower(scope, stem, magnitude);
+        var magnitude = pointwise ? PointwiseMagnitude() : scope.Bind(stem + "larger", $"MAX(ABS({left}),ABS({right}){minimum})");
+        var power = BindFinanceScalePower(scope, stem, magnitude, pointwise);
         var scale = scope.Bind(stem + "scale", $"POWER(2,{power})");
         return (scope.Bind(stem, $"STANDARDIZE({left}/{scale},{right}/{scale},1)"), power, scale);
+
+        string PointwiseMagnitude()
+        {
+            var a = scope.Bind(stem + "absLeft", $"ABS({left})");
+            var b = scope.Bind(stem + "absRight", $"ABS({right})");
+            var larger = scope.Bind(stem + "larger", $"IF({a}>{b},{a},{b})");
+            return minimumUnit ? scope.Bind(stem + "unit", $"IF({larger}<1,1,{larger})") : larger;
+        }
     }
 
-    private static string BindFinanceScalePower(LetScope scope, string stem, string value)
-        => scope.Bind(stem + "power", $"IF(SIGN({value})=0,0,{Binary64ScaleExponent($"ABS({value})")})");
+    private static string BindFinanceScalePower(LetScope scope, string stem, string value, bool pointwise)
+    {
+        if (!pointwise) { return scope.Bind(stem + "power", $"IF(SIGN({value})=0,0,{Binary64ScaleExponent($"ABS({value})")})"); }
+        var exponent = scope.Bind(stem + "exponent", $"IF(SIGN({value})=0,0,INT(LOG(ABS({value}),2)))");
+        return scope.Bind(stem + "power", $"IF({exponent}<-1022,-1022,IF({exponent}>1023,1023,{exponent}))");
+    }
 
     private static string BindRestoredFinanceValue(LetScope scope, string significandExpression, string exponentExpression)
     {

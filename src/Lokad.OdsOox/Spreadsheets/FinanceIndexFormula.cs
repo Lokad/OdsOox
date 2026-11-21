@@ -13,14 +13,16 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("INDEX in a finance operand requires at most three arguments for a worksheet range."); }
         if (!IsWorksheetIndexRange(call.Arguments[0]))
         { return UnsupportedReference("INDEX in a finance operand requires one explicit worksheet range."); }
-        if (namedDefinition || validationScalar || validationRange || InAuthoredArrayCalculation())
-        { return UnsupportedReference("INDEX with live positions in finance requires a scalar worksheet formula."); }
+        var array = InAuthoredArrayCalculation();
+        var sumProduct = array && IsArrayDepreciation(consumer.Name) ? DepreciationArrayConsumer(consumer) : null;
+        if (namedDefinition || validationScalar || validationRange || array && sumProduct is null)
+        { return UnsupportedReference("INDEX with live finance positions requires a scalar worksheet formula or an SLN or SYD slice in SUMPRODUCT."); }
         if (!DateCalendarSupported || NullYear != 1930)
         { return UnsupportedReference("INDEX with live finance positions requires the default calendar settings for text coercion."); }
         if (!ScalarArgument(call, Selector(1)) || !ScalarArgument(call, Selector(2))) { return null; }
 
         var prefix = "_xlpm.ix." + (financeIndexBindings++).ToString(CultureInfo.InvariantCulture) + ".";
-        var scope = new LetScope(prefix, true, consumer.Name == "VDB" ? NextVariableBalanceBinding : null);
+        var scope = new LetScope(prefix, true, consumer.Name == "VDB" || array ? NextVariableBalanceBinding : null);
         var rawRow = Position(1, "rawRow", out var rowExpression);
         var rawColumn = Position(2, "rawColumn", out var columnExpression);
         var (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn);
@@ -42,22 +44,43 @@ internal sealed partial class OpenFormula
         }
 
         var failure = scope.Bind("failure", $"IFERROR(({row}>{height})+({column}>{width})+(MIN({row},{column})<0)+ISERROR({selector}),1)");
-        var corner = $"INDEX({range},1,1)";
-        var localRow = scope.Bind("localRow", $"IF({row},{row},IF({height}=1,1,ROW()-ROW({corner})+1))");
-        var localColumn = scope.Bind("localColumn", $"IF({column},{column},IF({width}=1,1,COLUMN()-COLUMN({corner})+1))");
-        var (first, _) = Unwrap(call.Arguments[0]);
-        var sameSheet = tokens[first].Area?.First.Sheet is null ? "" : $",_xlfn.SHEET({range})=_xlfn.SHEET()";
-        var rectangle = $"AND({row}=0,{column}=0,{height}>1,{width}>1{sameSheet})";
-        var misses = $"OR({localRow}<1,{localRow}>{height},{localColumn}<1,{localColumn}>{width},{rectangle})";
-        var selectedRow = $"IF(ISERROR({selector}),{selector},IF({failure},{row},IF({misses},#VALUE!,{localRow})))";
-        var selectedColumn = $"IFERROR(IF({failure},{column},{localColumn}),1)";
-        var expression = scope.Finish(call, $"INDEX({range},{selectedRow},{selectedColumn})");
+        string expression;
+        if (sumProduct is not null)
+        {
+            var firstRow = $"IF({row},{row},1)";
+            var firstColumn = $"IF({column},{column},1)";
+            var lastRow = $"IF({row},{row},{height})";
+            var lastColumn = $"IF({column},{column},{width})";
+            var reference = $"(INDEX({range},{firstRow},{firstColumn}):INDEX({range},{lastRow},{lastColumn}))";
+            call.FinanceSliceReference = reference;
+            consumer.FinanceSliceCount++;
+            sumProduct.HasArrayDepreciation = true;
+            expression = scope.Finish(call, $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{reference}))");
+        }
+        else
+        {
+            expression = scope.Finish(call, Intersect());
+        }
         CheckNesting(expression, "INDEX");
         call.FinanceSelectionFailure = failure;
         consumer.HasFinanceIndexProjection = true;
         // The generated selector vector needs an array record even though the source formula is scalar.
         financeIndexArrayFormula = true;
         return expression;
+
+        string Intersect()
+        {
+            var corner = $"INDEX({range},1,1)";
+            var localRow = scope.Bind("localRow", $"IF({row},{row},IF({height}=1,1,ROW()-ROW({corner})+1))");
+            var localColumn = scope.Bind("localColumn", $"IF({column},{column},IF({width}=1,1,COLUMN()-COLUMN({corner})+1))");
+            var (first, _) = Unwrap(call.Arguments[0]);
+            var sameSheet = tokens[first].Area?.First.Sheet is null ? "" : $",_xlfn.SHEET({range})=_xlfn.SHEET()";
+            var rectangle = $"AND({row}=0,{column}=0,{height}>1,{width}>1{sameSheet})";
+            var misses = $"OR({localRow}<1,{localRow}>{height},{localColumn}<1,{localColumn}>{width},{rectangle})";
+            var selectedRow = $"IF(ISERROR({selector}),{selector},IF({failure},{row},IF({misses},#VALUE!,{localRow})))";
+            var selectedColumn = $"IFERROR(IF({failure},{column},{localColumn}),1)";
+            return $"INDEX({range},{selectedRow},{selectedColumn})";
+        }
 
         (int Start, int End) Selector(int slot) => slot < call.Arguments.Count ? call.Arguments[slot] : default;
 
@@ -73,6 +96,19 @@ internal sealed partial class OpenFormula
             computed = true;
             return BindCalcScalarOperand(scope, stem, argument);
         }
+    }
+
+    private MappedCall? DepreciationArrayConsumer(MappedCall depreciation)
+    {
+        // Qualify the pointwise wrappers together with the consuming reduction.
+        var index = frames.FindLastIndex(frame => frame.Mapped == depreciation) - 1;
+        for (; index >= 0; index--)
+        {
+            var frame = frames[index];
+            if (frame.Mapped is { Name: "SUMPRODUCT" } sumProduct) { return sumProduct; }
+            if (frame.Function && frame.Mapped?.Name is not ("IFERROR" or "ISERROR")) { return null; }
+        }
+        return null;
     }
 
     private static (string Row, string Column) BindFinanceIndexPositions(LetScope scope, string rawRow, string rawColumn)

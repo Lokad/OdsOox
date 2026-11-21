@@ -36,6 +36,7 @@ internal sealed partial class OpenFormula
         };
         if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
+        if (call.FinanceSliceCount > 0) { return CompileArrayDepreciation(call); }
 
         var periodCount = call.Name == "NPER";
         // Expose worksheet-level depreciation bindings so Calc can evaluate
@@ -92,7 +93,7 @@ internal sealed partial class OpenFormula
                     call.Arguments.Count == 5 ? Number(4, "months") : null),
                 "DDB" => BindDecliningBalance(scope, first, second, life, Number(3, "period"),
                     call.Arguments.Count == 5 ? Number(4, "factor") : "2"),
-                _ => BindDepreciation(scope, first, second, life, call.Name == "SYD" ? Number(3, "period") : null)
+                _ => BindDepreciation(scope, first, second, life, call.Name == "SYD" ? Number(3, "period") : null, pointwise: false)
             };
         }
         else if (cumulative)

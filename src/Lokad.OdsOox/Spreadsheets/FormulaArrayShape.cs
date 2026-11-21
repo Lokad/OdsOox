@@ -37,6 +37,9 @@ internal sealed partial class OpenFormula
 
     private static bool BroadcastCompatible(int left, int right) => left == right || left == 1 || right == 1;
 
+    private static string ColumnMajorPositions(string rows, string columns)
+        => $"_xlfn.SEQUENCE({rows},1,0)+{rows}*_xlfn.SEQUENCE(1,{columns},0)";
+
     private static string BroadcastOverlap(string left, string right)
         => $"IF({left}=1,{right},IF({right}=1,{left},MIN({left},{right})))";
 

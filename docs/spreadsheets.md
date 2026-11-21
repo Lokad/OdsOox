@@ -293,8 +293,7 @@ one worksheet range. In worksheet cells with the default calendar settings,
 scalar positions can be live or omitted. If a position selects a row, column or full
 range, the formula uses Calc's scalar intersection rules. The generated
 single-cell array formula keeps the selectors and the selected cell editable.
-Array evaluation of a live slice and multi-area selection require loss permission.
-Circular references follow the reader's calculation rules.
+Multi-area selection requires loss permission.
 
 `IPMT` and `PPMT` keep the interest and principal portions of a payment editable.
 They use the same cash-flow and timing rules and accept fractional periods from 1
@@ -310,6 +309,10 @@ from intermediate overflow or underflow. Excel rounds subnormal results to zero.
 fractional lives and periods. A zero life gives `#DIV/0!` in `SLN`.
 `SYD` gives `#NUM!` for lives 0 and −1. Both use binary scaling to preserve
 finite results when an intermediate difference or product exceeds the numeric range.
+Both accept live `INDEX` slices as complete inputs within a single-argument
+`SUMPRODUCT`, including with `IFERROR` or `ISERROR`. Singleton rows and columns
+broadcast. Positions beyond a shorter non-singleton axis give `#VALUE!`.
+Other array consumers of live finance slices require loss permission.
 
 `DB` rounds the annual rate to three decimals and allows lives through 1,200.
 The first year defaults to 12 months. `DDB` accepts fractional periods within
