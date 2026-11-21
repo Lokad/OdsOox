@@ -1978,6 +1978,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "nper-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/nper-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/nper-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "annuity-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/annuity-formulas.ods.xml",
