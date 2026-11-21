@@ -1985,6 +1985,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "rate-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/rate-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/rate-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "annuity-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/annuity-formulas.ods.xml",

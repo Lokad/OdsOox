@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | FV, IRR, MIRR, NPER, NPV, PMT, PV, XIRR, XNPV |
+| Finance | FV, IRR, MIRR, NPER, NPV, PMT, PV, RATE, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -291,6 +291,14 @@ return `#NUM!`. Direct multi-cell areas and reference operators require loss per
 `NPER` solves for the period count with the same scalar input rules and payment timing.
 It retains precision near zero rates and when cash-flow terms nearly cancel. Equal and
 opposite balances return zero periods. Undefined real growth ratios return `#NUM!`.
+
+`RATE` keeps the same scalar cash flows and timing editable. The guess can select among
+multiple roots. An omitted guess starts at 10% and enables retries. An empty argument or
+blank guess cell starts at zero. Cash-flow scaling preserves small schedules. Nonpositive
+period counts return `#VALUE!`. Undefined rates and non-convergence return `#NUM!`.
+Excel recalculation uses `REDUCE` and `LAMBDA`. The pinned Calc build uses its native
+`RATE` for iteration. Calls nested in functions that combine `LET` scopes, such as
+`FV` and `IF`, require loss permission.
 
 `IRR` visits cash flows by column, skipping blanks and text. Worksheet areas, named
 sequences and `INDEX` selections up to 1,048,576 cells remain live. The starting guess

@@ -276,6 +276,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=PV([.B1:.B3];4;100)", "Explicit areas")]
     [InlineData("of:=PMT([.B1]~[.C1];4;100)", "Explicit reference operators")]
     [InlineData("of:=NPER(0.05;[.B1:.B3];100)", "Explicit areas")]
+    [InlineData("of:=RATE(2;230;-100;-362;0;[.B1:.B3])", "Explicit areas")]
+    [InlineData("of:=FV(RATE(2;230;-100;-362);2;230;-100)", "RATE in a function that combines LET scopes")]
     [InlineData("of:=CLEAN([.A1:.A2])", "CLEAN requires a scalar argument. Explicit areas")]
     [InlineData("of:=CLEAN([.A1]~[.B1])", "CLEAN requires a scalar argument. Explicit reference operators")]
     [InlineData("of:=CLEAN(INDEX([.A1:.A2];0;1))", "INDEX in a CLEAN operand requires positive literal row and column indexes.")]
