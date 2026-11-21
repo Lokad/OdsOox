@@ -28,7 +28,6 @@ internal sealed partial class OpenFormula
         var scope = new LetScope(VariableBalanceBindingPrefix, nested: true, NextVariableBalanceBinding);
         var values = new string[7];
         List<(int Slot, (int Start, int End) Argument, string Raw, bool Direct)> supplied = [];
-        List<string> blankOperands = [];
         for (var slot = 0; slot < values.Length; slot++)
         {
             if (slot >= call.Arguments.Count || call.Arguments[slot].Start == call.Arguments[slot].End)
@@ -46,19 +45,26 @@ internal sealed partial class OpenFormula
             }
             var (start, end) = Unwrap(argument);
             var direct = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
-            var raw = direct && Argument(argument) is { Length: <= 12 } reference ? reference
-                : BindCalcScalarOperand(scope, "operand", argument);
+            var raw = direct ? Argument(argument) : BindCalcScalarOperand(scope, "operand", argument);
+            // Inline a short reference that is cheaper than declaring and using a name twice.
+            if (direct && raw.Length > 24) { raw = scope.Bind("reference", raw); }
             supplied.Add((slot, argument, raw, direct));
-            blankOperands.Add(CalcNumberOrBlank(raw, raw, direct));
         }
 
-        // Coerce operands together to fit the formula length limit. Handle blank references
-        // before CHOOSE copies the values and discards their reference identity.
+        (string Index, string Values)? coercionErrors = null;
         if (supplied.Count > 0)
         {
-            var positions = string.Join(';', Enumerable.Range(1, supplied.Count));
-            var packed = scope.Bind("operands", $"CHOOSE({{{positions}}},{string.Join(',', blankOperands)})");
+            // CHOOSE copies the operand values. Inspect the original references separately
+            // so a blank cell supplies zero and a formula returning empty text gives #VALUE!.
+            var positions = $"{{{string.Join(';', Enumerable.Range(1, supplied.Count))}}}";
+            var raw = scope.Bind("operands", $"CHOOSE({positions},{string.Join(',', supplied.Select(x => x.Raw))})");
+            var flags = string.Join(',', supplied.Select(x => x.Direct ? $"_xlfn.ISFORMULA({x.Raw})"
+                : $"IF(ISREF({x.Raw}),_xlfn.ISFORMULA({x.Raw}),TRUE())"));
+            var packed = scope.Bind("nonblank", $"IF({raw}=\"\",IF(CHOOSE({positions},{flags}),#VALUE!,0),{raw})");
             var numbers = scope.Bind("numbers", BindCalcScalarCoercion(scope, "operands", packed));
+            // Calc coerces arguments from right to left.
+            var lastError = scope.Bind("lastError", $"MAX(IF(ISERROR({numbers}),{positions},0))");
+            coercionErrors = (lastError, numbers);
             for (var i = 0; i < supplied.Count; i++)
             {
                 values[supplied[i].Slot] = scope.Bind("number", $"INDEX({numbers},{i + 1})");
@@ -66,11 +72,8 @@ internal sealed partial class OpenFormula
         }
 
         var result = BindVariableBalance(scope, values[0], values[1], values[2], values[3], values[4], values[5], values[6]);
-        foreach (var (slot, _, _, _) in supplied)
-        {
-            var number = values[slot];
-            result = $"IF(ISERROR({number}),{number},{result})";
-        }
+        if (coercionErrors is { } errors)
+        { result = $"IF({errors.Index}>0,INDEX({errors.Values},{errors.Index}),{result})"; }
         for (var i = supplied.Count - 1; i >= 0; i--)
         {
             var (_, argument, raw, direct) = supplied[i];
@@ -95,7 +98,7 @@ internal sealed partial class OpenFormula
         var fullRate = scope.Bind("fullrate", $"{CompareFinance(factor, life)}>=0");
         var normal = scope.Bind("normal", $"{rate}>=POWER(2,-1022)");
         var retention = scope.Bind("retention", $"IF({fullRate},1,STANDARDIZE({life},{effectiveFactor},{life}))");
-        var rounding = scope.Bind("rounding", $"STANDARDIZE({rate},STANDARDIZE(1,{retention},1),1)");
+        var rounding = $"STANDARDIZE({rate},STANDARDIZE(1,{retention},1),1)";
         var logarithm = $"IF({rate}<0.5,STANDARDIZE(LN({retention}),{rounding}/{retention},1),LN({retention}))";
         var logRatio = scope.Bind("logratio", $"IF({fullRate},1,IF({rate}<1E-4,{LogOnePlusRatioSeries($"(-{rate})")},-({logarithm})/{rate}))");
         // Preserve a usable time-rate product even when the per-period rate underflows.
@@ -138,7 +141,7 @@ internal sealed partial class OpenFormula
             var trial = scope.Bind("trial", $"IF({finished},0,{lower}+{step}*{grid})");
             var weighted = scope.Bind("weighted", Weighted(trial));
             var basis = RemainingBasis(weighted);
-            var count = scope.Bind("count", $"IF({finished},0,SUMPRODUCT(IFERROR(--({BeforeEvent(weighted, basis)}),0)))");
+            var count = $"IF({finished},0,SUMPRODUCT(IFERROR(--({BeforeEvent(weighted, basis)}),0)))";
             lower = scope.Bind("lower", $"{lower}+{step}*{count}");
             previous = step;
         }
@@ -146,8 +149,7 @@ internal sealed partial class OpenFormula
         var beforeOpeningEvent = $"IFERROR(AND(({negative})+({openingBasis}>={rate}),{openingBasis}<={effectiveFactor}),FALSE())";
         var increment = $"MAX({previous},{lower}*POWER(2,-52))";
         var firstEvent = scope.Bind("event", $"MIN({upper},{lower}+IF(OR({lower}>0,{beforeOpeningEvent}),{increment},0))");
-        var eventWeight = scope.Bind("eventweight", Weighted(firstEvent));
-        var eventBasis = scope.Bind("eventbasis", $"IFERROR({RemainingBasis(eventWeight)},-1)");
+        var eventBasis = scope.Bind("eventbasis", $"IFERROR({RemainingBasis(Weighted(firstEvent))},-1)");
         var passesCap = $"IF({positive},IF({eventBasis}<{rate},AND(STANDARDIZE({life},{firstEvent},1)<1,{eventBasis}>0),TRUE()),TRUE())";
         var immediateFullRate = $"IF({positive},{CompareFinance(life, "1")}<0,"
             + $"IFERROR({CompareFinance($"-{salvage}", $"{cost}*STANDARDIZE({life},1,1)")}>0,FALSE()))";
@@ -160,10 +162,10 @@ internal sealed partial class OpenFormula
         // A fourth element carries the opening balance for the straight-line segment.
         var cut = scope.Bind("cut", $"MAX({start},MIN({end},{switchAt}))");
         var last = scope.Bind("last", $"IF({switchAt}>={end},{endFloor},IF({switchAt}<={start},{startFloor},{switchAt}))");
-        var head = scope.Bind("head", $"MAX(0,MIN(STANDARDIZE({cut},{start},1),1-STANDARDIZE({start},{startFloor},1)))");
-        var tail = scope.Bind("tail", $"IF({CompareFinance(last, startFloor)}>0,MAX(0,STANDARDIZE({cut},{last},1)),0)");
+        var head = $"MAX(0,MIN(STANDARDIZE({cut},{start},1),1-STANDARDIZE({start},{startFloor},1)))";
+        var tail = $"IF({CompareFinance(last, startFloor)}>0,MAX(0,STANDARDIZE({cut},{last},1)),0)";
         var firstFull = scope.Bind("firstfull", $"IF({startFloor}>=POWER(2,53),{startFloor},{startFloor}+1)");
-        var fullCount = scope.Bind("fullcount", $"MAX(0,STANDARDIZE({last},{firstFull},1))");
+        var fullCount = $"MAX(0,STANDARDIZE({last},{firstFull},1))";
         const string segments = "{1;2;3;4}";
         var starts = scope.Bind("starts", $"CHOOSE({segments},{startFloor},{firstFull},{last},{switchAt})");
         var counts = scope.Bind("counts", $"CHOOSE({segments},1,{fullCount},1,0)");

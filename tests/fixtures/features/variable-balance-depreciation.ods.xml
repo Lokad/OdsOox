@@ -33,9 +33,25 @@
         <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
         <table:table-cell table:formula="of:=VDB([.A1];[.A2];[.A3];[.A4];[.A5];[.A6];[.A7])"/>
       </table:table-row>
-      <table:table-row><table:table-cell/></table:table-row>
-      <table:table-row><table:table-cell table:formula="of:=&quot;&quot;"/></table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=VDB(['Asset Input Value Schedule 2026'.A1];['Asset Input Value Schedule 2026'.A2];['Asset Input Value Schedule 2026'.A3];['Asset Input Value Schedule 2026'.A4];['Asset Input Value Schedule 2026'.A5];['Asset Input Value Schedule 2026'.A6];['Asset Input Value Schedule 2026'.A7])" office:value-type="float" office:value="5574.242424242425"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=&quot;&quot;"/>
+        <table:table-cell table:formula="of:=VDB(['Asset Input Value Schedule 2026'.A1];['Asset Input Value Schedule 2026'.A2];['Asset Input Value Schedule 2026'.A3];['Asset Input Value Schedule 2026'.A4];['Asset Input Value Schedule 2026'.A5];['Asset Input Value Schedule 2026'.A6]+0;['Asset Input Value Schedule 2026'.A7])"/>
+      </table:table-row>
       <table:table-row><table:table-cell office:value-type="boolean" office:boolean-value="true"/></table:table-row>
+    </table:table>
+    <table:table table:name="Asset Input Value Schedule 2026">
+      <table:table-column/>
+      <table:table-row><table:table-cell office:value-type="float" office:value="10000"/></table:table-row>
+      <table:table-row><table:table-cell office:value-type="float" office:value="100"/></table:table-row>
+      <table:table-row><table:table-cell office:value-type="float" office:value="5.5"/></table:table-row>
+      <table:table-row><table:table-cell office:value-type="float" office:value="2.25"/></table:table-row>
+      <table:table-row><table:table-cell office:value-type="float" office:value="5.5"/></table:table-row>
+      <table:table-row><table:table-cell office:value-type="float" office:value="1.2"/></table:table-row>
+      <table:table-row><table:table-cell office:value-type="boolean" office:boolean-value="false"/></table:table-row>
     </table:table>
   </office:spreadsheet></office:body>
 </office:document-content>
