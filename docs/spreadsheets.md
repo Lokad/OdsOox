@@ -288,6 +288,9 @@ the start of the period. The shared formula preserves precision near zero rates.
 `PMT` requires a positive period count. Undefined powers and unrepresentable results
 return `#NUM!`. Direct multi-cell areas and reference operators require loss permission.
 
+Scalar annuity, rate, growth and depreciation formulas accept `INDEX` over
+one worksheet range with positive literal row and column positions.
+
 `IPMT` and `PPMT` keep the interest and principal portions of a payment editable.
 They use the same cash-flow and timing rules and accept fractional periods from 1
 through the final payment. An out-of-range period returns `#VALUE!`. The

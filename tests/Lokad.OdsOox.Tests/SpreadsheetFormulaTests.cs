@@ -60,6 +60,31 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Fact]
+    public async Task FinanceKeepsDynamicIndexOfAnExistingScalarOperand()
+    {
+        using var input = Input(Cell("of:=FV(INDEX([.B1];[.C1];1);3;-10;-100)", "float", "100"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Contains("INDEX(B1,C1,1)", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("of:=SUMPRODUCT(SLN(INDEX([.B1:.D3];2;2);[.F1];5)^1)", "ISREF(INDEX(B1:D3,2,2))")]
+    [InlineData("of:=SLN(100;10;INDEX([.B1:.D3];2147483648;32768))",
+        "INDEX(B1:D3,IF(2147483648<=2147483647,2147483648,#VALUE!),IF(32768<=32767,32768,#VALUE!))")]
+    public async Task FinanceIndexKeepsReferenceAndOrdinalErrorRules(string source, string expected)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Contains(expected, formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Fact]
     public async Task FormulaCachesRetainTypesPrecisionEmptyStringsAndMissingValues()
     {
         var cells = new[]
@@ -279,6 +304,12 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=RATE(2;230;-100;-362;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=PPMT(0.05;2;4;1000;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=CUMPRINC(0.05;4;1000;1;3;[.B1:.B3])", "Explicit areas")]
+    [InlineData("of:=FV(INDEX([.B1:.B3];0;1);4;-50;-500)", "INDEX in a FV operand requires positive literal row and column indexes.")]
+    [InlineData("of:=NPER(0.05;INDEX([.B1:.B3];[.C1];1);100)", "requires positive literal row and column indexes.")]
+    [InlineData("of:=VDB(100;10;5;1;4;2;INDEX([.B1:.B3];2))", "requires positive literal row and column indexes.")]
+    [InlineData("of:=SLN(100;10;INDEX([.B1:.B3]+1;2;1))", "requires one explicit worksheet range.")]
+    [InlineData("of:=SLN(100;10;INDEX([$First.$B$1:$Last.$B$3];2;1))", "requires one explicit worksheet range.")]
+    [InlineData("of:=FV(INDEX([.B1]~[.B2];1;1);4;-50;-500)", "INDEX in a finance operand requires one explicit worksheet range.")]
     [InlineData("of:=FVSCHEDULE(100;Rates)", "cannot distinguish a named scalar")]
     [InlineData("of:=FVSCHEDULE(100;[.B1:.B3]/100)", "computed schedule with an unreduced area")]
     [InlineData("of:=FV(RATE(2;230;-100;-362);2;230;-100)", "RATE in a function that combines LET scopes")]

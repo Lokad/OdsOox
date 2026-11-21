@@ -52,9 +52,14 @@ internal sealed partial class OpenFormula
     private string PreserveEagerOperandError((int Start, int End) argument, string raw, string result, string? pairedOperand)
     {
         // Expression errors occur before the function coerces the operands in reverse order.
-        if (IsLiteralOperandError(argument)) { return result; }
-        var eagerError = pairedOperand is null ? $"AND(ISERROR({raw}),NOT(ISREF({raw})))"
-            : PairedEagerOperandError(raw, pairedOperand);
+        var (start, end) = Unwrap(argument);
+        var single = end == start + 1;
+        if (single && IsError(tokens[start].Text)) { return result; }
+        // Calc loses the reference type of an INDEX result with a cell error when LET binds it.
+        var selection = single && tokens[start].FinanceIndexSelection ? tokens[start].Text : null;
+        var eagerError = pairedOperand is not null ? PairedEagerOperandError(raw, pairedOperand, selection)
+            : selection is not null ? $"IF(ISERROR({raw}),NOT(ISREF({selection})),FALSE())"
+            : $"AND(ISERROR({raw}),NOT(ISREF({raw})))";
         return $"IF({eagerError},{raw},{result})";
     }
 

@@ -12,6 +12,8 @@ internal sealed partial class OpenFormula
         public int Opening { get; } = opening;
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
+        public bool FinanceIndex { get; init; }
+        public bool IndexHasArea { get; set; }
         public LetProgram? GeneratedLet { get; set; }
         public PermutationArgument? FirstPermutation { get; set; }
         public List<PermutationArgument>? SharedPermutations { get; set; }
@@ -142,6 +144,10 @@ internal sealed partial class OpenFormula
             var parent when IsCashFlowProjection(parent) => ReadCashFlowSelection(call, periodicReturn: true),
             _ => null
         } : null;
+        // INDEX can also be mapped through array arithmetic. Apply the same scalar
+        // reference handling there without changing the admission of array operands.
+        var financeIndexSelection = call.Name == "INDEX" && expression.StartsWith("INDEX(", StringComparison.Ordinal)
+            && IsFinanceIndexSelection(call);
         var opening = call.Opening;
         for (var index = opening; index < tokens.Count; index++)
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
@@ -150,10 +156,13 @@ internal sealed partial class OpenFormula
         Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE" or "FVSCHEDULE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
-        if (call.GeneratedLet is not null || returnsText || call.ProductFactor is not null || extent is not null)
+        if (call.GeneratedLet is not null || returnsText || call.ProductFactor is not null || extent is not null || financeIndexSelection)
         {
             tokens[^1] = tokens[^1] with
-            { GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ProductFactor = call.ProductFactor, ComputedExtent = extent };
+            {
+                GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ProductFactor = call.ProductFactor,
+                ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection
+            };
         }
         if (cashFlowSelection is not null)
         { tokens[^1] = tokens[^1] with { CashFlowSelection = cashFlowSelection }; }

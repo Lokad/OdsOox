@@ -112,7 +112,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsQuotientFunction(call.Name) => CompileQuotientFunction(call),
                         _ when IsDirectedRounding(call.Name) => CompileDirectedRounding(call),
                         _ when IsScalarFinance(call.Name) => CompileScalarFinance(call),
-                        "INDEX" when InScalarIndexContext() => CompileScalarIndex(call),
+                        "INDEX" when call.FinanceIndex && !call.IndexHasArea => TokenText((call.Opening, tokens.Count)) + ")",
+                        "INDEX" when call.FinanceIndex || InScalarIndexContext() || IsFinanceIndexSelection(call) => CompileScalarIndex(call),
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "IRR" => CompileIrr(call),
@@ -206,6 +207,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "ISFORMULA" })
                 { return Unsupported("ISFORMULA requires a single-cell reference. Explicit reference operators have no qualified mapping."); }
+                if (consumer is { FinanceIndex: true, Arguments.Count: 0 })
+                { return Unsupported("INDEX in a finance operand requires one explicit worksheet range."); }
                 if (consumer is { Name: "SEARCH" } || c is '~' or ':' or '!' && InSearchArgument() && !ReducesArea())
                 { return Unsupported("SEARCH requires scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InBitwiseArgument() && !ReducesArea())
@@ -369,18 +372,26 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var mappedIndex = function == "INDEX" && (InScalarIndexContext()
                     || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 } || IsCashFlowProjection(InnermostMappedCall()) || InArrayCalculation()
                     && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
+                var financeIndex = function == "INDEX" && !mappedIndex
+                    && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name);
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
-                    || mappedIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
+                    || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
                     && (InLetComposition() || HasPowerSyntax());
-                var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
+                var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
+                    ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
-                if (call is not null) { mappedFunctions++; }
+                if (call is not null)
+                {
+                    // A finance INDEX only controls reference admission. It allocates no LET bindings.
+                    if (!financeIndex) { callSequence++; }
+                    mappedFunctions++;
+                }
                 Add(function + "(");
                 position++;
                 frames.Add(new(tokens.Count - 1, tokens.Count, 0, false, call));
@@ -460,6 +471,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
         {
+            if (consumer is { FinanceIndex: true, Arguments.Count: 0 }) { consumer.IndexHasArea = true; }
             if (consumer is { Name: "ISFORMULA" })
             { return UnsupportedReference("ISFORMULA requires a single-cell reference. Explicit area arguments have no qualified mapping."); }
             if (consumer is { Name: "N" or "T" })
@@ -627,6 +639,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public double? AuthoredNumber { get; init; }
         public bool UnionOperator { get; init; }
         public bool ReturnsText { get; init; }
+        public bool FinanceIndexSelection { get; init; }
         public CashFlowKind PeriodicCashFlow { get; init; }
         public PeriodicSelection? CashFlowSelection { get; init; }
         public LetProgram? GeneratedLet { get; init; }

@@ -41,7 +41,10 @@
         <table:table-cell table:formula="of:=&quot;&quot;"/>
         <table:table-cell table:formula="of:=VDB(['Asset Input Value Schedule 2026'.A1];['Asset Input Value Schedule 2026'.A2];['Asset Input Value Schedule 2026'.A3];['Asset Input Value Schedule 2026'.A4];['Asset Input Value Schedule 2026'.A5];['Asset Input Value Schedule 2026'.A6]+0;['Asset Input Value Schedule 2026'.A7])"/>
       </table:table-row>
-      <table:table-row><table:table-cell office:value-type="boolean" office:boolean-value="true"/></table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell table:formula="of:=VDB(INDEX(['Asset Input Value Schedule 2026'.A1:.A2];1;1);['Asset Input Value Schedule 2026'.A2];['Asset Input Value Schedule 2026'.A3];['Asset Input Value Schedule 2026'.A4];['Asset Input Value Schedule 2026'.A5];['Asset Input Value Schedule 2026'.A6];['Asset Input Value Schedule 2026'.A7])"/>
+      </table:table-row>
     </table:table>
     <table:table table:name="Asset Input Value Schedule 2026">
       <table:table-column/>

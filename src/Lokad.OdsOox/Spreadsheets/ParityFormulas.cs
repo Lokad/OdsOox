@@ -49,20 +49,49 @@ internal sealed partial class OpenFormula
 
     private string? CompileScalarIndex(MappedCall call)
     {
+        var parent = InnermostMappedCall()?.Name ?? "";
+        var finance = IsScalarFinance(parent);
+        var owner = finance || IsMappedTextFunction(parent) ? parent : "parity";
         // Zero and omitted indexes can return whole rows or columns.
-        if (call.Arguments.Count != 3 || call.Arguments[0].Start == call.Arguments[0].End
-            || !PositiveIntegerLiteral(call.Arguments[1]) || !PositiveIntegerLiteral(call.Arguments[2]))
+        if (!TryScalarIndexCoordinates(call, out var row, out var column))
+        { return UnsupportedReference("INDEX in a " + owner + " operand requires positive literal row and column indexes."); }
+        if (call.FinanceIndex && !IsWorksheetIndexRange(call.Arguments[0]))
+        { return UnsupportedReference("INDEX in a " + owner + " operand requires one explicit worksheet range."); }
+        if (finance && (row > int.MaxValue || column > short.MaxValue))
         {
-            var owner = InnermostMappedCall() is { } parent && IsMappedTextFunction(parent.Name) ? parent.Name : "parity";
-            return UnsupportedReference("INDEX in a " + owner + " operand requires positive literal row and column indexes.");
+            // Calc checks signed 32-bit row and signed 16-bit column operands
+            // before checking whether the position is within the source range.
+            var rowText = Argument(call.Arguments[1]);
+            var columnText = Argument(call.Arguments[2]);
+            if (row > int.MaxValue) { rowText = $"IF({rowText}<=2147483647,{rowText},#VALUE!)"; }
+            if (column > short.MaxValue) { columnText = $"IF({columnText}<=32767,{columnText},#VALUE!)"; }
+            return NativeCall(call.Name, [Argument(call.Arguments[0]), rowText, columnText]);
         }
         return NativeCall(call.Name, call.Arguments.Select(Argument));
+    }
 
-        bool PositiveIntegerLiteral((int Start, int End) argument)
+    private bool IsFinanceIndexSelection(MappedCall call)
+        => InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
+            && TryScalarIndexCoordinates(call, out _, out _) && IsWorksheetIndexRange(call.Arguments[0]);
+
+    private bool TryScalarIndexCoordinates(MappedCall call, out double row, out double column)
+    {
+        row = column = 0;
+        return call.Arguments.Count == 3 && call.Arguments[0].Start != call.Arguments[0].End
+            && PositiveIntegerLiteral(call.Arguments[1], out row) && PositiveIntegerLiteral(call.Arguments[2], out column);
+
+        bool PositiveIntegerLiteral((int Start, int End) argument, out double value)
         {
+            value = 0;
             var (start, end) = Unwrap(argument);
-            return end == start + 1 && tokens[start].TryNumericLiteral(out var value)
+            return end == start + 1 && tokens[start].TryNumericLiteral(out value)
                 && value > 0 && value == Math.Truncate(value);
         }
+    }
+
+    private bool IsWorksheetIndexRange((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start].Area is { } area && !IsSingleCell(area) && SameWorksheet(area);
     }
 }
