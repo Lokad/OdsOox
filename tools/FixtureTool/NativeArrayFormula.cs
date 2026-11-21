@@ -55,6 +55,21 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         return node;
     }
 
+    private static Call CreateCall(string name, Node[] arguments)
+    {
+        if (name.Equals("_xlfn.LET", StringComparison.OrdinalIgnoreCase))
+        {
+            if (arguments.Length < 3 || arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
+            HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < arguments.Length - 1; i += 2)
+            {
+                if (arguments[i] is not Variable parameter) { throw new FormatException("A LET parameter is not an identifier."); }
+                if (!names.Add(parameter.Name)) { throw new FormatException("A LET parameter is duplicated."); }
+            }
+        }
+        return new Call(name, arguments);
+    }
+
     internal Node FromResolvedExpression(NameValue value)
     {
         if (value.Area is { } address)
@@ -83,7 +98,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (arguments is not [var left, var right]) { throw new FormatException("Invalid resolved binary expression."); }
             return new Binary(computation.Operator, left, right);
         }
-        return new Call(computation.Operator, arguments);
+        return CreateCall(computation.Operator, arguments);
     }
 
     public Area ParseArea() => Parse() is Reference reference ? reference.Bounds
@@ -369,17 +384,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
         T InBindings<T>(Call call, Func<Node, T> body)
         {
-            if (call.Arguments.Length < 3 || call.Arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
-            var caller = bindings; HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+            var caller = bindings;
             try
             {
                 for (var index = 0; index < call.Arguments.Length - 1; index += 2)
                 {
-                    if (call.Arguments[index] is not Variable parameter) { throw new FormatException("A LET parameter is not an identifier."); }
+                    var parameter = (Variable)call.Arguments[index];
                     var expression = call.Arguments[index + 1]; var areas = BoundAreas(expression).Distinct().ToArray();
                     var size = Shape(expression); var environment = bindings;
                     Dictionary<(int Row, int Column), FormulaScalar> values = [];
-                    if (!names.Add(parameter.Name)) { throw new FormatException("A LET parameter is duplicated."); }
                     bindings = new Binding(parameter.Name, (r, c) =>
                     {
                         if (size is { } extent) { r = extent.Rows == 1 ? 0 : r; c = extent.Columns == 1 ? 0 : c; }
@@ -1541,7 +1554,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 } while (Take(","));
                 Need(")");
             }
-            return new Call(name, arguments.ToArray());
+            return CreateCall(name, arguments.ToArray());
         }
         finally { depth--; }
     }

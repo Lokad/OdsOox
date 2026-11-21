@@ -42,7 +42,7 @@ internal sealed partial class OpenFormula
     }
 
     private enum CashFlowKind { Scalar, Reference, Matrix, Named }
-    private sealed record PeriodicSelection(string Area, string Arguments, bool SingleWorksheet);
+    private sealed record PeriodicSelection(string Area, IReadOnlyList<string> Selectors, bool SingleWorksheet);
 
     private string? CompileNpv(MappedCall call)
     {
@@ -111,21 +111,7 @@ internal sealed partial class OpenFormula
         {
             var suffix = Dimension(++index);
             string Bind(string stem, string value) => scope.Bind(stem + suffix, value);
-            string raw, mask;
-            if (selection is not null)
-            {
-                // Calc can turn an INDEX result into a value. Select the presence
-                // flag separately so a skipped cell cannot become a paid zero.
-                var area = Bind("a", selection.Area);
-                var present = Bind("m0", CashFlowPresence(area));
-                raw = Bind("v", $"INDEX(IF({present},{area}*1,IF(ISERROR({area}),{area},0)),{selection.Arguments})");
-                mask = Bind("m", $"IFERROR(INDEX({present},{selection.Arguments}),0)");
-            }
-            else
-            {
-                raw = Bind("v", expression);
-                mask = Bind("m", CashFlowPresence(raw));
-            }
+            var (raw, mask) = BindCashFlowInput(expression, selection, Bind);
             var rows = Bind("r", $"IFERROR(ROWS({raw}),1)");
             var columns = Bind("c", $"IFERROR(COLUMNS({raw}),1)");
             var size = Bind("n", $"{rows}*{columns}");
@@ -166,23 +152,48 @@ internal sealed partial class OpenFormula
             return $"IF({magnitude}>1,{value}*POWER({magnitude},-{exponent}),IFERROR({value}/POWER({magnitude},{exponent}),#NUM!))";
         }
 
-        static long CashFlowAreaSize(FormulaArea area)
-        {
-            var rows = area.First.Shape == 1 ? 1_048_576 : Math.Abs(area.Last.Row - area.First.Row) + 1;
-            var columns = area.First.Shape == 2 ? 16_384 : Math.Abs(area.Last.Column - area.First.Column) + 1;
-            return (long)rows * columns;
-        }
-
-        static string CashFlowPresence(string data) => $"--((ISNUMBER({data})+ISLOGICAL({data}))>0)";
     }
 
-    private PeriodicSelection? NpvSelection(MappedCall call)
+    private PeriodicSelection? ReadCashFlowSelection(MappedCall call, bool periodicReturn)
     {
         if (call.Arguments.Count is not (2 or 3)) { return null; }
         var (start, end) = Unwrap(call.Arguments[0]);
-        if (end != start + 1 || tokens[start].Area is not { } area) { return null; }
+        if (end != start + 1) { return null; }
+        var token = tokens[start];
+        if (token.Area is null && !(periodicReturn && (token.ConstantArray || token.PeriodicCashFlow == CashFlowKind.Named)))
+        { return null; }
+        IReadOnlyList<string> selectors = periodicReturn ? [IndexAxis(1), IndexAxis(2)] : call.Arguments.Skip(1).Select(Argument).ToArray();
+        return new(Argument(call.Arguments[0]), selectors, token.Area is not { } area || SameWorksheet(area));
 
-        return new(Argument(call.Arguments[0]), string.Join(',', call.Arguments.Skip(1).Select(Argument)), SameWorksheet(area));
+        string IndexAxis(int index) => index >= call.Arguments.Count || call.Arguments[index].Start == call.Arguments[index].End
+            ? "0" : Argument(call.Arguments[index]);
+    }
+
+    private static (string Raw, string Mask) BindCashFlowInput(string expression, PeriodicSelection? selection,
+        Func<string, string, string> bind)
+    {
+        if (selection is null)
+        {
+            var raw = bind("v", expression);
+            return (raw, bind("m", CashFlowPresence(raw)));
+        }
+
+        // Select the presence flag separately so a skipped cell cannot become a paid zero.
+        var area = bind("a", selection.Area);
+        var present = bind("m0", CashFlowPresence(area));
+        var selectors = string.Join(',', selection.Selectors);
+        var selected = bind("v", $"INDEX(IF({present},{area}*1,IF(ISERROR({area}),{area},0)),{selectors})");
+        var mask = bind("m", $"IFERROR(INDEX({present},{selectors}),0)");
+        return (selected, mask);
+    }
+
+    private static string CashFlowPresence(string data) => $"--((ISNUMBER({data})+ISLOGICAL({data}))>0)";
+
+    private static long CashFlowAreaSize(FormulaArea area)
+    {
+        var rows = area.First.Shape == 1 ? 1_048_576 : Math.Abs(area.Last.Row - area.First.Row) + 1;
+        var columns = area.First.Shape == 2 ? 16_384 : Math.Abs(area.Last.Column - area.First.Column) + 1;
+        return (long)rows * columns;
     }
 
     private static string CashFlowCoordinates(string ordinal, string rows, string columns, bool columnOrder, bool vector)

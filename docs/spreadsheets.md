@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | NPV, XNPV |
+| Finance | IRR, NPV, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -281,6 +281,13 @@ require loss permission. Recalculation uses the consumer's coercion and error ru
 
 `IFNA` keeps a live scalar fallback for `#N/A` and propagates other errors. Both arguments
 are required. Direct area arguments require loss permission.
+
+`IRR` visits cash flows by column, skipping blanks and text. Worksheet areas, named
+sequences and `INDEX` selections up to 1,048,576 cells remain live. The starting guess
+selects the root when several exist. Recalculation uses `LET`, `SEQUENCE` and `FILTER`
+for up to 20 Newton steps, with `#NUM!` for non-convergence. A named one-cell input
+returns `#VALUE!`. A saved Calc `Err:523` cache maps to `#NUM!` with loss permission.
+Multi-sheet areas and unions require loss permission.
 
 `NPV` discounts from period one. Worksheet areas are visited by row, skipping blanks and
 text. Numbers and logicals each use one period, including zero and false. Constant

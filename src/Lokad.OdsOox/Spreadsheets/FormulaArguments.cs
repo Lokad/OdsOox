@@ -136,8 +136,12 @@ internal sealed partial class OpenFormula
             "INDEX" when expression.StartsWith("INDEX(", StringComparison.Ordinal) && InArrayCalculation() => StaticIndexExtent(call),
             _ => null
         };
-        var cashFlowSelection = call.Name == "INDEX" && InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 }
-            ? NpvSelection(call) : null;
+        var cashFlowSelection = call.Name == "INDEX" ? InnermostMappedCall() switch
+        {
+            { Name: "NPV", Arguments.Count: > 0 } => ReadCashFlowSelection(call, periodicReturn: false),
+            { Name: "IRR", Arguments.Count: 0 } => ReadCashFlowSelection(call, periodicReturn: true),
+            _ => null
+        } : null;
         var opening = call.Opening;
         for (var index = opening; index < tokens.Count; index++)
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
