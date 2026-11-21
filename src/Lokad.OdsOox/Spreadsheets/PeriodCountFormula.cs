@@ -7,7 +7,7 @@ internal sealed partial class OpenFormula
         var basis = scope.Bind("base", Add("1", rate));
         var rateScale = scope.Bind("rs", $"IF({rate}>=1,POWER(2,-{ScaleExponent(rate)}),1)");
         var scaledRate = scope.Bind("r", $"{rate}*{rateScale}");
-        var (rateHigh, rateLow) = Split("r", scaledRate);
+        var (rateHigh, rateLow) = BindSignificandParts(scope, "r", scaledRate);
 
         // Growth is (payment + rate * (advancePayment - future)) /
         // (payment + rate * (advancePayment + present)). Use a separate power
@@ -51,7 +51,7 @@ internal sealed partial class OpenFormula
             var virtualBalance = scope.Bind(stem + "tmp", Subtract(adjusted, advancePayment));
             var sumError = scope.Bind(stem + "se", Add(Subtract(advancePayment, Subtract(adjusted, virtualBalance)),
                 Subtract(scaledBalance, virtualBalance)));
-            var (high, low) = Split(stem, adjusted);
+            var (high, low) = BindSignificandParts(scope, stem, adjusted);
             var product = scope.Bind(stem + "prod", $"{scaledRate}*{adjusted}");
             var cross = Add(Add(Subtract($"{rateHigh}*{high}", product), $"{rateHigh}*{low}"), $"{rateLow}*{high}");
             var productError = Add(cross, $"{rateLow}*{low}");
@@ -60,16 +60,16 @@ internal sealed partial class OpenFormula
             return (scope.Bind(stem + "out", sum), exponent, scale);
         }
 
-        (string High, string Low) Split(string stem, string value)
-        {
-            // 2^27+1 splits a binary64 significand for the product remainder.
-            var expanded = scope.Bind(stem + "split", $"134217729*{value}");
-            var high = scope.Bind(stem + "hi", Subtract(expanded, Subtract(expanded, value)));
-            return (high, scope.Bind(stem + "lo", Subtract(value, high)));
-        }
-
         static string ScaleExponent(string value) => $"MAX(-1022,MIN(1023,INT(LOG({value},2))))";
         static string Add(string x, string y) => Subtract(x, $"-({y})");
         static string Subtract(string x, string y) => $"STANDARDIZE({x},{y},1)";
+    }
+
+    private static (string High, string Low) BindSignificandParts(LetScope scope, string stem, string value)
+    {
+        // 2^27+1 splits a binary64 significand for the product remainder.
+        var expanded = scope.Bind(stem + "split", $"134217729*{value}");
+        var high = scope.Bind(stem + "hi", $"STANDARDIZE({expanded},STANDARDIZE({expanded},{value},1),1)");
+        return (high, scope.Bind(stem + "lo", $"STANDARDIZE({value},{high},1)"));
     }
 }

@@ -6,6 +6,8 @@ internal sealed partial class OpenFormula
     // Excel can truncate an exact 16-digit decimal formula literal at load time.
     private const string Binary64IntegralLimit = "POWER(2,52)";
 
+    private static string ParityResidual(string value) => $"STANDARDIZE({value},2*QUOTIENT({value}/2,1),1)";
+
     private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude)
         => BindNonnegativeFloor(scope, stem, magnitude, pointwise: false);
 

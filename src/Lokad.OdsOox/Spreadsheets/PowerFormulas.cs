@@ -136,8 +136,6 @@ internal sealed partial class OpenFormula
         }
 
         string Bind(string name, string value) => BindPowerValue(scope, name, value);
-
-        static string ParityResidual(string value) => $"STANDARDIZE({value},2*QUOTIENT({value}/2,1),1)";
     }
 
     private (string? Raw, string Number) BindPowerOperand(LetScope scope, string stem, (int Start, int End) argument)

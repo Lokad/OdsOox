@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | CUMIPMT, CUMPRINC, EFFECT, FV, FVSCHEDULE, IPMT, IRR, MIRR, NOMINAL, NPER, NPV, PMT, PPMT, PV, RATE, XIRR, XNPV |
+| Finance | CUMIPMT, CUMPRINC, EFFECT, FV, FVSCHEDULE, IPMT, IRR, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -311,6 +311,12 @@ period count must be at least one and then uses Calc’s approximate floor.
 `EFFECT` accepts a zero rate. `NOMINAL` requires a positive rate and returns
 `#VALUE!` at zero. Both preserve small rates and avoid cancellation with large
 period counts.
+
+`RRI` requires a positive period count and a nonzero starting value. An ending
+value of zero gives −100%. An opposite-sign balance ratio requires a whole
+reciprocal period count. `PDURATION` requires positive inputs and can return
+negative durations when the value falls. Both keep small changes and avoid forming
+extreme balance ratios directly. Excel rounds subnormal results to zero.
 
 `NPER` solves for the period count with the same scalar input rules and payment timing.
 It retains precision near zero rates and when cash-flow terms nearly cancel. Equal and

@@ -7,16 +7,18 @@ internal sealed partial class OpenFormula
     private const string PaymentComponentBindingPrefix = "_xlpm._";
 
     private static bool IsScalarFinance(string name)
-        => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC" or "EFFECT" or "NOMINAL";
+        => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC"
+            or "EFFECT" or "NOMINAL" or "RRI" or "PDURATION";
 
     private string? CompileScalarFinance(MappedCall call)
     {
         var rateConversion = call.Name is "EFFECT" or "NOMINAL";
+        var investmentGrowth = call.Name is "RRI" or "PDURATION";
         var solveRate = call.Name == "RATE";
         var paymentComponent = call.Name is "IPMT" or "PPMT";
         var cumulative = call.Name is "CUMIPMT" or "CUMPRINC";
         var minimum = rateConversion ? 2 : cumulative ? 6 : paymentComponent ? 4 : 3;
-        var maximum = rateConversion ? 2 : solveRate || paymentComponent || cumulative ? 6 : 5;
+        var maximum = rateConversion ? 2 : investmentGrowth ? 3 : solveRate || paymentComponent || cumulative ? 6 : 5;
         if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
 
@@ -30,13 +32,15 @@ internal sealed partial class OpenFormula
             return null;
         }
 
-        var compact = periodCount || solveRate || paymentComponent || cumulative || rateConversion || call.Arguments.Any(HasLargeAnnuityBindings);
+        var compact = periodCount || solveRate || paymentComponent || cumulative || rateConversion || investmentGrowth
+            || call.Arguments.Any(HasLargeAnnuityBindings);
         var stem = call.Name switch
         {
             "RATE" => RateBindingPrefix,
             "NPER" => PeriodCountBindingPrefix,
             "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC" => PaymentComponentBindingPrefix,
             "EFFECT" or "NOMINAL" => "_xlpm.rc.",
+            "RRI" or "PDURATION" => "_xlpm.ig.",
             _ => compact ? "_xlpm.a." : "_xlpm.an_"
         };
         var prefix = CalendarPrefix(call, stem, nested);
@@ -44,12 +48,16 @@ internal sealed partial class OpenFormula
         var binding = 0;
         var scope = compact ? new LetScope(prefix, nested, () => prefix + Dimension(++binding)) : new LetScope(prefix, nested);
         List<((int Start, int End) Argument, string Raw, string Number, bool Eager)> supplied = [];
-        var first = Number(0, solveRate ? "period" : "rate");
-        var second = Number(1, periodCount || solveRate ? "pay" : cumulative ? "count" : "period");
+        var first = Number(0, solveRate || call.Name == "RRI" ? "period" : "rate");
+        var second = Number(1, investmentGrowth ? "pv" : periodCount || solveRate ? "pay" : cumulative ? "count" : "period");
         string result;
         if (rateConversion)
         {
             result = BindInterestRateConversion(scope, call.Name == "EFFECT", first, second);
+        }
+        else if (investmentGrowth)
+        {
+            result = BindInvestmentGrowth(scope, call.Name == "RRI", first, second, Number(2, "fv"));
         }
         else if (cumulative)
         {
@@ -101,7 +109,7 @@ internal sealed partial class OpenFormula
                 return cumulative && index == 5 ? "(-1)" : "0";
             }
             var argument = call.Arguments[index];
-            var (start, end) = cumulative || rateConversion ? Unwrap(argument) : default;
+            var (start, end) = cumulative || rateConversion || investmentGrowth ? Unwrap(argument) : default;
             var directReference = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
             var raw = BindCalcScalarOperand(scope, stem, argument);
             var number = BindCalcNumberWithBlankCells(scope, stem, raw, directReference);

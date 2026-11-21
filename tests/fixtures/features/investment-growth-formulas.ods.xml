@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Report">
+      <table:table-column table:number-columns-repeated="4"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="6"/>
+        <table:table-cell table:formula="of:=RRI([.A1];[.A2];[.A3])" office:value-type="float" office:value="0.03228011545636716"/>
+        <table:table-cell table:formula="of:=PDURATION([.A4];[.A2];[.A3])" office:value-type="float" office:value="3.9069423695048178"/>
+        <table:table-cell table:formula="of:=RRI(PDURATION([.A4];[.A2];[.A3]);[.A2];[.A3])" office:value-type="float" office:value="0.05"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="100"/>
+        <table:table-cell table:formula="of:=RRI(1000;1E-300;1E308)" office:value-type="float" office:value="3.0550853544838383"/>
+        <table:table-cell table:formula="of:=PDURATION(0.05;1E-300;1E308)" office:value-type="float" office:value="28693.72875399115"/>
+        <table:table-cell table:formula="of:=RRI([.A1];[.A2];[.A3])-RRI([.A1];[.A2];[.A7])" office:value-type="float" office:value="1.0322801154563672"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="121"/>
+        <table:table-cell table:formula="of:=RRI(1000;1E308;1E-300)" office:value-type="float" office:value="-0.7533960662765661"/>
+        <table:table-cell table:formula="of:=PDURATION(0.05;2.5E-308;2.5000000000000003E-308)" office:value-type="float" office:value="4.0505348096433614E-15"/>
+        <table:table-cell table:formula="of:=RRI(6;[.A5];[.A6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.05"/>
+        <table:table-cell table:formula="of:=RRI(0.5;100;-200)" office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=RRI(1/3;100;-200)" office:value-type="float" office:value="-9"/>
+        <table:table-cell table:formula="of:=PDURATION(NA();1/0;10)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=RRI(2.5E-308;1E308;1E-300)" office:value-type="float" office:value="-1"/>
+        <table:table-cell table:formula="of:=PDURATION(1E-20;1;1.0000000000000002)" office:value-type="float" office:value="22204.460492503127"/>
+        <table:table-cell table:formula="of:=IFERROR(PDURATION([.A4];[.A7];[.A3]);-7)" office:value-type="float" office:value="-7"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=1/0"/>
+        <table:table-cell table:formula="of:=RRI(2;100;-200)"/>
+        <table:table-cell table:formula="of:=PDURATION(0;100;121)"/>
+        <table:table-cell table:formula="of:=RRI(0.49999999999999994;100;-200)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=RRI([.A1];[.A2];[.A7])" office:value-type="float" office:value="-1"/>
+        <table:table-cell table:formula="of:=RRI([.A1];[.A7];[.A3])"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>
