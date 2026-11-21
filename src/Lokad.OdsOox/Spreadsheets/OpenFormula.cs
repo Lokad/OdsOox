@@ -58,6 +58,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         mappedFunctions = 0;
         permutationBindings = 0;
         compactPermutationBindings = 0;
+        decliningBalanceBindings = 0;
         variableBalanceBindings = 0;
         hasPermutationProduct = false;
         arrayFormula = false;
