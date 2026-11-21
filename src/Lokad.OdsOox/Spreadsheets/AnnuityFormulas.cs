@@ -67,7 +67,7 @@ internal sealed partial class OpenFormula
         var binding = 0;
         var scope = decliningBalance ? new LetScope(prefix, nested, NextDecliningBalanceBinding)
             : compact ? new LetScope(prefix, nested, () => prefix + Dimension(++binding)) : new LetScope(prefix, nested);
-        List<((int Start, int End) Argument, string Raw, string Number, bool Eager)> supplied = [];
+        List<((int Start, int End) Argument, string Raw, string Number, bool Eager, string? SelectionFailure)> supplied = [];
         var first = Number(0, depreciation ? "cost" : solveRate || call.Name == "RRI" ? "period" : "rate");
         var second = Number(1, depreciation ? "salvage" : investmentGrowth ? "pv" : periodCount || solveRate ? "pay" : cumulative ? "count" : "period");
         string result;
@@ -121,11 +121,11 @@ internal sealed partial class OpenFormula
         }
 
         // Calc evaluates expressions from left to right and coerces arguments in reverse order.
-        foreach (var (_, _, value, _) in supplied) { result = $"IF(ISERROR({value}),{value},{result})"; }
+        foreach (var (_, _, value, _, _) in supplied) { result = $"IF(ISERROR({value}),{value},{result})"; }
         for (var i = supplied.Count - 1; i >= 0; i--)
         {
-            var (argument, raw, _, eager) = supplied[i];
-            if (eager) { result = PreserveEagerOperandError(argument, raw, result, null); }
+            var (argument, raw, _, eager, selectionFailure) = supplied[i];
+            if (eager) { result = PreserveFinanceOperandError(argument, raw, result, selectionFailure); }
         }
         var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
@@ -147,10 +147,10 @@ internal sealed partial class OpenFormula
             var argument = call.Arguments[index];
             var (start, end) = cumulative || rateConversion || investmentGrowth || constantPrincipal || depreciation ? Unwrap(argument) : default;
             var directReference = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
-            var raw = BindCalcScalarOperand(scope, stem, argument);
+            var raw = BindFinanceOperand(scope, stem, argument, out var selectionFailure);
             var number = BindCalcNumberWithBlankCells(scope, stem, raw, directReference);
             // A direct reference can produce a coercion error, never an earlier expression error.
-            supplied.Add((argument, raw, number, !directReference));
+            supplied.Add((argument, raw, number, !directReference, selectionFailure));
             return number;
         }
     }

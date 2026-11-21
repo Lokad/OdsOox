@@ -2,7 +2,9 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private bool InArrayCalculation() => arrayFormula || frames.Exists(static frame => frame.Mapped is { } parent
+    private bool InArrayCalculation() => arrayFormula || InAuthoredArrayCalculation();
+
+    private bool InAuthoredArrayCalculation() => frames.Exists(static frame => frame.Mapped is { } parent
         && (parent.Name == "SUMPRODUCT" || IsPairedStatistic(parent.Name)
             || parent is { Name: "XNPV", Arguments.Count: > 0 } or { Name: "XIRR", Arguments.Count: < 2 }));
 

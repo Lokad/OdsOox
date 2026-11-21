@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
@@ -5,6 +7,10 @@ internal sealed partial class OpenFormula
     private const string VariableBalanceBindingPrefix = "_xlpm.J";
     private const string VariableBalanceSingleLetters = "ABDEFGHIJKLMNOPQSTUVWXYZ";
     private const string VariableBalanceLeadingLetters = "JKLQSUW";
+    // Both readers preserve these distinct, case-insensitive names across XLSX saves.
+    private const string CompactVariableBalanceLetters = VariableBalanceSingleLetters + "_"
+        + "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
+        + "ĀĂĄĆĈĊČĎĐĒĔĖĘĚĜĞĠĢĤĦĨĪĬĮĲĴĶĹĻĽĿŁŃŅŇŊŌŎŐŒŔŖŘŚŜ";
     private int variableBalanceBindings;
 
     private string NextVariableBalanceBinding()
@@ -20,6 +26,17 @@ internal sealed partial class OpenFormula
         return VariableBalanceBindingPrefix + "." + XlsxWriter.ColumnName(index + 1);
     }
 
+    private LetProgram CompactVariableBalanceBindings(LetProgram program)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var binding in program.Declarations)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (!names.TryAdd(binding.Name, LetParameterPrefix + CompactVariableBalanceLetters[names.Count])) { return program; }
+        }
+        return RenameLetBindings(program, names);
+    }
+
     private string? CompileVariableBalance(MappedCall call)
     {
         if (call.Arguments.Count is < 5 or > 7) { Invalid(); }
@@ -27,7 +44,7 @@ internal sealed partial class OpenFormula
 
         var scope = new LetScope(VariableBalanceBindingPrefix, nested: true, NextVariableBalanceBinding);
         var values = new string[7];
-        List<(int Slot, (int Start, int End) Argument, string Raw, bool Direct)> supplied = [];
+        List<(int Slot, (int Start, int End) Argument, string Raw, bool Direct, string? SelectionFailure)> supplied = [];
         for (var slot = 0; slot < values.Length; slot++)
         {
             if (slot >= call.Arguments.Count || call.Arguments[slot].Start == call.Arguments[slot].End)
@@ -42,7 +59,7 @@ internal sealed partial class OpenFormula
                 values[slot] = logical;
                 continue;
             }
-            if (first + 1 == last && tokens[first].Numeric)
+            if (first + 1 == last && tokens[first] is { Numeric: true, FinanceSelectionFailure: null })
             {
                 var literal = Argument(argument);
                 values[slot] = signed || literal.Length > 7 ? scope.Bind("literal", literal) : literal;
@@ -50,16 +67,17 @@ internal sealed partial class OpenFormula
             }
             var (start, end) = Unwrap(argument);
             var direct = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
-            var raw = direct ? Argument(argument) : BindCalcScalarOperand(scope, "operand", argument);
+            string? selectionFailure = null;
+            var raw = direct ? Argument(argument) : BindFinanceOperand(scope, "operand", argument, out selectionFailure);
             // Inline a short reference that is cheaper than declaring and using a name twice.
             if (direct && raw.Length > 24) { raw = scope.Bind("reference", raw); }
-            supplied.Add((slot, argument, raw, direct));
+            supplied.Add((slot, argument, raw, direct, selectionFailure));
         }
 
         (string Condition, string Value)? coercionError = null;
         if (supplied.Count == 1)
         {
-            var (slot, _, raw, direct) = supplied[0];
+            var (slot, _, raw, direct, _) = supplied[0];
             var number = BindCalcNumberWithBlankCells(scope, "operand", raw, direct);
             values[slot] = number;
             coercionError = ($"ISERROR({number})", number);
@@ -83,26 +101,41 @@ internal sealed partial class OpenFormula
             }
         }
 
-        var result = BindVariableBalance(scope, values[0], values[1], values[2], values[3], values[4], values[5], values[6]);
+        var compact = call.HasFinanceIndexProjection;
+        var firstFloor = compact ? FixedPeriodFloor(call.Arguments[3]) : null;
+        var lastFloor = compact ? FixedPeriodFloor(call.Arguments[4]) : null;
+        var result = BindVariableBalance(scope, values[0], values[1], values[2], values[3], values[4], values[5], values[6],
+            compact, firstFloor is not null && lastFloor is not null ? (firstFloor, lastFloor) : null);
         if (coercionError is { } error) { result = $"IF({error.Condition},{error.Value},{result})"; }
         for (var i = supplied.Count - 1; i >= 0; i--)
         {
-            var (_, argument, raw, direct) = supplied[i];
-            if (!direct) { result = PreserveEagerOperandError(argument, raw, result, null); }
+            var (_, argument, raw, direct, selectionFailure) = supplied[i];
+            if (!direct) { result = PreserveFinanceOperandError(argument, raw, result, selectionFailure); }
         }
 
-        var expression = scope.Finish(call, result);
+        var expression = compact ? scope.Finish(call, result, CompactVariableBalanceBindings) : scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         // Array conditionals inside the search and interval calculation must evaluate elementwise.
         arrayFormula = true;
         return expression;
+
+        string? FixedPeriodFloor((int Start, int End) argument)
+        {
+            if (argument.Start == argument.End) { return "0"; }
+            // Calc skips decimal approximation for fractions with no more than eleven binary places.
+            // Below 10^11 the target's 15-digit literal precision cannot cross the next whole period.
+            if (!TrySignedNumericLiteral(argument, out var period) || period < 0 || period >= 1e11
+                || period * 2048 != Math.Truncate(period * 2048)) { return null; }
+            return ((long)period).ToString(CultureInfo.InvariantCulture);
+        }
     }
 
     private static string BindVariableBalance(LetScope scope, string cost, string salvage, string requestedLife,
-        string start, string end, string factor, string noSwitch)
+        string start, string end, string factor, string noSwitch, bool compact, (string Start, string End)? fixedFloors)
     {
         const int searchBits = 14;
         const int searchRounds = 4;
+        string UseOnce(string name, string expression) => compact ? expression : scope.Bind(name, expression);
         var life = scope.Bind("life", $"IF(SIGN({requestedLife})>0,{requestedLife},1)");
         var effectiveFactor = scope.Bind("factor", $"MIN({factor},{life})");
         var rate = scope.Bind("rate", $"{effectiveFactor}/{life}");
@@ -122,23 +155,21 @@ internal sealed partial class OpenFormula
         var positive = scope.Bind("positive", $"SIGN({salvage})>0");
         var negative = scope.Bind("negative", $"SIGN({salvage})<0");
         var zero = scope.Bind("zero", $"SIGN({salvage})=0");
-        var ends = scope.Bind("ends", $"CHOOSE({{1;2}},{start},{end})");
-        var nonnegative = scope.Bind("nonnegative", $"IF({ends}>=0,{ends},0)");
-        var floors = BindApproximateFloorOfMagnitude(scope, "floors", nonnegative, Binary64IntegralLimit, pointwise: true);
-        var startFloor = scope.Bind("startfloor", $"INDEX({floors},1)");
-        var endFloor = scope.Bind("endfloor", $"INDEX({floors},2)");
+        var (startFloor, endFloor) = fixedFloors ?? BindPeriodFloors();
         var upper = scope.Bind("upper", $"MAX(0,{endFloor}+({CompareFinance(end, endFloor)}>0))");
         var bits = scope.Bind("bits", $"INT(LOG(MAX(1,{upper}),2))+2");
-        var skip = scope.Bind("skip", $"OR({noSwitch}<>0,{fullRate},{cost}=0,{upper}=0,{zero})");
+        var switchCondition = compact && noSwitch == "0" ? "" : $"{noSwitch}<>0,";
+        var skip = scope.Bind("skip", $"OR({switchCondition}{fullRate},{cost}=0,{upper}=0,{zero})");
         var grid = scope.Bind("grid", $"_xlfn.SEQUENCE(IF({skip},1,POWER(2,MIN({searchBits},{bits}))-1))");
 
         // The first event is a switch to straight-line depreciation or a salvage cap.
         // Until the cap, the normalized switching predicate is monotone.
-        string RemainingBasis(string weighted)
+        string RemainingBasis(string weighted, bool singleUse)
         {
             var exponent = scope.Bind("salvageratio", $"{target}+{weighted}*{logRatio}");
-            return scope.Bind("remainingbasis", $"IF({negative},1+EXP({exponent}),IF({exponent}<-1E-4,"
-                + $"1-EXP({exponent}),-{exponent}*(1+{exponent}*(0.5+{exponent}/6))))");
+            var basis = $"IF({negative},1+EXP({exponent}),IF({exponent}<-1E-4,"
+                + $"1-EXP({exponent}),-{exponent}*(1+{exponent}*(0.5+{exponent}/6))))";
+            return singleUse ? UseOnce("remainingbasis", basis) : scope.Bind("remainingbasis", basis);
         }
         string BeforeEvent(string weighted, string basis)
             => $"(({negative}+({basis}>={rate}))*({basis}<=STANDARDIZE({effectiveFactor},{weighted},1)))>0";
@@ -149,9 +180,9 @@ internal sealed partial class OpenFormula
         {
             var step = scope.Bind("step", $"POWER(2,MAX(0,{bits}-{searchBits * round}))");
             var finished = round == 1 ? skip : scope.Bind("finished", $"OR({skip},{previous}=1)");
-            var trial = scope.Bind("trial", $"IF({finished},0,{lower}+{step}*{grid})");
+            var trial = UseOnce("trial", $"IF({finished},0,{lower}+{step}*{grid})");
             var weighted = scope.Bind("weighted", Weighted(trial));
-            var basis = RemainingBasis(weighted);
+            var basis = RemainingBasis(weighted, singleUse: false);
             var count = $"IF({finished},0,SUMPRODUCT(IFERROR(--({BeforeEvent(weighted, basis)}),0)))";
             lower = scope.Bind("lower", $"{lower}+{step}*{count}");
             previous = step;
@@ -160,14 +191,15 @@ internal sealed partial class OpenFormula
         var beforeOpeningEvent = $"IFERROR(AND(({negative})+({openingBasis}>={rate}),{openingBasis}<={effectiveFactor}),FALSE())";
         var increment = $"MAX({previous},{lower}*POWER(2,-52))";
         var firstEvent = scope.Bind("event", $"MIN({upper},{lower}+IF(OR({lower}>0,{beforeOpeningEvent}),{increment},0))");
-        var eventBasis = scope.Bind("eventbasis", $"IFERROR({RemainingBasis(Weighted(firstEvent))},-1)");
+        var eventBasis = scope.Bind("eventbasis", $"IFERROR({RemainingBasis(Weighted(firstEvent), singleUse: true)},-1)");
         var passesCap = $"IF({positive},IF({eventBasis}<{rate},AND(STANDARDIZE({life},{firstEvent},1)<1,{eventBasis}>0),TRUE()),TRUE())";
         var immediateFullRate = $"IF({positive},{CompareFinance(life, "1")}<0,"
             + $"IFERROR({CompareFinance($"-{salvage}", $"{cost}*STANDARDIZE({life},1,1)")}>0,FALSE()))";
         var fullRateSwitch = $"IF({immediateFullRate},0,IF({negative},MIN(1,{upper}),{upper}))";
         var zeroSalvageSwitch = $"IF({effectiveFactor}<1,0,1+QUOTIENT({life}*STANDARDIZE({effectiveFactor},1,{effectiveFactor}),1))";
-        var switchAt = scope.Bind("switch", $"IF({noSwitch}<>0,{upper},IF({fullRate},{fullRateSwitch},"
-            + $"IF({cost}=0,IF({negative},0,{upper}),IF({zero},MIN({upper},{zeroSalvageSwitch}),IF({passesCap},{firstEvent},{upper})))))");
+        var straightLineSwitch = $"IF({fullRate},{fullRateSwitch},"
+            + $"IF({cost}=0,IF({negative},0,{upper}),IF({zero},MIN({upper},{zeroSalvageSwitch}),IF({passesCap},{firstEvent},{upper}))))";
+        var switchAt = scope.Bind("switch", switchCondition.Length == 0 ? straightLineSwitch : $"IF({switchCondition}{upper},{straightLineSwitch})");
 
         // Accumulate the leading fraction, whole periods and the trailing fraction directly.
         // A fourth element carries the opening balance for the straight-line segment.
@@ -180,14 +212,14 @@ internal sealed partial class OpenFormula
         const string segments = "{1;2;3;4}";
         var starts = scope.Bind("starts", $"CHOOSE({segments},{startFloor},{firstFull},{last},{switchAt})");
         var counts = scope.Bind("counts", $"CHOOSE({segments},1,{fullCount},1,0)");
-        var widths = scope.Bind("widths", $"CHOOSE({segments},{head},1,{tail},0)");
+        var widths = UseOnce("widths", $"CHOOSE({segments},{head},1,{tail},0)");
         var bookDecay = scope.Bind("bookdecay", Decay(starts));
         var books = scope.Bind("books", $"IF({cost}=0,0*{starts},IF({fullRate},IF({starts}=0,{cost},0),"
             + $"{DecliningBookValue(cost, bookDecay, $"EXP({bookDecay})")}))");
         var spanDecay = scope.Bind("spandecay", Decay(counts));
         var smallDecay = scope.Bind("smalldecay", $"ABS({spanDecay})<1E-4");
         var series = scope.Bind("series", $"IF({smallDecay},{ExpMinusOneRatioSeries(spanDecay)},1)");
-        var decrease = scope.Bind("decrease", $"IF({counts}=1,{rate},IF({fullRate},1,"
+        var decrease = UseOnce("decrease", $"IF({counts}=1,{rate},IF({fullRate},1,"
             + $"IF({smallDecay},-{spanDecay}*{series},STANDARDIZE(1,EXP({spanDecay}),1))))");
         var direct = scope.Bind("direct", $"{books}*{decrease}");
         var restored = $"EXP(LN({books})+LN({counts})+LN({effectiveFactor})-LN({life})+LN({logRatio}*{series}))";
@@ -211,5 +243,13 @@ internal sealed partial class OpenFormula
         var invalidBounds = $"OR(IF({positive},{CompareFinance(salvage, cost)}>0,FALSE()),"
             + $"{CompareFinance(end, start)}<0,{CompareFinance(end, requestedLife)}>0)";
         return $"IF(IF({negativeInput},TRUE(),{invalidBounds}),#VALUE!,IF({CompareFinance(start, end)}=0,0,IFERROR({result},#NUM!)))";
+
+        (string Start, string End) BindPeriodFloors()
+        {
+            var ends = scope.Bind("ends", $"CHOOSE({{1;2}},{start},{end})");
+            var nonnegative = scope.Bind("nonnegative", $"IF({ends}>=0,{ends},0)");
+            var floors = BindApproximateFloorOfMagnitude(scope, "floors", nonnegative, Binary64IntegralLimit, pointwise: true);
+            return (scope.Bind("startfloor", $"INDEX({floors},1)"), scope.Bind("endfloor", $"INDEX({floors},2)"));
+        }
     }
 }

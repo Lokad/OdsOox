@@ -289,7 +289,12 @@ the start of the period. The shared formula preserves precision near zero rates.
 return `#NUM!`. Direct multi-cell areas and reference operators require loss permission.
 
 Scalar annuity, rate, growth and depreciation formulas accept `INDEX` over
-one worksheet range with positive literal row and column positions.
+one worksheet range. In worksheet cells with the default calendar settings,
+scalar positions can be live or omitted. If a position selects a row, column or full
+range, the formula uses Calc's scalar intersection rules. The generated
+single-cell array formula keeps the selectors and the selected cell editable.
+Array evaluation of a live slice and multi-area selection require loss permission.
+Circular references follow the reader's calculation rules.
 
 `IPMT` and `PPMT` keep the interest and principal portions of a payment editable.
 They use the same cash-flow and timing rules and accept fractional periods from 1

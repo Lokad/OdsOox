@@ -60,6 +60,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         compactPermutationBindings = 0;
         decliningBalanceBindings = 0;
         variableBalanceBindings = 0;
+        financeIndexBindings = 0;
+        financeIndexArrayFormula = false;
         hasPermutationProduct = false;
         arrayFormula = false;
         usesSearch = false;
@@ -388,7 +390,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null)
                 {
-                    // A finance INDEX only controls reference admission. It allocates no LET bindings.
+                    // Finance INDEX uses a separate counter for generated projection bindings.
                     if (!financeIndex) { callSequence++; }
                     mappedFunctions++;
                 }
@@ -424,7 +426,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (HasSeparateArithmeticScopes(formula) && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
         { formula = RenderCombinedScope(generated.Program, 0, "arithmetic expression") ?? formula; }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
-        return new(formula, recalculate, arrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
+        return new(formula, recalculate, arrayFormula || financeIndexArrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
 
@@ -640,6 +642,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool UnionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public bool FinanceIndexSelection { get; init; }
+        public string? FinanceSelectionFailure { get; init; }
         public CashFlowKind PeriodicCashFlow { get; init; }
         public PeriodicSelection? CashFlowSelection { get; init; }
         public LetProgram? GeneratedLet { get; init; }

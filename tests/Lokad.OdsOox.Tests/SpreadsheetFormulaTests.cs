@@ -85,6 +85,25 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("of:=FV(INDEX([.B1:.B3];0;1);4;-50;-500)", "B1:B3")]
+    [InlineData("of:=NPER(0.05;INDEX([.B1:.B3];[.C1]+0;1);100)", "C1+0")]
+    [InlineData("of:=VDB(100;10;5;1;4;2;INDEX([.B1:.D1];2))", "B1:D1")]
+    [InlineData("of:=SLN(100;10;INDEX([.B1:.D3]))", "B1:D3")]
+    [InlineData("of:=SLN(100;10;INDEX([.B1:.D1];2;))", "B1:D1")]
+    public async Task FinanceIndexProjectsLivePositionsInScalarWorksheetFormulas(string source, string operand)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains(operand, formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ROW()", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("COLUMN()", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=VDB(100;[.A2];5;1.5;4;2;(FALSE()))", "of:=VDB(100;[.A2];5;1.5;4;2;0)")]
     [InlineData("of:=VDB(TRUE();0;5;0;4;2;TRUE())", "of:=VDB(1;0;5;0;4;2;1)")]
     public async Task VariableBalanceLogicalLiteralsUseNumericOperands(string logical, string numeric)
@@ -334,9 +353,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=RATE(2;230;-100;-362;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=PPMT(0.05;2;4;1000;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=CUMPRINC(0.05;4;1000;1;3;[.B1:.B3])", "Explicit areas")]
-    [InlineData("of:=FV(INDEX([.B1:.B3];0;1);4;-50;-500)", "INDEX in a FV operand requires positive literal row and column indexes.")]
-    [InlineData("of:=NPER(0.05;INDEX([.B1:.B3];[.C1];1);100)", "requires positive literal row and column indexes.")]
-    [InlineData("of:=VDB(100;10;5;1;4;2;INDEX([.B1:.B3];2))", "requires positive literal row and column indexes.")]
+    [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1)))", "requires a scalar worksheet formula.")]
+    [InlineData("of:=FV(INDEX([.B1:.B3];0;1;1);4;-50;-500)", "requires at most three arguments")]
     [InlineData("of:=SLN(100;10;INDEX([.B1:.B3]+1;2;1))", "requires one explicit worksheet range.")]
     [InlineData("of:=SLN(100;10;INDEX([$First.$B$1:$Last.$B$3];2;1))", "requires one explicit worksheet range.")]
     [InlineData("of:=FV(INDEX([.B1]~[.B2];1;1);4;-50;-500)", "INDEX in a finance operand requires one explicit worksheet range.")]

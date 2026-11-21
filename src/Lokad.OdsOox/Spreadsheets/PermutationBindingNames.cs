@@ -19,6 +19,11 @@ internal sealed partial class OpenFormula
             if (IsLongPermutationBinding(declaration.Name) && !names.ContainsKey(declaration.Name))
             { names.Add(declaration.Name, NextCompactPermutationBinding()); }
         }
+        return RenameLetBindings(program, names);
+    }
+
+    private static LetProgram RenameLetBindings(LetProgram program, Dictionary<string, string> names)
+    {
         var declarations = program.Declarations.Select(declaration => new LetDeclaration(
             names.GetValueOrDefault(declaration.Name, declaration.Name), Rewrite(declaration.Value))).ToArray();
         return new(declarations, Rewrite(program.Result));

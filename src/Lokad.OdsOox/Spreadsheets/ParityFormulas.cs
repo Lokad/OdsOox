@@ -49,12 +49,15 @@ internal sealed partial class OpenFormula
 
     private string? CompileScalarIndex(MappedCall call)
     {
-        var parent = InnermostMappedCall()?.Name ?? "";
+        var consumer = InnermostMappedCall();
+        var parent = consumer?.Name ?? "";
         var finance = IsScalarFinance(parent);
         var owner = finance || IsMappedTextFunction(parent) ? parent : "parity";
-        // Zero and omitted indexes can return whole rows or columns.
         if (!TryScalarIndexCoordinates(call, out var row, out var column))
-        { return UnsupportedReference("INDEX in a " + owner + " operand requires positive literal row and column indexes."); }
+        {
+            if (call.FinanceIndex && consumer is not null) { return CompileFinanceIndexProjection(call, consumer); }
+            return UnsupportedReference("INDEX in a " + owner + " operand requires positive literal row and column indexes.");
+        }
         if (call.FinanceIndex && !IsWorksheetIndexRange(call.Arguments[0]))
         { return UnsupportedReference("INDEX in a " + owner + " operand requires one explicit worksheet range."); }
         if (finance && (row > int.MaxValue || column > short.MaxValue))
