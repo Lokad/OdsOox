@@ -224,6 +224,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool StylesDocument { get; } = stylesDocument;
     public string Id { get; } = id;
     public string Part { get; } = part;
+    public bool UsesDirectMargins { get; set; }
     public WordStyleFormat? Resolved { get; set; }
 }
 
@@ -403,6 +404,7 @@ internal sealed class TextStyles : IDisposable
         foreach (var value in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value);
+            value.UsesDirectMargins = RequiresDirectMargins(value);
             if (value.Next is not null)
             {
                 var part = context.Part; context.Part = value.Part;
@@ -411,6 +413,20 @@ internal sealed class TextStyles : IDisposable
                 context.Part = part;
             }
         }
+    }
+
+    private bool RequiresDirectMargins(TextStyleDefinition style)
+    {
+        if (!style.Key.Paragraph || style.Key.Scope == TextStyleScope.Named) { return false; }
+        var local = style.Patch.Paragraph;
+        if ((local.Before is null) == (local.After is null) || FindNamed(true, style.Parent) is not { Parent: not null } parent) { return false; }
+        var declared = parent.Patch.Paragraph;
+        var inherited = ParagraphFormat(parent).Paragraph;
+        // Writer can lose the opposite margin if the immediate style doesn't declare it.
+        // Word can drop equal-valued direct overrides when editing that base style.
+        return local.Before is { } before
+            ? declared.After is null && inherited.After != 0 && before != inherited.Before
+            : declared.Before is null && inherited.Before != 0 && local.After != inherited.After;
     }
 
     public TextStyleDefinition? Find(bool paragraph, string? name)

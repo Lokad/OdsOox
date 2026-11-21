@@ -120,8 +120,8 @@ public sealed class ParagraphPaginationTests
     public async Task OmittedNativeControlUsesTheNativeEnabledDefault()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("paragraph-pagination.odt.xml"); using var output = Copy(fixture.Output);
-        foreach (var part in new[] { "word/document.xml", "word/styles.xml" })
-        { Change(output, part, xml => { foreach (var flag in xml.Descendants(W + "widowControl").Where(flag => (string?)flag.Attribute(W + "val") == "1").ToArray()) { flag.Remove(); } }); }
+        Change(output, "word/document.xml", xml => xml.Descendants(W + "p").First().Descendants(W + "widowControl").Single().Remove());
+        Change(output, "word/styles.xml", xml => xml.Descendants(W + "docDefaults").Single().Descendants(W + "widowControl").Single().Remove());
         await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "paragraph-pagination")));
     }
 

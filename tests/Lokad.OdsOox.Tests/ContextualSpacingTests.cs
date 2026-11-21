@@ -127,8 +127,9 @@ public sealed class ContextualSpacingTests
         NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "P")
             .Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + "after", "300"));
-        await Inspect(output.ToArray(), path => Assert.Equal(Enumerable.Repeat("Paragraph spacing differs: after", 3),
-            ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
+        var expectedMargins = JsonSerializer.SerializeToElement(new[] { 300, 300, 300, 300, 240, 240 }
+            .Select((after, index) => new { index, before = 120, after }));
+        await Inspect(output.ToArray(), path => Assert.Empty(ParagraphFormattingExpectations.Check(path, expectedMargins)));
     }
 
     [Theory]

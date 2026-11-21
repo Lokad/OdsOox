@@ -485,10 +485,10 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     {
         if (!hasStyle) { return (effective.Before, effective.After); }
 
-        // A contextual group can bind an automatic paragraph to its named parent.
-        // Its local margins and inherited cell margins keep their own precedence,
-        // even when they currently equal the linked style's values.
-        var automatic = definition != nativeDefinition ? definition?.Patch.Paragraph : null;
+        // A local automatic margin stays on the paragraph, including when it
+        // happens to equal a value supplied by its contextual group or parent.
+        var automatic = definition is not null && (definition != nativeDefinition || definition.UsesDirectMargins)
+            ? definition.Patch.Paragraph : null;
         var cell = inherited.Paragraph;
         var source = definition is not null && (cell.Before is not null || cell.After is not null)
             ? styles.Format(definition).Paragraph : null;

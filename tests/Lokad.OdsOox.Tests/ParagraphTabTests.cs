@@ -370,7 +370,10 @@ public sealed class ParagraphTabIntentTests(ParagraphTabFixture fixture) : IClas
                 var xml = TextDocumentConversionTests.Read(zip, part);
                 if (mutation == "interval") { xml.Descendants(W + "defaultTabStop").Single().SetAttributeValue(W + "val", "600"); }
                 else if (mutation == "reset")
-                { xml.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Reset").Descendants(W + "tab").Single(t => (string?)t.Attribute(W + "val") == "clear").SetAttributeValue(W + "pos", "1000"); }
+                {
+                    var reset = xml.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Reset");
+                    reset.Descendants(W + "tab").Single(t => (string?)t.Attribute(W + "val") == "clear" && (string?)t.Attribute(W + "pos") == "2880").Remove();
+                }
                 else
                 {
                     var tab = xml.Descendants(W + "p").ElementAt(1).Element(W + "pPr")?.Element(W + "tabs")?.Elements(W + "tab").First() ?? throw new InvalidDataException();

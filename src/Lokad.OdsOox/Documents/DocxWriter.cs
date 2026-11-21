@@ -88,13 +88,25 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
                 await Value(writer, "name", definition.DisplayName).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
-                var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
                 if (definition.Key.Paragraph)
                 {
                     format.ValidateTabDelimiters(context);
+                    var parent = styles.FindNamed(true, definition.Parent);
+                    var inherited = parent is null ? styles.Default.Paragraph : styles.ParagraphFormat(parent).Paragraph;
+                    if (parent is not null) { await Value(writer, "basedOn", parent.Id).ConfigureAwait(false); }
                     await WriteNextStyleAsync(next).ConfigureAwait(false);
-                    await WriteParagraphPropertiesAsync(writer, null, paragraph, null, styles.Default.Paragraph, styles.RelativeTabs, context).ConfigureAwait(false);
+                    var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
+                    if (parent is not null)
+                    {
+                        var local = definition.Patch.Paragraph;
+                        paragraph = paragraph with
+                        {
+                            Before = definition.UsesDirectMargins ? null : local.Before,
+                            After = definition.UsesDirectMargins ? null : local.After
+                        };
+                    }
+                    await WriteParagraphPropertiesAsync(writer, null, paragraph, null, inherited, styles.RelativeTabs, context).ConfigureAwait(false);
                 }
                 await WriteRunPropertiesAsync(writer, definition.Key.Paragraph ? format.Run : format.Run.ForStyle(), null, context).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);

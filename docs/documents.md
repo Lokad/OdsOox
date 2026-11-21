@@ -120,8 +120,9 @@ Named paragraph `next-style-name` links map to native next-paragraph styles, inc
 references, self-links and cycles. A named child without a link continues with itself. Automatic
 paragraphs use their common parent's link; explicit links on automatic/nonparagraph styles require
 loss permission. These links preserve editing intent without certifying every editor's behavior.
-Resolved styles and direct run formatting preserve nested inheritance/resets across Word toggle
-rules; the source parent-edit propagation graph is flattened. Font-face declarations and direct
+Native paragraph styles link to their named parents. Inherited top and bottom margins follow
+the parent, with explicit named-style resets and local automatic overrides. Other paragraph
+properties and character formatting retain resolved values. Font-face declarations and direct
 Latin/East Asian/complex family properties retain roman, swiss, modern, script and decorative hints
 and fixed/variable pitch in a linked font table. Direct hints require a face on the same property
 element; hints without one are ignored. Aliases and direct names that agree case-insensitively

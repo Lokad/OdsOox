@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Lokad.OdsOox.FixtureTool;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 
@@ -53,7 +54,10 @@ public sealed class TextDocumentStyleTests
         Assert.Contains(styleDefinitions, s => Val(s, "name") == "Parent style" && (string?)s.Attribute(W + "type") == "paragraph");
         Assert.All(paragraphs.Take(2), p => Assert.Contains(styleDefinitions, s => (string?)s.Attribute(W + "styleId") == Val(p.Element(W + "pPr"), "pStyle")));
         var boundStyle = Assert.Single(styleDefinitions, s => (string?)s.Attribute(W + "styleId") == Val(properties, "pStyle"));
-        Assert.Equal("120", (string?)boundStyle.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after"));
+        var parentStyle = Assert.Single(styleDefinitions, s => (string?)s.Attribute(W + "styleId") == Val(boundStyle, "basedOn"));
+        Assert.Equal("Parent style", Val(parentStyle, "name"));
+        Assert.Null(boundStyle.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after"));
+        Assert.Equal("120", (string?)parentStyle.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after"));
         var path = Path.Combine(Path.GetTempPath(), "OdsOox-styles-" + Guid.NewGuid().ToString("N") + ".docx");
         try
         {
@@ -61,6 +65,67 @@ public sealed class TextDocumentStyleTests
             Assert.Empty(TargetValidation.Validate(path));
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task ParentMarginEditsReachNamedAndAutomaticDescendantsThroughTheActiveStyles()
+    {
+        using var input = Package("""
+            <text:p text:style-name="Child">named</text:p>
+            <text:p text:style-name="Auto">automatic</text:p>
+            <text:p text:style-name="Same">equal override</text:p>
+            <text:p text:style-name="Reset">reset</text:p>
+            """, """
+            <style:style style:name="Auto" style:family="paragraph" style:parent-style-name="Child">
+              <style:paragraph-properties fo:margin-bottom="16pt"/>
+            </style:style>
+            <style:style style:name="Same" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:margin-top="12pt"/>
+            </style:style>
+            """, """
+            <office:styles>
+              <style:style style:name="Base" style:family="paragraph">
+                <style:paragraph-properties fo:margin-top="12pt" fo:margin-bottom="8pt"/>
+              </style:style>
+              <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Base"/>
+              <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/>
+              </style:style>
+            </office:styles>
+            """);
+        using var output = new MemoryStream();
+        output.Write(await ConvertBytes(input));
+        output.Position = 0;
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles");
+        await CheckMargins(240, 160);
+
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
+        {
+            const string part = "word/active-styles.xml";
+            var xml = Read(zip, part);
+            var equalOverride = xml.Descendants(W + "style").Single(s => Val(s, "name") == "Same");
+            Assert.Equal("240", (string?)equalOverride.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before"));
+            var rootStyle = xml.Descendants(W + "style").Single(s => Val(s, "name") == "Base");
+            var spacing = Assert.Single(rootStyle.Descendants(W + "spacing"));
+            spacing.SetAttributeValue(W + "before", "600");
+            spacing.SetAttributeValue(W + "after", "440");
+            zip.GetEntry(part)?.Delete();
+            using var active = zip.CreateEntry(part).Open();
+            xml.Save(active);
+        }
+        await CheckMargins(600, 440);
+
+        Task CheckMargins(int before, int after) => DocumentLayoutSettingsTests.Inspect(output.ToArray(), path =>
+        {
+            var intent = JsonSerializer.SerializeToElement(new[]
+            {
+                new { index = 0, before, after },
+                new { index = 1, before, after = 320 },
+                new { index = 2, before = 240, after },
+                new { index = 3, before = 0, after = 0 }
+            });
+            Assert.Empty(ParagraphFormattingExpectations.Check(path, intent));
+        });
     }
 
     [Fact]
