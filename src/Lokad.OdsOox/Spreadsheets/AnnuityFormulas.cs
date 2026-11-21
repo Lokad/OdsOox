@@ -6,16 +6,17 @@ internal sealed partial class OpenFormula
     private const string RateBindingPrefix = "_xlpm.r.";
     private const string PaymentComponentBindingPrefix = "_xlpm._";
 
-    private static bool IsAnnuity(string name)
-        => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC";
+    private static bool IsScalarFinance(string name)
+        => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC" or "EFFECT" or "NOMINAL";
 
-    private string? CompileAnnuity(MappedCall call)
+    private string? CompileScalarFinance(MappedCall call)
     {
+        var rateConversion = call.Name is "EFFECT" or "NOMINAL";
         var solveRate = call.Name == "RATE";
         var paymentComponent = call.Name is "IPMT" or "PPMT";
         var cumulative = call.Name is "CUMIPMT" or "CUMPRINC";
-        var minimum = cumulative ? 6 : paymentComponent ? 4 : 3;
-        var maximum = solveRate || paymentComponent || cumulative ? 6 : 5;
+        var minimum = rateConversion ? 2 : cumulative ? 6 : paymentComponent ? 4 : 3;
+        var maximum = rateConversion ? 2 : solveRate || paymentComponent || cumulative ? 6 : 5;
         if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
 
@@ -29,12 +30,13 @@ internal sealed partial class OpenFormula
             return null;
         }
 
-        var compact = periodCount || solveRate || paymentComponent || cumulative || call.Arguments.Any(HasLargeAnnuityBindings);
+        var compact = periodCount || solveRate || paymentComponent || cumulative || rateConversion || call.Arguments.Any(HasLargeAnnuityBindings);
         var stem = call.Name switch
         {
             "RATE" => RateBindingPrefix,
             "NPER" => PeriodCountBindingPrefix,
             "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC" => PaymentComponentBindingPrefix,
+            "EFFECT" or "NOMINAL" => "_xlpm.rc.",
             _ => compact ? "_xlpm.a." : "_xlpm.an_"
         };
         var prefix = CalendarPrefix(call, stem, nested);
@@ -45,7 +47,11 @@ internal sealed partial class OpenFormula
         var first = Number(0, solveRate ? "period" : "rate");
         var second = Number(1, periodCount || solveRate ? "pay" : cumulative ? "count" : "period");
         string result;
-        if (cumulative)
+        if (rateConversion)
+        {
+            result = BindInterestRateConversion(scope, call.Name == "EFFECT", first, second);
+        }
+        else if (cumulative)
         {
             result = BindCumulativePayment(scope, call.Name == "CUMIPMT", first, second, Number(2, "pv"),
                 Number(3, "start"), Number(4, "end"), Number(5, "due"));
@@ -95,14 +101,32 @@ internal sealed partial class OpenFormula
                 return cumulative && index == 5 ? "(-1)" : "0";
             }
             var argument = call.Arguments[index];
-            var (start, end) = cumulative ? Unwrap(argument) : default;
-            var directReference = cumulative && end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
+            var (start, end) = cumulative || rateConversion ? Unwrap(argument) : default;
+            var directReference = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
             var raw = BindCalcScalarOperand(scope, stem, argument);
             var number = BindCalcNumberWithBlankCells(scope, stem, raw, directReference);
             // A direct reference can produce a coercion error, never an earlier expression error.
             supplied.Add((argument, raw, number, !directReference));
             return number;
         }
+    }
+
+    private static string BindInterestRateConversion(LetScope scope, bool effective, string rate, string count)
+    {
+        var periods = BindApproximateNonnegativeFloor(scope, "periods", count, Binary64IntegralLimit);
+        var invalidRate = effective ? $"SIGN({rate})<0" : $"SIGN({rate})<=0";
+        var invalid = $"OR({invalidRate},SIGN(STANDARDIZE({count},1,1))<0)";
+
+        // Factor the rate or logarithm out of the series so a tiny per-period quotient can underflow safely.
+        var perPeriodRate = effective ? scope.Bind("per", $"{rate}/{periods}") : rate;
+        var logScale = effective ? periods : "1";
+        var log = scope.Bind("log", $"IF({perPeriodRate}<1E-4,{rate}*({LogOnePlusRatioSeries(perPeriodRate)}),"
+            + $"{logScale}*LN(STANDARDIZE(1,-{perPeriodRate},1)))");
+        var exponent = effective ? log : scope.Bind("exp", $"{log}/{periods}");
+        var ordinary = $"STANDARDIZE(EXP({exponent}),1,1)";
+        var change = effective ? ordinary : $"{periods}*{ordinary}";
+        var converted = $"IF({exponent}<1E-4,{log}*({ExpMinusOneRatioSeries(exponent)}),{change})";
+        return $"IF({invalid},#VALUE!,IFERROR(IF({periods}=1,{rate},{converted}),#NUM!))";
     }
 
     private static string BindAnnuityValue(LetScope scope, string name, string rate, string periods, string amount,

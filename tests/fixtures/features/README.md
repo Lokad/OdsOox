@@ -155,6 +155,7 @@ Names below use the suffix `.ods.xml`.
 | amortization-formulas | Editable interest and principal, timing, fractional periods and small payments |
 | cumulative-payment-formulas | Inclusive interest and principal totals, rounded bounds, timing, cancellation and underflow |
 | fvschedule-formulas | Scalar and area coercion, editable selections, signed compounding, overflow and underflow |
+| interest-rate-conversions | Nominal and effective rates, period flooring, live composition and precision at extreme scales |
 | mirr-formulas | Independent financing and reinvestment rates, column order, typed periods and error domains |
 | xirr-formulas | Dated returns with restarts, live guesses, paired shapes and signed-payment validation |
 | npv-formulas | Periodic discounting across ranges and matrices, skipped cells, live `INDEX` selection and independent cache and binding checks |

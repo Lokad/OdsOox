@@ -23,7 +23,7 @@ internal sealed partial class OpenFormula
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
-            || IsDirectedRounding(call.Name) || IsAnnuity(call.Name) || IsElementaryMath(call.Name) || ComposesNativeArguments(call.Name)
+            || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || ComposesNativeArguments(call.Name)
             || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "UNICODE" or "SUMPRODUCT"));
 
     private static bool ComposesNativeArguments(string name)

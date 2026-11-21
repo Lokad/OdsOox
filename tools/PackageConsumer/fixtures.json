@@ -2013,6 +2013,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "interest-rate-conversions",
+    "family": "ods",
+    "source": "tests/fixtures/features/interest-rate-conversions.ods.xml",
+    "expectations": "tests/fixtures/features/interest-rate-conversions-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "annuity-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/annuity-formulas.ods.xml",

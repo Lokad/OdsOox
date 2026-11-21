@@ -109,7 +109,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsParityFunction(call.Name) => CompileParity(call),
                         _ when IsQuotientFunction(call.Name) => CompileQuotientFunction(call),
                         _ when IsDirectedRounding(call.Name) => CompileDirectedRounding(call),
-                        _ when IsAnnuity(call.Name) => CompileAnnuity(call),
+                        _ when IsScalarFinance(call.Name) => CompileScalarFinance(call),
                         "INDEX" when InScalarIndexContext() => CompileScalarIndex(call),
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "MULTINOMIAL" => CompileMultinomial(call),
@@ -593,7 +593,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (usesUnicodeCharacter && !frame.Union) { ComposeCharacterConcatenation(frame.Start); }
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsAnnuity(call.Name)
+            if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
                 && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "NPV"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
@@ -671,7 +671,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool InSearchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name == "SEARCH");
     private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
         || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name)
-        || IsQuotientFunction(name) || IsDirectedRounding(name) || IsAnnuity(name);
+        || IsQuotientFunction(name) || IsDirectedRounding(name) || IsScalarFinance(name);
     private static bool IsMappedTextFunction(string name) => name is "CLEAN" or "UNICHAR";
     private static bool IsMappedScalarFunction(string name) => IsMappedTextFunction(name) || IsMappedScalarMath(name);
     private string? ScalarFunctionRequirement(bool allowCombinatorialArrays)
@@ -682,7 +682,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             && (!permitsArray || !IsArrayCombinatorialFunction(call.Name))).Mapped is not { } consumer)
         { return null; }
         if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name)
-            || IsQuotientFunction(consumer.Name) || IsDirectedRounding(consumer.Name) || IsAnnuity(consumer.Name))
+            || IsQuotientFunction(consumer.Name) || IsDirectedRounding(consumer.Name) || IsScalarFinance(consumer.Name))
         { return consumer.Name + " requires scalar arguments."; }
         return IsFactorial(consumer.Name) || IsParityFunction(consumer.Name) || IsMappedTextFunction(consumer.Name) ? consumer.Name + " requires a scalar argument."
             : "These trigonometric functions require scalar arguments.";

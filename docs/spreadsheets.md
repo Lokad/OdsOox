@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | CUMIPMT, CUMPRINC, FV, FVSCHEDULE, IPMT, IRR, MIRR, NPER, NPV, PMT, PPMT, PV, RATE, XIRR, XNPV |
+| Finance | CUMIPMT, CUMPRINC, EFFECT, FV, FVSCHEDULE, IPMT, IRR, MIRR, NOMINAL, NPER, NPV, PMT, PPMT, PV, RATE, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -305,6 +305,12 @@ values as one or zero, and return `#VALUE!` for an error entry. Scalar rates use
 numeric coercion and propagate errors. Recalculation retains small aggregate growth
 and avoids overflow or underflow in the intermediate product. Bare named schedules,
 unreduced computed areas, and unions require loss permission.
+
+`EFFECT` and `NOMINAL` convert scalar nominal and effective rates. The original
+period count must be at least one and then uses Calc’s approximate floor.
+`EFFECT` accepts a zero rate. `NOMINAL` requires a positive rate and returns
+`#VALUE!` at zero. Both preserve small rates and avoid cancellation with large
+period counts.
 
 `NPER` solves for the period count with the same scalar input rules and payment timing.
 It retains precision near zero rates and when cash-flow terms nearly cancel. Equal and
