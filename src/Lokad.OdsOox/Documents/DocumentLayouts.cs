@@ -18,7 +18,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     public NativeSection? EndAt(XmlSourcePosition position, bool table)
         => ends.TryGetValue(position, out var end) && end.Table == table ? end.Section : null;
 
-    public async Task PlanAsync(XmlPart xml, bool hasPageSequence)
+    public async Task PlanAsync(XmlPart xml, bool hasPageSequence, bool? singleColumnBreakAsPageBreak)
     {
         using var scratch = context.Reserve(budget, 65536);
         var frames = new List<(int Depth, Kind Kind, DocumentColumns? Columns, XmlSourcePosition? Protection, bool RequiresRange, XmlSourcePosition Before)>();
@@ -107,8 +107,27 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             pages.SelectPage(nextPage);
             var columns = region ?? nextPage.Columns;
             MultipleColumns |= columns.Count > 1;
-            var jump = Merge(pending, Break(format.Paragraph.BreakBefore));
+            var singleColumnPolicy = columns.Count == 1 ? singleColumnBreakAsPageBreak : null;
+            var before = Break(format.Paragraph.BreakBefore);
+            if (singleColumnPolicy is { } startsPage)
+            {
+                // Word promotes a native column break in one-column flow. Keep
+                // the break-before live when the author changes the column count.
+                if (!startsPage && before == "nextColumn") { before = null; }
+                // Writer leaves a break-after dormant in one-column flow.
+                if (pending == "nextColumn")
+                {
+                    if (startsPage) { context.Unsupported("A single-column break-after remains dormant in Writer. Lossy conversion keeps the current flow without the editable column break."); }
+                    pending = null;
+                }
+            }
+            var jump = Merge(pending, before);
             if (master is { Length: > 0 }) { jump = "nextPage"; enabled = true; }
+            if (!hasBlock && jump == "nextColumn" && singleColumnPolicy == true)
+            {
+                context.Unsupported("Writer ignores this initial single-column break. Lossy conversion keeps the first block on the first page without the editable break.");
+                jump = null;
+            }
             var differentGeometry = !SamePage(page, nextPage) || !current.Columns.Same(columns);
             var different = differentGeometry || current.ProtectionRegion != protection;
             if (jump == "nextColumn" && different)

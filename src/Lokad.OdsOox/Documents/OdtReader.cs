@@ -35,16 +35,16 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private bool noteMarkerPending;
     private RevisionSource? deletionBody;
     private ParagraphContinuation? previousParagraph;
-    public async Task ReadStylesAsync(bool? configuredRelativeTabs, bool configuredFormMode)
+    public async Task ReadStylesAsync(DocumentSettings settings)
     {
-        formModeDeclared = configuredFormMode;
+        formModeDeclared = settings.HasFormProtectionMode;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         var stylePart = context.Part;
         await fonts.PrepareAsync().ConfigureAwait(false);
         context.Part = stylePart;
         Revisions.Prepare();
-        styles.Prepare(configuredRelativeTabs);
+        styles.Prepare(settings.TabsRelativeToIndent);
         pages.LineNumbering?.Prepare(styles, context);
         Notes.Prepare(styles);
         numbering.Prepare();
@@ -123,7 +123,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             context.Part = "content.xml";
             await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
             await using var xml = new XmlPart(stream, budget, context);
-            await layouts.PlanAsync(xml, contentNeeds.PageSequence).ConfigureAwait(false);
+            await layouts.PlanAsync(xml, contentNeeds.PageSequence, settings.SingleColumnBreakAsPageBreak).ConfigureAwait(false);
         }
     }
 

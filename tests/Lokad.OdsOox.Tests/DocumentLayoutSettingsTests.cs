@@ -65,6 +65,86 @@ public sealed class DocumentLayoutSettingsTests
     }
 
     [Theory]
+    [InlineData(" &#x9;1 ", "before", false, true, null)]
+    [InlineData("false", "before", false, false, "settings.xml")]
+    [InlineData("0", "after", false, false, "settings.xml")]
+    [InlineData("true", "after", false, false, "content.xml")]
+    [InlineData("true", "after", true, true, null)]
+    [InlineData("false", "before", true, true, "settings.xml")]
+    [InlineData(null, "before", false, true, null)]
+    public async Task WriterColumnBreakPolicyUsesTheEffectiveBodyColumns(string? value, string side,
+        bool multipleColumns, bool retainsBreak, string? diagnosticPart)
+    {
+        var style = $"""<style:style style:name="Break" style:family="paragraph"><style:paragraph-properties fo:break-{side}="column"/></style:style>""";
+        const string binding = """ text:style-name="Break" """;
+        var paragraphs = $"<text:p{(side == "after" ? binding : "")}>before</text:p><text:p{(side == "before" ? binding : "")}>after</text:p>";
+        if (multipleColumns) { paragraphs = $"""<text:section text:name="pair" text:style-name="Cols">{paragraphs}</text:section>"""; }
+        using var input = TextDocumentConversionTests.Package("<text:p text:style-name=\"A\">start</text:p>" + paragraphs,
+            TextDocumentPageTests.FlowStyles + style, TextDocumentPageTests.PageStyles);
+        if (value is not null)
+        { DocumentSettingsTests.AddSettings(input, Group(Item("TreatSingleColumnBreakAsPageBreak", "boolean", value))); }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (diagnosticPart is not null)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(diagnosticPart, Assert.Single(sink.Diagnostics).Part);
+            input.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        var policy = diagnosticPart is null ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
+        var bytes = await DocumentSettingsTests.Convert(input, policy, sink);
+        if (diagnosticPart is null) { Assert.Empty(sink.Diagnostics); }
+        else
+        {
+            var warning = Assert.Single(sink.Diagnostics);
+            Assert.Equal(diagnosticPart, warning.Part);
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+        }
+        await Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var w = TextDocumentConversionTests.W;
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var body = document.Descendants(w + "p").ToArray();
+            Assert.Equal(new[] { "start", "before", "after" }, body.Select(p => string.Concat(p.Descendants(w + "t").Select(t => t.Value))));
+            Assert.Empty(document.Descendants(w + "pageBreakBefore"));
+            Assert.Equal(retainsBreak ? 1 : 0, document.Descendants(w + "br").Count());
+            if (retainsBreak) { Assert.Equal("column", (string?)Assert.Single(body[2].Descendants(w + "br")).Attribute(w + "type")); }
+            Assert.Null(zip.GetEntry("word/settings.xml"));
+        });
+    }
+
+    [Fact]
+    public async Task InitialWriterSingleColumnBreakDoesNotAddABlankPageInLossyMode()
+    {
+        const string style = """
+            <style:style style:name="Break" style:family="paragraph">
+              <style:paragraph-properties fo:break-before="column"/>
+            </style:style>
+            """;
+        using var input = TextDocumentConversionTests.Package("""<text:p text:style-name="Break">first</text:p>""", style, "");
+        DocumentSettingsTests.AddSettings(input, Group(Item("TreatSingleColumnBreakAsPageBreak", "boolean", "true")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("initial single-column break", Assert.Single(sink.Diagnostics).Message);
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity);
+        await Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var w = TextDocumentConversionTests.W;
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            Assert.Equal("first", TextDocumentConversionTests.Text(Assert.Single(document.Descendants(w + "p"))));
+            Assert.Empty(document.Descendants(w + "sectPr"));
+            Assert.Empty(document.Descendants(w + "pageBreakBefore"));
+        });
+    }
+
+    [Theory]
     [InlineData("true", "end")]
     [InlineData(" &#x9;1 ", "center")]
     public async Task WordCompatibleTabAlignmentRetainsEditableParagraphs(string value, string alignment)
@@ -291,6 +371,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AddParaSpacingToTableCells", "short", "1")]
     [InlineData("AddParaLineSpacingToTableCells", "boolean", "on")]
     [InlineData("SmallCapsPercentage66", "string", "false")]
+    [InlineData("TreatSingleColumnBreakAsPageBreak", "string", "false")]
+    [InlineData("TreatSingleColumnBreakAsPageBreak", "boolean", "on")]
     [InlineData("GutterAtTop", "string", "false")]
     [InlineData("PrinterIndependentLayout", "boolean", "true")]
     public async Task KnownPropertiesRequireTheirOwnScalarType(string name, string type, string value)
@@ -301,6 +383,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AddParaTableSpacing", "boolean", "false")]
     [InlineData("AddParaTableSpacingAtStart", "boolean", "true")]
     [InlineData("AlignTabStopPosition", "boolean", "true")]
+    [InlineData("TreatSingleColumnBreakAsPageBreak", "boolean", "true")]
     [InlineData("UseFormerLineSpacing", "boolean", "false")]
     [InlineData("SmallCapsPercentage66", "boolean", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "true")]

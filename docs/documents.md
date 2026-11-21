@@ -470,6 +470,11 @@ even for the same master, and an assignment on the first block takes precedence.
 inside cells are ignored as ODF requires. Restarts occur only at page starts. Inherited auto clears
 break/restart controls. Ordinary paragraph page breaks keep the current section. Master assignments,
 geometry changes, page-number resets and table boundaries retain section handling.
+With Writer's `TreatSingleColumnBreakAsPageBreak=true`, a column break before a later
+single-column body paragraph starts a page and stays editable as a column break. Dormant
+initial and break-after controls require loss permission. With `false`, loss permission
+keeps current single-column flow and omits its dormant breaks. Supported multi-column
+paragraph breaks stay native.
 An explicit `text:page-sequence` retains each declared page, its master and its page-anchored
 drawings. Blank pages survive. Drawings follow their physical page numbers and retain source
 order within each page. Named text frames can link across these pages. Unsupported drawings or
