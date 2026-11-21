@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Report">
+      <table:table-column table:number-columns-repeated="4"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.05"/>
+        <table:table-cell table:formula="of:=CUMIPMT([.A1];[.A2];[.A3];[.A4];[.A5];[.A6])" office:value-type="float" office:value="-104.40620770232785"/>
+        <table:table-cell table:formula="of:=CUMPRINC([.A1];[.A2];[.A3];[.A4];[.A5];[.A6])" office:value-type="float" office:value="-486.6461966282371"/>
+        <table:table-cell table:formula="of:=CUMIPMT([.A1];[.A2];[.A3];[.A4];[.A5];[.A6])+CUMPRINC([.A1];[.A2];[.A3];[.A4];[.A5];[.A6])" office:value-type="float" office:value="-591.052404330565"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="6"/>
+        <table:table-cell table:formula="of:=CUMIPMT(1E-16;100000000;1E10;99999998;100000000;0)" office:value-type="float" office:value="-6.00000003E-14"/>
+        <table:table-cell table:formula="of:=CUMPRINC(1;2000;1E300;500;502;1)" office:value-type="float" office:value="-4.989356688569235E-152"/>
+        <table:table-cell table:formula="of:=CUMIPMT(2.5E-308;1.5;1E308;1;1;0)" office:value-type="float" office:value="-2.5"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1000"/>
+        <table:table-cell table:formula="of:=CUMIPMT(0.05;4;1000;1;1;1)" office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=CUMPRINC(0.05;4;1000;1;1;1)" office:value-type="float" office:value="-268.5826977175836"/>
+        <table:table-cell table:formula="of:=CUMIPMT(0.05;6;1000;2.9;2.1;0)" office:value-type="float" office:value="-42.64912659449058"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=CUMPRINC(0.05;4;1000;2;3.9999999999999996;0)" office:value-type="float" office:value="-767.9881673965373"/>
+        <table:table-cell table:formula="of:=IFERROR(CUMIPMT(0.05;4;1000;0;2;0);-9)" office:value-type="float" office:value="-9"/>
+        <table:table-cell table:formula="of:=CUMPRINC(0.05;4;1000;2;4;)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell table:formula="of:=CUMIPMT(0.05;4;1000;2;4;2)"/>
+        <table:table-cell table:formula="of:=CUMPRINC(NA();1/0;1000;2;4;0)"/>
+        <table:table-cell table:formula="of:=CUMIPMT(0.05;4;1000;2;4;[.A7])" office:value-type="float" office:value="-78.0473304138511"/>
+      </table:table-row>
+      <table:table-row><table:table-cell office:value-type="float" office:value="0"/></table:table-row>
+      <table:table-row><table:table-cell/></table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

@@ -33,8 +33,8 @@ internal sealed partial class OpenFormula
             var elapsedCorrection = scope.Bind("et", ExpMinusOneRatioCorrection(elapsedTerm));
             var remainingCorrection = scope.Bind("rt", ExpMinusOneRatioCorrection(remainingTerm));
             var denominator = scope.Bind("den", $"1-EXP({whole})");
-            var presentWeight = scope.Bind("pw", GapFactor(remainingTerm, remainingCorrection));
-            var futureWeight = scope.Bind("fw", GapFactor(elapsedTerm, elapsedCorrection));
+            var presentWeight = scope.Bind("pw", AnnuityGrowthGap(remainingTerm, remainingCorrection));
+            var futureWeight = scope.Bind("fw", AnnuityGrowthGap(elapsedTerm, elapsedCorrection));
             var presentDecay = scope.Bind("pd", $"IF({growing},0,{elapsedTerm})");
             var futureDecay = scope.Bind("fd", $"IF({growing},{remainingTerm},0)");
             var presentShare = scope.Bind("ps", ApplyGrowth("pv", present, presentWeight, denominator, presentDecay));
@@ -81,18 +81,24 @@ internal sealed partial class OpenFormula
 
         return $"IF({invalid},#VALUE!,IFERROR({result},#NUM!))";
 
-        // Beyond this decay even the product of two finite binary64 values underflows.
-        string DecayTerm(string count) => $"IFERROR(MAX(-4096,({count})*{log}),-4096)";
-
-        static string GapFactor(string term, string correction) => $"IF(ABS({term})<1E-4,-{term}*(1+{correction}),1-EXP({term}))";
+        string DecayTerm(string count) => AnnuityDecayTerm(count, log);
 
         string ApplyGrowth(string stem, string value, string numerator, string denominator, string exponent)
-        {
-            // Recover representable results when an intermediate ratio or
-            // exponential overflows or underflows on its own.
-            var product = scope.Bind(stem, $"{value}*EXP({exponent})*({numerator}/{denominator})");
-            var scaled = $"SIGN({value})*EXP(LN(ABS({value}))+LN({numerator})-LN({denominator})+({exponent}))";
-            return $"IF(OR({value}=0,{numerator}=0),0,IF(IFERROR({product}<>0,FALSE()),{product},{scaled}))";
-        }
+            => BindScaledAnnuityGrowth(scope, stem, value, numerator, denominator, exponent);
+    }
+
+    // Beyond this decay even the product of two finite binary64 values underflows.
+    private static string AnnuityDecayTerm(string count, string log) => $"IFERROR(MAX(-4096,({count})*{log}),-4096)";
+
+    private static string AnnuityGrowthGap(string term, string correction) => $"IF(ABS({term})<1E-4,-{term}*(1+{correction}),1-EXP({term}))";
+
+    private static string BindScaledAnnuityGrowth(LetScope scope, string stem, string value, string numerator,
+        string denominator, string exponent)
+    {
+        // Recover representable results when an intermediate ratio or
+        // exponential overflows or underflows on its own.
+        var product = scope.Bind(stem, $"{value}*EXP({exponent})*({numerator}/{denominator})");
+        var scaled = $"SIGN({value})*EXP(LN(ABS({value}))+LN({numerator})-LN({denominator})+({exponent}))";
+        return $"IF(OR({value}=0,{numerator}=0),0,IF(IFERROR({product}<>0,FALSE()),{product},{scaled}))";
     }
 }

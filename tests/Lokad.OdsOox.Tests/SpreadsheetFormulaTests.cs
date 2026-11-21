@@ -278,6 +278,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=NPER(0.05;[.B1:.B3];100)", "Explicit areas")]
     [InlineData("of:=RATE(2;230;-100;-362;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=PPMT(0.05;2;4;1000;0;[.B1:.B3])", "Explicit areas")]
+    [InlineData("of:=CUMPRINC(0.05;4;1000;1;3;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=FV(RATE(2;230;-100;-362);2;230;-100)", "RATE in a function that combines LET scopes")]
     [InlineData("of:=CLEAN([.A1:.A2])", "CLEAN requires a scalar argument. Explicit areas")]
     [InlineData("of:=CLEAN([.A1]~[.B1])", "CLEAN requires a scalar argument. Explicit reference operators")]

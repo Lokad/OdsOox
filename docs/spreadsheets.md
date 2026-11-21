@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | FV, IPMT, IRR, MIRR, NPER, NPV, PMT, PPMT, PV, RATE, XIRR, XNPV |
+| Finance | CUMIPMT, CUMPRINC, FV, IPMT, IRR, MIRR, NPER, NPV, PMT, PPMT, PV, RATE, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -292,6 +292,12 @@ return `#NUM!`. Direct multi-cell areas and reference operators require loss per
 They use the same cash-flow and timing rules and accept fractional periods from 1
 through the final payment. An out-of-range period returns `#VALUE!`. The
 calculation preserves small interest and principal amounts in long schedules.
+
+`CUMIPMT` and `CUMPRINC` sum over an inclusive range of payments. Both bounds
+use Calc’s approximate floor before validation. The rate and present value
+must be positive, and timing must be `0` or `1`. An empty timing argument
+returns `#VALUE!`. A blank timing cell supplies zero. Recalculation uses a
+closed form independent of the number of payments in the range.
 
 `NPER` solves for the period count with the same scalar input rules and payment timing.
 It retains precision near zero rates and when cash-flow terms nearly cancel. Equal and

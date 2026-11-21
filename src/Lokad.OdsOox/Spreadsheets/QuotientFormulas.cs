@@ -68,9 +68,13 @@ internal sealed partial class OpenFormula
     }
 
     private static string BindCalcNumberWithBlankCells(LetScope scope, string stem, string raw)
+        => BindCalcNumberWithBlankCells(scope, stem, raw, directReference: false);
+
+    private static string BindCalcNumberWithBlankCells(LetScope scope, string stem, string raw, bool directReference)
     {
         var number = BindCalcScalarCoercion(scope, stem, raw);
         // Calc imports an empty literal cell as blank. Formula-produced empty text gives #VALUE!.
+        if (directReference) { return scope.Bind(stem + "val", $"IF({raw}=\"\",IF(_xlfn.ISFORMULA({raw}),#VALUE!,0),{number})"); }
         var emptyCell = $"IF({raw}=\"\",IF(ISREF({raw}),NOT(_xlfn.ISFORMULA({raw})),FALSE()),FALSE())";
         return scope.Bind(stem + "val", $"IF({emptyCell},0,{number})");
     }

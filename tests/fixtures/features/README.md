@@ -153,6 +153,7 @@ Names below use the suffix `.ods.xml`.
 | nper-formulas | Editable payment period counts, cancellation and extreme growth ratios |
 | rate-formulas | Guess-dependent annuity rates, restarts, payment timing and small cash flows |
 | amortization-formulas | Editable interest and principal, timing, fractional periods and small payments |
+| cumulative-payment-formulas | Inclusive interest and principal totals, rounded bounds, timing, cancellation and underflow |
 | mirr-formulas | Independent financing and reinvestment rates, column order, typed periods and error domains |
 | xirr-formulas | Dated returns with restarts, live guesses, paired shapes and signed-payment validation |
 | npv-formulas | Periodic discounting across ranges and matrices, skipped cells, live `INDEX` selection and independent cache and binding checks |

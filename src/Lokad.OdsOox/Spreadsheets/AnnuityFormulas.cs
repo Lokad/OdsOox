@@ -6,14 +6,16 @@ internal sealed partial class OpenFormula
     private const string RateBindingPrefix = "_xlpm.r.";
     private const string PaymentComponentBindingPrefix = "_xlpm._";
 
-    private static bool IsAnnuity(string name) => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT";
+    private static bool IsAnnuity(string name)
+        => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC";
 
     private string? CompileAnnuity(MappedCall call)
     {
         var solveRate = call.Name == "RATE";
         var paymentComponent = call.Name is "IPMT" or "PPMT";
-        var minimum = paymentComponent ? 4 : 3;
-        var maximum = solveRate || paymentComponent ? 6 : 5;
+        var cumulative = call.Name is "CUMIPMT" or "CUMPRINC";
+        var minimum = cumulative ? 6 : paymentComponent ? 4 : 3;
+        var maximum = solveRate || paymentComponent || cumulative ? 6 : 5;
         if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
 
@@ -27,23 +29,28 @@ internal sealed partial class OpenFormula
             return null;
         }
 
-        var compact = periodCount || solveRate || paymentComponent || call.Arguments.Any(HasLargeAnnuityBindings);
+        var compact = periodCount || solveRate || paymentComponent || cumulative || call.Arguments.Any(HasLargeAnnuityBindings);
         var stem = call.Name switch
         {
             "RATE" => RateBindingPrefix,
             "NPER" => PeriodCountBindingPrefix,
-            "IPMT" or "PPMT" => PaymentComponentBindingPrefix,
+            "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC" => PaymentComponentBindingPrefix,
             _ => compact ? "_xlpm.a." : "_xlpm.an_"
         };
         var prefix = CalendarPrefix(call, stem, nested);
         // Leave room for the solver when annuity formulas are composed.
         var binding = 0;
         var scope = compact ? new LetScope(prefix, nested, () => prefix + Dimension(++binding)) : new LetScope(prefix, nested);
-        List<((int Start, int End) Argument, string Raw, string Number)> supplied = [];
+        List<((int Start, int End) Argument, string Raw, string Number, bool Eager)> supplied = [];
         var first = Number(0, solveRate ? "period" : "rate");
-        var second = Number(1, periodCount || solveRate ? "pay" : "period");
+        var second = Number(1, periodCount || solveRate ? "pay" : cumulative ? "count" : "period");
         string result;
-        if (paymentComponent)
+        if (cumulative)
+        {
+            result = BindCumulativePayment(scope, call.Name == "CUMIPMT", first, second, Number(2, "pv"),
+                Number(3, "start"), Number(4, "end"), Number(5, "due"));
+        }
+        else if (paymentComponent)
         {
             result = BindPaymentComponent(scope, call.Name == "IPMT", first, second, Number(2, "count"),
                 Number(3, "pv"), Number(4, "fv"), Number(5, "due"));
@@ -64,11 +71,11 @@ internal sealed partial class OpenFormula
         }
 
         // Calc evaluates expressions from left to right and coerces arguments in reverse order.
-        foreach (var (_, _, value) in supplied) { result = $"IF(ISERROR({value}),{value},{result})"; }
+        foreach (var (_, _, value, _) in supplied) { result = $"IF(ISERROR({value}),{value},{result})"; }
         for (var i = supplied.Count - 1; i >= 0; i--)
         {
-            var (argument, raw, _) = supplied[i];
-            result = PreserveEagerOperandError(argument, raw, result, null);
+            var (argument, raw, _, eager) = supplied[i];
+            if (eager) { result = PreserveEagerOperandError(argument, raw, result, null); }
         }
         var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
@@ -82,11 +89,18 @@ internal sealed partial class OpenFormula
 
         string Number(int index, string stem)
         {
-            if (index >= call.Arguments.Count || call.Arguments[index].Start == call.Arguments[index].End) { return "0"; }
+            if (index >= call.Arguments.Count || call.Arguments[index].Start == call.Arguments[index].End)
+            {
+                // Calc defaults a missing cumulative timing argument to an invalid flag.
+                return cumulative && index == 5 ? "(-1)" : "0";
+            }
             var argument = call.Arguments[index];
+            var (start, end) = cumulative ? Unwrap(argument) : default;
+            var directReference = cumulative && end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
             var raw = BindCalcScalarOperand(scope, stem, argument);
-            var number = BindCalcNumberWithBlankCells(scope, stem, raw);
-            supplied.Add((argument, raw, number));
+            var number = BindCalcNumberWithBlankCells(scope, stem, raw, directReference);
+            // A direct reference can produce a coercion error, never an earlier expression error.
+            supplied.Add((argument, raw, number, !directReference));
             return number;
         }
     }
@@ -138,9 +152,13 @@ internal sealed partial class OpenFormula
             => $"-(IF({amount}=0,0,{amount}*({paymentFactor}))+IF({balance}=0,0,{balance}*{growthFactor}))";
     }
 
-    private static string LogOnePlusRatioSeries(string x) => $"1+{x}*(-0.5+{x}*(1/3+{x}*(-0.25+{x}*(0.2-{x}/6))))";
+    private static string LogOnePlusRatioSeries(string x) => $"1+{x}*({LogOnePlusRatioCorrectionFactor(x)})";
+
+    private static string LogOnePlusRatioCorrectionFactor(string x) => $"-0.5+{x}*(1/3+{x}*(-0.25+{x}*(0.2-{x}/6)))";
 
     private static string ExpMinusOneRatioSeries(string x) => $"1+{ExpMinusOneRatioCorrection(x)}";
 
-    private static string ExpMinusOneRatioCorrection(string x) => $"{x}*(0.5+{x}*(1/6+{x}*(1/24+{x}/120)))";
+    private static string ExpMinusOneRatioCorrection(string x) => $"{x}*({ExpMinusOneRatioCorrectionFactor(x)})";
+
+    private static string ExpMinusOneRatioCorrectionFactor(string x) => $"0.5+{x}*(1/6+{x}*(1/24+{x}/120))";
 }

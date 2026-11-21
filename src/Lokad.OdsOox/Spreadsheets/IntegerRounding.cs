@@ -27,6 +27,11 @@ internal sealed partial class OpenFormula
     private static string BindApproximateNonnegativeFloor(LetScope scope, string stem, string value, string boundary, bool pointwise)
     {
         var magnitude = scope.Bind(stem + "arg", $"ABS({value})");
+        return BindApproximateFloorOfMagnitude(scope, stem, magnitude, boundary, pointwise);
+    }
+
+    private static string BindApproximateFloorOfMagnitude(LetScope scope, string stem, string magnitude, string boundary, bool pointwise)
+    {
         var (bounded, floor, scale, skipApproximation) = BindIntegerApproximation(scope, stem, magnitude, boundary, pointwise);
         var crossed = RoundAcrossInteger(bounded, floor, scale);
         var integral = $"SIGN(STANDARDIZE({magnitude},{boundary},1))>=0";
