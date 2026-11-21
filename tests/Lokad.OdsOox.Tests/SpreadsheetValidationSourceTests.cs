@@ -8,26 +8,27 @@ public sealed class SpreadsheetValidationSourceTests
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("[$Entry.$A$1:.$A$3]", "'Entry'!$A$1:$A$3")]
-    [InlineData("[.$A$1:.$A$3]", "!$A$1:$A$3")]
-    [InlineData("[$Other.$A$1:.$A$3]", "'Other'!$A$1:$A$3")]
-    [InlineData("[$Entry.$A$1:$entry.$A$3]", "'Entry'!$A$1:$A$3")]
-    [InlineData("[$Entry.$A$1:.$C$1]", "'Entry'!$A$1:$C$1")]
-    [InlineData("[.$A:.$A]", "!$A:$A")]
-    [InlineData("[.$1:.$1]", "!$1:$1")]
-    [InlineData("[.$A$1]", "!$A$1")]
-    [InlineData("[$Entry.$A$1:.$B$3]", "'Entry'!$A$1:$B$3")]
-    [InlineData("[$Entry.$A:.$B]", "'Entry'!$A:$B")]
-    [InlineData("[$Entry.$1:.$2]", "'Entry'!$1:$2")]
-    [InlineData("[.$XFD$1048576]", "!$XFD$1048576")]
-    public async Task AbsoluteSourceAreasStayLiveThroughNativeNames(string source, string expected)
+    [InlineData("[$Entry.$A$1:.$A$3]", "$A$1:$A$3", true)]
+    [InlineData("[.$A$1:.$A$3]", "$A$1:$A$3", true)]
+    [InlineData("[$Other.$A$1:.$A$3]", "'Other'!$A$1:$A$3", true)]
+    [InlineData("[$Entry.$A$1:$entry.$A$3]", "$A$1:$A$3", true)]
+    [InlineData("[$Entry.$A$1:.$C$1]", "$A$1:$C$1", true)]
+    [InlineData("[.$A:.$A]", "$A:$A", true)]
+    [InlineData("[.$1:.$1]", "$1:$1", true)]
+    [InlineData("[.$A$1]", "$A$1", true)]
+    [InlineData("[$Entry.$A$1:.$B$3]", "'Entry'!$A$1:$B$3", false)]
+    [InlineData("[$Entry.$A:.$B]", "'Entry'!$A:$B", false)]
+    [InlineData("[$Entry.$1:.$2]", "'Entry'!$1:$2", false)]
+    [InlineData("[.$XFD$1048576]", "$XFD$1048576", true)]
+    public async Task AbsoluteListSourcesKeepTheirWorksheetAndGeometry(string source, string expected, bool inline)
     {
         using var input = Source(source); using var output = await SpreadsheetFormulaTests.Convert(input);
         await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml"); var name = Assert.Single(book.Descendants(S + "definedName"));
-        Assert.Equal(2, book.Descendants(S + "sheet").Count()); Assert.Equal(expected, name.Value); Assert.Equal("1", (string?)name.Attribute("hidden"));
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal(2, book.Descendants(S + "sheet").Count());
         var sheet = SpreadsheetPrintTests.Sheet(zip); var rule = Assert.Single(sheet.Descendants(S + "dataValidation"));
-        Assert.Equal("list", (string?)rule.Attribute("type")); Assert.Equal((string?)name.Attribute("name"), rule.Element(S + "formula1")?.Value);
+        Assert.Equal("list", (string?)rule.Attribute("type"));
+        CheckSource(book, rule, expected, inline);
         Assert.Equal("0", (string?)rule.Attribute("showDropDown")); Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
         Assert.Equal("stored", sheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "D1").Descendants(S + "t").Single().Value);
     }
@@ -85,14 +86,45 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
-    [InlineData("[.$A1:.$B3]", "INDEX(!$A$1:$XFD$1048576,IF(ROW(!$A1)-3<1,1048577,ROW(!$A1)-3),1):INDEX(!$A$1:$XFD$1048576,IF(ROW(!$A1)-1<1,1048577,ROW(!$A1)-1),2)")]
-    [InlineData("[Entry.$A$1:.$A$3]", "!$A$1:!$A$3")]
-    public async Task RelativeAreasKeepCallerCoordinatesAndGuards(string expression, string expected)
+    [InlineData("[.$A1:.$B3]", "INDEX(!$A$1:$XFD$1048576,IF(ROW(!$A1)-3<1,1048577,ROW(!$A1)-3),1):INDEX(!$A$1:$XFD$1048576,IF(ROW(!$A1)-1<1,1048577,ROW(!$A1)-1),2)", false)]
+    [InlineData("[Entry.$A$1:.$A$3]", "$A$1:$A$3", true)]
+    [InlineData("[.$A4:.$A6]", "$A1:$A3", true)]
+    [InlineData("[.D4]", "D1", true)]
+    public async Task RelativeAreasKeepCallerCoordinatesAndGuards(string expression, string expected, bool inline)
     {
         using var input = Source(expression); using var output = await SpreadsheetFormulaTests.Convert(input);
         await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        CheckSource(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml"),
+            Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation")), expected, inline);
+    }
+
+    [Fact]
+    public async Task AListBindingKeepsItsGuardWhenARepeatedRowPassesTheGridEdge()
+    {
+        const string source = "cell-content-is-in-list([.$B1048575:.$B1048576])";
+        using var input = SpreadsheetValidationTests.Source(SpreadsheetValidationTests.Rule(source, "", ""),
+            "<table:table-row table:number-rows-repeated=\"2\">" + SpreadsheetValidationTests.Cell + "</table:table-row>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal("A1:A2", (string?)rule.Attribute("sqref"));
         var name = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
-        Assert.Equal(expected, name.Value);
+        Assert.Equal((string?)name.Attribute("name"), rule.Element(S + "formula1")?.Value);
+        Assert.Contains("IF(ROW(!$A1)+1048575>1048576,1048577,ROW(!$A1)+1048575)", name.Value, StringComparison.Ordinal);
+    }
+
+    private static void CheckSource(XDocument book, XElement rule, string expected, bool inline)
+    {
+        var names = book.Descendants(S + "definedName");
+        var formula = rule.Element(S + "formula1")?.Value;
+        if (inline) { Assert.Empty(names); Assert.Equal(expected, formula); }
+        else
+        {
+            var name = Assert.Single(names);
+            Assert.Equal("1", (string?)name.Attribute("hidden"));
+            Assert.Equal(expected, name.Value);
+            Assert.Equal((string?)name.Attribute("name"), formula);
+        }
     }
 
     [Theory]
@@ -137,11 +169,13 @@ public sealed class SpreadsheetValidationSourceTests
         var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml"); var sheets = book.Descendants(S + "sheet").ToArray();
         Assert.Equal(new[] { "Entry", "_OdsOoxValidation2" }, sheets.Select(n => (string?)n.Attribute("name")));
         Assert.Equal("veryHidden", (string?)sheets[1].Attribute("state"));
-        var names = book.Descendants(S + "definedName").ToArray(); Assert.Equal(3, names.Length);
-        Assert.Contains(names, n => n.Value == "'_OdsOoxValidation'!$A$1"); Assert.Contains(names, n => n.Value == "MissingChoice" && (string?)n.Attribute("localSheetId") == "0");
+        var names = book.Descendants(S + "definedName").ToArray(); Assert.Equal(2, names.Length);
+        Assert.Contains(names, n => n.Value == "MissingChoice" && (string?)n.Attribute("localSheetId") == "0");
         Assert.DoesNotContain(names, n => (string?)n.Attribute("name") == "MissingChoice");
         var cell = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c").Single(); Assert.Equal("MissingChoice", cell.Element(S + "f")?.Value); Assert.Equal("99", cell.Element(S + "v")?.Value);
-        Assert.Equal(3, SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").Count());
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
+        Assert.Equal(3, rules.Length);
+        Assert.Equal("'_OdsOoxValidation'!$A$1", rules.Single(n => (string?)n.Attribute("sqref") == "B1").Element(S + "formula1")?.Value);
     }
 
     internal static MemoryStream Source(string expression) => Source(expression, "");

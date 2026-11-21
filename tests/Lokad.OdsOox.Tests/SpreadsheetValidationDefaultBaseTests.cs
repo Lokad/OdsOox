@@ -16,13 +16,12 @@ public sealed class SpreadsheetValidationDefaultBaseTests
     [InlineData("[.$A$1:.$A$3]")]
     public async Task OmittedBaseMatchesAnExplicitFirstSheetA1Base(string expression)
     {
-        using var implicitSource = SpreadsheetValidationSourceTests.SourceWithoutBase(expression);
+        using var implicitSource = Source(expression, null, "<table:table-cell table:content-validation-name=\"Rule\"/>");
         using var explicitSource = Source(expression, "$Entry.$A$1", "<table:table-cell table:content-validation-name=\"Rule\"/>");
         using var actual = await SpreadsheetFormulaTests.Convert(implicitSource); using var expected = await SpreadsheetFormulaTests.Convert(explicitSource);
         await SpreadsheetFormulaTests.Validate(actual);
-        using var a = new ZipArchive(actual, ZipArchiveMode.Read, true); using var b = new ZipArchive(expected, ZipArchiveMode.Read, true);
-        var native = Assert.Single(SpreadsheetFormulaTests.Read(a, "xl/workbook.xml").Descendants(S + "definedName"));
-        Assert.Equal(Assert.Single(SpreadsheetFormulaTests.Read(b, "xl/workbook.xml").Descendants(S + "definedName")).Value, native.Value);
+        Assert.Equal(expected.ToArray(), actual.ToArray());
+        using var a = new ZipArchive(actual, ZipArchiveMode.Read, true);
         Assert.Single(SpreadsheetPrintTests.Sheet(a).Descendants(S + "dataValidation"));
     }
 

@@ -39,7 +39,7 @@ public sealed class SpreadsheetValidationSourceAdmissionTests
 
     private static async Task CheckHeldWrite(bool omittedBase)
     {
-        using var input = Source("[$Other.$A$1:.$A$3]", omittedBase); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "xl/workbook.xml", PartWritePoint.AfterHeader);
+        using var input = Source("[$Other.$A$1:.$B$3]", omittedBase); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "xl/workbook.xml", PartWritePoint.AfterHeader);
         using var budget = new TrackingBudget(32 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var task = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await Task.WhenAny(output.Entered.Task, task).WaitAsync(TimeSpan.FromSeconds(30)); if (task.IsCompleted) { await task; }

@@ -34,12 +34,9 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         if (!Ready(condition.First) || !Ready(condition.Second)) { return false; }
         if (condition.Type != "none")
         { formulas.UseValidationValues(); }
-        Use(condition.First); Use(condition.Second);
         return true;
 
         static bool Ready(ValidationOperand? operand) => operand is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: null } };
-        static void Use(ValidationOperand? operand)
-        { if (operand is ReferencedValidationOperand reference) { reference.Source.Used = true; } }
     }
 
     public async Task ReadAsync(XmlPart xml)

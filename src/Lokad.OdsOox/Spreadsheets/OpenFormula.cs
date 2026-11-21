@@ -466,6 +466,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (IsForecastPoint(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row))
         { return UnsupportedReference("A forecast point requires a scalar value; explicit areas are omitted."); }
         if (validationRange && !SupportedValidationRange(first.Value, inheritedEnd)) { return null; }
+        if (validationRange && !validationScalar) { area = new(first.Value, inheritedEnd); }
         if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
         { return NamedReference(first.Value, inheritedEnd, split >= 0); }
         if (mappedFunctions != 0) { area = new(first.Value, inheritedEnd); }
@@ -570,7 +571,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     }
     private static bool ValidSheet(string name) => name.Length <= 31 && name.Length != 0 && name[0] != '\'' && name[^1] != '\''
         && name.AsSpan().IndexOfAny("[]:*?/\\") < 0 && !name.Any(c => c < ' ');
-    private static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
+    internal static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
 
     private void FinishArgument(Frame frame)
     {

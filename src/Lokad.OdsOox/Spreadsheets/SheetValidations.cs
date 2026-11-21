@@ -31,7 +31,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         ranges.Add(new(column, key.Item2, row, row + rows - 1, rule));
     }
 
-    public async Task WriteAsync(XmlWriter writer)
+    public async Task WriteAsync(XmlWriter writer, string sheet)
     {
         if (ranges.Count == 0) { return; }
         await writer.WriteStartElementAsync(null, "dataValidations", Main).ConfigureAwait(false);
@@ -69,7 +69,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             if (range.FirstColumn != range.LastColumn || range.FirstRow != range.LastRow)
             { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
             await Attribute("sqref", address).ConfigureAwait(false);
-            var formula = condition.First is { } first ? definitions.OperandFormula(first, cell) : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
+            var formula = condition.First is { } first ? definitions.OperandFormula(first, cell, sheet, range) : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
             if (formula is not null)
             {
                 await writer.WriteStartElementAsync(null, "formula1", Main).ConfigureAwait(false);
@@ -82,7 +82,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             if (condition.Second is { } second)
             {
                 await writer.WriteStartElementAsync(null, "formula2", Main).ConfigureAwait(false);
-                var upper = definitions.OperandFormula(second, cell);
+                var upper = definitions.OperandFormula(second, cell, sheet, range);
                 if (explicitBlank && rule.AllowEmpty) { upper = "IF(ISBLANK(" + cell + ")," + blankBound + "," + upper + ")"; }
                 await XlsxWriter.WriteTextAsync(writer, upper).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);

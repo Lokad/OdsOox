@@ -911,10 +911,13 @@ avoid authored and unresolved helper-like references. Limits are 32,767 UTF-16 u
 1,048,576 items per list. More helper columns/sheets are not a processing allowance.
 
 Live lists retain one bracketed area or supported defined name, including cross-sheet rectangles,
-relative axes and whole rows/columns. An omitted base is first-source-sheet A1; explicit bases
-identify an existing sheet/cell. Unqualified areas follow the caller sheet; names resolve from the
-base sheet with live caller coordinates. Undefined names/sheets remain unresolved; invalid bases
-fail in either mode. Relative sheet displacement and areas spanning sheets are unsupported.
+relative axes and whole rows/columns. Direct single-cell and one-axis sources use an inline
+range when every binding stays within the grid. Excel then enforces
+membership even if the source contains blanks and empty input is allowed. An omitted base is A1 on
+the first source sheet. Explicit bases identify an existing cell and worksheet. Unqualified areas
+follow the caller sheet. Names resolve from the base sheet with live caller coordinates. Undefined
+names and sheets remain unresolved. Invalid bases fail in either mode. Relative sheet displacement
+and areas spanning sheets are unsupported.
 
 Either comparison bound can use a bracketed single cell or supported name under the same base/
 caller rules. Unqualified single-cell bounds use inline worksheet references. Whole/decimal/time/

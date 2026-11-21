@@ -47,16 +47,16 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
         {
             using (var edit = new Editor(path))
             {
-                var fixedSource = edit.Source("D1"); var named = edit.Source("D2");
+                var fixedSource = edit.Formula("D1"); var named = edit.Source("D2");
                 switch (mutation)
                 {
-                    case "source-area": fixedSource.Value = "'Entry'!$A$2:$A$4"; break;
+                    case "source-area": fixedSource.Value = "$A$2:$A$4"; break;
                     case "named-snapshot": named.Value = "'Choices O''Brien'!$A$2:$A$5"; break;
                     case "source-scope": named.SetAttributeValue("localSheetId", "1"); break;
-                    case "caller-sheet": edit.Source("D3").Value = "'Entry'!$A$2:$A$5"; break;
-                    case "relative-offset": edit.Source("F6").Value = edit.Source("F6").Value.Replace("-2", "-1", StringComparison.Ordinal); break;
+                    case "caller-sheet": edit.AddSourceName(Editor.Formula(edit.AllSheets[1], "D3"), "'Entry'!$A$2:$A$5"); break;
+                    case "relative-offset": edit.Formula("F6").Value = "E4:E6"; break;
                     case "undefined-capture": edit.Source("D9").Value = "7"; break;
-                    case "missing-sheet": edit.Source("D10").Value = "'Entry'!$A$2:$A$5"; break;
+                    case "missing-sheet": edit.Formula("D10").Value = "$A$2:$A$5"; break;
                     case "binding-omission": edit.Rule("D1").Remove(); edit.Recount(); break;
                     case "extra-binding": edit.Rule("D1").SetAttributeValue("sqref", "D1 J12"); break;
                     case "whole-grid-binding": edit.Rule("D1").SetAttributeValue("sqref", "A1:XFD1048576"); break;
@@ -70,11 +70,11 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
                     case "source-formula": edit.Cell("F1").Element(S + "f")?.SetValue("SUM(H2:H2)"); break;
                     case "formula-string-case": edit.Cell("H4").Element(S + "f")?.SetValue("\"keep Case _x005F_x0041_\""); break;
                     case "source-empty": edit.Cell("J1").RemoveNodes(); edit.Cell("J1").Attribute("t")?.Remove(); break;
-                    case "extra-name": var extra = new XElement(fixedSource); extra.SetAttributeValue("name", "UnusedExtra"); edit.Book.Root?.Element(S + "definedNames")?.Add(extra); break;
-                    case "auxiliary-hidden": fixedSource.SetAttributeValue("hidden", "0"); break;
-                    case "auxiliary-function": fixedSource.SetAttributeValue("function", "1"); break;
+                    case "extra-name": var extra = new XElement(named); extra.SetAttributeValue("name", "UnusedExtra"); edit.Book.Root?.Element(S + "definedNames")?.Add(extra); break;
+                    case "auxiliary-hidden": named.SetAttributeValue("hidden", "0"); break;
+                    case "auxiliary-function": named.SetAttributeValue("function", "1"); break;
                     case "live-sheet": edit.MoveSheet(); edit.Cell("A2").Descendants(S + "t").Single().Value = "Changed"; break;
-                    case "live-workbook": edit.MoveWorkbook(); fixedSource.Value = "'Entry'!$A$2:$A$4"; break;
+                    case "live-workbook": edit.MoveWorkbook(); fixedSource.Value = "$A$2:$A$4"; break;
                     default: throw new ArgumentException(mutation);
                 }
                 edit.Save();
@@ -99,8 +99,8 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
             {
                 switch (representation)
                 {
-                    case "helper-name": var name = edit.Source("D1"); var old = name.Attribute("name")?.Value ?? ""; name.SetAttributeValue("name", "_Alternate.Source"); foreach (var f in edit.AllSheets.SelectMany(n => n.Descendants(S + "formula1"))) { if (f.Value == old) { f.Value = "_Alternate.Source"; } } break;
-                    case "reference-index": edit.Source("D1").Value = "INDEX('Entry'!$A:$XFD,2,1):INDEX('Entry'!$A:$XFD,5,1)"; break;
+                    case "helper-name": edit.AddSourceName(edit.Formula("D1"), "'Entry'!" + edit.Formula("D1").Value); break;
+                    case "reference-index": edit.AddSourceName(edit.Formula("D1"), "INDEX('Entry'!$A:$XFD,2,1):INDEX('Entry'!$A:$XFD,5,1)"); break;
                     case "binding-split": var rectangle = edit.Rule("D11:E12"); rectangle.SetAttributeValue("sqref", "D11 E11 D12 E12"); break;
                     case "duplicate": edit.Rules.Add(new XElement(edit.Rule("D1"))); edit.Recount(); break;
                     case "irrelevant-list-operands": edit.Rule("D1").SetAttributeValue("operator", "notEqual"); edit.Rule("D1").Add(new XElement(S + "formula2", "999")); break;
@@ -135,10 +135,20 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
             AllSheets = [Sheet, Read("xl/worksheets/sheet2.xml")];
         }
         public XElement Rule(string address) => Rules.Elements(S + "dataValidation").Single(n => (string?)n.Attribute("sqref") == address);
+        public XElement Formula(string address) => Formula(Sheet, address);
+        public static XElement Formula(XDocument sheet, string address) => sheet.Descendants(S + "dataValidation")
+            .Single(n => (string?)n.Attribute("sqref") == address).Elements(S + "formula1").Single();
         public XElement Source(string address)
         {
-            var formula = Rule(address).Element(S + "formula1")?.Value ?? ""; var separator = formula.LastIndexOf('!'); var name = formula[(separator + 1)..];
+            var formula = Formula(address).Value; var separator = formula.LastIndexOf('!'); var name = formula[(separator + 1)..];
             return Book.Descendants(S + "definedName").Single(n => (string?)n.Attribute("name") == name);
+        }
+        public void AddSourceName(XElement formula, string expression)
+        {
+            const string name = "_Alternate.Source";
+            Book.Descendants(S + "definedNames").Single().Add(new XElement(S + "definedName", new XAttribute("name", name),
+                new XAttribute("hidden", "1"), expression));
+            formula.Value = name;
         }
         public XElement Cell(string address) => Sheet.Descendants(S + "c").Single(n => (string?)n.Attribute("r") == address);
         public void Recount() => Rules.SetAttributeValue("count", Rules.Elements(S + "dataValidation").Count());

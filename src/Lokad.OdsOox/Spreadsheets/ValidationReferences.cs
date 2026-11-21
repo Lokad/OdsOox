@@ -3,11 +3,38 @@ using System.Globalization;
 namespace Lokad.OdsOox;
 
 internal enum ValidationFormulaKind { ListReference, CellReference, ScalarExpression }
+internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.LocalValidationOffset First, OpenFormula.LocalValidationOffset Last)
+{
+    public string? Address(string sheet, ValidationRange binding)
+    {
+        var first = Endpoint(First);
+        var last = First == Last ? first : Endpoint(Last);
+        if (first is null || last is null) { return null; }
+        var wholeAxis = First.FixedRow && First.Row == 0 || First.FixedColumn && First.Column == 0;
+        var prefix = Sheet is not null && !string.Equals(Sheet, sheet, StringComparison.OrdinalIgnoreCase) ? OpenFormula.QuoteSheet(Sheet) + "!" : "";
+        return prefix + (First == Last && !wholeAxis ? first : first + ":" + last);
+
+        string? Endpoint(OpenFormula.LocalValidationOffset offset)
+        {
+            var row = offset.FixedRow ? offset.Row : binding.FirstRow + offset.Row;
+            var column = offset.FixedColumn ? offset.Column : binding.FirstColumn + offset.Column;
+            // A local A1 area can wrap at the grid edge when Excel rebases the rule.
+            // Retain the guarded name if any cell in the binding could hit that edge.
+            if (!offset.FixedRow && (row < 1 || binding.LastRow + offset.Row > 1_048_576)
+                || !offset.FixedColumn && (column < 1 || binding.LastColumn + offset.Column > 16_384)) { return null; }
+            var columnText = column == 0 ? "" : (offset.FixedColumn ? "$" : "") + XlsxWriter.ColumnName(column);
+            var rowText = row == 0 ? "" : (offset.FixedRow ? "$" : "") + row.ToString(CultureInfo.InvariantCulture);
+            return columnText + rowText;
+        }
+    }
+}
+internal readonly record struct CompiledValidationFormula(string Expression, bool UsesNumberCodePoints, ValidationListRange? ListRange);
 
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
 {
     public string? Expression { get; set; } = expression;
     public string? PendingExpression { get; set; }
+    public ValidationListRange? ListRange { get; set; }
     public string? Basis { get; } = basis;
     public bool Scoped { get; } = scoped;
     public ValidationFormulaKind Kind { get; } = kind;
@@ -45,6 +72,7 @@ internal sealed partial class SpreadsheetValidations
         var identifier = body.Length is > 0 and <= 255 && body[0] != '[' ? body.ToString() : null;
         var named = predicateAllowEmpty is null && identifier is not null && OpenFormula.IsName(identifier);
         string? expression; string? baseSheet = null; string? pending = null;
+        ValidationListRange? listRange = null;
         if (named)
         {
             if (!formulas.TryValidationBase(basis, out baseSheet)) { return null; }
@@ -57,14 +85,20 @@ internal sealed partial class SpreadsheetValidations
             if (area && kind == ValidationFormulaKind.ScalarExpression && predicateAllowEmpty is null) { kind = ValidationFormulaKind.CellReference; }
             Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
             if (basis is not null && kind != ValidationFormulaKind.ScalarExpression)
-            { expression = formulas.CompileValidationFormula(body.ToString(), basis, kind, static _ => null)?.Expression; }
+            {
+                var compiled = formulas.CompileValidationFormula(body.ToString(), basis, kind, static _ => null);
+                expression = compiled?.Expression;
+                listRange = compiled?.ListRange;
+            }
             else { pending = body.ToString(); expression = null; }
         }
         if (expression is null && pending is null) { return null; }
         // Dotted native helper identities are outside the supported source name grammar.
         var name = "_OdsOox.ValidationRange" + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
-        Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0));
-        var reference = new ReferencedValidationSource(name, expression, baseSheet, named, kind, predicateAllowEmpty) { PendingExpression = pending }; references.Add(reference);
+        Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0) + (listRange?.Sheet?.Length ?? 0));
+        var reference = new ReferencedValidationSource(name, expression, baseSheet, named, kind, predicateAllowEmpty)
+        { PendingExpression = pending, ListRange = listRange };
+        references.Add(reference);
         if (basis is not null && pending is not null) { CompileExpression(reference, pending, basis); }
         return reference;
 
@@ -116,8 +150,9 @@ internal sealed partial class SpreadsheetValidations
             return SourceFormula(alias);
         });
         var expression = compiled?.Expression;
-        if (expression is not null) { Retain(expression.Length); }
+        if (expression is not null) { Retain(expression.Length + (compiled?.ListRange?.Sheet?.Length ?? 0)); }
         reference.UsesNumberCodePoints = compiled?.UsesNumberCodePoints == true;
+        reference.ListRange = compiled?.ListRange;
         reference.Expression = expression; reference.PendingExpression = null;
         characters = checked(characters - sourceLength);
     }
@@ -146,15 +181,23 @@ internal sealed partial class SpreadsheetValidations
         finally { context.Sheet = sheet; context.Cell = cell; }
     }
 
-    public string OperandFormula(ValidationOperand operand, string caller)
+    public string OperandFormula(ValidationOperand operand, string caller, string sheet, ValidationRange binding)
         => operand switch
         {
             InlineValidationOperand inline => inline.Value,
             LocalValidationOperand local => local.Offset.Formula(caller),
             ClockValidationOperand clock => clock.Clock + clock.Operator + clock.Offset.Formula(caller),
-            ReferencedValidationOperand reference => SourceFormula(reference.Source),
+            ReferencedValidationOperand reference => BoundSourceFormula(reference.Source, sheet, binding),
             _ => throw new InvalidOperationException("Unknown validation operand.")
         };
+
+    private string BoundSourceFormula(ValidationSource source, string sheet, ValidationRange binding)
+    {
+        if (source is ReferencedValidationSource { ListRange: { } list } && list.Address(sheet, binding) is { } address)
+        { return address; }
+        source.Used = true;
+        return SourceFormula(source);
+    }
 
     private string SourceFormula(ValidationSource source)
     {
@@ -163,7 +206,7 @@ internal sealed partial class SpreadsheetValidations
         // binding is on another sheet. A local alias retains that lookup namespace
         // without freezing the referenced name's caller-relative cell coordinates.
         var basis = reference.Basis ?? workbook.Names[0];
-        return "'" + basis.Replace("'", "''", StringComparison.Ordinal) + "'!" + source.Name;
+        return OpenFormula.QuoteSheet(basis) + "!" + source.Name;
     }
 
     public IEnumerable<DefinedFormula> NameDefinitions(SheetNames workbook)
@@ -172,7 +215,7 @@ internal sealed partial class SpreadsheetValidations
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (!list.Used) { continue; }
-            var sheet = "'" + workbook.Names[list.Sheet - 1].Replace("'", "''", StringComparison.Ordinal) + "'!$A$";
+            var sheet = OpenFormula.QuoteSheet(workbook.Names[list.Sheet - 1]) + "!$A$";
             yield return new(list.Name, null, sheet + list.FirstRow.ToString(CultureInfo.InvariantCulture) + ":$A$" + (list.FirstRow + list.Entries.Count - 1).ToString(CultureInfo.InvariantCulture));
         }
         foreach (var reference in references)
@@ -189,7 +232,7 @@ internal sealed partial class SpreadsheetValidations
                 if (index < 0) { context.Invalid("A validation's base worksheet does not exist."); }
                 scope = index;
                 if (formulas.HasName(index, expression))
-                { expression = "'" + basis.Replace("'", "''", StringComparison.Ordinal) + "'!" + expression; }
+                { expression = OpenFormula.QuoteSheet(basis) + "!" + expression; }
             }
             yield return new(reference.Name, scope, expression);
         }
@@ -198,21 +241,35 @@ internal sealed partial class SpreadsheetValidations
 
 internal sealed partial class OpenFormula
 {
-    public CellFormula? TranslateValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
+    public CompiledValidationFormula? TranslateValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
     {
         validationRange = true;
         validationScalar = kind != ValidationFormulaKind.ListReference;
         validationName = kind == ValidationFormulaKind.ScalarExpression ? resolveName : null;
         try
         {
-            var expression = Translate(source, Namespace, 0, true, basis);
-            if (expression is null) { return null; }
+            if (Translate(source, Namespace, 0, true, basis) is not { } expression) { return null; }
             var (start, end) = Unwrap((0, tokens.Count));
             if (validationName is not null && end == start + 1 && tokens[start].Text.StartsWith('"'))
-            { return Unsupported("Standalone text validation bounds have no qualified numeric or time mapping."); }
-            return expression;
+            {
+                context.Unsupported("Standalone text validation bounds have no qualified numeric or time mapping.");
+                return null;
+            }
+            var list = kind == ValidationFormulaKind.ListReference && end == start + 1 ? ListRange(tokens[start].Area) : null;
+            return new(expression.Expression, expression.UsesNumberCodePoints, list);
         }
         finally { validationRange = false; validationScalar = false; validationName = null; }
+    }
+
+    private ValidationListRange? ListRange(FormulaArea? area)
+    {
+        if (area is not { } source) { return null; }
+        var first = ValidationOffset(source.First, nameBase);
+        var last = ValidationOffset(source.Last, nameBase);
+        var sameRow = first.Row == last.Row && first.FixedRow == last.FixedRow;
+        var sameColumn = first.Column == last.Column && first.FixedColumn == last.FixedColumn;
+        if (source.First.Shape == 1 ? !sameColumn : source.First.Shape == 2 ? !sameRow : !sameRow && !sameColumn) { return null; }
+        return new(source.First.FixedSheet ? source.First.Sheet : null, first, last);
     }
 
     private bool ReducesArea()
@@ -256,11 +313,18 @@ internal sealed partial class OpenFormula
         if (!ReadValidationBase(basis, out var origin) || Endpoint(source) is not { } endpoint) { return null; }
         baseSheet = origin?.Sheet;
         if (endpoint.Shape != 0) { return UnsupportedOffset(); }
-        return new(endpoint.FixedRow ? endpoint.Row : endpoint.Row - (origin?.Row ?? 1),
-            endpoint.FixedColumn ? endpoint.Column : endpoint.Column - (origin?.Column ?? 1), endpoint.FixedRow, endpoint.FixedColumn);
+        return ValidationOffset(endpoint, origin);
 
         LocalValidationOffset? UnsupportedOffset()
         { context.Unsupported("A local validation operand must identify one cell."); return null; }
+    }
+
+    private static LocalValidationOffset ValidationOffset(ReferenceEnd endpoint, ReferenceEnd? origin)
+    {
+        var fixedRow = endpoint.Row == 0 || endpoint.FixedRow;
+        var fixedColumn = endpoint.Column == 0 || endpoint.FixedColumn;
+        return new(fixedRow ? endpoint.Row : endpoint.Row - (origin?.Row ?? 1),
+            fixedColumn ? endpoint.Column : endpoint.Column - (origin?.Column ?? 1), fixedRow, fixedColumn);
     }
 
     public string? ValidationSelfReference(string basis)

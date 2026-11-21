@@ -96,7 +96,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         void Unmapped(string message) { compiler.MatchingEnabled = false; context.Unsupported(message); }
     }
 
-    public CellFormula? CompileValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
+    public CompiledValidationFormula? CompileValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
     {
         if (!TryValidationBase(basis, out _)) { return null; }
         var expression = compiler.TranslateValidationFormula(source, basis, kind, resolveName);

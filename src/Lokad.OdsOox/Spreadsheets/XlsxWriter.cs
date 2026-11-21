@@ -48,7 +48,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
             await XlsxViewWriter.WorksheetAsync(writer, settings, name, index, rightToLeft, context).ConfigureAwait(false);
             await writeSheet(writer, hyperlinks, pictures, comments).ConfigureAwait(false);
-            await validations.WriteAsync(writer).ConfigureAwait(false);
+            await validations.WriteAsync(writer, name).ConfigureAwait(false);
             if (hyperlinks.Ranges.Count != 0)
             {
                 await writer.WriteStartElementAsync(null, "hyperlinks", Main).ConfigureAwait(false);
