@@ -1978,6 +1978,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "annuity-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/annuity-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/annuity-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "mirr-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/mirr-formulas.ods.xml",

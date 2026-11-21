@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Report">
+      <table:table-column table:number-columns-repeated="4"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.05"/>
+        <table:table-cell table:formula="of:=FV([.A1];[.A2];[.A3];[.A4];[.A5])" office:value-type="float" office:value="-489.0283125"/>
+        <table:table-cell table:formula="of:=PV(Interest;[.A2];[.A3];[.A4];[.A5])" office:value-type="float" office:value="-397.0058771808043"/>
+        <table:table-cell table:formula="of:=PMT([.A1];[.A2];[.A3];[.A4];[.A5])" office:value-type="float" office:value="-33.48717927471444"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell table:formula="of:=FV(1E-16;100000000;100;30)" office:value-type="float" office:value="-10000000080"/>
+        <table:table-cell table:formula="of:=PV(1E-16;100000000;100;30)" office:value-type="float" office:value="-9999999980"/>
+        <table:table-cell table:formula="of:=PMT(1;1E-16;100;30;1)" office:value-type="float" office:value="-9.377517765778262E17"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="100"/>
+        <table:table-cell table:formula="of:=FV(0.05;4;100;;TRUE())" office:value-type="float" office:value="-452.563125"/>
+        <table:table-cell table:formula="of:=PV(-2;3;100;30;1)" office:value-type="float" office:value="-70"/>
+        <table:table-cell table:formula="of:=PMT(-1;2;100;30;0)" office:value-type="float" office:value="-30"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="30"/>
+        <table:table-cell table:formula="of:=FV([.A6];[.A2];[.A3];[.A4];[.A5])" office:value-type="float" office:value="-430"/>
+        <table:table-cell table:formula="of:=PV(-1;2;100;30;1)"/>
+        <table:table-cell table:formula="of:=PMT([.A1];0;[.A3];[.A4];[.A5])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=PV([.A1];[.A2];PMT([.A1];[.A2];[.A3];[.A4];[.A5]);[.A4];[.A5])" office:value-type="float" office:value="100"/>
+        <table:table-cell table:formula="of:=FV(1E-300;1E-100;1E100;1;TRUE())" office:value-type="float" office:value="-2"/>
+        <table:table-cell table:formula="of:=PMT(1;2048;100;30;1)" office:value-type="float" office:value="-50"/>
+      </table:table-row>
+      <table:table-row><table:table-cell/></table:table-row>
+    </table:table>
+    <table:named-expressions>
+      <table:named-range table:name="Interest" table:cell-range-address="$Report.$A$1" table:base-cell-address="$Report.$A$1"/>
+    </table:named-expressions>
+  </office:spreadsheet></office:body>
+</office:document-content>

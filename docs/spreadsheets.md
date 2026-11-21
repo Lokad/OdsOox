@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | IRR, MIRR, NPV, XIRR, XNPV |
+| Finance | FV, IRR, MIRR, NPV, PMT, PV, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -281,6 +281,12 @@ require loss permission. Recalculation uses the consumer's coercion and error ru
 
 `IFNA` keeps a live scalar fallback for `#N/A` and propagates other errors. Both arguments
 are required. Direct area arguments require loss permission.
+
+`FV`, `PV` and `PMT` keep scalar rates, period counts, amounts and payment timing
+editable. An omitted balance or timing uses zero. Nonzero timing means payment at
+the start of the period. The shared formula preserves precision near zero rates.
+`PMT` requires a positive period count. Undefined powers and unrepresentable results
+return `#NUM!`. Direct multi-cell areas and reference operators require loss permission.
 
 `IRR` visits cash flows by column, skipping blanks and text. Worksheet areas, named
 sequences and `INDEX` selections up to 1,048,576 cells remain live. The starting guess
