@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Report">
+      <table:table-column table:number-columns-repeated="4"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.25"/>
+        <table:table-cell table:formula="of:=NPV([.A1];[$Payments.$A$1:.$B$3])" office:value-type="float" office:value="121.3696"/>
+        <table:table-cell table:formula="of:=NPV([.A1];{1;10|100;1000})" office:value-type="float" office:value="479.52"/>
+        <table:table-cell table:formula="of:=NPV([.A1];[$Payments.$A$1:.$A$3];50;[$Payments.$B$1:.$B$3];100)" office:value-type="float" office:value="158.6688"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-2"/>
+        <table:table-cell table:formula="of:=NPV([.A2];10;20;30)" office:value-type="float" office:value="-20"/>
+        <table:table-cell table:formula="of:=NPV([.A1];IF(1;&quot;10&quot;;2);100)"/>
+        <table:table-cell table:formula="of:=NPV(-1;[$Payments.$A$4:.$B$4];10)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>0.25</text:p></table:table-cell>
+        <table:table-cell table:formula="of:=NPV([.A3];CashFlows)" office:value-type="float" office:value="121.3696"/>
+        <table:table-cell table:formula="of:=NPV([.A1];INDEX([$Payments.$A$1:.$B$3];0;2);100)" office:value-type="float" office:value="102.4"/>
+        <table:table-cell table:formula="of:=NPV([.A1];INDEX([$Payments.$A$1:.$B$3];[.A5];1);100)" office:value-type="float" office:value="80"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=NPV(-1;[$Payments.$A$5:.$B$5])" office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=NPV([.A1];;100)" office:value-type="float" office:value="64"/>
+        <table:table-cell table:formula="of:=IF([.A1]&gt;0;1+NPV([.A1];10;20);0)" office:value-type="float" office:value="21.8"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=NPV([.A1];1;2;3;4;5;6)" office:value-type="float" office:value="8.465664"/>
+      </table:table-row>
+    </table:table>
+    <table:table table:name="Payments">
+      <table:table-column table:number-columns-repeated="2"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="100"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="80"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell office:value-type="string"><text:p>memo</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=1/0"/>
+      </table:table-row>
+      <table:table-row><table:table-cell table:number-columns-repeated="2"/></table:table-row>
+    </table:table>
+    <table:named-expressions>
+      <table:named-range table:name="CashFlows" table:cell-range-address="$Payments.$A$1:.$B$3" table:base-cell-address="$Report.$A$1"/>
+    </table:named-expressions>
+  </office:spreadsheet></office:body>
+</office:document-content>

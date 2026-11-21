@@ -1971,6 +1971,13 @@
     "intents": ["content", "bindings"]
   },
   {
+    "name": "npv-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/npv-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/npv-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "xnpv-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/xnpv-formulas.ods.xml",

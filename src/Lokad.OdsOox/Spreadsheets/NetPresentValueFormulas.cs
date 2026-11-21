@@ -23,9 +23,8 @@ internal sealed partial class OpenFormula
         // Align equal-length sequences in row order without building a widened
         // row or taller column. INDEX needs numeric arrays for both coordinates.
         var position = scope.Bind("pos", $"IF({sameShape},0,_xlfn.SEQUENCE({rows},{columns},0))");
-        var dateRow = $"N(IF(1,QUOTIENT({position},{dateColumns})+1))";
-        var dateColumn = $"N(IF(1,MOD({position},{dateColumns})+1))";
-        var paired = scope.Bind("paired", $"IF({sameShape},{wholeDays},INDEX({wholeDays},{dateRow},{dateColumn}))");
+        var coordinate = CashFlowCoordinates(position, dateRows, dateColumns, columnOrder: false, vector: true);
+        var paired = scope.Bind("paired", $"IF({sameShape},{wholeDays},INDEX({wholeDays},{coordinate}))");
         var years = scope.Bind("years", $"({paired}-INDEX({wholeDays},1,1))/365");
 
         var count = $"{rows}*{columns}";
@@ -40,5 +39,158 @@ internal sealed partial class OpenFormula
         return expression;
 
         static string NumericSequence(string data) => $"IF(ISTEXT({data}),0,{data}*1)";
+    }
+
+    private enum CashFlowKind { Scalar, Reference, Matrix, Named }
+    private sealed record PeriodicSelection(string Area, string Arguments, bool SingleWorksheet);
+
+    private string? CompileNpv(MappedCall call)
+    {
+        if (call.Arguments.Count < 2 || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
+        if (!ScalarArgument(call, call.Arguments[0]) || !CheckSingleWorksheetAreas(call, "NPV")) { return null; }
+
+        var scope = new LetScope(CalendarPrefix(call, "_xlpm.n.", InLetComposition()), nested: false);
+        var rate = BindCalcScalarNumber(scope, "r", call.Arguments[0], emptyTextIsZero: false);
+        var basis = scope.Bind("b", "1+" + rate);
+        var magnitude = scope.Bind("ab", "ABS(" + basis + ")");
+        List<string> terms = [], errors = [], scalars = [];
+        var periods = "0";
+        var index = 0;
+        foreach (var argument in call.Arguments.Skip(1))
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var (start, end) = Unwrap(argument);
+            var kind = CashFlowKind.Scalar;
+            FormulaArea? area = null;
+            PeriodicSelection? selection = null;
+            if (end == start + 1)
+            {
+                var token = tokens[start];
+                area = token.Area;
+                selection = token.CashFlowSelection;
+                kind = area is not null || selection is not null ? CashFlowKind.Reference
+                    : token.ConstantArray ? CashFlowKind.Matrix : token.PeriodicCashFlow;
+            }
+            if (kind == CashFlowKind.Scalar)
+            {
+                for (var tokenIndex = start; tokenIndex < end; tokenIndex++)
+                {
+                    var token = tokens[tokenIndex];
+                    if (token.Text is ":" or " " || token.Area is { } unreduced && !IsSingleCell(unreduced))
+                    { return UnsupportedReference("NPV cannot preserve implicit intersection of a computed cash flow with an unreduced area."); }
+                }
+                scalars.Add(start == end ? "0" : TokenText((start, end)));
+                continue;
+            }
+            FlushScalars();
+            if (selection is { SingleWorksheet: false })
+            { return UnsupportedReference("NPV has no qualified mapping for an INDEX selection spanning multiple worksheets."); }
+            if (area is not null && CashFlowAreaSize(area) > 1_048_576)
+            { return UnsupportedReference("NPV cannot compact an explicit cash-flow area with more than 1048576 cells."); }
+            BindCashFlows(Argument(argument), kind, selection);
+        }
+        FlushScalars();
+
+        var values = NativeCall("SUM", terms);
+        var error = scope.Bind("err", NativeCall("SUM", errors));
+        var result = $"IF(ISERROR({rate}),{rate},IF(ISERROR({error}),{error},"
+            + $"IF(AND({basis}=0,{periods}>0),#NUM!,{values})))";
+        var formula = $"SUMPRODUCT({scope.Finish(call, result)})";
+        CheckNesting(formula, "NPV");
+        arrayFormula = true;
+        return formula;
+
+        void FlushScalars()
+        {
+            if (scalars.Count == 0) { return; }
+            BindCashFlows(scalars.Count == 1 ? scalars[0] : FutureCall("HSTACK", scalars), CashFlowKind.Scalar, null);
+            scalars.Clear();
+        }
+
+        void BindCashFlows(string expression, CashFlowKind kind, PeriodicSelection? selection)
+        {
+            var suffix = Dimension(++index);
+            string Bind(string stem, string value) => scope.Bind(stem + suffix, value);
+            string raw, mask;
+            if (selection is not null)
+            {
+                // Calc can turn an INDEX result into a value. Select the presence
+                // flag separately so a skipped cell cannot become a paid zero.
+                var area = Bind("a", selection.Area);
+                var present = Bind("m0", CashFlowPresence(area));
+                raw = Bind("v", $"INDEX(IF({present},{area}*1,IF(ISERROR({area}),{area},0)),{selection.Arguments})");
+                mask = Bind("m", $"IFERROR(INDEX({present},{selection.Arguments}),0)");
+            }
+            else
+            {
+                raw = Bind("v", expression);
+                mask = Bind("m", CashFlowPresence(raw));
+            }
+            var rows = Bind("r", $"IFERROR(ROWS({raw}),1)");
+            var columns = Bind("c", $"IFERROR(COLUMNS({raw}),1)");
+            var size = Bind("n", $"{rows}*{columns}");
+            var reference = kind == CashFlowKind.Named ? Bind("ref", $"ISREF({raw})") : kind == CashFlowKind.Reference ? "TRUE()" : "FALSE()";
+            var columnOrder = kind == CashFlowKind.Matrix;
+            var position = Bind("p", columnOrder
+                ? $"_xlfn.SEQUENCE({rows},1,0)+{rows}*_xlfn.SEQUENCE(1,{columns},0)"
+                : $"_xlfn.SEQUENCE({rows},{columns},0)");
+            var count = Bind("k", $"SUMPRODUCT({mask})");
+            var firstInvalid = Bind("i", $"MIN(IF(ISERROR({raw})+IF({reference},0,1-{mask}),{position},{size}))");
+            var invalid = Bind("e", $"IF({firstInvalid}={size},0,INDEX({raw},{CashFlowCoordinates(firstInvalid, rows, columns, columnOrder, vector: false)}))");
+            errors.Add(Bind("x", $"IF(ISERROR({invalid}),{invalid},IF({firstInvalid}={size},0,#VALUE!))"));
+
+            if (kind is CashFlowKind.Scalar or CashFlowKind.Matrix)
+            {
+                var exponent = $"({periods}+({position}+1))";
+                terms.Add($"SUMPRODUCT(IF({mask},{Discount(raw, exponent)},0))");
+            }
+            else
+            {
+                // FILTER compacts the accepted entries on one axis. Avoid converting a
+                // singleton reference into a filtered array, which Calc imports differently.
+                var coordinate = CashFlowCoordinates($"_xlfn.SEQUENCE({size},1,0)", rows, columns, columnOrder: false, vector: true);
+                var linear = Bind("l", $"IF(OR({rows}=1,{columns}=1),{raw},INDEX({raw},{coordinate}))");
+                var keep = Bind("f", $"IF(OR({rows}=1,{columns}=1),{mask},INDEX({mask},{coordinate}))>0");
+                var compact = Bind("d", $"_xlfn._xlws.FILTER(IF({keep},{linear}*1,0),{keep},0)");
+                var exponent = $"({periods}+_xlfn.SEQUENCE(ROWS({compact}),COLUMNS({compact})))";
+                var singleton = Discount(raw, $"({periods}+1)");
+                terms.Add($"IF({count}=0,0,IF({size}=1,{singleton},SUMPRODUCT({Discount(compact, exponent)})))");
+            }
+            periods = Bind("s", periods + "+" + count);
+        }
+
+        string Discount(string amounts, string exponent)
+        {
+            var sign = $"IF({basis}<0,1-2*MOD({exponent},2),1)";
+            var value = $"({amounts}*{sign})";
+            return $"IF({magnitude}>1,{value}*POWER({magnitude},-{exponent}),IFERROR({value}/POWER({magnitude},{exponent}),#NUM!))";
+        }
+
+        static long CashFlowAreaSize(FormulaArea area)
+        {
+            var rows = area.First.Shape == 1 ? 1_048_576 : Math.Abs(area.Last.Row - area.First.Row) + 1;
+            var columns = area.First.Shape == 2 ? 16_384 : Math.Abs(area.Last.Column - area.First.Column) + 1;
+            return (long)rows * columns;
+        }
+
+        static string CashFlowPresence(string data) => $"--((ISNUMBER({data})+ISLOGICAL({data}))>0)";
+    }
+
+    private PeriodicSelection? NpvSelection(MappedCall call)
+    {
+        if (call.Arguments.Count is not (2 or 3)) { return null; }
+        var (start, end) = Unwrap(call.Arguments[0]);
+        if (end != start + 1 || tokens[start].Area is not { } area) { return null; }
+
+        return new(Argument(call.Arguments[0]), string.Join(',', call.Arguments.Skip(1).Select(Argument)), SameWorksheet(area));
+    }
+
+    private static string CashFlowCoordinates(string ordinal, string rows, string columns, bool columnOrder, bool vector)
+    {
+        var stride = columnOrder ? rows : columns;
+        var major = $"QUOTIENT({ordinal},{stride})+1";
+        var minor = $"MOD({ordinal},{stride})+1";
+        if (vector) { major = $"N(IF(1,{major}))"; minor = $"N(IF(1,{minor}))"; }
+        return columnOrder ? minor + "," + major : major + "," + minor;
     }
 }

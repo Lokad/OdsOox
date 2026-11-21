@@ -267,7 +267,7 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | XNPV |
+| Finance | NPV, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -281,6 +281,16 @@ require loss permission. Recalculation uses the consumer's coercion and error ru
 
 `IFNA` keeps a live scalar fallback for `#N/A` and propagates other errors. Both arguments
 are required. Direct area arguments require loss permission.
+
+`NPV` discounts from period one. Worksheet areas are visited by row, skipping blanks and
+text. Numbers and logicals each use one period, including zero and false. Constant
+matrices use Calc's column order and require numeric or logical entries. A missing scalar
+payment counts as zero. Scalar text returns `#VALUE!`.
+
+Named areas and `INDEX` selections from an explicit worksheet area stay live for cash-flow
+areas of up to 1,048,576 cells. Larger explicit areas, multi-sheet areas, unions and
+implicit intersection of computed areas require loss permission. Recalculation uses
+`LET`, `SEQUENCE`, `FILTER` and `HSTACK`.
 
 `XNPV` takes a scalar rate and pairs at least two cash flows and dates in row order.
 The sequences may have different shapes with equal entry counts. Calc truncates fractional
