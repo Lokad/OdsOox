@@ -84,6 +84,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         frames.Add(new(-1, 0, 0, false, null));
         var operand = true;
         var callSequence = 0;
+        var hasComparisonSyntax = !namedDefinition && !validationScalar && !validationRange
+            && source.AsSpan(position).IndexOfAny('=', '<', '>') >= 0;
         bool? hasPowerSyntax = null;
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
@@ -114,6 +116,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
+                var selection = ReadComparisonSelection(frame);
                 if (frame.Mapped is { } call)
                 {
                     mappedFunctions--;
@@ -180,11 +183,15 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE" && InFormulaPresenceBranch())
                     { call.PresenceStatus = CompileConditionalPresence(call); }
                     ReplaceMapped(call, CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
+                    if (selection is not null)
+                    { tokens[^1] = tokens[^1] with { ComparisonSelection = selection }; }
                     position++;
                     operand = false;
                     continue;
                 }
                 RememberScalarResult(frame);
+                if (selection is not null)
+                { tokens[frame.Opening] = tokens[frame.Opening] with { ComparisonSelection = selection }; }
                 Add(")"); position++; operand = false; continue;
             }
             if (c == ';')
@@ -434,7 +441,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 Add(function + "(");
                 position++;
-                frames.Add(new(tokens.Count - 1, tokens.Count, 0, false, call));
+                var captureSelection = hasComparisonSyntax && (function is "IF" or "CHOOSE") && !InArrayCalculation();
+                frames.Add(new(tokens.Count - 1, tokens.Count, 0, false, call)
+                {
+                    ComparisonSelectionArguments = captureSelection ? call?.Arguments ?? [] : null
+                });
                 operand = true;
                 continue;
             }
@@ -704,6 +715,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private void FinishArgument(Frame frame)
     {
         if (usesUnicodeCharacter && !frame.Union) { ComposeCharacterConcatenation(frame.Start); }
+        if (frame.Mapped is null) { frame.ComparisonSelectionArguments?.Add((frame.Start, tokens.Count)); }
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
@@ -763,6 +775,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public PeriodicSelection? CashFlowSelection { get; init; }
         public LetProgram? GeneratedLet { get; init; }
         public FormulaPresenceStatus? PresenceStatus { get; init; }
+        public ComparisonSelection? ComparisonSelection { get; init; }
         public PermutationFactor? ProductFactor { get; init; }
         public (int Rows, int Columns)? ComputedExtent { get; init; }
         public bool NumericLiteral => TryNumericLiteral(out _);
@@ -783,6 +796,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool HasUnknownScalarArgument { get; init; }
         public int IfConditionEnd { get; init; }
         public ScalarResult ScalarThen { get; init; }
+        public List<(int Start, int End)>? ComparisonSelectionArguments { get; init; }
     }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"

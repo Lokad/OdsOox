@@ -381,6 +381,19 @@ internal sealed partial class OpenFormula
             => Add(allocateName?.Invoke() ?? Prefix + name, expression, operand);
         public string BindName(string name, string expression) => Add(name, expression, null);
 
+        public void GuardTail(int first, string expression)
+        {
+            if (first == bindings.Count) { return; }
+            if (allocateName is null) { throw new InvalidOperationException("Guarded bindings require a name allocator."); }
+            var guard = allocateName();
+            bindings.Insert(first, new(guard, expression, null));
+            for (var index = first + 1; index < bindings.Count; index++)
+            {
+                var binding = bindings[index];
+                bindings[index] = binding with { Expression = $"IF({guard},{binding.Expression},0)" };
+            }
+        }
+
         private string Add(string name, string expression, LetOperand? operand)
         {
             bindings.Add(new(name, expression, operand));

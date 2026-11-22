@@ -159,8 +159,8 @@ internal sealed partial class OpenFormula
             {
                 // Excel rejects a binding name whose dotted prefix is another local name.
                 var arithmeticScope = CreateScalarArithmeticScope(scope.Prefix + stem + "op.");
-                var arithmetic = new ScalarArithmeticBindings(tokens, arithmeticScope, context.CancellationToken);
-                var operand = arithmetic.Bind(steps);
+                var arithmetic = new ScalarArithmeticBindings(this, arithmeticScope);
+                var operand = arithmetic.Bind(tokens, steps);
                 var value = arithmetic.Number(operand);
                 scope.Append(arithmeticScope, arithmeticScope.Count);
                 return (operand.Raw, value);

@@ -122,6 +122,27 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("IF([.C2];[.A2])=[.B2]", ",A2,0)")]
+    [InlineData("IF([.C2];;[.A2])=[.B2]", ",2,IF(ISBLANK(A2),2,1))")]
+    [InlineData("[.B2]<IF([.C2]>2;[.A2];2/[.D2])", "IFERROR(N(C2),0)")]
+    [InlineData("CHOOSE([.C2];IF([.D2];[.A2];2);NA())<>[.B2]", "#N/A")]
+    public async Task ConditionalComparisonsKeepTheSelectedReferenceAndSavedBoolean(string source, string expected)
+    {
+        using var input = Input(Cell("of:=" + source, "boolean", "false"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.StartsWith("(_xlfn.LET(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("IF(ISBLANK(A2),2,1)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains(expected, formula.Value, StringComparison.Ordinal);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal("0", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("TRUE()", "7", "boolean", "true", "b", "1")]
     [InlineData("\"label\"", "FALSE()", "string", "label", "str", "label")]
     public async Task MixedIfSharesRepeatedComparisonsInsideItsCondition(string whenTrue, string whenFalse,

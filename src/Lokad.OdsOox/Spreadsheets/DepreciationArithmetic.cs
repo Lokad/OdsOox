@@ -285,6 +285,9 @@ internal sealed partial class OpenFormula
     }
 
     private List<ArithmeticStep> ReadArithmeticSteps(int first, int last, bool pointwise, out bool hasIndexOrdinals)
+        => ReadArithmeticSteps(first, last, pointwise, includeSelections: false, out hasIndexOrdinals);
+
+    private List<ArithmeticStep> ReadArithmeticSteps(int first, int last, bool pointwise, bool includeSelections, out bool hasIndexOrdinals)
     {
         List<ArithmeticStep> steps = [];
         hasIndexOrdinals = false;
@@ -318,7 +321,8 @@ internal sealed partial class OpenFormula
                     operands.Push(steps.Count);
                     steps.Add(new('\0', index, -1, -1, pointwise && (token.FinanceSlice is not null
                         || token.Area is { } area && !IsSingleCell(area))));
-                    if (IsArithmeticLiteralCall(token.Text)) { index++; }
+                    if (includeSelections && token.ComparisonSelection is { } selection) { index = selection.End - 1; }
+                    else if (IsArithmeticLiteralCall(token.Text)) { index++; }
                     atOperand = false;
                     break;
             }

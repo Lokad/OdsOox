@@ -259,14 +259,15 @@ change their value. Supported constant arrays reconstruct affected entries in pl
 retain the types and positions of the other entries. Array entries must fit the native
 literal magnitude bound. Consumers such as Excel may flush subnormal values to zero.
 
-In scalar worksheet comparisons of single-cell references, literals and supported arithmetic
-or concatenation, Booleans compare as zero or one. Numeric comparisons preserve Calc's tolerance
-for nearly equal values and keep distinct representable integers exact. Text equality is
-case-sensitive by default. An explicit false flag uses native case-insensitive comparison, whose
-Unicode behavior varies by editor and locale. An explicit true flag requires diagnosed loss for ordered text
-comparisons and equality outside the scalar profile. Matching functions retain their supported
-criteria and search modes. Computed operand errors take precedence in evaluation order. Otherwise
-two direct cell errors return the right operand's error. A single-cell array formula can share
+Scalar worksheet comparisons accept single cells, literals, supported arithmetic and
+concatenation. Scalar `IF` and `CHOOSE` can select these operands in a comparison, including
+blank cell references. Booleans compare as zero or one. Numeric comparisons preserve Calc's tolerance
+for nearly equal values and keep distinct representable integers exact. Text equality defaults
+to case-sensitive. An explicit false flag uses the editor's case-insensitive comparison. Text
+ordering depends on the editor and locale. An explicit true flag requires diagnosed loss for
+ordered text and equality outside the scalar profile. Evaluated operands propagate errors in
+evaluation order. When both operands select error cells, the right cell's error takes precedence.
+A single-cell array formula can share
 comparisons in logical compositions and in IFs whose results are all Boolean or all numeric or text.
 An IF with both Boolean and other results can share repeated comparisons of one pair in its condition.
 
