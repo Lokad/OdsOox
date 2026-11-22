@@ -287,6 +287,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (ns == Fo && name == "letter-spacing") { format = format with { CharacterSpacing = ReadCharacterSpacing(value) }; }
             else if (ns == Style && name == "text-position")
             { format = format with { Position = OdtTextPosition.Parse(value, context) }; styles.UseTextPosition(); }
+            else if (ns == Style && name == "text-combine")
+            { format = format with { Combination = format.Combination with { Mode = OdtTextCombination.ReadMode(value, context) } }; }
+            else if (ns == Style && name is "text-combine-start-char" or "text-combine-end-char")
+            {
+                var bracket = OdtTextCombination.ReadBracket(value, context);
+                var combination = format.Combination;
+                format = format with { Combination = name == "text-combine-start-char" ? combination with { Left = bracket } : combination with { Right = bracket } };
+            }
             else if (ns == Style && name == "text-emphasize") { format = format with { AsianEmphasis = OdtTextEmphasis.Parse(value, context) }; }
             else if (ns == Fo && name == "color")
             {

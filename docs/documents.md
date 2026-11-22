@@ -82,6 +82,13 @@ Below-base placement requires loss permission and moves the guide above the base
 overlap. For complex bases such as links, fields and nested ruby, loss permission retains the
 base as ordinary inline content and omits the guide.
 
+Two-line text (`lines`) keeps one editable group across adjacent formatted runs. Word supports
+unbracketed groups and matched `()`, `[]`, `<>` and `{}`. The group uses Word compatibility
+mode 14 or later and falls back to the Latin face when an East Asian face is unspecified.
+Loss permission omits other brackets and retains Kumimoji (`letters`) as ordinary text.
+Word displays unbroken Latin words and numbers on one reduced line, which also requires loss
+permission.
+
 Ordered paragraphs, authored empties, Unicode and nested spans survive. Raw XML whitespace
 collapses under ODF paragraph rules; explicit spaces, tabs and breaks remain significant.
 DOCX uses native text/tabs/breaks, without SpreadsheetML escape spelling.

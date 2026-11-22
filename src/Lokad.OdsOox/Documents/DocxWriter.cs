@@ -61,7 +61,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         links.SelectPart("document");
     }
 
-    public async Task FinishPartsAsync()
+    public async Task FinishPartsAsync(bool hasNativeTextCombinations)
     {
         var modernFootnotes = pageWideFootnotes;
         if (modernFootnotes && (styles.HyphenationZone is > 0 || settings.RequiresLegacyLeading || settings.KeepsPageStartSpacing))
@@ -224,7 +224,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
         }
-        if (HasSettings)
+        var hasSettings = HasSettings || hasNativeTextCombinations;
+        if (hasSettings)
         {
             await WritePartAsync("word/settings.xml", async writer =>
             {
@@ -253,7 +254,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     { await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
-                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity, boundaryHyphenation, modernLayout,
+                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity || hasNativeTextCombinations, boundaryHyphenation, modernLayout,
                     numbering.UsesExplicitListTabs && !modernLayout).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await settings.WriteRevisionSessionsAsync(writer).ConfigureAwait(false);
@@ -270,7 +271,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             if (HasFontTable) { await RelationshipAsync(writer, "fontTable", "fontTable", "fontTable.xml").ConfigureAwait(false); }
             if (styles.Theme is not null) { await DocumentTheme.WriteRelationshipAsync(writer).ConfigureAwait(false); }
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
-            if (HasSettings) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
+            if (hasSettings) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
             if (notes.Footnotes) { await RelationshipAsync(writer, "footnotes", "footnotes", "footnotes.xml").ConfigureAwait(false); }
             if (notes.Endnotes) { await RelationshipAsync(writer, "endnotes", "endnotes", "endnotes.xml").ConfigureAwait(false); }
             if (comments.Any) { await RelationshipAsync(writer, "comments", "comments", "comments.xml").ConfigureAwait(false); }
@@ -348,7 +349,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 foreach (var story in pages.Stories.Parts) { await StoryType(story.Part, story.Footer ? "footer" : "header").ConfigureAwait(false); }
             }
             if (HasFontTable) { await StoryType("fontTable.xml", "fontTable").ConfigureAwait(false); }
-            if (HasSettings) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
+            if (hasSettings) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
             if (notes.Footnotes) { await StoryType("footnotes.xml", "footnotes").ConfigureAwait(false); }
             if (notes.Endnotes) { await StoryType("endnotes.xml", "endnotes").ConfigureAwait(false); }
             if (comments.Any) { await StoryType("comments.xml", "comments").ConfigureAwait(false); }
@@ -505,7 +506,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "jc", alignment).ConfigureAwait(false);
         }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
-        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null, 0, false, revision, context).ConfigureAwait(false); }
+        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null, 0, false, revision, null, context).ConfigureAwait(false); }
         else if (revision is { } mark)
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
@@ -521,12 +522,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
 
     public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, ConversionContext context)
-        => await WriteRunPropertiesAsync(writer, format, style, 0, false, context).ConfigureAwait(false);
+        => await WriteRunPropertiesAsync(writer, format, style, 0, false, null, context).ConfigureAwait(false);
 
-    public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, ConversionContext context)
-        => await WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, context).ConfigureAwait(false);
+    public static Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordTextCombination? combination, ConversionContext context)
+        => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, context);
 
-    private static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordRevision? revision, ConversionContext context)
+    private static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordRevision? revision, WordTextCombination? combination, ConversionContext context)
     {
         var opacity = format.Opacity;
         if (format.HasUnboundOpacity)
@@ -571,7 +572,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "ascii", font).ConfigureAwait(false);
                 await Attribute(writer, "hAnsi", font).ConfigureAwait(false);
             }
-            if (format.AsianFont is { } asian) { await Attribute(writer, "eastAsia", asian).ConfigureAwait(false); }
+            // Word needs an explicit East Asian face to break combined CJK text into two lines.
+            if ((format.AsianFont ?? (combination is not null ? format.Font : null)) is { } asian)
+            { await Attribute(writer, "eastAsia", asian).ConfigureAwait(false); }
             if (format.ComplexFont is { } complex) { await Attribute(writer, "cs", complex).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
@@ -615,6 +618,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             if (format.LatinLanguage.Value is { } latin) { await Attribute(writer, "val", latin).ConfigureAwait(false); }
             if (format.AsianLanguage.Value is { } asian) { await Attribute(writer, "eastAsia", asian).ConfigureAwait(false); }
             if (format.ComplexLanguage.Value is { } complex) { await Attribute(writer, "bidi", complex).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (combination is { } group)
+        {
+            await Start(writer, "eastAsianLayout").ConfigureAwait(false);
+            await Attribute(writer, "id", Invariant(group.Id)).ConfigureAwait(false);
+            await Attribute(writer, "combine", "1").ConfigureAwait(false);
+            if (group.Brackets is { } pair) { await Attribute(writer, "combineBrackets", pair).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (revision is { } mark) { await mark.EmptyAsync(writer).ConfigureAwait(false); }

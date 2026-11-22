@@ -10,6 +10,7 @@ internal sealed class WordParagraph : IDisposable
     private readonly XmlWriter writer;
     private readonly ConversionContext context;
     private readonly DocumentLinks links;
+    private readonly TextCombinationIds combinationIds;
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
     private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link)> frames = [];
@@ -34,8 +35,13 @@ internal sealed class WordParagraph : IDisposable
     private bool fragmentWritten;
     private bool fragmentRawSpace;
     private TextScript textScript = TextScript.Latin;
+    private OdtTextCombination activeCombination;
+    private WordTextCombination? nativeCombination;
+    private int combinedLatinLetters;
+    private bool combinedTrailingSpace;
+    private bool rubyText;
 
-    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentRevisions? revisions, RevisionSource? deletion, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentRevisions? revisions, RevisionSource? deletion, DocumentLinks links, TextCombinationIds combinationIds, IMemoryBudget budget, ConversionContext context)
     {
         this.writer = writer;
         this.font = font;
@@ -45,6 +51,7 @@ internal sealed class WordParagraph : IDisposable
         this.bindStyles = bindStyles;
         this.context = context;
         this.links = links;
+        this.combinationIds = combinationIds;
         this.revisions = revisions;
         this.deletion = deletion;
         this.budget = budget;
@@ -112,9 +119,10 @@ internal sealed class WordParagraph : IDisposable
         else { GrowMarkers(); markers.Add((null, false, null, null, null, null, WriteAsync)); }
         async Task WriteAsync(RawSpaceState precedingRawSpace)
         {
+            await EndCombinationAsync().ConfigureAwait(false);
             if (revisionMembership?.Active.Count > 0) { context.Unsupported("Expanded repeat boundaries leave this deletion inside an insertion; its history fragments retain no insertion membership."); }
             await SwitchLinkAsync(null).ConfigureAwait(false);
-            using var history = new WordParagraph(writer, sourceFont, paragraphDefault, textDefault, trackScripts, bindStyles, revisions, source, links, budget, context);
+            using var history = new WordParagraph(writer, sourceFont, paragraphDefault, textDefault, trackScripts, bindStyles, revisions, source, links, combinationIds, budget, context);
             history.style = sourceStyle; history.link = sourceLink; history.content = sourceContent && precedingRawSpace != RawSpaceState.Written; history.textScript = sourceScript;
             if (precedingRawSpace == RawSpaceState.Trimmed) { history.pendingSpace = (sourceFont, sourceStyle, sourceLink); }
             await write(history).ConfigureAwait(false); await history.FinishAsync().ConfigureAwait(false);
@@ -171,9 +179,10 @@ internal sealed class WordParagraph : IDisposable
 
     private async Task DrawAsync(WordDrawingFrame frame, WordHyperlink? hyperlink)
     {
+        await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
         await StartRunAsync().ConfigureAwait(false);
-        await WritePropertiesAsync(EffectiveFont, style, frame.Baseline, false).ConfigureAwait(false);
+        await WritePropertiesAsync(EffectiveFont, style, frame.Baseline, false, null).ConfigureAwait(false);
         if (frame is ImageFrame picture) { links.UseImage(picture.Image); }
         else if (frame is WordShapeFrame shape)
         {
@@ -227,10 +236,10 @@ internal sealed class WordParagraph : IDisposable
     public async Task TokenAsync(string token)
     {
         await FlushSpaceAsync().ConfigureAwait(false);
-        await FlushAsync().ConfigureAwait(false);
+        await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
         await StartRunAsync().ConfigureAwait(false);
-        await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
+        await WritePropertiesAsync(EffectiveFont, style, 0, false, null).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await EndRunAsync().ConfigureAwait(false);
@@ -243,7 +252,7 @@ internal sealed class WordParagraph : IDisposable
     {
         var continued = content && pendingSpace is null;
         await FlushSpaceAsync().ConfigureAwait(false);
-        await FlushAsync().ConfigureAwait(false);
+        await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
 
         var baseFont = EffectiveFont;
@@ -272,17 +281,19 @@ internal sealed class WordParagraph : IDisposable
         await DocxWriter.Value(writer, "lid", language.Value ?? "und").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await DocxWriter.Start(writer, "rt").ConfigureAwait(false);
-        using (var guideParagraph = new WordParagraph(writer, guideFont, paragraphDefault, textDefault, true, bindStyles, null, null, links, budget, context))
+        using (var guideParagraph = new WordParagraph(writer, guideFont, paragraphDefault, textDefault, true, bindStyles, null, null, links, combinationIds, budget, context))
         {
             guideParagraph.style = guideStyle;
+            guideParagraph.rubyText = true;
             await guideParagraph.LiteralAsync(guide.AsMemory()).ConfigureAwait(false);
             await guideParagraph.FinishAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await DocxWriter.Start(writer, "rubyBase").ConfigureAwait(false);
-        using (var baseParagraph = new WordParagraph(writer, font, paragraphDefault, textDefault, trackScripts, bindStyles, null, null, links, budget, context))
+        using (var baseParagraph = new WordParagraph(writer, font, paragraphDefault, textDefault, trackScripts, bindStyles, null, null, links, combinationIds, budget, context))
         {
             baseParagraph.style = style;
+            baseParagraph.rubyText = true;
             baseParagraph.content = continued;
             baseParagraph.textScript = textScript;
             await writeBase(baseParagraph).ConfigureAwait(false);
@@ -301,12 +312,13 @@ internal sealed class WordParagraph : IDisposable
     public async Task NoteAsync(DocumentNote note, WordRunFormat patch, string? citationStyle, bool body)
     {
         await FlushSpaceAsync().ConfigureAwait(false);
-        await FlushAsync().ConfigureAwait(false);
+        await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
         if (body) { await DocxWriter.Start(writer, "r").ConfigureAwait(false); }
         else { await StartRunAsync().ConfigureAwait(false); }
         var noteFont = EffectiveFont.Overlay(patch);
-        await WritePropertiesAsync(note.Mark is { } label ? noteFont.ForLabel(label, context) : noteFont, citationStyle ?? style, 0, citationStyle is null).ConfigureAwait(false);
+        if (note.Mark is null) { RequireOrdinaryText(noteFont); }
+        await WritePropertiesAsync(note.Mark is { } label ? noteFont.ForLabel(label, context) : noteFont, citationStyle ?? style, 0, citationStyle is null, null).ConfigureAwait(false);
         if (!body || note.Mark is null)
         {
             await DocxWriter.Start(writer, (note.Endnote ? "endnote" : "footnote") + (body ? "Ref" : "Reference")).ConfigureAwait(false);
@@ -332,13 +344,13 @@ internal sealed class WordParagraph : IDisposable
     public async Task BeginFieldAsync(WordField? field)
     {
         await FlushSpaceAsync().ConfigureAwait(false);
-        await FlushAsync().ConfigureAwait(false);
+        await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
         if (field is not null)
         {
             await FieldMarkerAsync("begin", field).ConfigureAwait(false);
             await StartRunAsync().ConfigureAwait(false);
-            await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
+            await WritePropertiesAsync(EffectiveFont, style, 0, false, null).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null ? "instrText" : "delInstrText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(" ").ConfigureAwait(false);
@@ -364,14 +376,14 @@ internal sealed class WordParagraph : IDisposable
 
     public async Task EndFieldAsync(WordField? field)
     {
-        await FlushAsync().ConfigureAwait(false);
+        await EndCombinationAsync().ConfigureAwait(false);
         if (field is not null) { await FieldMarkerAsync("end", field).ConfigureAwait(false); }
     }
 
     private async Task FieldMarkerAsync(string type, WordField field)
     {
         await StartRunAsync().ConfigureAwait(false);
-        await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
+        await WritePropertiesAsync(EffectiveFont, style, 0, false, null).ConfigureAwait(false);
         await DocxWriter.Start(writer, "fldChar").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "fldCharType", type).ConfigureAwait(false);
         if (type == "begin")
@@ -392,6 +404,20 @@ internal sealed class WordParagraph : IDisposable
 
     private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink)
     {
+        var combination = value.Combination.Active;
+        if (activeCombination != combination)
+        {
+            await EndCombinationAsync().ConfigureAwait(false);
+            activeCombination = combination;
+            if (combination.Mode is not null)
+            {
+                if (rubyText || deletion is not null) { RequireOrdinaryText(value); }
+                else if (combination.Mode == TextCombinationMode.Letters)
+                { context.Unsupported("Kumimoji character combining has no qualified native Word mapping; the text is retained."); }
+                else { nativeCombination = new(combinationIds.Next(), combination.NativeBrackets(context)); }
+            }
+        }
+        if (nativeCombination is not null && combinedLatinLetters >= 0) { ObserveCombinationText(text.Span); }
         if (bufferedFont != value || bufferedStyle != id || !ReferenceEquals(bufferedLink, hyperlink))
         {
             await FlushAsync().ConfigureAwait(false);
@@ -407,6 +433,41 @@ internal sealed class WordParagraph : IDisposable
             text = text[count..];
             if (buffer.Length >= 4096 && !char.IsHighSurrogate(buffer[^1])) { await FlushAsync().ConfigureAwait(false); }
         }
+    }
+
+    private void ObserveCombinationText(ReadOnlySpan<char> text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune))
+            {
+                combinedTrailingSpace |= combinedLatinLetters != 0;
+                continue;
+            }
+            if (combinedTrailingSpace || OdfTextScript.Classify(rune) != TextScript.Latin || !Rune.IsLetterOrDigit(rune))
+            {
+                combinedLatinLetters = -1;
+                break;
+            }
+            combinedLatinLetters = Math.Min(combinedLatinLetters + 1, 2);
+        }
+    }
+
+    private async Task EndCombinationAsync()
+    {
+        await FlushAsync().ConfigureAwait(false);
+        if (nativeCombination is not null && combinedLatinLetters == 2)
+        { context.Unsupported("Word displays an unbroken Latin word or number in one reduced line; its native combining group is retained."); }
+        activeCombination = default;
+        nativeCombination = null;
+        combinedLatinLetters = 0;
+        combinedTrailingSpace = false;
+    }
+
+    private void RequireOrdinaryText(WordRunFormat value)
+    {
+        if (value.Combination.Active.Mode is not null)
+        { context.Unsupported("This inline content has no qualified text-combining layout; the content is retained."); }
     }
 
     private async Task FlushAsync()
@@ -456,7 +517,7 @@ internal sealed class WordParagraph : IDisposable
         async Task RunAsync(string text, WordRunFormat format, string? id)
         {
             await StartRunAsync().ConfigureAwait(false);
-            await WritePropertiesAsync(format, id, 0, false).ConfigureAwait(false);
+            await WritePropertiesAsync(format, id, 0, false, nativeCombination).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null ? "t" : "delText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(text).ConfigureAwait(false);
@@ -467,7 +528,7 @@ internal sealed class WordParagraph : IDisposable
     public async Task FinishAsync()
     {
         pendingSpace = null;
-        await FlushAsync().ConfigureAwait(false);
+        await EndCombinationAsync().ConfigureAwait(false);
         await FlushMarkersAsync(RawSpaceState.Trimmed).ConfigureAwait(false);
         await SwitchLinkAsync(null).ConfigureAwait(false);
     }
@@ -590,12 +651,12 @@ internal sealed class WordParagraph : IDisposable
         foreach (var marker in markers) { marker.Drawing?.Dispose(); }
         reservation.Dispose();
     }
-    private Task WritePropertiesAsync(WordRunFormat value, string? id, int baseline, bool superscript)
+    private Task WritePropertiesAsync(WordRunFormat value, string? id, int baseline, bool superscript, WordTextCombination? combination)
     {
         value.ValidateLanguages(context);
         // Comment readers can drop runs carrying character-style references. Keep the
         // complete resolved formatting while omitting that optional native binding.
-        return DocxWriter.WriteRunPropertiesAsync(writer, value, bindStyles ? id : null, baseline, superscript, context);
+        return DocxWriter.WriteRunPropertiesAsync(writer, value, bindStyles ? id : null, baseline, superscript, combination, context);
     }
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
 }

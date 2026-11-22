@@ -76,7 +76,7 @@ internal sealed record DocumentFootnoteSeparator(int Thickness, decimal Percenta
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
         // Word's horizontal rule has a 2.5pt baseline inset. Lower the rule itself
         // so the surrounding paragraph spacing applies to its visible boundary.
-        await DocxWriter.WriteRunPropertiesAsync(writer, font, null, -5, false, context).ConfigureAwait(false);
+        await DocxWriter.WriteRunPropertiesAsync(writer, font, null, -5, false, null, context).ConfigureAwait(false);
         // Word's native horizontal-rule percentage is live; its cached CSS width is not.
         await DocxWriter.Start(writer, "pict").ConfigureAwait(false);
         await writer.WriteStartElementAsync("v", "rect", "urn:schemas-microsoft-com:vml").ConfigureAwait(false);

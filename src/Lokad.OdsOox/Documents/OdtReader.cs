@@ -10,6 +10,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private readonly DocumentLayouts layouts = new(pages, styles, tables, budget, context);
     private readonly DocumentTemporalStyles temporal = new(budget, context);
     private readonly DocumentIndexes indexes = new(budget, context);
+    private readonly TextCombinationIds combinationIds = new(context);
     private readonly DocumentPlanningNeeds contentNeeds = new();
     private readonly DocumentPlanningNeeds storyNeeds = new();
     private readonly IMemoryReservation sectionMemory = context.Reserve(budget, 0);
@@ -27,6 +28,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public DocumentRevisions Revisions { get; } = new(budget, context);
     public DocumentVariables Variables { get; } = new(links, budget, context);
     public bool HasProtectedSections => layouts.HasProtectedSections;
+    public bool HasNativeTextCombinations => combinationIds.Any;
     public bool PageWideFootnotes { get; private set; }
     private DocumentNote? noteBody;
     private bool commentBody;
@@ -481,7 +483,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
         if (!textBoxStory)
         {
             if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
@@ -913,7 +915,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, null, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inheritedLabel.Run), styles.Default.Run,
-            styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, budget, context);
+            styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, combinationIds, budget, context);
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(null), null, true).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -995,7 +997,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, deletionBody, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, deletionBody, links, combinationIds, budget, context);
         await WriteDrawingsAsync(paragraph, drawings).ConfigureAwait(false);
         if (index is not null) { await paragraph.BeginIndexAsync(index).ConfigureAwait(false); }
         await paragraph.FinishAsync().ConfigureAwait(false);
@@ -1189,7 +1191,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private async Task WriteNoteCarrierAsync(XmlWriter writer)
     {
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, deletionBody, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, deletionBody, links, combinationIds, budget, context);
         await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);

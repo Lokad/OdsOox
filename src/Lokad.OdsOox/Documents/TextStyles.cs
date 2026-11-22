@@ -28,6 +28,7 @@ internal sealed record WordRunFormat
     public bool? Kerning { get; init; }
     public int? CharacterSpacing { get; init; }
     public OdtTextPosition? Position { get; init; }
+    public OdtTextCombination Combination { get; init; }
     public string? Color { get; init; }
     public bool? AutomaticColor { get; init; }
     public int? Opacity { get; init; }
@@ -74,6 +75,8 @@ internal sealed record WordRunFormat
     public WordRunFormat ForLabel(string text, ConversionContext context) => ForLabel(ScriptsForLabel(text, context), context);
     public WordRunFormat ForLabel(WordLabelScripts scripts, ConversionContext context)
     {
+        if (Combination.Active.Mode is not null)
+        { context.Unsupported("Text combining has no native mapping for a generated label; the label is retained."); }
         if (!NeedsAsianFormatting && !NeedsComplexPosition) { return this; }
         var latin = (scripts & WordLabelScripts.Latin) != 0; var asian = (scripts & WordLabelScripts.Asian) != 0; var complex = (scripts & WordLabelScripts.Complex) != 0;
         var mixedEmphasis = NeedsAsianEmphasis && asian && (latin || complex);
@@ -104,7 +107,7 @@ internal sealed record WordRunFormat
         SmallCaps = child.SmallCaps ?? SmallCaps,
         AsianEmphasis = child.AsianEmphasis ?? AsianEmphasis, Emphasis = child.Emphasis ?? Emphasis,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
-        Position = child.Position ?? Position,
+        Position = child.Position ?? Position, Combination = Combination.Overlay(child.Combination),
         Color = child.Color ?? Color, AutomaticColor = child.AutomaticColor ?? AutomaticColor,
         Opacity = child.Opacity ?? Opacity,
         Background = child.Background ?? Background, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),

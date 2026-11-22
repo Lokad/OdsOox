@@ -366,10 +366,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (characterCompression is { } compression) { await DocxWriter.Value(writer, "characterSpacingControl", compression).ConfigureAwait(false); }
     }
 
-    public async Task WriteCompatibilityAsync(XmlWriter writer, bool textEffects, WordHyphenationBoundary? boundary, bool modernLayout, bool explicitListTabs)
+    public async Task WriteCompatibilityAsync(XmlWriter writer, bool needsMode14, WordHyphenationBoundary? boundary, bool modernLayout, bool explicitListTabs)
     {
         if (externalLeading is null && underlineTrailingSpace is null && manualBreak is null && tableGridHeight is null
-            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null && !textEffects && boundary is null
+            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null && !needsMode14 && boundary is null
             && !modernLayout && !explicitListTabs) { return; }
         await DocxWriter.Start(writer, "compat").ConfigureAwait(false);
         if (externalLeading is { } leading) { await Flag("noLeading", !leading).ConfigureAwait(false); }
@@ -382,9 +382,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (tableGridHeight is { } height) { await Flag("adjustLineHeightInTable", height).ConfigureAwait(false); }
         if (paragraphSpacing is { } spacing) { await Flag("doNotUseHTMLParagraphAutoSpacing", spacing).ConfigureAwait(false); }
         if (explicitListTabs) { await Flag("doNotUseIndentAsNumberingTabStop", true).ConfigureAwait(false); }
-        if (textEffects || modernLayout)
+        if (needsMode14 || modernLayout)
         {
-            // Text fills work in mode 14. Page-wide footnotes and hyphenation boundary keeping need mode 15.
+            // Text fills and two-line groups work in mode 14. Page-wide footnotes and boundary keeping need mode 15.
             await Compatibility("compatibilityMode", modernLayout ? "15" : "14").ConfigureAwait(false);
         }
         if (boundary is { } keeping)
