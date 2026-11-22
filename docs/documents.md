@@ -85,9 +85,13 @@ base as ordinary inline content and omits the guide.
 Two-line text (`lines`) keeps one editable group across adjacent formatted runs. Word supports
 unbracketed groups and matched `()`, `[]`, `<>` and `{}`. The group uses Word compatibility
 mode 14 or later and falls back to the Latin face when an East Asian face is unspecified.
-Loss permission omits other brackets and retains Kumimoji (`letters`) as ordinary text.
-Word displays unbroken Latin words and numbers on one reduced line, which also requires loss
-permission.
+Loss permission omits other brackets. Word displays unbroken Latin words and numbers on one
+reduced line, which also requires loss permission.
+
+Kumimoji (`letters`) combines the first five supported fullwidth characters in a cell and
+keeps later characters at ordinary size. Han, kana, Bopomofo and fullwidth Latin letters and
+digits are supported at a uniform size. Unmapped glyphs, interfering tracking or positioning,
+and markup that interrupts the prefix require loss permission and keep the ordinary text.
 
 Ordered paragraphs, authored empties, Unicode and nested spans survive. Raw XML whitespace
 collapses under ODF paragraph rules; explicit spaces, tabs and breaks remain significant.

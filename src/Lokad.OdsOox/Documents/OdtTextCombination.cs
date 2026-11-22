@@ -7,15 +7,18 @@ internal enum TextCombinationMode { None, Letters, Lines }
 
 internal readonly record struct OdtTextCombination(TextCombinationMode? Mode, int? Left, int? Right)
 {
+    public long LetterScope { get; init; }
+
     public OdtTextCombination Active => Mode switch
     {
         TextCombinationMode.Lines => this,
-        TextCombinationMode.Letters => new(Mode, null, null),
+        TextCombinationMode.Letters => new(Mode, null, null) { LetterScope = LetterScope },
         _ => default
     };
 
     public OdtTextCombination Overlay(OdtTextCombination child)
-        => new(child.Mode ?? Mode, child.Left ?? Left, child.Right ?? Right);
+        => new(child.Mode ?? Mode, child.Left ?? Left, child.Right ?? Right)
+        { LetterScope = child.Mode is null ? LetterScope : child.LetterScope };
 
     public string? NativeBrackets(ConversionContext context)
     {
@@ -51,7 +54,20 @@ internal readonly record struct OdtTextCombination(TextCombinationMode? Mode, in
     }
 }
 
-internal readonly record struct WordTextCombination(int Id, string? Brackets);
+internal readonly record struct WordTextCombination(int Id, string? Brackets, int? Tracking, int? WidthScale, int Raise)
+{
+    public WordTextCombination(int id, string? brackets) : this(id, brackets, null, null, 0) { }
+
+    public static WordTextCombination Kumimoji(int id, int count, int halfPoints)
+    {
+        // Two half-size fullwidth glyphs already fill one em. A shorter row
+        // needs extra advance, while a three-glyph row needs horizontal scaling.
+        int? tracking = count <= 2 ? halfPoints * 5 : null;
+        int? scale = count == 5 ? 67 : null;
+        var raise = count == 1 ? (halfPoints * 5 + 6) / 12 : 0;
+        return new(id, null, tracking, scale, raise);
+    }
+}
 
 internal sealed class TextCombinationIds(ConversionContext context)
 {

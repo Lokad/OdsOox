@@ -5,7 +5,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class WordParagraph : IDisposable
+internal sealed partial class WordParagraph : IDisposable
 {
     private readonly XmlWriter writer;
     private readonly ConversionContext context;
@@ -70,6 +70,8 @@ internal sealed class WordParagraph : IDisposable
             frames.Capacity = capacity;
         }
         frames.Add((depth, font, style, link));
+        if (patch.Combination.Mode == TextCombinationMode.Letters)
+        { patch = patch with { Combination = patch.Combination with { LetterScope = ++nextLetterScope } }; }
         font = font.Overlay(patch);
         style = id ?? style;
     }
@@ -91,7 +93,10 @@ internal sealed class WordParagraph : IDisposable
 
     public async Task EndLinkAsync()
     {
-        await FlushAsync().ConfigureAwait(false);
+        if (collectingKumimoji && frames.Count != 0 && activeCombination.LetterScope == font.Combination.LetterScope
+            && activeCombination.LetterScope != frames[^1].Font.Combination.LetterScope)
+        { await EndCombinationAsync().ConfigureAwait(false); }
+        else { await FlushAsync().ConfigureAwait(false); }
         if (link is not null) { await MarkerAsync(null, false, link, null, null).ConfigureAwait(false); }
     }
 
@@ -115,7 +120,7 @@ internal sealed class WordParagraph : IDisposable
     public async Task DeletedAsync(RevisionSource source, Func<WordParagraph, Task> write)
     {
         var sourceFont = EffectiveFont; var sourceStyle = style; var sourceLink = link; var sourceContent = content; var sourceScript = textScript;
-        if (pendingSpace is null) { await FlushAsync().ConfigureAwait(false); await WriteAsync(RawSpaceState.None).ConfigureAwait(false); }
+        if (pendingSpace is null) { await WriteAsync(RawSpaceState.None).ConfigureAwait(false); }
         else { GrowMarkers(); markers.Add((null, false, null, null, null, null, WriteAsync)); }
         async Task WriteAsync(RawSpaceState precedingRawSpace)
         {
@@ -156,7 +161,6 @@ internal sealed class WordParagraph : IDisposable
             try
             {
                 await FlushSpaceAsync().ConfigureAwait(false);
-                await FlushAsync().ConfigureAwait(false);
                 await DrawAsync(frame, link).ConfigureAwait(false);
                 content = true;
             }
@@ -164,7 +168,7 @@ internal sealed class WordParagraph : IDisposable
         }
         else if (pendingSpace is null)
         {
-            try { await FlushAsync().ConfigureAwait(false); await DrawAsync(frame, link).ConfigureAwait(false); }
+            try { await DrawAsync(frame, link).ConfigureAwait(false); }
             finally { frame.Dispose(); }
         }
         else
@@ -407,20 +411,32 @@ internal sealed class WordParagraph : IDisposable
         var combination = value.Combination.Active;
         if (activeCombination != combination)
         {
+            if (collectingKumimoji && Rune.DecodeFromUtf16(text.Span, out var first, out _) == OperationStatus.Done
+                && AttachesToPreviousGlyph(first))
+            {
+                ReportUnqualifiedKumimoji();
+                await WriteKumimojiAsync(false).ConfigureAwait(false);
+            }
             await EndCombinationAsync().ConfigureAwait(false);
             activeCombination = combination;
             if (combination.Mode is not null)
             {
                 if (rubyText || deletion is not null) { RequireOrdinaryText(value); }
-                else if (combination.Mode == TextCombinationMode.Letters)
-                { context.Unsupported("Kumimoji character combining has no qualified native Word mapping; the text is retained."); }
+                else if (combination.Mode == TextCombinationMode.Letters) { collectingKumimoji = true; }
                 else { nativeCombination = new(combinationIds.Next(), combination.NativeBrackets(context)); }
             }
         }
+        if (collectingKumimoji)
+        { text = text[(await ReadKumimojiAsync(text, value, id, hyperlink).ConfigureAwait(false))..]; }
         if (nativeCombination is not null && combinedLatinLetters >= 0) { ObserveCombinationText(text.Span); }
+        if (!text.IsEmpty) { await AppendRunAsync(text, value, id, hyperlink).ConfigureAwait(false); }
+    }
+
+    private async Task AppendRunAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink)
+    {
         if (bufferedFont != value || bufferedStyle != id || !ReferenceEquals(bufferedLink, hyperlink))
         {
-            await FlushAsync().ConfigureAwait(false);
+            await FlushRunAsync().ConfigureAwait(false);
             bufferedFont = value;
             bufferedStyle = id;
             bufferedLink = hyperlink;
@@ -431,7 +447,7 @@ internal sealed class WordParagraph : IDisposable
             var count = Math.Min(buffer.Length == 4096 ? 1 : 4096 - buffer.Length, text.Length);
             buffer.Append(text.Span[..count]);
             text = text[count..];
-            if (buffer.Length >= 4096 && !char.IsHighSurrogate(buffer[^1])) { await FlushAsync().ConfigureAwait(false); }
+            if (buffer.Length >= 4096 && !char.IsHighSurrogate(buffer[^1])) { await FlushRunAsync().ConfigureAwait(false); }
         }
     }
 
@@ -455,7 +471,8 @@ internal sealed class WordParagraph : IDisposable
 
     private async Task EndCombinationAsync()
     {
-        await FlushAsync().ConfigureAwait(false);
+        if (collectingKumimoji) { await WriteKumimojiAsync(true).ConfigureAwait(false); }
+        await FlushRunAsync().ConfigureAwait(false);
         if (nativeCombination is not null && combinedLatinLetters == 2)
         { context.Unsupported("Word displays an unbroken Latin word or number in one reduced line; its native combining group is retained."); }
         activeCombination = default;
@@ -471,6 +488,17 @@ internal sealed class WordParagraph : IDisposable
     }
 
     private async Task FlushAsync()
+    {
+        if (collectingKumimoji && kumimoji is { Count: > 0 })
+        {
+            var completed = activeCombination != EffectiveFont.Combination.Active;
+            if (!completed) { context.Unsupported("A native inline boundary interrupts the Kumimoji prefix; its text is retained as ordinary runs."); }
+            await WriteKumimojiAsync(completed).ConfigureAwait(false);
+        }
+        await FlushRunAsync().ConfigureAwait(false);
+    }
+
+    private async Task FlushRunAsync()
     {
         if (buffer.Length == 0 || bufferedFont is null) { return; }
         await SwitchLinkAsync(bufferedLink).ConfigureAwait(false);

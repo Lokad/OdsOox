@@ -535,7 +535,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             context.Unsupported("Text opacity without a bound foreground color has no native fill mapping; opacity is omitted.");
             opacity = null;
         }
-        baseline = ValidateBaseline(baseline, context);
+        baseline = ValidateBaseline((long)baseline + (combination?.Raise ?? 0), context);
         var size = format.Size;
         var complexSize = format.ComplexSize;
         string? vertical = superscript ? "superscript" : null;
@@ -588,7 +588,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.AutomaticColor == true) { await Value(writer, "color", "auto").ConfigureAwait(false); }
         else if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
         else if (format.AutomaticColor == false) { await Value(writer, "color", "000000").ConfigureAwait(false); }
-        if (format.CharacterSpacing is { } spacing) { await Value(writer, "spacing", Invariant(spacing)).ConfigureAwait(false); }
+        if ((combination?.Tracking ?? format.CharacterSpacing) is { } spacing) { await Value(writer, "spacing", Invariant(spacing)).ConfigureAwait(false); }
+        if (combination?.WidthScale is { } scale) { await Value(writer, "w", Invariant(scale)).ConfigureAwait(false); }
         // ODF uses a Boolean; native kerning is a size threshold. Every admitted font
         // is 1–1638 pt, so 1 pt enables it and 1638.5 pt disables it without relying
         // on the reader-specific interpretation of a zero threshold.
