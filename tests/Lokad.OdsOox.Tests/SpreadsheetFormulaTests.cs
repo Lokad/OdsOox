@@ -63,6 +63,28 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    [Theory]
+    [InlineData("TRUE()", "7", "boolean", "true", "b", "1")]
+    [InlineData("\"label\"", "FALSE()", "string", "label", "str", "label")]
+    public async Task MixedIfSharesRepeatedComparisonsInsideItsCondition(string whenTrue, string whenFalse,
+        string sourceType, string sourceValue, string targetType, string targetValue)
+    {
+        var comparisons = string.Join(';', Enumerable.Repeat("[.A2]=[.B2];[.A2]<=[.B2]", 28));
+        using var input = Input(Cell($"of:=(IF(AND({comparisons});{whenTrue};{whenFalse}))", sourceType, sourceValue), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.StartsWith("(IF((_xlfn.LET(_xlpm.scl,A2,_xlpm.scr,B2,", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("1-EXACT(_xlpm.scl,_xlpm.scr)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("AND(_xlpm.sceq=0,_xlpm.sco<=0,", formula.Value, StringComparison.Ordinal);
+        Assert.EndsWith($"*1=1),{whenTrue},{whenFalse}))", formula.Value, StringComparison.Ordinal);
+        Assert.Equal(targetType, cell.Attribute("t")?.Value);
+        Assert.Equal(targetValue, cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
     [Fact]
     public async Task FinanceKeepsDynamicIndexOfAnExistingScalarOperand()
     {

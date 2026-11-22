@@ -199,6 +199,21 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
     }
 
     [Fact]
+    public async Task SharedCaseInsensitiveEqualityUsesNativeEquality()
+    {
+        using var input = Input("<table:calculation-settings table:case-sensitive=\"false\"/>",
+            "AND([.A2]=[.B2];[.A3]<>[.B3])");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", formula.Attribute("t")?.Value);
+        Assert.Contains("IF(ISTEXT(_xlpm.scl)*ISTEXT(_xlpm.scr),1-(_xlpm.scl=_xlpm.scr),_xlpm.sco)", formula.Value,
+            StringComparison.Ordinal);
+        Assert.Contains("AND(INDEX(_xlpm.sceq,1)=0,INDEX(_xlpm.sceq,2)<>0)", formula.Value, StringComparison.Ordinal);
+        await SpreadsheetFormulaTests.Validate(output);
+    }
+
+    [Fact]
     public async Task ExplicitTextOrderingReportsOnlyTheAffectedFormula()
     {
         using var input = Input("<table:calculation-settings table:case-sensitive=\"true\"/>",

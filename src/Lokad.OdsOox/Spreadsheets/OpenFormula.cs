@@ -754,6 +754,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public DeferredComparison? DeferredComparison { get; init; }
         public int NativeScalarEnd { get; init; }
         public ScalarResult NativeScalarResult { get; init; }
+        public int MixedIfConditionEnd { get; init; }
         public bool FinanceIndexSelection { get; init; }
         public string? FinanceSelectionFailure { get; init; }
         public FinanceIndexSlice? FinanceSlice { get; init; }
@@ -779,6 +780,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public int Power { get; init; } = -1;
         public int Comparison { get; init; } = -1;
         public bool HasUnknownScalarArgument { get; init; }
+        public int IfConditionEnd { get; init; }
         public ScalarResult ScalarThen { get; init; }
     }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];

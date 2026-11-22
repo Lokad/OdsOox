@@ -261,12 +261,14 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 
 In scalar worksheet comparisons of single-cell references and scalar literals, Booleans
 compare as zero or one. Numeric comparisons preserve Calc's tolerance for nearly equal
-values, with distinct representable integers kept exact. Text equality and inequality respect
-the case-sensitivity flag, which defaults to true. With an explicit true flag, ordered text
-comparisons and equality outside the scalar profile require diagnosed loss. Matching functions
-retain their supported criteria and search modes. When both referenced cells contain errors,
-the comparison returns the right operand's error. Logical compositions and scalar IF branches
-can share a single-cell array formula.
+values, with distinct representable integers kept exact. Text equality is case-sensitive by
+default. An explicit false flag uses native case-insensitive comparison, whose Unicode behavior
+varies by editor and locale. An explicit true flag requires diagnosed loss for ordered text
+comparisons and equality outside the scalar profile. Matching functions retain their supported
+criteria and search modes. When both referenced cells contain errors, the comparison returns
+the right operand's error. A single-cell array formula can share comparisons in logical
+compositions and in IFs whose results are all Boolean or all numeric or text. An IF with both
+Boolean and other results can share repeated comparisons of one operand pair in its condition.
 
 | Group | Names |
 | --- | --- |

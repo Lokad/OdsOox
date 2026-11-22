@@ -124,6 +124,8 @@ internal sealed partial class OpenFormula
         return frame with
         {
             HasUnknownScalarArgument = frame.HasUnknownScalarArgument || result == ScalarResult.Unknown,
+            IfConditionEnd = frame.Separators == 0 && result == ScalarResult.Logical && tokens[frame.Opening].Text == "IF("
+                ? tokens.Count : frame.IfConditionEnd,
             ScalarThen = frame.Separators == 1 ? result : frame.ScalarThen
         };
     }
@@ -132,14 +134,20 @@ internal sealed partial class OpenFormula
     {
         if (!frame.Function || frame.Mapped is not null) { return; }
         var opening = tokens[frame.Opening];
+        var mixedIfConditionEnd = 0;
         var result = opening.Text switch
         {
             "TRUE(" or "FALSE(" when frame.Start == tokens.Count && frame.Separators == 0 => ScalarResult.Logical,
             _ when frame.HasUnknownScalarArgument || !CanShareComparisonArguments(opening.Text) => ScalarResult.Unknown,
             _ => ReadResult()
         };
-        if (result != ScalarResult.Unknown)
-        { tokens[frame.Opening] = opening with { NativeScalarEnd = tokens.Count + 1, NativeScalarResult = result }; }
+        if (result != ScalarResult.Unknown || mixedIfConditionEnd != 0)
+        {
+            tokens[frame.Opening] = opening with
+            {
+                NativeScalarEnd = tokens.Count + 1, NativeScalarResult = result, MixedIfConditionEnd = mixedIfConditionEnd
+            };
+        }
 
         ScalarResult ReadResult()
         {
@@ -150,6 +158,7 @@ internal sealed partial class OpenFormula
             if (frame.Separators != 2) { return ScalarResult.Unknown; }
             if (frame.ScalarThen == ScalarResult.Error) { return last; }
             if (last == ScalarResult.Error || last == frame.ScalarThen) { return frame.ScalarThen; }
+            mixedIfConditionEnd = frame.IfConditionEnd;
             return ScalarResult.Unknown;
         }
     }
@@ -179,31 +188,45 @@ internal sealed partial class OpenFormula
     {
         usesArray = false;
         if (deferredScalarComparisons == 0) { return null; }
-        var resultType = ReadScalarResult(0, tokens.Count);
-        if (deferredScalarComparisons == 1 || resultType is not (ScalarResult.Logical or ScalarResult.Value))
+        var (start, end) = (0, tokens.Count);
+        var resultType = ReadScalarResult(start, end);
+        var (opening, closing) = Unwrap((start, end));
+        var body = tokens[opening];
+        var conditionOnly = body.MixedIfConditionEnd != 0 && body.NativeScalarEnd == closing;
+        if (deferredScalarComparisons == 1 || !conditionOnly && resultType is not (ScalarResult.Logical or ScalarResult.Value))
         {
             RenderDeferredComparisons(start: 0);
             return null;
         }
+        // A scalar IF outside LET preserves the selected Boolean in Calc.
+        if (conditionOnly) { (start, end) = (opening + 1, body.MixedIfConditionEnd); }
 
         var positions = new Dictionary<ComparisonOperands, int>();
         var inputs = new List<ComparisonOperands>();
-        var matchText = false;
-        foreach (var token in tokens)
+        var textEquality = false;
+        var comparisons = 0;
+        for (var index = start; index < end; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (token.DeferredComparison is not { } comparison) { continue; }
+            if (tokens[index].DeferredComparison is not { } comparison) { continue; }
             if (positions.TryAdd(comparison.Operands, inputs.Count + 1)) { inputs.Add(comparison.Operands); }
-            matchText |= MatchesText(comparison.Operands, comparison.Operator);
+            textEquality |= comparison.Operands.CanCompareText && IsEquality(comparison.Operator);
+            comparisons++;
+        }
+        if (conditionOnly && (inputs.Count != 1 || comparisons != deferredScalarComparisons))
+        {
+            RenderDeferredComparisons(start: 0);
+            return null;
         }
         var pack = inputs.Count > 1;
         usesArray = pack;
         var scope = new LetScope("_xlpm.sc", nested: false);
         var (order, equality) = BindOrder();
         var result = new StringBuilder(characters);
-        foreach (var token in tokens)
+        for (var index = start; index < end; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index];
             if (token.DeferredComparison is not { } comparison) { AppendToken(result, token); continue; }
             var value = equality is not null && IsEquality(comparison.Operator) ? equality : order;
             if (pack)
@@ -213,7 +236,8 @@ internal sealed partial class OpenFormula
             else { result.Append(value); }
             result.Append(comparison.Operator).Append('0');
         }
-        var formula = scope.Finish(result.ToString(), logical: resultType == ScalarResult.Logical, out _);
+        var formula = scope.Finish(result.ToString(), logical: conditionOnly || resultType == ScalarResult.Logical, out _);
+        if (conditionOnly) { formula = TokenText((0, start)) + formula + TokenText((end, tokens.Count)); }
         if (formula.Length > MaxFormulaLength) { Limit("Shared scalar comparisons exceed the XLSX 8192-character bound."); }
         CheckNesting(formula, "Shared scalar comparisons");
         return formula;
@@ -242,8 +266,10 @@ internal sealed partial class OpenFormula
             var order = scope.Bind("o", PreserveScalarArithmeticErrors($"IF({available},SIGN({difference}),{fallback})",
                 left, right, skipLiteralErrors: false));
             // Keep equality independent from the locale-dependent ordering of text.
-            var equality = matchText ? scope.Bind("eq", $"IF({IsTextPair(left, right)},1-EXACT({left},{right}),{order})") : null;
+            var equality = textEquality ? scope.Bind("eq", $"IF({IsTextPair(left, right)},1-{TextEquals(left, right)},{order})") : null;
             return (order, equality);
+
+            string TextEquals(string a, string b) => CaseSensitive == false ? $"({a}={b})" : $"EXACT({a},{b})";
 
             string Pack(bool first, Func<ComparisonOperand, string> render)
             {
