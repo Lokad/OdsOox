@@ -1,7 +1,14 @@
+using System.Globalization;
+using System.Text;
+
 namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string ScalarComparisonBindingPrefix = "_xlpm.sc.";
+    private int scalarComparisonBindings;
+    private int deferredScalarComparisons;
+
     private void ReduceScalarComparison(Frame frame)
     {
         if (frame.Comparison < 0 || frame.Union || namedDefinition || validationScalar || validationRange || InArrayCalculation()) { return; }
@@ -9,27 +16,233 @@ internal sealed partial class OpenFormula
         var right = ReadOperand((frame.Comparison + 1, tokens.Count));
         if (left is not { } a || right is not { } b || !(a.Cell || b.Cell || a.Logical != b.Logical)) { return; }
 
-        var comparison = a.Value + tokens[frame.Comparison].Text + b.Value;
+        var op = tokens[frame.Comparison].Text;
+        var comparison = a.Value + op + b.Value;
         if (a.Cell && b.Cell) { comparison = PreserveScalarArithmeticErrors(comparison, a.Raw, b.Raw, skipLiteralErrors: false); }
+        LetProgram? program = null;
+        DeferredComparison? deferred = null;
+        if ((a.Cell || b.Cell) && a.NonzeroNumber && b.NonzeroNumber)
+        {
+            var operands = new ComparisonOperands(new(a.Raw, a.Cell), new(b.Raw, b.Cell));
+            if (InBooleanComposition())
+            {
+                deferred = new(operands, op);
+                deferredScalarComparisons++;
+            }
+            else { comparison = RenderScalarComparison(operands, op, comparison, out program); }
+        }
         CheckNesting(comparison, "Scalar comparison");
         ReplaceTail(frame.Start, comparison, numeric: false);
-        tokens[^1] = tokens[^1] with { ScalarComparison = true };
+        tokens[^1] = tokens[^1] with { ScalarComparison = true, GeneratedLet = program, DeferredComparison = deferred };
 
-        (string Raw, string Value, bool Cell, bool Logical)? ReadOperand((int Start, int End) argument)
+        (string Raw, string Value, bool Cell, bool Logical, bool NonzeroNumber)? ReadOperand((int Start, int End) argument)
         {
             var (start, end) = Unwrap(argument);
             if (end == start + 1 && tokens[start].ScalarCell)
             {
                 var cell = tokens[start].Text;
-                return (cell, $"IF(ISLOGICAL({cell}),N({cell}),{cell})", true, false);
+                return (cell, $"IF(ISLOGICAL({cell}),N({cell}),{cell})", true, false, true);
             }
-            if (NumericLogicalLiteral(start, end) is { } logical) { return (logical, logical, false, true); }
-            if (TrySignedNumericLiteral(argument, out _) || end == start + 1 && tokens[start].Text.StartsWith('"'))
+            if (NumericLogicalLiteral(start, end) is { } logical) { return (logical, logical, false, true, logical != "0"); }
+            var numeric = TrySignedNumericLiteral(argument, out var number);
+            if (numeric || end == start + 1 && tokens[start].Text.StartsWith('"'))
             {
                 var literal = Argument(argument);
-                return (literal, literal, false, false);
+                return (literal, literal, false, false, numeric && number != 0);
             }
             return null;
         }
     }
+
+    private bool InBooleanComposition()
+    {
+        var found = false;
+        foreach (var frame in frames)
+        {
+            if (!frame.Function) { continue; }
+            if (frame.Mapped is not null || !CanShareComparisonArguments(tokens[frame.Opening].Text)) { return false; }
+            found = true;
+        }
+        return found;
+    }
+
+    private static bool CanShareComparisonArguments(string function)
+        => function is "AND(" or "OR(" or "NOT(" or "IF(";
+
+    private ScalarResult ReadScalarResult(int start, int end)
+    {
+        (start, end) = Unwrap((start, end));
+        if (start == end) { return ScalarResult.Unknown; }
+        var token = tokens[start];
+        if (token.Before || tokens[end - 1].After) { return ScalarResult.Unknown; }
+        if (end == start + 1)
+        {
+            if (token.ScalarComparison) { return ScalarResult.Logical; }
+            if (IsError(token.Text)) { return ScalarResult.Error; }
+            if (token.Text.StartsWith('"')) { return ScalarResult.Value; }
+        }
+        if (token.NativeScalarEnd == end && token.NativeScalarResult != ScalarResult.Unknown)
+        { return token.NativeScalarResult; }
+        return TrySignedNumericLiteral((start, end), out _) ? ScalarResult.Value : ScalarResult.Unknown;
+    }
+
+    private Frame RememberScalarArgument(Frame frame)
+    {
+        if (frame.Mapped is not null || !CanShareComparisonArguments(tokens[frame.Opening].Text)) { return frame; }
+        var result = ReadScalarResult(frame.Start, tokens.Count);
+        return frame with
+        {
+            HasUnknownScalarArgument = frame.HasUnknownScalarArgument || result == ScalarResult.Unknown,
+            ScalarThen = frame.Separators == 1 ? result : frame.ScalarThen
+        };
+    }
+
+    private void RememberScalarResult(Frame frame)
+    {
+        if (!frame.Function || frame.Mapped is not null) { return; }
+        var opening = tokens[frame.Opening];
+        var result = opening.Text switch
+        {
+            "TRUE(" or "FALSE(" when frame.Start == tokens.Count && frame.Separators == 0 => ScalarResult.Logical,
+            _ when frame.HasUnknownScalarArgument || !CanShareComparisonArguments(opening.Text) => ScalarResult.Unknown,
+            _ => ReadResult()
+        };
+        if (result != ScalarResult.Unknown)
+        { tokens[frame.Opening] = opening with { NativeScalarEnd = tokens.Count + 1, NativeScalarResult = result }; }
+
+        ScalarResult ReadResult()
+        {
+            var last = ReadScalarResult(frame.Start, tokens.Count);
+            if (last == ScalarResult.Unknown) { return last; }
+            if (opening.Text != "IF(") { return ScalarResult.Logical; }
+            if (frame.Separators == 1 && last == ScalarResult.Logical) { return last; }
+            if (frame.Separators != 2) { return ScalarResult.Unknown; }
+            if (frame.ScalarThen == ScalarResult.Error) { return last; }
+            if (last == ScalarResult.Error || last == frame.ScalarThen) { return frame.ScalarThen; }
+            return ScalarResult.Unknown;
+        }
+    }
+
+    private string RenderScalarComparison(ComparisonOperands operands, string op, string fallback, out LetProgram? program)
+    {
+        var prefix = ScalarComparisonBindingPrefix + (scalarComparisonBindings++).ToString(CultureInfo.InvariantCulture) + ".";
+        var scope = new LetScope(prefix, nested: true);
+        var lhs = scope.Bind("a", operands.Left.Number);
+        var rhs = scope.Bind("b", operands.Right.Number);
+        var (available, difference) = BindComparisonDifference(scope, lhs, rhs);
+        return scope.Finish($"IF({available},{difference}{op}0,{fallback})", logical: true, out program);
+    }
+
+    private static (string Available, string Difference) BindComparisonDifference(LetScope scope, string lhs, string rhs)
+    {
+        var sign = scope.Bind("p", $"SIGN({lhs})");
+        var magnitudeLeft = scope.Bind("m", $"ABS({lhs})");
+        var magnitudeRight = scope.Bind("n", $"ABS({rhs})");
+        // Comparing magnitudes avoids overflow for large operands of opposite signs.
+        var difference = BindCalcApproximateDifference(scope, magnitudeLeft, magnitudeRight, null, comparison: true);
+        return ($"{sign}*SIGN({rhs})>0", $"{difference}*{sign}");
+    }
+
+    private string? ShareScalarComparisons(out bool usesArray)
+    {
+        usesArray = false;
+        if (deferredScalarComparisons == 0) { return null; }
+        var resultType = ReadScalarResult(0, tokens.Count);
+        if (deferredScalarComparisons == 1 || resultType is not (ScalarResult.Logical or ScalarResult.Value))
+        {
+            RenderDeferredComparisons(start: 0);
+            return null;
+        }
+
+        var positions = new Dictionary<ComparisonOperands, int>();
+        var inputs = new List<ComparisonOperands>();
+        foreach (var token in tokens)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (token.DeferredComparison is { } comparison && positions.TryAdd(comparison.Operands, inputs.Count + 1))
+            { inputs.Add(comparison.Operands); }
+        }
+        var pack = inputs.Count > 1;
+        usesArray = pack;
+        var scope = new LetScope("_xlpm.sc", nested: false);
+        var order = BindOrder();
+        var result = new StringBuilder(characters);
+        foreach (var token in tokens)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (token.DeferredComparison is not { } comparison) { AppendToken(result, token); continue; }
+            if (pack)
+            {
+                result.Append("INDEX(").Append(order).Append(',').Append(Dimension(positions[comparison.Operands])).Append(')');
+            }
+            else { result.Append(order); }
+            result.Append(comparison.Operator).Append('0');
+        }
+        var formula = scope.Finish(result.ToString(), logical: resultType == ScalarResult.Logical, out _);
+        if (formula.Length > MaxFormulaLength) { Limit("Shared scalar comparisons exceed the XLSX 8192-character bound."); }
+        CheckNesting(formula, "Shared scalar comparisons");
+        return formula;
+
+        string BindOrder()
+        {
+            // Calc needs short CHOOSE argument lists. Passing columns to VSTACK
+            // retains individual errors, including errors in inactive IF branches.
+            const int maxColumnSize = 24;
+            var columns = (inputs.Count + maxColumnSize - 1) / maxColumnSize;
+            var columnSize = (inputs.Count + columns - 1) / columns;
+            var chunks = inputs.Chunk(columnSize).Select(chunk =>
+                (Inputs: chunk, Indexes: string.Join(';', Enumerable.Range(1, chunk.Length).Select(Dimension)))).ToArray();
+            var left = scope.Bind("l", Pack(true, static operand => operand.Raw));
+            var right = scope.Bind("r", Pack(false, static operand => operand.Raw));
+            var lhs = scope.Bind("a", $"IFERROR(N({left}),0)");
+            var rhs = scope.Bind("b", $"IFERROR(N({right}),0)");
+            var (available, difference) = BindComparisonDifference(scope, lhs, rhs);
+            // Native array values can materialize blank references as zero. Carry blankness separately
+            // so a blank still compares as an empty string against a text operand.
+            var leftBlank = scope.Bind("lb0", Pack(true, Blank));
+            var rightBlank = scope.Bind("rb0", Pack(false, Blank));
+            var a = scope.Bind("ll", Normalize(left, lhs, leftBlank, right));
+            var b = scope.Bind("rr", Normalize(right, rhs, rightBlank, left));
+            var fallback = $"({a}>{b})-({a}<{b})";
+            return scope.Bind("o", PreserveScalarArithmeticErrors($"IF({available},SIGN({difference}),{fallback})",
+                left, right, skipLiteralErrors: false));
+
+            string Pack(bool first, Func<ComparisonOperand, string> render)
+            {
+                if (!pack) { return render(first ? inputs[0].Left : inputs[0].Right); }
+                var joined = chunks.Select(chunk =>
+                    $"CHOOSE({{{chunk.Indexes}}},{string.Join(',', chunk.Inputs.Select(input => render(first ? input.Left : input.Right)))})");
+                return chunks.Length == 1 ? joined.Single() : $"_xlfn.VSTACK({string.Join(',', joined)})";
+            }
+
+            static string Blank(ComparisonOperand operand) => operand.Cell ? $"ISBLANK({operand.Raw})" : "FALSE()";
+            static string Normalize(string raw, string number, string blank, string other)
+                => $"IF({blank},IF(ISTEXT({other}),\"\",0),IF(ISLOGICAL({raw}),{number},{raw}))";
+        }
+    }
+
+    private void RenderDeferredComparisons(int start)
+    {
+        if (deferredScalarComparisons == 0) { return; }
+        for (var index = start; index < tokens.Count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index];
+            if (token.DeferredComparison is not { } comparison) { continue; }
+            var text = RenderScalarComparison(comparison.Operands, comparison.Operator, token.Text, out var program);
+            tokens[index] = token with { Text = text, GeneratedLet = program, DeferredComparison = null };
+            deferredScalarComparisons--;
+            characters += text.Length - token.Text.Length;
+            CheckLength();
+            CheckNesting(text, "Scalar comparison");
+        }
+    }
+
+    private readonly record struct ComparisonOperand(string Raw, bool Cell)
+    {
+        public string Number => Cell ? $"IFERROR(N({Raw}),0)" : Raw;
+    }
+    private readonly record struct ComparisonOperands(ComparisonOperand Left, ComparisonOperand Right);
+    private sealed record DeferredComparison(ComparisonOperands Operands, string Operator);
+    private enum ScalarResult { Unknown, Logical, Value, Error }
 }

@@ -2391,6 +2391,29 @@
       "sheet": "Formulas",
       "sheetCount": 3,
       "calculateOnLoad": true,
+      "calculations": {
+        "data": [{"sheet": "Inputs", "bounds": [1, 1, 1, 1]}],
+        "cases": [
+          {
+            "cell": "B2",
+            "type": "boolean",
+            "value": "true",
+            "ranges": [{"sheet": "Inputs", "bounds": [1, 1, 1, 1]}],
+            "probes": [
+              {
+                "type": "boolean",
+                "value": "false",
+                "changes": [{"sheet": "Inputs", "cell": "A1", "type": "number", "value": "1.000000000000002"}]
+              },
+              {
+                "type": "boolean",
+                "value": "true",
+                "changes": [{"sheet": "Inputs", "cell": "A1", "type": "number", "value": "1.00000000000001"}]
+              }
+            ]
+          }
+        ]
+      },
       "definedNames": [
         {
           "name": "Rate",
@@ -2434,8 +2457,7 @@
         },
         "B2": {
           "type": "boolean",
-          "value": "1",
-          "formula": "IF(IF(ISLOGICAL('Inputs'!A1),N('Inputs'!A1),'Inputs'!A1)>1,TRUE(),FALSE())"
+          "value": "1"
         },
         "C2": {
           "type": "string",

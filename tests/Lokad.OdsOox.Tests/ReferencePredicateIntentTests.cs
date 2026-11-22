@@ -22,6 +22,28 @@ public sealed class ReferencePredicateIntentTests(ReferencePredicateFixture fixt
             SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, address, field, expression, intent));
 
     [Fact]
+    public Task RedirectingAComparisonIndexChangesOnlyLiveResults()
+        => fixture.WithCopyAsync((path, expectations) =>
+        {
+            XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            XElement actual;
+            using (var zip = ZipFile.OpenRead(path))
+            {
+                actual = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet1.xml").Descendants(s + "c")
+                    .Single(cell => (string?)cell.Attribute("r") == "B44").Element(s + "f")
+                    ?? throw new InvalidDataException("The shared comparison is missing.");
+            }
+
+            Assert.Equal("array", (string?)actual.Attribute("t"));
+            Assert.Equal("B44", (string?)actual.Attribute("ref"));
+            var mutation = actual.Value.Replace("INDEX(_xlpm.sco,6)", "INDEX(_xlpm.sco,5)", StringComparison.Ordinal);
+            Assert.NotEqual(actual.Value, mutation);
+            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, "B44", "f", mutation, "calculations");
+            Assert.Equal(["B44 operand-edit probe: recalculated value differs from independent source intent."],
+                ContentExpectations.Check(path, expectations, "calculations"));
+        });
+
+    [Fact]
     public Task AcceptingAnOutOfRangeIndexFailsTheOperandEditProbe()
         => fixture.WithCopyAsync((path, expectations) =>
         {

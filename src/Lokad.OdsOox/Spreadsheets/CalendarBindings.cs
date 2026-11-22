@@ -397,11 +397,16 @@ internal sealed partial class OpenFormula
         public string FinishLogical(MappedCall call, string result)
             => Finish(call, result, logical: true, null);
 
+        public string Finish(string result, bool logical, out LetProgram? program)
+            => Render(result, logical, compose: false, retainDeclarations: nested, out program);
+
         private string Finish(MappedCall call, string result, bool logical, Func<LetProgram, LetProgram>? compact)
         {
-            var formula = Render(true, out var program);
+            var formula = Render(result, logical, compose: true, retainDeclarations: nested || compact is not null, out var program);
+            call.GeneratedLet = nested ? program : null;
             if (Fits(formula)) { return formula; }
-            formula = Render(false, out _);
+            formula = Render(result, logical, compose: false, retainDeclarations: nested, out var separate);
+            call.GeneratedLet = separate;
             if (Fits(formula) || compact is null || program is null || program.Declarations.Count > MaxLetBindings)
             { return formula; }
 
@@ -412,45 +417,44 @@ internal sealed partial class OpenFormula
             return candidate;
 
             bool Fits(string expression) => expression.Length + call.PrefixLength <= MaxFormulaLength;
+        }
 
-            string Render(bool compose, out LetProgram? program)
+        private string Render(string result, bool logical, bool compose, bool retainDeclarations, out LetProgram? program)
+        {
+            var output = new StringBuilder(LetOpen);
+            List<LetDeclaration>? declarations = retainDeclarations ? [] : null;
+            var count = bindings.Count;
+            var emitted = 0;
+            var scopes = 1;
+            foreach (var binding in bindings)
             {
-                var output = new StringBuilder(LetOpen);
-                List<LetDeclaration>? declarations = nested || compact is not null && compose ? [] : null;
-                var count = bindings.Count;
-                var emitted = 0;
-                var scopes = 1;
-                foreach (var binding in bindings)
+                var value = binding.Expression;
+                if (compose && binding.Operand is { } operand && operand.Program.Declarations.Count <= MaxLetBindings - count)
                 {
-                    var value = binding.Expression;
-                    if (compose && binding.Operand is { } operand && operand.Program.Declarations.Count <= MaxLetBindings - count)
-                    {
-                        foreach (var declaration in operand.Program.Declarations) { Append(declaration); }
-                        value = operand.Result;
-                        count += operand.Program.Declarations.Count;
-                    }
-                    Append(new(binding.Name, value));
+                    foreach (var declaration in operand.Program.Declarations) { Append(declaration); }
+                    value = operand.Result;
+                    count += operand.Program.Declarations.Count;
                 }
-                program = declarations is null ? null : new(declarations, logical ? AsLogical(result) : result)
-                {
-                    ArrayEagerError = this.ArrayEagerError
-                };
-                call.GeneratedLet = nested ? program : null;
-                var expression = output.Append(result).Append(')', scopes).ToString();
-                return logical ? AsLogical(expression) : expression;
+                Append(new(binding.Name, value));
+            }
+            program = declarations is null ? null : new(declarations, logical ? AsLogical(result) : result)
+            {
+                ArrayEagerError = this.ArrayEagerError
+            };
+            var expression = output.Append(result).Append(')', scopes).ToString();
+            return logical ? AsLogical(expression) : expression;
 
-                void Append(LetDeclaration declaration)
+            void Append(LetDeclaration declaration)
+            {
+                if (emitted == MaxLetBindings)
                 {
-                    if (emitted == MaxLetBindings)
-                    {
-                        output.Append(LetOpen);
-                        scopes++;
-                        emitted = 0;
-                    }
-                    output.Append(declaration.Name).Append(',').Append(declaration.Value).Append(',');
-                    declarations?.Add(declaration);
-                    emitted++;
+                    output.Append(LetOpen);
+                    scopes++;
+                    emitted = 0;
                 }
+                output.Append(declaration.Name).Append(',').Append(declaration.Value).Append(',');
+                declarations?.Add(declaration);
+                emitted++;
             }
 
             static string AsLogical(string expression) => $"({expression}*1=1)";

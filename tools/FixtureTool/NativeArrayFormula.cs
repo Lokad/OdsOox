@@ -259,6 +259,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (expression is Variable variable) { return Resolve(variable.Name).Size; }
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
+            if (call.Name == "N" && call.Arguments is [var operand] && IsReferenceValue(operand)) { return (1, 1); }
             if (call.Name == "INDEX")
             {
                 return IndexInput(call) is { } array && Shape(array) is { } extent && IndexSelection(call, extent, out _) is { } selected
@@ -266,7 +267,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "PRODUCT" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "ROWS" or "COLUMNS" or "ISREF" or "N"
+                or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "ROWS" or "COLUMNS" or "ISREF"
                 or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" or "_XLFN.SHEET"
                 || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
@@ -340,6 +341,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
         bool IsReferenceUnion(Node expression)
             => expression is ReferenceUnion || expression is Variable variable && Resolve(variable.Name).IsReferenceUnion;
+
+        bool IsReferenceValue(Node expression)
+            => IsReferenceUnion(expression) || ReferenceAddress(expression) is not null;
 
         static Node? IndexInput(Call call) => call.Name == "INDEX" && call.Arguments.Length is 2 or 3 ? call.Arguments[0] : null;
 
@@ -637,7 +641,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     ? FormulaScalar.Numeric(number) : FormulaScalar.Failure("#REF!");
             }
             if (call.Name == "ISREF" && call.Arguments.Length == 1)
-            { return FormulaScalar.Boolean(IsReferenceUnion(call.Arguments[0]) || ReferenceAddress(call.Arguments[0]) is not null); }
+            { return FormulaScalar.Boolean(IsReferenceValue(call.Arguments[0])); }
             if (call.Name == "ERROR.TYPE" && call.Arguments.Length == 1)
             {
                 return Evaluate(call.Arguments[0], row, column).Error switch
@@ -1126,7 +1130,10 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             if (call.Name is "N" or "T")
             {
-                var operand = Evaluate(call.Arguments[0], 0, 0);
+                // Excel reads the first cell of a reference in N, but maps N over array values.
+                var input = call.Arguments[0];
+                var pointwise = call.Name == "N" && !IsReferenceValue(input);
+                var operand = pointwise ? Evaluate(input, row, column) : Evaluate(input, 0, 0);
                 if (operand.Error is not null) { return operand; }
                 return call.Name == "N" ? FormulaScalar.Numeric(operand.Number ?? (operand.Logical == true ? 1 : 0))
                     : FormulaScalar.String(operand.Text ?? "");

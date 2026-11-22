@@ -53,7 +53,8 @@
         "B40": {"type": "boolean", "value": "0"},
         "B41": {"type": "boolean", "value": "1"},
         "B42": {"type": "boolean", "value": "1"},
-        "B43": {"type": "boolean", "value": "0"}
+        "B43": {"type": "boolean", "value": "0"},
+        "B44": {"type": "number", "value": "-1"}
       }
     },
     "calculations": {
@@ -864,6 +865,22 @@
                 "type": "boolean",
                 "value": "true",
                 "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "number", "value": "1"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "0.9999999999999994"}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "false",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "number", "value": "4503599627370496"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "4503599627370497"}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "true",
+                "changes": [
                   {"sheet": "Predicates", "cell": "A1", "type": "boolean", "value": "true"},
                   {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "1"}
                 ]
@@ -933,6 +950,43 @@
                 "changes": [
                   {"sheet": "Predicates", "cell": "A1", "type": "boolean", "value": "false"},
                   {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "1"}
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "B44",
+            "type": "number",
+            "value": "-1",
+            "ranges": [
+              {"sheet": "Predicates", "bounds": [1, 1, 1, 1]},
+              {"sheet": "Predicates", "bounds": [2, 1, 2, 1]},
+              {"sheet": "Predicates", "bounds": [1, 4, 1, 4]}
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "-1",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "number", "value": "1"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "0.9999999999999994"}
+                ]
+              },
+              {
+                "type": "number",
+                "value": "1",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "number", "value": "1"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "0.999999999999993"}
+                ]
+              },
+              {
+                "type": "number",
+                "value": "6",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "D1", "type": "number", "value": "7"},
+                  {"sheet": "Predicates", "cell": "A1", "type": "error", "value": "#N/A", "hasFormula": true},
+                  {"sheet": "Predicates", "cell": "A2", "type": "error", "value": "#DIV/0!", "hasFormula": true}
                 ]
               }
             ]

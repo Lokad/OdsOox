@@ -23,6 +23,7 @@ internal sealed partial class OpenFormula
             && !expression.Contains(DepreciationBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(DecliningBalanceBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(VariableBalanceBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(ScalarComparisonBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(CompactPermutationBindingPrefix, StringComparison.Ordinal)) { return false; }
         var first = expression.IndexOf(LetOpen, StringComparison.Ordinal);
         return first >= 0 && expression.AsSpan(first + LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal);
@@ -36,6 +37,7 @@ internal sealed partial class OpenFormula
     {
         if (frame.Power < 0) { return; }
         var start = frame.TermStart < 0 ? frame.Start : frame.TermStart;
+        RenderDeferredComparisons(start);
         var prefixLength = characters;
         for (var index = start; index < tokens.Count; index++)
         {

@@ -61,6 +61,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         decliningBalanceBindings = 0;
         variableBalanceBindings = 0;
         financeIndexBindings = 0;
+        scalarComparisonBindings = 0;
+        deferredScalarComparisons = 0;
         financeIndexArrayFormula = false;
         ordinaryIndexArithmetic = false;
         hasPermutationProduct = false;
@@ -180,6 +182,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     operand = false;
                     continue;
                 }
+                RememberScalarResult(frame);
                 Add(")"); position++; operand = false; continue;
             }
             if (c == ';')
@@ -189,6 +192,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame);
                 FinishArgument(frame);
+                frame = RememberScalarArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
                 Add(","); position++;
                 frames[^1] = frame with { Start = tokens.Count, Separators = frame.Separators + 1, Union = false, TermStart = -1, Power = -1, Comparison = -1 };
@@ -451,6 +455,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (operand || frames.Count != 1) { Invalid(); }
         ReducePower(frames[0], ref callSequence);
         ReduceScalarComparison(frames[0]);
+        if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
+        { return new(sharedFormula, recalculate, arrayFormula || financeIndexArrayFormula || packedComparisons); }
         if (usesUnicodeCharacter) { ComposeCharacterConcatenation(0); }
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
@@ -741,6 +747,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReturnsText { get; init; }
         public bool ScalarCell { get; init; }
         public bool ScalarComparison { get; init; }
+        public DeferredComparison? DeferredComparison { get; init; }
+        public int NativeScalarEnd { get; init; }
+        public ScalarResult NativeScalarResult { get; init; }
         public bool FinanceIndexSelection { get; init; }
         public string? FinanceSelectionFailure { get; init; }
         public FinanceIndexSlice? FinanceSlice { get; init; }
@@ -765,6 +774,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public int TermStart { get; init; } = -1;
         public int Power { get; init; } = -1;
         public int Comparison { get; init; } = -1;
+        public bool HasUnknownScalarArgument { get; init; }
+        public ScalarResult ScalarThen { get; init; }
     }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
