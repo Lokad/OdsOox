@@ -237,6 +237,20 @@ public sealed class SpreadsheetFormulaTests
         await ValidateBooleanArrayFormula(formula, savedValue: false);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedIndexFallbackHandlersFitOneBooleanArrayFormula(bool guarded)
+    {
+        const string first = "INDEX([.$D$160:.$F$162];[.$A$2];[.$C$2])";
+        const string second = "INDEX([.$H$160:.$J$162];[.$A$2];[.$C$2])";
+        const string last = "INDEX([.$L$160:.$N$162];[.$A$2];[.$C$3])";
+        const string selected = "CHOOSE([.$C$3];[.$C$160];IFNA([.$C$7];[.$C$161]))";
+        var formula = guarded ? $"IF({first}=[.$C$7];{second}=IFERROR(NA();{selected});FALSE())"
+            : $"AND({first}=0;IFERROR({second};{selected})=[.$C$7];{last}=2)";
+        await ValidateBooleanArrayFormula(formula, savedValue: false);
+    }
+
     private static async Task ValidateBooleanArrayFormula(string expression, bool savedValue)
     {
         using var input = Input(Cell("of:=" + expression, "boolean", savedValue ? "true" : "false"), "");

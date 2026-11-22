@@ -381,8 +381,8 @@ internal sealed partial class OpenFormula
 
         bool TrackErrorHandlers(SelectionExpression expression, bool unconditional, bool trackAlternates, ref bool readsError)
         {
-            // Direct fallback operands report which of their handlers run.
-            var trackFallback = trackAlternates && expression.Atom is not null;
+            // Direct selections report which of their handlers run.
+            var trackSelection = trackAlternates && expression.Atom is not null;
             foreach (var token in expression.Tokens)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -392,14 +392,13 @@ internal sealed partial class OpenFormula
                 var handlesError = selection.ErrorTest is not null;
                 if (handlesError)
                 {
-                    if (!unconditional && !trackFallback) { return false; }
+                    if (!unconditional && !trackSelection) { return false; }
                     readsError = true;
                 }
-                var tracksBranch = trackFallback && handlesError;
-                if (!TrackErrorHandlers(selection.Selector, unconditional, tracksBranch, ref readsError)) { return false; }
+                if (!TrackErrorHandlers(selection.Selector, unconditional, trackSelection, ref readsError)) { return false; }
                 foreach (var branch in selection.Choices)
                 {
-                    if (!TrackErrorHandlers(branch, unconditional: false, tracksBranch, ref readsError)) { return false; }
+                    if (!TrackErrorHandlers(branch, unconditional: false, trackSelection, ref readsError)) { return false; }
                 }
             }
             return true;
@@ -436,8 +435,8 @@ internal sealed partial class OpenFormula
     {
         if (expression.Atom is not { } token) { return false; }
         if (token.ComparisonIndex is { } index) { return positions.ContainsKey(index); }
-        if (token.ComparisonSelection is { ErrorTest: not null } fallback)
-        { return IsGuardedOperand(fallback.Selector, positions) && IsGuardedOperand(fallback.Choices[0], positions); }
+        if (token.ComparisonSelection is { } selection)
+        { return IsGuardedOperand(selection.Selector, positions) && selection.Choices.All(choice => IsGuardedOperand(choice, positions)); }
         return token.ScalarCell || token.NumericLiteral || token.Text.StartsWith('"') || IsError(token.Text) || IsArithmeticLiteralCall(token.Text);
     }
 

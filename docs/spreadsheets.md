@@ -270,7 +270,7 @@ ordered text and equality outside the scalar profile. Evaluated operands propaga
 evaluation order. When both operands select error cells, the right cell's error takes precedence.
 A single-cell array can share comparisons in logical formulas and in IFs whose results are all
 Boolean or all numeric or text. Long logical formulas can share `INDEX` position decoding
-while preserving lazy `IF` branches and directly nested `IFERROR` and `IFNA` operands.
+while preserving lazy branches and nested error handlers selected by scalar `IF` or `CHOOSE`.
 An IF with both Boolean and other results can share repeated comparisons of one pair in its condition.
 Long chains of single-cell `IF` tests can use a single-cell array formula to fit the XLSX limit.
 

@@ -305,20 +305,27 @@ internal sealed partial class OpenFormula
 
         private ScalarArithmeticOperand BindSelection(ComparisonSelection selection)
         {
-            if (selection.IsIf && TryBindIfChain(selection) is { } chain) { return chain; }
             if (selection.ErrorTest is { } test)
             { return (!TrackFallbackHandlers ? TryBindFallbackChain(selection) : null) ?? BindFallback(selection, test); }
+            if (EvaluationGuard is { } guard) { return BindGuarded(guard, branch => branch.BindSelection(selection)); }
+            if (selection.IsIf && TryBindIfChain(selection) is { } chain) { return chain; }
             var operand = Bind(selection.Selector.Tokens, selection.Selector.Steps);
             var input = operand.CanBeText ? SelectionInput(operand.Raw) : operand.Raw;
             var isIf = selection.IsIf;
             var selector = scope.Bind("", isIf ? $"IF({input},1,0)" : $"TRUNC({input})");
-            return BindChoices(selector, selection.Choices, isIf, grouped: selection.Choices.Count > ChoiceGroupSize);
+            var result = BindChoices(selector, selection.Choices, isIf, grouped: selection.Choices.Count > ChoiceGroupSize);
+            return result with
+            {
+                HandlesError = operand.HandlesError || result.HandlesError,
+                SkippedHandler = CombineSkipped(operand.SkippedHandler, result.SkippedHandler)
+            };
         }
 
         private ScalarArithmeticOperand BindFallback(ComparisonSelection selection, string test)
         {
             var primary = Bind(selection.Selector.Tokens, selection.Selector.Steps);
-            var failed = scope.Bind("", $"{test}({primary.Raw})");
+            var statusTest = $"{test}({primary.Raw})";
+            var failed = scope.Bind("", primary.Type == ScalarOperandType.Error ? ReadReference(statusTest) : statusTest);
             var branch = BindBranch(selection.Choices[0], failed, position: null, grouped: false);
             var raw = scope.Bind("", $"IF({failed},{branch.Raw},{primary.Raw})");
             var selected = BindSelectionStatus(raw, $"IF({failed},{branch.State},{SelectionState(primary)})");
@@ -442,12 +449,20 @@ internal sealed partial class OpenFormula
         {
             var values = new string[choices.Count];
             var states = new string[choices.Count];
+            var branchesWithHandlers = 0;
+            var handlerPosition = 0;
+            string? skippedInBranch = null;
             for (var index = 0; index < values.Length; index++)
             {
                 formula.FormulaCancellationToken.ThrowIfCancellationRequested();
-                var branch = BindBranch(choices[index], selector, isIf ? 1 - index : index + 1, grouped);
+                var position = isIf ? 1 - index : index + 1;
+                var branch = BindBranch(choices[index], selector, position, grouped);
                 values[index] = branch.Raw;
                 states[index] = branch.State;
+                if (!branch.HandlesError) { continue; }
+                branchesWithHandlers++;
+                handlerPosition = position;
+                skippedInBranch = branch.SkippedHandler;
             }
             var group = selector;
             var offset = selector;
@@ -472,7 +487,12 @@ internal sealed partial class OpenFormula
                     selectedState = $"IF({state}=1,{blankReference},{state})";
                 }
             }
-            return BindSelectionStatus(raw, selectedState);
+            var result = BindSelectionStatus(raw, selectedState);
+            if (branchesWithHandlers == 0) { return result; }
+            // Selecting one of two handler branches always skips the other.
+            var skipped = branchesWithHandlers > 1 || skippedInBranch == "1" ? "1"
+                : $"IFERROR(IF({selector}={Dimension(handlerPosition)},{skippedInBranch ?? "0"},1),1)";
+            return result with { HandlesError = true, SkippedHandler = skipped };
 
             string Select(string[] branches)
             {
@@ -494,11 +514,17 @@ internal sealed partial class OpenFormula
             if (expression.Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelectionEnd: 0 } atom)
             { return new(Leaf(atom).Raw, "0", false, null); }
             var guard = position is { } index ? $"IFERROR({selector}={Dimension(index)},0)" : selector;
+            var branch = BindGuarded(guard, binder => binder.Bind(expression.Tokens, expression.Steps));
+            return new(branch.Raw, SelectionState(branch), branch.HandlesError, branch.SkippedHandler);
+        }
+
+        private ScalarArithmeticOperand BindGuarded(string guard, Func<ScalarArithmeticBindings, ScalarArithmeticOperand> bind)
+        {
             var bindings = new ScalarArithmeticBindings(formula, scope, packSelectors: false, preciseNumericText)
             { TrackFallbackHandlers = TrackFallbackHandlers, PackedPositions = PackedPositions };
-            var branch = scope.WithGuard(guard, () => bindings.Bind(expression.Tokens, expression.Steps));
+            var branch = scope.WithGuard(guard, () => bind(bindings));
             UsesIndex |= bindings.UsesIndex;
-            return new(branch.Raw, SelectionState(branch), branch.HandlesError, branch.SkippedHandler);
+            return branch;
         }
 
         private static string SelectionState(ScalarArithmeticOperand operand)
