@@ -256,7 +256,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var call = (Call)expression;
             if (call.Name == "INDEX")
             {
-                return call.Arguments is [var array, _, _] && Shape(array) is { } extent && IndexSelection(call, extent, out _) is { } selected
+                return IndexInput(call) is { } array && Shape(array) is { } extent && IndexSelection(call, extent, out _) is { } selected
                     ? (selected.Rows, selected.Columns) : (1, 1);
             }
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
@@ -335,11 +335,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         bool IsReferenceUnion(Node expression)
             => expression is ReferenceUnion || expression is Variable variable && Resolve(variable.Name).IsReferenceUnion;
 
+        static Node? IndexInput(Call call) => call.Name == "INDEX" && call.Arguments.Length is 2 or 3 ? call.Arguments[0] : null;
+
         Area? ReferenceAddress(Node expression) => expression switch
         {
             Reference direct => direct.Bounds,
             Variable variable => Resolve(variable.Name).ReferenceAddress,
-            Call { Name: "INDEX", Arguments: [Reference table, _, _] } index => IndexedArea(index, table, out _),
+            Call index when IndexInput(index) is Reference table => IndexedArea(index, table, out _),
             _ => null
         };
 
@@ -356,7 +358,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         (int Row, int Column, int Rows, int Columns)? IndexSelection(Call call, (int Rows, int Columns) size, out FormulaScalar failure)
         {
             var row = Evaluate(call.Arguments[1], 0, 0);
-            var column = Evaluate(call.Arguments[2], 0, 0);
+            var column = call.Arguments.Length == 3 ? Evaluate(call.Arguments[2], 0, 0) : FormulaScalar.Numeric(0);
+            if (call.Arguments.Length == 2 && size.Rows == 1) { (row, column) = (column, row); }
             if (row.Error is not null) { failure = row; return null; }
             if (column.Error is not null) { failure = column; return null; }
             if (row.Number is not { } y || column.Number is not { } x || y != 0 && y < 1 || x != 0 && x < 1)
@@ -400,7 +403,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                         var saved = bindings; bindings = environment;
                         try
                         {
-                            var result = expression is Call { Name: "INDEX", Arguments: [Reference table, _, _] } index
+                            var result = expression is Call index && IndexInput(index) is Reference table
                                 ? EvaluateIndex(index, table, r, c, preserveBlank: true) : Evaluate(expression, r, c);
                             values.Add((r, c), result);
                             return result;
@@ -952,9 +955,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return FormulaScalar.Failure("#N/A");
             }
             if (IsExtendedLookup(call.Name)) { return ExtendedLookup(call, row, column); }
-            if (call.Name == "INDEX" && call.Arguments.Length == 3)
+            if (IndexInput(call) is { } array)
             {
-                var array = call.Arguments[0];
                 if (array is Reference table) { return EvaluateIndex(call, table, row, column, preserveBlank: false); }
                 if (Shape(array) is not { } extent) { return FormulaScalar.Failure("#VALUE!"); }
                 if (IndexSelection(call, extent, out var failure) is not { } selected) { return failure; }

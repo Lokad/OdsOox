@@ -19,6 +19,27 @@ public sealed class ReferencePredicateIntentTests(ReferencePredicateFixture fixt
             SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, address, field, expression, intent));
 
     [Fact]
+    public Task AcceptingAnOutOfRangeIndexFailsTheOperandEditProbe()
+        => fixture.WithCopyAsync((path, expectations) =>
+        {
+            XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            string formula;
+            using (var zip = ZipFile.OpenRead(path))
+            {
+                formula = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet1.xml").Descendants(s + "c")
+                    .Single(cell => (string?)cell.Attribute("r") == "B22").Element(s + "f")?.Value
+                    ?? throw new InvalidDataException("The live INDEX predicate has no formula.");
+            }
+
+            var mutation = formula.Replace(",NOT(", ",ISNUMBER(", StringComparison.Ordinal);
+            Assert.NotEqual(formula, mutation);
+            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, "B22", "f", mutation, "calculations");
+            Assert.Equal(["B22 operand-edit probe: recalculated value differs from independent source intent."],
+                ContentExpectations.Check(path, expectations, "calculations"));
+            Assert.Empty(ContentExpectations.Check(path, expectations, "named-inputs"));
+        });
+
+    [Fact]
     public Task ReplacingTheReferencedFormulaWithItsCachedNumberFailsOnlyCalculations()
         => fixture.WithCopyAsync((path, expectations) =>
         {
