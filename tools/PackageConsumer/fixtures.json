@@ -1776,6 +1776,16 @@
     ]
   },
   {
+    "name": "calendar-differences",
+    "family": "ods",
+    "source": "tests/fixtures/features/calendar-differences.ods.xml",
+    "expectations": "tests/fixtures/features/calendar-differences-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "networkdays",
     "family": "ods",
     "source": "tests/fixtures/features/networkdays.ods.xml",

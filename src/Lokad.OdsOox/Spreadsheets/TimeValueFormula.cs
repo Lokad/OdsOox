@@ -88,18 +88,18 @@ internal sealed partial class OpenFormula
         var year = scope.Bind("y", CapturedTimeField(fields, 1) + "*1");
         var month = scope.Bind("dm", CapturedTimeField(fields, 2) + "*1");
         var day = scope.Bind("dd", CapturedTimeField(fields, 3) + "*1");
-        var (serial, validDate) = BindCivilDate(scope, year, month, day);
+        var (serial, validDate) = BindCivilDate(scope, year, month, day, "");
         return scope.Bind("dt", $"IF(IFERROR(ISNUMBER({year}),FALSE),IF({validDate},{serial},#VALUE!),IF({date}=\"\",0,{ExcelLocalDate(date)}))");
     }
 
-    private static (string Serial, string Valid) BindCivilDate(LetScope scope, string year, string month, string day)
+    private static (string Serial, string Valid) BindCivilDate(LetScope scope, string year, string month, string day, string stem)
     {
-        var astronomicalYear = scope.Bind("cy", $"{year}+IF({year}<0,1,0)");
-        var safeDate = scope.Bind("b", $"DATE(2000+MOD({astronomicalYear}-2000,400),{month},{day})");
-        var key = scope.Bind("dk", $"{year}*10000+{month}*100+{day}");
-        var julian = scope.Bind("j", $"{key}<15821005");
+        var astronomicalYear = scope.Bind(stem + "cy", $"{year}+IF({year}<0,1,0)");
+        var safeDate = scope.Bind(stem + "b", $"DATE(2000+MOD({astronomicalYear}-2000,400),{month},{day})");
+        var key = scope.Bind(stem + "dk", $"{year}*10000+{month}*100+{day}");
+        var julian = scope.Bind(stem + "j", $"{key}<15821005");
         // Calc's date parser uses the Julian calendar before the 1582 cutover.
-        var adjustedYear = scope.Bind("ay", $"{astronomicalYear}-IF({month}<=2,1,0)");
+        var adjustedYear = scope.Bind(stem + "ay", $"{astronomicalYear}-IF({month}<=2,1,0)");
         var julianOffset = $"IF({julian},INT({adjustedYear}/100)-INT({adjustedYear}/400)-2,0)";
         var serial = $"{safeDate}+{GregorianCycleDays}*INT(({astronomicalYear}-2000)/400)+{julianOffset}";
         var validDate = $"AND({year}<>0,OR({julian},{key}>=15821015),OR(AND({month}=MONTH({safeDate}),{day}=DAY({safeDate})),"

@@ -58,7 +58,7 @@ internal sealed partial class OpenFormula
         var year = scope.Bind("y", $"IF({isIso},{isoYear},{cutoff}+MOD(YEAR({native})-{cutoff},100))");
         var month = scope.Bind("dm", $"IF({isIso},{CapturedTimeField(fields, 2)}*1,MONTH({native}))");
         var day = scope.Bind("dd", $"IF({isIso},{CapturedTimeField(fields, 3)}*1,DAY({native}))");
-        var (civilSerial, valid) = BindCivilDate(scope, year, month, day);
+        var (civilSerial, valid) = BindCivilDate(scope, year, month, day, "");
         var excelSerial = $"IF(OR({native}=0,{native}=60),#VALUE!,{native}+IF({native}<60,1,0))";
         var serial = scope.Bind("dt", $"IF(OR({isIso},{shortYear}),IF({valid},{civilSerial},#VALUE!),{excelSerial})");
         var clock = scope.Bind("c", $"IF({isoTime},MID({text},{isoSeparator}+1,LEN({text})),TRIM({suffix}))");

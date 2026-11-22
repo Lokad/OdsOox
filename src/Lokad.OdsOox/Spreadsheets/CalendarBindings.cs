@@ -22,7 +22,8 @@ internal sealed partial class OpenFormula
     }
 
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
-        && (call.Name is "DATE" or "DATEDIF" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate || IsBusinessDayFunction(call.Name)
+        && (call.Name is "DATE" or "DATEDIF" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate
+            || IsBusinessDayFunction(call.Name) || IsCalendarDifference(call.Name)
             || call.Name is "MULTINOMIAL" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
@@ -39,7 +40,8 @@ internal sealed partial class OpenFormula
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));
 
-    private static bool UsesCompactBindings(string name) => name is "DATEDIF" or "DAYS360" or "YEARFRAC" || IsBusinessDayFunction(name);
+    private static bool UsesCompactBindings(string name)
+        => name is "DATEDIF" or "DAYS360" or "YEARFRAC" || IsBusinessDayFunction(name) || IsCalendarDifference(name);
 
     private static string CalendarPrefix(MappedCall call, string prefix, bool nested)
     {
