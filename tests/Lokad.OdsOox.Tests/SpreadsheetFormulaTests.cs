@@ -217,6 +217,23 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    [Fact]
+    public async Task IsFormulaPreservesTheIndexReferenceAndTestsAnArithmeticOperandAsAValue()
+    {
+        const string selection = "ISFORMULA((INDEX([.B1:.D3];[.E1]+1;[.E2])))";
+        const string value = "ISFORMULA(INDEX([.B1:.D3];[.E1];[.E2])+0)";
+        using var input = Input([Cell("of:=" + selection, "boolean", "true"), Cell("of:=" + value, "boolean", "false")], "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = Cells(zip);
+        var formula = Assert.IsType<XElement>(cells[0].Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("_xlfn.ISFORMULA(INDEX(B1:D3,", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ROW()-ROW(INDEX(B1:D3,1,1))", formula.Value, StringComparison.Ordinal);
+        Assert.Equal("ISREF(INDEX(B1:D3,E1,E2)+0)", (string?)cells[1].Element(S + "f"));
+        await Validate(output);
+    }
+
     [Theory]
     [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.D3];[.E1];0)))", "B1:D3", null)]
     [InlineData("of:=SUMPRODUCT(IFERROR(SYD(INDEX([.B1:.D3];[.E1];0);10;5;INDEX([.B1:.C2];0;[.E2]));0))",

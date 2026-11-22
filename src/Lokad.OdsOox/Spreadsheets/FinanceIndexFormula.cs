@@ -8,7 +8,7 @@ internal sealed partial class OpenFormula
     private bool financeIndexArrayFormula;
     private bool ordinaryIndexArithmetic;
 
-    private enum WorksheetIndexUse { Native, Scalar, SumRange, ReferenceTest }
+    private enum WorksheetIndexUse { Native, Scalar, SumRange, ReferenceTest, FormulaTest }
 
     private readonly record struct FinanceSliceKey(string Source, string Row, string Column, int Arity);
     private readonly record struct FinanceIndexOrdinals(string RawRow, string RawColumn, string Row, string Column, string First);
@@ -54,7 +54,7 @@ internal sealed partial class OpenFormula
         var compact = ordinary || consumerName == "VDB" || array || rowSteps is not null || columnSteps is not null;
         var scope = new LetScope(prefix, true, compact ? NextVariableBalanceBinding : null);
         FinanceIndexOrdinals? ordinals = null;
-        var (row, column, selector) = (reduction is not null || call.WorksheetIndex == WorksheetIndexUse.SumRange)
+        var (row, column, selector) = (reduction is not null || call.WorksheetIndex is WorksheetIndexUse.SumRange or WorksheetIndexUse.FormulaTest)
                 && TryLiteralIndexPosition(Selector(1), int.MaxValue, out var rowLiteral)
                 && TryLiteralIndexPosition(Selector(2), short.MaxValue, out var columnLiteral)
             ? (rowLiteral, columnLiteral, null) : BindSelectors();
@@ -88,6 +88,10 @@ internal sealed partial class OpenFormula
         else if (call.WorksheetIndex == WorksheetIndexUse.ReferenceTest)
         {
             expression = scope.FinishLogical(call, $"NOT({failure})");
+        }
+        else if (call.WorksheetIndex == WorksheetIndexUse.FormulaTest)
+        {
+            expression = scope.FinishLogical(call, $"IFERROR(_xlfn.ISFORMULA({Intersect()}),FALSE())");
         }
         else
         {

@@ -104,7 +104,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     public Area ParseArea() => Parse() is Reference reference ? reference.Bounds
         : throw new FormatException("A bound lookup name must refer to one worksheet area.");
 
-    public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell, Func<Area, bool> containsFormula)
+    public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell, Func<Area, bool> containsFormula,
+        ((int Row, int Column) Origin, IReadOnlyDictionary<string, int> SheetNumbers)? location)
     {
         Binding? bindings = null;
         return Evaluate(node, 0, 0);
@@ -262,7 +263,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "PRODUCT" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "ROWS" or "COLUMNS" or "ISREF" or "N"
-                or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" || IsExtendedLookup(call.Name)) { return (1, 1); }
+                or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" or "_XLFN.SHEET"
+                || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "IF" && call.Arguments is [var test, var whenTrue, var whenFalse] && Shape(test) == (1, 1))
             {
@@ -605,6 +607,24 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 if (Shape(call.Arguments[0]) is not { } extent) { return FormulaScalar.Failure("#VALUE!"); }
                 return FormulaScalar.Numeric(call.Name == "ROWS" ? extent.Rows : extent.Columns);
+            }
+            if (call.Name is "ROW" or "COLUMN" && call.Arguments.Length <= 1)
+            {
+                if (call.Arguments is [var input])
+                {
+                    return ReferenceAddress(input) is { } address
+                        ? FormulaScalar.Numeric(call.Name == "ROW" ? address.Top + row : address.Left + column)
+                        : FormulaScalar.Failure("#VALUE!");
+                }
+                var origin = location?.Origin ?? throw new FormatException("The native calculation has no worksheet position.");
+                return FormulaScalar.Numeric(call.Name == "ROW" ? origin.Row : origin.Column);
+            }
+            if (call.Name == "_XLFN.SHEET" && call.Arguments.Length <= 1)
+            {
+                var sheets = location?.SheetNumbers ?? throw new FormatException("The native calculation needs workbook sheet ordering.");
+                var target = call.Arguments is [var input] ? ReferenceAddress(input)?.Sheet : sheet;
+                return target is not null && sheets.TryGetValue(target, out var number)
+                    ? FormulaScalar.Numeric(number) : FormulaScalar.Failure("#REF!");
             }
             if (call.Name == "ISREF" && call.Arguments.Length == 1)
             { return FormulaScalar.Boolean(IsReferenceUnion(call.Arguments[0]) || ReferenceAddress(call.Arguments[0]) is not null); }

@@ -306,7 +306,7 @@ public static class ReferencedValidationExpectations
             foreach (var sample in samples.EnumerateArray())
             {
                 var input = ArrayCalculationExpectations.Scalar(sample);
-                var actual = reader.Calculate(original, (_, _, _) => input, _ => false);
+                var actual = reader.Calculate(original, (_, _, _) => input, _ => false, null);
                 var accepted = actual.Logical ?? (actual.Number is 0 or 1 ? actual.Number == 1 : (bool?)null);
                 if (accepted != sample.GetProperty("accept").GetBoolean()) { return false; }
             }

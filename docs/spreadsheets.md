@@ -557,10 +557,12 @@ without a scalar selector requires loss permission.
 
 `ISFORMULA` tests whether a referenced cell contains a formula, even when its result is an
 error. It accepts single-cell references, including supported names and reference expressions.
-Explicit multi-cell ranges and reference operators require loss permission. Invalid native
-arguments return false. `ISREF` tests reference identity, including ranges and unions.
-In worksheet cells with default calendar settings, `ISREF` checks live `INDEX` positions over
-an explicit worksheet reference. A valid selection retains reference identity when a cell contains an error.
+Explicit multi-cell ranges and reference operators require loss permission. Value expressions
+and invalid selections return false. `ISREF` tests reference identity, including ranges and
+unions. Both predicates accept live `INDEX` positions over an explicit worksheet reference in
+scalar worksheet formulas with default calendar settings. `ISFORMULA` uses the caller
+intersection for zero positions. `ISREF` checks selection geometry even if a selected cell
+contains an error.
 
 `SUMPRODUCT` evaluates each computed argument once and sums corresponding products. Arguments must have
 matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1/0; blanks and text,

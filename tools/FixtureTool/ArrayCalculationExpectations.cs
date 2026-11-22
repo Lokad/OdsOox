@@ -42,6 +42,7 @@ public static class ArrayCalculationExpectations
             }
         }
         var sheets = new Dictionary<string, Dictionary<(int Row, int Column), XElement>>(StringComparer.OrdinalIgnoreCase);
+        var sheetNumbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in workbook.Descendants(s + "sheet"))
         {
             var relation = relations.Single(e => (string?)e.Attribute("Id") == (string?)sheet.Attribute(r + "id")
@@ -59,7 +60,9 @@ public static class ArrayCalculationExpectations
                     cells.Add(position, cell);
                 }
             }
-            sheets.Add((string?)sheet.Attribute("name") ?? "", cells);
+            var name = (string?)sheet.Attribute("name") ?? "";
+            sheetNumbers.Add(name, sheets.Count + 1);
+            sheets.Add(name, cells);
         }
         foreach (var result in calculations.GetProperty("cases").EnumerateArray())
         {
@@ -78,7 +81,8 @@ public static class ArrayCalculationExpectations
                 { errors.Add(address + ": calculation references data outside authored regions."); continue; }
                 if (!ReferencesMatch(reader, result.GetProperty("ranges")))
                 { errors.Add(address + ": live operand ranges differ."); continue; }
-                AssertValue(reader.Calculate(expression, (area, row, column) => Value(area.Sheet, area.Top + row, area.Left + column), ContainsFormula),
+                AssertValue(reader.Calculate(expression, (area, row, column) => Value(area.Sheet, area.Top + row, area.Left + column),
+                    ContainsFormula, (position, sheetNumbers)),
                     result, address);
                 if (!result.TryGetProperty("probes", out var probes)) { continue; }
                 foreach (var probe in probes.EnumerateArray())
@@ -89,7 +93,7 @@ public static class ArrayCalculationExpectations
                     AssertValue(reader.Calculate(expression, (area, row, column) => changes.TryGetValue((area.Sheet.ToUpperInvariant(), (area.Top + row, area.Left + column)), out var changed)
                             ? changed.Value : Value(area.Sheet, area.Top + row, area.Left + column),
                         area => changes.TryGetValue((area.Sheet.ToUpperInvariant(), (area.Top, area.Left)), out var changed)
-                            ? changed.HasFormula : ContainsFormula(area)), probe, address + " operand-edit probe");
+                            ? changed.HasFormula : ContainsFormula(area), (position, sheetNumbers)), probe, address + " operand-edit probe");
                 }
             }
             catch (Exception error) when (error is FormatException or OverflowException)

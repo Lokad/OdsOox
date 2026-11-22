@@ -474,6 +474,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 "ABS(" => WorksheetIndexUse.Scalar,
                 "SUM(" => WorksheetIndexUse.SumRange,
                 "ISREF(" => WorksheetIndexUse.ReferenceTest,
+                "ISFORMULA(" => WorksheetIndexUse.FormulaTest,
                 _ => WorksheetIndexUse.Native
             };
         }
@@ -486,7 +487,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (call.WorksheetIndex == WorksheetIndexUse.Native || call.Arguments.Count is < 1 or > 3
                 || !IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: true))
             { return false; }
-            if (call.WorksheetIndex == WorksheetIndexUse.Scalar && TryScalarIndexCoordinates(call, out var row, out var column)
+            if (call.WorksheetIndex is WorksheetIndexUse.Scalar or WorksheetIndexUse.FormulaTest && TryScalarIndexCoordinates(call, out var row, out var column)
                 && row <= int.MaxValue && column <= short.MaxValue) { return false; }
             if (call.WorksheetIndex == WorksheetIndexUse.ReferenceTest && call.Arguments.Count == 3
                 && TryLiteralIndexPosition(call.Arguments[1], int.MaxValue, out _)
