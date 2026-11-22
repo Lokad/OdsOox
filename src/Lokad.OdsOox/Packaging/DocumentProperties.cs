@@ -133,6 +133,12 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
     {
         var ns = xml.Reader.NamespaceURI; var source = xml.Reader.LocalName;
         if (ns == Meta && source == "document-statistic") { ReadStatistics(xml); await EmptyAsync(xml).ConfigureAwait(false); return; }
+        if (ns == Meta && source == "template")
+        {
+            context.Unsupported("The source template association and its update policy have no qualified native mapping. The saved styles are retained.");
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return;
+        }
         var target = (ns, source) switch
         {
             (Dc, "title" or "subject" or "description" or "language") => ("core", Dc, source, "string"),

@@ -36,6 +36,12 @@ not certify every editor's timestamp or numeric-property domain.
 in-file version. The opposite values require loss permission. Authored metadata is preserved
 independently. Existing version archives require diagnosed omission.
 
+## Template updates
+
+`UpdateFromTemplate` accepts either Boolean for a document with no source template.
+A `meta:template` association requires loss permission. The converter retains the saved
+styles and omits the association and its future update behavior.
+
 ## Package thumbnails
 
 A manifest-declared `Thumbnails/thumbnail.png` keeps its original PNG bytes in the EMF+

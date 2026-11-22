@@ -193,6 +193,66 @@ public sealed class SettingsDiagnosticTests
         }
     }
 
+    [Theory]
+    [InlineData(false, "false")]
+    [InlineData(false, "true")]
+    [InlineData(true, " 0 ")]
+    [InlineData(true, " 1 ")]
+    public async Task TemplateUpdateFlagLeavesAnUnboundDocumentUnchanged(bool document, string value)
+    {
+        using var baseline = Source(document, Group(""));
+        using var source = Source(document, Group(Item("UpdateFromTemplate", "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var actual = await Convert(document, source, UnsupportedContentHandling.Strict, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(await Convert(document, baseline, UnsupportedContentHandling.Strict, sink, CancellationToken.None), actual);
+    }
+
+    [Theory]
+    [InlineData(false, "true")]
+    [InlineData(true, "true")]
+    [InlineData(false, "false")]
+    [InlineData(true, "false")]
+    public async Task TemplateAssociationRequiresLossPermissionRegardlessOfUpdateFlag(bool document, string value)
+    {
+        const string association = """<meta:template xmlns:xlink="http://www.w3.org/1999/xlink" xlink:type="simple" xlink:actuate="onRequest" xlink:href="source-template"/>""";
+        var group = Group(Item("UpdateFromTemplate", "boolean", value));
+        using var baseline = Source(document, group);
+        using var source = MetadataTestPackages.WithMetadata(Source(document, group), association);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(document, source, UnsupportedContentHandling.Strict, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("meta.xml", failure.Diagnostic.Part);
+        Assert.Contains("template association and its update policy", failure.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Same(failure.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        var actual = await Convert(document, source, UnsupportedContentHandling.AllowLossy, sink, CancellationToken.None);
+        Assert.Equal(failure.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(await Convert(document, baseline, UnsupportedContentHandling.Strict, sink, CancellationToken.None), actual);
+    }
+
+    [Theory]
+    [InlineData(false, "string", "true", false)]
+    [InlineData(true, "string", "true", false)]
+    [InlineData(false, "boolean", "yes", false)]
+    [InlineData(true, "boolean", "yes", false)]
+    [InlineData(false, "boolean", "true", true)]
+    [InlineData(true, "boolean", "true", true)]
+    public async Task TemplateUpdateRequiresOneTypedBooleanUnderEitherPolicy(bool document, string type, string value, bool duplicate)
+    {
+        var item = Item("UpdateFromTemplate", type, value);
+        using var source = Source(document, Group(duplicate ? item + item : item));
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            source.Position = 0;
+            var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(document, source, policy, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, failure.Failure);
+            Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        }
+    }
+
     private static string Item(string name, string type, string value) => new XElement(C + "config-item", new XAttribute(C + "name", name), new XAttribute(C + "type", type), value).ToString();
     private static string Group(string items) => "<c:config-item-set xmlns:alias=\"" + C + "\" xmlns:v=\"http://openoffice.org/2004/office\" c:name=\"v:configuration-settings\">" + items + "</c:config-item-set>";
     private static MemoryStream Source(bool document, string groups)

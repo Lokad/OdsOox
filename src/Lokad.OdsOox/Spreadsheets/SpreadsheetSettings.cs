@@ -188,7 +188,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         {
             "AutoCalculate" or "ShowPageBreaks" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders"
                 or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" or "SaveVersionOnClose"
-                or "EmbedFonts" or "IsDocumentShared" => "boolean",
+                or "EmbedFonts" or "IsDocumentShared" or "UpdateFromTemplate" => "boolean",
             "GridColor" or "ModifyPasswordHash" => "int",
             "LinkUpdateMode" => "short",
             _ => null
@@ -246,6 +246,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (name == "LoadReadonly") { ReadOnlyRecommended = value; return; }
         if (name == "ApplyUserData") { OdfSettings.CheckApplyUserData(value, context); return; }
         if (name == "SaveVersionOnClose") { OdfSettings.CheckSaveVersionOnClose(value, context); return; }
+        // DocumentProperties diagnoses any template association, including its update policy.
+        if (name == "UpdateFromTemplate") { return; }
         if (name == "EmbedFonts")
         {
             if (value) { context.Unsupported("EmbedFonts=true requests spreadsheet font embedding on save; that policy has no XLSX mapping and is omitted."); }
