@@ -89,7 +89,7 @@ public sealed class SpreadsheetFormulaTests
 
     [Theory]
     [InlineData("of:=FV(INDEX([.B1:.B3];0;1);4;-50;-500)", "B1:B3")]
-    [InlineData("of:=NPER(0.05;INDEX([.B1:.B3];[.C1]+0;1);100)", "C1+0")]
+    [InlineData("of:=NPER(0.05;INDEX([.B1:.B3];[.C1]+0;1);100)", "C1")]
     [InlineData("of:=VDB(100;10;5;1;4;2;INDEX([.B1:.D1];2))", "B1:D1")]
     [InlineData("of:=SLN(100;10;INDEX([.B1:.D3]))", "B1:D3")]
     [InlineData("of:=SLN(100;10;INDEX([.B1:.D1];2;))", "B1:D1")]
@@ -128,7 +128,7 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
-    [InlineData("CLEAN(INDEX([.B1:.D3];[.E1]+1;0))", "E1+1")]
+    [InlineData("CLEAN(INDEX([.B1:.D3];[.E1]+1;0))", "E1")]
     [InlineData("UNICHAR(1/0+INDEX([.B1:.D1];[.E1]))", "1/0")]
     public async Task ScalarTextFormulasKeepLiveIndexPositions(string source, string operand)
     {
@@ -178,6 +178,24 @@ public sealed class SpreadsheetFormulaTests
         Assert.Contains("SUM(", formula.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("ROW()", formula.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("COLUMN()", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("SUM", "float", "5")]
+    [InlineData("ISODD", "boolean", "true")]
+    public async Task ComputedIndexPositionsShareDecodingBeforeTruncation(string consumer, string cacheType, string cache)
+    {
+        var source = $"of:={consumer}(INDEX([.B1:.D3];[.E1]+1;[.E1]*2))";
+        using var input = Input(Cell(source, cacheType, cache), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal(2, formula.Value.Split("DATEVALUE(", StringSplitOptions.None).Length - 1);
+        Assert.Equal(2, formula.Value.Split("TRUNC(", StringSplitOptions.None).Length - 1);
+        Assert.Contains("STANDARDIZE(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("*(2)", formula.Value, StringComparison.Ordinal);
         await Validate(output);
     }
 

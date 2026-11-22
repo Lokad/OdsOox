@@ -285,9 +285,11 @@ are required. Direct area arguments require loss permission.
 With default calendar settings, direct worksheet `INDEX`, `ABS` and scalar arithmetic
 can use live selectors over one worksheet reference. Scalar uses intersect the selection
 at the caller. A complete `INDEX` argument to `SUM` consumes the whole selected range,
-counts logical cells, ignores text and preserves column-order errors. Arithmetic inside
-a selector uses the editor's coercion, which can differ for logical and early date text.
+counts logical cells, ignores text and preserves column-order errors.
 An omitted pair of positions defaults to zero on both axes, retaining the whole reference.
+Selector arithmetic with `+`, `-`, `*`, `/` and `%` over single cells and literals coerces
+numeric, logical, ISO date and clock text before calculating. `INDEX` truncates the result
+and checks signed position limits. Nested functions use the editor's coercion.
 
 `FV`, `PV` and `PMT` keep scalar rates, period counts, amounts and payment timing
 editable. An omitted balance or timing uses zero. Nonzero timing means payment at
@@ -326,8 +328,7 @@ Arithmetic within these reductions accepts worksheet rectangles, live `INDEX` sl
 single cells, numeric and error literals, and the operators `+`, `-`, `*`, `/` and `%`.
 A live selection can switch between a cell and a range. Unequal non-singleton
 axes in arithmetic are cropped to their overlap. Excel can reject extreme
-numeric text such as `1E308`. Arithmetic inside `INDEX` positions uses the editor's
-coercion, which can differ for text dates before March 1900.
+numeric text such as `1E308`.
 Expanded formulas must fit the XLSX formula limit.
 Within each depreciation calculation, singleton axes broadcast and positions beyond shorter
 non-singleton axes give `#VALUE!`. The reduced operands must match in shape.
@@ -449,7 +450,6 @@ and logicals and return an error for text or a blank reference. All four take on
 propagate operand errors and require `LET`. In scalar worksheet formulas with default calendar
 settings, `INDEX` positions can read live cells or calculations over one worksheet range. A zero
 position selects a row, column or range and the parity function reads its caller intersection.
-Editor coercion can differ for text dates before March 1900 in position calculations.
 
 `QUOTIENT` uses Calc's near-integer approximation before truncating toward zero. `MROUND` uses
 Calc's rounding to a multiple, including opposite signs and decimal midpoints. Both functions

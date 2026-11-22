@@ -48,8 +48,11 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference($"INDEX with live {operand} positions requires the default calendar settings for text coercion."); }
         if (!ScalarArgument(call, Selector(1)) || !ScalarArgument(call, Selector(2))) { return null; }
 
+        var rowSteps = ReadIndexArithmetic(Selector(1));
+        var columnSteps = ReadIndexArithmetic(Selector(2));
         var prefix = "_xlpm.ix." + (financeIndexBindings++).ToString(CultureInfo.InvariantCulture) + ".";
-        var scope = new LetScope(prefix, true, ordinary || consumerName == "VDB" || array ? NextVariableBalanceBinding : null);
+        var compact = ordinary || consumerName == "VDB" || array || rowSteps is not null || columnSteps is not null;
+        var scope = new LetScope(prefix, true, compact ? NextVariableBalanceBinding : null);
         FinanceIndexOrdinals? ordinals = null;
         var (row, column, selector) = (reduction is not null || call.WorksheetIndex == WorksheetIndexUse.SumRange)
                 && LiteralPosition(1, int.MaxValue, out var rowLiteral)
@@ -106,15 +109,37 @@ internal sealed partial class OpenFormula
 
         (string Row, string Column, string Selector) BindSelectors()
         {
-            var rawRow = Position(1, "rawRow", out var rowExpression);
-            var rawColumn = Position(2, "rawColumn", out var columnExpression);
-            var (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn, out var first);
-            if (reduction is not null) { ordinals = new(rawRow, rawColumn, row, column, first); }
+            var rowExpression = rowSteps is not null;
+            var columnExpression = columnSteps is not null;
+            var rawRow = rowSteps is null ? Position(1, "rawRow", out rowExpression) : "";
+            var rawColumn = columnSteps is null ? Position(2, "rawColumn", out columnExpression) : "";
+            string row, column;
+            if (rowSteps is null && columnSteps is null)
+            {
+                (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn, out var first);
+                if (reduction is not null) { ordinals = new(rawRow, rawColumn, row, column, first); }
+            }
+            else
+            {
+                var (rowNumber, columnNumber) = BindIndexExpressions(scope, rowSteps, columnSteps, rawRow, rawColumn);
+                if (rowSteps is not null) { rawRow = rowNumber; }
+                if (columnSteps is not null) { rawColumn = columnNumber; }
+                column = BindPosition(columnNumber, short.MaxValue);
+                row = BindPosition(rowNumber, int.MaxValue);
+            }
             // Evaluated expressions can fail before INDEX coerces its column and then its row.
             var error = $"0*{column}+{row}";
             if (columnExpression) { error = PreserveEagerOperandError(Selector(2), rawColumn, error, null); }
             if (rowExpression) { error = PreserveEagerOperandError(Selector(1), rawRow, error, null); }
             return (row, column, scope.Bind("selector", error));
+
+            string BindPosition(string input, int limit)
+            {
+                if (TryFiniteNumber(input, out var number) && number >= 0 && number <= limit && number == Math.Truncate(number))
+                { return Dimension((int)number); }
+                var position = scope.Bind("position", $"TRUNC({input})");
+                return scope.Bind("ordinal", $"IF(ABS({position}+0.5)>{Dimension(limit)}.5,#VALUE!,{position})");
+            }
         }
 
         bool LiteralPosition(int slot, int maximum, out string position)
@@ -288,22 +313,162 @@ internal sealed partial class OpenFormula
         return (scope.Bind("ordinalRow", $"INDEX({valid},2)"), scope.Bind("ordinalColumn", $"INDEX({valid},1)"));
     }
 
+    private IReadOnlyList<ArithmeticStep>? ReadIndexArithmetic((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        if (end <= start + 1) { return null; }
+        var readsData = false;
+        for (var i = start; i < end; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[i];
+            if (token.Before || token.After) { return null; }
+            if (token.Area is { } area)
+            {
+                if (!IsSingleCell(area)) { return null; }
+                readsData = true;
+            }
+            else if (token.Text.StartsWith('"')) { readsData = true; }
+            else if (!token.NumericLiteral && !IsError(token.Text)
+                && token.Text is not ("+" or "-" or "*" or "/" or "%" or "(" or ")")) { return null; }
+        }
+        return readsData ? ReadArithmeticSteps(start, end, pointwise: false, out _) : null;
+    }
+
+    private (string Row, string Column) BindIndexExpressions(LetScope scope, IReadOnlyList<ArithmeticStep>? rowSteps,
+        IReadOnlyList<ArithmeticStep>? columnSteps, string rawRow, string rawColumn)
+    {
+        var inputs = new List<string>();
+        var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
+        AddInputs(columnSteps, rawColumn);
+        AddInputs(rowSteps, rawRow);
+        if (inputs.Count > 254) { Limit("An INDEX position expression exceeds the XLSX CHOOSE argument bound."); }
+        var packed = inputs[0];
+        if (inputs.Count > 1)
+        {
+            var indexes = string.Join(';', Enumerable.Range(1, inputs.Count).Select(Dimension));
+            packed = scope.Bind("operands", $"CHOOSE({{{indexes}}},{string.Join(',', inputs)})");
+        }
+        var decoded = BindIndexNumbers(scope, packed, truncate: false);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        return (Evaluate(rowSteps, rawRow), Evaluate(columnSteps, rawColumn));
+
+        void AddInputs(IReadOnlyList<ArithmeticStep>? steps, string raw)
+        {
+            if (steps is null) { Add(raw); return; }
+            foreach (var step in steps)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (step.Operator == '\0' && IsData(tokens[step.Token])) { Add(tokens[step.Token].Text); }
+            }
+        }
+
+        void Add(string value)
+        {
+            if (TryFiniteNumber(value, out _)) { return; }
+            if (ordinals.TryAdd(value, inputs.Count + 1)) { inputs.Add(value); }
+        }
+
+        string Read(string input)
+        {
+            if (TryFiniteNumber(input, out _)) { return input; }
+            if (inputs.Count == 1) { return decoded; }
+            if (!values.TryGetValue(input, out var value))
+            {
+                value = scope.Bind("operand" + Dimension(ordinals[input]), $"INDEX({decoded},{Dimension(ordinals[input])})");
+                values.Add(input, value);
+            }
+            return value;
+        }
+
+        string Evaluate(IReadOnlyList<ArithmeticStep>? steps, string raw)
+        {
+            if (steps is null) { return Read(raw); }
+            var results = new string[steps.Count];
+            List<string> operations = [];
+            for (var slot = 0; slot < steps.Count; slot++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var step = steps[slot];
+                if (step.Operator == '\0')
+                {
+                    var token = tokens[step.Token];
+                    results[slot] = IsData(token) ? Read(token.Text) : token.Text;
+                    continue;
+                }
+                var right = results[step.Right];
+                var expression = step.Operator switch { 'n' => $"-({right})", 'p' => right, _ => $"({right})%" };
+                if (step.Left >= 0)
+                {
+                    var left = results[step.Left];
+                    var arithmetic = $"({left}){step.Operator}({right})";
+                    if (step.Operator is '+' or '-')
+                    {
+                        // With a small literal, cancellation at the final step cannot change the truncated position.
+                        var finalOffset = slot == steps.Count - 1 && (SmallLiteral(left) || SmallLiteral(right));
+                        var subtrahend = step.Operator == '-' ? right : finalOffset ? $"-({right})" : scope.Bind("negative", $"-({right})");
+                        arithmetic = finalOffset ? $"STANDARDIZE({left},{subtrahend},1)"
+                            : BindCalcApproximateDifference(scope, left, subtrahend, null);
+                    }
+                    expression = PreserveScalarArithmeticErrors(arithmetic, left, right, skipLiteralErrors: true);
+                }
+                results[slot] = scope.Bind("arithmetic", expression);
+                operations.Add(results[slot]);
+            }
+            if (operations.Count == 1) { return results[^1]; }
+            // A failed subexpression precedes a later operation's operand coercion.
+            var fault = scope.Bind("arithmeticError", FirstExpressionError(operations));
+            return scope.Bind("computed", $"IF(ISERROR({fault}),{fault},{results[^1]})");
+        }
+
+        static bool IsData(Token token) => token.Area is not null || token.Text.StartsWith('"');
+        static bool SmallLiteral(string value) => TryFiniteNumber(value, out var number) && Math.Abs(number) <= int.MaxValue;
+    }
+
     private static string BindFinanceOrdinals(LetScope scope, string operands, string limits)
+    {
+        var positions = BindIndexNumbers(scope, operands, truncate: true);
+        // Signed-width overflow occurs during coercion. In-width negative ordinals fail after both coercions.
+        return scope.Bind("valid", $"IF(ABS({positions}+0.5)>{limits},#VALUE!,{positions})");
+    }
+
+    private static string BindIndexNumbers(LetScope scope, string operands, bool truncate)
     {
         var trimmed = scope.Bind("trimmed", $"IF(ISTEXT({operands}),TRIM({operands}),{operands})");
         var text = scope.Bind("text", $"""IF(MID({trimmed},11,1)="T",REPLACE({trimmed},11,1," "),{trimmed})""");
         var clock = scope.Bind("clock", $"""ISNUMBER(IFERROR(LEFT({text},FIND(":",{text})-1)*1,""))""");
-        var number = scope.Bind("number", $"IFERROR(TRUNC({text}),"
-            + $"""IF({clock}*(LEFT({text},1)="-"),-TRUNC(MID({text},2,32767)),IF({text}="TRUE",1,IF({text}="FALSE",0,#VALUE!))))""");
+        var number = scope.Bind("number", $"IFERROR({Numeric(text)},"
+            + $"""IF({clock}*(LEFT({text},1)="-"),-{Numeric($"MID({text},2,32767)")},IF({text}="TRUE",1,IF({text}="FALSE",0,#VALUE!))))""");
         var date = scope.Bind("date", $"IF(ISTEXT({text})*(1-{clock}),IFERROR(DATEVALUE({text}),-1),-1)");
+        if (!truncate)
+        {
+            var iso = scope.Bind("iso", $"""ISTEXT({text})*(MID({text},5,1)="-")*(MID({text},8,1)="-")""");
+            var digits = scope.Bind("digits", $"LEFT({text},4)&MID({text},6,2)&MID({text},9,2)");
+            var dateKey = scope.Bind("dateKey", $"IFERROR({digits}*1,0)");
+            var year = scope.Bind("year", $"INT({dateKey}/10000)");
+            var monthDay = scope.Bind("monthDay", $"MOD({dateKey},10000)");
+            // Calc date text uses Julian dates before the Gregorian cutover. Move
+            // a Julian-only leap day to March 1 in the proleptic Gregorian cycle.
+            var julian = scope.Bind("julian", $"{dateKey}<=15821004");
+            var valid = $"""({year}>0)*(TEXT({dateKey},"00000000")={digits})*((({julian})+({dateKey}>=15821015))>0)""";
+            var leap = $"{julian}*({monthDay}=229)*(MOD({year},100)=0)*(MOD({year},400)<>0)";
+            var safeDate = $"""DATEVALUE((2000+MOD({year},400))&IF({leap},"-03-01",MID({text},5,6)))""";
+            var adjusted = scope.Bind("adjustedYear", $"{year}-({monthDay}<300)");
+            var correction = $"IF({julian},INT({adjusted}/100)-INT({adjusted}/400)-2,0)";
+            var serial = $"{safeDate}+{GregorianCycleDays}*INT(({year}-2000)/400)+{correction}";
+            var time = $"""IF(LEN({text})=10,0,IF(MID({text},11,1)=" ",MID({text},12,32767)*1,#VALUE!))""";
+            var offset = "(2-DATE(1900,1,1))";
+            var native = $"IF(({date}>0)*({date}<60),{number}+{offset},IF(({date}=60)*{offset},#VALUE!,{number}))";
+            return scope.Bind("decoded", $"IF(ISERROR({operands}),{operands},IF({iso},IF({valid},{serial}+{time},#VALUE!),{native}))");
+        }
         // Shift the dates around the ODF epoch into a Gregorian cycle supported by both readers.
         var shifted = scope.Bind("shifted", $"""SUBSTITUTE({text},"1899","2299")""");
         var shiftedDate = scope.Bind("shiftedDate", $"IF(({date}<0)*ISTEXT({text}),IFERROR(DATEVALUE({shifted}),0),0)");
         var shift = scope.Bind("shift", "2-DATE(1900,1,1)");
         var nearEpoch = $"IF(ABS({shiftedDate}-146097)<2,TRUNC({shifted}*1-146097),{number})";
-        var positions = scope.Bind("positions", $"IF(({date}>0)*({date}<60),{number}+{shift},IF(({date}=60)*{shift},#VALUE!,{nearEpoch}))");
-        // Signed-width overflow occurs during coercion. In-width negative ordinals fail after both coercions.
-        return scope.Bind("valid", $"IF(ABS({positions}+0.5)>{limits},#VALUE!,{positions})");
+        return scope.Bind("positions", $"IF(({date}>0)*({date}<60),{number}+{shift},IF(({date}=60)*{shift},#VALUE!,{nearEpoch}))");
+
+        string Numeric(string value) => truncate ? $"TRUNC({value})" : $"{value}*1";
     }
 
     private string BindFinanceOperand(LetScope scope, string stem, (int Start, int End) argument, out string? selectionFailure)

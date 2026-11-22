@@ -32,7 +32,7 @@ internal sealed partial class OpenFormula
 
     private string BindDepreciationArithmetic(LetScope scope, int first, int last, bool pointwise, out string? failure, out bool indexed)
     {
-        var steps = DepreciationArithmeticSteps(first, last, pointwise, out var hasIndexOrdinals);
+        var steps = ReadArithmeticSteps(first, last, pointwise, out var hasIndexOrdinals);
         var keepInfinity = pointwise ? ArithmeticInfinityDependencies(steps) : null;
         var packed = hasIndexOrdinals && BindPackedFinanceIndexPositions(scope, ReadIndexOrdinals());
         var references = new Dictionary<string, ArithmeticReference>(StringComparer.Ordinal);
@@ -254,12 +254,7 @@ internal sealed partial class OpenFormula
             var infinity = scope.Bind("infinity", $"IF(ISERROR({result.Number})*{available}{noText},{sign},0)");
             return result with { Infinity = infinity };
 
-            string Scalar()
-            {
-                var result = dynamic && TryFiniteNumber(left.Number, out _) ? arithmetic
-                    : $"IF(ISERROR({left.Number}),{left.Number},{arithmetic})";
-                return dynamic && TryFiniteNumber(right.Number, out _) ? result : $"IF(ISERROR({right.Number}),{right.Number},{result})";
-            }
+            string Scalar() => PreserveScalarArithmeticErrors(arithmetic, left.Number, right.Number, dynamic);
 
             string Paired()
             {
@@ -283,7 +278,13 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private List<ArithmeticStep> DepreciationArithmeticSteps(int first, int last, bool pointwise, out bool hasIndexOrdinals)
+    private static string PreserveScalarArithmeticErrors(string arithmetic, string left, string right, bool skipLiteralErrors)
+    {
+        var result = skipLiteralErrors && TryFiniteNumber(left, out _) ? arithmetic : $"IF(ISERROR({left}),{left},{arithmetic})";
+        return skipLiteralErrors && TryFiniteNumber(right, out _) ? result : $"IF(ISERROR({right}),{right},{result})";
+    }
+
+    private List<ArithmeticStep> ReadArithmeticSteps(int first, int last, bool pointwise, out bool hasIndexOrdinals)
     {
         List<ArithmeticStep> steps = [];
         hasIndexOrdinals = false;
