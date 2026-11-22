@@ -2,12 +2,13 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private sealed record ComparisonSelection(int End, bool IsIf, SelectionExpression Selector, IReadOnlyList<SelectionExpression> Choices);
+    private sealed record ComparisonSelection(int End, bool IsIf, SelectionExpression Selector,
+        IReadOnlyList<SelectionExpression> Choices, bool CanSelectReference);
 
     private sealed record SelectionExpression(IReadOnlyList<Token> Tokens, IReadOnlyList<ArithmeticStep> Steps, bool Empty)
     {
         public Token? Atom => Steps.Count == 1 ? Tokens[Steps[0].Token] : null;
-        public bool CanSelectReference => Atom is { ScalarCell: true } or { ComparisonSelection: not null };
+        public bool CanSelectReference => Atom is { ScalarCell: true } or { ComparisonSelection.CanSelectReference: true };
     }
 
     private ComparisonSelection? ReadComparisonSelection(Frame frame)
@@ -26,7 +27,7 @@ internal sealed partial class OpenFormula
             choices[index] = choice;
         }
         var end = frame.Mapped is null ? tokens.Count + 1 : frame.Opening + 1;
-        return Array.Exists(choices, static choice => choice.CanSelectReference) ? new(end, isIf, selector, choices) : null;
+        return new(end, isIf, selector, choices, Array.Exists(choices, static choice => choice.CanSelectReference));
 
         static SelectionExpression Literal(string value, bool empty) => new([new(value, false, false, value == "0", 0, null)],
             [new('\0', 0, -1, -1, false)], empty);

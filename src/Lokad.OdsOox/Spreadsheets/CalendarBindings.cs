@@ -366,6 +366,7 @@ internal sealed partial class OpenFormula
     private sealed class LetScope(string prefix, bool nested, Func<string>? allocateName)
     {
         private readonly List<Binding> bindings = [];
+        private string? activeGuard;
         public LetScope(string prefix, bool nested) : this(prefix, nested, null) { }
         public string Prefix { get; } = prefix;
         public int Count => bindings.Count;
@@ -381,21 +382,20 @@ internal sealed partial class OpenFormula
             => Add(allocateName?.Invoke() ?? Prefix + name, expression, operand);
         public string BindName(string name, string expression) => Add(name, expression, null);
 
-        public void GuardTail(int first, string expression)
+        public TResult WithGuard<TResult>(string expression, Func<TResult> compile)
         {
-            if (first == bindings.Count) { return; }
             if (allocateName is null) { throw new InvalidOperationException("Guarded bindings require a name allocator."); }
-            var guard = allocateName();
-            bindings.Insert(first, new(guard, expression, null));
-            for (var index = first + 1; index < bindings.Count; index++)
-            {
-                var binding = bindings[index];
-                bindings[index] = binding with { Expression = $"IF({guard},{binding.Expression},0)" };
-            }
+            // The new guard already includes its parent's condition. Each
+            // branch declaration needs only the nearest guard.
+            var previous = activeGuard;
+            activeGuard = Bind("", expression);
+            try { return compile(); }
+            finally { activeGuard = previous; }
         }
 
         private string Add(string name, string expression, LetOperand? operand)
         {
+            if (activeGuard is { } guard) { expression = $"IF({guard},{expression},0)"; }
             bindings.Add(new(name, expression, operand));
             return name;
         }

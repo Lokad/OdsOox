@@ -270,6 +270,7 @@ evaluation order. When both operands select error cells, the right cell's error 
 A single-cell array formula can share
 comparisons in logical compositions and in IFs whose results are all Boolean or all numeric or text.
 An IF with both Boolean and other results can share repeated comparisons of one pair in its condition.
+Long chains of single-cell `IF` tests can use a single-cell array formula to fit the XLSX limit.
 
 | Group | Names |
 | --- | --- |

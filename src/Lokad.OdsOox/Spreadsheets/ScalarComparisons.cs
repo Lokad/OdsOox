@@ -10,7 +10,7 @@ internal sealed partial class OpenFormula
     private int deferredScalarComparisons;
     private bool unqualifiedCaseComparison;
 
-    private void ReduceScalarComparison(Frame frame)
+    private void ReduceScalarComparison(Frame frame, bool wholeFormula)
     {
         if (frame.Comparison == -1) { return; }
         if (frame.Comparison < 0) { unqualifiedCaseComparison |= CaseSensitive == true; return; }
@@ -23,7 +23,7 @@ internal sealed partial class OpenFormula
         var op = tokens[frame.Comparison].Text;
         if (left is not { } a || right is not { } b || !supportedContext)
         {
-            if (supportedContext && TryReduceComputedComparison(frame.Start, leftArgument, rightArgument, op)) { return; }
+            if (supportedContext && TryReduceComputedComparison(frame.Start, leftArgument, rightArgument, op, wholeFormula)) { return; }
             if (CaseSensitive == true && (left is null || left.Value.Operand.CanBeText) && (right is null || right.Value.Operand.CanBeText))
             { unqualifiedCaseComparison = true; }
             return;

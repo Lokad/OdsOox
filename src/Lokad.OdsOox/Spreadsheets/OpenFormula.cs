@@ -100,7 +100,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var frame = frames[^1];
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
                 ReducePower(frame, ref callSequence);
-                ReduceScalarComparison(frame);
+                ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
                 FinishArgument(frame);
                 if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "INDEX(")
                 {
@@ -199,7 +199,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var frame = frames[^1];
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
                 ReducePower(frame, ref callSequence);
-                ReduceScalarComparison(frame);
+                ReduceScalarComparison(frame, wholeFormula: false);
                 FinishArgument(frame);
                 frame = RememberScalarArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
@@ -467,7 +467,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
         if (operand || frames.Count != 1) { Invalid(); }
         ReducePower(frames[0], ref callSequence);
-        ReduceScalarComparison(frames[0]);
+        ReduceScalarComparison(frames[0], wholeFormula: true);
         if (unqualifiedCaseComparison)
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
@@ -494,6 +494,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         return new(formula, recalculate, arrayFormula || financeIndexArrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
+
+        bool IsWholeFormulaGroup(Frame frame, ReadOnlySpan<char> remainder)
+        {
+            // Extra parentheses around the complete comparison preserve its
+            // shape. A later operand or enclosing function can change it.
+            if (frame.Comparison < 0 || frame.Start != frames.Count - 1 || frames.Exists(static item => item.Function)) { return false; }
+            foreach (var character in remainder)
+            { if (character is not (')' or ' ' or '\t' or '\r' or '\n')) { return false; } }
+            return true;
+        }
 
         bool InScalarIndexContext() => InnermostMappedCall() is { } parent
             && (IsParityFunction(parent.Name) || IsMappedTextFunction(parent.Name));

@@ -143,6 +143,61 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData(48, false, false, false)]
+    [InlineData(60, false, false, true)]
+    [InlineData(60, true, false, true)]
+    [InlineData(60, true, true, true)]
+    public async Task LongConditionalChainsFitInScalarComparisons(int tests, bool twoChains, bool computedBranch, bool array)
+    {
+        var left = Chain("C", "A", tests, false);
+        var right = twoChains ? Chain("E", "D", tests, computedBranch) : "[.$D$1]";
+        var comparison = $"{left}={right}";
+        if (twoChains && !computedBranch) { comparison = $"(({comparison}))"; }
+        using var input = Input(Cell($"of:={comparison}", "boolean", "false"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal(array ? "array" : null, formula.Attribute("t")?.Value);
+        Assert.Contains($"$C${tests}", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"$A${tests}", formula.Value, StringComparison.Ordinal);
+        Assert.Contains(twoChains ? $"$E${tests}" : "$D$1", formula.Value, StringComparison.Ordinal);
+        if (computedBranch) { Assert.Contains("(2)/(", formula.Value, StringComparison.Ordinal); }
+        Assert.Equal("0", cell.Element(S + "v")?.Value);
+        await Validate(output);
+
+        static string Chain(string test, string value, int count, bool computed)
+        {
+            var expression = "2";
+            for (var index = count; index >= 1; index--)
+            {
+                var branch = $"[.${value}${index}]";
+                if (computed && index == count) { branch = "2/" + branch; }
+                expression = $"IF([.${test}${index}];{branch};{expression})";
+            }
+            return expression;
+        }
+    }
+
+    [Fact]
+    public async Task ComparisonWith254LiveChoicesFitsWithoutRepeatingEveryCellAddress()
+    {
+        var choices = string.Join(';', Enumerable.Range(1, 254).Select(index => $"[.$A${index}]"));
+        using var input = Input(Cell($"of:=CHOOSE([.$E$1];{choices})=[.$D$1]", "boolean", "true"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Empty(formula.Attributes());
+        Assert.Contains("$A$254", formula.Value, StringComparison.Ordinal);
+        Assert.Equal(formula.Value.IndexOf("$A$254", StringComparison.Ordinal), formula.Value.LastIndexOf("$A$254", StringComparison.Ordinal));
+        Assert.Equal("1", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("TRUE()", "7", "boolean", "true", "b", "1")]
     [InlineData("\"label\"", "FALSE()", "string", "label", "str", "label")]
     public async Task MixedIfSharesRepeatedComparisonsInsideItsCondition(string whenTrue, string whenFalse,
