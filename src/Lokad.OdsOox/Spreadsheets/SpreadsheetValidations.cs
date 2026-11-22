@@ -165,7 +165,9 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
 
         ValidationOperand? Operand(ReadOnlySpan<char> value)
         {
-            if (Number(value, type))
+            var literal = TryNumber(value, out var number);
+            // Literal date bounds retain the shared March 1900 and later serial domain.
+            if (literal && (type != "date" || number >= 61))
             {
                 Bound(value.Length, 255, "A validation operand exceeds the native formula bound.");
                 return new InlineValidationOperand(value.ToString());
@@ -175,10 +177,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 var local = ReadLocalValidationCell(value, basis);
                 return local is { } cell ? new LocalValidationOperand(cell) : null;
             }
-            var kind = type == "date" ? ValidationFormulaKind.CellReference : ValidationFormulaKind.ScalarExpression;
+            var kind = type != "date" ? ValidationFormulaKind.ScalarExpression
+                : literal || IsBracketedValidationReference(value) || !value.IsEmpty && value[0] == '"'
+                    ? ValidationFormulaKind.CellReference : ValidationFormulaKind.DateExpression;
             if (type == "date" && TryClockDateOffset(value, out var clock, out var sign, out var offset))
             {
-                if (offset.IsEmpty || Number(offset, "decimal"))
+                if (offset.IsEmpty || TryNumber(offset, out _))
                 {
                     var expression = formulas.CompileInlineValidationFormula(value.ToString());
                     if (expression is null) { return null; }
@@ -252,12 +256,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         return true;
     }
 
-    private bool Number(ReadOnlySpan<char> value, string type)
+    private bool TryNumber(ReadOnlySpan<char> value, out double number)
     {
-        // Date serials agree from March 1900 onward. Earlier bounds need dependency-aware
-        // translation; treating them as native dates would change later calendar edits.
+        number = default;
         return OdfLexical.SignedDecimal(value, context.CancellationToken) == DecimalSyntax.Valid && double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) && (type != "date" || number >= 61);
+            CultureInfo.InvariantCulture, out number) && double.IsFinite(number);
     }
 
     private static bool TryClockDateOffset(ReadOnlySpan<char> value, out ReadOnlySpan<char> clock, out char sign, out ReadOnlySpan<char> offset)

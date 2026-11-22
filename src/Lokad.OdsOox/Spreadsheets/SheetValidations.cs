@@ -42,7 +42,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             var rule = range.Rule;
             if (rule.Condition is not { } condition) { continue; }
             var blankOnly = condition.Type == "none" && !rule.AllowEmpty;
-            var type = blankOnly ? "custom" : condition.Type;
+            var dateInterval = SpreadsheetValidations.IsComputedDateInterval(condition);
+            var type = blankOnly || dateInterval ? "custom" : condition.Type;
             var typed = type is not ("none" or "list" or "custom");
             var referencedBound = condition.First is ReferencedValidationOperand or LocalValidationOperand
                 || condition.Second is ReferencedValidationOperand or LocalValidationOperand;
@@ -52,7 +53,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
             await writer.WriteStartElementAsync(null, "dataValidation", Main).ConfigureAwait(false);
             await Attribute("type", type).ConfigureAwait(false);
-            if (condition.Type is not ("none" or "list" or "custom")) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
+            if (typed) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
             if (condition.Type == "list") { await Attribute("showDropDown", rule.ShowList ? "0" : "1").ConfigureAwait(false); }
             await Attribute("allowBlank", rule.AllowEmpty && !explicitBlank && type != "custom" ? "1" : "0").ConfigureAwait(false);
             await Attribute("showInputMessage", rule.Help?.Display == true ? "1" : "0").ConfigureAwait(false);
@@ -69,7 +70,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             if (range.FirstColumn != range.LastColumn || range.FirstRow != range.LastRow)
             { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
             await Attribute("sqref", address).ConfigureAwait(false);
-            var formula = condition.First is { } first ? definitions.OperandFormula(first, cell, sheet, range) : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
+            var formula = dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
+                : condition.First is { } first ? definitions.OperandFormula(first, cell, sheet, range)
+                : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
             if (formula is not null)
             {
                 await writer.WriteStartElementAsync(null, "formula1", Main).ConfigureAwait(false);
@@ -79,7 +82,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                 await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
-            if (condition.Second is { } second)
+            if (!dateInterval && condition.Second is { } second)
             {
                 await writer.WriteStartElementAsync(null, "formula2", Main).ConfigureAwait(false);
                 var upper = definitions.OperandFormula(second, cell, sheet, range);

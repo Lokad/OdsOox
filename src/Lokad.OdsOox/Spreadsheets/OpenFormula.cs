@@ -504,7 +504,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         foreach (var token in tokens) { AppendToken(output, token); }
         NeedsUnicodeTextPositions |= usesSearch;
         var formula = output.ToString();
-        if ((ordinaryIndexArithmetic || HasSeparateArithmeticScopes(formula)) && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
+        // Calc can misparse a validation name that performs arithmetic outside the DATEVALUE scope.
+        if ((ordinaryIndexArithmetic || HasSeparateArithmeticScopes(formula) || validationDateExpression && deferredDateValueCharacters != 0)
+            && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
         {
             var program = generated.Program;
             if (ordinaryIndexArithmetic && program.ArrayEagerError is { } error)

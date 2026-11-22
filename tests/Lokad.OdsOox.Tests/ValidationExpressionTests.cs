@@ -25,6 +25,11 @@ public sealed class ValidationExpressionTests
     [InlineData("TIME(12;0;0)", "time", "/24+")]
     [InlineData("1e2", "decimal", "1e2")]
     [InlineData("DATE(2024;1;1)", "decimal", "_xlfn.LET(")]
+    [InlineData("1+2", "date", "1+2")]
+    [InlineData("TIME(12;0;0)", "date", "/24+")]
+    [InlineData("DATE(2024;1;1)", "date", "_xlfn.LET(")]
+    [InlineData("TODAY()+[.B1]+1", "date", "TODAY()+INDIRECT(\"RC[1]\",FALSE())+1")]
+    [InlineData("TODAY()*0", "date", "TODAY()*0")]
     public async Task PreviouslyExcludedExpressionsUseLiveNativeBounds(string expression, string kind, string native)
     {
         using var input = Source(expression, kind, false);
@@ -81,14 +86,28 @@ public sealed class ValidationExpressionTests
         }
     }
 
-    [Theory]
-    [InlineData("1+2")]
-    [InlineData("TIME(12;0;0)")]
-    public async Task DateExpressionsStillRequireAnEpochAwareMapping(string expression)
+    [Fact]
+    public async Task DateIntervalKeepsALiveDirectBoundAndOneCalendarScope()
     {
-        using var input = Source(expression, "date", false); using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
-        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
-        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Equal(0, budget.Current);
+        var definition = SpreadsheetValidationTests.Rule(
+            "of:cell-content-is-date() and cell-content-is-between([.D1],DATEVALUE([.B1])+[.$C$1])",
+            "table:base-cell-address=\"$Entry.$A$1\" table:allow-empty-cell=\"true\"", "");
+        using var input = SpreadsheetValidationTests.Source(definition, "<table:table-row>" + SpreadsheetValidationTests.Cell + "</table:table-row>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            Assert.Equal("custom", (string?)rule.Attribute("type"));
+            Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+            Assert.Null(rule.Attribute("operator"));
+            Assert.Null(rule.Element(s + "formula2"));
+            var helper = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
+            var formula = rule.Element(s + "formula1")?.Value;
+            Assert.Equal("IF(ISNUMBER(A1),IFERROR(MEDIAN(A1,(INDIRECT(\"RC[3]\",FALSE()))*1,(" + (string?)helper.Attribute("name") + ")*1)=A1,FALSE()),ISBLANK(A1))", formula);
+            Assert.Single(helper.Value.Split("_xlfn.LET(", StringSplitOptions.None).Skip(1));
+            Assert.Contains("INDIRECT(\"RC[1]\",FALSE())", helper.Value, StringComparison.Ordinal);
+            Assert.Contains("INDIRECT(\"R1C3\",FALSE())", helper.Value, StringComparison.Ordinal);
+        });
     }
 
     [Fact]

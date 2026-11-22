@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Lokad.OdsOox;
 
-internal enum ValidationFormulaKind { ListReference, CellReference, ScalarExpression }
+internal enum ValidationFormulaKind { ListReference, CellReference, ScalarExpression, DateExpression }
 internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.LocalValidationOffset First, OpenFormula.LocalValidationOffset Last)
 {
     public string? Address(string sheet, ValidationRange binding)
@@ -81,10 +81,10 @@ internal sealed partial class SpreadsheetValidations
         else
         {
             var area = IsBracketedValidationReference(body);
-            if (!area && kind != ValidationFormulaKind.ScalarExpression) { return Unsupported(); }
+            if (!area && !IsValidationExpression(kind)) { return Unsupported(); }
             if (area && kind == ValidationFormulaKind.ScalarExpression && predicateAllowEmpty is null) { kind = ValidationFormulaKind.CellReference; }
             Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
-            if (basis is not null && kind != ValidationFormulaKind.ScalarExpression)
+            if (basis is not null && !IsValidationExpression(kind))
             {
                 var compiled = formulas.CompileValidationFormula(body.ToString(), basis, kind, static _ => null);
                 expression = compiled?.Expression;
@@ -104,9 +104,12 @@ internal sealed partial class SpreadsheetValidations
 
         ReferencedValidationSource? Unsupported()
         {
-            context.Unsupported("This validation operand has no mapping. Lists require a name or internal area; dates require a literal at least 61 (1900-03-01), a current date/time bound, a name or a single cell. The rule is omitted."); return null;
+            context.Unsupported("This validation operand has no mapping. Lists require a name or internal area. Date bounds accept literals starting at 61 (1900-03-01), single cells, names and supported scalar expressions. The rule is omitted."); return null;
         }
     }
+
+    internal static bool IsValidationExpression(ValidationFormulaKind kind)
+        => kind is ValidationFormulaKind.ScalarExpression or ValidationFormulaKind.DateExpression;
 
     private static bool IsBracketedValidationReference(ReadOnlySpan<char> value)
         => value.Length >= 2 && value[0] == '[' && value[^1] == ']' && value[1..^1].IndexOfAny('[', ']') < 0;
@@ -191,6 +194,36 @@ internal sealed partial class SpreadsheetValidations
             _ => throw new InvalidOperationException("Unknown validation operand.")
         };
 
+    public static bool IsComputedDateInterval(ValidationCondition condition)
+        => condition.Type == "date" && condition.Second is not null && (Computed(condition.First) || Computed(condition.Second));
+
+    private static bool Computed(ValidationOperand? operand)
+        => operand is ReferencedValidationOperand { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.DateExpression, Scoped: false } };
+
+    public string DateIntervalFormula(ValidationCondition condition, string caller, string sheet, ValidationRange binding)
+    {
+        // Calc sorts the bounds. MEDIAN tests the inclusive interval with each bound evaluated once.
+        var operation = condition.Operator == "between" ? "=" : "<>";
+        var inRange = "MEDIAN(" + caller + "," + NumericBound(condition.First!) + "," + NumericBound(condition.Second!) + ")" + operation + caller;
+        var blank = binding.Rule.AllowEmpty ? "ISBLANK(" + caller + ")" : "FALSE()";
+        var formula = "IF(ISNUMBER(" + caller + "),IFERROR(" + inRange + ",FALSE())," + blank + ")";
+        Bound(formula.Length, 255, "A computed date interval exceeds the native validation formula bound.");
+        return formula;
+
+        string NumericBound(ValidationOperand operand)
+        {
+            var expression = operand switch
+            {
+                LocalValidationOperand local => Indirect(local.Offset),
+                ClockValidationOperand clock => clock.Clock + clock.Operator + Indirect(clock.Offset),
+                _ => OperandFormula(operand, caller, sheet, binding)
+            };
+            return "(" + expression + ")*1";
+        }
+
+        static string Indirect(OpenFormula.LocalValidationOffset offset) => "INDIRECT(\"" + offset.R1C1() + "\",FALSE())";
+    }
+
     private string BoundSourceFormula(ValidationSource source, string sheet, ValidationRange binding)
     {
         if (source is ReferencedValidationSource { ListRange: { } list } && list.Address(sheet, binding) is { } address)
@@ -241,11 +274,19 @@ internal sealed partial class SpreadsheetValidations
 
 internal sealed partial class OpenFormula
 {
+    private bool validationDateExpression;
+
     public CompiledValidationFormula? TranslateValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
     {
+        if (kind == ValidationFormulaKind.DateExpression && !DateCalendarSupported)
+        {
+            context.Unsupported("Date validation expressions require supported date calculation settings; the rule is omitted.");
+            return null;
+        }
         validationRange = true;
         validationScalar = kind != ValidationFormulaKind.ListReference;
-        validationName = kind == ValidationFormulaKind.ScalarExpression ? resolveName : null;
+        validationDateExpression = kind == ValidationFormulaKind.DateExpression;
+        validationName = SpreadsheetValidations.IsValidationExpression(kind) ? resolveName : null;
         try
         {
             if (Translate(source, Namespace, 0, true, basis) is not { } expression) { return null; }
@@ -258,7 +299,7 @@ internal sealed partial class OpenFormula
             var list = kind == ValidationFormulaKind.ListReference && end == start + 1 ? ListRange(tokens[start].Area) : null;
             return new(expression.Expression, expression.UsesNumberCodePoints, list);
         }
-        finally { validationRange = false; validationScalar = false; validationName = null; }
+        finally { validationRange = false; validationScalar = false; validationDateExpression = false; validationName = null; }
     }
 
     private ValidationListRange? ListRange(FormulaArea? area)

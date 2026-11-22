@@ -1072,24 +1072,23 @@ follow the caller sheet. Names resolve from the base sheet with live caller coor
 names and sheets remain unresolved. Invalid bases fail in either mode. Relative sheet displacement
 and areas spanning sheets are unsupported.
 
-Either comparison bound can use a bracketed single cell or supported name under the same base/
-caller rules. Unqualified single-cell bounds use inline worksheet references. Whole/decimal/time/
-text-length bounds also accept supported scalar OpenFormula
-expressions, including composition, `TIME` and `DATE`; nested separators and quoted punctuation
-survive. Under the default epoch, date bounds accept `TODAY()` or `NOW()` with an optional day
-offset from a literal, single cell or supported name. Relative offsets follow each validated cell.
-Direct multi-cell operands, standalone text, array results and other date expressions require
-loss permission. Explicit areas inside expressions must feed aggregation, dimension or supported
-matching functions. Pinned Calc has coercion/error and name-definition-edit discrepancies;
-stored dependencies do not guarantee consumer enforcement.
+Either bound can use a bracketed single cell, supported name or supported scalar OpenFormula
+expression. Date expressions, including `DATE`, `DATEVALUE` and rolling clock bounds, require
+the default epoch. Single-cell bounds use the same base and caller rules. General date expressions
+rebase local references to each validated cell through internal R1C1 addresses. Direct multi-cell
+bounds, standalone text and array results require loss permission. Areas inside expressions must
+feed supported scalar consumers. Computed date intervals use a custom rule that accepts either
+bound order. Excel can store a typed January or February 1900 date identically
+to a raw number, so rules distinguishing those inputs can differ after edits. Consumers also differ
+when a bound evaluates to an error or a name definition changes.
 
 `is-true-formula(expression)` supports scalar custom predicates through the same compiler and
 reference/name binding. Zero is false, nonzero numbers are true, and errors reject the value;
 text truth conversion follows the consumer. Blank acceptance or rejection is encoded explicitly in the
 predicate, with native `allowBlank` disabled because Excel can skip named criteria when it is on.
 No existing value or cache is replaced. Array and early-calendar restrictions still apply.
-Caller-sheet references in defined names use native `!` markers; local validation aliases retain
-explicit name scope. Pinned Calc cannot evaluate some caller-sheet names that Excel accepts.
+Other caller-sheet names use native `!` markers. Local validation aliases retain explicit name
+scope. Pinned Calc cannot evaluate some caller-sheet names that Excel accepts.
 
 Typed rules encode blank acceptance or rejection explicitly while retaining their native types;
 a blank-only constraint uses a native custom rule. Pinned Calc rejects some permitted blanks under

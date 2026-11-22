@@ -118,6 +118,8 @@ internal sealed partial class OpenFormula
             else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.NumericLiteral
                 || IsError(token.Text))
             { expression.Append(token.Text); }
+            else if (validationDateExpression && (token.ScalarCell || token.Numeric && token.Area is null))
+            { expression.Append(token.Text); }
             else if (token.Area is { } area)
             {
                 hasRange |= !IsSingleCell(area);

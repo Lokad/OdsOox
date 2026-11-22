@@ -33,7 +33,8 @@ internal sealed partial class OpenFormula
     }
 
     private string CombineArithmeticScopes(string expression, LetProgram? program, int prefixLength, string name)
-        => program is not null && HasSeparateArithmeticScopes(expression)
+        => program is not null && (HasSeparateArithmeticScopes(expression)
+                || validationDateExpression && program.Declarations.Any(IsSharedDateValueBinding))
             ? RenderCombinedScope(program, prefixLength, name) ?? expression : expression;
 
     private void ReducePower(Frame frame, ref int callSequence)

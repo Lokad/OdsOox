@@ -65,10 +65,7 @@ public sealed class TemporalValidationTests
     [InlineData("cell-content-is-date() and cell-content() >= 60.999")]
     [InlineData("cell-content-is-date() and cell-content-is-between(61,60)")]
     [InlineData("cell-content-is-date() and cell-content-is-not-between(60,61)")]
-    [InlineData("cell-content-is-date() and cell-content() >= DATE(2024;1;1)")]
     [InlineData("cell-content-is-date() and cell-content() >= TODAY()+[.B1:.B2]")]
-    [InlineData("cell-content-is-date() and cell-content() >= TODAY()+[.B1]+1")]
-    [InlineData("cell-content-is-date() and cell-content() >= TODAY()*0")]
     [InlineData("cell-content-is-time() and cell-content() < \"12:00\"")]
     [InlineData("cell-content-is-date() andcell-content() = 61")]
     public async Task UnqualifiedEpochsAndExpressionOperandsRequireDiagnosedLoss(string condition)
@@ -94,7 +91,8 @@ public sealed class TemporalValidationTests
     [Theory]
     [InlineData("TODAY()")]
     [InlineData("TODAY()+[.B1]")]
-    public async Task ClockBoundsRequireTheDefaultEpoch(string bound)
+    [InlineData("1+100")]
+    public async Task CalculatedDateBoundsRequireTheDefaultEpoch(string bound)
     {
         const string settings = "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>";
         var rule = SpreadsheetValidationTests.Rule("of:cell-content-is-date() and cell-content()>=" + bound, "", "");

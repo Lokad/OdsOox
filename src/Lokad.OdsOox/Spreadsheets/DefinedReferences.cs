@@ -14,6 +14,8 @@ internal sealed partial class OpenFormula
 
     internal readonly record struct LocalValidationOffset(int Row, int Column, bool FixedRow, bool FixedColumn)
     {
+        public string R1C1() => Axis("R", Row, FixedRow) + Axis("C", Column, FixedColumn);
+
         public string Formula(string caller)
         {
             if (FixedRow && FixedColumn) { return "$" + XlsxWriter.ColumnName(Column) + "$" + Row.ToString(CultureInfo.InvariantCulture); }
@@ -23,6 +25,10 @@ internal sealed partial class OpenFormula
             var column = ReferenceAxis(Column, FixedColumn, "COLUMN(" + caller + ")", 16_384);
             return "INDEX($A$1:$XFD$1048576," + row + "," + column + ")";
         }
+
+        private static string Axis(string axis, int coordinate, bool fixedAxis)
+            => fixedAxis ? coordinate == 0 ? "" : axis + coordinate.ToString(CultureInfo.InvariantCulture)
+                : coordinate == 0 ? axis : axis + "[" + coordinate.ToString(CultureInfo.InvariantCulture) + "]";
     }
 
     private string? NamedReference(ReferenceEnd first, ReferenceEnd last, bool range)
@@ -31,7 +37,7 @@ internal sealed partial class OpenFormula
         // A wrapped A1 coordinate can capture an unrelated far-edge cell. INDEX retains a
         // reference result; guarded indices also keep zero from meaning an entire row/column.
         // https://support.microsoft.com/en-us/excel/functions/index-function
-        if (first.Sheet is null && last.Sheet is null && first.FixedAxes && last.FixedAxes)
+        if (!validationDateExpression && first.Sheet is null && last.Sheet is null && first.FixedAxes && last.FixedAxes)
         { return "!" + (range ? first.Address + ":" + last.Address : first.Address); }
         if (baseAddress is null)
         { context.Invalid("A relative named expression/range requires a base-cell address."); }
@@ -53,6 +59,15 @@ internal sealed partial class OpenFormula
         if (lastSheet is null) { return null; }
         if (!string.Equals(firstSheet, lastSheet, StringComparison.OrdinalIgnoreCase))
         { return UnsupportedReference("Relative named ranges crossing worksheets have no implemented native reference mapping."); }
+        if (validationDateExpression && firstSheet == "!")
+        {
+            if (functions >= 64) { Limit("A rebased named reference exceeds the XLSX 64-function nesting bound."); }
+            // Both readers resolve an internal R1C1 address in the rule caller's
+            // sheet. A sheetless A1 reference in the name can use Calc's open sheet.
+            var firstAddress = ValidationOffset(first, origin).R1C1();
+            var address = range ? firstAddress + ":" + ValidationOffset(last, origin).R1C1() : firstAddress;
+            return "INDIRECT(\"" + address + "\",FALSE())";
+        }
         var start = NameEndpoint(first, origin, firstSheet);
         return range ? start + ":" + NameEndpoint(last, origin, lastSheet) : start;
     }
@@ -75,8 +90,8 @@ internal sealed partial class OpenFormula
         // An explicit zero-offset reference retains caller context inside a name.
         var fixedRow = endpoint.FixedRow || endpoint.Row == 0;
         var fixedColumn = endpoint.FixedColumn || endpoint.Column == 0;
-        var row = ReferenceAxis(fixedRow ? endpoint.Row : endpoint.Row - origin.Row, fixedRow, "ROW(!$A1)", 1_048_576);
-        var column = ReferenceAxis(fixedColumn ? endpoint.Column : endpoint.Column - origin.Column, fixedColumn, "COLUMN(!A$1)", 16_384);
+        var row = ReferenceAxis(fixedRow ? endpoint.Row : endpoint.Row - origin.Row, fixedRow, validationDateExpression ? "ROW()" : "ROW(!$A1)", 1_048_576);
+        var column = ReferenceAxis(fixedColumn ? endpoint.Column : endpoint.Column - origin.Column, fixedColumn, validationDateExpression ? "COLUMN()" : "COLUMN(!A$1)", 16_384);
         return "INDEX(" + sheet + "$A$1:$XFD$1048576," + row + "," + column + ")";
 
         static int Depth(int coordinate, bool fixedAxis, int origin) => coordinate == 0 || fixedAxis ? 0 : coordinate == origin ? 1 : 2;
