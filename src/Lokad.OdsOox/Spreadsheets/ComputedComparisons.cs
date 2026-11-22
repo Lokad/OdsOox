@@ -153,6 +153,7 @@ internal sealed partial class OpenFormula
         public ScalarArithmeticBindings(OpenFormula formula, LetScope scope) : this(formula, scope, false, false) { }
         public IReadOnlyDictionary<ComparisonIndex, (string Row, string Column)>? PackedPositions { get; init; }
         public string? EvaluationGuard { get; init; }
+        public bool TrackFallbackHandlers { get; init; }
         public bool UsesArray { get; private set; }
         public bool UsesIndex { get; private set; }
 
@@ -306,7 +307,7 @@ internal sealed partial class OpenFormula
         {
             if (selection.IsIf && TryBindIfChain(selection) is { } chain) { return chain; }
             if (selection.ErrorTest is { } test)
-            { return TryBindFallbackChain(selection) ?? BindFallback(selection, test); }
+            { return (!TrackFallbackHandlers ? TryBindFallbackChain(selection) : null) ?? BindFallback(selection, test); }
             var operand = Bind(selection.Selector.Tokens, selection.Selector.Steps);
             var input = operand.CanBeText ? SelectionInput(operand.Raw) : operand.Raw;
             var isIf = selection.IsIf;
@@ -318,9 +319,14 @@ internal sealed partial class OpenFormula
         {
             var primary = Bind(selection.Selector.Tokens, selection.Selector.Steps);
             var failed = scope.Bind("", $"{test}({primary.Raw})");
-            var (alternate, status) = BindBranch(selection.Choices[0], failed, position: null, grouped: false);
-            var raw = scope.Bind("", $"IF({failed},{alternate},{primary.Raw})");
-            return BindSelectionStatus(raw, $"IF({failed},{status},{SelectionState(primary)})");
+            var branch = BindBranch(selection.Choices[0], failed, position: null, grouped: false);
+            var raw = scope.Bind("", $"IF({failed},{branch.Raw},{primary.Raw})");
+            var selected = BindSelectionStatus(raw, $"IF({failed},{branch.State},{SelectionState(primary)})");
+            if (!TrackFallbackHandlers) { return selected; }
+            // Calc counts a handler in the alternate even if the primary succeeds.
+            var skipped = !branch.HandlesError ? null : branch.SkippedHandler is { } nested
+                ? $"IF({failed},{nested},1)" : $"NOT({failed})";
+            return selected with { HandlesError = true, SkippedHandler = CombineSkipped(primary.SkippedHandler, skipped) };
         }
 
         private ScalarArithmeticOperand? TryBindFallbackChain(ComparisonSelection selection)
@@ -439,7 +445,9 @@ internal sealed partial class OpenFormula
             for (var index = 0; index < values.Length; index++)
             {
                 formula.FormulaCancellationToken.ThrowIfCancellationRequested();
-                (values[index], states[index]) = BindBranch(choices[index], selector, isIf ? 1 - index : index + 1, grouped);
+                var branch = BindBranch(choices[index], selector, isIf ? 1 - index : index + 1, grouped);
+                values[index] = branch.Raw;
+                states[index] = branch.State;
             }
             var group = selector;
             var offset = selector;
@@ -476,18 +484,21 @@ internal sealed partial class OpenFormula
             static string Choose(string index, string[] entries) => $"CHOOSE({index},{string.Join(',', entries)})";
         }
 
-        private (string Raw, string State) BindBranch(SelectionExpression expression, string selector, int? position, bool grouped)
+        private readonly record struct BranchBinding(string Raw, string State, bool HandlesError, string? SkippedHandler);
+
+        private BranchBinding BindBranch(SelectionExpression expression, string selector, int? position, bool grouped)
         {
-            if (expression.Empty) { return ("0", "2"); }
+            if (expression.Empty) { return new("0", "2", false, null); }
             if (expression.Atom is { ScalarCell: true } cell)
-            { return (cell.Text, grouped ? "1" : $"IF(ISBLANK({cell.Text}),2,1)"); }
+            { return new(cell.Text, grouped ? "1" : $"IF(ISBLANK({cell.Text}),2,1)", false, null); }
             if (expression.Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelectionEnd: 0 } atom)
-            { return (Leaf(atom).Raw, "0"); }
+            { return new(Leaf(atom).Raw, "0", false, null); }
             var guard = position is { } index ? $"IFERROR({selector}={Dimension(index)},0)" : selector;
-            var bindings = new ScalarArithmeticBindings(formula, scope, packSelectors: false, preciseNumericText);
+            var bindings = new ScalarArithmeticBindings(formula, scope, packSelectors: false, preciseNumericText)
+            { TrackFallbackHandlers = TrackFallbackHandlers, PackedPositions = PackedPositions };
             var branch = scope.WithGuard(guard, () => bindings.Bind(expression.Tokens, expression.Steps));
             UsesIndex |= bindings.UsesIndex;
-            return (branch.Raw, SelectionState(branch));
+            return new(branch.Raw, SelectionState(branch), branch.HandlesError, branch.SkippedHandler);
         }
 
         private static string SelectionState(ScalarArithmeticOperand operand)
@@ -544,6 +555,8 @@ internal sealed partial class OpenFormula
     private readonly record struct ScalarArithmeticOperand(string Raw, ScalarOperandType Type, string? Cell, bool Eager)
     {
         public string? SelectionStatus { get; init; }
+        public bool HandlesError { get; init; }
+        public string? SkippedHandler { get; init; }
         public string? Blank => Cell is { } cell ? $"ISBLANK({cell})" : SelectionStatus is { } selected ? $"{selected}=2" : null;
         public bool CanBeText => Type is ScalarOperandType.Text or ScalarOperandType.Cell or ScalarOperandType.Selection;
         public bool CanBeNumber => Type is ScalarOperandType.Number or ScalarOperandType.Cell or ScalarOperandType.Selection;

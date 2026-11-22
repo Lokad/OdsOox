@@ -223,6 +223,20 @@ public sealed class SpreadsheetFormulaTests
         await ValidateBooleanArrayFormula($"OR({first};{second};{eager}=2)", savedValue: true);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NestedIndexFallbacksFitOneBooleanArrayFormula(bool indexedAlternate)
+    {
+        const string first = "INDEX([.$D$160:.$F$162];[.$A$2];[.$C$2])";
+        const string primary = "INDEX([.$H$160:.$J$162];[.$A$2];[.$C$2])";
+        const string alternate = "INDEX([.$L$160:.$N$162];[.$A$2];[.$C$2])";
+        var fallback = $"IFERROR({primary};IFNA({(indexedAlternate ? alternate : "[.$C$7]")};[.$C$161]))=[.$C$7]";
+        var formula = indexedAlternate ? $"IF({first}=[.$C$7];{fallback};FALSE())"
+            : $"AND({first}=0;{fallback};{alternate}=2)";
+        await ValidateBooleanArrayFormula(formula, savedValue: false);
+    }
+
     private static async Task ValidateBooleanArrayFormula(string expression, bool savedValue)
     {
         using var input = Input(Cell("of:=" + expression, "boolean", savedValue ? "true" : "false"), "");

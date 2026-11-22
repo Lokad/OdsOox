@@ -66,8 +66,8 @@ internal sealed partial class OpenFormula
             if (last == first + 1 && token.IndexComparison is { } comparison)
             {
                 var readsError = false;
-                if (!TrackErrorHandlers(comparison.Left, true, ref readsError)
-                    || !TrackErrorHandlers(comparison.Right, true, ref readsError)) { return null; }
+                if (!TrackErrorHandlers(comparison.Left, unconditional: true, trackAlternates: true, ref readsError)
+                    || !TrackErrorHandlers(comparison.Right, unconditional: true, trackAlternates: true, ref readsError)) { return null; }
                 return new("", [], comparison, readsError);
             }
             if (token.NativeScalarEnd != last || !CanShareComparisonArguments(token.Text))
@@ -154,6 +154,8 @@ internal sealed partial class OpenFormula
                     var outcomes = BindPackedComparisonResults(scope, pair, pairedInputs);
                     branches[1] = outcomes[0];
                     branches[2] = outcomes[1];
+                    skippedByArm[1] ??= SkippedComparisonHandler(pairedInputs[0]);
+                    skippedByArm[2] ??= SkippedComparisonHandler(pairedInputs[1]);
                 }
                 var skipped = SkippedBySelection(predicate, skippedByArm[1], skippedByArm[2], armsReadError);
                 return new(NativeCall("IF", branches), CombineSkipped(test.SkippedHandler, skipped));
@@ -184,17 +186,18 @@ internal sealed partial class OpenFormula
 
             IndexBooleanResult? Render(IndexBooleanTerm current, bool handlerFollows, string? skippedEarlier)
             {
-                if (current.Comparison is not null) { return new(results[nextResult++], null); }
+                if (current.Comparison is not null) { return ResultAt(nextResult++); }
                 if (shared is not null && shared.TryGetValue(current, out var conditional))
                 {
                     var (predicate, then, otherwise) = conditional;
                     var yes = current.Arguments[1];
                     var no = current.Arguments[2];
-                    var thenResult = then < 0 ? yes.Text : results[then];
-                    var elseResult = otherwise < 0 ? no.Text : results[otherwise];
-                    var skippedByArm = SkippedBySelection(predicate, no.ReadsError ? "1" : null, yes.ReadsError ? "1" : null,
+                    var thenResult = then < 0 ? new IndexBooleanResult(yes.Text, null) : ResultAt(then);
+                    var elseResult = otherwise < 0 ? new IndexBooleanResult(no.Text, null) : ResultAt(otherwise);
+                    var skippedByArm = SkippedBySelection(predicate,
+                        no.ReadsError ? "1" : thenResult.SkippedHandler, yes.ReadsError ? "1" : elseResult.SkippedHandler,
                         yes.ReadsError || no.ReadsError);
-                    return new($"IF({predicate},{thenResult},{elseResult})", skippedByArm);
+                    return new($"IF({predicate},{thenResult.Expression},{elseResult.Expression})", skippedByArm);
                 }
                 if (current.IsIf) { return RenderRegion(current, condition, known, handlerFollows, skippedEarlier); }
                 if (current.Arguments.Count == 0) { return new(current.Text, null); }
@@ -228,6 +231,8 @@ internal sealed partial class OpenFormula
                 var error = scope.Bind("", FirstExpressionError(ErrorOrder(arguments, split, pending)));
                 return new($"IF(ISERROR({error}),{error},{current.Text}{string.Join(',', arguments)}))", skipped);
             }
+
+            IndexBooleanResult ResultAt(int index) => new(results[index], SkippedComparisonHandler(inputs[index]));
         }
 
         Dictionary<IndexBooleanTerm, IndexConditionalGuards>? PrepareOrdinals(IndexBooleanTerm term,
@@ -335,7 +340,8 @@ internal sealed partial class OpenFormula
             var positions = BindPackedComparisonPositions(scope, comparisons, condition, known, out var packsPositions);
             if (condition is not null && comparisons.Any(comparison => !IsGuardedComparison(comparison, positions))) { return null; }
             packed |= packsPositions || comparisons.Count > 1;
-            var binder = new ScalarArithmeticBindings(this, scope) { PackedPositions = positions, EvaluationGuard = condition };
+            var binder = new ScalarArithmeticBindings(this, scope)
+            { PackedPositions = positions, EvaluationGuard = condition, TrackFallbackHandlers = true };
             return comparisons.Select(comparison =>
                 (Left: binder.Bind(comparison.Left.Tokens, comparison.Left.Steps),
                  Right: binder.Bind(comparison.Right.Tokens, comparison.Right.Steps))).ToArray();
@@ -373,30 +379,27 @@ internal sealed partial class OpenFormula
             return order.ToArray();
         }
 
-        static string? CombineSkipped(string? first, string? second)
+        bool TrackErrorHandlers(SelectionExpression expression, bool unconditional, bool trackAlternates, ref bool readsError)
         {
-            if (first is null || first == second) { return second; }
-            if (second is null) { return first; }
-            return first == "1" || second == "1" ? "1" : $"OR({first},{second})";
-        }
-
-        bool TrackErrorHandlers(SelectionExpression expression, bool unconditional, ref bool readsError)
-        {
+            // Direct fallback operands report which of their handlers run.
+            var trackFallback = trackAlternates && expression.Atom is not null;
             foreach (var token in expression.Tokens)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (token.ComparisonIndex is { } index && (!TrackErrorHandlers(index.Row, unconditional, ref readsError)
-                    || !TrackErrorHandlers(index.Column, unconditional, ref readsError))) { return false; }
+                if (token.ComparisonIndex is { } index && (!TrackErrorHandlers(index.Row, unconditional, trackAlternates: false, ref readsError)
+                    || !TrackErrorHandlers(index.Column, unconditional, trackAlternates: false, ref readsError))) { return false; }
                 if (token.ComparisonSelection is not { } selection) { continue; }
-                if (selection.ErrorTest is not null)
+                var handlesError = selection.ErrorTest is not null;
+                if (handlesError)
                 {
-                    if (!unconditional) { return false; }
+                    if (!unconditional && !trackFallback) { return false; }
                     readsError = true;
                 }
-                if (!TrackErrorHandlers(selection.Selector, unconditional, ref readsError)) { return false; }
+                var tracksBranch = trackFallback && handlesError;
+                if (!TrackErrorHandlers(selection.Selector, unconditional, tracksBranch, ref readsError)) { return false; }
                 foreach (var branch in selection.Choices)
                 {
-                    if (!TrackErrorHandlers(branch, false, ref readsError)) { return false; }
+                    if (!TrackErrorHandlers(branch, unconditional: false, tracksBranch, ref readsError)) { return false; }
                 }
             }
             return true;
@@ -409,6 +412,16 @@ internal sealed partial class OpenFormula
             variableBalanceBindings++;
             return LetParameterPrefix + CompactVariableBalanceLetters[index];
         }
+    }
+
+    private static string? SkippedComparisonHandler((ScalarArithmeticOperand Left, ScalarArithmeticOperand Right) inputs)
+        => CombineSkipped(inputs.Left.SkippedHandler, inputs.Right.SkippedHandler);
+
+    private static string? CombineSkipped(string? first, string? second)
+    {
+        if (first is null || first == second) { return second; }
+        if (second is null) { return first; }
+        return first == "1" || second == "1" ? "1" : $"OR({first},{second})";
     }
 
     private static bool IsGuardedComparison(IndexComparison comparison,
@@ -432,7 +445,7 @@ internal sealed partial class OpenFormula
         IReadOnlyList<IndexComparison> comparisons, string? condition, Dictionary<ComparisonOrdinal, string> known,
         out bool packsPositions)
     {
-        var indexes = ReadComparisonIndexes(comparisons);
+        var indexes = ReadComparisonIndexes(comparisons, collectAlternates: true, out var alternates);
         var dynamicInputs = UnboundOrdinals(indexes.Values, known);
         var inputs = dynamicInputs.Select(static item => item.Text).ToArray();
         packsPositions = inputs.Length > 1;
@@ -443,9 +456,19 @@ internal sealed partial class OpenFormula
             for (var index = 0; index < dynamicInputs.Length; index++)
             { known.Add(dynamicInputs[index], BindDecodedPosition(scope, decoded, index, inputs.Length)); }
         }
+        // An alternate may reuse a decoded position without moving an
+        // otherwise conditional worksheet read outside its fallback guard.
+        if (alternates is not null)
+        {
+            foreach (var (index, (row, column)) in alternates)
+            {
+                if (Available(row) && Available(column)) { indexes.TryAdd(index, (row, column)); }
+            }
+        }
         return indexes.ToDictionary(static entry => entry.Key, entry => (Read(entry.Value.Row), Read(entry.Value.Column)),
             (IEqualityComparer<ComparisonIndex>)ReferenceEqualityComparer.Instance);
 
+        bool Available(ComparisonOrdinal input) => input.Literal is not null || known.ContainsKey(input);
         string Read(ComparisonOrdinal input) => input.Literal ?? known[input];
     }
 
@@ -488,25 +511,40 @@ internal sealed partial class OpenFormula
 
     private Dictionary<ComparisonIndex, (ComparisonOrdinal Row, ComparisonOrdinal Column)> ReadComparisonIndexes(
         IReadOnlyList<IndexComparison> comparisons)
+        => ReadComparisonIndexes(comparisons, collectAlternates: false, out _);
+
+    private Dictionary<ComparisonIndex, (ComparisonOrdinal Row, ComparisonOrdinal Column)> ReadComparisonIndexes(
+        IReadOnlyList<IndexComparison> comparisons, bool collectAlternates,
+        out Dictionary<ComparisonIndex, (ComparisonOrdinal Row, ComparisonOrdinal Column)>? alternates)
     {
         var indexes = new Dictionary<ComparisonIndex, (ComparisonOrdinal Row, ComparisonOrdinal Column)>(
             ReferenceEqualityComparer.Instance);
+        Dictionary<ComparisonIndex, (ComparisonOrdinal Row, ComparisonOrdinal Column)>? alternateIndexes = null;
         foreach (var comparison in comparisons)
         {
-            FindIndexes(comparison.Left);
-            FindIndexes(comparison.Right);
+            FindIndexes(comparison.Left, inAlternate: false);
+            FindIndexes(comparison.Right, inAlternate: false);
         }
+        alternates = alternateIndexes;
         return indexes;
 
-        void FindIndexes(SelectionExpression expression)
+        void FindIndexes(SelectionExpression expression, bool inAlternate)
         {
             foreach (var token in expression.Tokens)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (token.ComparisonIndex is { } index && ReadPosition(index.Row) is { } row && ReadPosition(index.Column) is { } column)
-                { indexes.TryAdd(index, (new(row, int.MaxValue), new(column, short.MaxValue))); }
+                {
+                    var positions = (new ComparisonOrdinal(row, int.MaxValue), new ComparisonOrdinal(column, short.MaxValue));
+                    if (inAlternate) { (alternateIndexes ??= new(ReferenceEqualityComparer.Instance)).TryAdd(index, positions); }
+                    else { indexes.TryAdd(index, positions); }
+                }
                 // The selector or primary is read before a branch is chosen.
-                if (token.ComparisonSelection is { } selection) { FindIndexes(selection.Selector); }
+                if (token.ComparisonSelection is not { } selection) { continue; }
+                FindIndexes(selection.Selector, inAlternate);
+                if (collectAlternates && selection.ErrorTest is not null
+                    && (inAlternate || selection.Choices[0].Atom?.ComparisonSelection?.ErrorTest is not null))
+                { FindIndexes(selection.Choices[0], inAlternate: true); }
             }
         }
 
