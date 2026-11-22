@@ -1,0 +1,71 @@
+{
+  "license": "MIT. Authored calendar size, numeric type, and edited-date controls.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Calendar sizes",
+      "cells": {
+        "A1": {"type": "string", "value": "common century before March"},
+        "B1": {"type": "number", "value": "60.5"},
+        "C1": {"type": "number", "value": "-987.125"},
+        "A2": {"type": "string", "value": "negative fractional timestamp"},
+        "B2": {"type": "string", "value": "1899-11-30T12:00:00"},
+        "C2": {"type": "number", "value": "-987.125"},
+        "A3": {"type": "string", "value": "phantom leap day"},
+        "B3": {"type": "string", "value": "1900-02-29"},
+        "C3": {"type": "number", "value": "-987.125"},
+        "A4": {"type": "string", "value": "near an integer day"},
+        "B4": {"type": "number", "value": "60.99999999999999"},
+        "C4": {"type": "number", "value": "-987.125"},
+        "A5": {"type": "string", "value": "Gregorian century rule"},
+        "B5": {"type": "string", "value": "2100-02-01"},
+        "C5": {"type": "number", "value": "-987.125"},
+        "A6": {"type": "string", "value": "Gregorian day one"},
+        "B6": {"type": "number", "value": "-693593"},
+        "C6": {"type": "number", "value": "-987.125"},
+        "A7": {"type": "string", "value": "Thursday and leap Wednesday"},
+        "B7": {"type": "number", "value": "42005"},
+        "C7": {"type": "number", "value": "-987.125"},
+        "A8": {"type": "string", "value": "numeric leap-year flag"},
+        "B8": {"type": "string", "value": "2000-02-01"},
+        "C8": {"type": "number", "value": "-987.125"},
+        "A9": {"type": "string", "value": "numeric result class"},
+        "B9": {"type": "string", "value": "2024-12-01"},
+        "C9": {"type": "number", "value": "-987.125"},
+        "A10": {"type": "string", "value": "logical result class"},
+        "B10": {"type": "string", "value": "2024-12-01"},
+        "C10": {"type": "number", "value": "-987.125"},
+        "A11": {"type": "string", "value": "blank and whitespace"},
+        "B11": {"type": "blank", "value": ""},
+        "C11": {"type": "number", "value": "-987.125"},
+        "A12": {"type": "string", "value": "nested DATE and arithmetic"},
+        "B12": {"type": "number", "value": "2100"},
+        "C12": {"type": "number", "value": "-987.125"},
+        "A13": {"type": "string", "value": "native input error"},
+        "B13": {"type": "number", "value": "2024"},
+        "C13": {"type": "number", "value": "-987.125"}
+      }
+    },
+    "calculations": {
+      "sheet": "Calendar sizes",
+      "calculations": {
+        "maxUlps": 0,
+        "data": [{"sheet": "Calendar sizes", "bounds": [1, 2, 13, 2]}],
+        "cases": [
+          {"cell": "C1", "type": "number", "value": "28", "ranges": [{"sheet": "Calendar sizes", "bounds": [1, 2, 1, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B1", "type": "number", "value": "61"}], "type": "number", "value": "31"}, {"changes": [{"sheet": "Calendar sizes", "cell": "B1", "type": "string", "value": "2000-02-29"}], "type": "number", "value": "29"}]},
+          {"cell": "C2", "type": "number", "value": "31", "ranges": [{"sheet": "Calendar sizes", "bounds": [2, 2, 2, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B2", "type": "string", "value": "1899-11-30"}], "type": "number", "value": "30"}]},
+          {"cell": "C3", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Calendar sizes", "bounds": [3, 2, 3, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B3", "type": "string", "value": "1900-02-28"}], "type": "number", "value": "28"}]},
+          {"cell": "C4", "type": "number", "value": "31", "ranges": [{"sheet": "Calendar sizes", "bounds": [4, 2, 4, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B4", "type": "number", "value": "60.9999999999"}], "type": "number", "value": "28"}]},
+          {"cell": "C5", "type": "number", "value": "365", "ranges": [{"sheet": "Calendar sizes", "bounds": [5, 2, 5, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B5", "type": "string", "value": "2000-02-01"}], "type": "number", "value": "366"}]},
+          {"cell": "C6", "type": "number", "value": "365", "ranges": [{"sheet": "Calendar sizes", "bounds": [6, 2, 6, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B6", "type": "number", "value": "2958465"}], "type": "number", "value": "365"}, {"changes": [{"sheet": "Calendar sizes", "cell": "B6", "type": "number", "value": "2958466"}], "type": "error", "value": "#VALUE!"}]},
+          {"cell": "C7", "type": "number", "value": "53", "ranges": [{"sheet": "Calendar sizes", "bounds": [7, 2, 7, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B7", "type": "number", "value": "44196"}], "type": "number", "value": "53"}, {"changes": [{"sheet": "Calendar sizes", "cell": "B7", "type": "string", "value": "2021-01-01"}], "type": "number", "value": "52"}, {"changes": [{"sheet": "Calendar sizes", "cell": "B7", "type": "string", "value": "2014-12-29"}], "type": "number", "value": "52"}]},
+          {"cell": "C8", "type": "number", "value": "1", "ranges": [{"sheet": "Calendar sizes", "bounds": [8, 2, 8, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B8", "type": "string", "value": "2100-02-01"}], "type": "number", "value": "0"}]},
+          {"cell": "C9", "type": "boolean", "value": "true", "ranges": [{"sheet": "Calendar sizes", "bounds": [9, 2, 9, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B9", "type": "string", "value": "2025-12-01"}], "type": "boolean", "value": "true"}]},
+          {"cell": "C10", "type": "boolean", "value": "false", "ranges": [{"sheet": "Calendar sizes", "bounds": [10, 2, 10, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B10", "type": "string", "value": "2025-12-01"}], "type": "boolean", "value": "false"}]},
+          {"cell": "C11", "type": "number", "value": "31", "ranges": [{"sheet": "Calendar sizes", "bounds": [11, 2, 11, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B11", "type": "string", "value": " "}], "type": "error", "value": "#VALUE!"}, {"changes": [{"sheet": "Calendar sizes", "cell": "B11", "type": "string", "value": " 61 "}], "type": "number", "value": "31"}]},
+          {"cell": "C12", "type": "number", "value": "365", "ranges": [{"sheet": "Calendar sizes", "bounds": [12, 2, 12, 2]}], "probes": [{"changes": [{"sheet": "Calendar sizes", "cell": "B12", "type": "number", "value": "2000"}], "type": "number", "value": "366"}]},
+          {"cell": "C13", "type": "error", "value": "#DIV/0!", "ranges": [{"sheet": "Calendar sizes", "bounds": [13, 2, 13, 2]}], "probes": []}
+        ]
+      }
+    }
+  }
+}

@@ -1786,6 +1786,16 @@
     ]
   },
   {
+    "name": "calc-calendar-sizes",
+    "family": "ods",
+    "source": "tests/fixtures/features/calc-calendar-sizes.ods.xml",
+    "expectations": "tests/fixtures/features/calc-calendar-sizes-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "networkdays",
     "family": "ods",
     "source": "tests/fixtures/features/networkdays.ods.xml",

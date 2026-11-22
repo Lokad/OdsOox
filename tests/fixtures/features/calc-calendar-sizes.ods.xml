@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Calendar sizes">
+      <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="common century before March"/>
+        <table:table-cell office:value-type="float" office:value="60.5"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINMONTH([.B1])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="negative fractional timestamp"/>
+        <table:table-cell office:value-type="string" office:string-value="1899-11-30T12:00:00"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINMONTH([.B2])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="phantom leap day"/>
+        <table:table-cell office:value-type="string" office:string-value="1900-02-29"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINMONTH([.B3])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="near an integer day"/>
+        <table:table-cell office:value-type="float" office:value="60.99999999999999"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINMONTH([.B4])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Gregorian century rule"/>
+        <table:table-cell office:value-type="string" office:string-value="2100-02-01"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINYEAR([.B5])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Gregorian day one"/>
+        <table:table-cell office:value-type="float" office:value="-693593"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINYEAR([.B6])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Thursday and leap Wednesday"/>
+        <table:table-cell office:value-type="float" office:value="42005"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.WEEKSINYEAR([.B7])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="numeric leap-year flag"/>
+        <table:table-cell office:value-type="string" office:string-value="2000-02-01"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.ISLEAPYEAR([.B8])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="numeric result class"/>
+        <table:table-cell office:value-type="string" office:string-value="2024-12-01"/>
+        <table:table-cell table:formula="of:=ISNUMBER(ORG.OPENOFFICE.ISLEAPYEAR([.B9]))" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="logical result class"/>
+        <table:table-cell office:value-type="string" office:string-value="2024-12-01"/>
+        <table:table-cell table:formula="of:=ISLOGICAL(ORG.OPENOFFICE.ISLEAPYEAR([.B10]))" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="blank and whitespace"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINMONTH([.B11])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="nested DATE and arithmetic"/>
+        <table:table-cell office:value-type="float" office:value="2100"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINYEAR(DATE([.B12];1;1)+30)" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="native input error"/>
+        <table:table-cell office:value-type="float" office:value="2024"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINYEAR([.B13]/0)" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

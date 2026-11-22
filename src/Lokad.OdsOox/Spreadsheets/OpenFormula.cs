@@ -165,6 +165,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "DATEDIF" => CompileDateDif(call),
                         "YEARFRAC" => CompileYearFrac(call),
                         _ when IsCalendarDifference(call.Name) => CompileCalendarDifference(call),
+                        _ when IsCalendarSize(call.Name) => CompileCalendarSize(call),
                         "NETWORKDAYS" or NetworkdaysIntl => CompileNetworkdays(call),
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
@@ -941,7 +942,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DATEDIF" or "DAYS" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
             or "TODAY" or "NOW" or "DATEVALUE" or "TIMEVALUE" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM"
-            || IsBusinessDayFunction(name) || IsCalendarDifference(name);
+            || IsBusinessDayFunction(name) || IsCalcCalendarAddIn(name);
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",

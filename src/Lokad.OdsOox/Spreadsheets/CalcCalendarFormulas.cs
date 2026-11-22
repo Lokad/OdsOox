@@ -5,8 +5,49 @@ internal sealed partial class OpenFormula
     private const string CalcWeeks = "ORG.OPENOFFICE.WEEKS";
     private const string CalcMonths = "ORG.OPENOFFICE.MONTHS";
     private const string CalcYears = "ORG.OPENOFFICE.YEARS";
+    private const string CalcDaysInMonth = "ORG.OPENOFFICE.DAYSINMONTH";
+    private const string CalcDaysInYear = "ORG.OPENOFFICE.DAYSINYEAR";
+    private const string CalcWeeksInYear = "ORG.OPENOFFICE.WEEKSINYEAR";
+    private const string CalcIsLeapYear = "ORG.OPENOFFICE.ISLEAPYEAR";
 
     private static bool IsCalendarDifference(string name) => name is CalcWeeks or CalcMonths or CalcYears;
+    private static bool IsCalendarSize(string name) => name is CalcDaysInMonth or CalcDaysInYear or CalcWeeksInYear or CalcIsLeapYear;
+    private static bool IsCalcCalendarAddIn(string name) => IsCalendarDifference(name) || IsCalendarSize(name);
+
+    private string? CompileCalendarSize(MappedCall call)
+    {
+        RequireArguments(call, 1);
+        if (!ScalarArguments(call)) { return null; }
+        var argument = call.Arguments[0];
+        var arithmetic = GeneratedLetArithmetic(argument);
+        if (!DateCalendarSupported || NullYear != 1930 && arithmetic is null && !IsNumericOperand(argument))
+        {
+            return UnsupportedReference(call.Name + " requires the default epoch and, for text operands, the default text-year window; this formula is omitted.");
+        }
+
+        var scope = CalendarScope(call, "CalendarSize");
+        var (day, _) = BindCalcCalendarInteger(scope, "s.", argument, arithmetic);
+        var (native, _) = BindCalcCalendarDate(scope, "a", day);
+        var year = scope.Bind("y", $"YEAR({native})");
+        var february = $"DAY(DATE({year},3,0))";
+        var value = call.Name switch
+        {
+            CalcDaysInMonth => $"DAY(DATE({year},MONTH({native})+1,0))",
+            CalcDaysInYear => $"365+({february}=29)",
+            CalcWeeksInYear => WeeksInYear(),
+            _ => $"IF({february}=29,1,0)"
+        };
+        var formula = scope.Finish(call, $"IF(ISERROR({day}),{day},IF(AND({day}>={MinGregorianSerial},{day}<={MaxDateSerial}),{value},#VALUE!))");
+        CheckNesting(formula, call.Name);
+        return formula;
+
+        string WeeksInYear()
+        {
+            // The shifted year starts on the same weekday. Serial zero is Saturday.
+            var january = scope.Bind("j", $"MOD(DATE({year},1,1)+5,7)");
+            return $"52+OR({january}=3,AND({january}=2,{february}=29))";
+        }
+    }
 
     private string? CompileCalendarDifference(MappedCall call)
     {
@@ -20,9 +61,9 @@ internal sealed partial class OpenFormula
         }
 
         var scope = CalendarScope(call, "CalendarDifference");
-        var (mode, modeInput) = BindInteger("k.", operands[2]);
-        var (end, endInput) = BindInteger("e.", operands[1]);
-        var (start, startInput) = BindInteger("s.", operands[0]);
+        var (mode, modeInput) = BindCalcCalendarInteger(scope, "k.", operands[2].Argument, operands[2].Arithmetic);
+        var (end, endInput) = BindCalcCalendarInteger(scope, "e.", operands[1].Argument, operands[1].Arithmetic);
+        var (start, startInput) = BindCalcCalendarInteger(scope, "s.", operands[0].Argument, operands[0].Arithmetic);
         var distance = scope.Bind("n", $"{end}-{start}");
         var validMode = $"OR({mode}=0,{mode}=1)";
         string value;
@@ -72,22 +113,27 @@ internal sealed partial class OpenFormula
         CheckNesting(formula, call.Name);
         return formula;
 
-        (string Value, string Input) BindInteger(string stem, ((int Start, int End) Argument, LetOperand? Arithmetic) operand)
-        {
-            var (argument, arithmetic) = operand;
-            var raw = scope.Bind(stem + "r", Argument(argument), arithmetic ?? GeneratedLetOperand(argument));
-            var serial = arithmetic is not null || IsNumericOperand(argument) ? raw : BindCalendarDifferenceSerial(scope, stem, raw);
-            var whole = scope.Bind(stem + "w", $"TRUNC({ApproximateDateSerial(serial)})");
-            return (scope.Bind(stem + "i", $"IF(AND({whole}>=-2147483648,{whole}<=2147483647),{whole},#VALUE!)"), raw);
-        }
-
         (string Year, string Month, string Day) CalendarParts(string stem, string day)
         {
-            var cycles = scope.Bind(stem + "c", GregorianCycles(day));
-            var native = scope.Bind(stem + "n", $"{day}-{GregorianCycleDays}*{cycles}");
+            var (native, cycles) = BindCalcCalendarDate(scope, stem, day);
             return (scope.Bind(stem + "y", $"YEAR({native})+400*{cycles}"),
                 scope.Bind(stem + "m", $"MONTH({native})"), scope.Bind(stem + "d", $"DAY({native})"));
         }
+    }
+
+    private static (string Date, string Cycles) BindCalcCalendarDate(LetScope scope, string stem, string day)
+    {
+        var cycles = scope.Bind(stem + "c", GregorianCycles(day));
+        var date = scope.Bind(stem + "n", $"{day}-{GregorianCycleDays}*{cycles}");
+        return (date, cycles);
+    }
+
+    private (string Value, string Input) BindCalcCalendarInteger(LetScope scope, string stem, (int Start, int End) argument, LetOperand? arithmetic)
+    {
+        var raw = scope.Bind(stem + "r", Argument(argument), arithmetic ?? GeneratedLetOperand(argument));
+        var serial = arithmetic is not null || IsNumericOperand(argument) ? raw : BindCalcCalendarSerial(scope, stem, raw);
+        var whole = scope.Bind(stem + "w", $"TRUNC({ApproximateDateSerial(serial)})");
+        return (scope.Bind(stem + "i", $"IF(AND({whole}>=-2147483648,{whole}<=2147483647),{whole},#VALUE!)"), raw);
     }
 
     private bool InCalendarDifference()
@@ -126,7 +172,7 @@ internal sealed partial class OpenFormula
         return last == first + 1 && token.ReferenceTest is { } test ? test : $"ISREF({Argument(argument)})";
     }
 
-    private static string BindCalendarDifferenceSerial(LetScope scope, string stem, string raw)
+    private static string BindCalcCalendarSerial(LetScope scope, string stem, string raw)
     {
         var clean = scope.Bind(stem + "t", $"TRIM({raw})");
         var iso = scope.Bind(stem + "z", $"AND(LEN({clean})>=10,MID({clean},5,1)=\"-\",MID({clean},8,1)=\"-\"," +

@@ -676,6 +676,7 @@ Locale-dependent text parsing can differ between consumers.
 | `DATEDIF(start;end;unit)` | Floor date serials. Units `d`, `m`, `y`, `md`, `ym` and `yd` are case-insensitive. Gregorian month and year calculations cover years 1–9999 and roll excess anniversary days into the next month. Day counts accept signed 32-bit day serials. Reversed dates give `#VALUE!`. |
 | `DAYS360(start;end;method)` | Truncate dates toward zero and count days on a 30-day-month calendar. Omitted or false selects the directional U.S. method, including its starting February month-end rule. True selects the European method, which caps both days at 30. Uses Gregorian years 1–9999. |
 | Calc `ORG.OPENOFFICE.WEEKS`, `MONTHS`, `YEARS` | Three scalar arguments in start, end, mode order. Mode 0 returns signed elapsed whole units. Mode 1 counts Monday, month or year boundaries. Arguments truncate toward zero. Months and years use Gregorian years 1–9999. Weeks uses signed 32-bit day arithmetic within its supported bounds. |
+| Calc `ORG.OPENOFFICE.DAYSINMONTH`, `DAYSINYEAR`, `WEEKSINYEAR`, `ISLEAPYEAR` | One scalar date in Gregorian years 1–9999. Returns month days, year days, ISO weeks in the date's Gregorian year, or a numeric leap-year flag of 1 or 0. Fractional serials truncate toward zero. |
 | `YEARFRAC(start;end;basis)` | Elapsed year fraction for Gregorian years 1–9999. Both endpoint orders use the same positive interval. Basis `0` (also the default) uses U.S. 30/360 with February month-end rules. Bases `1`–`4` use actual/actual, actual/360, actual/365, and European 30/360. Actual/actual follows Calc and uses 366 for intervals within one leap year. |
 | `NETWORKDAYS(start;end;holidays;workdays)` | Count workdays inclusively and negate reversed intervals. Floor Gregorian serials across years 1–9999. The default excludes Saturdays and Sundays. Custom weeks accept seven numeric or logical flags in a constant array, row or column, in Sunday-first order. Holidays accept a numeric scalar, constant array or explicit worksheet range. |
 | `WORKDAY(start;offset;holidays;workdays)` | Move by signed workdays without counting the starting day. Truncate the start, offset and holiday serials toward zero. A zero offset returns the starting day. Uses the same holiday shapes and workweek flags as NETWORKDAYS, with Gregorian start and result dates in years 1–9999. |
@@ -685,13 +686,14 @@ Locale-dependent text parsing can differ between consumers.
 | `WEEKNUM(date;mode)` | Modes 1, 2, 11–17, 21, 150; omitted/empty mode 1; invalid mode gives `#VALUE!`; conventional weeks contain January 1 and can reach 54 |
 | `ISOWEEKNUM(date)` | ISO weeks, also selected by WEEKNUM modes 21/150 |
 
-The date-difference add-ins accept numeric serials, ISO date or timestamp text, and logical
-mode values. Other text follows the consumer's coercion.
+The Calc calendar add-ins accept numeric serials and ISO dates or timestamps without
+time zones. The date-difference add-ins accept logical mode values. Other text follows
+the consumer's coercion.
 
 `MINUTE`/`SECOND` choose ODF's shared rounded-second algorithm; its contradictory floor-minute
 and unwrapped-second alternatives are not used. Calendar functions use the ODF epoch
 1899-12-30. Non-default epochs require omission. DAYS and calendar extraction require the default
-null year. DATEDIF, DAYS360, YEARFRAC, NETWORKDAYS, WORKDAY, month shifts and the Calc date-difference add-ins require it when operands can be text. Calc can retain
+null year. DATEDIF, DAYS360, YEARFRAC, NETWORKDAYS, WORKDAY, month shifts and the Calc calendar add-ins require it when operands can be text. Calc can retain
 time fractions in DAYS text operands, while this translation uses the OpenFormula date from text.
 The early typed-calendar dependency guard still applies; general date-system translation is unsupported.
 Business-day holiday ranges skip blank and text cells. Calc can count numeric text in ODS WORKDAY.
