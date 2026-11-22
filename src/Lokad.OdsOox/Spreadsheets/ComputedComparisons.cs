@@ -123,10 +123,7 @@ internal sealed partial class OpenFormula
                 else if (step.Operator is '+' or '-' && x == "0")
                 { expression = step.Operator == '+' ? y : $"-({y})"; }
                 else if (step.Operator is '+' or '-')
-                {
-                    var from = step.Operator == '-' ? y : scope.Bind("", $"-({y})");
-                    expression = BindCalcApproximateDifference(scope, x, from, null);
-                }
+                { expression = BindCalcScalarDifference(scope, x, y, subtract: step.Operator == '-'); }
                 expression = GuardErrors(expression, prior, next, x, y);
                 values[index] = new(scope.Bind("", expression), text ? ScalarOperandType.Text : ScalarOperandType.Number, null, true);
             }

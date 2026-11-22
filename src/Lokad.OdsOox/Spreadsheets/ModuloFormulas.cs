@@ -65,6 +65,54 @@ internal sealed partial class OpenFormula
     private static string BindCalcApproximateDifference(LetScope scope, string minuend, string subtrahend, string? approximate)
         => BindCalcApproximateDifference(scope, minuend, subtrahend, approximate, comparison: false);
 
+    private static string BindCalcScalarDifference(LetScope scope, string left, string right, bool subtract)
+    {
+        var subtrahend = subtract ? right : $"-({right})";
+        var difference = scope.Bind("x", $"STANDARDIZE({left},{subtrahend},1)");
+        var absolute = $"ABS({difference})";
+        var sign = subtract ? ">" : "<";
+        var cancellingSigns = $"SIGN({left})*SIGN({right}){sign}0";
+        if (TryLiteral(right, out var literal)) { return WithLiteral(left, right, literal); }
+        if (TryLiteral(left, out literal)) { return WithLiteral(right, left, literal); }
+
+        var minimum = scope.Bind("s", $"MIN(ABS({left}),ABS({right}))");
+        var scale = scope.Bind("t", $"IF({minimum}<1E-294,1E100,1)");
+        var scaled = scope.Bind("h", $"IF({minimum}=0,1,{minimum}*{scale})");
+        var close = Close(scaled, "/" + scale);
+        // Near cancellation the subtraction is exact. The smaller operand and the difference
+        // are integers precisely when both operands are integers.
+        var larger = $"MAX(ABS({left}),ABS({right}))";
+        var fractional = $"IF({Compare(larger, "POWER(2,53)")}>=0,1,"
+            + $"({Fractional(minimum)})+({Fractional(difference)}))";
+        return $"IF(({cancellingSigns})*{close}*{fractional},0,{difference})";
+
+        string WithLiteral(string variable, string constant, double literal)
+        {
+            var magnitude = Math.Abs(literal);
+            // Far from cancellation, clamping the magnitude removes the need to scale tiny values.
+            // Any affected residual is at least half the literal's magnitude, well beyond both tolerances.
+            var size = $"ABS({constant})";
+            var sample = scope.Bind("h", $"MAX(MIN(ABS({variable}),{size}),{size}/2)");
+            var threshold = Close(sample, "");
+            // Two distinct exact integers differ by at least one.
+            var integerGuard = magnitude >= 1E14 && magnitude < (1L << 53) && literal == Math.Truncate(literal)
+                ? $"*IF({Compare($"ABS({variable})", "POWER(2,53)")}>=0,1,{Fractional(variable)})" : "";
+            return $"IF(({cancellingSigns})*{threshold}{integerGuard},0,{difference})";
+        }
+
+        string Close(string sample, string rescale)
+        {
+            var exponent = BindFloorLog10(scope, sample);
+            return $"(({absolute}<{sample}*POWER(2,-48){rescale})+({absolute}<POWER(10,{exponent})*5E-15{rescale}))";
+        }
+
+        static bool TryLiteral(string operand, out double literal)
+            => TryFiniteNumber(operand, out literal) && Math.Abs(literal) >= 2E-294;
+
+        // Excel's TRUNC can round integers at fifteen significant digits.
+        static string Fractional(string value) => $"{Compare(value, $"INT({value})")}<>0";
+    }
+
     private static string BindCalcApproximateDifference(LetScope scope, string minuend, string subtrahend, string? approximate,
         bool comparison)
     {
@@ -98,11 +146,7 @@ internal sealed partial class OpenFormula
             // either tolerance. Avoid computing that peer's subnormal decimal decade.
             var separated = scope.Bind("j", $"({comparisonScale}=1)*({smaller}<1E-294)");
             var sample = scope.Bind("h", $"IF(({smaller}=0)+{separated},1,{smaller})");
-            // Calc floors the binary64 logarithm without applying spreadsheet INT's
-            // tolerance around integer values.
-            var log = scope.Bind("v", $"LOG10({sample})");
-            var nearest = scope.Bind("u", $"ROUND({log},0)");
-            var exponent = scope.Bind("e", $"{nearest}-({Compare(log, nearest)}<0)");
+            var exponent = BindFloorLog10(scope, sample);
             var shift = scope.Bind("t", $"IF({comparisonScale}=1,0,38)");
             var decade = scope.Bind("k", $"POWER(10,{exponent}+{shift})*5E-15*({comparisonScale}/POWER(10,{shift}))");
             close = $"(1-{separated})*(({absolute}<({sample}*{comparisonScale})*POWER(2,-48))+({absolute}<{decade}))";
@@ -119,6 +163,14 @@ internal sealed partial class OpenFormula
             var bounded = scope.Bind(stem + "b", $"IF({Compare(value, Binary64IntegralLimit)}<0,{value},{Binary64IntegralLimit})");
             return $"({Compare(value, "POWER(2,53)")}<0)*({Compare(bounded, $"INT({bounded})")}=0)";
         }
+    }
+
+    private static string BindFloorLog10(LetScope scope, string sample)
+    {
+        // Calc floors the binary64 logarithm without applying spreadsheet INT's tolerance.
+        var log = scope.Bind("v", $"LOG10({sample})");
+        var nearest = scope.Bind("u", $"ROUND({log},0)");
+        return scope.Bind("e", $"{nearest}-({Compare(log, nearest)}<0)");
     }
 
     private static string Compare(string left, string right) => $"SIGN(STANDARDIZE({left},{right},1))";

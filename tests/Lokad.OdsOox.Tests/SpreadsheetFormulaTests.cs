@@ -104,6 +104,24 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("+1", 14)]
+    [InlineData("+[.B2]-[.A2]", 4)]
+    public async Task LongScalarArithmeticComparisonsFitTheNativeFormula(string terms, int repetitions)
+    {
+        var sum = "[.A2]" + string.Concat(Enumerable.Repeat(terms, repetitions));
+        using var input = Input(Cell($"of:=({sum})=0", "boolean", "false"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.Contains("A2", formula.Value, StringComparison.Ordinal);
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal("0", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("TRUE()", "7", "boolean", "true", "b", "1")]
     [InlineData("\"label\"", "FALSE()", "string", "label", "str", "label")]
     public async Task MixedIfSharesRepeatedComparisonsInsideItsCondition(string whenTrue, string whenFalse,
