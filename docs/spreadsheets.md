@@ -269,8 +269,8 @@ ordering depends on the editor and locale. An explicit true flag requires diagno
 ordered text and equality outside the scalar profile. Evaluated operands propagate errors in
 evaluation order. When both operands select error cells, the right cell's error takes precedence.
 A single-cell array can share comparisons in logical formulas and in IFs whose results are all
-Boolean or all numeric or text. Long logical formulas can also share `INDEX` position decoding
-while preserving inactive `IF` branches.
+Boolean or all numeric or text. Long logical formulas can share `INDEX` position decoding
+and preserve lazy `IF` branches, including supported uses of `IFERROR` and `IFNA` in either arm.
 An IF with both Boolean and other results can share repeated comparisons of one pair in its condition.
 Long chains of single-cell `IF` tests can use a single-cell array formula to fit the XLSX limit.
 

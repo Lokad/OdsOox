@@ -13,6 +13,7 @@ internal sealed partial class OpenFormula
     {
         public bool IsIf => Text == "IF(" && Arguments.Count != 0;
     }
+    private readonly record struct IndexBooleanResult(string Expression, string? SkippedHandler);
 
     private static string? LiteralComparisonOrdinal(string raw, int limit)
         => TryFiniteNumber(raw, out var value) && value >= 0 && value <= limit && value == Math.Truncate(value)
@@ -25,9 +26,9 @@ internal sealed partial class OpenFormula
         if (tree is null || ReadScalarResult(0, tokens.Count) != ScalarResult.Logical) { return null; }
         var packed = false;
         var scope = new LetScope("", nested: false, NextComparisonBinding);
-        var body = RenderRegion(tree, null, [], handlerAfter: false);
-        if (body is null || scope.Count > MaxLetBindings) { return null; }
-        var expression = scope.Count == 0 ? body : scope.Finish(body, logical: true, out _);
+        if (RenderRegion(tree, null, [], handlerAfter: false, skippedBefore: null) is not { } body
+            || scope.Count > MaxLetBindings) { return null; }
+        var expression = scope.Count == 0 ? body.Expression : scope.Finish(body.Expression, logical: true, out _);
         if (expression.Length > MaxFormulaLength) { return null; }
         CheckNesting(expression, "Shared INDEX comparisons");
         usesArray = packed;
@@ -63,7 +64,7 @@ internal sealed partial class OpenFormula
                 if (ReadTerm(begin, end) is not { } argument) { return null; }
                 arguments.Add(argument);
             }
-            if (token.Text == "IF(" && arguments.Skip(1).Any(static arg => arg.ReadsError)) { return null; }
+            if (token.Text == "IF(" && arguments.Count is < 2 or > 3) { return null; }
             return new(token.Text, arguments, null, arguments.Exists(static arg => arg.ReadsError));
 
             static SelectionExpression SimpleOperand(ComparisonOperand operand) => new(
@@ -71,14 +72,39 @@ internal sealed partial class OpenFormula
                 [new('\0', 0, -1, -1, false)], false);
         }
 
-        string? RenderRegion(IndexBooleanTerm term, string? condition, Dictionary<ComparisonOrdinal, string> known, bool handlerAfter)
+        IndexBooleanResult? RenderRegion(IndexBooleanTerm term, string? condition, Dictionary<ComparisonOrdinal, string> known,
+            bool handlerAfter, string? skippedBefore)
         {
             if (term.IsIf)
             {
-                if (RenderRegion(term.Arguments[0], condition, known, handlerAfter) is not { } test) { return null; }
-                var predicate = scope.Bind("", test);
+                // Calc counts handlers in both arms before evaluating the predicate.
+                // A handler in an unselected arm never consumes that count.
+                var thenReadsError = term.Arguments[1].ReadsError;
+                var elseReadsError = term.Arguments.Count == 3 && term.Arguments[2].ReadsError;
+                var armsReadError = thenReadsError || elseReadsError;
+                if (RenderRegion(term.Arguments[0], condition, known, handlerAfter || armsReadError, skippedBefore) is not { } test)
+                { return null; }
+                var predicate = scope.Bind("", test.Expression);
                 var branches = new string[term.Arguments.Count];
                 branches[0] = predicate;
+                var skippedByArm = new string?[3];
+                skippedByArm[1] = elseReadsError ? "1" : null;
+                skippedByArm[2] = thenReadsError ? "1" : null;
+                var beforeArm = CombineSkipped(skippedBefore, test.SkippedHandler);
+                var thenKnown = new Dictionary<ComparisonOrdinal, string>(known);
+                var elseKnown = new Dictionary<ComparisonOrdinal, string>(known);
+                IndexComparison[]? pair = null;
+                (ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)[]? pairedInputs = null;
+                if (branches.Length == 3)
+                {
+                    packed |= BindConditionalPositions(scope, predicate, condition,
+                        (EagerComparisons(term.Arguments[1]), thenKnown), (EagerComparisons(term.Arguments[2]), elseKnown));
+                    if (term.Arguments[1].Comparison is { } yes && term.Arguments[2].Comparison is { } no)
+                    {
+                        pair = [yes, no];
+                        pairedInputs = new (ScalarArithmeticOperand, ScalarArithmeticOperand)[2];
+                    }
+                }
                 for (var index = 1; index < branches.Length; index++)
                 {
                     var arm = term.Arguments[index];
@@ -87,40 +113,43 @@ internal sealed partial class OpenFormula
                     if (condition is not null) { check = $"IF({condition},{check},0)"; }
                     var active = scope.Bind("", $"IFERROR({check},0)");
                     // Inputs read by the predicate are available in either arm.
-                    // Decoders in one arm cannot supply values to its sibling.
-                    if (RenderRegion(arm, active, new(known), handlerAfter) is not { } branch) { return null; }
-                    branches[index] = branch;
+                    // Other inputs are available only in their own arm.
+                    var armKnown = index == 1 ? thenKnown : elseKnown;
+                    if (pair is not null && pairedInputs is not null)
+                    {
+                        if (BindInputs([pair[index - 1]], active, armKnown) is not { } operands) { return null; }
+                        pairedInputs[index - 1] = operands[0];
+                        continue;
+                    }
+                    var skipsSibling = skippedByArm[index] is not null;
+                    if (RenderRegion(arm, active, armKnown, handlerAfter || skipsSibling, beforeArm) is not { } branch)
+                    { return null; }
+                    branches[index] = branch.Expression;
+                    skippedByArm[index] ??= branch.SkippedHandler;
                 }
-                return NativeCall("IF", branches);
+                if (pair is not null && pairedInputs is not null)
+                {
+                    packed = true;
+                    var outcomes = BindPackedComparisonResults(scope, pair, pairedInputs);
+                    branches[1] = outcomes[0];
+                    branches[2] = outcomes[1];
+                }
+                var skipped = skippedByArm[1] == skippedByArm[2] && skippedByArm[1] is null or "1" ? skippedByArm[1]
+                    : $"IFERROR(IF({predicate},{skippedByArm[1] ?? "0"},{skippedByArm[2] ?? "0"}),{(armsReadError ? "1" : "0")})";
+                return new(NativeCall("IF", branches), CombineSkipped(test.SkippedHandler, skipped));
             }
 
-            List<IndexComparison> comparisons = [];
-            Collect(term);
-            var positions = BindPackedComparisonPositions(scope, comparisons, condition, known, out var packsPositions);
-            if (condition is not null && comparisons.Any(comparison => !IsGuardedComparison(comparison, positions))) { return null; }
-            packed |= packsPositions || comparisons.Count > 1;
-            var binder = new ScalarArithmeticBindings(this, scope) { PackedPositions = positions, EvaluationGuard = condition };
-            var inputs = comparisons.Select(comparison =>
-                (Left: binder.Bind(comparison.Left.Tokens, comparison.Left.Steps),
-                 Right: binder.Bind(comparison.Right.Tokens, comparison.Right.Steps))).ToArray();
+            var comparisons = EagerComparisons(term);
+            if (BindInputs(comparisons, condition, known) is not { } inputs) { return null; }
             var results = BindPackedComparisonResults(scope, comparisons, inputs);
             var nextResult = 0;
-            return Render(term, handlerAfter);
+            return Render(term, handlerAfter, skippedBefore);
 
-            void Collect(IndexBooleanTerm current)
+            IndexBooleanResult? Render(IndexBooleanTerm current, bool handlerFollows, string? skippedEarlier)
             {
-                if (current.Comparison is { } comparison) { comparisons.Add(comparison); }
-                else if (!current.IsIf)
-                {
-                    foreach (var child in current.Arguments) { Collect(child); }
-                }
-            }
-
-            string? Render(IndexBooleanTerm current, bool handlerFollows)
-            {
-                if (current.Comparison is not null) { return results[nextResult++]; }
-                if (current.IsIf) { return RenderRegion(current, condition, known, handlerFollows); }
-                if (current.Arguments.Count == 0) { return current.Text; }
+                if (current.Comparison is not null) { return new(results[nextResult++], null); }
+                if (current.IsIf) { return RenderRegion(current, condition, known, handlerFollows, skippedEarlier); }
+                if (current.Arguments.Count == 0) { return new(current.Text, null); }
                 var arguments = new string[current.Arguments.Count];
                 // Calc isolates evaluated errors while a later function can
                 // consume them. Once the last handler runs, evaluation stops
@@ -131,17 +160,77 @@ internal sealed partial class OpenFormula
                     split--;
                     while (split > 0 && !current.Arguments[split].ReadsError) { split--; }
                 }
+                string? skipped = null;
+                string?[]? pending = null;
                 for (var i = 0; i < arguments.Length; i++)
                 {
-                    if (Render(current.Arguments[i], i < split) is not { } child) { return null; }
-                    arguments[i] = child;
+                    if (Render(current.Arguments[i], i < split, CombineSkipped(skippedEarlier, skipped)) is not { } child)
+                    { return null; }
+                    arguments[i] = child.Expression;
+                    skipped = CombineSkipped(skipped, child.SkippedHandler);
+                    if (i >= split && CombineSkipped(skippedEarlier, skipped) is { } flag)
+                    {
+                        pending ??= new string?[arguments.Length];
+                        pending[i] = flag;
+                    }
                 }
                 if (current.Text == "NOT(" || arguments.Length == 1)
-                { return current.Text + string.Join(',', arguments) + ")"; }
+                { return new(current.Text + string.Join(',', arguments) + ")", skipped); }
                 for (var i = 0; i < arguments.Length; i++) { arguments[i] = scope.Bind("", arguments[i]); }
-                var error = scope.Bind("", FirstExpressionError([.. arguments.AsSpan(split), .. arguments.Take(split).Reverse()]));
-                return $"IF(ISERROR({error}),{error},{current.Text}{string.Join(',', arguments)}))";
+                var error = scope.Bind("", FirstExpressionError(ErrorOrder(arguments, split, pending)));
+                return new($"IF(ISERROR({error}),{error},{current.Text}{string.Join(',', arguments)}))", skipped);
             }
+        }
+
+        (ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)[]? BindInputs(IReadOnlyList<IndexComparison> comparisons,
+            string? condition, Dictionary<ComparisonOrdinal, string> known)
+        {
+            var positions = BindPackedComparisonPositions(scope, comparisons, condition, known, out var packsPositions);
+            if (condition is not null && comparisons.Any(comparison => !IsGuardedComparison(comparison, positions))) { return null; }
+            packed |= packsPositions || comparisons.Count > 1;
+            var binder = new ScalarArithmeticBindings(this, scope) { PackedPositions = positions, EvaluationGuard = condition };
+            return comparisons.Select(comparison =>
+                (Left: binder.Bind(comparison.Left.Tokens, comparison.Left.Steps),
+                 Right: binder.Bind(comparison.Right.Tokens, comparison.Right.Steps))).ToArray();
+        }
+
+        List<IndexComparison> EagerComparisons(IndexBooleanTerm term)
+        {
+            List<IndexComparison> comparisons = [];
+            Collect(term);
+            return comparisons;
+
+            void Collect(IndexBooleanTerm current)
+            {
+                if (current.Comparison is { } comparison) { comparisons.Add(comparison); }
+                else if (!current.IsIf)
+                {
+                    foreach (var child in current.Arguments) { Collect(child); }
+                }
+            }
+        }
+
+        string[] ErrorOrder(string[] arguments, int split, string?[]? pending)
+        {
+            if (pending is null)
+            { return [.. arguments.AsSpan(split), .. arguments.Take(split).Reverse()]; }
+            List<string> order = [];
+            for (var index = split; index < arguments.Length; index++)
+            {
+                if (pending[index] == "1") { continue; }
+                order.Add(pending[index] is { } guard ? scope.Bind("", $"IF({guard},0,{arguments[index]})") : arguments[index]);
+            }
+            // A skipped handler leaves Calc reading the isolated errors from
+            // the argument stack even after the last reachable handler.
+            order.AddRange(arguments.Reverse());
+            return order.ToArray();
+        }
+
+        static string? CombineSkipped(string? first, string? second)
+        {
+            if (first is null || first == second) { return second; }
+            if (second is null) { return first; }
+            return first == "1" || second == "1" ? "1" : $"OR({first},{second})";
         }
 
         bool TrackErrorHandlers(SelectionExpression expression, bool unconditional, ref bool readsError)
@@ -184,12 +273,74 @@ internal sealed partial class OpenFormula
     // Other operand expressions have their own evaluation rules.
     private static bool IsGuardedOperand(SelectionExpression expression,
         IReadOnlyDictionary<ComparisonIndex, (string Row, string Column)> positions)
-        => expression.Atom is { } token && (token.ComparisonIndex is { } index ? positions.ContainsKey(index)
-            : token.ScalarCell || token.NumericLiteral || token.Text.StartsWith('"') || IsError(token.Text) || IsArithmeticLiteralCall(token.Text));
+    {
+        if (expression.Atom is not { } token) { return false; }
+        if (token.ComparisonIndex is { } index) { return positions.ContainsKey(index); }
+        if (token.ComparisonSelection is { ErrorTest: not null } fallback)
+        { return IsGuardedOperand(fallback.Selector, positions) && IsGuardedOperand(fallback.Choices[0], positions); }
+        return token.ScalarCell || token.NumericLiteral || token.Text.StartsWith('"') || IsError(token.Text) || IsArithmeticLiteralCall(token.Text);
+    }
 
     private Dictionary<ComparisonIndex, (string Row, string Column)> BindPackedComparisonPositions(LetScope scope,
         IReadOnlyList<IndexComparison> comparisons, string? condition, Dictionary<ComparisonOrdinal, string> known,
         out bool packsPositions)
+    {
+        var indexes = ReadComparisonIndexes(comparisons);
+        var dynamicInputs = UnboundOrdinals(indexes.Values, known);
+        var inputs = dynamicInputs.Select(static item => item.Text).ToArray();
+        packsPositions = inputs.Length > 1;
+        if (inputs.Length > 0)
+        {
+            var decoded = DecodeComparisonPositions(scope, BindComparisonVector(scope, inputs, condition),
+                dynamicInputs.Select(static key => key.Limit).ToArray());
+            for (var index = 0; index < dynamicInputs.Length; index++)
+            { known.Add(dynamicInputs[index], BindDecodedPosition(scope, decoded, index, inputs.Length)); }
+        }
+        return indexes.ToDictionary(static entry => entry.Key, entry => (Read(entry.Value.Row), Read(entry.Value.Column)),
+            (IEqualityComparer<ComparisonIndex>)ReferenceEqualityComparer.Instance);
+
+        string Read(ComparisonOrdinal input) => input.Literal ?? known[input];
+    }
+
+    private bool BindConditionalPositions(LetScope scope, string predicate, string? condition,
+        (IReadOnlyList<IndexComparison> Comparisons, Dictionary<ComparisonOrdinal, string> Known) thenArm,
+        (IReadOnlyList<IndexComparison> Comparisons, Dictionary<ComparisonOrdinal, string> Known) elseArm)
+    {
+        if (thenArm.Comparisons.Count == 0 || elseArm.Comparisons.Count == 0) { return false; }
+        var thenInputs = UnboundOrdinals(ReadComparisonIndexes(thenArm.Comparisons).Values, thenArm.Known);
+        var elseInputs = UnboundOrdinals(ReadComparisonIndexes(elseArm.Comparisons).Values, elseArm.Known);
+        if (thenInputs.Length == 0 || elseInputs.Length == 0) { return false; }
+
+        // Both arms use the same decoder after IF selects one vector of raw
+        // inputs. A failed predicate and an inactive outer arm read neither vector.
+        List<(ComparisonOrdinal? Then, ComparisonOrdinal? Else, int Limit)> slots = [];
+        Pair(int.MaxValue);
+        Pair(short.MaxValue);
+        var thenVector = ComparisonVector(slots.Select(static slot => slot.Then?.Text ?? "0").ToArray());
+        var elseVector = ComparisonVector(slots.Select(static slot => slot.Else?.Text ?? "0").ToArray());
+        var selected = $"IF({predicate},{thenVector},{elseVector})";
+        var raw = scope.Bind("", condition is null ? selected : $"IF({condition},{selected},0)");
+        var decoded = DecodeComparisonPositions(scope, raw, slots.Select(static slot => slot.Limit).ToArray());
+        for (var index = 0; index < slots.Count; index++)
+        {
+            var (then, otherwise, _) = slots[index];
+            var position = BindDecodedPosition(scope, decoded, index, slots.Count);
+            if (then is { } yes) { thenArm.Known.Add(yes, position); }
+            if (otherwise is { } no) { elseArm.Known.Add(no, position); }
+        }
+        return slots.Count > 1;
+
+        void Pair(int limit)
+        {
+            var then = thenInputs.Where(input => input.Limit == limit).ToArray();
+            var otherwise = elseInputs.Where(input => input.Limit == limit).ToArray();
+            for (var index = 0; index < Math.Max(then.Length, otherwise.Length); index++)
+            { slots.Add((index < then.Length ? then[index] : null, index < otherwise.Length ? otherwise[index] : null, limit)); }
+        }
+    }
+
+    private Dictionary<ComparisonIndex, (ComparisonOrdinal Row, ComparisonOrdinal Column)> ReadComparisonIndexes(
+        IReadOnlyList<IndexComparison> comparisons)
     {
         var indexes = new Dictionary<ComparisonIndex, (ComparisonOrdinal Row, ComparisonOrdinal Column)>(
             ReferenceEqualityComparer.Instance);
@@ -198,21 +349,7 @@ internal sealed partial class OpenFormula
             FindIndexes(comparison.Left);
             FindIndexes(comparison.Right);
         }
-        var dynamicInputs = new Dictionary<ComparisonOrdinal, int>();
-        foreach (var (row, column) in indexes.Values)
-        {
-            Add(row);
-            Add(column);
-        }
-        var inputs = dynamicInputs.Keys.Select(static item => item.Text).ToArray();
-        var limits = dynamicInputs.Keys.Select(static item => Dimension(item.Limit) + ".5").ToArray();
-        packsPositions = inputs.Length > 1;
-        var decoded = inputs.Length == 0 ? "" : BindFinanceOrdinals(scope, BindComparisonVector(scope, inputs, condition),
-            limits.Length == 1 ? limits[0] : "{" + string.Join(';', limits) + "}", precise: true);
-        foreach (var (key, index) in dynamicInputs)
-        { known.Add(key, inputs.Length == 1 ? decoded : scope.Bind("", $"INDEX({decoded},{Dimension(index)})")); }
-        return indexes.ToDictionary(static entry => entry.Key, entry => (Read(entry.Value.Row), Read(entry.Value.Column)),
-            (IEqualityComparer<ComparisonIndex>)ReferenceEqualityComparer.Instance);
+        return indexes;
 
         void FindIndexes(SelectionExpression expression)
         {
@@ -229,14 +366,22 @@ internal sealed partial class OpenFormula
         static string? ReadPosition(SelectionExpression expression)
             => expression.Atom is { } token && (token.ScalarCell || token.NumericLiteral || token.Text.StartsWith('"') || IsError(token.Text))
                 ? token.Text : null;
-
-        void Add(ComparisonOrdinal input)
-        {
-            if (input.Literal is null && !known.ContainsKey(input)) { dynamicInputs.TryAdd(input, dynamicInputs.Count + 1); }
-        }
-
-        string Read(ComparisonOrdinal input) => input.Literal ?? known[input];
     }
+
+    private static ComparisonOrdinal[] UnboundOrdinals(IEnumerable<(ComparisonOrdinal Row, ComparisonOrdinal Column)> indexes,
+        IReadOnlyDictionary<ComparisonOrdinal, string> known)
+        => indexes.SelectMany(static item => new[] { item.Row, item.Column })
+            .Where(input => input.Literal is null && !known.ContainsKey(input)).Distinct().ToArray();
+
+    private static string DecodeComparisonPositions(LetScope scope, string inputs, IReadOnlyList<int> limits)
+    {
+        var bound = limits.Count == 1 ? Dimension(limits[0]) + ".5"
+            : "{" + string.Join(';', limits.Select(static limit => Dimension(limit) + ".5")) + "}";
+        return BindFinanceOrdinals(scope, inputs, bound, precise: true);
+    }
+
+    private static string BindDecodedPosition(LetScope scope, string decoded, int index, int count)
+        => count == 1 ? decoded : scope.Bind("", $"INDEX({decoded},{Dimension(index + 1)})");
 
     private string[] BindPackedComparisonResults(LetScope scope, IReadOnlyList<IndexComparison> comparisons,
         IReadOnlyList<(ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)> inputs)
@@ -284,11 +429,17 @@ internal sealed partial class OpenFormula
 
     private static string BindComparisonVector(LetScope scope, IReadOnlyList<string> values, string? condition)
     {
-        if (values.Count == 1) { return condition is null ? values[0] : scope.Bind("", $"IF({condition},{values[0]},0)"); }
+        if (values.Count == 1 && condition is null) { return values[0]; }
+        var vector = ComparisonVector(values);
+        return scope.Bind("", condition is null ? vector : $"IF({condition},{vector},0)");
+    }
+
+    private static string ComparisonVector(IReadOnlyList<string> values)
+    {
+        if (values.Count == 1) { return values[0]; }
         // Small CHOOSE columns work in both readers, including error entries.
         var columns = values.Chunk(24).Select(chunk =>
             $"CHOOSE({{{string.Join(';', Enumerable.Range(1, chunk.Length).Select(Dimension))}}},{string.Join(',', chunk)})").ToArray();
-        var valuesExpression = columns.Length == 1 ? columns[0] : $"_xlfn.VSTACK({string.Join(',', columns)})";
-        return scope.Bind("", condition is null ? valuesExpression : $"IF({condition},{valuesExpression},0)");
+        return columns.Length == 1 ? columns[0] : $"_xlfn.VSTACK({string.Join(',', columns)})";
     }
 }

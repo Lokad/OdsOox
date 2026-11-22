@@ -191,6 +191,30 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IndexErrorFallbacksInIfArmsFitOneFormulaAndKeepTheSavedBoolean(bool bothArms)
+    {
+        const string first = "INDEX([.$D$160:.$F$162];[.$A$2];[.$C$2])";
+        const string second = "INDEX([.$H$160:.$J$162];[.$A$2];[.$C$3])";
+        const string fallback = $"IFERROR({second};[.$D$161])=[.$C$7]";
+        var expression = bothArms
+            ? $"IF([.$C$2]=0;IFNA({first};[.$C$161])=[.$C$7];{fallback})"
+            : $"IF({first}=[.$C$7];{fallback};FALSE())";
+        using var input = Input(Cell("of:=" + expression, "boolean", "true"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", formula.Attribute("t")?.Value);
+        Assert.Equal("A1", formula.Attribute("ref")?.Value);
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal("1", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData(48, false, false, false)]
     [InlineData(60, false, false, true)]
     [InlineData(60, true, false, true)]
