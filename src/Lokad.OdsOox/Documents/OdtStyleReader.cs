@@ -332,7 +332,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (ns == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
             else if (ns == Style && name is "text-underline-style" or "text-underline-type" or "text-underline-mode" or "text-underline-width" or "text-underline-color")
             { format = format with { Underline = ReadUnderline(format.Underline, name, value, xml) }; }
-            else if (ns == Style && name == "text-line-through-style") { format = format with { Strike = Choice(value, "solid", "none") }; }
+            else if (ns == Style && name is "text-line-through-style" or "text-line-through-type" or "text-line-through-width"
+                or "text-line-through-mode" or "text-line-through-color" or "text-line-through-text" or "text-line-through-text-style")
+            { format = format with { Strike = ReadStrikethrough(format.Strike, name, value) }; }
             else if (!TextLanguage.IsAttribute(ns, name) && !FontHints.IsTextAttribute(ns, name)) { xml.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
@@ -355,32 +357,45 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         switch (name)
         {
             case "text-underline-style":
-                OdtUnderlinePattern? pattern = token switch
-                {
-                    "none" => OdtUnderlinePattern.None, "solid" => OdtUnderlinePattern.Solid,
-                    "dotted" => OdtUnderlinePattern.Dotted, "dash" => OdtUnderlinePattern.Dash,
-                    "long-dash" => OdtUnderlinePattern.LongDash, "dot-dash" => OdtUnderlinePattern.DotDash,
-                    "dot-dot-dash" => OdtUnderlinePattern.DotDotDash, "wave" => OdtUnderlinePattern.Wave, _ => null
-                };
-                if (pattern is null) { context.Invalid("The text underline style is invalid."); }
-                return underline with { Pattern = pattern };
+                return underline with { Pattern = OdfTextDecoration.ReadPattern(token, "underline", context) };
             case "text-underline-type":
-                OdtUnderlineType? type = token switch
-                {
-                    "none" => OdtUnderlineType.None, "single" => OdtUnderlineType.Single, "double" => OdtUnderlineType.Double, _ => null
-                };
-                if (type is null) { context.Invalid("The text underline type is invalid."); }
-                return underline with { Type = type };
+                return underline with { Type = OdfTextDecoration.ReadType(token, "underline", context) };
             case "text-underline-mode":
-                if (token is not ("continuous" or "skip-white-space")) { context.Invalid("The text underline mode is invalid."); }
-                return underline with { WordsOnly = token is "skip-white-space" };
+                return underline with { WordsOnly = OdfTextDecoration.ReadWordsOnly(token, "underline", context) };
             case "text-underline-width":
-                var width = OdfUnderlineDefaults.ReadWidth(token, context);
-                if (width == OdfUnderlineWidth.Other)
+                var width = OdfTextDecoration.ReadWidth(token, "underline", context);
+                if (width == OdfLineWidth.Other)
                 { xml.Unsupported("This underline thickness has no preservation mapping. The native line keeps automatic sizing."); }
-                return underline with { Bold = width == OdfUnderlineWidth.Bold };
+                return underline with { Bold = width == OdfLineWidth.Bold };
             default:
-                return underline with { Color = OdfUnderlineDefaults.ReadColor(token, context) };
+                return underline with { Color = OdfTextDecoration.ReadColor(token, "underline", context) };
+        }
+    }
+
+    private WordStrikethrough ReadStrikethrough(WordStrikethrough strike, string name, string value)
+    {
+        const string decoration = "strikethrough";
+        var token = value.AsSpan().Trim(" \t\r\n");
+        switch (name)
+        {
+            case "text-line-through-style":
+                return strike with { Pattern = OdfTextDecoration.ReadPattern(token, decoration, context) };
+            case "text-line-through-type":
+                var type = OdfTextDecoration.ReadType(token, decoration, context);
+                if (type == OdfLineType.Double) { styles.UseDoubleStrikethrough(); }
+                return strike with { Type = type };
+            case "text-line-through-mode":
+                return strike with { WordsOnly = OdfTextDecoration.ReadWordsOnly(token, decoration, context) };
+            case "text-line-through-width":
+                return strike with { Width = OdfTextDecoration.ReadWidth(token, decoration, context) };
+            case "text-line-through-color":
+                return strike with { FixedColor = OdfTextDecoration.ReadColor(token, decoration, context) != "auto" };
+            case "text-line-through-text":
+                return strike with { TextSubstitution = value.Length != 0 };
+            default:
+                // This reference has no effect on native lines. Active substitution is diagnosed at use.
+                _ = Required(value);
+                return strike;
         }
     }
 

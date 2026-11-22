@@ -149,7 +149,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     {
                         font = font with { UnderlineType = Enum(value, "single", "double", "none") };
                     }
-                    else if (ns == Style && name is "text-underline-width" or "text-underline-color") { OdfUnderlineDefaults.Read(xml, context); }
+                    else if (ns == Style && name is "text-underline-width" or "text-underline-color") { OdfTextDecoration.ReadSpreadsheetUnderline(xml, context); }
                     else if (ns == Style && name == "text-line-through-style") { font = font with { Strike = Choice(value, "solid", "none") }; }
                     else { UnsupportedProperty(); }
                 }

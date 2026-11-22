@@ -22,7 +22,7 @@ internal sealed record WordRunFormat
     public bool? Italic { get; init; }
     public bool? AsianItalic { get; init; }
     public bool? ComplexItalic { get; init; }
-    public bool? Strike { get; init; }
+    public WordStrikethrough Strike { get; init; }
     public bool? SmallCaps { get; init; }
     public OdtTextTransform? TextTransform { get; init; }
     public WordFontRelief? Relief { get; init; }
@@ -125,7 +125,8 @@ internal sealed record WordRunFormat
         Font = child.Font ?? Font, AsianFont = child.AsianFont ?? AsianFont, ComplexFont = child.ComplexFont ?? ComplexFont,
         Size = child.Size ?? Size, AsianSize = child.AsianSize ?? AsianSize, ComplexSize = child.ComplexSize ?? ComplexSize,
         Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
-        Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
+        Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic,
+        Strike = Strike.Overlay(child.Strike),
         SmallCaps = child.SmallCaps ?? SmallCaps, TextTransform = child.TextTransform ?? TextTransform,
         Relief = child.Relief ?? Relief, Outline = child.Outline ?? Outline, Shadow = child.Shadow ?? Shadow,
         AsianEmphasis = child.AsianEmphasis ?? AsianEmphasis, Emphasis = child.Emphasis ?? Emphasis,
@@ -267,7 +268,7 @@ internal sealed class TextStyles : IDisposable
 {
     private static WordStyleFormat Initial { get; } = new(new()
     {
-        Font = "Liberation Serif", Size = new(24, FontSizeKind.Absolute), Bold = false, Italic = false, Strike = false,
+        Font = "Liberation Serif", Size = new(24, FontSizeKind.Absolute), Bold = false, Italic = false, Strike = WordStrikethrough.Off,
         Color = "000000", Underline = WordUnderline.Off
     }, new() { Before = 0, After = 0 });
     private readonly ConversionContext context;
@@ -368,6 +369,8 @@ internal sealed class TextStyles : IDisposable
     public void UseAsianFormatting() => HasAsianFormatting = true;
     public bool HasTextOpacity { get; private set; }
     public void UseTextOpacity() => HasTextOpacity = true;
+    public bool HasDoubleStrikethrough { get; private set; }
+    public void UseDoubleStrikethrough() => HasDoubleStrikethrough = true;
     private bool hasTextPosition;
     public bool NeedsScriptTracking => HasAsianFormatting || hasTextPosition;
     public void UseTextPosition() => hasTextPosition = true;

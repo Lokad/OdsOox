@@ -64,7 +64,7 @@ internal sealed record DocumentFootnoteSeparator(int Thickness, decimal Percenta
         var font = new WordRunFormat
         {
             Size = new(2, FontSizeKind.Absolute), ComplexSize = new(2, FontSizeKind.Absolute), Hidden = false,
-            Bold = false, Italic = false, Strike = false, Underline = WordUnderline.Off,
+            Bold = false, Italic = false, Strike = WordStrikethrough.Off, Underline = WordUnderline.Off,
             Background = new(null), Position = new(TextPositionKind.Percentage, 0, 100)
         };
         await DocxWriter.WriteParagraphPropertiesAsync(writer, null, new()

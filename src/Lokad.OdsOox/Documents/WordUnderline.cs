@@ -1,11 +1,8 @@
 namespace Lokad.OdsOox;
 
-internal enum OdtUnderlinePattern { None, Solid, Dotted, Dash, LongDash, DotDash, DotDotDash, Wave }
-internal enum OdtUnderlineType { None, Single, Double }
-
-internal readonly record struct WordUnderline(OdtUnderlinePattern? Pattern, OdtUnderlineType? Type, bool? Bold, bool? WordsOnly, string? Color)
+internal readonly record struct WordUnderline(OdfLinePattern? Pattern, OdfLineType? Type, bool? Bold, bool? WordsOnly, string? Color)
 {
-    public static WordUnderline Off => new(OdtUnderlinePattern.None, OdtUnderlineType.Single, null, null, null);
+    public static WordUnderline Off => new(OdfLinePattern.None, OdfLineType.Single, null, null, null);
 
     public WordUnderline Overlay(WordUnderline child) => new(child.Pattern ?? Pattern, child.Type ?? Type,
         child.Bold ?? Bold, child.WordsOnly ?? WordsOnly, child.Color ?? Color);
@@ -20,31 +17,31 @@ internal readonly record struct WordUnderline(OdtUnderlinePattern? Pattern, OdtU
 
     private string? NativeValue(bool styleDefinition, ConversionContext context)
     {
-        if (Pattern == OdtUnderlinePattern.None || Type == OdtUnderlineType.None) { return "none"; }
+        if (Pattern == OdfLinePattern.None || Type == OdfLineType.None) { return "none"; }
         if (Pattern is null && Type is null) { return null; }
-        var pattern = Pattern ?? OdtUnderlinePattern.Solid;
+        var pattern = Pattern ?? OdfLinePattern.Solid;
         var heavy = Bold == true;
-        var doubleLine = Type == OdtUnderlineType.Double;
+        var doubleLine = Type == OdfLineType.Double;
         if (WordsOnly == true)
         {
-            if (!heavy && !doubleLine && pattern == OdtUnderlinePattern.Solid) { return "words"; }
+            if (!heavy && !doubleLine && pattern == OdfLinePattern.Solid) { return "words"; }
             if (!styleDefinition) { context.Unsupported("Word skips spaces only for a single ordinary solid underline. The line style is retained across spaces."); }
         }
-        if (doubleLine && pattern is OdtUnderlinePattern.Solid or OdtUnderlinePattern.Wave)
+        if (doubleLine && pattern is OdfLinePattern.Solid or OdfLinePattern.Wave)
         {
             if (heavy && !styleDefinition) { context.Unsupported("Word has no bold double underline. The double line is retained with ordinary weight."); }
-            return pattern == OdtUnderlinePattern.Wave ? "wavyDouble" : "double";
+            return pattern == OdfLinePattern.Wave ? "wavyDouble" : "double";
         }
         if (doubleLine && !styleDefinition)
         { context.Unsupported("Word has no double underline for this pattern. A single line retains the pattern and weight."); }
         return (pattern, heavy) switch
         {
-            (OdtUnderlinePattern.Dotted, false) => "dotted", (OdtUnderlinePattern.Dotted, true) => "dottedHeavy",
-            (OdtUnderlinePattern.Dash, false) => "dash", (OdtUnderlinePattern.Dash, true) => "dashedHeavy",
-            (OdtUnderlinePattern.LongDash, false) => "dashLong", (OdtUnderlinePattern.LongDash, true) => "dashLongHeavy",
-            (OdtUnderlinePattern.DotDash, false) => "dotDash", (OdtUnderlinePattern.DotDash, true) => "dashDotHeavy",
-            (OdtUnderlinePattern.DotDotDash, false) => "dotDotDash", (OdtUnderlinePattern.DotDotDash, true) => "dashDotDotHeavy",
-            (OdtUnderlinePattern.Wave, false) => "wave", (OdtUnderlinePattern.Wave, true) => "wavyHeavy",
+            (OdfLinePattern.Dotted, false) => "dotted", (OdfLinePattern.Dotted, true) => "dottedHeavy",
+            (OdfLinePattern.Dash, false) => "dash", (OdfLinePattern.Dash, true) => "dashedHeavy",
+            (OdfLinePattern.LongDash, false) => "dashLong", (OdfLinePattern.LongDash, true) => "dashLongHeavy",
+            (OdfLinePattern.DotDash, false) => "dotDash", (OdfLinePattern.DotDash, true) => "dashDotHeavy",
+            (OdfLinePattern.DotDotDash, false) => "dotDotDash", (OdfLinePattern.DotDotDash, true) => "dashDotDotHeavy",
+            (OdfLinePattern.Wave, false) => "wave", (OdfLinePattern.Wave, true) => "wavyHeavy",
             _ => heavy ? "thick" : "single"
         };
     }

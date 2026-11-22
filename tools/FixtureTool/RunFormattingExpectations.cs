@@ -41,6 +41,8 @@ public static class RunFormattingExpectations
         CheckFlag("bold", resolver.Bold(run)); CheckFlag("italic", resolver.Italic(run));
         CheckFlag("hidden", resolver.Hidden(run));
         CheckFlag("smallCaps", resolver.SmallCaps(run)); CheckFlag("allCaps", resolver.AllCaps(run));
+        if (item.TryGetProperty("strikethrough", out var strike) && resolver.Strikethrough(run) != strike.GetString())
+        { errors.Add("Run formatting differs: strikethrough"); }
         if (item.TryGetProperty("emphasis", out var emphasis) && resolver.Emphasis(run) != emphasis.GetString())
         { errors.Add("Run formatting differs: emphasis"); }
         CheckFlag("complexBold", resolver.ComplexBold(run)); CheckFlag("complexItalic", resolver.ComplexItalic(run));

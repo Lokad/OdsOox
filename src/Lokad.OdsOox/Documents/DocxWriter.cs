@@ -527,7 +527,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         => await WriteRunPropertiesAsync(writer, format, style, 0, false, null, context).ConfigureAwait(false);
 
     private Task WriteStyleRunPropertiesAsync(XmlWriter writer, WordRunFormat format)
-        => WriteRunPropertiesAsync(writer, format.WithoutGlyphEffects(), null, 0, false, null, null, true, context);
+    {
+        // A single strike cannot clear an inherited double strike without writing both
+        // native switches. When the source uses double strikes, resolve both on runs.
+        if (styles.HasDoubleStrikethrough) { format = format with { Strike = default }; }
+        return WriteRunPropertiesAsync(writer, format.WithoutGlyphEffects(), null, 0, false, null, null, true, context);
+    }
 
     public static Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordTextCombination? combination, ConversionContext context)
         => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, false, context);
@@ -612,7 +617,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.TextTransform == OdtTextTransform.Uppercase && format.SmallCaps != true)
         { await Value(writer, "caps", "1").ConfigureAwait(false); }
         else if (format.SmallCaps is { } smallCaps) { await Value(writer, "smallCaps", smallCaps ? "1" : "0").ConfigureAwait(false); }
-        if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
+        if (format.Strike.Resolve(styleDefinition, context) is { } strike)
+        {
+            var property = strike == OdfLineType.Double ? "dstrike" : "strike";
+            await Value(writer, property, strike == OdfLineType.None ? "0" : "1").ConfigureAwait(false);
+        }
         if (relief)
         {
             await Value(writer, format.Relief == WordFontRelief.Embossed ? "emboss" : "imprint", "1").ConfigureAwait(false);

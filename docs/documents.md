@@ -180,7 +180,7 @@ original permissions and any existing subset remain unchanged. Editor resaves ca
 
 | Formatting | Supported subset |
 | --- | --- |
-| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB/automatic color, underline, solid strike/removal |
+| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB/automatic color, underline, single and double strikethrough |
 | Run placement | Superscript/subscript, percentage offsets, relative heights and baseline resets |
 | Paragraphs | Horizontal LTR/RTL direction, alignment, spacing, indents, mixed-script autospace, keep controls and paired widow/orphan limits |
 | Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
@@ -193,6 +193,12 @@ double-line combinations require diagnosed loss and retain the supported parts o
 Numeric and other named thicknesses require loss permission and use automatic sizing.
 Fixed underline colors are applied to the converted runs and labels. Named Word styles retain
 the line pattern and weight, keeping font-color resets stable across Word saves.
+
+Strikethrough retains single and double solid lines, automatic weight, font color and continuous
+spacing. In documents with double strikethrough, the converter applies the resolved line to
+each run and label so inherited styles can switch or clear it. Patterns, separate colors,
+explicit widths, word-only lining and glyph substitutions require diagnosed loss. Lossy
+conversion keeps the text and its native solid line count.
 
 Automatic hyphenation supports paragraph-style `fo:hyphenate`, inheritance and explicit resets in
 all text stories. Unselected paragraphs remain disabled when another style enables it.
