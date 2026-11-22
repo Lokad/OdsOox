@@ -514,18 +514,19 @@ internal sealed partial class OpenFormula
             call.GeneratedLet = GeneratedLetOperand(argument)?.Program;
             return TokenText(argument);
         }
-        // A value operator cannot return a cell reference. ISREF accepts its result
-        // while preserving the live operand references in the generated formula.
-        if (call.Name == "ISREF" || HasValueOperator(argument)) { return "ISREF(" + TokenText(argument) + ")"; }
+        // ISREF accepts value and error expressions while preserving their live operands.
+        if (call.Name == "ISREF" || IsLiteralOperandError(argument) || IsValueExpression(argument))
+        { return "ISREF(" + TokenText(argument) + ")"; }
         // OpenFormula does not propagate errors from this predicate. Excel can
         // signal an invalid argument when a reference-valued expression fails.
         var expression = "IFERROR(_xlfn.ISFORMULA(" + Argument(argument) + "),FALSE())";
         CheckNesting(expression, call.Name);
         return expression;
 
-        bool HasValueOperator((int Start, int End) operand)
+        bool IsValueExpression((int Start, int End) operand)
         {
             var (first, last) = Unwrap(operand);
+            if (last == first + 2 && tokens[first].Text == "NA(" && tokens[first + 1].Text == ")") { return true; }
             var depth = 0;
             for (var index = first; index < last; index++)
             {

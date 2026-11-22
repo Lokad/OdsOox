@@ -30,6 +30,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=n((SUM([.A1:.B2])))", "N(SUM(A1:B2))")]
     [InlineData("of:=t(OperandCell)", "T(OperandCell)")]
     [InlineData("of:=ISFORMULA(TargetCell)", "IFERROR(_xlfn.ISFORMULA(TargetCell),FALSE())")]
+    [InlineData("of:=ISFORMULA(NA())", "ISREF(NA())")]
     [InlineData("of:=ISREF([.A1:.C3]![.B1:.B4])", "ISREF(A1:C3 B1:B4)")]
     [InlineData("of:=ISREF([.A1]~[.B1:.B2])", "ISREF((A1,B1:B2))")]
     [InlineData("""of:=uNiCoDe(("🧮tail"))+UNICODE("é")""", """_xlfn.UNICODE("🧮tail")+_xlfn.UNICODE("é")""")]
