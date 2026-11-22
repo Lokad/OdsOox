@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal static class WordSectionWriter
 {
-    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, bool mirrorMargins, bool formModeDeclared, ConversionContext context)
+    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, bool mirrorMargins, bool formModeDeclared, bool pageWideFootnotes, ConversionContext context)
     {
         var page = section.Page;
         await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -103,6 +103,13 @@ internal static class WordSectionWriter
         if (page.Vertical is { } vertical) { await DocxWriter.Value(writer, "vAlign", vertical).ConfigureAwait(false); }
         if (bindings is not null && section.Start != "continuous") { await DocxWriter.Value(writer, "titlePg", section.FirstPage && bindings.First ? "1" : "0").ConfigureAwait(false); }
         if (page.RightGutter) { await DocxWriter.Value(writer, "rtlGutter", "1").ConfigureAwait(false); }
+        if (pageWideFootnotes)
+        {
+            // A page can span several continuous sections. Each must declare the same note width.
+            await writer.WriteStartElementAsync("w15", "footnoteColumns", DocxWriter.Word2013).ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "val", "1").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Attribute(string name, int value) => DocxWriter.Attribute(writer, name, value.ToString(CultureInfo.InvariantCulture));
         void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Text columns cannot fit the page body at native twip precision.");

@@ -4,13 +4,15 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentComments comments, DocumentRevisions revisions, DocumentVariables variables, DocumentFonts fonts, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentComments comments, DocumentRevisions revisions, DocumentVariables variables, DocumentFonts fonts, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, bool pageWideFootnotes, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     public const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
     private const string Word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
+    internal const string Word2013 = "http://schemas.microsoft.com/office/word/2012/wordml";
+    private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     internal const int MaximumBaselineHalfPoints = 3168;
     private WordHyphenationBoundary? boundaryHyphenation;
     private bool HasFontTable => styles.HasFontFaces || fonts.HasParts;
@@ -22,6 +24,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
         await Start(writer, "document").ConfigureAwait(false);
+        if (pageWideFootnotes)
+        {
+            await writer.WriteAttributeStringAsync("xmlns", "w15", null, Word2013).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("mc", "Ignorable", MarkupCompatibility, "w15").ConfigureAwait(false);
+        }
         await Start(writer, "body").ConfigureAwait(false);
         await links.WriteTopAsync(writer).ConfigureAwait(false);
         await reader.WriteBodyAsync(writer).ConfigureAwait(false);
@@ -56,6 +63,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
     public async Task FinishPartsAsync()
     {
+        var modernFootnotes = pageWideFootnotes;
+        if (modernFootnotes && (styles.HyphenationZone is > 0 || settings.RequiresLegacyLeading || settings.KeepsPageStartSpacing))
+        {
+            // Only the completed paragraph and story scan knows whether a positive zone is in use.
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("FootnoteInColumnToPageEnd requires Word mode 15, which cannot preserve positive hyphenation zones, disabled external leading or enabled page-start spacing. Lossy conversion keeps those layout policies and leaves footnotes in the text columns."); }
+            finally { context.Part = part; }
+            modernFootnotes = false;
+        }
         await images.WriteReferencedThumbnailAsync(archive, "word").ConfigureAwait(false);
         boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
         foreach (var part in properties.Parts)
@@ -230,7 +246,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     { await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
-                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity, boundaryHyphenation).ConfigureAwait(false);
+                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity, boundaryHyphenation, modernFootnotes).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await settings.WriteRevisionSessionsAsync(writer).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -536,7 +552,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (opacity is not null)
         {
             await writer.WriteAttributeStringAsync("xmlns", "w14", null, Word2010).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync("mc", "Ignorable", "http://schemas.openxmlformats.org/markup-compatibility/2006", "w14").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("mc", "Ignorable", MarkupCompatibility, "w14").ConfigureAwait(false);
         }
         if (style is not null) { await Value(writer, "rStyle", style).ConfigureAwait(false); }
         if (format.Font is not null || format.AsianFont is not null || format.ComplexFont is not null)

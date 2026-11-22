@@ -27,6 +27,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     public DocumentRevisions Revisions { get; } = new(budget, context);
     public DocumentVariables Variables { get; } = new(links, budget, context);
     public bool HasProtectedSections => layouts.HasProtectedSections;
+    public bool PageWideFootnotes { get; private set; }
     private DocumentNote? noteBody;
     private bool commentBody;
     private bool textBoxStory;
@@ -105,6 +106,16 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         formModeDeclared |= layouts.HasProtectedSections;
         Notes.Separator = pages.FootnoteSeparator;
         styles.MultipleColumns = layouts.MultipleColumns;
+        if (settings.FootnotesAtPageEnd && Notes.HasBodies(false) && layouts.HasLocalColumns)
+        {
+            if (layouts.HasMultiColumnPages)
+            {
+                var part = context.Part; context.Part = "settings.xml";
+                try { context.Unsupported("FootnoteInColumnToPageEnd on pages with multiple columns and local column layouts has no qualified mapping. Lossy conversion retains native footnotes in text columns."); }
+                finally { context.Part = part; }
+            }
+            else { PageWideFootnotes = true; }
+        }
         if (styles.HasListReferences && contentNeeds.Lists)
         {
             context.Part = "content.xml";
@@ -218,7 +229,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             await WriteImageCarrierAsync(writer).ConfigureAwait(false);
         }
         frameBindings?.Verify();
-        if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context).ConfigureAwait(false); }
+        if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context).ConfigureAwait(false); }
         else if (Notes.Any || formModeDeclared)
         {
             await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -450,7 +461,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, styles.RelativeTabs,
             directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
             pageBreak,
-            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context),
+            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context),
             xml.Is(OdfPackage.Text, "h"));
         var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody || textBoxStory ? null : Revisions.ParagraphMark(continuation.Position);
         if (historicalEnd?.Properties is { } current)
@@ -959,7 +970,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.Attribute(writer, "line", "1").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "lineRule", "exact").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context).ConfigureAwait(false); }
+        if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, deletionBody, links, budget, context);
         await WriteDrawingsAsync(paragraph, drawings).ConfigureAwait(false);

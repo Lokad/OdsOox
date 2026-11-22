@@ -18,6 +18,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private Property seen;
     public bool? TabsRelativeToIndent { get; private set; }
     public bool? SingleColumnBreakAsPageBreak { get; private set; }
+    public bool FootnotesAtPageEnd { get; private set; }
     public bool HasFormProtectionMode => protectForm is not null;
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
@@ -29,7 +30,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession
         | Property.FormerLineSpacing | Property.ShrinkFirstLine | Property.LegacySmallCaps
         | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition
-        | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks)) != Property.None;
+        | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
+        | Property.FootnotesAtPageEnd)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -111,6 +113,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
                     (Group.Configuration, "AlignTabStopPosition") => Property.AlignTabStopPosition,
                     (Group.Configuration, "TreatSingleColumnBreakAsPageBreak") => Property.SingleColumnBreakAsPageBreak,
+                    (Group.Configuration, "FootnoteInColumnToPageEnd") => Property.FootnotesAtPageEnd,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
@@ -255,6 +258,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         SingleColumnBreakAsPageBreak = value;
                         if (!value) { context.Unsupported("TreatSingleColumnBreakAsPageBreak=false has no equivalent editing policy in Word. Lossy conversion omits dormant column breaks in single-column body flow."); }
                         break;
+                    case Property.FootnotesAtPageEnd: FootnotesAtPageEnd = value; break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
@@ -359,10 +363,11 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (characterCompression is { } compression) { await DocxWriter.Value(writer, "characterSpacingControl", compression).ConfigureAwait(false); }
     }
 
-    public async Task WriteCompatibilityAsync(XmlWriter writer, bool textEffects, WordHyphenationBoundary? boundary)
+    public async Task WriteCompatibilityAsync(XmlWriter writer, bool textEffects, WordHyphenationBoundary? boundary, bool pageWideFootnotes)
     {
+        var modernLayout = pageWideFootnotes || boundary is { Allow: false };
         if (externalLeading is null && underlineTrailingSpace is null && manualBreak is null && tableGridHeight is null
-            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null && !textEffects && boundary is null) { return; }
+            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null && !textEffects && boundary is null && !pageWideFootnotes) { return; }
         await DocxWriter.Start(writer, "compat").ConfigureAwait(false);
         if (externalLeading is { } leading) { await Flag("noLeading", !leading).ConfigureAwait(false); }
         // This switch also defaults to false; some readers ignore an explicit false value.
@@ -373,10 +378,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (printerMetrics is { } metrics) { await Flag("usePrinterMetrics", metrics).ConfigureAwait(false); }
         if (tableGridHeight is { } height) { await Flag("adjustLineHeightInTable", height).ConfigureAwait(false); }
         if (paragraphSpacing is { } spacing) { await Flag("doNotUseHTMLParagraphAutoSpacing", spacing).ConfigureAwait(false); }
-        if (textEffects || boundary is { Allow: false })
+        if (textEffects || modernLayout)
         {
-            // Text fills need mode 14 or later; boundary keeping only works in mode 15.
-            await Compatibility("compatibilityMode", boundary is { Allow: false } ? "15" : "14").ConfigureAwait(false);
+            // Text fills work in mode 14. Page-wide footnotes and hyphenation boundary keeping need mode 15.
+            await Compatibility("compatibilityMode", modernLayout ? "15" : "14").ConfigureAwait(false);
         }
         if (boundary is { } keeping)
         {
@@ -408,5 +413,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32, RevisionRoot = 1UL << 33, RevisionSession = 1UL << 34,
         FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36, LegacySmallCaps = 1UL << 37,
         TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40,
-        SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43 }
+        SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
+        FootnotesAtPageEnd = 1UL << 44 }
 }

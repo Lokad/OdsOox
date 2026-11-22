@@ -541,6 +541,11 @@ document-end. Each repeated note gets a new native body/ID. Cross-story links re
 For files whose `meta:generator` identifies LibreOffice, an explicit note start is a zero-based
 offset. Writer footnotes that restart on each page begin at one and discard the inactive offset.
 Other ODF inputs use the declared first number directly.
+On single-column pages with multicolumn sections, Writer's `FootnoteInColumnToPageEnd`
+places existing footnotes across the page. The DOCX uses a single footnote column in
+each section and Word compatibility mode 15. Loss permission is required when the
+document also has multicolumn pages, positive hyphenation zones, disabled external
+leading or enabled page-start spacing.
 Section/chapter configuration, note masters, affixes, synchronized letters and continuation notices
 need diagnosed fallback; nested notes and notes in headers/footers are unsupported.
 

@@ -75,7 +75,7 @@ public static class TextDocumentConverter
         {
             await fonts.WritePartsAsync(archive).ConfigureAwait(false);
             await images.WritePartsAsync(archive, "word").ConfigureAwait(false);
-            var writer = new DocxWriter(archive, styles, numbering, tables, pages, reader.Notes, reader.Comments, reader.Revisions, reader.Variables, fonts, images, links, properties, package.Rdf, settings, scope, context);
+            var writer = new DocxWriter(archive, styles, numbering, tables, pages, reader.Notes, reader.Comments, reader.Revisions, reader.Variables, fonts, images, links, properties, package.Rdf, settings, reader.PageWideFootnotes, scope, context);
             await writer.WriteDocumentAsync(reader).ConfigureAwait(false);
             await writer.WriteStoriesAsync(reader).ConfigureAwait(false);
             await writer.WriteNotesAsync(reader).ConfigureAwait(false);

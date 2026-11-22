@@ -14,6 +14,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     public NativeSection? Final { get; private set; }
     public IReadOnlyList<NativeSection> ExplicitPages => explicitPages;
     public bool MultipleColumns { get; private set; }
+    public bool HasLocalColumns { get; private set; }
+    public bool HasMultiColumnPages { get; private set; }
     public bool HasProtectedSections { get; private set; }
     public NativeSection? EndAt(XmlSourcePosition position, bool table)
         => ends.TryGetValue(position, out var end) && end.Table == table ? end.Section : null;
@@ -107,6 +109,9 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             pages.SelectPage(nextPage);
             var columns = region ?? nextPage.Columns;
             MultipleColumns |= columns.Count > 1;
+            HasMultiColumnPages |= nextPage.Columns.Count > 1;
+            var localColumns = !columns.Same(nextPage.Columns);
+            HasLocalColumns |= localColumns;
             var singleColumnPolicy = columns.Count == 1 ? singleColumnBreakAsPageBreak : null;
             var before = Break(format.Paragraph.BreakBefore);
             if (singleColumnPolicy is { } startsPage)
@@ -153,7 +158,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             if (!hasBlock) { current = new(nextPage, columns, "nextPage", number) { FirstPage = firstPage, ProtectionRegion = protection }; }
             else if (different || jump is not null)
             { End(); current = new(nextPage, columns, jump ?? "continuous", number) { FirstPage = firstPage, ProtectionRegion = protection }; enabled = true; }
-            if (!columns.Same(nextPage.Columns)) { enabled = true; }
+            if (localColumns) { enabled = true; }
             previous = xml.Position; previousTable = table; hasBlock = true; page = nextPage;
             if (master is { Length: > 0 }) { activeMaster = master; }
             pending = Break(format.Paragraph.BreakAfter);

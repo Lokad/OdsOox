@@ -144,6 +144,121 @@ public sealed class DocumentLayoutSettingsTests
         });
     }
 
+    [Fact]
+    public async Task PageWideFootnotesKeepTextColumnsAndNativeNoteBodies()
+    {
+        using var baseline = FootnoteColumnSource(null);
+        using var input = FootnoteColumnSource(" &#x9;1 ");
+        var expected = await TextDocumentConversionTests.ConvertBytes(baseline);
+        using var baselineZip = new ZipArchive(new MemoryStream(expected));
+        var bytes = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(bytes, path =>
+        {
+            Assert.Empty(TargetValidation.Validate(path));
+            using var zip = ZipFile.OpenRead(path);
+            var w = TextDocumentConversionTests.W;
+            XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+            XNamespace mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+            var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            Assert.Equal("w15", (string?)doc.Root?.Attribute(mc + "Ignorable"));
+            var sections = doc.Descendants(w + "sectPr").ToArray();
+            Assert.Equal(new[] { "1", "2", "1" }, sections.Select(s => (string?)s.Element(w + "cols")?.Attribute(w + "num")));
+            Assert.All(sections, section => Assert.Equal("1", (string?)Assert.Single(section.Elements(w15 + "footnoteColumns")).Attribute(w + "val")));
+            var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+            var mode = Assert.Single(settings.Descendants(w + "compatSetting"), el => (string?)el.Attribute(w + "name") == "compatibilityMode");
+            Assert.Equal("15", (string?)mode.Attribute(w + "val"));
+            foreach (var el in doc.Descendants(w15 + "footnoteColumns").ToArray()) { el.Remove(); }
+            doc.Root?.Attribute(mc + "Ignorable")?.Remove();
+            doc.Root?.Attribute(XNamespace.Xmlns + "mc")?.Remove();
+            doc.Root?.Attribute(XNamespace.Xmlns + "w15")?.Remove();
+            Assert.True(XNode.DeepEquals(TextDocumentConversionTests.Read(baselineZip, "word/document.xml").Root, doc.Root));
+            Assert.True(XNode.DeepEquals(TextDocumentConversionTests.Read(baselineZip, "word/footnotes.xml").Root,
+                TextDocumentConversionTests.Read(zip, "word/footnotes.xml").Root));
+        });
+    }
+
+    [Theory]
+    [InlineData("false", true, true)]
+    [InlineData("true", false, true)]
+    [InlineData("true", true, false)]
+    public async Task InactiveFootnoteColumnPolicyUsesIdenticalNativeLayout(string value, bool localColumns, bool footnote)
+    {
+        using var baseline = FootnoteColumnSource(null, localColumns, footnote);
+        using var input = FootnoteColumnSource(value, localColumns, footnote);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await TextDocumentConversionTests.ConvertBytes(input));
+    }
+
+    [Fact]
+    public async Task ActiveFootnoteColumnPolicyWithMultiColumnPagesRequiresLossPermission()
+    {
+        using var input = FootnoteColumnSource("true", multiColumnPage: true);
+        using var baseline = FootnoteColumnSource(null, multiColumnPage: true);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        sink.Diagnostics.Clear();
+        input.Position = 0;
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("FootnoteInColumnToPageEnd", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), bytes);
+    }
+
+    [Theory]
+    [InlineData("zone")]
+    [InlineData("leading")]
+    [InlineData("pageStart")]
+    public async Task PageWideFootnotesRequireLossPermissionWithLegacyLayoutPolicies(string legacyLayout)
+    {
+        using var input = FootnoteColumnSource("true", legacyLayout: legacyLayout);
+        using var baseline = FootnoteColumnSource(null, legacyLayout: legacyLayout);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        sink.Diagnostics.Clear();
+        input.Position = 0;
+        using var output = new ZipArchive(new MemoryStream(await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        using var expected = new ZipArchive(new MemoryStream(await TextDocumentConversionTests.ConvertBytes(baseline)));
+        Assert.Contains("FootnoteInColumnToPageEnd requires Word mode 15", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.True(XNode.DeepEquals(TextDocumentConversionTests.Read(expected, "word/settings.xml").Root,
+            TextDocumentConversionTests.Read(output, "word/settings.xml").Root));
+    }
+
+    private static MemoryStream FootnoteColumnSource(string? value, bool localColumns = true, bool footnote = true,
+        bool multiColumnPage = false, string? legacyLayout = null)
+    {
+        const string note = """
+            <text:note text:note-class="footnote"><text:note-citation>1</text:note-citation>
+              <text:note-body><text:p>Footnote text.</text:p></text:note-body></text:note>
+            """;
+        var zone = legacyLayout == "zone";
+        var binding = zone ? " text:style-name=\"Zone\"" : "";
+        var paragraph = $"<text:p{binding}>Middle{(footnote ? note : "")}</text:p>";
+        if (localColumns) { paragraph = $"""<text:section text:name="pair" text:style-name="Cols">{paragraph}</text:section>"""; }
+        var layouts = multiColumnPage
+            ? TextDocumentPageTests.PageStyles.Replace("style:num-format=\"I\"/>", """
+                style:num-format="I"><style:columns fo:column-count="2" fo:column-gap="0.2in"/></style:page-layout-properties>
+                """, StringComparison.Ordinal)
+            : TextDocumentPageTests.PageStyles;
+        var body = $"""<text:p text:style-name="A">First</text:p>{paragraph}<text:p>Last</text:p>""";
+        if (multiColumnPage) { body += """<text:p text:style-name="B">Next page</text:p>"""; }
+        var styles = TextDocumentPageTests.FlowStyles;
+        if (zone)
+        {
+            styles += """
+                <style:style style:name="Zone" style:family="paragraph"><style:text-properties fo:hyphenate="true"
+                  xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:hyphenation-zone="720"/></style:style>
+                """;
+        }
+        var input = TextDocumentConversionTests.Package(body, styles, layouts);
+        var flags = value is null ? "" : Item("FootnoteInColumnToPageEnd", "boolean", value);
+        if (legacyLayout == "leading") { flags += Item("AddExternalLeading", "boolean", "false"); }
+        if (legacyLayout == "pageStart") { flags += Item("AddParaTableSpacingAtStart", "boolean", "true"); }
+        if (flags.Length != 0) { DocumentSettingsTests.AddSettings(input, Group(flags)); }
+        return input;
+    }
+
     [Theory]
     [InlineData("true", "end")]
     [InlineData(" &#x9;1 ", "center")]
