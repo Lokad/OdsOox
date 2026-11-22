@@ -9,6 +9,7 @@ internal sealed partial class OpenFormula
     private bool ordinaryIndexArithmetic;
 
     private enum WorksheetIndexUse { Native, Scalar, SumRange, ReferenceTest, FormulaTest, FormulaStatus }
+    private enum IndexNumberUse { Arithmetic, Ordinal }
 
     private readonly record struct FinanceSliceKey(string Source, string Row, string Column, int Arity);
     private readonly record struct FinanceIndexOrdinals(string RawRow, string RawColumn, string Row, string Column, string First);
@@ -28,7 +29,7 @@ internal sealed partial class OpenFormula
             => selector == "0" ? fallback : char.IsAsciiDigit(selector[0]) ? selector : $"IF({selector},{selector},{fallback})";
     }
 
-    private string? CompileWorksheetIndexProjection(MappedCall call, MappedCall? consumer)
+    private string? CompileWorksheetIndexProjection(MappedCall call, MappedCall? consumer, bool preciseOrdinals)
     {
         var ordinary = call.WorksheetIndex != WorksheetIndexUse.Native;
         var consumerName = consumer?.Name ?? "";
@@ -144,12 +145,13 @@ internal sealed partial class OpenFormula
             string row, column;
             if (rowSteps is null && columnSteps is null)
             {
-                (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn, out var first);
+                (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn, preciseOrdinals, out var first);
                 if (reduction is not null) { ordinals = new(rawRow, rawColumn, row, column, first); }
             }
             else
             {
-                var (rowNumber, columnNumber) = BindIndexExpressions(scope, rowSteps, columnSteps, rawRow, rawColumn);
+                var (rowNumber, columnNumber) = BindIndexExpressions(scope, (tokens, rowSteps, rawRow),
+                    (tokens, columnSteps, rawColumn), preciseOrdinals);
                 if (rowSteps is not null) { rawRow = rowNumber; }
                 if (columnSteps is not null) { rawColumn = columnNumber; }
                 column = BindPosition(columnNumber, short.MaxValue);
@@ -165,7 +167,8 @@ internal sealed partial class OpenFormula
             {
                 if (TryFiniteNumber(input, out var number) && number >= 0 && number <= limit && number == Math.Truncate(number))
                 { return Dimension((int)number); }
-                var position = scope.Bind("position", $"TRUNC({input})");
+                var position = preciseOrdinals ? BindPreciseOrdinal(scope, input)
+                    : scope.Bind("position", $"TRUNC({input})");
                 return scope.Bind("ordinal", $"IF(ABS({position}+0.5)>{Dimension(limit)}.5,#VALUE!,{position})");
             }
         }
@@ -346,10 +349,11 @@ internal sealed partial class OpenFormula
         financeIndexArrayFormula = true;
     }
 
-    private static (string Row, string Column) BindFinanceIndexPositions(LetScope scope, string rawRow, string rawColumn, out string first)
+    private static (string Row, string Column) BindFinanceIndexPositions(LetScope scope, string rawRow, string rawColumn,
+        bool preciseOrdinals, out string first)
     {
         first = scope.Bind("operands", $"CHOOSE({{1;2}},{rawColumn},{rawRow})");
-        var valid = BindFinanceOrdinals(scope, first, "{32767.5;2147483647.5}");
+        var valid = BindFinanceOrdinals(scope, first, "{32767.5;2147483647.5}", preciseOrdinals);
         return (scope.Bind("ordinalRow", $"INDEX({valid},2)"), scope.Bind("ordinalColumn", $"INDEX({valid},1)"));
     }
 
@@ -375,13 +379,14 @@ internal sealed partial class OpenFormula
         return readsData ? ReadArithmeticSteps(start, end, pointwise: false, out _) : null;
     }
 
-    private (string Row, string Column) BindIndexExpressions(LetScope scope, IReadOnlyList<ArithmeticStep>? rowSteps,
-        IReadOnlyList<ArithmeticStep>? columnSteps, string rawRow, string rawColumn)
+    private (string Row, string Column) BindIndexExpressions(LetScope scope,
+        (IReadOnlyList<Token> Tokens, IReadOnlyList<ArithmeticStep>? Steps, string Raw) row,
+        (IReadOnlyList<Token> Tokens, IReadOnlyList<ArithmeticStep>? Steps, string Raw) column, bool preciseOrdinals)
     {
         var inputs = new List<string>();
         var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
-        AddInputs(columnSteps, rawColumn);
-        AddInputs(rowSteps, rawRow);
+        AddInputs(column.Tokens, column.Steps, column.Raw);
+        AddInputs(row.Tokens, row.Steps, row.Raw);
         if (inputs.Count > 254) { Limit("An INDEX position expression exceeds the XLSX CHOOSE argument bound."); }
         var packed = inputs[0];
         if (inputs.Count > 1)
@@ -389,17 +394,17 @@ internal sealed partial class OpenFormula
             var indexes = string.Join(';', Enumerable.Range(1, inputs.Count).Select(Dimension));
             packed = scope.Bind("operands", $"CHOOSE({{{indexes}}},{string.Join(',', inputs)})");
         }
-        var decoded = BindIndexNumbers(scope, packed, truncate: false);
+        var decoded = BindIndexNumbers(scope, packed, IndexNumberUse.Arithmetic, preciseOrdinals);
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        return (Evaluate(rowSteps, rawRow), Evaluate(columnSteps, rawColumn));
+        return (Evaluate(row.Tokens, row.Steps, row.Raw), Evaluate(column.Tokens, column.Steps, column.Raw));
 
-        void AddInputs(IReadOnlyList<ArithmeticStep>? steps, string raw)
+        void AddInputs(IReadOnlyList<Token> leaves, IReadOnlyList<ArithmeticStep>? steps, string raw)
         {
             if (steps is null) { Add(raw); return; }
             foreach (var step in steps)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (step.Operator == '\0' && IsData(tokens[step.Token])) { Add(tokens[step.Token].Text); }
+                if (step.Operator == '\0' && IsIndexArithmeticData(leaves[step.Token])) { Add(leaves[step.Token].Text); }
             }
         }
 
@@ -421,7 +426,7 @@ internal sealed partial class OpenFormula
             return value;
         }
 
-        string Evaluate(IReadOnlyList<ArithmeticStep>? steps, string raw)
+        string Evaluate(IReadOnlyList<Token> leaves, IReadOnlyList<ArithmeticStep>? steps, string raw)
         {
             if (steps is null) { return Read(raw); }
             var results = new string[steps.Count];
@@ -432,8 +437,8 @@ internal sealed partial class OpenFormula
                 var step = steps[slot];
                 if (step.Operator == '\0')
                 {
-                    var token = tokens[step.Token];
-                    results[slot] = IsData(token) ? Read(token.Text) : token.Text;
+                    var token = leaves[step.Token];
+                    results[slot] = IsIndexArithmeticData(token) ? Read(token.Text) : token.Text;
                     continue;
                 }
                 var right = results[step.Right];
@@ -461,26 +466,41 @@ internal sealed partial class OpenFormula
             return scope.Bind("computed", $"IF(ISERROR({fault}),{fault},{results[^1]})");
         }
 
-        static bool IsData(Token token) => token.Area is not null || token.Text.StartsWith('"');
         static bool SmallLiteral(string value) => TryFiniteNumber(value, out var number) && Math.Abs(number) <= int.MaxValue;
     }
 
-    private static string BindFinanceOrdinals(LetScope scope, string operands, string limits)
+    private static bool IsIndexArithmeticData(Token token) => token.ScalarCell || token.Area is not null || token.Text.StartsWith('"');
+
+    private static string BindFinanceOrdinals(LetScope scope, string operands, string limits, bool precise)
     {
-        var positions = BindIndexNumbers(scope, operands, truncate: true);
-        // Signed-width overflow occurs during coercion. In-width negative ordinals fail after both coercions.
-        return scope.Bind("valid", $"IF(ABS({positions}+0.5)>{limits},#VALUE!,{positions})");
+        var numbers = BindIndexNumbers(scope, operands, IndexNumberUse.Ordinal, precise);
+        var positions = precise ? BindPreciseOrdinal(scope, numbers) : numbers;
+        return BindSignedIndexOrdinal(scope, positions, limits);
     }
 
-    private static string BindIndexNumbers(LetScope scope, string operands, bool truncate)
+    // Signed-width overflow occurs during coercion. In-width negative ordinals fail after both coercions.
+    private static string BindSignedIndexOrdinal(LetScope scope, string positions, string limits)
+        => scope.Bind("valid", $"IF(ABS({positions}+0.5)>{limits},#VALUE!,{positions})");
+
+    private static string BindPreciseOrdinal(LetScope scope, string number)
+    {
+        // Above the signed row width, only the sign and overflow are relevant.
+        var magnitude = scope.Bind("ordinalMagnitude", $"IF(ABS({number})>2147483649,2147483649,ABS({number}))");
+        var floor = BindNonnegativeFloor(scope, "ordinal", magnitude, pointwise: true);
+        var scale = BindIntegerScale(scope, "ordinal", floor, pointwise: true);
+        return scope.Bind("positions", $"SIGN({number})*({floor}+{RoundAcrossInteger(magnitude, floor, scale)})");
+    }
+
+    private static string BindIndexNumbers(LetScope scope, string operands, IndexNumberUse use, bool precise)
     {
         var trimmed = scope.Bind("trimmed", $"IF(ISTEXT({operands}),TRIM({operands}),{operands})");
         var text = scope.Bind("text", $"""IF(MID({trimmed},11,1)="T",REPLACE({trimmed},11,1," "),{trimmed})""");
         var clock = scope.Bind("clock", $"""ISNUMBER(IFERROR(LEFT({text},FIND(":",{text})-1)*1,""))""");
         var number = scope.Bind("number", $"IFERROR({Numeric(text)},"
             + $"""IF({clock}*(LEFT({text},1)="-"),-{Numeric($"MID({text},2,32767)")},IF({text}="TRUE",1,IF({text}="FALSE",0,#VALUE!))))""");
+        if (precise) { number = BindIndexDecimalText(scope, text, number); }
         var date = scope.Bind("date", $"IF(ISTEXT({text})*(1-{clock}),IFERROR(DATEVALUE({text}),-1),-1)");
-        if (!truncate)
+        if (use == IndexNumberUse.Arithmetic)
         {
             var iso = scope.Bind("iso", $"""ISTEXT({text})*(MID({text},5,1)="-")*(MID({text},8,1)="-")""");
             var digits = scope.Bind("digits", $"LEFT({text},4)&MID({text},6,2)&MID({text},9,2)");
@@ -505,10 +525,30 @@ internal sealed partial class OpenFormula
         var shifted = scope.Bind("shifted", $"""SUBSTITUTE({text},"1899","2299")""");
         var shiftedDate = scope.Bind("shiftedDate", $"IF(({date}<0)*ISTEXT({text}),IFERROR(DATEVALUE({shifted}),0),0)");
         var shift = scope.Bind("shift", "2-DATE(1900,1,1)");
-        var nearEpoch = $"IF(ABS({shiftedDate}-146097)<2,TRUNC({shifted}*1-146097),{number})";
+        var shiftedNumber = $"{shifted}*1-146097";
+        if (!precise) { shiftedNumber = $"TRUNC({shiftedNumber})"; }
+        var nearEpoch = $"IF(ABS({shiftedDate}-146097)<2,{shiftedNumber},{number})";
         return scope.Bind("positions", $"IF(({date}>0)*({date}<60),{number}+{shift},IF(({date}=60)*{shift},#VALUE!,{nearEpoch}))");
 
-        string Numeric(string value) => truncate ? $"TRUNC({value})" : $"{value}*1";
+        string Numeric(string value) => use == IndexNumberUse.Ordinal && !precise ? $"TRUNC({value})" : $"{value}*1";
+    }
+
+    private static string BindIndexDecimalText(LetScope scope, string text, string numeric)
+    {
+        // Excel reads only 15 digits from decimal text. Read the fractional
+        // digits independently before applying Calc's integer approximation.
+        var signed = scope.Bind("signedText", $"""(LEFT({text},1)="+")+(LEFT({text},1)="-")""");
+        var unsigned = scope.Bind("unsignedText", $"MID({text},1+{signed},32767)");
+        var dot = scope.Bind("decimalPoint", $"""IFERROR(FIND(".",{unsigned}),0)""");
+        var fractional = scope.Bind("fractionalText", $"IF({dot},MID({unsigned},{dot}+1,32767),\"\")");
+        var head = scope.Bind("decimalHead", $"LEFT({fractional},15)");
+        var tail = scope.Bind("decimalTail", $"MID({fractional},16,15)");
+        var integral = $"""("0"&LEFT({unsigned},{dot}-1))*1""";
+        var fraction = $"{head}*1/POWER(10,LEN({head}))+IFERROR({tail}*1/POWER(10,15+LEN({tail})),0)";
+        var signedNumber = $"""IF(LEFT({text},1)="-",-1,1)*({integral}+{fraction})""";
+        var plainDecimal = $"""(LEN({head})>=5)*(LEN({fractional})<=30)*(TEXT({head}*1,REPT("0",LEN({head})))={head})"""
+            + $"""*IF(LEN({tail}),TEXT({tail}*1,REPT("0",LEN({tail})))={tail},1)*ISNUMBER({numeric})""";
+        return scope.Bind("extendedNumber", $"IFERROR(IF(ISTEXT({text})*{plainDecimal},{signedNumber},{numeric}),{numeric})");
     }
 
     private string BindFinanceOperand(LetScope scope, string stem, (int Start, int End) argument, out string? selectionFailure)
@@ -562,7 +602,7 @@ internal sealed partial class OpenFormula
         var indexes = string.Join(';', Enumerable.Range(1, operands.Count).Select(Dimension));
         var limits = string.Join(';', Enumerable.Repeat("32767.5;2147483647.5", selections.Count));
         var packed = scope.Bind("operands", $"CHOOSE({{{indexes}}},{string.Join(',', operands)})");
-        var valid = BindFinanceOrdinals(scope, packed, $"{{{limits}}}");
+        var valid = BindFinanceOrdinals(scope, packed, $"{{{limits}}}", precise: false);
         for (var index = 0; index < selections.Count; index++)
         {
             var ordinals = selections[index].Ordinals;

@@ -56,7 +56,7 @@ internal sealed partial class OpenFormula
         if (!TryScalarIndexCoordinates(call, out var row, out var column))
         {
             if (consumer is not null && (call.FinanceIndex || IsParityFunction(parent) || IsMappedTextFunction(parent)))
-            { return CompileWorksheetIndexProjection(call, consumer); }
+            { return CompileWorksheetIndexProjection(call, consumer, preciseOrdinals: false); }
             return UnsupportedReference("INDEX in a " + owner + " operand requires positive literal row and column indexes.");
         }
         if (call.FinanceIndex && !IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: false))

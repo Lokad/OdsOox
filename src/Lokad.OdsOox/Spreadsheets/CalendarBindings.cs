@@ -393,6 +393,14 @@ internal sealed partial class OpenFormula
             finally { activeGuard = previous; }
         }
 
+        public TResult WithoutGuard<TResult>(Func<TResult> compile)
+        {
+            var previous = activeGuard;
+            activeGuard = null;
+            try { return compile(); }
+            finally { activeGuard = previous; }
+        }
+
         private string Add(string name, string expression, LetOperand? operand)
         {
             if (activeGuard is { } guard) { expression = $"IF({guard},{expression},0)"; }

@@ -302,9 +302,10 @@ at the caller. A complete `INDEX` argument to `SUM` consumes the whole selected 
 counts logical cells, ignores text and preserves column-order errors.
 An omitted pair of positions defaults to zero on both axes, retaining the whole reference.
 Selector arithmetic with `+`, `-`, `*`, `/` and `%` over single cells and literals coerces
-numeric, logical, ISO date and clock text before calculating. `INDEX` truncates the result
-and checks signed position limits. Text very close to an integer can select a different
-position in Excel. Other nested functions use the editor's coercion.
+numeric, logical, ISO date and clock text before calculating. `INDEX` checks signed position
+limits after rounding toward zero. Worksheet comparisons preserve Calc's approximate
+rounding for numbers and ordinary decimal text. Other `INDEX` consumers can select a
+different position in Excel for decimal text very close to an integer.
 
 `FV`, `PV` and `PMT` keep scalar rates, period counts, amounts and payment timing
 editable. An omitted balance or timing uses zero. Nonzero timing means payment at

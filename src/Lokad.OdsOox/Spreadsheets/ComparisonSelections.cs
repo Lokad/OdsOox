@@ -27,6 +27,8 @@ internal sealed partial class OpenFormula
         SelectionExpression Row, SelectionExpression Column)
     {
         public ComparisonIndexProjection? Projection { get; init; }
+        public bool HasNestedSelection => Row.Tokens.Any(static token => token.ComparisonSelectionEnd > 0)
+            || Column.Tokens.Any(static token => token.ComparisonSelectionEnd > 0);
     }
 
     private sealed record ComparisonIndexProjection(LetProgram Program, string Reference, string Failure);

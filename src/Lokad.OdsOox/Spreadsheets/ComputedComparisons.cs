@@ -79,7 +79,7 @@ internal sealed partial class OpenFormula
         (string Expression, LetProgram? Program, bool UsesArray, bool UsesIndex) Compile(bool packSelectors, bool compactNames)
         {
             var scope = compactNames ? new LetScope(prefix, true, NextVariableBalanceBinding) : CreateScalarArithmeticScope(prefix);
-            var arithmetic = new ScalarArithmeticBindings(this, scope, packSelectors);
+            var arithmetic = new ScalarArithmeticBindings(this, scope, packSelectors, preciseNumericText: false);
             var a = arithmetic.Bind(tokens, lhs);
             var b = arithmetic.Bind(tokens, rhs);
             var av = Comparable(a, b);
@@ -135,14 +135,14 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private sealed class ScalarArithmeticBindings(OpenFormula formula, LetScope scope, bool packSelectors)
+    private sealed class ScalarArithmeticBindings(OpenFormula formula, LetScope scope, bool packSelectors, bool preciseNumericText)
     {
         // Short CHOOSE lists also work in Calc when the source uses a long IF chain.
         private const int ChoiceGroupSize = 16;
         private readonly Dictionary<string, string> references = new(StringComparer.Ordinal);
         private readonly Dictionary<ScalarArithmeticOperand, string> numbers = [];
 
-        public ScalarArithmeticBindings(OpenFormula formula, LetScope scope) : this(formula, scope, false) { }
+        public ScalarArithmeticBindings(OpenFormula formula, LetScope scope) : this(formula, scope, false, false) { }
         public bool UsesArray { get; private set; }
         public bool UsesIndex { get; private set; }
 
@@ -226,21 +226,12 @@ internal sealed partial class OpenFormula
             }
 
             var range = index.Range;
-            var rowInput = Bind(index.Row.Tokens, index.Row.Steps);
-            var columnInput = Bind(index.Column.Tokens, index.Column.Steps);
+            var (rowInput, columnInput) = BindInputs();
             var rowLiteral = LiteralOrdinal(rowInput.Raw, int.MaxValue);
             var columnLiteral = LiteralOrdinal(columnInput.Raw, short.MaxValue);
-            string row, column;
-            if (rowLiteral is null && columnLiteral is null)
-            {
-                (row, column) = BindFinanceIndexPositions(scope, rowInput.Raw, columnInput.Raw, out _);
-                formula.financeIndexArrayFormula = true;
-            }
-            else
-            {
-                row = rowLiteral ?? BindFinanceOrdinals(scope, rowInput.Raw, "2147483647.5");
-                column = columnLiteral ?? BindFinanceOrdinals(scope, columnInput.Raw, "32767.5");
-            }
+            // The decoder only reads the guarded inputs. The selected range
+            // below remains guarded so an inactive branch does not read it.
+            var (row, column) = scope.WithoutGuard(BindPositions);
             var selector = scope.Bind("", GuardErrors($"0*{column}+{row}", rowInput, columnInput, row, column));
             var height = scope.Bind("", $"ROWS({range})");
             var width = scope.Bind("", $"COLUMNS({range})");
@@ -261,6 +252,37 @@ internal sealed partial class OpenFormula
 
             ScalarArithmeticOperand SelectedIndex(string value, string reference, string failure)
                 => BindSelectionStatus(value, $"IF({failure},0,IF(ISBLANK({reference}),2,1))");
+
+            (ScalarArithmeticOperand Row, ScalarArithmeticOperand Column) BindInputs()
+            {
+                if (HasIndexArithmetic(index.Row) && HasIndexArithmetic(index.Column))
+                {
+                    formula.financeIndexArrayFormula = true;
+                    var (a, b) = formula.BindIndexExpressions(scope, (index.Row.Tokens, index.Row.Steps, ""),
+                        (index.Column.Tokens, index.Column.Steps, ""), preciseOrdinals: true);
+                    return (new(a, ScalarOperandType.Number, null, true), new(b, ScalarOperandType.Number, null, true));
+                }
+                var selectors = new ScalarArithmeticBindings(formula, scope, packSelectors: false, preciseNumericText: true);
+                return (selectors.Bind(index.Row.Tokens, index.Row.Steps), selectors.Bind(index.Column.Tokens, index.Column.Steps));
+            }
+
+            (string Row, string Column) BindPositions()
+            {
+                if (rowLiteral is null && columnLiteral is null && rowInput.CanBeText && columnInput.CanBeText)
+                {
+                    formula.financeIndexArrayFormula = true;
+                    return BindFinanceIndexPositions(scope, rowInput.Raw, columnInput.Raw, preciseOrdinals: true, out _);
+                }
+                return (rowLiteral ?? Ordinal(rowInput, "2147483647.5"), columnLiteral ?? Ordinal(columnInput, "32767.5"));
+            }
+
+            string Ordinal(ScalarArithmeticOperand operand, string limit) => operand.CanBeText
+                ? BindFinanceOrdinals(scope, operand.Raw, limit, precise: true)
+                : BindSignedIndexOrdinal(scope, BindPreciseOrdinal(scope, operand.Raw), limit);
+
+            static bool HasIndexArithmetic(SelectionExpression expression) => expression.Steps.Count > 1
+                && expression.Tokens.Any(IsIndexArithmeticData) && expression.Steps.All(static step => step.Operator != '&')
+                && expression.Tokens.All(static token => IsIndexArithmeticData(token) || token.NumericLiteral || IsError(token.Text));
         }
 
         private ScalarArithmeticOperand BindSelection(ComparisonSelection selection)
@@ -445,7 +467,7 @@ internal sealed partial class OpenFormula
             if (expression.Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelectionEnd: 0 } atom)
             { return (Leaf(atom).Raw, "0"); }
             var guard = position is { } index ? $"IFERROR({selector}={Dimension(index)},0)" : selector;
-            var bindings = new ScalarArithmeticBindings(formula, scope);
+            var bindings = new ScalarArithmeticBindings(formula, scope, packSelectors: false, preciseNumericText);
             var branch = scope.WithGuard(guard, () => bindings.Bind(expression.Tokens, expression.Steps));
             UsesIndex |= bindings.UsesIndex;
             return (branch.Raw, SelectionState(branch));
@@ -465,17 +487,16 @@ internal sealed partial class OpenFormula
             if (!operand.CanBeText) { return operand.Raw; }
             if (!numbers.TryGetValue(operand, out var value))
             {
-                value = operand.Cell is { } cell ? BindCalcNumberWithBlankCells(scope, "", operand.Raw, cell)
-                    : ComputedNumber(operand);
+                value = preciseNumericText ? WithBlank(operand,
+                    scope.WithoutGuard(() => BindIndexNumbers(scope, operand.Raw, IndexNumberUse.Arithmetic, precise: true)))
+                    : operand.Cell is { } cell ? BindCalcNumberWithBlankCells(scope, "", operand.Raw, cell)
+                    : WithBlank(operand, BindCalcScalarCoercion(scope, "", operand.Raw));
                 numbers.Add(operand, value);
             }
             return value;
 
-            string ComputedNumber(ScalarArithmeticOperand input)
-            {
-                var number = BindCalcScalarCoercion(scope, "", input.Raw);
-                return scope.Bind("", input.Blank is { } blank ? $"IF({blank},0,{number})" : number);
-            }
+            string WithBlank(ScalarArithmeticOperand input, string number)
+                => scope.Bind("", input.Blank is { } blank ? $"IF({blank},0,{number})" : number);
         }
 
         private string Concatenated(ScalarArithmeticOperand operand) => operand.Blank is { } blank

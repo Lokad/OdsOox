@@ -151,6 +151,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("INDEX([.$B$2];1;1)>[.$E$2]", "$B$2", false)]
     [InlineData("CHOOSE([.$H$2];INDEX([.$B$160:.$D$160];[.$D$2];[.$E$2]);INDEX([.$D$160:.$D$162];[.$D$2];[.$E$2]))=[.$F$2]",
         "$B$160:$D$160", true)]
+    [InlineData("IFERROR(INDEX([.$D$160:.$F$162];2/[.$E$2];2/[.$F$2]);[.$H$2])=[.$G$2]", "$D$160:$F$162", true)]
     public async Task IndexComparisonsKeepTheSelectedReferenceAndSavedBoolean(string source, string range, bool array)
     {
         using var input = Input(Cell("of:=" + source, "boolean", "true"), "");

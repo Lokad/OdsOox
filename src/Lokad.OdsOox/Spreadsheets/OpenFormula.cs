@@ -119,6 +119,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var isIndex = frame.Function && tokens[frame.Opening].Text == "INDEX(";
                 var selection = isIndex ? null : ReadComparisonSelection(frame);
                 var indexSelection = isIndex ? ReadComparisonIndex(frame) : null;
+                var reuseIndexProjection = indexSelection is { HasNestedSelection: false };
                 if (frame.Mapped is { } call)
                 {
                     mappedFunctions--;
@@ -139,7 +140,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsScalarFinance(call.Name) => CompileScalarFinance(call),
                         "INDEX" when call.FinanceIndex && !call.IndexHasArea => TokenText((call.Opening, tokens.Count)) + ")",
                         "INDEX" when call.FinanceIndex || InScalarIndexContext() || IsFinanceIndexSelection(call) => CompileScalarIndex(call),
-                        "INDEX" when CanProjectOrdinaryIndex(call, position) => CompileWorksheetIndexProjection(call, InnermostMappedCall()),
+                        "INDEX" when CanProjectOrdinaryIndex(call, position) => CompileWorksheetIndexProjection(call,
+                            InnermostMappedCall(), preciseOrdinals: reuseIndexProjection && call.WorksheetIndex == WorksheetIndexUse.Scalar),
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "IRR" => CompileIrr(call),
@@ -189,7 +191,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     { tokens[^1] = tokens[^1] with { ComparisonSelection = selection }; }
                     if (indexSelection is not null)
                     {
-                        if (call is { GeneratedLet: { } program, ComparisonIndexReference: { } reference, FinanceSelectionFailure: { } failure })
+                        if (reuseIndexProjection && call is
+                            { GeneratedLet: { } program, ComparisonIndexReference: { } reference, FinanceSelectionFailure: { } failure })
                         { indexSelection = indexSelection with { Projection = new(program, reference, failure) }; }
                         tokens[^1] = tokens[^1] with { ComparisonIndex = indexSelection };
                     }
