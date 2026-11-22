@@ -52,7 +52,8 @@ public sealed class UnderlineDefaultTests
     [InlineData("color", "#112233")] [InlineData("color", "#00ff00")]
     public async Task ValidSeparatePaintAndThicknessStillRequireLossPermissionEvenWhenColorsCurrentlyMatch(string name, string value)
     {
-        foreach (var document in new[] { false, true })
+        var families = name == "color" || value == "bold" ? new[] { false } : new[] { false, true };
+        foreach (var document in families)
         {
             using var input = Source(document, "style:text-underline-" + name + "=\"" + value + "\"", false);
             using var rejected = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();

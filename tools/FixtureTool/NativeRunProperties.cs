@@ -19,14 +19,18 @@ internal sealed class NativeRunProperties(XDocument styles)
     public bool Hidden(XElement run) => Toggle(run, "vanish");
     public bool SmallCaps(XElement run) => !AllCaps(run) && Toggle(run, "smallCaps");
     public bool AllCaps(XElement run) => Toggle(run, "caps");
-    public string Underline(XElement run)
+    public string Underline(XElement run) => Scalar(run, "u", "val") ?? "none";
+    public string? UnderlineColor(XElement run)
     {
-        var line = UnderlineProperties(run);
-        return line is null ? "none" : (string?)line.Attribute(W + "val") ?? "single";
+        if (Underline(run) == "none") { return null; }
+        foreach (var properties in Layers(run))
+        {
+            var line = properties?.Element(W + "u");
+            if (line?.Attribute(W + "themeColor") is not null) { return null; }
+            if (line?.Attribute(W + "color") is { } color) { return color.Value == "auto" ? "font-color" : color.Value; }
+        }
+        return "font-color";
     }
-    public bool UnderlineFollowsFont(XElement run) => UnderlineProperties(run) is { } line
-        && !line.Attributes().Any(a => a.Name.Namespace == W && a.Name.LocalName is "color" or "themeColor" or "themeTint" or "themeShade");
-    private XElement? UnderlineProperties(XElement run) => Layers(run).Select(p => p?.Element(W + "u")).FirstOrDefault(p => p is not null);
     private bool Toggle(XElement run, string name)
     {
         if (run.Element(W + "rPr")?.Element(W + name) is { } direct) { return Enabled(direct); }

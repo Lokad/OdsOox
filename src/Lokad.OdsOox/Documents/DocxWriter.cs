@@ -91,7 +91,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Start(writer, "docDefaults").ConfigureAwait(false);
             await Start(writer, "rPrDefault").ConfigureAwait(false);
             // Resolve glyph effects and case on each run so native style inheritance cannot revive a source reset.
-            await WriteRunPropertiesAsync(writer, styles.Default.Run.WithoutGlyphEffects(), null, context).ConfigureAwait(false);
+            await WriteStyleRunPropertiesAsync(writer, styles.Default.Run).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Start(writer, "pPrDefault").ConfigureAwait(false);
             // Enabling the document switch must not enable unselected source paragraphs.
@@ -133,7 +133,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     await WriteParagraphPropertiesAsync(writer, null, paragraph, null, inherited, styles.RelativeTabs, context).ConfigureAwait(false);
                 }
                 var styleRun = definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
-                await WriteRunPropertiesAsync(writer, styleRun.WithoutGlyphEffects(), null, context).ConfigureAwait(false);
+                await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, definition.DisplayName + " (East Asian)", format.Run).ConfigureAwait(false); }
                 if (styles.HasContextualSpacing && definition.Key.Paragraph && definition.Key.Scope == TextStyleScope.Named)
@@ -190,7 +190,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "type", "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", AsianStyleId(id)).ConfigureAwait(false);
                 await Value(writer, "name", name).ConfigureAwait(false);
-                await WriteRunPropertiesAsync(writer, format.ForAsian().ForStyle().WithoutGlyphEffects(), null, context).ConfigureAwait(false);
+                await WriteStyleRunPropertiesAsync(writer, format.ForAsian().ForStyle()).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
@@ -508,7 +508,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "jc", alignment).ConfigureAwait(false);
         }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
-        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont.WithoutGlyphEffects(), null, 0, false, revision, null, context).ConfigureAwait(false); }
+        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont.WithoutGlyphEffects(), null, 0, false, revision, null, true, context).ConfigureAwait(false); }
         else if (revision is { } mark)
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
@@ -526,10 +526,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, ConversionContext context)
         => await WriteRunPropertiesAsync(writer, format, style, 0, false, null, context).ConfigureAwait(false);
 
-    public static Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordTextCombination? combination, ConversionContext context)
-        => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, context);
+    private Task WriteStyleRunPropertiesAsync(XmlWriter writer, WordRunFormat format)
+        => WriteRunPropertiesAsync(writer, format.WithoutGlyphEffects(), null, 0, false, null, null, true, context);
 
-    private static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordRevision? revision, WordTextCombination? combination, ConversionContext context)
+    public static Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordTextCombination? combination, ConversionContext context)
+        => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, false, context);
+
+    private static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript,
+        WordRevision? revision, WordTextCombination? combination, bool styleDefinition, ConversionContext context)
     {
         var opacity = format.Opacity;
         if (format.HasUnboundOpacity)
@@ -627,10 +631,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (baseline != 0 || explicitPosition) { await Value(writer, "position", Invariant(baseline)).ConfigureAwait(false); }
         if (size is { } latinHeight) { await Value(writer, "sz", Invariant(latinHeight.HalfPoints)).ConfigureAwait(false); }
         if (complexSize is { } complexHeight) { await Value(writer, "szCs", Invariant(complexHeight.HalfPoints)).ConfigureAwait(false); }
-        if (format.UnderlineEnabled is not null || format.UnderlineType is not null)
+        var (underline, underlineColor) = format.Underline.Resolve(styleDefinition, context);
+        if (underline is not null || underlineColor is not null)
         {
-            var underline = format.UnderlineEnabled == false || format.UnderlineType == "none" ? "none" : format.UnderlineType ?? "single";
-            await Value(writer, "u", underline).ConfigureAwait(false);
+            await Start(writer, "u").ConfigureAwait(false);
+            if (underline is not null) { await Attribute(writer, "val", underline).ConfigureAwait(false); }
+            if (underlineColor is not null) { await Attribute(writer, "color", underlineColor).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
         if (vertical is not null) { await Value(writer, "vertAlign", vertical).ConfigureAwait(false); }

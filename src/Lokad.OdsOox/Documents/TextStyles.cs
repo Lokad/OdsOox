@@ -43,12 +43,12 @@ internal sealed record WordRunFormat
     public TextLanguage AsianLanguage { get; init; }
     public TextLanguage ComplexLanguage { get; init; }
     public long Characters => (long)(Font?.Length ?? 0) + (AsianFont?.Length ?? 0) + (ComplexFont?.Length ?? 0)
-        + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters + (Background?.Color?.Length ?? 0) + (Shadow?.Color?.Length ?? 0);
+        + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters + (Background?.Color?.Length ?? 0) + (Shadow?.Color?.Length ?? 0)
+        + (Underline.Color?.Length ?? 0);
     public void ValidateLanguages(ConversionContext context)
     { LatinLanguage.ValidateActive(context); AsianLanguage.ValidateActive(context); ComplexLanguage.ValidateActive(context); }
     public bool? Hidden { get; init; }
-    public bool? UnderlineEnabled { get; init; }
-    public string? UnderlineType { get; init; }
+    public WordUnderline Underline { get; init; }
     public bool HasRelativeSizes => Size is { Relative: true } || AsianSize is { Relative: true } || ComplexSize is { Relative: true };
     public bool HasAsianFormatting => AsianSize is not null || AsianBold is not null || AsianItalic is not null || AsianEmphasis is not null;
     private bool NeedsAsianMetrics => (AsianSize ?? Size)?.HalfPoints != Size?.HalfPoints || (AsianBold ?? Bold) != Bold || (AsianItalic ?? Italic) != Italic;
@@ -134,8 +134,8 @@ internal sealed record WordRunFormat
         Color = child.Color ?? Color, AutomaticColor = child.AutomaticColor ?? AutomaticColor,
         Opacity = child.Opacity ?? Opacity,
         Background = child.Background ?? Background, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
-        AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
-        UnderlineType = child.UnderlineType ?? UnderlineType
+        AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage),
+        Hidden = child.Hidden ?? Hidden, Underline = Underline.Overlay(child.Underline)
     };
 }
 
@@ -268,7 +268,7 @@ internal sealed class TextStyles : IDisposable
     private static WordStyleFormat Initial { get; } = new(new()
     {
         Font = "Liberation Serif", Size = new(24, FontSizeKind.Absolute), Bold = false, Italic = false, Strike = false,
-        Color = "000000", UnderlineEnabled = false, UnderlineType = "single"
+        Color = "000000", Underline = WordUnderline.Off
     }, new() { Before = 0, After = 0 });
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;

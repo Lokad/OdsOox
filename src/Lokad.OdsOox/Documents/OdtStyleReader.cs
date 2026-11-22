@@ -330,14 +330,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 format = format with { AutomaticColor = automatic };
             }
             else if (ns == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
-            else if (ns == Style && name == "text-underline-style") { format = format with { UnderlineEnabled = Choice(value, "solid", "none") }; }
-            else if (ns == Style && name == "text-underline-type")
-            {
-                if (value is not ("single" or "double" or "none")) { context.Unsupported("This text underline type has no preservation mapping."); }
-                else { format = format with { UnderlineType = value }; }
-            }
+            else if (ns == Style && name is "text-underline-style" or "text-underline-type" or "text-underline-mode" or "text-underline-width" or "text-underline-color")
+            { format = format with { Underline = ReadUnderline(format.Underline, name, value, xml) }; }
             else if (ns == Style && name == "text-line-through-style") { format = format with { Strike = Choice(value, "solid", "none") }; }
-            else if (ns == Style && name is "text-underline-width" or "text-underline-color") { OdfUnderlineDefaults.Read(xml, context); }
             else if (!TextLanguage.IsAttribute(ns, name) && !FontHints.IsTextAttribute(ns, name)) { xml.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
@@ -351,6 +346,41 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (family is null || hints is null) { return; }
             if (alias is not null && !FontHints.MatchNames(family, styles.FontName(document, alias), context)) { return; }
             styles.AddFontHints(family, hints.Value);
+        }
+    }
+
+    private WordUnderline ReadUnderline(WordUnderline underline, string name, string value, XmlPart xml)
+    {
+        var token = value.AsSpan().Trim(" \t\r\n");
+        switch (name)
+        {
+            case "text-underline-style":
+                OdtUnderlinePattern? pattern = token switch
+                {
+                    "none" => OdtUnderlinePattern.None, "solid" => OdtUnderlinePattern.Solid,
+                    "dotted" => OdtUnderlinePattern.Dotted, "dash" => OdtUnderlinePattern.Dash,
+                    "long-dash" => OdtUnderlinePattern.LongDash, "dot-dash" => OdtUnderlinePattern.DotDash,
+                    "dot-dot-dash" => OdtUnderlinePattern.DotDotDash, "wave" => OdtUnderlinePattern.Wave, _ => null
+                };
+                if (pattern is null) { context.Invalid("The text underline style is invalid."); }
+                return underline with { Pattern = pattern };
+            case "text-underline-type":
+                OdtUnderlineType? type = token switch
+                {
+                    "none" => OdtUnderlineType.None, "single" => OdtUnderlineType.Single, "double" => OdtUnderlineType.Double, _ => null
+                };
+                if (type is null) { context.Invalid("The text underline type is invalid."); }
+                return underline with { Type = type };
+            case "text-underline-mode":
+                if (token is not ("continuous" or "skip-white-space")) { context.Invalid("The text underline mode is invalid."); }
+                return underline with { WordsOnly = token is "skip-white-space" };
+            case "text-underline-width":
+                var width = OdfUnderlineDefaults.ReadWidth(token, context);
+                if (width == OdfUnderlineWidth.Other)
+                { xml.Unsupported("This underline thickness has no preservation mapping. The native line keeps automatic sizing."); }
+                return underline with { Bold = width == OdfUnderlineWidth.Bold };
+            default:
+                return underline with { Color = OdfUnderlineDefaults.ReadColor(token, context) };
         }
     }
 

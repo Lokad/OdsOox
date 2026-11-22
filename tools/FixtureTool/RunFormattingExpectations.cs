@@ -48,8 +48,11 @@ public static class RunFormattingExpectations
         { errors.Add("Run formatting differs: underline"); }
         if (item.TryGetProperty("underlineColor", out var underlineColor))
         {
-            if (underlineColor.GetString() != "font-color") { throw new InvalidDataException("An intended underline color binding is unknown."); }
-            if (!resolver.UnderlineFollowsFont(run)) { errors.Add("The underline no longer follows its text color."); }
+            var expectedPaint = underlineColor.GetString();
+            if (expectedPaint != "font-color" && (expectedPaint is not { Length: 6 } || expectedPaint.AsSpan().IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0))
+            { throw new InvalidDataException("An intended underline color binding is unknown."); }
+            if (!string.Equals(resolver.UnderlineColor(run), expectedPaint, StringComparison.OrdinalIgnoreCase))
+            { errors.Add(expectedPaint == "font-color" ? "The underline no longer follows its text color." : "Run formatting differs: underlineColor"); }
         }
         if (item.TryGetProperty("baselinePosition", out var baseline)
             && (!int.TryParse(resolver.BaselinePosition(run), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var offset) || offset != baseline.GetInt32()))
