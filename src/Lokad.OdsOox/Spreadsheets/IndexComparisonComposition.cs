@@ -341,7 +341,7 @@ internal sealed partial class OpenFormula
             if (condition is not null && comparisons.Any(comparison => !IsGuardedComparison(comparison, positions))) { return null; }
             packed |= packsPositions || comparisons.Count > 1;
             var binder = new ScalarArithmeticBindings(this, scope)
-            { PackedPositions = positions, EvaluationGuard = condition, TrackFallbackHandlers = true };
+            { PackedPositions = positions, EvaluationGuard = condition, TrackFallbackHandlers = true, CompactFallbacks = shareWithArms };
             return comparisons.Select(comparison =>
                 (Left: binder.Bind(comparison.Left.Tokens, comparison.Left.Steps),
                  Right: binder.Bind(comparison.Right.Tokens, comparison.Right.Steps))).ToArray();

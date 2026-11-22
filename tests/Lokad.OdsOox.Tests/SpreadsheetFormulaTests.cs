@@ -251,6 +251,18 @@ public sealed class SpreadsheetFormulaTests
         await ValidateBooleanArrayFormula(formula, savedValue: false);
     }
 
+    [Fact]
+    public async Task BothNestedFallbackArmsFitWithEagerIndexComparisons()
+    {
+        const string first = "INDEX([.$D$160:.$F$162];[.$A$2];[.$C$2])";
+        const string second = "INDEX([.$H$160:.$J$162];[.$A$2];[.$C$2])";
+        const string third = "INDEX([.$H$160:.$J$162];[.$A$2];[.$C$3])";
+        const string last = "INDEX([.$L$160:.$N$162];[.$A$2];[.$C$3])";
+        const string then = $"IFERROR({second};IFNA([.$C$7];[.$C$161]))=[.$C$7]";
+        const string otherwise = $"IFNA({third};IFERROR([.$C$7];[.$D$161]))<>[.$C$2]";
+        await ValidateBooleanArrayFormula($"AND({first}=0;IF([.$C$2]=0;{then};{otherwise});{last}=2)", savedValue: false);
+    }
+
     private static async Task ValidateBooleanArrayFormula(string expression, bool savedValue)
     {
         using var input = Input(Cell("of:=" + expression, "boolean", savedValue ? "true" : "false"), "");

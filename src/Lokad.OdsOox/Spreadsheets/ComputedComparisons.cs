@@ -154,6 +154,7 @@ internal sealed partial class OpenFormula
         public IReadOnlyDictionary<ComparisonIndex, (string Row, string Column)>? PackedPositions { get; init; }
         public string? EvaluationGuard { get; init; }
         public bool TrackFallbackHandlers { get; init; }
+        public bool CompactFallbacks { get; init; }
         public bool UsesArray { get; private set; }
         public bool UsesIndex { get; private set; }
 
@@ -513,6 +514,16 @@ internal sealed partial class OpenFormula
             { return new(cell.Text, grouped ? "1" : $"IF(ISBLANK({cell.Text}),2,1)", false, null); }
             if (expression.Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelectionEnd: 0 } atom)
             { return new(Leaf(atom).Raw, "0", false, null); }
+            if (CompactFallbacks && position is null
+                && expression.Atom?.ComparisonSelection is { ErrorTest: { } test, Selector.Atom: { ScalarCell: true } primary } fallback
+                && fallback.Choices[0].Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelectionEnd: 0 })
+            {
+                var failed = scope.Bind("", $"IF({selector},{test}({primary.Text}),0)");
+                var alternate = BindBranch(fallback.Choices[0], failed, position: null, grouped: false);
+                // The parent IF guards both of these expressions.
+                return new($"IF({failed},{alternate.Raw},{primary.Text})",
+                    $"IF({failed},{alternate.State},IF(ISBLANK({primary.Text}),2,1))", true, null);
+            }
             var guard = position is { } index ? $"IFERROR({selector}={Dimension(index)},0)" : selector;
             var branch = BindGuarded(guard, binder => binder.Bind(expression.Tokens, expression.Steps));
             return new(branch.Raw, SelectionState(branch), branch.HandlesError, branch.SkippedHandler);
@@ -521,7 +532,7 @@ internal sealed partial class OpenFormula
         private ScalarArithmeticOperand BindGuarded(string guard, Func<ScalarArithmeticBindings, ScalarArithmeticOperand> bind)
         {
             var bindings = new ScalarArithmeticBindings(formula, scope, packSelectors: false, preciseNumericText)
-            { TrackFallbackHandlers = TrackFallbackHandlers, PackedPositions = PackedPositions };
+            { TrackFallbackHandlers = TrackFallbackHandlers, CompactFallbacks = CompactFallbacks, PackedPositions = PackedPositions };
             var branch = scope.WithGuard(guard, () => bind(bindings));
             UsesIndex |= bindings.UsesIndex;
             return branch;
