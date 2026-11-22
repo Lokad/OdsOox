@@ -163,20 +163,23 @@ internal sealed partial class OpenFormula
         var financeIndexSelection = call.Name == "INDEX" && expression.StartsWith("INDEX(", StringComparison.Ordinal)
             && IsFinanceIndexSelection(call);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
+        var mayReturnReference = tokens[call.Opening].MayReturnReference;
+        var referenceTest = mayReturnReference && InCalendarDifference() ? CalendarConditionalReference(call) : null;
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "FVSCHEDULE",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "UNICHAR" or Concatenate;
-        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null || extent is not null || financeIndexSelection)
+        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null
+            || extent is not null || financeIndexSelection || mayReturnReference)
         {
             tokens[^1] = tokens[^1] with
             {
                 GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ProductFactor = call.ProductFactor,
                 PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
-                FinanceSlice = call.FinanceSlice
+                FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest
             };
         }
         if (cashFlowSelection is not null)

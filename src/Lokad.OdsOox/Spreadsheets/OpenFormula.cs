@@ -454,6 +454,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
+                composedBranch |= function == "CHOOSE" && InCalendarDifference();
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
@@ -464,6 +465,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     mappedFunctions++;
                 }
                 Add(function + "(");
+                if (function is "INDEX" or "IF" or "IFERROR" or "IFNA" or "CHOOSE" or XLookup)
+                { tokens[^1] = tokens[^1] with { MayReturnReference = true }; }
                 position++;
                 var captureSelection = hasComparisonSyntax && ((function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation()
                     || function == "INDEX" && CanProjectWorksheetIndex());
@@ -481,10 +484,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 var resolved = validationName(identifier);
                 if (resolved is null) { return null; }
-                Add(resolved); operand = false; continue;
+                Add(resolved);
+                tokens[^1] = tokens[^1] with { MayReturnReference = true };
+                operand = false;
+                continue;
             }
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
             Add((sheet is { Length: > 0 } ? QuoteSheet(sheet) + "!" : "") + identifier);
+            tokens[^1] = tokens[^1] with { MayReturnReference = true };
             if (InnermostMappedCall() is { } current && (current is { Name: "NPV", Arguments.Count: > 0 } or { Name: "IRR" or "MIRR", Arguments.Count: 0 }
                 || current is { Name: "FVSCHEDULE", Arguments.Count: 1 } || InCashFlowIndexSource(current)))
             { tokens[^1] = tokens[^1] with { PeriodicCashFlow = CashFlowKind.Named }; }
@@ -837,6 +844,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool UnionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public bool ScalarCell { get; init; }
+        public bool MayReturnReference { get; init; }
+        public string? ReferenceTest { get; init; }
         public bool ScalarComparison { get; init; }
         public bool ScalarPower { get; init; }
         public DeferredComparison? DeferredComparison { get; init; }

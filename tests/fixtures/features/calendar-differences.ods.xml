@@ -96,6 +96,41 @@
         <table:table-cell office:value-type="float" office:value="0"/>
         <table:table-cell table:formula="of:=ORG.OPENOFFICE.MONTHS([.B13];[.C13];[.D13])" office:value-type="float" office:value="-987.125"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="first inline error"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.WEEKS(IF([.B14];NA();0);1/[.C14];[.D14])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="second inline error"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.WEEKS(1/[.C15];IF([.B15];NA();0);[.D15])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="literal error is deferred"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.WEEKS(#N/A;1/[.C16];[.D16])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="cell errors are read from the right"/>
+        <table:table-cell office:value-type="float" office:value="43890"/>
+        <table:table-cell office:value-type="float" office:value="44255"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.MONTHS([.B17];[.C17];[.D17])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="fallback can select an error cell"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=ORG.OPENOFFICE.WEEKS(IFERROR([.B18];[.C18]);0;[.D18])" office:value-type="float" office:value="-987.125"/>
+      </table:table-row>
     </table:table>
   </office:spreadsheet></office:body>
 </office:document-content>

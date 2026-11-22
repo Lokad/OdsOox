@@ -68,7 +68,32 @@
         "B13": {"type": "number", "value": "-693593"},
         "C13": {"type": "number", "value": "2958465"},
         "D13": {"type": "number", "value": "0"},
-        "E13": {"type": "number", "value": "-987.125"}
+        "E13": {"type": "number", "value": "-987.125"},
+        "A14": {"type": "string", "value": "first inline error"},
+        "B14": {"type": "number", "value": "1"},
+        "C14": {"type": "number", "value": "0"},
+        "D14": {"type": "number", "value": "0"},
+        "E14": {"type": "number", "value": "-987.125"},
+        "A15": {"type": "string", "value": "second inline error"},
+        "B15": {"type": "number", "value": "1"},
+        "C15": {"type": "number", "value": "0"},
+        "D15": {"type": "number", "value": "0"},
+        "E15": {"type": "number", "value": "-987.125"},
+        "A16": {"type": "string", "value": "literal error is deferred"},
+        "B16": {"type": "number", "value": "0"},
+        "C16": {"type": "number", "value": "0"},
+        "D16": {"type": "number", "value": "0"},
+        "E16": {"type": "number", "value": "-987.125"},
+        "A17": {"type": "string", "value": "cell errors are read from the right"},
+        "B17": {"type": "number", "value": "43890"},
+        "C17": {"type": "number", "value": "44255"},
+        "D17": {"type": "number", "value": "0"},
+        "E17": {"type": "number", "value": "-987.125"},
+        "A18": {"type": "string", "value": "fallback can select an error cell"},
+        "B18": {"type": "number", "value": "1"},
+        "C18": {"type": "number", "value": "2"},
+        "D18": {"type": "number", "value": "0"},
+        "E18": {"type": "number", "value": "-987.125"}
       }
     },
     "calculations": {
@@ -81,7 +106,7 @@
             "bounds": [
               1,
               2,
-              13,
+              18,
               4
             ]
           }
@@ -99,7 +124,12 @@
           {"cell": "E10", "type": "number", "value": "1", "ranges": [{"sheet": "Calendar differences", "bounds": [10, 2, 10, 2]}, {"sheet": "Calendar differences", "bounds": [10, 3, 10, 3]}, {"sheet": "Calendar differences", "bounds": [10, 4, 10, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "D10", "type": "number", "value": "-0.9"}], "type": "number", "value": "0"}, {"changes": [{"sheet": "Calendar differences", "cell": "D10", "type": "number", "value": "-0.9999999999999999"}], "type": "error", "value": "#VALUE!"}]},
           {"cell": "E11", "type": "number", "value": "1", "ranges": [{"sheet": "Calendar differences", "bounds": [11, 2, 11, 2]}, {"sheet": "Calendar differences", "bounds": [11, 3, 11, 3]}, {"sheet": "Calendar differences", "bounds": [11, 4, 11, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "C11", "type": "number", "value": "0"}], "type": "error", "value": "#VALUE!"}, {"changes": [{"sheet": "Calendar differences", "cell": "D11", "type": "number", "value": "1"}], "type": "number", "value": "1"}]},
           {"cell": "E12", "type": "number", "value": "11", "ranges": [{"sheet": "Calendar differences", "bounds": [12, 2, 12, 2]}, {"sheet": "Calendar differences", "bounds": [12, 3, 12, 3]}, {"sheet": "Calendar differences", "bounds": [12, 4, 12, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "D12", "type": "number", "value": "1"}], "type": "number", "value": "12"}, {"changes": [{"sheet": "Calendar differences", "cell": "B12", "type": "number", "value": "2016"}], "type": "number", "value": "59"}]},
-          {"cell": "E13", "type": "number", "value": "119987", "ranges": [{"sheet": "Calendar differences", "bounds": [13, 2, 13, 2]}, {"sheet": "Calendar differences", "bounds": [13, 3, 13, 3]}, {"sheet": "Calendar differences", "bounds": [13, 4, 13, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "D13", "type": "number", "value": "1"}], "type": "number", "value": "119987"}]}
+          {"cell": "E13", "type": "number", "value": "119987", "ranges": [{"sheet": "Calendar differences", "bounds": [13, 2, 13, 2]}, {"sheet": "Calendar differences", "bounds": [13, 3, 13, 3]}, {"sheet": "Calendar differences", "bounds": [13, 4, 13, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "D13", "type": "number", "value": "1"}], "type": "number", "value": "119987"}]},
+          {"cell": "E14", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Calendar differences", "bounds": [14, 2, 14, 2]}, {"sheet": "Calendar differences", "bounds": [14, 3, 14, 3]}, {"sheet": "Calendar differences", "bounds": [14, 4, 14, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "B14", "type": "number", "value": "0"}], "type": "error", "value": "#DIV/0!"}]},
+          {"cell": "E15", "type": "error", "value": "#DIV/0!", "ranges": [{"sheet": "Calendar differences", "bounds": [15, 3, 15, 3]}, {"sheet": "Calendar differences", "bounds": [15, 2, 15, 2]}, {"sheet": "Calendar differences", "bounds": [15, 4, 15, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "C15", "type": "number", "value": "1"}], "type": "error", "value": "#N/A"}]},
+          {"cell": "E16", "type": "error", "value": "#DIV/0!", "ranges": [{"sheet": "Calendar differences", "bounds": [16, 3, 16, 3]}, {"sheet": "Calendar differences", "bounds": [16, 4, 16, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "C16", "type": "number", "value": "1"}], "type": "error", "value": "#N/A"}]},
+          {"cell": "E17", "type": "number", "value": "11", "ranges": [{"sheet": "Calendar differences", "bounds": [17, 2, 17, 2]}, {"sheet": "Calendar differences", "bounds": [17, 3, 17, 3]}, {"sheet": "Calendar differences", "bounds": [17, 4, 17, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "B17", "type": "error", "value": "#N/A"}, {"sheet": "Calendar differences", "cell": "C17", "type": "error", "value": "#DIV/0!"}], "type": "error", "value": "#DIV/0!"}, {"changes": [{"sheet": "Calendar differences", "cell": "B17", "type": "error", "value": "#N/A"}, {"sheet": "Calendar differences", "cell": "D17", "type": "error", "value": "#DIV/0!"}], "type": "error", "value": "#DIV/0!"}]},
+          {"cell": "E18", "type": "number", "value": "0", "ranges": [{"sheet": "Calendar differences", "bounds": [18, 2, 18, 2]}, {"sheet": "Calendar differences", "bounds": [18, 3, 18, 3]}, {"sheet": "Calendar differences", "bounds": [18, 4, 18, 4]}], "probes": [{"changes": [{"sheet": "Calendar differences", "cell": "B18", "type": "error", "value": "#N/A"}, {"sheet": "Calendar differences", "cell": "C18", "type": "error", "value": "#DIV/0!"}, {"sheet": "Calendar differences", "cell": "D18", "type": "error", "value": "#VALUE!"}], "type": "error", "value": "#VALUE!"}]}
         ]
       }
     }

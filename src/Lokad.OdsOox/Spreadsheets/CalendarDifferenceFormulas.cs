@@ -20,9 +20,9 @@ internal sealed partial class OpenFormula
         }
 
         var scope = CalendarScope(call, "CalendarDifference");
-        var mode = BindInteger("k.", operands[2]);
-        var end = BindInteger("e.", operands[1]);
-        var start = BindInteger("s.", operands[0]);
+        var (mode, modeInput) = BindInteger("k.", operands[2]);
+        var (end, endInput) = BindInteger("e.", operands[1]);
+        var (start, startInput) = BindInteger("s.", operands[0]);
         var distance = scope.Bind("n", $"{end}-{start}");
         var validMode = $"OR({mode}=0,{mode}=1)";
         string value;
@@ -49,22 +49,36 @@ internal sealed partial class OpenFormula
             value = $"IF({domain},IF({mode}=0,{elapsed},{calendar}),#VALUE!)";
         }
 
-        // Calc reads the arguments from right to left and validates the mode
-        // only after all three inputs have been converted to integers.
+        // Calc evaluates expressions in source order before the add-in reads
+        // and coerces its arguments from right to left.
         var result = $"IF({validMode},{value},#VALUE!)";
         foreach (var operand in new[] { start, end, mode })
         { result = $"IF(ISERROR({operand}),{operand},{result})"; }
+        var inputs = new[] { startInput, endInput, modeInput };
+        for (var index = inputs.Length - 1; index >= 0; index--)
+        {
+            var argument = operands[index].Argument;
+            var (first, last) = Unwrap(argument);
+            var token = tokens[first];
+            var single = last == first + 1;
+            if (single && (token.ScalarCell || IsError(token.Text))) { continue; }
+            var input = inputs[index];
+            var failed = $"ISERROR({input})";
+            if (token.MayReturnReference)
+            { failed = $"IF({failed},NOT(IFERROR({CalendarReferenceTest(argument)},FALSE())),FALSE())"; }
+            result = $"IF({failed},{input},{result})";
+        }
         var formula = scope.Finish(call, result);
         CheckNesting(formula, call.Name);
         return formula;
 
-        string BindInteger(string stem, ((int Start, int End) Argument, LetOperand? Arithmetic) operand)
+        (string Value, string Input) BindInteger(string stem, ((int Start, int End) Argument, LetOperand? Arithmetic) operand)
         {
             var (argument, arithmetic) = operand;
             var raw = scope.Bind(stem + "r", Argument(argument), arithmetic ?? GeneratedLetOperand(argument));
             var serial = arithmetic is not null || IsNumericOperand(argument) ? raw : BindCalendarDifferenceSerial(scope, stem, raw);
             var whole = scope.Bind(stem + "w", $"TRUNC({ApproximateDateSerial(serial)})");
-            return scope.Bind(stem + "i", $"IF(AND({whole}>=-2147483648,{whole}<=2147483647),{whole},#VALUE!)");
+            return (scope.Bind(stem + "i", $"IF(AND({whole}>=-2147483648,{whole}<=2147483647),{whole},#VALUE!)"), raw);
         }
 
         (string Year, string Month, string Day) CalendarParts(string stem, string day)
@@ -74,6 +88,42 @@ internal sealed partial class OpenFormula
             return (scope.Bind(stem + "y", $"YEAR({native})+400*{cycles}"),
                 scope.Bind(stem + "m", $"MONTH({native})"), scope.Bind(stem + "d", $"DAY({native})"));
         }
+    }
+
+    private bool InCalendarDifference()
+        => frames.Exists(static frame => frame.Mapped is { } call && IsCalendarDifference(call.Name));
+
+    private string? CalendarConditionalReference(MappedCall call)
+    {
+        if (call.Name is "IFERROR" or "IFNA" && call.Arguments.Count == 2)
+        {
+            // Excel reads IFERROR as a value even when a selected branch is a cell.
+            var first = call.Arguments[0];
+            if (first.Start == first.End) { return "FALSE()"; }
+            var isError = call.Name == "IFNA" ? "ISNA" : "ISERROR";
+            return $"IF({isError}({Argument(first)}),{CalendarReferenceTest(call.Arguments[1])},{CalendarReferenceTest(first)})";
+        }
+        if (call.Name == "IF" && call.Arguments.Count is 2 or 3)
+        {
+            var otherwise = call.Arguments.Count == 3 ? CalendarReferenceTest(call.Arguments[2]) : "FALSE()";
+            return $"IF({Argument(call.Arguments[0])},{CalendarReferenceTest(call.Arguments[1])},{otherwise})";
+        }
+        if (call.Name == "CHOOSE" && call.Arguments.Count >= 2)
+        {
+            var choices = string.Join(',', call.Arguments.Skip(1).Select(CalendarReferenceTest));
+            return $"CHOOSE({Argument(call.Arguments[0])},{choices})";
+        }
+        return null;
+    }
+
+    private string CalendarReferenceTest((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        if (first == last) { return "FALSE()"; }
+        var token = tokens[first];
+        if (last == first + 1 && token.ScalarCell) { return "TRUE()"; }
+        if (!token.MayReturnReference) { return "FALSE()"; }
+        return last == first + 1 && token.ReferenceTest is { } test ? test : $"ISREF({Argument(argument)})";
     }
 
     private static string BindCalendarDifferenceSerial(LetScope scope, string stem, string raw)
