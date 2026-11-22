@@ -13,7 +13,13 @@ public sealed class PrintSettingsTests
     {
         var settings = Item("PrinterName", "string", "") + Item("PrinterSetup", "base64Binary", "<![CDATA[ \t\n ]]>")
             + Item("AllowPrintJobCancel", "boolean", " 1 ") + Item("PrinterPaperFromSetup", "boolean", "0");
-        if (writer) { settings += Item("PrintPaperFromSetup", "boolean", "false"); }
+        if (writer)
+        {
+            settings += Item("PrintPaperFromSetup", "boolean", "false") + Item("PrintFaxName", "string", "")
+                + Item("PrintTables", "boolean", "true") + Item("PrintReversed", "boolean", "false")
+                + Item("PrintLeftPages", "boolean", "1") + Item("PrintRightPages", "boolean", "true")
+                + Item("PrintProspect", "boolean", "0") + Item("PrintProspectRTL", "boolean", "false");
+        }
         using var baseline = Source(writer, "");
         using var input = Source(writer, settings);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -35,6 +41,14 @@ public sealed class PrintSettingsTests
     [InlineData(false, "PrinterPaperFromSetup", "boolean", "true")]
     [InlineData(true, "PrinterPaperFromSetup", "boolean", "1")]
     [InlineData(true, "PrintPaperFromSetup", "boolean", "true")]
+    [InlineData(true, "PrintFaxName", "string", "Fixture Fax Queue")]
+    [InlineData(true, "PrintFaxName", "string", "<![CDATA[  ]]>")]
+    [InlineData(true, "PrintTables", "boolean", "false")]
+    [InlineData(true, "PrintReversed", "boolean", "true")]
+    [InlineData(true, "PrintLeftPages", "boolean", "false")]
+    [InlineData(true, "PrintRightPages", "boolean", "false")]
+    [InlineData(true, "PrintProspect", "boolean", "true")]
+    [InlineData(true, "PrintProspectRTL", "boolean", "true")]
     public async Task ActivePrintSettingsRequireLossPermissionAndKeepLaterSettings(bool writer, string name, string type, string value)
     {
         var next = Item("LoadReadonly", "boolean", "true");
@@ -68,6 +82,9 @@ public sealed class PrintSettingsTests
         {
             foreach (var property in properties) { yield return [writer, property]; }
         }
+        yield return [true, Item("PrintFaxName", "boolean", "")];
+        yield return [true, Item("PrintProspect", "boolean", "off")];
+        yield return [true, Item("PrintLeftPages", "boolean", "true") + Item("PrintLeftPages", "boolean", "true")];
     }
 
     [Theory]
@@ -106,6 +123,15 @@ public sealed class PrintSettingsTests
         var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, false, UnsupportedContentHandling.Strict, new()));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Equal("settings.xml", error.Diagnostic.Part);
+    }
+
+    [Fact]
+    public async Task WriterBookletPreferenceStaysUnsupportedInCalc()
+    {
+        using var input = Source(false, Item("PrintProspect", "boolean", "false"));
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, false, UnsupportedContentHandling.Strict, new()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("PrintProspect", error.Diagnostic.Message, StringComparison.Ordinal);
     }
 
     private static string Item(string name, string type, string value)

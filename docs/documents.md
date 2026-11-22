@@ -49,8 +49,10 @@ Writer-specific run and paragraph session markers still require loss permission.
 A Writer view area with all four signed 64-bit coordinates set to zero uses the native default.
 Nonzero or incomplete rectangles require loss permission.
 Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`, and disabled
-`PrinterPaperFromSetup` and `PrintPaperFromSetup` use the native defaults. Other values
-require loss permission.
+`PrinterPaperFromSetup` and `PrintPaperFromSetup` use the native defaults. This also
+covers an empty `PrintFaxName`, enabled `PrintTables`, `PrintLeftPages` and `PrintRightPages`,
+and disabled `PrintReversed`, `PrintProspect` and `PrintProspectRTL`. Other values require
+loss permission.
 Writer's empty database names and command and command type zero are defaults. Nonempty names or
 commands and nonzero command types require loss permission. Database fields retain their cached
 display with loss permission.

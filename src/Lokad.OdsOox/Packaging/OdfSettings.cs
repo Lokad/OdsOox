@@ -10,7 +10,11 @@ internal static class OdfSettings
     public const string Config = "urn:oasis:names:tc:opendocument:xmlns:config:1.0";
 
     [Flags]
-    public enum PrintSetting { None = 0, Name = 1, Setup = 2, Cancellation = 4, PrinterPaper = 8, WriterPrintPaper = 16 }
+    public enum PrintSetting
+    {
+        None = 0, Name = 1, Setup = 2, Cancellation = 4, PrinterPaper = 8, WriterPrintPaper = 16,
+        FaxName = 32, Reversed = 64, Tables = 128, LeftPages = 256, RightPages = 512, Booklet = 1024, BookletRtl = 2048
+    }
 
     public static PrintSetting GetPrintSetting(string? name, bool writer) => name switch
     {
@@ -19,6 +23,13 @@ internal static class OdfSettings
         "AllowPrintJobCancel" => PrintSetting.Cancellation,
         "PrinterPaperFromSetup" => PrintSetting.PrinterPaper,
         "PrintPaperFromSetup" when writer => PrintSetting.WriterPrintPaper,
+        "PrintFaxName" when writer => PrintSetting.FaxName,
+        "PrintReversed" when writer => PrintSetting.Reversed,
+        "PrintTables" when writer => PrintSetting.Tables,
+        "PrintLeftPages" when writer => PrintSetting.LeftPages,
+        "PrintRightPages" when writer => PrintSetting.RightPages,
+        "PrintProspect" when writer => PrintSetting.Booklet,
+        "PrintProspectRTL" when writer => PrintSetting.BookletRtl,
         _ => PrintSetting.None
     };
 
@@ -37,12 +48,17 @@ internal static class OdfSettings
     public static async Task ReadPrintSettingAsync(XmlPart xml, IMemoryBudget budget, ConversionContext context, PrintSetting setting)
     {
         var name = xml.Reader.GetAttribute("name", Config);
-        var type = setting switch { PrintSetting.Name => "string", PrintSetting.Setup => "base64Binary", _ => "boolean" };
+        var type = setting switch
+        {
+            PrintSetting.Name or PrintSetting.FaxName => "string",
+            PrintSetting.Setup => "base64Binary",
+            _ => "boolean"
+        };
         if (xml.Reader.GetAttribute("type", Config) != type)
         { context.Invalid("A print setting has the wrong scalar type."); }
         xml.CheckAttributes((Config, "name"), (Config, "type"));
         bool active;
-        if (setting == PrintSetting.Name)
+        if (type == "string")
         {
             active = await HasScalarTextAsync(xml, context).ConfigureAwait(false);
         }
@@ -55,7 +71,8 @@ internal static class OdfSettings
             using var scalar = await ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
             if (!OdfLexical.TryBoolean(scalar.Value.AsSpan().Trim(" \t\r\n"), out var value))
             { context.Invalid("A print setting flag is invalid."); }
-            active = value != (setting == PrintSetting.Cancellation);
+            var nativeDefault = setting is PrintSetting.Cancellation or PrintSetting.Tables or PrintSetting.LeftPages or PrintSetting.RightPages;
+            active = value != nativeDefault;
         }
         if (active)
         { context.Unsupported("The explicit print setting \"" + name + "\" has no native mapping and is omitted."); }
