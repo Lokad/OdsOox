@@ -1037,6 +1037,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return result.Error is not null && (call.Name == "IFERROR" || result.Error == "#N/A")
                     ? Evaluate(call.Arguments[1], row, column) : result;
             }
+            if (call.Name == "EXACT" && call.Arguments is [var leftText, var rightText])
+            {
+                var left = Evaluate(leftText, row, column);
+                if (left.Error is not null) { return left; }
+                var right = Evaluate(rightText, row, column);
+                if (right.Error is not null) { return right; }
+                return FormulaScalar.Boolean(string.Equals(Text(left), Text(right), StringComparison.Ordinal));
+            }
             if (call.Name == "_XLFN.REGEXTEST" && call.Arguments.Length == 3)
             {
                 var text = Evaluate(call.Arguments[0], row, column); var pattern = Evaluate(call.Arguments[1], row, column); var mode = Evaluate(call.Arguments[2], row, column);

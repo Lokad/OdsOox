@@ -32,7 +32,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         _ = Flag("automatic-find-labels"); // Quoted label syntax is excluded independently by the formula grammar.
         if (regular && wildcards) { context.Invalid("Regular-expression and wildcard calculation modes are mutually exclusive."); }
         compiler.MatchingSyntax = wildcards ? FormulaMatchSyntax.Wildcard : regular ? FormulaMatchSyntax.RegularExpression : FormulaMatchSyntax.Literal;
-        if (sensitive == true) { Unmapped("Case-sensitive formula comparisons have no qualified mapping; native case-insensitive comparisons remain and matching formulas are omitted."); }
+        compiler.CaseSensitive = sensitive;
         if (displayed == true) { Unmapped("Calculation using displayed precision has no qualified mapping; full stored precision remains and matching formulas are omitted."); }
         if (whole == false) { Unmapped("Partial-cell matching has no qualified mapping; dependent matching formulas are omitted."); }
         if (!xml.CheckAttributes((table, "null-year"), (table, "use-regular-expressions"), (table, "use-wildcards"),

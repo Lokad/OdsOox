@@ -22,6 +22,24 @@ public sealed class ReferencePredicateIntentTests(ReferencePredicateFixture fixt
             SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, address, field, expression, intent));
 
     [Fact]
+    public Task LosingCaseSensitivityChangesOnlyLiveResults()
+        => fixture.WithCopyAsync((path, expectations) =>
+        {
+            XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            string formula;
+            using (var zip = ZipFile.OpenRead(path))
+            {
+                formula = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet1.xml").Descendants(s + "c")
+                    .Single(cell => (string?)cell.Attribute("r") == "B45").Element(s + "f")?.Value
+                    ?? throw new InvalidDataException("The shared text comparison is missing.");
+            }
+
+            var mutation = formula.Replace("EXACT(_xlpm.scl,_xlpm.scr)", "(_xlpm.scl=_xlpm.scr)", StringComparison.Ordinal);
+            Assert.NotEqual(formula, mutation);
+            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, "B45", "f", mutation, "calculations");
+        });
+
+    [Fact]
     public Task RedirectingAComparisonIndexChangesOnlyLiveResults()
         => fixture.WithCopyAsync((path, expectations) =>
         {

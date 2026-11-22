@@ -165,6 +165,7 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
     [InlineData("table:use-regular-expressions=\" 1 \" table:use-wildcards=\"0\"")]
     [InlineData("table:use-regular-expressions=\"false\" table:use-wildcards=\"false\"")]
     [InlineData("table:use-regular-expressions=\"false\" table:use-wildcards=\"true\"")]
+    [InlineData("table:case-sensitive=\" 1 \"")]
     [InlineData("table:case-sensitive=\"false\" table:precision-as-shown=\"false\" table:search-criteria-must-apply-to-whole-cell=\"true\" table:automatic-find-labels=\"false\" table:null-year=\"1950\"")]
     public async Task CompatiblePoliciesRetainMatchingWithoutDiagnostics(string attributes)
     {
@@ -179,7 +180,48 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
     }
 
     [Theory]
-    [InlineData("table:case-sensitive=\"true\"", "")]
+    [InlineData("", "EXACT(\"x\",\"X\")")]
+    [InlineData("<table:calculation-settings/>", "EXACT(\"x\",\"X\")")]
+    [InlineData("<table:calculation-settings table:case-sensitive=\"true\"/>", "EXACT(\"x\",\"X\")")]
+    [InlineData("<table:calculation-settings table:case-sensitive=\"false\"/>", "\"x\"=\"X\"")]
+    public async Task TextEqualityFollowsTheCalculationFlag(string settings, string expected)
+    {
+        using var input = Input(settings, "\"x\"=\"X\"");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expected, SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f")?.Value);
+        await SpreadsheetFormulaTests.Validate(output);
+    }
+
+    [Fact]
+    public async Task ExplicitTextOrderingReportsOnlyTheAffectedFormula()
+    {
+        using var input = Input("<table:calculation-settings table:case-sensitive=\"true\"/>",
+            "IF(\"x\"=\"X\";[.A2]<\"X\";[.A3]>\"Y\")");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal("A1", warning.Cell);
+        Assert.Contains("case-sensitive", warning.Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.StartsWith("IF(EXACT(\"x\",\"X\"),", SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f")?.Value, StringComparison.Ordinal);
+        input.Position = 0;
+        using var strictOutput = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, strictOutput,
+            new(UnsupportedContentHandling.Strict), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("table:precision-as-shown=\"true\"", "")]
     [InlineData("table:search-criteria-must-apply-to-whole-cell=\"false\"", "")]
     [InlineData("table:future-policy=\"true\"", "")]
@@ -230,7 +272,7 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
     [InlineData("COM.MICROSOFT.MINIFS([.C1:.C3];[.A1:.A3];\"red\")")]
     public async Task MultipleCriteriaDependOnTheSameMatchingPolicies(string formula)
     {
-        foreach (var attribute in new[] { "case-sensitive", "precision-as-shown", "search-criteria-must-apply-to-whole-cell" })
+        foreach (var attribute in new[] { "precision-as-shown", "search-criteria-must-apply-to-whole-cell" })
         {
             var value = attribute == "search-criteria-must-apply-to-whole-cell" ? "false" : "true";
             using var input = Input("<table:calculation-settings table:" + attribute + "=\"" + value + "\"/>", formula);

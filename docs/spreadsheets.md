@@ -68,7 +68,7 @@ pre-March-1900 typed dates with cell formulas or used value-validation predicate
 both policies: date-system-aware dependencies are not translated. This conservative guard covers
 lists, numeric/date/time and text-length checks; unused rules and prompt-only controls do not trigger it.
 Compatible calculation parameters and qualified null-year windows are preserved without loss.
-Other epochs, case-sensitive comparisons, displayed precision, partial-cell matching and iteration
+Other epochs, displayed precision, partial-cell matching and iteration
 require diagnosed loss; dependent matching formulas are omitted. The application-defined
 `AutoCalculate` flag maps separately to the native automatic/manual policy.
 
@@ -261,9 +261,12 @@ literal magnitude bound. Consumers such as Excel may flush subnormal values to z
 
 In scalar worksheet comparisons of single-cell references and scalar literals, Booleans
 compare as zero or one. Numeric comparisons preserve Calc's tolerance for nearly equal
-values, with distinct representable integers kept exact. Text retains its type. When both
-referenced cells contain errors, the comparison returns the right operand's error. Logical
-compositions and scalar IF branches can share a single-cell array formula.
+values, with distinct representable integers kept exact. Text equality and inequality respect
+the case-sensitivity flag, which defaults to true. With an explicit true flag, ordered text
+comparisons and equality outside the scalar profile require diagnosed loss. Matching functions
+retain their supported criteria and search modes. When both referenced cells contain errors,
+the comparison returns the right operand's error. Logical compositions and scalar IF branches
+can share a single-cell array formula.
 
 | Group | Names |
 | --- | --- |

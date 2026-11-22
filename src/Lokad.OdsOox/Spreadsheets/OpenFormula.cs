@@ -43,6 +43,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool validationScalar;
     private Func<string, string?>? validationName;
     public bool MatchingEnabled { get; set; } = true;
+    public bool? CaseSensitive { get; set; }
     public bool NeedsUnicodeTextPositions { get; private set; }
     public FormulaMatchSyntax MatchingSyntax { get; set; } = FormulaMatchSyntax.RegularExpression;
     public bool DateCalendarSupported { get; set; } = true;
@@ -63,6 +64,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         financeIndexBindings = 0;
         scalarComparisonBindings = 0;
         deferredScalarComparisons = 0;
+        unqualifiedCaseComparison = false;
         financeIndexArrayFormula = false;
         ordinaryIndexArithmetic = false;
         hasPermutationProduct = false;
@@ -455,6 +457,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (operand || frames.Count != 1) { Invalid(); }
         ReducePower(frames[0], ref callSequence);
         ReduceScalarComparison(frames[0]);
+        if (unqualifiedCaseComparison)
+        { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
         { return new(sharedFormula, recalculate, arrayFormula || financeIndexArrayFormula || packedComparisons); }
         if (usesUnicodeCharacter) { ComposeCharacterConcatenation(0); }

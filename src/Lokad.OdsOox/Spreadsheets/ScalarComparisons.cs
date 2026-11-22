@@ -8,22 +8,35 @@ internal sealed partial class OpenFormula
     private const string ScalarComparisonBindingPrefix = "_xlpm.sc.";
     private int scalarComparisonBindings;
     private int deferredScalarComparisons;
+    private bool unqualifiedCaseComparison;
 
     private void ReduceScalarComparison(Frame frame)
     {
-        if (frame.Comparison < 0 || frame.Union || namedDefinition || validationScalar || validationRange || InArrayCalculation()) { return; }
+        if (frame.Comparison == -1) { return; }
+        if (frame.Comparison < 0) { unqualifiedCaseComparison |= CaseSensitive == true; return; }
+        var supportedContext = !(frame.Union || namedDefinition || validationScalar || validationRange || InArrayCalculation());
+        if (!supportedContext && CaseSensitive != true) { return; }
         var left = ReadOperand((frame.Start, frame.Comparison));
         var right = ReadOperand((frame.Comparison + 1, tokens.Count));
-        if (left is not { } a || right is not { } b || !(a.Cell || b.Cell || a.Logical != b.Logical)) { return; }
-
         var op = tokens[frame.Comparison].Text;
+        if (left is not { } a || right is not { } b || !supportedContext)
+        {
+            if (CaseSensitive == true && (left is null || left.Value.Operand.CanBeText) && (right is null || right.Value.Operand.CanBeText))
+            { unqualifiedCaseComparison = true; }
+            return;
+        }
+        var operands = new ComparisonOperands(a.Operand, b.Operand);
+        var matchText = MatchesText(operands, op);
+        unqualifiedCaseComparison |= CaseSensitive == true && operands.CanCompareText && !matchText;
+        if (!(a.Operand.Cell || b.Operand.Cell || a.Logical != b.Logical || matchText)) { return; }
+
         var comparison = a.Value + op + b.Value;
-        if (a.Cell && b.Cell) { comparison = PreserveScalarArithmeticErrors(comparison, a.Raw, b.Raw, skipLiteralErrors: false); }
+        if (a.Operand.Cell && b.Operand.Cell)
+        { comparison = PreserveScalarArithmeticErrors(comparison, a.Operand.Raw, b.Operand.Raw, skipLiteralErrors: false); }
         LetProgram? program = null;
         DeferredComparison? deferred = null;
-        if ((a.Cell || b.Cell) && a.NonzeroNumber && b.NonzeroNumber)
+        if ((a.Operand.Cell || b.Operand.Cell) && a.NonzeroNumber && b.NonzeroNumber)
         {
-            var operands = new ComparisonOperands(new(a.Raw, a.Cell), new(b.Raw, b.Cell));
             if (InBooleanComposition())
             {
                 deferred = new(operands, op);
@@ -31,28 +44,46 @@ internal sealed partial class OpenFormula
             }
             else { comparison = RenderScalarComparison(operands, op, comparison, out program); }
         }
+        else if (matchText) { comparison = WithCaseSensitiveEquality(operands, op, comparison); }
         CheckNesting(comparison, "Scalar comparison");
         ReplaceTail(frame.Start, comparison, numeric: false);
         tokens[^1] = tokens[^1] with { ScalarComparison = true, GeneratedLet = program, DeferredComparison = deferred };
 
-        (string Raw, string Value, bool Cell, bool Logical, bool NonzeroNumber)? ReadOperand((int Start, int End) argument)
+        (ComparisonOperand Operand, string Value, bool Logical, bool NonzeroNumber)? ReadOperand((int Start, int End) argument)
         {
             var (start, end) = Unwrap(argument);
             if (end == start + 1 && tokens[start].ScalarCell)
             {
                 var cell = tokens[start].Text;
-                return (cell, $"IF(ISLOGICAL({cell}),N({cell}),{cell})", true, false, true);
+                return (new(cell, true), $"IF(ISLOGICAL({cell}),N({cell}),{cell})", false, true);
             }
-            if (NumericLogicalLiteral(start, end) is { } logical) { return (logical, logical, false, true, logical != "0"); }
+            if (NumericLogicalLiteral(start, end) is { } logical) { return (new(logical, false), logical, true, logical != "0"); }
             var numeric = TrySignedNumericLiteral(argument, out var number);
             if (numeric || end == start + 1 && tokens[start].Text.StartsWith('"'))
             {
                 var literal = Argument(argument);
-                return (literal, literal, false, false, numeric && number != 0);
+                return (new(literal, false), literal, false, numeric && number != 0);
             }
             return null;
         }
     }
+
+    private static bool IsEquality(string op) => op is "=" or "<>";
+
+    private bool MatchesText(ComparisonOperands operands, string op)
+        => CaseSensitive != false && operands.CanCompareText && IsEquality(op);
+
+    private static string WithCaseSensitiveEquality(ComparisonOperands operands, string op, string fallback)
+    {
+        var (left, right) = operands;
+        var equality = $"EXACT({left.Raw},{right.Raw})";
+        if (op == "<>") { equality = $"NOT({equality})"; }
+        if (!left.Cell && !right.Cell) { return equality; }
+        var text = left.Cell && right.Cell ? IsTextPair(left.Raw, right.Raw) : $"ISTEXT({(left.Cell ? left.Raw : right.Raw)})";
+        return $"IF({text},{equality},{fallback})";
+    }
+
+    private static string IsTextPair(string left, string right) => $"ISTEXT({left})*ISTEXT({right})";
 
     private bool InBooleanComposition()
     {
@@ -125,6 +156,7 @@ internal sealed partial class OpenFormula
 
     private string RenderScalarComparison(ComparisonOperands operands, string op, string fallback, out LetProgram? program)
     {
+        if (MatchesText(operands, op)) { fallback = WithCaseSensitiveEquality(operands, op, fallback); }
         var prefix = ScalarComparisonBindingPrefix + (scalarComparisonBindings++).ToString(CultureInfo.InvariantCulture) + ".";
         var scope = new LetScope(prefix, nested: true);
         var lhs = scope.Bind("a", operands.Left.Number);
@@ -156,26 +188,29 @@ internal sealed partial class OpenFormula
 
         var positions = new Dictionary<ComparisonOperands, int>();
         var inputs = new List<ComparisonOperands>();
+        var matchText = false;
         foreach (var token in tokens)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (token.DeferredComparison is { } comparison && positions.TryAdd(comparison.Operands, inputs.Count + 1))
-            { inputs.Add(comparison.Operands); }
+            if (token.DeferredComparison is not { } comparison) { continue; }
+            if (positions.TryAdd(comparison.Operands, inputs.Count + 1)) { inputs.Add(comparison.Operands); }
+            matchText |= MatchesText(comparison.Operands, comparison.Operator);
         }
         var pack = inputs.Count > 1;
         usesArray = pack;
         var scope = new LetScope("_xlpm.sc", nested: false);
-        var order = BindOrder();
+        var (order, equality) = BindOrder();
         var result = new StringBuilder(characters);
         foreach (var token in tokens)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (token.DeferredComparison is not { } comparison) { AppendToken(result, token); continue; }
+            var value = equality is not null && IsEquality(comparison.Operator) ? equality : order;
             if (pack)
             {
-                result.Append("INDEX(").Append(order).Append(',').Append(Dimension(positions[comparison.Operands])).Append(')');
+                result.Append("INDEX(").Append(value).Append(',').Append(Dimension(positions[comparison.Operands])).Append(')');
             }
-            else { result.Append(order); }
+            else { result.Append(value); }
             result.Append(comparison.Operator).Append('0');
         }
         var formula = scope.Finish(result.ToString(), logical: resultType == ScalarResult.Logical, out _);
@@ -183,7 +218,7 @@ internal sealed partial class OpenFormula
         CheckNesting(formula, "Shared scalar comparisons");
         return formula;
 
-        string BindOrder()
+        (string Order, string? Equality) BindOrder()
         {
             // Calc needs short CHOOSE argument lists. Passing columns to VSTACK
             // retains individual errors, including errors in inactive IF branches.
@@ -204,8 +239,11 @@ internal sealed partial class OpenFormula
             var a = scope.Bind("ll", Normalize(left, lhs, leftBlank, right));
             var b = scope.Bind("rr", Normalize(right, rhs, rightBlank, left));
             var fallback = $"({a}>{b})-({a}<{b})";
-            return scope.Bind("o", PreserveScalarArithmeticErrors($"IF({available},SIGN({difference}),{fallback})",
+            var order = scope.Bind("o", PreserveScalarArithmeticErrors($"IF({available},SIGN({difference}),{fallback})",
                 left, right, skipLiteralErrors: false));
+            // Keep equality independent from the locale-dependent ordering of text.
+            var equality = matchText ? scope.Bind("eq", $"IF({IsTextPair(left, right)},1-EXACT({left},{right}),{order})") : null;
+            return (order, equality);
 
             string Pack(bool first, Func<ComparisonOperand, string> render)
             {
@@ -241,8 +279,12 @@ internal sealed partial class OpenFormula
     private readonly record struct ComparisonOperand(string Raw, bool Cell)
     {
         public string Number => Cell ? $"IFERROR(N({Raw}),0)" : Raw;
+        public bool CanBeText => Cell || Raw.StartsWith('"');
     }
-    private readonly record struct ComparisonOperands(ComparisonOperand Left, ComparisonOperand Right);
+    private readonly record struct ComparisonOperands(ComparisonOperand Left, ComparisonOperand Right)
+    {
+        public bool CanCompareText => Left.CanBeText && Right.CanBeText;
+    }
     private sealed record DeferredComparison(ComparisonOperands Operands, string Operator);
     private enum ScalarResult { Unknown, Logical, Value, Error }
 }

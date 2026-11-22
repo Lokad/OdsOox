@@ -183,6 +183,10 @@
         <table:table-cell/>
         <table:table-cell table:formula="of:=IF([.D1]&gt;6;6;IF([.D1]&gt;5;5;IF([.D1]&gt;4;4;IF([.D1]&gt;3;3;IF([.D1]&gt;2;2;IF([.A1]&gt;[.A2];1;-1))))))" office:value-type="float" office:value="-1"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=IF([.A1]=[.A2];IF([.D1]&lt;&gt;[.A4];2;3);1)" office:value-type="float" office:value="2"/>
+      </table:table-row>
     </table:table>
     <table:table table:name="Cross inputs">
       <table:table-column/>
