@@ -90,7 +90,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasPowerSyntax = null;
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
-        bool? hasNumberValueSyntax = null;
+        bool? hasTextNumberSyntax = null;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -182,6 +182,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         Concat => CompileConcat(call),
                         Concatenate => CompileConcatenate(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
+                        "TIMEVALUE" => CompileTimeValue(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
                         _ => CompileLookup(call)
@@ -441,7 +442,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
-                    && (InLetComposition() || HasPowerSyntax() || (hasNumberValueSyntax ??= source.Contains("NUMBERVALUE", StringComparison.OrdinalIgnoreCase))
+                    && (InLetComposition() || HasPowerSyntax() || (hasTextNumberSyntax ??= source.Contains("NUMBERVALUE", StringComparison.OrdinalIgnoreCase)
+                            || source.Contains("TIMEVALUE", StringComparison.OrdinalIgnoreCase))
                         || (function is "IFERROR" or "ISERROR")
                         && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
@@ -909,7 +911,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || IsRank(name) || IsPercentRank(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
-            or "TODAY" or "NOW" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" || IsBusinessDayFunction(name);
+            or "TODAY" or "NOW" or "TIMEVALUE" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" || IsBusinessDayFunction(name);
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",

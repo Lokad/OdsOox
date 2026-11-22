@@ -89,6 +89,30 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("TIMEVALUE([.B2])", "B2")]
+    [InlineData("SUM(TIMEVALUE([.B2]);TIMEVALUE([.B3]))", "B2,B3")]
+    [InlineData("TIMEVALUE([.B2])+TIMEVALUE([.B3])", "B2,B3")]
+    [InlineData("IF([.D2];TIMEVALUE([.B2]);TIMEVALUE([.B3]))", "D2,B2,B3")]
+    [InlineData("IFERROR(TIMEVALUE([.B2]);TIMEVALUE([.B3]))", "B2,B3")]
+    public async Task TimeValueBindsLiveTextInOneScope(string source, string references)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "0.5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        foreach (var reference in references.Split(','))
+        { Assert.Equal(1, formula.Value.Split(reference, StringSplitOptions.None).Length - 1); }
+        Assert.Contains("_xlfn.REGEXEXTRACT(", formula.Value, StringComparison.Ordinal);
+        Assert.Equal(formula.Value.IndexOf("_xlfn.LET(", StringComparison.Ordinal),
+            formula.Value.LastIndexOf("_xlfn.LET(", StringComparison.Ordinal));
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal("0.5", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=([.A2]+0)=[.B2]", "_xlfn.ISFORMULA(A2)")]
     [InlineData("of:=([.A2]-[.B2])=0", "STANDARDIZE(")]
     [InlineData("of:=([.A2]&\"\")=\"X\"", "EXACT(")]

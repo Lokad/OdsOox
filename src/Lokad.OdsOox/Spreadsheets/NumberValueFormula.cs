@@ -3,6 +3,7 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private const string NumberValueBindingPrefix = "_xlpm.nv.";
+    private const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
 
     private string? CompileNumberValue(MappedCall call)
     {
@@ -46,10 +47,9 @@ internal sealed partial class OpenFormula
         result = $"IF(ISERROR({group}),{group},{result})";
 
         // The pinned Calc editor implements the source call directly, including subnormal numbers.
-        const string calc = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
         var input = call.Arguments[0] is var inputArgument && inputArgument.Start == inputArgument.End ? "" : raw;
         string[] sourceArguments = [input, decimalPoint, group];
-        var expression = scope.Finish(call, $"IF({calc},{FutureCall(call.Name, sourceArguments.Take(arity))},{result})");
+        var expression = scope.Finish(call, $"IF({CalcRegexAvailable},{FutureCall(call.Name, sourceArguments.Take(arity))},{result})");
         CheckNesting(expression, call.Name);
         return expression;
 

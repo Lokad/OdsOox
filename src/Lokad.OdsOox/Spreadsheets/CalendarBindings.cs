@@ -22,7 +22,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
-        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" or Concatenate || IsBusinessDayFunction(call.Name)
+        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" or "TIMEVALUE" or Concatenate || IsBusinessDayFunction(call.Name)
             || call.Name is "MULTINOMIAL" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
