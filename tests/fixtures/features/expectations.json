@@ -2435,7 +2435,7 @@
         "B2": {
           "type": "boolean",
           "value": "1",
-          "formula": "IF('Inputs'!A1>1,TRUE(),FALSE())"
+          "formula": "IF(IF(ISLOGICAL('Inputs'!A1),N('Inputs'!A1),'Inputs'!A1)>1,TRUE(),FALSE())"
         },
         "C2": {
           "type": "string",

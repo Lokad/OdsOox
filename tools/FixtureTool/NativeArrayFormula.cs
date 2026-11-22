@@ -515,7 +515,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
         }
 
-        FormulaScalar Evaluate(Node value, int row, int column)
+        FormulaScalar Evaluate(Node value, int row, int column) => EvaluateCore(value, row, column, preserveComparisonBlank: false);
+
+        FormulaScalar EvaluateCore(Node value, int row, int column, bool preserveComparisonBlank)
         {
             if (value is Constant constant) { return constant.Value; }
             if (value is Matrix matrix)
@@ -540,7 +542,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return result;
             }
             if (value is Binary binary)
-            { return ApplyBinary(binary.Operator, Evaluate(binary.Left, row, column), Evaluate(binary.Right, row, column)); }
+            {
+                var comparison = binary.Operator is "=" or "<>" or "<" or "<=" or ">" or ">=";
+                return ApplyBinary(binary.Operator, EvaluateCore(binary.Left, row, column, comparison),
+                    EvaluateCore(binary.Right, row, column, comparison));
+            }
             var call = (Call)value;
             if (call.Name == "_XLFN.TEXTJOIN" && call.Arguments.Length is >= 3 and <= 254)
             { return TextJoin(call.Arguments); }
@@ -994,8 +1000,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var condition = Evaluate(call.Arguments[0], row, column);
                 if (condition.Error is not null) { return condition; }
                 if (!Number(condition, out var flag)) { return FormulaScalar.Failure("#VALUE!"); }
-                var selected = Evaluate(call.Arguments[flag == 0 ? 2 : 1], row, column);
-                return selected.Blank ? FormulaScalar.Numeric(0) : selected;
+                var selected = EvaluateCore(call.Arguments[flag == 0 ? 2 : 1], row, column, preserveComparisonBlank);
+                // In a comparison the selected reference can still be blank.
+                return selected.Blank && !preserveComparisonBlank ? FormulaScalar.Numeric(0) : selected;
             }
             if (call.Name == "_XLFN.IFS" && call.Arguments.Length is >= 2 and <= 254 && call.Arguments.Length % 2 == 0)
             {

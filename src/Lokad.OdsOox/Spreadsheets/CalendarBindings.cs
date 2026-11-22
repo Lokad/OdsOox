@@ -287,6 +287,7 @@ internal sealed partial class OpenFormula
         for (var i = first; i < last; i++)
         {
             var token = tokens[i];
+            if (token.ScalarComparison) { continue; }
             if (token.Area is { } area)
             {
                 if (IsSingleCell(area)) { continue; }

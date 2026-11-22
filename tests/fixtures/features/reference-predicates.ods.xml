@@ -167,6 +167,18 @@
         <table:table-cell/>
         <table:table-cell table:formula="of:=ISFORMULA(IF([.D1];;[.A1]))" office:value-type="boolean" office:boolean-value="false"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IF([.D1]=1;IFERROR([.A1];[.A2])))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=[.A1]=[.A2]" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=[.A1]&lt;[.A2]" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
     </table:table>
     <table:table table:name="Cross inputs">
       <table:table-column/>

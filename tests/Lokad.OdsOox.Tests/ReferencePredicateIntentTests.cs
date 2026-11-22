@@ -15,6 +15,7 @@ public sealed class ReferencePredicateIntentTests(ReferencePredicateFixture fixt
     [InlineData("B15", "f", "NOT(ISBLANK(A4))", "calculations")]
     [InlineData("B28", "f", "IFERROR(_xlfn.ISFORMULA(A1),_xlfn.ISFORMULA(A2))", "calculations")]
     [InlineData("B35", "f", "AND(ISREF(PlainNumber),ISNUMBER(D1),_xlfn.ISFORMULA(A1))", "calculations")]
+    [InlineData("B42", "f", "A1=A2", "calculations")]
     [InlineData("B1", "v", "1", "content")]
     public Task ReferencePredicatesSeparateLiveBehaviorAndSavedBooleans(string address, string field, string expression, string intent)
         => fixture.WithCopyAsync((path, expectations) =>

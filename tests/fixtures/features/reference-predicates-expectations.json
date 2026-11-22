@@ -50,7 +50,10 @@
         "B37": {"type": "boolean", "value": "1"},
         "B38": {"type": "boolean", "value": "1"},
         "B39": {"type": "boolean", "value": "0"},
-        "B40": {"type": "boolean", "value": "0"}
+        "B40": {"type": "boolean", "value": "0"},
+        "B41": {"type": "boolean", "value": "1"},
+        "B42": {"type": "boolean", "value": "1"},
+        "B43": {"type": "boolean", "value": "0"}
       }
     },
     "calculations": {
@@ -803,6 +806,133 @@
                 "changes": [
                   {"sheet": "Predicates", "cell": "D1", "type": "number", "value": "0"},
                   {"sheet": "Predicates", "cell": "A1", "type": "number", "value": "11"}
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "B41",
+            "type": "boolean",
+            "value": "true",
+            "ranges": [
+              {"sheet": "Predicates", "bounds": [1, 1, 1, 1]},
+              {"sheet": "Predicates", "bounds": [2, 1, 2, 1]},
+              {"sheet": "Predicates", "bounds": [1, 4, 1, 4]}
+            ],
+            "probes": [
+              {
+                "type": "boolean",
+                "value": "true",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "D1", "type": "boolean", "value": "true"}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "false",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "D1", "type": "string", "value": "1"}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "false",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "D1", "type": "boolean", "value": "true"},
+                  {"sheet": "Predicates", "cell": "A1", "type": "error", "value": "#N/A", "hasFormula": true}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "false",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "D1", "type": "boolean", "value": "false"}
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "B42",
+            "type": "boolean",
+            "value": "true",
+            "ranges": [
+              {"sheet": "Predicates", "bounds": [1, 1, 1, 1]},
+              {"sheet": "Predicates", "bounds": [2, 1, 2, 1]}
+            ],
+            "probes": [
+              {
+                "type": "boolean",
+                "value": "true",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "boolean", "value": "true"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "1"}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "false",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "string", "value": "1"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "1"}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "true",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "blank", "value": ""},
+                  {"sheet": "Predicates", "cell": "A2", "type": "string", "value": ""}
+                ]
+              },
+              {
+                "type": "error",
+                "value": "#DIV/0!",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "error", "value": "#N/A", "hasFormula": true},
+                  {"sheet": "Predicates", "cell": "A2", "type": "error", "value": "#DIV/0!", "hasFormula": true}
+                ]
+              },
+              {
+                "type": "error",
+                "value": "#N/A",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "error", "value": "#DIV/0!", "hasFormula": true},
+                  {"sheet": "Predicates", "cell": "A2", "type": "error", "value": "#N/A", "hasFormula": true}
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "B43",
+            "type": "boolean",
+            "value": "false",
+            "ranges": [
+              {"sheet": "Predicates", "bounds": [1, 1, 1, 1]},
+              {"sheet": "Predicates", "bounds": [2, 1, 2, 1]}
+            ],
+            "probes": [
+              {
+                "type": "boolean",
+                "value": "true",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "boolean", "value": "true"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "string", "value": "0"}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "false",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "string", "value": "0"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "boolean", "value": "true"}
+                ]
+              },
+              {
+                "type": "boolean",
+                "value": "true",
+                "changes": [
+                  {"sheet": "Predicates", "cell": "A1", "type": "boolean", "value": "false"},
+                  {"sheet": "Predicates", "cell": "A2", "type": "number", "value": "1"}
                 ]
               }
             ]

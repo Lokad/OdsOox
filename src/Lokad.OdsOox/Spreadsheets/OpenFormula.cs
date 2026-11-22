@@ -94,6 +94,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var frame = frames[^1];
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
                 ReducePower(frame, ref callSequence);
+                ReduceScalarComparison(frame);
                 FinishArgument(frame);
                 if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "INDEX(")
                 {
@@ -186,10 +187,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var frame = frames[^1];
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
                 ReducePower(frame, ref callSequence);
+                ReduceScalarComparison(frame);
                 FinishArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
                 Add(","); position++;
-                frames[^1] = frame with { Start = tokens.Count, Separators = frame.Separators + 1, Union = false, TermStart = -1, Power = -1 };
+                frames[^1] = frame with { Start = tokens.Count, Separators = frame.Separators + 1, Union = false, TermStart = -1, Power = -1, Comparison = -1 };
                 operand = true; continue;
             }
             if (c == '(')
@@ -218,6 +220,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (c is '<' or '>' && position < source.Length && (source[position] == '=' || c == '<' && source[position] == '>'))
                 {
                     op += source[position++];
+                }
+                if (c is '=' or '<' or '>')
+                {
+                    var frame = frames[^1];
+                    frames[^1] = frame with { Comparison = frame.Comparison == -1 ? tokens.Count : -2 };
                 }
                 var consumer = c is '~' or ':' or '!' ? InnermostMappedCall() : null;
                 if (consumer is { Name: TextJoin })
@@ -352,9 +359,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (position == source.Length || quote) { Invalid(); }
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
-                var reference = Reference(source[start..position++], out var area, out var explicitRange);
+                var reference = Reference(source[start..position++], out var area, out var explicitRange, out var scalarCell);
                 if (reference is null) { return null; }
                 Add(reference, area, numeric: false);
+                if (scalarCell) { tokens[^1] = tokens[^1] with { ScalarCell = true }; }
                 if (explicitRange && InnermostMappedCall()?.Name is "MULTINOMIAL" or "IRR" or "MIRR" or "FVSCHEDULE")
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
                 operand = false; continue;
@@ -442,6 +450,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
         if (operand || frames.Count != 1) { Invalid(); }
         ReducePower(frames[0], ref callSequence);
+        ReduceScalarComparison(frames[0]);
         if (usesUnicodeCharacter) { ComposeCharacterConcatenation(0); }
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
@@ -512,10 +521,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
     }
 
-    private string? Reference(string source, out FormulaArea? area, out bool explicitRange)
+    private string? Reference(string source, out FormulaArea? area, out bool explicitRange, out bool scalarCell)
     {
         area = null;
         explicitRange = false;
+        scalarCell = false;
         if (source == "#REF!") { return source; }
         var split = -1;
         var quoted = false;
@@ -547,9 +557,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (inheritedEnd.Sheet is { } endSheet && !string.Equals(first.Value.Sheet ?? context.Sheet, endSheet, StringComparison.OrdinalIgnoreCase)
             && consumer is not null && IsPairedStatistic(consumer.Name))
         { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
-        if ((first.Value.Shape != 0 || inheritedEnd.Shape != 0
-            || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
-            || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
+        scalarCell = IsSingleCell(first.Value, inheritedEnd);
+        if (!scalarCell)
         {
             if (consumer is { FinanceIndex: true, Arguments.Count: 0 }) { consumer.IndexHasArea = true; }
             if (consumer is not null && InFormulaPresenceBranch())
@@ -570,8 +579,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 && ScalarFunctionRequirement(allowCombinatorialArrays: true) is { } scalar && !ReducesArea())
             { return UnsupportedReference(scalar + " Explicit areas have no qualified mapping."); }
         }
-        if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
-            || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
+        if (IsLookupIndex(consumer) && !scalarCell)
         { return UnsupportedReference("Lookup result indexes require a scalar value; explicit areas are omitted."); }
         if (IsForecastPoint(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row))
         { return UnsupportedReference("A forecast point requires a scalar value; explicit areas are omitted."); }
@@ -706,6 +714,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         CheckLength();
         tokens.Add(new(text, false, false, numeric, 0, area));
     }
+
+    private void ReplaceTail(int start, string text, bool numeric)
+    {
+        for (var index = start; index < tokens.Count; index++)
+        {
+            var token = tokens[index];
+            characters -= token.Text.Length + (token.Before ? 1 : 0) + (token.After ? 1 : 0);
+        }
+        tokens.RemoveRange(start, tokens.Count - start);
+        Add(text, null, numeric);
+    }
     private void CheckLength() { if (characters > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); } }
     private CellFormula? Unsupported(string message) { context.Unsupported(message); return null; }
     private string? UnsupportedReference(string message) { context.Unsupported(message); return null; }
@@ -720,6 +739,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public double? AuthoredNumber { get; init; }
         public bool UnionOperator { get; init; }
         public bool ReturnsText { get; init; }
+        public bool ScalarCell { get; init; }
+        public bool ScalarComparison { get; init; }
         public bool FinanceIndexSelection { get; init; }
         public string? FinanceSelectionFailure { get; init; }
         public FinanceIndexSlice? FinanceSlice { get; init; }
@@ -743,6 +764,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool Function => Opening >= 0;
         public int TermStart { get; init; } = -1;
         public int Power { get; init; } = -1;
+        public int Comparison { get; init; } = -1;
     }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"

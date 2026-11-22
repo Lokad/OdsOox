@@ -161,12 +161,8 @@ internal sealed partial class OpenFormula
         // reference handling there without changing the admission of array operands.
         var financeIndexSelection = call.Name == "INDEX" && expression.StartsWith("INDEX(", StringComparison.Ordinal)
             && IsFinanceIndexSelection(call);
-        var opening = call.Opening;
-        for (var index = opening; index < tokens.Count; index++)
-        { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
-        tokens.RemoveRange(opening, tokens.Count - opening);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
-        Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
+        ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE" or "FVSCHEDULE");
@@ -664,9 +660,11 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private static bool IsSingleCell(FormulaArea area)
-        => area.First.Shape == 0 && area.Last.Shape == 0 && area.First.Row == area.Last.Row && area.First.Column == area.Last.Column
-            && string.Equals(area.First.Sheet, area.Last.Sheet, StringComparison.OrdinalIgnoreCase);
+    private static bool IsSingleCell(FormulaArea area) => IsSingleCell(area.First, area.Last);
+
+    private static bool IsSingleCell(ReferenceEnd first, ReferenceEnd last)
+        => first.Shape == 0 && last.Shape == 0 && first.Row == last.Row && first.Column == last.Column
+            && string.Equals(first.Sheet, last.Sheet, StringComparison.OrdinalIgnoreCase);
 
     private void CheckNesting(string expression, string name)
     {

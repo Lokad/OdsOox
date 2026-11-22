@@ -259,6 +259,10 @@ change their value. Supported constant arrays reconstruct affected entries in pl
 retain the types and positions of the other entries. Array entries must fit the native
 literal magnitude bound. Consumers such as Excel may flush subnormal values to zero.
 
+In scalar worksheet comparisons of single-cell references and scalar literals, Booleans
+compare as zero or one. Text retains its type. If both referenced cells contain errors,
+the comparison returns the right operand's error.
+
 | Group | Names |
 | --- | --- |
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
