@@ -308,6 +308,8 @@ limits after rounding toward zero. Worksheet comparisons preserve Calc's approxi
 rounding for numbers and ordinary decimal text. Other `INDEX` consumers can select a
 different position in Excel for decimal text very close to an integer.
 
+### Finance
+
 `FV`, `PV` and `PMT` keep scalar rates, period counts, amounts and payment timing
 editable. An omitted balance or timing uses zero. Nonzero timing means payment at
 the start of the period. The shared formula preserves precision near zero rates.
@@ -435,6 +437,8 @@ dates and discounts from the first date on a 365-day basis. Sequence text and bl
 as zero, and logicals count as 1 or 0. Rate errors propagate. Invalid schedules and
 unrepresentable discount factors produce `#VALUE!`. Recalculation uses `LET` and `SEQUENCE`.
 Multi-sheet areas and unions require loss permission.
+
+### Scalar and text functions
 
 `ERROR.TYPE` preserves live scalar classification of the seven standard spreadsheet errors.
 Non-errors return `#N/A`. Explicit multi-cell areas, reference unions and Calc's internal
@@ -598,75 +602,44 @@ is manually hidden inside an AutoFilter range, or filter-hidden outside its mapp
 stores one row-hidden flag, and importers can lose the distinction. Lossy conversion omits the
 affected formula and retains its saved value.
 
-`MEDIAN` requires at least one nonempty argument. It selects the middle number or averages the
-middle pair, ignoring text/logicals/blanks in references. Direct logicals and numeric text coerce
-to numbers; errors propagate and an empty numeric sequence gives `#NUM!`.
-`SMALL(data;rank)` and `LARGE(data;rank)` require exactly two nonempty arguments and a scalar rank.
-Rank rounding precedes bounds checking: SMALL rounds down, LARGE away from zero. The native
-formula makes this rounding explicit; caches stay unchanged. Explicit area/union ranks require
-diagnosed omission; scalar reductions such as `SUM(area)` are supported. References ignore
-text/logicals/blanks, direct values coerce, and invalid ranks or empty numeric data give `#NUM!`.
-`PERCENTILE(data;fraction)` and `QUARTILE(data;index)` support inclusive interpolation and Calc's
-`COM.MICROSOFT.*.INC` and `COM.MICROSOFT.*.EXC` variants. Data can include worksheet ranges,
-reference unions and rectangular constant arrays. The compiler floors quartile indices before
-validation and diagnoses area-valued selectors. Recalculation can differ by editor for
-logical data, direct numeric text and errors. Conversion retains the saved cache.
-`RANK(value;data;order)` and the Calc aliases `COM.MICROSOFT.RANK.EQ` and `COM.MICROSOFT.RANK.AVG`
-keep all operands live. Omitted or zero order ranks descending. Any nonzero order ranks
-ascending. `RANK` and `RANK.EQ` use the first rank among ties, and `RANK.AVG` averages their
-ranks. Data accepts ranges, reference unions and rectangular constant arrays. Explicit
-areas in the value or order are diagnosed. Direct text in the sample stays text.
-Calc can include logical cells in the sample. Conversion preserves the saved cache.
-`PERCENTRANK(data;value;precision)` and the Calc aliases `COM.MICROSOFT.PERCENTRANK.INC` and
-`COM.MICROSOFT.PERCENTRANK.EXC` use native `LET` formulas to round to significant digits.
-An omitted precision uses three digits. A supplied precision rounds down and must be at
-least one. Exact ties use the first rank. Between distinct values, the formula interpolates
-between the adjacent positions. A singleton match returns 1. Ranges, rectangular arrays and
-explicit unions of separate sample areas stay live. The value and precision are scalar.
-Three-dimensional samples and unions embedded in a sample expression require diagnosed omission.
-`GEOMEAN` accepts nonnegative samples and returns zero if any sample is zero. `HARMEAN`
-requires positive samples and scales reciprocals to avoid overflow. Both require a number
-and propagate sample errors before checking the numeric domain. Direct logicals coerce and
-direct text gives `#VALUE!`. Native `LET` formulas retain rectangular arrays, ranges and
-explicit reference unions. Three-dimensional samples and unions embedded in another expression
-require diagnosed omission.
-`TRIMMEAN(data;cutoff)` removes an equal number of values from each end of the sample.
-The cutoff is scalar and must be at least zero and below one. Live cutoffs use `LET`
-to check that bound before evaluating the sample. Ranges, rectangular constants,
-reference unions and contiguous sheet spans stay live. Cross-sheet unions use `TOCOL`
-and `VSTACK` to combine their members. Explicit stacks above the native row limit,
-three-dimensional union members and area-valued cutoffs require loss permission. Direct text coercion,
-referenced logicals and empty-sample errors can differ between editors. The saved cache is preserved.
-`STDEV`/`VAR` use the sample denominator `n-1`; `STDEVP`/`VARP` use population denominator `n`.
-Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
-for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared
-deviations. Both use the same sequence and coercion rules and return zero for a singleton.
-`STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `AVERAGEA`, `MINA` and `MAXA` include referenced
-text as zero and logicals as 1/0. They omit empty cells. Text literals also map to zero,
-and the formulas accept rectangular constants, ranges and reference unions.
-`SKEW` and `SKEWP` use sample and population skewness and require three numbers.
-`SKEWP` maps to Excel's `SKEW.P`. `KURT` calculates sample-adjusted excess kurtosis
-and requires four numbers. Excel returns `#DIV/0!` for inadequate counts or zero spread.
-References ignore text/logicals/blanks; direct values coerce and errors propagate.
-Excel can round large midpoints, overflow on finite mathematical results, and flush tiny results.
-Calc can include referenced logicals, reject direct numeric text, return zero for deviation ranges
-without numbers, and report `#VALUE!` for invalid SMALL/LARGE ranks. It reports an invalid
-argument for zero-spread skewness and can lose precision on closely spaced large values.
-Calc's error-cell imports and cache precision also differ. The converter retains the stored values and caches.
+### Statistical formulas
 
-`CORREL` and `PEARSON` calculate correlation, and `COVAR` calculates population covariance.
-`SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST` and `STEYX` preserve live regression results.
-`FORECAST` takes a scalar prediction input. Paired ranges must match in both dimensions.
-For a live depreciation slice, these reductions skip pairs containing text or blanks
-and count logicals as 1 or 0. Shape mismatches, empty samples and fewer than three
-`STEYX` pairs give `#VALUE!`. Ordinary ranges use native Excel treatment of logicals,
-empty samples and small samples, with `#N/A` for mismatched ranges.
-`SUMX2MY2`, `SUMX2PY2` and `SUMXMY2` keep both operands live and return `#VALUE!`
-when either dimension differs. The first two skip pairs with text or blanks and
-include logicals as 1/0. `SUMXMY2` squares each difference after array subtraction.
-Numeric text in that subtraction follows the editor's arithmetic coercion.
-The square functions accept rectangular constants. Explicit unions and
-three-dimensional operands require diagnosed omission for all paired functions.
+Excel normally ignores referenced blanks, text and logicals in numeric aggregations. Direct
+logicals and numeric text coerce, and errors propagate. The listed functions ending in A count
+referenced and literal text as zero and logicals as 1/0, omitting empty cells. Selectors marked
+scalar require loss permission for direct areas or unions.
+
+| Formulas | Sample and selector rules |
+| --- | --- |
+| MEDIAN | At least one nonempty argument. Takes the middle value or averages the middle pair. Empty numeric samples give `#NUM!`. |
+| SMALL, LARGE | Two nonempty arguments. A scalar rank rounds down for SMALL and away from zero for LARGE before validation. Invalid ranks or empty numeric samples give `#NUM!`. Scalar reductions such as `SUM(area)` can supply the rank. |
+| PERCENTILE, QUARTILE | Ranges, reference unions and rectangular constants. Inclusive and exclusive `COM.MICROSOFT.*.INC` and `*.EXC` variants. Quartile indices round down before validation. Selectors are scalar. |
+| RANK and `COM.MICROSOFT.RANK.{EQ,AVG}` | Ranges, unions and rectangular constants. Omitted or zero order is descending. Nonzero order is ascending. RANK and RANK.EQ use the first tied rank. RANK.AVG averages tied ranks. Value and order are scalar. Direct sample text stays text. |
+| PERCENTRANK and `COM.MICROSOFT.PERCENTRANK.{INC,EXC}` | Ranges, rectangular constants and unions of separate areas. Scalar value and precision. A `LET` formula rounds to three significant digits by default. A supplied precision rounds down and must be at least one. Interpolates between distinct neighbors, uses the first exact tie and returns 1 for a singleton match. Three-dimensional samples and embedded unions require loss permission. |
+| GEOMEAN, HARMEAN | Ranges, rectangular constants and explicit unions via `LET`. GEOMEAN accepts nonnegative samples and returns zero if any sample is zero. HARMEAN requires positive samples and scales reciprocals to avoid overflow. Direct text gives `#VALUE!`. Both require at least one number and check sample errors before the domain. Three-dimensional samples and embedded unions require loss permission. |
+| TRIMMEAN | Ranges, rectangular constants, unions and contiguous sheet spans. Removes the same number from each end. The scalar cutoff must be at least zero and below one. A live cutoff uses `LET` to check that bound before evaluating the sample. Cross-sheet unions are stacked with `TOCOL` and `VSTACK`. Stacks over the XLSX row limit and three-dimensional union members require loss permission. |
+| STDEV, VAR, STDEVP, VARP | Nonempty arguments. Sample variants use `n-1` with at least two numbers. Population variants use `n` with at least one and return zero for a singleton. |
+| AVEDEV, DEVSQ | Mean absolute deviation from the mean and sum of squared deviations. Same sample and coercion rules as the population variants, with zero for a singleton. |
+| STDEVA, STDEVPA, VARA, VARPA, AVERAGEA, MINA, MAXA | Ranges, rectangular constants and reference unions. Include text and logicals as described above. |
+| SKEW, SKEWP, KURT | At least three numbers for sample/population skewness and four for adjusted excess kurtosis. SKEWP maps to `SKEW.P`. Excel returns `#DIV/0!` for inadequate counts or zero spread. |
+
+Calc can include referenced logicals, reject direct numeric text, return zero for empty deviation
+ranges and give `#VALUE!` for invalid SMALL/LARGE ranks. Editors can differ on errors for empty
+samples or zero spread. Excel can round large midpoints, overflow on finite results and flush
+subnormals. Calc can lose precision on closely spaced large values. Conversion retains the
+saved cache independently of editor error imports and cache precision.
+
+Paired ranges must match in both dimensions. `CORREL` and `PEARSON` calculate correlation,
+`COVAR` population covariance, and `SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST` and `STEYX` regression
+results. FORECAST requires a scalar prediction input. These reductions skip text/blank pairs in
+live depreciation slices and include logicals as 1/0. Shape mismatches, empty samples and fewer
+than three STEYX pairs give `#VALUE!`. Ordinary ranges follow native Excel rules, including
+`#N/A` on shape mismatch.
+
+`SUMX2MY2`, `SUMX2PY2` and `SUMXMY2` accept rectangular constants and give `#VALUE!` on shape
+mismatch. The first two skip text/blank pairs and include logicals as 1/0. SUMXMY2 follows editor
+arithmetic coercion for numeric text before squaring each difference. Explicit unions and sheet
+spans require diagnosed omission in all paired functions.
 
 ### Calendar and duration formulas
 
