@@ -9,7 +9,7 @@ public sealed class ModuloFormulaIntentTests(ModuloFormulaFixture fixture) : ICl
 {
     [Theory]
     [InlineData("C3", "POWER(2,53)", "POWER(2,54)", "calculations")]
-    [InlineData("C4", "ABS(_xlpm.m.x)<_xlpm.m.b", "FALSE()", "calculations")]
+    [InlineData("C4", ",0,_xlpm.m.x),_xlpm.m.g,", ",_xlpm.m.x,_xlpm.m.x),_xlpm.m.g,", "calculations")]
     [InlineData("C7", "#DIV/0!", "#VALUE!", "calculations")]
     [InlineData("D9", ",A1:A4,", ",A1,", "calculations")]
     [InlineData("C1", "-99", "0", "content")]

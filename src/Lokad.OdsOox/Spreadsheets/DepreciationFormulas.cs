@@ -18,8 +18,9 @@ internal sealed partial class OpenFormula
     private string? CompileArrayDepreciation(MappedCall call)
     {
         var references = call.Arguments.Select(ArrayReference).ToArray();
-        if (references.Count(reference => reference is not null) != call.FinanceArrayOperandCount)
-        { return UnsupportedReference("Array depreciation requires each live INDEX slice as a complete operand. Direct areas also require complete operands."); }
+        var arithmetic = call.Arguments.Select(DepreciationArithmeticAreaCount).ToArray();
+        if (references.Count(reference => reference is not null) + arithmetic.Sum() != call.FinanceArrayOperandCount)
+        { return UnsupportedReference("Array depreciation requires each live INDEX slice as a complete operand and direct areas as complete operands or inputs to supported arithmetic."); }
 
         var scope = new LetScope(DepreciationBindingPrefix, nested: true, NextVariableBalanceBinding);
         var numbers = new string[references.Length];
@@ -29,7 +30,8 @@ internal sealed partial class OpenFormula
         {
             var argument = call.Arguments[index];
             var reference = references[index];
-            if (reference is null && !ScalarArgument(call, argument)) { return null; }
+            var computed = arithmetic[index] > 0;
+            if (reference is null && !computed && !ScalarArgument(call, argument)) { return null; }
             var (start, end) = Unwrap(argument);
             if (start == end) { numbers[index] = "0"; continue; }
             if (TrySignedNumericLiteral(argument, out _))
@@ -37,12 +39,22 @@ internal sealed partial class OpenFormula
                 numbers[index] = Argument(argument);
                 continue;
             }
-            var direct = end == start + 1 && tokens[start].Area is not null;
-            var raw = BindFinanceOperand(scope, "operand", argument, out var failure);
-            numbers[index] = BindCalcNumberWithBlankCells(scope, "number", raw, reference ?? (direct ? raw : null));
-            if (!direct && (failure ?? EagerOperandCondition(argument, raw, null)) is { } condition)
-            { eagerErrors.Add((raw, condition)); }
-            if (reference is not null)
+            string raw;
+            if (computed)
+            {
+                raw = BindDepreciationArithmetic(scope, start, end, out var arithmeticError);
+                numbers[index] = raw;
+                if (arithmeticError is not null) { eagerErrors.Add((arithmeticError, $"ISERROR({arithmeticError})")); }
+            }
+            else
+            {
+                var direct = end == start + 1 && tokens[start].Area is not null;
+                raw = BindFinanceOperand(scope, "operand", argument, out var failure);
+                numbers[index] = BindCalcNumberWithBlankCells(scope, "number", raw, reference ?? (direct ? raw : null));
+                if (!direct && (failure ?? EagerOperandCondition(argument, raw, null)) is { } condition)
+                { eagerErrors.Add((raw, condition)); }
+            }
+            if (reference is not null || computed)
             {
                 sizes.Add((index, BindOperandExtent(scope, "rows", "ROWS", raw, null),
                     BindOperandExtent(scope, "columns", "COLUMNS", raw, null)));

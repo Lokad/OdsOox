@@ -17,8 +17,7 @@ internal sealed partial class OpenFormula
         var floor = Floor("f", magnitude);
         var units = Bind("j", $"IF({ratio}<0,-{floor}-({Compare(magnitude, floor)}>0),{floor})");
         var multiple = Bind("p", $"{units}*{divisor}");
-        var difference = Bind("x", $"STANDARDIZE({number},{multiple},1)");
-        var remainder = ApproximateDifference();
+        var remainder = BindCalcApproximateDifference(scope, number, multiple);
         var sign = Bind("g", $"SIGN({divisor})");
         var inRange = $"(SIGN({remainder})*{sign}>=0)*({Compare(remainder, divisor)}*{sign}<0)";
         var arithmetic = $"IFERROR(IF({inRange},{remainder},#VALUE!),#VALUE!)";
@@ -38,36 +37,11 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, call.Name);
         return expression;
 
-        string ApproximateDifference()
-        {
-            var left = Bind("l", $"ABS({number})");
-            var right = Bind("r", $"ABS({multiple})");
-            var smaller = Bind("s", $"IF({Compare(left, right)}<0,{left},{right})");
-            // Scale both tolerance terms before computing the decimal decade of a tiny value.
-            var scaled = Bind("t", $"{smaller}<1E-294");
-            var sample = Bind("h", $"IF({smaller}=0,1,IF({scaled},{smaller}*1E100,{smaller}))");
-            var exponent = Bind("e", $"INT(LOG10({sample}))");
-            var decade = Bind("k", $"POWER(10,{exponent}-({Compare(sample, $"POWER(10,{exponent})")}<0))");
-            var binary = Bind("y", $"{sample}*POWER(2,-48)");
-            var decimalTolerance = Bind("z", $"{decade}*5E-15");
-            var tolerance = Bind("b", $"IF({binary}>{decimalTolerance},{binary},{decimalTolerance})/IF({scaled},1E100,1)");
-            // Calc's approximate subtraction keeps distinct integers below 2^53 exact.
-            var bothIntegers = $"({RepresentableInteger("l", left)})*({RepresentableInteger("r", right)})";
-            var cancel = $"(SIGN({number})*SIGN({multiple})>0)*(ABS({difference})<{tolerance})*(({bothIntegers})=0)";
-            return Bind("w", $"IF({cancel},0,{difference})");
-        }
-
         string Floor(string stem, string value)
         {
             var bounded = BoundForFloor(stem, value);
             var truncated = BindNonnegativeFloor(scope, stem, bounded, pointwise: true);
             return Bind(stem + "i", $"IF({Compare(value, Binary64IntegralLimit)}>=0,{value},{truncated})");
-        }
-
-        string RepresentableInteger(string stem, string value)
-        {
-            var bounded = BoundForFloor(stem, value);
-            return $"({Compare(value, "POWER(2,53)")}<0)*({Compare(bounded, $"INT({bounded})")}=0)";
         }
 
         string BoundForFloor(string stem, string value)
@@ -86,7 +60,32 @@ internal sealed partial class OpenFormula
             scope.Bind(name, value);
             return scope.Prefix + name;
         }
-
-        static string Compare(string left, string right) => $"SIGN(STANDARDIZE({left},{right},1))";
     }
+
+    private static string BindCalcApproximateDifference(LetScope scope, string minuend, string subtrahend)
+    {
+        var difference = scope.Bind("x", $"STANDARDIZE({minuend},{subtrahend},1)");
+        var left = scope.Bind("l", $"ABS({minuend})");
+        var right = scope.Bind("r", $"ABS({subtrahend})");
+        var smaller = scope.Bind("s", $"IF({Compare(left, right)}<0,{left},{right})");
+        // Scale both tolerance terms before computing the decimal decade of a tiny value.
+        var scale = scope.Bind("t", $"IF({smaller}<1E-294,1E100,1)");
+        var sample = scope.Bind("h", $"IF({smaller}=0,1,{smaller}*{scale})");
+        var exponent = scope.Bind("e", $"INT(LOG10({sample}))");
+        var decade = scope.Bind("k", $"POWER(10,{exponent}-({Compare(sample, $"POWER(10,{exponent})")}<0))");
+        var absolute = $"ABS({difference})";
+        var close = $"(({absolute}<{sample}*POWER(2,-48)/{scale})+({absolute}<{decade}*5E-15/{scale}))";
+        // Calc's approximate subtraction keeps distinct integers below 2^53 exact.
+        var bothIntegers = $"({RepresentableInteger("l", left)})*({RepresentableInteger("r", right)})";
+        var cancel = $"(SIGN({minuend})*SIGN({subtrahend})>0)*{close}*(({bothIntegers})=0)";
+        return scope.Bind("w", $"IF({cancel},0,{difference})");
+
+        string RepresentableInteger(string stem, string value)
+        {
+            var bounded = scope.Bind(stem + "b", $"IF({Compare(value, Binary64IntegralLimit)}<0,{value},{Binary64IntegralLimit})");
+            return $"({Compare(value, "POWER(2,53)")}<0)*({Compare(bounded, $"INT({bounded})")}=0)";
+        }
+    }
+
+    private static string Compare(string left, string right) => $"SIGN(STANDARDIZE({left},{right},1))";
 }

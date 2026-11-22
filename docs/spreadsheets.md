@@ -311,6 +311,10 @@ fractional lives and periods. A zero life gives `#DIV/0!` in `SLN`.
 finite results when an intermediate difference or product exceeds the numeric range.
 Both accept worksheet rectangles and live `INDEX` slices as complete inputs
 in `SUMPRODUCT` and paired statistics, including with `IFERROR` or `ISERROR`.
+Arithmetic with `+`, `-`, `*`, `/` and `%` accepts worksheet rectangles,
+single cells, numeric literals and error literals. Inside arithmetic, unequal
+non-singleton axes are cropped to their overlap. `INDEX` slices require
+complete operands. Excel can reject extreme numeric text such as `1E308`.
 Within each depreciation calculation, singleton axes broadcast and positions beyond shorter
 non-singleton axes give `#VALUE!`. The reduced operands must match in shape.
 Other array consumers of live finance slices require loss permission.
