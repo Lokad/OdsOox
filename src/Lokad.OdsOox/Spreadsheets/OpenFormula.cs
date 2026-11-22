@@ -65,6 +65,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         scalarComparisonBindings = 0;
         deferredScalarComparisons = 0;
         deferredIndexCharacters = 0;
+        deferredDateValueCharacters = 0;
         unqualifiedCaseComparison = false;
         financeIndexArrayFormula = false;
         ordinaryIndexArithmetic = false;
@@ -182,6 +183,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         Concat => CompileConcat(call),
                         Concatenate => CompileConcatenate(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
+                        "DATEVALUE" => CompileDateValue(call),
                         "TIMEVALUE" => CompileTimeValue(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
@@ -443,7 +445,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
                     && (InLetComposition() || HasPowerSyntax() || (hasTextNumberSyntax ??= source.Contains("NUMBERVALUE", StringComparison.OrdinalIgnoreCase)
-                            || source.Contains("TIMEVALUE", StringComparison.OrdinalIgnoreCase))
+                            || source.Contains("DATEVALUE", StringComparison.OrdinalIgnoreCase) || source.Contains("TIMEVALUE", StringComparison.OrdinalIgnoreCase))
                         || (function is "IFERROR" or "ISERROR")
                         && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
@@ -495,7 +497,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { return new(indexFormula, recalculate, arrayFormula || financeIndexArrayFormula || indexArray); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
         { return new(sharedFormula, recalculate, arrayFormula || financeIndexArrayFormula || packedComparisons); }
-        if (characters > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
+        if (characters > MaxFormulaLength && deferredDateValueCharacters == 0)
+        { Limit("A formula exceeds the XLSX 8192-character bound."); }
         if (usesUnicodeCharacter) { ComposeCharacterConcatenation(0); }
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
@@ -515,6 +518,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             else { formula = RenderCombinedScope(program, 0, "arithmetic expression") ?? formula; }
         }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
+        if (formula.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
         return new(formula, recalculate, arrayFormula || financeIndexArrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
@@ -779,9 +783,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     }
 
     private void ReplaceTail(int start, string text, bool numeric)
-        => ReplaceTail(start, text, numeric, null);
+        => ReplaceTail(start, text, numeric, null, 0);
 
     private void ReplaceTail(int start, string text, bool numeric, IndexComparison? comparison)
+        => ReplaceTail(start, text, numeric, comparison, 0);
+
+    private void ReplaceTail(int start, string text, bool numeric, IndexComparison? comparison, int dateValueLength)
     {
         for (var index = start; index < tokens.Count; index++)
         {
@@ -789,9 +796,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             var length = token.IndexComparison?.Length ?? token.Text.Length;
             characters -= length + (token.Before ? 1 : 0) + (token.After ? 1 : 0);
             if (token.IndexComparison is not null) { deferredIndexCharacters -= length; }
+            deferredDateValueCharacters -= token.DateValueLength;
         }
         tokens.RemoveRange(start, tokens.Count - start);
-        if (comparison is null) { Add(text, null, numeric); return; }
+        if (comparison is null)
+        {
+            deferredDateValueCharacters += dateValueLength;
+            Add(text, null, numeric);
+            if (dateValueLength != 0) { tokens[^1] = tokens[^1] with { DateValueLength = dateValueLength }; }
+            return;
+        }
         // Once the scalar renderings outgrow the cell, keep the operands for
         // composition without retaining every expanded scalar program.
         deferredIndexCharacters += comparison.Length;
@@ -801,7 +815,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     }
     private void CheckLength()
     {
-        if (characters - deferredIndexCharacters > MaxFormulaLength)
+        if (characters - deferredIndexCharacters - deferredDateValueCharacters > MaxFormulaLength)
         { Limit("A formula exceeds the XLSX 8192-character bound."); }
     }
     private CellFormula? Unsupported(string message) { context.Unsupported(message); return null; }
@@ -822,6 +836,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ScalarPower { get; init; }
         public DeferredComparison? DeferredComparison { get; init; }
         public IndexComparison? IndexComparison { get; init; }
+        public int DateValueLength { get; init; }
         public int NativeScalarEnd { get; init; }
         public ScalarResult NativeScalarResult { get; init; }
         public int MixedIfConditionEnd { get; init; }
@@ -911,7 +926,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || IsRank(name) || IsPercentRank(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
-            or "TODAY" or "NOW" or "TIMEVALUE" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" || IsBusinessDayFunction(name);
+            or "TODAY" or "NOW" or "DATEVALUE" or "TIMEVALUE" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" || IsBusinessDayFunction(name);
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",

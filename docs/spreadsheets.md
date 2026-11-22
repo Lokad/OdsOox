@@ -293,7 +293,7 @@ Long chains of single-cell `IF` tests can use a single-cell array formula to fit
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
-| Dates/durations | DATE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
+| Dates/durations | DATE, DATEVALUE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
 
 `COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches as native
 formulas. IFS supports up to 127 pairs. SWITCH supports up to 126 pairs and an optional default.
@@ -305,9 +305,10 @@ omitted separators, grouping characters before the decimal point, XML whitespace
 percent signs. Excel requires Microsoft 365 with its text and regex functions. Excel can
 round subnormal results to zero or return `#VALUE!` and can round large values to 15 significant digits.
 
-`TIMEVALUE` keeps scalar clock text and date-times editable with the default date calculation
-settings. Excel requires Microsoft 365 regex functions. Local date spellings in date-time text
-follow the receiving editor's parser, so Excel and Calc can accept different spellings.
+`DATEVALUE` keeps scalar dates and date-times editable with the default epoch. It applies the
+workbook's two-digit year window to short numeric and month-name dates. `TIMEVALUE` keeps scalar
+clock text and date-times editable with the default date settings. Excel requires Microsoft 365
+regex functions. Excel and Calc can accept different local date spellings.
 
 `IFNA` keeps a live scalar fallback for `#N/A` and propagates other errors. Both arguments
 are required. Direct area arguments require loss permission.

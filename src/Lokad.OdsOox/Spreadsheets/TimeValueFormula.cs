@@ -3,7 +3,7 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private const string TimeValueBindingPrefix = "_xlpm.tv";
-    private const string ClockTextPattern = @"([+-]?)([0-9]+)((?::[0-9]*)?)((?::[0-9]*)?)([.,][0-9]*|) *(AM|PM|)";
+    private const string ClockTextFields = @"([0-9]+)((?::[0-9]*)?)((?::[0-9]*)?)([.,][0-9]*|) *(AM|PM|)";
     private const string IsoDateTextPattern = @"([+-]?[0-9]{4,})-([0-9]{1,2})-([0-9]{1,2})";
 
     private string? CompileTimeValue(MappedCall call)
@@ -25,10 +25,23 @@ internal sealed partial class OpenFormula
         var clock = scope.Bind("c", $"IF({isoTime},MID({text},{isoSeparator}+1,LEN({text})),TRIM({timeSuffix}))");
         var date = scope.Bind("d", $"IF({isoTime},LEFT({text},{isoSeparator}-1),TRIM(LEFT({text},LEN({text})-LEN({timeSuffix}))))");
         var serial = BindTimeValueDate(scope, date);
+        var (total, valid) = BindTextDateTime(scope, clock, date, isoTime, serial, strict: false);
+        // Calc snaps within 300 ns of a whole second after taking the clock fraction.
+        var remainder = scope.Bind("r", $"{total}-{ApproximateDateFloor(total)}");
+        var nearest = scope.Bind("z", $"ROUND({remainder}*86400,0)/86400");
+        var result = $"IF(ABS({remainder}-{nearest})<=300/86400000000000,{nearest},{remainder})";
+        var parsed = $"IFERROR(IF({valid},{result},#VALUE!),#VALUE!)";
+        var expression = scope.Finish(call, $"IF({CalcRegexAvailable},TIMEVALUE({raw}),IF(ISERROR({raw}),{raw},IF(ISTEXT({raw}),{parsed},#VALUE!)))");
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
 
+    private static (string Total, string Valid) BindTextDateTime(LetScope scope, string clock, string date, string isoTime, string serial, bool strict)
+    {
         // An explicitly empty capture retains its slot in Excel's group array.
-        var fields = scope.Bind("g", ExtractTimeText(clock, @"\A" + ClockTextPattern + @"\z", 2));
-        var sign = scope.Bind("n", CapturedTimeField(fields, 1));
+        var signPattern = strict ? "()" : "([+-]?)";
+        var fields = scope.Bind("g", ExtractTimeText(clock, @"\A" + signPattern + ClockTextFields + @"\z", 2));
+        var sign = strict ? "" : scope.Bind("n", CapturedTimeField(fields, 1));
         var first = scope.Bind("u", ClockInteger(CapturedTimeField(fields, 2)));
         var second = scope.Bind("v", ClockInteger($"SUBSTITUTE({CapturedTimeField(fields, 3)},\":\",\"\")"));
         var third = scope.Bind("k", ClockInteger($"SUBSTITUTE({CapturedTimeField(fields, 4)},\":\",\"\")"));
@@ -41,23 +54,30 @@ internal sealed partial class OpenFormula
         var minutes = $"IF({minuteSecond},{first},{second})";
         var seconds = $"IF({minuteSecond},{second},{third})";
         var clockHours = $"IF({meridiem}=\"\",{hours},MOD({hours},12)+IF({meridiem}=\"PM\",12,0))";
-        var total = scope.Bind("w", $"{serial}+IF({sign}=\"-\",-1,1)*(({clockHours})*3600+({minutes})*60+({seconds})+{subsecond})/86400");
-        // Calc floors the 15-significant-digit approximation before taking the
-        // clock fraction, then snaps within 300 ns of a whole second.
-        var floor = $"INT(IF({total}=0,0,ROUND({total},14-INT(LOG10(ABS({total}))))))";
-        var remainder = scope.Bind("r", $"{total}-{floor}");
-        var nearest = scope.Bind("z", $"ROUND({remainder}*86400,0)/86400");
-        var result = $"IF(ABS({remainder}-{nearest})<=300/86400000000000,{nearest},{remainder})";
+        if (strict)
+        {
+            minutes = scope.Bind("mn", minutes);
+            seconds = scope.Bind("se", seconds);
+            clockHours = scope.Bind("ho", clockHours);
+        }
+        var direction = strict ? "" : $"IF({sign}=\"-\",-1,1)*";
+        var total = scope.Bind("w", $"{serial}+{direction}(({clockHours})*3600+({minutes})*60+({seconds})+{subsecond})/86400");
         var clockMarker = $"OR(ISNUMBER(FIND(\":\",{clock})),{meridiem}<>\"\")";
-        var emptyField = TimeTextMatches(clock, @":[ :.,]");
-        var paddedZero = TimeTextMatches(clock, @"(?:\A[+-]?|:)0{3,}(?:[:., ]|\z)");
+        const string empty = @":[ :.,]";
+        const string padded = @"(?:\A[+-]?|:)0{3,}(?:[:., ]|\z)";
+        var fieldShape = strict ? $"NOT({TimeTextMatches(clock, empty + "|" + padded)})" : $"NOT({TimeTextMatches(clock, empty)}),NOT({TimeTextMatches(clock, padded)})";
         var decimalMatches = $"OR({isoTime},{separator}=\"\",LEFT({separator},1)=MID(1.1&\"\",2,1))";
-        var valid = $"AND({clockMarker},NOT({emptyField}),NOT({paddedZero}),OR({date}=\"\",{sign}=\"\"),"
+        var signMatches = strict ? "" : $"OR({date}=\"\",{sign}=\"\"),";
+        var valid = $"AND({clockMarker},{fieldShape},{signMatches}"
             + $"OR({meridiem}=\"\",{hours}<=12),MAX({first},{second},{third})<=2147483647,{decimalMatches})";
-        var parsed = $"IFERROR(IF({valid},{result},#VALUE!),#VALUE!)";
-        var expression = scope.Finish(call, $"IF({CalcRegexAvailable},TIMEVALUE({raw}),IF(ISERROR({raw}),{raw},IF(ISTEXT({raw}),{parsed},#VALUE!)))");
-        CheckNesting(expression, call.Name);
-        return expression;
+        if (strict)
+        {
+            // DATEVALUE accepts a leap second and duration fields starting at zero.
+            var duration = $"AND({hours}=0,{meridiem}=\"\")";
+            var leapSecond = $"AND({clockHours}=23,{minutes}=59,{seconds}=60)";
+            valid = $"AND({valid},OR({minutes}<60,{duration}),OR({seconds}<60,AND({duration},{minutes}=0),{leapSecond}))";
+        }
+        return (total, valid);
 
         static string ClockInteger(string field) => $"IF({field}=\"\",0,{field}*1)";
     }
@@ -68,6 +88,12 @@ internal sealed partial class OpenFormula
         var year = scope.Bind("y", CapturedTimeField(fields, 1) + "*1");
         var month = scope.Bind("dm", CapturedTimeField(fields, 2) + "*1");
         var day = scope.Bind("dd", CapturedTimeField(fields, 3) + "*1");
+        var (serial, validDate) = BindCivilDate(scope, year, month, day);
+        return scope.Bind("dt", $"IF(IFERROR(ISNUMBER({year}),FALSE),IF({validDate},{serial},#VALUE!),IF({date}=\"\",0,{ExcelLocalDate(date)}))");
+    }
+
+    private static (string Serial, string Valid) BindCivilDate(LetScope scope, string year, string month, string day)
+    {
         var astronomicalYear = scope.Bind("cy", $"{year}+IF({year}<0,1,0)");
         var safeDate = scope.Bind("b", $"DATE(2000+MOD({astronomicalYear}-2000,400),{month},{day})");
         var key = scope.Bind("dk", $"{year}*10000+{month}*100+{day}");
@@ -78,11 +104,18 @@ internal sealed partial class OpenFormula
         var serial = $"{safeDate}+{GregorianCycleDays}*INT(({astronomicalYear}-2000)/400)+{julianOffset}";
         var validDate = $"AND({year}<>0,OR({julian},{key}>=15821015),OR(AND({month}=MONTH({safeDate}),{day}=DAY({safeDate})),"
             + $"AND({julian},{month}=2,{day}=29,MOD({astronomicalYear},4)=0)))";
+        return (serial, validDate);
+    }
+
+    private static string ExcelLocalDate(string date)
+    {
         // Excel expects a comma in some month-name dates that Calc accepts without one.
         var withComma = $"_xlfn.REGEXREPLACE({date},\"\\A([a-z]+)\\.? ([0-9]{{1,2}}),? ([0-9]{{2,4}})\\z\",\"$1 $2, $3\",0,1)";
-        var localDate = $"IF(ISNUMBER(FIND(\":\",{date})),#VALUE!,IFERROR(DATEVALUE({date}),DATEVALUE({withComma})))";
-        return scope.Bind("dt", $"IF(IFERROR(ISNUMBER({year}),FALSE),IF({validDate},{serial},#VALUE!),IF({date}=\"\",0,{localDate}))");
+        return $"IF(ISNUMBER(FIND(\":\",{date})),#VALUE!,IFERROR(DATEVALUE({date}),DATEVALUE({withComma})))";
     }
+
+    // Calc floors the 15-significant-digit approximation of the serial.
+    private static string ApproximateDateFloor(string total) => $"INT(IF({total}=0,0,ROUND({total},14-INT(LOG10(ABS({total}))))))";
 
     private static string TimeTextMatches(string text, string pattern) => $"_xlfn.REGEXTEST({text},\"{pattern}\",1)";
 

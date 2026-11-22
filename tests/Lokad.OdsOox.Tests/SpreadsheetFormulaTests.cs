@@ -113,6 +113,37 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("DATEVALUE([.B2])", "B2")]
+    [InlineData("SUM(DATEVALUE([.B2]);DATEVALUE([.B3]))", "B2,B3")]
+    [InlineData("IF([.D2];DATEVALUE([.B2]);DATEVALUE([.B3]))", "D2,B2,B3")]
+    [InlineData("IFERROR(DATEVALUE(DATEVALUE([.B2]));DATEVALUE([.B3]))", "B2,B3")]
+    [InlineData("MONTH(DATEVALUE([.B2]))", "B2")]
+    [InlineData("DATEVALUE([.B2])+TIMEVALUE([.B3])", "B2,B3")]
+    public async Task DateValueSharesTheParserAcrossLiveCalls(string source, string references)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "45351"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        foreach (var reference in references.Split(','))
+        { Assert.Contains(reference, formula.Value, StringComparison.Ordinal); }
+        Assert.Equal(2, formula.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal("45351", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task DateValueChecksTheLimitAfterSharingBindings()
+    {
+        using var input = Input(Cell("of:=DATEVALUE([.B2])+DATEVALUE([.B3])+DATEVALUE([.B4])", "float", "45351"), "");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input));
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+    }
+
+    [Theory]
     [InlineData("of:=([.A2]+0)=[.B2]", "_xlfn.ISFORMULA(A2)")]
     [InlineData("of:=([.A2]-[.B2])=0", "STANDARDIZE(")]
     [InlineData("of:=([.A2]&\"\")=\"X\"", "EXACT(")]

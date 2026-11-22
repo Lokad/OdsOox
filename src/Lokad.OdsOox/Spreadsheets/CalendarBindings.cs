@@ -22,7 +22,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
-        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" or "TIMEVALUE" or Concatenate || IsBusinessDayFunction(call.Name)
+        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate || IsBusinessDayFunction(call.Name)
             || call.Name is "MULTINOMIAL" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
@@ -228,8 +228,12 @@ internal sealed partial class OpenFormula
     private static string RenderProgram(LetProgram program)
     {
         var expression = new StringBuilder(LetOpen);
+        HashSet<string>? declared = null;
         foreach (var declaration in program.Declarations)
-        { expression.Append(declaration.Name).Append(',').Append(declaration.Value).Append(','); }
+        {
+            if (KeepDateValueBinding(declaration, ref declared))
+            { expression.Append(declaration.Name).Append(',').Append(declaration.Value).Append(','); }
+        }
         return expression.Append(program.Result).Append(')').ToString();
     }
 
@@ -346,7 +350,16 @@ internal sealed partial class OpenFormula
     private static void AppendGuardedBindings(List<LetDeclaration> declarations, LetProgram program, string guard)
     {
         foreach (var declaration in program.Declarations)
-        { declarations.Add(new(declaration.Name, $"IF({guard},{declaration.Value},0)")); }
+        {
+            // DATEVALUE shares constants and guards its raw input. Its derived
+            // bindings only read the guarded input and local constants.
+            if (IsSharedDateValueBinding(declaration))
+            {
+                if (!declarations.Exists(item => item.Name == declaration.Name)) { declarations.Add(declaration); }
+            }
+            else if (IsDerivedDateValueBinding(declaration)) { declarations.Add(declaration); }
+            else { declarations.Add(new(declaration.Name, $"IF({guard},{declaration.Value},0)")); }
+        }
     }
 
     private (int First, int Last, bool Signed, bool Negative) UnwrapSignedOperand((int Start, int End) argument)
@@ -447,6 +460,7 @@ internal sealed partial class OpenFormula
             var count = bindings.Count;
             var emitted = 0;
             var scopes = 1;
+            HashSet<string>? declared = null;
             foreach (var binding in bindings)
             {
                 var value = binding.Expression;
@@ -467,6 +481,7 @@ internal sealed partial class OpenFormula
 
             void Append(LetDeclaration declaration)
             {
+                if (!KeepDateValueBinding(declaration, ref declared)) { return; }
                 if (emitted == MaxLetBindings)
                 {
                     output.Append(LetOpen);

@@ -13,12 +13,20 @@ internal sealed partial class OpenFormula
     {
         var weekday = call.Name == "WEEKDAY";
         if (call.Arguments.Count < 1 || call.Arguments.Count > (weekday || call.Name == "WEEKNUM" ? 2 : 1) || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
-        if (!DateCalendarSupported || NullYear != 1930)
+        var argument = call.Arguments[0];
+        var operand = GeneratedLetOperand(argument);
+        var parsedDate = IsNumericOperand(argument) && operand is { } generated && generated.Program.Declarations.Any(IsSharedDateValueBinding);
+        if (!DateCalendarSupported || NullYear != 1930 && !parsedDate)
         { return UnsupportedReference("Calendar extraction requires the default epoch and qualified default text-year window; this formula is omitted."); }
         if (!ScalarArguments(call)) { return null; }
-        const string prefix = "_xlpm.OdsOox.Calendar.";
-        var output = new StringBuilder("_xlfn.LET(");
-        AppendDateParamBindings(output, prefix, Argument(call.Arguments[0]));
+        var prefix = parsedDate ? CalendarPrefix(call, CompactCalendarBindingPrefix, nested: true) : "_xlpm.OdsOox.Calendar.";
+        var scope = new LetScope(prefix, nested: parsedDate);
+        if (parsedDate) { scope.Bind("number", Argument(argument), operand); }
+        else
+        {
+            Bind("raw", Argument(argument));
+            BindDateParameter(prefix, Bind);
+        }
         // SIGN of the retained remainder avoids approximate native INT/comparisons
         // moving a fractional serial across midnight, including negative serials.
         Bind("whole", "QUOTIENT(" + prefix + "number,1)+MIN(0,SIGN(" + prefix + "number-QUOTIENT(" + prefix + "number,1)))");
@@ -32,8 +40,7 @@ internal sealed partial class OpenFormula
             Bind("residue", "MOD(((" + prefix + "high-7*QUOTIENT(" + prefix + "high,7))*4+" + prefix + "low-7*QUOTIENT(" + prefix + "low,7))*POWER(2,MOD(" + prefix + "power,3)),7)");
             Bind("monday", "MOD(SIGN(" + prefix + "whole)*" + prefix + "residue+5,7)");
             Bind("result", "IF(" + prefix + "mode=3," + prefix + "monday,IF(OR(" + prefix + "mode=1," + prefix + "mode=17),MOD(" + prefix + "monday+1,7)+1,IF(" + prefix + "mode=2," + prefix + "monday+1,IF(AND(" + prefix + "mode>=11," + prefix + "mode<=16),MOD(" + prefix + "monday-" + prefix + "mode+11,7)+1,#VALUE!))))");
-            output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(ISERROR(").Append(prefix).Append("mode),").Append(prefix).Append("mode,IF(").Append(prefix).Append("iso,IF(").Append(prefix).Append("year=0,#VALUE!,").Append(prefix).Append("result),").Append(prefix).Append("result))))");
-            var weekdayFormula = output.ToString(); CheckNesting(weekdayFormula, call.Name); return weekdayFormula;
+            return Finish($"IF(ISERROR({prefix}number),{prefix}number,IF(ISERROR({prefix}mode),{prefix}mode,{RejectYearZero(prefix + "result")}))");
         }
         if (call.Name is "WEEKNUM" or "ISOWEEKNUM")
         {
@@ -67,18 +74,24 @@ internal sealed partial class OpenFormula
                 week = "IF(ISERROR(" + mode + ")," + mode + ",IF(OR(" + mode + "=1," + mode + "=2,AND(" + mode + ">=11," + mode + "<=17)," + mode + "=21," + mode + "=150),IF(OR(" + mode + "=21," + mode + "=150)," + prefix + "isoWeek," + prefix + "ordinaryWeek),#VALUE!))";
             }
             Bind("result", week);
-            output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(").Append(prefix).Append("iso,IF(").Append(prefix).Append("year=0,#VALUE!,").Append(prefix).Append("result),").Append(prefix).Append("result)))");
-            var weekFormula = output.ToString(); CheckNesting(weekFormula, call.Name); return weekFormula;
+            return Finish($"IF(ISERROR({prefix}number),{prefix}number,{RejectYearZero(prefix + "result")})");
         }
         Bind("cycles", GregorianCycles(prefix + "whole"));
         Bind("shifted", prefix + "whole-" + GregorianCycleDays + "*" + prefix + "cycles");
         // The inverse cycle keeps native extraction within 2000-03-01..2400-02-29,
         // avoiding both negative-date rejection and the fictitious 1900 leap day.
         var result = call.Name + "(" + prefix + "shifted)" + (call.Name == "YEAR" ? "+400*" + prefix + "cycles" : "");
-        output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(AND(")
-            .Append(prefix).Append("whole>=").Append(MinDateSerial).Append(',').Append(prefix).Append("whole<=").Append(MaxDateSerial).Append("),")
-            .Append(result).Append(",#VALUE!)))");
-        var formula = output.ToString(); CheckNesting(formula, call.Name); return formula;
+        return Finish($"IF(ISERROR({prefix}number),{prefix}number,IF(AND({prefix}whole>={MinDateSerial},{prefix}whole<={MaxDateSerial}),{result},#VALUE!))");
+
+        string RejectYearZero(string value) => parsedDate ? value : $"IF({prefix}iso,IF({prefix}year=0,#VALUE!,{value}),{value})";
+
+        string Finish(string value)
+        {
+            var formula = scope.Finish(call, value);
+            CheckNesting(formula, call.Name);
+            return formula;
+        }
+
         void BindSignificand()
         {
             Bind("absolute", "IF(" + prefix + "whole<0,-" + prefix + "whole," + prefix + "whole)");
@@ -94,7 +107,7 @@ internal sealed partial class OpenFormula
             Bind("high", prefix + "upper+" + prefix + "correction");
             Bind("low", prefix + "lower-4294967296*" + prefix + "correction");
         }
-        void Bind(string name, string expression) => output.Append(prefix).Append(name).Append(',').Append(expression).Append(',');
+        void Bind(string name, string expression) => scope.Bind(name, expression);
     }
 
     private string? CompileDays(MappedCall call)
