@@ -559,6 +559,8 @@ without a scalar selector requires loss permission.
 error. It accepts single-cell references, including supported names and reference expressions.
 Explicit multi-cell ranges and reference operators require loss permission. Invalid native
 arguments return false. `ISREF` tests reference identity, including ranges and unions.
+In worksheet cells with default calendar settings, `ISREF` checks live `INDEX` positions over
+an explicit worksheet reference. A valid selection retains reference identity when a cell contains an error.
 
 `SUMPRODUCT` evaluates each computed argument once and sums corresponding products. Arguments must have
 matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1/0; blanks and text,

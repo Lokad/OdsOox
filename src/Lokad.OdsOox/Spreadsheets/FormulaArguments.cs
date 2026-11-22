@@ -509,7 +509,12 @@ internal sealed partial class OpenFormula
     {
         RequireArguments(call, 1);
         var argument = call.Arguments[0];
-        if (call.Name == "ISREF") { return "ISREF(" + TokenText(argument) + ")"; }
+        if (call.Name == "ISREF")
+        {
+            if (!call.HasOrdinaryIndex) { return "ISREF(" + TokenText(argument) + ")"; }
+            call.GeneratedLet = GeneratedLetOperand(argument)?.Program;
+            return TokenText(argument);
+        }
         // OpenFormula does not propagate errors from this predicate. Excel can
         // signal an invalid argument when a reference-valued expression fails.
         var expression = "IFERROR(_xlfn.ISFORMULA(" + Argument(argument) + "),FALSE())";

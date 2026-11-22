@@ -8,7 +8,7 @@ internal sealed partial class OpenFormula
     private bool financeIndexArrayFormula;
     private bool ordinaryIndexArithmetic;
 
-    private enum WorksheetIndexUse { Native, Scalar, SumRange }
+    private enum WorksheetIndexUse { Native, Scalar, SumRange, ReferenceTest }
 
     private readonly record struct FinanceSliceKey(string Source, string Row, string Column, int Arity);
     private readonly record struct FinanceIndexOrdinals(string RawRow, string RawColumn, string Row, string Column, string First);
@@ -55,8 +55,8 @@ internal sealed partial class OpenFormula
         var scope = new LetScope(prefix, true, compact ? NextVariableBalanceBinding : null);
         FinanceIndexOrdinals? ordinals = null;
         var (row, column, selector) = (reduction is not null || call.WorksheetIndex == WorksheetIndexUse.SumRange)
-                && LiteralPosition(1, int.MaxValue, out var rowLiteral)
-                && LiteralPosition(2, short.MaxValue, out var columnLiteral)
+                && TryLiteralIndexPosition(Selector(1), int.MaxValue, out var rowLiteral)
+                && TryLiteralIndexPosition(Selector(2), short.MaxValue, out var columnLiteral)
             ? (rowLiteral, columnLiteral, null) : BindSelectors();
 
         var range = Argument(call.Arguments[0]);
@@ -84,6 +84,10 @@ internal sealed partial class OpenFormula
         else if (call.WorksheetIndex == WorksheetIndexUse.SumRange)
         {
             expression = scope.Finish(call, OrdinaryReference(row, column, null));
+        }
+        else if (call.WorksheetIndex == WorksheetIndexUse.ReferenceTest)
+        {
+            expression = scope.FinishLogical(call, $"NOT({failure})");
         }
         else
         {
@@ -142,18 +146,6 @@ internal sealed partial class OpenFormula
             }
         }
 
-        bool LiteralPosition(int slot, int maximum, out string position)
-        {
-            var argument = Selector(slot);
-            var (start, end) = Unwrap(argument);
-            position = "0";
-            if (start == end) { return true; }
-            if (!TrySignedNumericLiteral(argument, out var value) || value < 0 || value > maximum || value != Math.Truncate(value))
-            { return false; }
-            position = Dimension((int)value);
-            return true;
-        }
-
         string Intersect()
         {
             var (first, _) = Unwrap(call.Arguments[0]);
@@ -189,6 +181,17 @@ internal sealed partial class OpenFormula
             computed = true;
             return BindCalcScalarOperand(scope, stem, argument);
         }
+    }
+
+    private bool TryLiteralIndexPosition((int Start, int End) argument, int maximum, out string position)
+    {
+        var (start, end) = Unwrap(argument);
+        position = "0";
+        if (start == end) { return true; }
+        if (!TrySignedNumericLiteral(argument, out var value) || value < 0 || value > maximum || value != Math.Truncate(value))
+        { return false; }
+        position = Dimension((int)value);
+        return true;
     }
 
     private string CompileWorksheetAbs(MappedCall call)

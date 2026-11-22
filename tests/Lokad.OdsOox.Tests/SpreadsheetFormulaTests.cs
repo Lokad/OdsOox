@@ -199,6 +199,24 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    [Fact]
+    public async Task IsRefChecksTheLiveIndexGeometryWithoutReadingTheSelectedValue()
+    {
+        const string source = "of:=ISREF((INDEX([.B1:.D3];[.E1]+1;[.E2])))";
+        using var input = Input(Cell(source, "boolean", "true"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Cells(zip).Single();
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("b", (string?)cell.Attribute("t"));
+        Assert.Equal("1", (string?)cell.Element(S + "v"));
+        Assert.Contains("ROWS(B1:D3)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("COLUMNS(B1:D3)", formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("INDEX(B1:D3,", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
     [Theory]
     [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.D3];[.E1];0)))", "B1:D3", null)]
     [InlineData("of:=SUMPRODUCT(IFERROR(SYD(INDEX([.B1:.D3];[.E1];0);10;5;INDEX([.B1:.C2];0;[.E2]));0))",

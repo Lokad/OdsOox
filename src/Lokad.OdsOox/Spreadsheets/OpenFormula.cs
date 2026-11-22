@@ -473,6 +473,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 "ABS(" => WorksheetIndexUse.Scalar,
                 "SUM(" => WorksheetIndexUse.SumRange,
+                "ISREF(" => WorksheetIndexUse.ReferenceTest,
                 _ => WorksheetIndexUse.Native
             };
         }
@@ -487,6 +488,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return false; }
             if (call.WorksheetIndex == WorksheetIndexUse.Scalar && TryScalarIndexCoordinates(call, out var row, out var column)
                 && row <= int.MaxValue && column <= short.MaxValue) { return false; }
+            if (call.WorksheetIndex == WorksheetIndexUse.ReferenceTest && call.Arguments.Count == 3
+                && TryLiteralIndexPosition(call.Arguments[1], int.MaxValue, out _)
+                && TryLiteralIndexPosition(call.Arguments[2], short.MaxValue, out _)) { return false; }
 
             var parent = frames.FindLastIndex(static frame => frame.Function);
             var following = source.AsSpan(closing + 1).TrimStart();
@@ -496,7 +500,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { following = following[1..].TrimStart(); }
             if (leading >= 0 && tokens[leading].Text is ":" or "!" or "~" || !following.IsEmpty && following[0] is ':' or '!' or '~')
             { return false; }
-            if (call.WorksheetIndex != WorksheetIndexUse.SumRange) { return true; }
+            if (call.WorksheetIndex == WorksheetIndexUse.Scalar) { return true; }
             return leading < frames[parent].Start && !following.IsEmpty && following[0] is ';' or ')';
         }
     }
