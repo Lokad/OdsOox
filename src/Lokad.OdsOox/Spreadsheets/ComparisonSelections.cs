@@ -2,8 +2,19 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private sealed record ComparisonSelection(int End, bool IsIf, SelectionExpression Selector,
-        IReadOnlyList<SelectionExpression> Choices, bool CanSelectReference);
+    private enum ComparisonSelectionKind { If, Choose, IfError, IfNa }
+
+    private sealed record ComparisonSelection(int End, ComparisonSelectionKind Kind, SelectionExpression Selector,
+        IReadOnlyList<SelectionExpression> Choices, bool CanSelectReference)
+    {
+        public bool IsIf => Kind == ComparisonSelectionKind.If;
+        public string? ErrorTest => Kind switch
+        {
+            ComparisonSelectionKind.IfError => "ISERROR",
+            ComparisonSelectionKind.IfNa => "ISNA",
+            _ => null
+        };
+    }
 
     private sealed record SelectionExpression(IReadOnlyList<Token> Tokens, IReadOnlyList<ArithmeticStep> Steps, bool Empty)
     {
@@ -14,8 +25,17 @@ internal sealed partial class OpenFormula
     private ComparisonSelection? ReadComparisonSelection(Frame frame)
     {
         if (frame.ComparisonSelectionArguments is not { Count: >= 2 } arguments || InArrayCalculation()) { return null; }
-        var isIf = tokens[frame.Opening].Text == "IF(";
-        if (isIf && arguments.Count > 3 || ReadExpression(arguments[0]) is not { } selector) { return null; }
+        var kind = tokens[frame.Opening].Text switch
+        {
+            "IF(" => ComparisonSelectionKind.If,
+            "IFERROR(" => ComparisonSelectionKind.IfError,
+            "IFNA(" => ComparisonSelectionKind.IfNa,
+            _ => ComparisonSelectionKind.Choose
+        };
+        var isIf = kind == ComparisonSelectionKind.If;
+        var fallback = kind is ComparisonSelectionKind.IfError or ComparisonSelectionKind.IfNa;
+        if (isIf && arguments.Count > 3 || fallback && arguments.Count != 2
+            || ReadExpression(arguments[0]) is not { } selector) { return null; }
         var choices = new SelectionExpression[isIf ? 2 : arguments.Count - 1];
         for (var index = 0; index < choices.Length; index++)
         {
@@ -27,7 +47,8 @@ internal sealed partial class OpenFormula
             choices[index] = choice;
         }
         var end = frame.Mapped is null ? tokens.Count + 1 : frame.Opening + 1;
-        return new(end, isIf, selector, choices, Array.Exists(choices, static choice => choice.CanSelectReference));
+        var reference = fallback && selector.CanSelectReference || Array.Exists(choices, static choice => choice.CanSelectReference);
+        return new(end, kind, selector, choices, reference);
 
         static SelectionExpression Literal(string value, bool empty) => new([new(value, false, false, value == "0", 0, null)],
             [new('\0', 0, -1, -1, false)], empty);

@@ -260,8 +260,8 @@ retain the types and positions of the other entries. Array entries must fit the 
 literal magnitude bound. Consumers such as Excel may flush subnormal values to zero.
 
 Scalar worksheet comparisons accept single cells, literals, supported arithmetic and
-concatenation. Scalar `IF` and `CHOOSE` can select these operands in a comparison, including
-blank cell references. Booleans compare as zero or one. Numeric comparisons preserve Calc's tolerance
+concatenation. `IF`, `CHOOSE`, `IFERROR` and `IFNA` can select these operands, including blank
+cell references. Booleans compare as zero or one. Numeric comparisons preserve Calc's tolerance
 for nearly equal values and keep distinct representable integers exact. Text equality defaults
 to case-sensitive. An explicit false flag uses the editor's case-insensitive comparison. Text
 ordering depends on the editor and locale. An explicit true flag requires diagnosed loss for

@@ -441,7 +441,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 Add(function + "(");
                 position++;
-                var captureSelection = hasComparisonSyntax && (function is "IF" or "CHOOSE") && !InArrayCalculation();
+                var captureSelection = hasComparisonSyntax && (function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation();
                 frames.Add(new(tokens.Count - 1, tokens.Count, 0, false, call)
                 {
                     ComparisonSelectionArguments = captureSelection ? call?.Arguments ?? [] : null

@@ -211,11 +211,46 @@ internal sealed partial class OpenFormula
         private ScalarArithmeticOperand BindSelection(ComparisonSelection selection)
         {
             if (selection.IsIf && TryBindIfChain(selection) is { } chain) { return chain; }
+            if (selection.ErrorTest is { } test)
+            { return TryBindFallbackChain(selection) ?? BindFallback(selection, test); }
             var operand = Bind(selection.Selector.Tokens, selection.Selector.Steps);
             var input = operand.CanBeText ? SelectionInput(operand.Raw) : operand.Raw;
             var isIf = selection.IsIf;
             var selector = scope.Bind("", isIf ? $"IF({input},1,0)" : $"TRUNC({input})");
             return BindChoices(selector, selection.Choices, isIf, grouped: selection.Choices.Count > ChoiceGroupSize);
+        }
+
+        private ScalarArithmeticOperand BindFallback(ComparisonSelection selection, string test)
+        {
+            var primary = Bind(selection.Selector.Tokens, selection.Selector.Steps);
+            var failed = scope.Bind("", $"{test}({primary.Raw})");
+            var (alternate, status) = BindBranch(selection.Choices[0], failed, position: null, grouped: false);
+            var raw = scope.Bind("", $"IF({failed},{alternate},{primary.Raw})");
+            return BindSelectionStatus(raw, $"IF({failed},{status},{SelectionState(primary)})");
+        }
+
+        private ScalarArithmeticOperand? TryBindFallbackChain(ComparisonSelection selection)
+        {
+            var current = selection;
+            if (current.Selector.Atom is not { ScalarCell: true } || NextFallback(current) is null) { return null; }
+            List<string> failures = [];
+            List<SelectionExpression> choices = [];
+            while (current is { Selector.Atom: { ScalarCell: true } cell, ErrorTest: { } test })
+            {
+                formula.FormulaCancellationToken.ThrowIfCancellationRequested();
+                failures.Add($"{test}({cell.Text})");
+                choices.Add(current.Selector);
+                if (NextFallback(current) is { } next) { current = next; continue; }
+                choices.Add(current.Choices[0]);
+                break;
+            }
+            if (failures.Count < 4) { return null; }
+            var selected = BindBranchOrdinal(failures.Count, choices.Count,
+                (index, remainder) => $"IF({failures[index]},{remainder},{Dimension(index + 1)})");
+            return BindChoices(selected, choices, isIf: false, grouped: true);
+
+            static ComparisonSelection? NextFallback(ComparisonSelection node)
+                => node.Choices[0].Atom?.ComparisonSelection is { Selector.Atom: { ScalarCell: true }, ErrorTest: not null } next ? next : null;
         }
 
         private ScalarArithmeticOperand? TryBindIfChain(ComparisonSelection selection)
@@ -250,28 +285,37 @@ internal sealed partial class OpenFormula
                 return BindChoices(PackIfTests(tests, choices.Count), choices, isIf: false, grouped: true);
             }
 
-            // Resolve a branch before reading any of its values. Short blocks
-            // keep the generated IF nesting bounded and preserve short-circuiting.
-            const int testsPerBlock = 12;
-            var selected = "0";
-            for (var start = 0; start < tests.Count; start += testsPerBlock)
+            var selected = BindBranchOrdinal(tests.Count, choices.Count, (index, remainder) =>
             {
-                var end = Math.Min(start + testsPerBlock, tests.Count);
-                var block = end == tests.Count ? Dimension(choices.Count) : "0";
-                for (var index = end - 1; index >= start; index--)
-                {
-                    formula.FormulaCancellationToken.ThrowIfCancellationRequested();
-                    var (cell, selectWhenTrue) = tests[index];
-                    var value = Dimension(index + 1);
-                    var input = $"IFERROR(VALUE({cell}),IF(TRIM({cell})=\"TRUE\",1,IF(TRIM({cell})=\"FALSE\",0,{cell})))";
-                    block = selectWhenTrue ? $"IF({input},{value},{block})" : $"IF({input},{block},{value})";
-                }
-                selected = scope.Bind("", start == 0 ? block : $"IF({selected}=0,{block},{selected})");
-            }
+                var (cell, selectWhenTrue) = tests[index];
+                var value = Dimension(index + 1);
+                var input = $"IFERROR(VALUE({cell}),IF(TRIM({cell})=\"TRUE\",1,IF(TRIM({cell})=\"FALSE\",0,{cell})))";
+                return selectWhenTrue ? $"IF({input},{value},{remainder})" : $"IF({input},{remainder},{value})";
+            });
             return BindChoices(selected, choices, isIf: false, grouped: true);
 
             static string? ConditionalCell(ComparisonSelection? conditional)
                 => conditional is { IsIf: true, Selector.Atom: { ScalarCell: true } input } ? input.Text : null;
+        }
+
+        private string BindBranchOrdinal(int testCount, int fallback, Func<int, string, string> choose)
+        {
+            // Resolve a branch before reading its value. Short blocks bound
+            // native function nesting and keep subsequent tests lazy.
+            const int testsPerBlock = 12;
+            var selected = "0";
+            for (var start = 0; start < testCount; start += testsPerBlock)
+            {
+                var end = Math.Min(start + testsPerBlock, testCount);
+                var block = end == testCount ? Dimension(fallback) : "0";
+                for (var index = end - 1; index >= start; index--)
+                {
+                    formula.FormulaCancellationToken.ThrowIfCancellationRequested();
+                    block = choose(index, block);
+                }
+                selected = scope.Bind("", start == 0 ? block : $"IF({selected}=0,{block},{selected})");
+            }
+            return selected;
         }
 
         private string PackIfTests(List<(string Cell, bool SelectWhenTrue)> tests, int fallback)
@@ -301,26 +345,7 @@ internal sealed partial class OpenFormula
             for (var index = 0; index < values.Length; index++)
             {
                 formula.FormulaCancellationToken.ThrowIfCancellationRequested();
-                var expression = choices[index];
-                if (expression.Empty)
-                {
-                    values[index] = "0";
-                    states[index] = "2";
-                    continue;
-                }
-                if (expression.Atom is { ScalarCell: true } cell)
-                {
-                    values[index] = cell.Text;
-                    states[index] = grouped ? "1" : $"IF(ISBLANK({cell.Text}),2,1)";
-                    continue;
-                }
-                var position = Dimension(isIf ? 1 - index : index + 1);
-                var branch = expression.Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelection: null } atom
-                    ? Leaf(atom)
-                    : scope.WithGuard($"IFERROR({selector}={position},0)",
-                        () => new ScalarArithmeticBindings(formula, scope).Bind(expression.Tokens, expression.Steps));
-                values[index] = branch.Raw;
-                states[index] = branch.SelectionStatus ?? (branch.Blank is { } blank ? $"IF({blank},2,1)" : "0");
+                (values[index], states[index]) = BindBranch(choices[index], selector, isIf ? 1 - index : index + 1, grouped);
             }
             var group = selector;
             var offset = selector;
@@ -345,8 +370,7 @@ internal sealed partial class OpenFormula
                     selectedState = $"IF({state}=1,{blankReference},{state})";
                 }
             }
-            var status = scope.Bind("", $"IFERROR({selectedState},0)");
-            return new(raw, ScalarOperandType.Selection, null, false) { SelectionStatus = status };
+            return BindSelectionStatus(raw, selectedState);
 
             string Select(string[] branches)
             {
@@ -356,6 +380,27 @@ internal sealed partial class OpenFormula
             }
 
             static string Choose(string index, string[] entries) => $"CHOOSE({index},{string.Join(',', entries)})";
+        }
+
+        private (string Raw, string State) BindBranch(SelectionExpression expression, string selector, int? position, bool grouped)
+        {
+            if (expression.Empty) { return ("0", "2"); }
+            if (expression.Atom is { ScalarCell: true } cell)
+            { return (cell.Text, grouped ? "1" : $"IF(ISBLANK({cell.Text}),2,1)"); }
+            if (expression.Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelection: null } atom)
+            { return (Leaf(atom).Raw, "0"); }
+            var guard = position is { } index ? $"IFERROR({selector}={Dimension(index)},0)" : selector;
+            var branch = scope.WithGuard(guard, () => new ScalarArithmeticBindings(formula, scope).Bind(expression.Tokens, expression.Steps));
+            return (branch.Raw, SelectionState(branch));
+        }
+
+        private static string SelectionState(ScalarArithmeticOperand operand)
+            => operand.SelectionStatus ?? (operand.Blank is { } blank ? $"IF({blank},2,1)" : "0");
+
+        private ScalarArithmeticOperand BindSelectionStatus(string raw, string selectedState)
+        {
+            var status = scope.Bind("", $"IFERROR({selectedState},0)");
+            return new(raw, ScalarOperandType.Selection, null, false) { SelectionStatus = status };
         }
 
         public string Number(ScalarArithmeticOperand operand)

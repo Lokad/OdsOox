@@ -126,6 +126,9 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("IF([.C2];;[.A2])=[.B2]", ",2,IF(ISBLANK(A2),2,1))")]
     [InlineData("[.B2]<IF([.C2]>2;[.A2];2/[.D2])", "IFERROR(N(C2),0)")]
     [InlineData("CHOOSE([.C2];IF([.D2];[.A2];2);NA())<>[.B2]", "#N/A")]
+    [InlineData("IFERROR([.A2];[.C2])=[.B2]", "IF(ISBLANK(C2),2,1)")]
+    [InlineData("[.B2]<=IFNA(2/[.D2];[.A2])", "ISNA(_xlpm.")]
+    [InlineData("IFERROR(IFNA([.A2];[.C2]);2/[.D2])=[.B2]", "ISNA(_xlpm.")]
     public async Task ConditionalComparisonsKeepTheSelectedReferenceAndSavedBoolean(string source, string expected)
     {
         using var input = Input(Cell("of:=" + source, "boolean", "false"), "");
@@ -195,6 +198,35 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal(formula.Value.IndexOf("$A$254", StringComparison.Ordinal), formula.Value.LastIndexOf("$A$254", StringComparison.Ordinal));
         Assert.Equal("1", cell.Element(S + "v")?.Value);
         await Validate(output);
+    }
+
+    [Fact]
+    public async Task ComparingTwoLongErrorFallbackChainsFitsTheFormulaLimit()
+    {
+        var left = Chain("A");
+        var right = Chain("D");
+        using var input = Input(Cell($"of:={left}={right}", "boolean", "false"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Empty(formula.Attributes());
+        Assert.Contains("ISERROR($A$63)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ISNA($D$64)", formula.Value, StringComparison.Ordinal);
+        Assert.Equal("0", cell.Element(S + "v")?.Value);
+        await Validate(output);
+
+        static string Chain(string column)
+        {
+            var expression = "2";
+            for (var index = 64; index >= 1; index--)
+            {
+                var function = index % 2 == 0 ? "IFNA" : "IFERROR";
+                expression = $"{function}([.${column}${index}];{expression})";
+            }
+            return expression;
+        }
     }
 
     [Theory]
