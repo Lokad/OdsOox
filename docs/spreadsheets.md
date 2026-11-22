@@ -291,7 +291,7 @@ Long chains of single-cell `IF` tests can use a single-cell array formula to fit
 | Finance | CUMIPMT, CUMPRINC, DB, DDB, EFFECT, FV, FVSCHEDULE, IPMT, IRR, ISPMT, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, SLN, SYD, VDB, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
 
@@ -299,6 +299,11 @@ Long chains of single-cell `IF` tests can use a single-cell array formula to fit
 formulas. IFS supports up to 127 pairs. SWITCH supports up to 126 pairs and an optional default.
 An omitted IFS condition means false. Other omitted arguments and explicit unreduced ranges
 require loss permission. Recalculation uses the consumer's coercion and error rules.
+
+`NUMBERVALUE` keeps the text and both separators editable. It follows Calc's treatment of
+omitted separators, grouping characters before the decimal point, XML whitespace and trailing
+percent signs. Excel requires Microsoft 365 with its text and regex functions. Excel can
+round subnormal results to zero or return `#VALUE!` and can round large values to 15 significant digits.
 
 `IFNA` keeps a live scalar fallback for `#N/A` and propagates other errors. Both arguments
 are required. Direct area arguments require loss permission.

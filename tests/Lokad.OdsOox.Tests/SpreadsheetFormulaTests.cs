@@ -64,6 +64,31 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("NUMBERVALUE([.B2])", "B2")]
+    [InlineData("NUMBERVALUE([.B2];[.C2];[.D2])", "B2,C2,D2")]
+    [InlineData("IFERROR(NUMBERVALUE([.B2];[.C2];);-1)", "B2,C2")]
+    [InlineData("SUM(NUMBERVALUE([.B2]);NUMBERVALUE([.B3]))", "B2,B3")]
+    [InlineData("NUMBERVALUE([.B2])+NUMBERVALUE([.B3])", "B2,B3")]
+    public async Task NumberValueRetainsLiveInputAndSeparators(string source, string expectedReferences)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "56.25"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        foreach (var reference in expectedReferences.Split(','))
+        { Assert.Contains(reference, formula.Value, StringComparison.Ordinal); }
+        Assert.Contains("_xlfn.NUMBERVALUE(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.REGEXTEST(", formula.Value, StringComparison.Ordinal);
+        Assert.Equal(formula.Value.IndexOf("_xlfn.LET(", StringComparison.Ordinal),
+            formula.Value.LastIndexOf("_xlfn.LET(", StringComparison.Ordinal));
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal("56.25", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=([.A2]+0)=[.B2]", "_xlfn.ISFORMULA(A2)")]
     [InlineData("of:=([.A2]-[.B2])=0", "STANDARDIZE(")]
     [InlineData("of:=([.A2]&\"\")=\"X\"", "EXACT(")]
@@ -860,6 +885,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=COM.MICROSOFT.FLOOR.PRECISE(1;2;3)")]
     [InlineData("of:=CLEAN()")]
     [InlineData("of:=CLEAN(1;2)")]
+    [InlineData("of:=NUMBERVALUE()")]
+    [InlineData("of:=NUMBERVALUE(1;2;3;4)")]
     [InlineData("of:=UNICHAR()")]
     [InlineData("of:=UNICHAR(1;2)")]
     [InlineData("of:=ERROR.TYPE()")]
@@ -989,6 +1016,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=FV(RATE(2;230;-100;-362);2;230;-100)", "RATE in a function that combines LET scopes")]
     [InlineData("of:=CLEAN([.A1:.A2])", "CLEAN requires a scalar argument. Explicit areas")]
     [InlineData("of:=CLEAN([.A1]~[.B1])", "CLEAN requires a scalar argument. Explicit reference operators")]
+    [InlineData("of:=NUMBERVALUE([.A1:.A2])", "NUMBERVALUE requires a scalar argument. Explicit areas")]
     [InlineData("of:=CLEAN(INDEX([.A1:.A2];0;1;1))", "INDEX in a CLEAN operand requires at most three arguments")]
     [InlineData("of:=UNICHAR([.A1:.A2])", "UNICHAR requires a scalar argument. Explicit areas")]
     [InlineData("of:=UNICHAR(INDEX([.A1:.A2]+1;0;1))", "INDEX in a UNICHAR operand requires one explicit worksheet range.")]

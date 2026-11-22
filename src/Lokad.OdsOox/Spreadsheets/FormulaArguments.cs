@@ -166,7 +166,7 @@ internal sealed partial class OpenFormula
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation
-            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE" or "FVSCHEDULE");
+            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "FVSCHEDULE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null || extent is not null || financeIndexSelection)
         {

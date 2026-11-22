@@ -90,6 +90,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasPowerSyntax = null;
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
+        bool? hasNumberValueSyntax = null;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -172,6 +173,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
                         "CLEAN" => CompileClean(call),
+                        "NUMBERVALUE" => CompileNumberValue(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call),
@@ -439,7 +441,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
-                    && (InLetComposition() || HasPowerSyntax() || (function is "IFERROR" or "ISERROR")
+                    && (InLetComposition() || HasPowerSyntax() || (hasNumberValueSyntax ??= source.Contains("NUMBERVALUE", StringComparison.OrdinalIgnoreCase))
+                        || (function is "IFERROR" or "ISERROR")
                         && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
@@ -879,7 +882,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
         || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name)
         || IsQuotientFunction(name) || IsDirectedRounding(name) || IsScalarFinance(name);
-    private static bool IsMappedTextFunction(string name) => name is "CLEAN" or "UNICHAR";
+    private static bool IsMappedTextFunction(string name) => name is "CLEAN" or "UNICHAR" or "NUMBERVALUE";
     private static bool IsMappedScalarFunction(string name) => IsMappedTextFunction(name) || IsMappedScalarMath(name);
     private string? ScalarFunctionRequirement(bool allowCombinatorialArrays)
     {

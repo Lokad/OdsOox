@@ -1,0 +1,87 @@
+namespace Lokad.OdsOox;
+
+internal sealed partial class OpenFormula
+{
+    private const string NumberValueBindingPrefix = "_xlpm.nv.";
+
+    private string? CompileNumberValue(MappedCall call)
+    {
+        var arity = call.Arguments.Count;
+        if (arity is < 1 or > 3 || arity == 1 && call.Arguments[0] is var first && first.Start == first.End) { Invalid(); }
+        if (!ScalarArguments(call)) { return null; }
+
+        // Each call can participate in a shared LET scope with a sibling expression.
+        var scope = new LetScope(CalendarPrefix(call, NumberValueBindingPrefix, nested: true), nested: true);
+        var group = scope.Bind("g", TextValue(Operand(2)));
+        var decimalPoint = scope.Bind("d", TextValue(Operand(1)));
+        var raw = scope.Bind("x", Operand(0), GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]));
+        var text = scope.Bind("t", TextValue(raw));
+        var hasPoint = scope.Bind("h", $"AND({decimalPoint}<>\"\",ISNUMBER(FIND({decimalPoint},{text})))");
+        var integer = scope.Bind("i", $"IF({hasPoint},_xlfn.TEXTBEFORE({text},{decimalPoint}),{text})");
+        // Quoting the character class keeps grouping characters literal, including \E.
+        var groupPattern = scope.Bind("p", $"\"[\\Q\"&{EscapeQuote(group)}&\"\\E]\"");
+        var groupRemoved = $"IF({group}=\"\",{integer},IF(OR(LEN({group})=1,AND(LEN({group})=2,_xlfn.UNICODE({group})>65535)),"
+            + $"SUBSTITUTE({integer},{group},\"\"),_xlfn.REGEXREPLACE({integer},{groupPattern},\"\")))";
+        var ungrouped = scope.Bind("u", groupRemoved + $"&IF({hasPoint},{decimalPoint}&_xlfn.TEXTAFTER({text},{decimalPoint}),\"\")");
+        var clean = scope.Bind("c", $"_xlfn.REGEXREPLACE({ungrouped},\"[\\x09\\x0a\\x0d ]\",\"\")");
+        var body = scope.Bind("b", $"_xlfn.REGEXREPLACE({clean},\"%+\\z\",\"\")");
+        // A sign and the integer digits take precedence when the decimal separator
+        // is itself a sign, digit or exponent marker.
+        var decimalPattern = $"\"\\A([+-]?+[0-9]*+)\\Q\"&{EscapeQuote(decimalPoint)}&\"\\E\"";
+        var canonical = scope.Bind("n", $"IF(OR({decimalPoint}=\"\",{decimalPoint}=\".\"),{body},_xlfn.REGEXREPLACE({body},{decimalPattern},\"$1.\"))");
+        var number = scope.Bind("v", Native(canonical));
+        var upperNumber = BindUpperNumberValue(scope, canonical);
+        var scaled = $"IFERROR({number},{upperNumber})*POWER(10,-2*(LEN({clean})-LEN({body})))";
+        var valid = $"_xlfn.REGEXTEST({canonical},\"\\A[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?\\z\")";
+        var unexpectedPoint = $"AND({decimalPoint}<>\".\",ISNUMBER(FIND(\".\",{body})))";
+        var parsed = $"IF({text}=\"\",#VALUE!,IF({unexpectedPoint},#VALUE!,IF({canonical}=\"\",0,"
+            + $"IF(EXACT({body},\"NaN\"),#NUM!,IF({valid},{scaled},#VALUE!)))))";
+        // Calc bypasses text conversion for numeric expressions, but dereferences a cell as text.
+        var result = $"IF(ISERROR({raw}),{raw},IF(AND(ISNUMBER({raw}),NOT(ISREF({raw}))),{raw},{parsed}))";
+        if (arity > 1)
+        {
+            var invalid = $"IFERROR(OR(LEN({decimalPoint})<>1,_xlfn.UNICODE({decimalPoint})>65535,ISNUMBER(FIND({decimalPoint},{group}))),TRUE())";
+            result = $"IF(ISERROR({decimalPoint}),{decimalPoint},IF({invalid},#VALUE!,{result}))";
+        }
+        result = $"IF(ISERROR({group}),{group},{result})";
+
+        // The pinned Calc editor implements the source call directly, including subnormal numbers.
+        const string calc = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
+        var input = call.Arguments[0] is var inputArgument && inputArgument.Start == inputArgument.End ? "" : raw;
+        string[] sourceArguments = [input, decimalPoint, group];
+        var expression = scope.Finish(call, $"IF({calc},{FutureCall(call.Name, sourceArguments.Take(arity))},{result})");
+        CheckNesting(expression, call.Name);
+        return expression;
+
+        string Operand(int index)
+            => index < arity && call.Arguments[index] is var argument && argument.Start != argument.End
+                ? Argument(argument) : "\"\"";
+        static string TextValue(string value)
+            => $"IF(ISBLANK({value}),\"\",IF(ISLOGICAL({value}),IF({value},\"1\",\"0\"),{value}&\"\"))";
+        static string EscapeQuote(string value) => $"SUBSTITUTE({value},\"\\E\",\"\\E\\\\E\\Q\")";
+        static string Native(string value) => $"_xlfn.NUMBERVALUE({value},\".\",\",\")";
+    }
+
+    private static string BindUpperNumberValue(LetScope scope, string canonical)
+    {
+        // Excel's text parser rejects the highest decade. Admit only magnitudes below
+        // the binary64 overflow rounding midpoint, 2^1024 - 2^970.
+        const string head = "1797693134862315807937289714053034150799341327100378269361737789804449682927647509466490179775872070963302864166928879109465555478519404026306574886715058206819";
+        const string tail = "08902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792";
+        var magnitude = scope.Bind("m", $"_xlfn.REGEXREPLACE(UPPER({canonical}),\"\\A[+-]\",\"\")");
+        var mantissa = scope.Bind("mt", $"_xlfn.TEXTBEFORE({magnitude}&\"E\",\"E\")");
+        var exponent = scope.Bind("e", $"IFERROR(_xlfn.NUMBERVALUE(_xlfn.TEXTAFTER({magnitude},\"E\"),\".\",\",\"),0)");
+        var digits = scope.Bind("dg", $"SUBSTITUTE({mantissa},\".\",\"\")");
+        var significant = scope.Bind("s", $"_xlfn.REGEXREPLACE({digits},\"\\A0+\",\"\")");
+        var order = scope.Bind("o", $"LEN(_xlfn.TEXTBEFORE({mantissa}&\".\",\".\"))-LEN({digits})+LEN({significant})+{exponent}-1");
+        var padded = scope.Bind("z", $"LEFT(LEFT({significant},309)&REPT(\"0\",309),309)");
+        var leading = scope.Bind("hi", $"LEFT({padded},160)");
+        var within = $"OR({leading}<\"{head}\",AND({leading}=\"{head}\",MID({padded},161,149)<\"{tail}\"))";
+        // Calc accepts the historical 15-digit rendering of the largest double.
+        var legacy = scope.Bind("max", $"SUBSTITUTE({magnitude},\"E+\",\"E\")=\"1.79769313486232E308\"");
+        // Keep 15 significant digits before multiplying by the large power of ten.
+        var significand = $"_xlfn.NUMBERVALUE(LEFT({significant},1)&\".\"&MID({significant},2,14),\".\",\",\")";
+        var truncated = $"IF({legacy},1.79769313486231,{significand})";
+        return $"IF(AND({order}=308,OR({within},{legacy})),IF(LEFT({canonical},1)=\"-\",-1,1)*{truncated}*1E307*10,#VALUE!)";
+    }
+}
