@@ -1037,6 +1037,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return result.Error is not null && (call.Name == "IFERROR" || result.Error == "#N/A")
                     ? Evaluate(call.Arguments[1], row, column) : result;
             }
+            if (call.Name == "LOWER" && call.Arguments is [var lowerText])
+            {
+                var lower = Evaluate(lowerText, row, column);
+                return lower.Error is null ? FormulaScalar.String(Text(lower).ToLowerInvariant()) : lower;
+            }
             if (call.Name == "EXACT" && call.Arguments is [var leftText, var rightText])
             {
                 var left = Evaluate(leftText, row, column);

@@ -2,6 +2,57 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private string? CompileDateDif(MappedCall call)
+    {
+        RequireArguments(call, 3);
+        if (!ScalarArguments(call)) { return null; }
+        var start = call.Arguments[0];
+        var end = call.Arguments[1];
+        var startArithmetic = GeneratedLetArithmetic(start);
+        var endArithmetic = GeneratedLetArithmetic(end);
+        var startNumeric = IsNumericOperand(start) || startArithmetic is not null;
+        var endNumeric = IsNumericOperand(end) || endArithmetic is not null;
+        if (!DateCalendarSupported || !(startNumeric && endNumeric) && NullYear != 1930)
+        { return UnsupportedReference("DATEDIF requires the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
+
+        var scope = CalendarScope(call, "DateDif");
+        var startSerial = BindDateSerial(scope, "s.", start, startNumeric, startArithmetic);
+        var endSerial = BindDateSerial(scope, "e.", end, endNumeric, endArithmetic);
+        BindCalendarOperand(scope, "u", call.Arguments[2]);
+        var unit = Bind("k", $"LOWER({scope.Prefix}u)");
+        var first = Bind("a", ApproximateDateFloor(startSerial));
+        var last = Bind("b", ApproximateDateFloor(endSerial));
+        var distance = Bind("n", $"{last}-{first}");
+        // Shift each date into a safe native 400-year cycle. Roll anniversaries
+        // and borrowed months within that cycle, preserving Gregorian overflow.
+        var startCycle = Bind("ac", GregorianCycles(first));
+        var endCycle = Bind("bc", GregorianCycles(last));
+        var firstNative = Bind("an", $"{first}-{GregorianCycleDays}*{startCycle}");
+        var lastNative = Bind("bn", $"{last}-{GregorianCycleDays}*{endCycle}");
+        var firstMonth = Bind("am", $"MONTH({firstNative})");
+        var lastMonth = Bind("bm", $"MONTH({lastNative})");
+        var firstDay = Bind("ad", $"DAY({firstNative})");
+        var lastDay = Bind("bd", $"DAY({lastNative})");
+        var lastYear = Bind("by", $"YEAR({lastNative})");
+        var years = Bind("y", $"{lastYear}-YEAR({firstNative})+400*({endCycle}-{startCycle})");
+        var incompleteYear = Bind("iy", $"100*{lastMonth}+{lastDay}<100*{firstMonth}+{firstDay}");
+        var months = Bind("m", $"12*{years}+{lastMonth}-{firstMonth}-({lastDay}<{firstDay})");
+        var monthDays = $"IF({lastDay}>={firstDay},{lastDay}-{firstDay},{lastNative}-DATE({lastYear},{lastMonth}-1,{firstDay}))";
+        var yearDays = $"{lastNative}-DATE({lastYear}-{incompleteYear},{firstMonth},{firstDay})";
+        var calendar = Select("y", $"{years}-{incompleteYear}", Select("m", months,
+            Select("ym", $"MOD({months},12)", Select("md", monthDays, Select("yd", yearDays, "#VALUE!")))));
+        var domain = $"AND({first}>={MinGregorianSerial},{last}<={MaxDateSerial})";
+        var byUnit = Select("d", distance, $"IF({domain},{calendar},#VALUE!)");
+        var invalid = $"OR({distance}<0,{first}<-2147483648,{last}>2147483647)";
+        var result = $"IF({invalid},#VALUE!,IF({distance}=0,0,{byUnit}))";
+        var formula = scope.Finish(call, $"IF(ISERROR({unit}),{unit},IF(ISERROR({last}),{last},IF(ISERROR({first}),{first},{result})))");
+        CheckNesting(formula, call.Name);
+        return formula;
+
+        string Bind(string name, string expression) => scope.Bind(name, expression);
+        string Select(string code, string value, string otherwise) => $"IF(EXACT({unit},\"{code}\"),{value},{otherwise})";
+    }
+
     private string? CompileDays360(MappedCall call)
     {
         if (call.Arguments.Count is < 2 or > 3 || call.Arguments[0].Start == call.Arguments[0].End

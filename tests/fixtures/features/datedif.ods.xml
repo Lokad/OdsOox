@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Date intervals">
+      <table:table-column table:number-columns-repeated="5"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="birthday-y"/>
+        <table:table-cell office:value-type="float" office:value="27136"/>
+        <table:table-cell office:value-type="float" office:value="41073"/>
+        <table:table-cell office:value-type="string" office:string-value="y"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B1];[.C1];[.D1])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="complete-month-m"/>
+        <table:table-cell office:value-type="float" office:value="45322"/>
+        <table:table-cell office:value-type="float" office:value="45351"/>
+        <table:table-cell office:value-type="string" office:string-value="m"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B2];[.C2];[.D2])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="nonleap-roll-md"/>
+        <table:table-cell office:value-type="float" office:value="44957"/>
+        <table:table-cell office:value-type="float" office:value="44986"/>
+        <table:table-cell office:value-type="string" office:string-value="md"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B3];[.C3];[.D3])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="year-remainder-yd"/>
+        <table:table-cell office:value-type="float" office:value="32316"/>
+        <table:table-cell office:value-type="float" office:value="41040"/>
+        <table:table-cell office:value-type="string" office:string-value="yd"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B4];[.C4];[.D4])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="negative-fraction-d"/>
+        <table:table-cell office:value-type="float" office:value="-1.25"/>
+        <table:table-cell office:value-type="float" office:value="-0.75"/>
+        <table:table-cell office:value-type="string" office:string-value="d"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B5];[.C5];[.D5])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="near-midnight-d"/>
+        <table:table-cell office:value-type="float" office:value="60.99999999999999"/>
+        <table:table-cell office:value-type="float" office:value="61.5"/>
+        <table:table-cell office:value-type="string" office:string-value="d"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B6];[.C6];[.D6])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="iso-text-yd"/>
+        <table:table-cell office:value-type="string" office:string-value="2020-02-29"/>
+        <table:table-cell office:value-type="string" office:string-value="2024-03-02T18:12:01.25"/>
+        <table:table-cell office:value-type="string" office:string-value="yd"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B7];[.C7];[.D7])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="iso-early-d"/>
+        <table:table-cell office:value-type="string" office:string-value="1900-02-28"/>
+        <table:table-cell office:value-type="string" office:string-value="1900-03-01"/>
+        <table:table-cell office:value-type="string" office:string-value="d"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B8];[.C8];[.D8])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="reversed-d"/>
+        <table:table-cell office:value-type="float" office:value="45413"/>
+        <table:table-cell office:value-type="float" office:value="45383"/>
+        <table:table-cell office:value-type="string" office:string-value="d"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B9];[.C9];[.D9])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="equal-invalid-unit-bad"/>
+        <table:table-cell office:value-type="float" office:value="45000"/>
+        <table:table-cell office:value-type="float" office:value="45000.25"/>
+        <table:table-cell office:value-type="string" office:string-value="bad"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B10];[.C10];[.D10])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="nested-date"/>
+        <table:table-cell office:value-type="float" office:value="2024"/>
+        <table:table-cell office:value-type="float" office:value="46081"/>
+        <table:table-cell office:value-type="string" office:string-value="YD"/>
+        <table:table-cell table:formula="of:=DATEDIF(DATE([.B11];2;29);[.C11];[.D11])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="arithmetic"/>
+        <table:table-cell office:value-type="float" office:value="2024"/>
+        <table:table-cell office:value-type="float" office:value="46082"/>
+        <table:table-cell office:value-type="string" office:string-value="md"/>
+        <table:table-cell table:formula="of:=2*DATEDIF(DATE([.B12];2;29)+1;[.C12];[.D12])+1" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="end-error"/>
+        <table:table-cell office:value-type="float" office:value="45000"/>
+        <table:table-cell office:value-type="float" office:value="45005"/>
+        <table:table-cell office:value-type="string" office:string-value="d"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B13];NA();[.D13])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="serial-overflow-d"/>
+        <table:table-cell office:value-type="float" office:value="45000"/>
+        <table:table-cell office:value-type="float" office:value="2147483648"/>
+        <table:table-cell office:value-type="string" office:string-value="d"/>
+        <table:table-cell table:formula="of:=DATEDIF([.B14];[.C14];[.D14])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

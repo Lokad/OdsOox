@@ -293,7 +293,7 @@ Long chains of single-cell `IF` tests can use a single-cell array formula to fit
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
-| Dates/durations | DATE, DATEVALUE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
+| Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
 
 `COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches as native
 formulas. IFS supports up to 127 pairs. SWITCH supports up to 126 pairs and an optional default.
@@ -673,6 +673,7 @@ Locale-dependent text parsing can differ between consumers.
 | `DATE(year;month;day)` | Truncate fields toward zero and roll months/days across years; result range 1582-10-15–9999-12-31, otherwise `#VALUE!`; years 0–99 use the default 1930–2029 window or an explicit positive null year ≤9999 |
 | `TODAY()`, `NOW()` | Read the spreadsheet application's local date or date and time when it recalculates. Saved values and the workbook calculation mode survive conversion. |
 | `DAYS(end;start)` | Subtract two scalar serials, preserving numeric fractions. Date text contributes its Gregorian date under DATEVALUE rules, including when mixed with a numeric operand. |
+| `DATEDIF(start;end;unit)` | Floor date serials. Units `d`, `m`, `y`, `md`, `ym` and `yd` are case-insensitive. Gregorian month and year calculations cover years 1–9999 and roll excess anniversary days into the next month. Day counts accept signed 32-bit day serials. Reversed dates give `#VALUE!`. |
 | `DAYS360(start;end;method)` | Truncate dates toward zero and count days on a 30-day-month calendar. Omitted or false selects the directional U.S. method, including its starting February month-end rule. True selects the European method, which caps both days at 30. Uses Gregorian years 1–9999. |
 | `NETWORKDAYS(start;end;holidays;workdays)` | Count workdays inclusively and negate reversed intervals. Floor Gregorian serials across years 1–9999. The default excludes Saturdays and Sundays. Custom weeks accept seven numeric or logical flags in a constant array, row or column, in Sunday-first order. Holidays accept a numeric scalar, constant array or explicit worksheet range. |
 | `WORKDAY(start;offset;holidays;workdays)` | Move by signed workdays without counting the starting day. Truncate the start, offset and holiday serials toward zero. A zero offset returns the starting day. Uses the same holiday shapes and workweek flags as NETWORKDAYS, with Gregorian start and result dates in years 1–9999. |
@@ -685,7 +686,7 @@ Locale-dependent text parsing can differ between consumers.
 `MINUTE`/`SECOND` choose ODF's shared rounded-second algorithm; its contradictory floor-minute
 and unwrapped-second alternatives are not used. Calendar functions use the ODF epoch
 1899-12-30. Non-default epochs require omission. DAYS and calendar extraction require the default
-null year. DAYS360, NETWORKDAYS, WORKDAY and month shifts require it when date operands can be text. Calc can retain
+null year. DATEDIF, DAYS360, NETWORKDAYS, WORKDAY and month shifts require it when date operands can be text. Calc can retain
 time fractions in DAYS text operands, while this translation uses the OpenFormula date from text.
 The early typed-calendar dependency guard still applies; general date-system translation is unsupported.
 Business-day holiday ranges skip blank and text cells. Calc can count numeric text in ODS WORKDAY.
@@ -699,7 +700,7 @@ fractional precision and whole-hour rollover. Numeric text retains its serial. W
 numeric serials and truncate modes toward zero, including negative/large serials beyond native date
 ranges; ISO years 0001–9999 retain Gregorian rules. Source importers can disagree on year ends,
 mode 150 and extreme serials.
-Direct generated `DATE`, `DAYS360`, `EDATE` and `EOMONTH` operands share a `LET` scope when
+Direct generated `DATE`, `DATEDIF`, `DAYS360`, `EDATE` and `EOMONTH` operands share a `LET` scope when
 the formula fits native limits. Direct `IF` operands with scalar predicates can compose calendar branches
 while evaluating only the selected branch. Larger expressions retain their scopes.
 Pinned Calc can import empty text as blank and may fail on a retained nested `LET`.

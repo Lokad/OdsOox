@@ -1756,6 +1756,16 @@
     ]
   },
   {
+    "name": "datedif",
+    "family": "ods",
+    "source": "tests/fixtures/features/datedif.ods.xml",
+    "expectations": "tests/fixtures/features/datedif-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "networkdays",
     "family": "ods",
     "source": "tests/fixtures/features/networkdays.ods.xml",
