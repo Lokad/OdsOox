@@ -88,6 +88,8 @@ sq-AL, sv-FI, sv-SE, th-TH, tr-TR, uk-UA, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW. 
 Cyrillic and Latin scripts in BA. Serbian supports both scripts in BA, ME and RS.
 Chinese accepts Hans for CN and SG and Hant for HK, MO and TW.
 English supports AU, BZ, CA, GB, HK, IE, IN, JM, MY, NZ, PH, TT, US, ZA and ZW.
+South and Southeast Asian tags include bn-BD, bn-IN, gu-IN, hi-IN, id-ID, km-KH, kn-IN, lo-LA,
+ml-IN, mr-IN, ms-MY, my-MM, ne-NP, or-IN, pa-IN, ta-IN, te-IN, ur-PK and vi-VN.
 Spanish supports es-419 and the fixed regions AR, BO, CL, CO, CR, CU, DO, EC, ES, GT, HN, MX, NI,
 PA, PE, PR, PY, SV, US, UY and VE.
 Arabic supports AE, BH, DZ, EG, IQ, JO, KW, LB, LY, MA, OM, QA, SA, SY, TN and YE.
@@ -102,11 +104,14 @@ Thai date styles support Gregorian and Buddhist fields with Western or Thai digi
 Buddhist and Gregorian years in one style requires diagnosed fallback to Gregorian years.
 Arabic and Hebrew date pictures select the Gregorian calendar. Arabic Gregorian dates and
 numeric pictures also support explicit short Arabic-Indic transliteration.
+Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese
+transliteration. Omitted transliteration uses Western digits. Calc can use a different digit
+system or render an ODS currency or fraction picture differently on import.
 Other calendar and numeral systems require diagnosed fallback.
 Editors use recognized tags for date names. On XLSX import, Calc uses its profile locale for
 bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD and both Serbian
 scripts in BA.
-Month and weekday names, decimal/group separators and AM/PM captions can vary by editor and region.
+Month and weekday names, digit grouping, separators and AM/PM captions can vary by editor and region.
 Omitted decimal precision uses native General, whose display can
 differ from the source editor's default. Other locales, automatic ordering, engineering intervals,
 conditional/colored formats and implicit currency symbols require diagnosed fallback.

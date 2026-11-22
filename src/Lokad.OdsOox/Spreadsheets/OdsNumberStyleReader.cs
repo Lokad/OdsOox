@@ -11,6 +11,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string UsEnglishLocale = "409";
     private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
+    private const string MyanmarLocale = "455";
     private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
 
@@ -35,7 +36,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var locale = ReadLocale(xml.Reader);
         var thaiDate = kind == NumberFormatKind.Date && locale == ThaiLocale;
         var arabic = IsArabicLocale(locale);
-        var digits = ReadDigits(xml.Reader, thaiDate, arabic && kind != NumberFormatKind.Text);
+        var digits = ReadDigits(xml.Reader, locale, kind.Value);
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
@@ -224,6 +225,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
         }
         else if (digits == DigitSystem.Thai) { context.Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
+        else if (digits == DigitSystem.Burmese) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
         else if (locale is not null && (digits == DigitSystem.ArabicIndic || hasDateField && (arabic || locale == HebrewLocale)))
         {
             // The extended locale pins the Gregorian calendar and chooses Western or Arabic-Indic digits.
@@ -287,12 +289,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
     }
 
-    private enum DigitSystem { Western, Thai, ArabicIndic }
+    private enum DigitSystem { Western, Thai, ArabicIndic, Burmese }
 
     // The fixed Arabic locale IDs have primary language ID 0x01.
     private static bool IsArabicLocale(string? locale) => locale?.EndsWith("01", StringComparison.Ordinal) == true;
 
-    private DigitSystem ReadDigits(XmlReader reader, bool thaiDate, bool arabic)
+    private DigitSystem ReadDigits(XmlReader reader, string? locale, NumberFormatKind kind)
     {
         var format = reader.GetAttribute("transliteration-format", Number);
         // ODF ignores the remaining transliteration attributes when the digit is absent.
@@ -302,11 +304,16 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var style = reader.GetAttribute("transliteration-style", Number);
         if (style is null or "short")
         {
-            if (thaiDate && (format is "1" or "\u0e51") && (language is null && country is null
+            if (locale == ThaiLocale && kind == NumberFormatKind.Date && (format is "1" or "\u0e51") && (language is null && country is null
                 || string.Equals(language, "th", StringComparison.OrdinalIgnoreCase) && string.Equals(country, "TH", StringComparison.OrdinalIgnoreCase)))
             { return format == "\u0e51" ? DigitSystem.Thai : DigitSystem.Western; }
-            if (arabic && (format is "1" or "\u0661") && ArabicTransliterationLocale(language, country))
+            if (IsArabicLocale(locale) && kind != NumberFormatKind.Text && (format is "1" or "\u0661") && ArabicTransliterationLocale(language, country))
             { return format == "\u0661" ? DigitSystem.ArabicIndic : DigitSystem.Western; }
+            if (locale == MyanmarLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Currency or NumberFormatKind.Date)
+                && (format is "1" or "\u1041") && (language is null && country is null
+                    || string.Equals(language, "my", StringComparison.OrdinalIgnoreCase)
+                        && (country is null || string.Equals(country, "MM", StringComparison.OrdinalIgnoreCase))))
+            { return format == "\u1041" ? DigitSystem.Burmese : DigitSystem.Western; }
         }
         context.Unsupported("This numeral transliteration has no qualified mapping; Western digits are used.");
         return DigitSystem.Western;
@@ -565,6 +572,25 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "th-th" => ThaiLocale,
             "tr-tr" => "41F",
             "uk-ua" => "422",
+            "bn-bd" => "845",
+            "bn-in" => "445",
+            "gu-in" => "447",
+            "hi-in" => "439",
+            "id-id" => "421",
+            "km-kh" => "453",
+            "kn-in" => "44B",
+            "lo-la" => "454",
+            "ml-in" => "44C",
+            "mr-in" => "44E",
+            "ms-my" => "43E",
+            "my-mm" => MyanmarLocale,
+            "ne-np" => "461",
+            "or-in" => "448",
+            "pa-in" => "446",
+            "ta-in" => "449",
+            "te-in" => "44A",
+            "ur-pk" => "420",
+            "vi-vn" => "42A",
             "zh-cn" or "zh-hans-cn" => "804",
             "zh-hk" or "zh-hant-hk" => "C04",
             "zh-mo" or "zh-hant-mo" => "1404",

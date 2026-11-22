@@ -78,13 +78,55 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("HK", "3C09")]
     [InlineData("IN", "4009")]
     [InlineData("MY", "4409")]
-    public async Task EnglishRegionsKeepDistinctNumberFormatLocales(string region, string lcid)
+    public Task EnglishRegionsKeepDistinctNumberFormatLocales(string region, string lcid)
+        => CheckNumberFormatLocale("en", region, lcid);
+
+    [Theory]
+    [InlineData("bn", "BD", "845")]
+    [InlineData("bn", "IN", "445")]
+    [InlineData("gu", "IN", "447")]
+    [InlineData("hi", "IN", "439")]
+    [InlineData("id", "ID", "421")]
+    [InlineData("km", "KH", "453")]
+    [InlineData("kn", "IN", "44B")]
+    [InlineData("lo", "LA", "454")]
+    [InlineData("ml", "IN", "44C")]
+    [InlineData("mr", "IN", "44E")]
+    [InlineData("ms", "MY", "43E")]
+    [InlineData("my", "MM", "455")]
+    [InlineData("ne", "NP", "461")]
+    [InlineData("or", "IN", "448")]
+    [InlineData("pa", "IN", "446")]
+    [InlineData("ta", "IN", "449")]
+    [InlineData("te", "IN", "44A")]
+    [InlineData("ur", "PK", "420")]
+    [InlineData("vi", "VN", "42A")]
+    public Task SouthAndSoutheastAsianNumberFormatLocalesKeepTheirIdentity(string language, string region, string lcid)
+        => CheckNumberFormatLocale(language, region, lcid);
+
+    [Theory]
+    [InlineData("""number:transliteration-format="1" """, "455")]
+    [InlineData("""number:transliteration-format="၁" """, "10010455")]
+    [InlineData("""number:transliteration-format="၁" number:transliteration-language="my" number:transliteration-country="MM" number:transliteration-style="short" """, "10010455")]
+    public async Task MyanmarNumberStylesPreserveTheExplicitDigitSystem(string attributes, string lcid)
     {
-        using var source = NumberWithLocale($"""number:rfc-language-tag="en-{region}" """, false);
-        using var split = NumberWithLocale($"""number:language="en" number:country="{region}" """, false);
+        using var source = NumberWithLocale("""number:rfc-language-tag="my-MM" """ + attributes, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        CheckSimpleNumberFormat(output, lcid);
+    }
+
+    private static async Task CheckNumberFormatLocale(string language, string region, string lcid)
+    {
+        using var source = NumberWithLocale($"""number:rfc-language-tag="{language}-{region}" """, false);
+        using var split = NumberWithLocale($"""number:language="{language}" number:country="{region}" """, false);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         using var splitOutput = await SpreadsheetFormulaTests.Convert(split);
         Assert.Equal(output.ToArray(), splitOutput.ToArray());
+        CheckSimpleNumberFormat(output, lcid);
+    }
+
+    private static void CheckSimpleNumberFormat(MemoryStream output, string lcid)
+    {
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         Assert.Equal($"[$-{lcid}]0.00", (string?)Assert.Single(
             SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt")).Attribute("formatCode"));
@@ -115,6 +157,11 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("""number:rfc-language-tag="en-AE" """)]
     [InlineData("""number:rfc-language-tag="en-ID" """)]
     [InlineData("""number:rfc-language-tag="en-SG" """)]
+    [InlineData("""number:rfc-language-tag="as-IN" """)]
+    [InlineData("""number:rfc-language-tag="fil-PH" """)]
+    [InlineData("""number:rfc-language-tag="ms-BN" """)]
+    [InlineData("""number:rfc-language-tag="si-LK" """)]
+    [InlineData("""number:rfc-language-tag="ta-LK" """)]
     [InlineData("""number:language="zh" number:script="Hans" number:country="TW" """)]
     [InlineData("""number:language="sr" number:country="RS" """)]
     public async Task UnmappedLocaleIdentityRequiresDiagnosedLoss(string attributes)
