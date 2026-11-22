@@ -408,18 +408,27 @@ internal sealed partial class OpenFormula
         var rightOperand = shared is null ? ArithmeticOperand(rightArgument) : null;
         var pointOperand = forecast ? ArithmeticOperand(call.Arguments[0]) : null;
         var compact = shared is not null || UsesPermutationBindings(leftOperand) || UsesPermutationBindings(rightOperand) || UsesPermutationBindings(pointOperand);
-        var scope = new LetScope(prefix, false, compact ? NextPermutationBinding : null);
+        var scope = new LetScope(prefix, false, call.HasArrayDepreciation ? NextVariableBalanceBinding : compact ? NextPermutationBinding : null);
         var (left, right, shape) = shared is { } permutations ? BindPair(permutations) : BindSeparate();
+        var point = forecast ? scope.Bind("point", TokenText(call.Arguments[0]), pointOperand) : null;
         var pairedSquares = IsPairedSquare(call.Name);
-        var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
-        if (forecast)
+        string expression;
+        if (call.HasArrayDepreciation)
         {
-            var point = scope.Bind("point", TokenText(call.Arguments[0]), pointOperand);
-            statistic = $"IF(AND(IFERROR(ROWS({point}),1)=1,IFERROR(COLUMNS({point}),1)=1),FORECAST({point},{left},{right}),CHOOSE(0,0))";
+            var result = BindDepreciationPair(scope, call, (left, leftOperand), (right, rightOperand), point);
+            expression = scope.Finish(call, result, CompactVariableBalanceBindings);
         }
-        // Calc returns #VALUE! for mismatched squares and computed permutation arrays.
-        var mismatch = pairedSquares || shared is not null ? "FIND(\"x\",\"\")" : "NA()";
-        var expression = scope.Finish(call, $"IF({shape},{statistic},{mismatch})");
+        else
+        {
+            var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
+            if (point is not null)
+            {
+                statistic = $"IF(AND(IFERROR(ROWS({point}),1)=1,IFERROR(COLUMNS({point}),1)=1),FORECAST({point},{left},{right}),CHOOSE(0,0))";
+            }
+            // Calc returns #VALUE! for mismatched squares and computed permutation arrays.
+            var mismatch = pairedSquares || shared is not null ? "FIND(\"x\",\"\")" : "NA()";
+            expression = scope.Finish(call, $"IF({shape},{statistic},{mismatch})");
+        }
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;
@@ -427,7 +436,7 @@ internal sealed partial class OpenFormula
         LetOperand? ArithmeticOperand((int Start, int End) argument)
         {
             var generated = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
-            return generated is { } value && value.Program.Declarations.Any(IsArithmeticBinding) ? value : null;
+            return generated is { } value && (call.HasArrayDepreciation || value.Program.Declarations.Any(IsArithmeticBinding)) ? value : null;
         }
 
         static bool UsesPermutationBindings(LetOperand? operand)
@@ -443,11 +452,15 @@ internal sealed partial class OpenFormula
 
         (string Left, string Right, string SameShape) BindSeparate()
         {
-            var a = scope.Bind("left", TokenText(leftArgument), leftOperand);
-            var b = scope.Bind("right", TokenText(rightArgument), rightOperand);
+            var a = BindArgument("left", leftArgument, leftOperand);
+            var b = BindArgument("right", rightArgument, rightOperand);
             // Some consumers reject scalar values in ROWS/COLUMNS.
             return (a, b, $"AND(IFERROR(ROWS({a}),1)=IFERROR(ROWS({b}),1),IFERROR(COLUMNS({a}),1)=IFERROR(COLUMNS({b}),1))");
         }
+
+        string BindArgument(string name, (int Start, int End) argument, LetOperand? operand)
+            => call.HasArrayDepreciation ? BindReductionOperand(scope, name, argument, operand)
+                : scope.Bind(name, TokenText(argument), operand);
 
         string SumSquares()
         {
@@ -455,7 +468,7 @@ internal sealed partial class OpenFormula
             if (call.Name == "SUMXMY2") { return $"SUMSQ({left}-{right})"; }
             // Calc skips a position when either value is blank or text. Multiplication
             // includes logicals and preserves errors in the positions that remain.
-            var skip = $"ISTEXT({left})+ISBLANK({left})+ISTEXT({right})+ISBLANK({right})";
+            var skip = MissingPair(left, right);
             var sign = call.Name == "SUMX2MY2" ? '-' : '+';
             return $"SUM(IF({skip},0,{left}*{left}{sign}{right}*{right}))";
         }

@@ -384,7 +384,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
-                    && (InLetComposition() || HasPowerSyntax());
+                    && (InLetComposition() || HasPowerSyntax() || (function is "IFERROR" or "ISERROR")
+                        && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
@@ -713,6 +714,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             || IsOrderStatistic(call.Name) && call.Arguments.Count == 1));
     private static bool IsLookupIndex(MappedCall? call) => call is { Name: "VLOOKUP" or "HLOOKUP", Arguments.Count: 2 };
     private static bool IsForecastPoint(MappedCall? call) => call is { Name: "FORECAST", Arguments.Count: 0 };
+    private static bool IsPairedData(MappedCall call) => IsPairedStatistic(call.Name) && !IsForecastPoint(call);
     private static bool IsAggregate(string name)
         => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || IsRank(name) || IsPercentRank(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)

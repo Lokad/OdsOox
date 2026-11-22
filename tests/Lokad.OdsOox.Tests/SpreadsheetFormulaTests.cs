@@ -166,6 +166,25 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("of:=RSQ(IFERROR(SLN(100;10;INDEX([.B1:.D3];[.E1];0));0);[.G1:.I1])", "RSQ(")]
+    [InlineData("of:=STEYX(SYD(100;10;INDEX([.B1:.D3];[.E1];0);2);[.G1:.I1])", "AVERAGE(")]
+    [InlineData("of:=SUMXMY2(SLN(100;10;INDEX([.B1:.D3];[.E1];0));[.G1:.I1])", "SUMSQ(")]
+    [InlineData("of:=FORECAST(1/0;SYD(100;10;INDEX([.B1:.D3];[.E1];0);2);[.G1:.I1])", "FORECAST(")]
+    public async Task PairedStatisticsRetainDepreciationSlicesAndTheirPeerRange(string source, string calculation)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("):INDEX(B1:D3,", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("G1:I1", formula.Value, StringComparison.Ordinal);
+        Assert.Contains(calculation, formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("COLUMN()", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=VDB(100;[.A2];5;1.5;4;2;(FALSE()))", "of:=VDB(100;[.A2];5;1.5;4;2;0)")]
     [InlineData("of:=VDB(TRUE();0;5;0;4;2;TRUE())", "of:=VDB(1;0;5;0;4;2;1)")]
     public async Task VariableBalanceLogicalLiteralsUseNumericOperands(string logical, string numeric)

@@ -42,6 +42,44 @@ internal sealed partial class OpenFormula
 
     private static string ScalarResultError(string value) => $"IF(IFERROR(ROWS({value})*COLUMNS({value}),1)=1,{value},0)";
 
+    private string BindReductionOperand(LetScope scope, string stem, (int Start, int End) argument, LetOperand? generated)
+    {
+        if (generated is not { } operand) { return scope.Bind(stem, TokenText(argument)); }
+        // The reducer also uses the operand's scalar error expression, which shares these names.
+        foreach (var binding in operand.Program.Declarations) { scope.BindName(binding.Name, binding.Value); }
+        return scope.Bind(stem, operand.Result);
+    }
+
+    private static string BindFirstColumnError(LetScope scope, string value, string rows, string columns, string scan, string fallback)
+    {
+        var size = scope.Bind("size", $"{rows}*{columns}");
+        var ordinal = scope.Bind("err", $"IF({scan},MIN(IF(ISERROR({value}),{ColumnMajorPositions(rows, columns)},{size})),{size})");
+        var coordinates = CashFlowCoordinates(ordinal, rows, columns, columnOrder: true, vector: false);
+        return $"IF({ordinal}<{size},INDEX({value},{coordinates}),{fallback})";
+    }
+
+    private bool IsCellOperand((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
+    }
+
+    private bool IsSingleCellIndexOperand((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        if (end == start + 1)
+        {
+            return tokens[start] is { ComputedExtent: (1, 1) } token
+                && token.Text.StartsWith("INDEX(", StringComparison.Ordinal);
+        }
+        return end == start + 7 && tokens[start].Text == "INDEX(" && tokens[start + 1].Area is not null
+            && tokens[start + 2].Text == "," && tokens[start + 4].Text == ","
+            && PositivePosition(start + 3) && PositivePosition(start + 5) && tokens[start + 6].Text == ")";
+
+        bool PositivePosition(int index)
+            => tokens[index].TryNumericLiteral(out var position) && position > 0 && position == Math.Truncate(position);
+    }
+
     private static string FirstExpressionError(IReadOnlyList<string> operands)
     {
         var result = "0";

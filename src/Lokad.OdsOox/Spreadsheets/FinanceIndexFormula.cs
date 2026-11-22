@@ -14,16 +14,16 @@ internal sealed partial class OpenFormula
         if (!IsWorksheetIndexRange(call.Arguments[0]))
         { return UnsupportedReference("INDEX in a finance operand requires one explicit worksheet range."); }
         var array = InAuthoredArrayCalculation();
-        var sumProduct = array && IsArrayDepreciation(consumer.Name) ? DepreciationArrayConsumer(consumer) : null;
-        if (namedDefinition || validationScalar || validationRange || array && sumProduct is null)
-        { return UnsupportedReference("INDEX with live finance positions requires a scalar worksheet formula or an SLN or SYD slice in SUMPRODUCT."); }
+        var reduction = array && IsArrayDepreciation(consumer.Name) ? DepreciationArrayConsumer(consumer) : null;
+        if (namedDefinition || validationScalar || validationRange || array && reduction is null)
+        { return UnsupportedReference("INDEX with live finance positions requires a scalar worksheet formula or an SLN or SYD slice in SUMPRODUCT or a paired statistic."); }
         if (!DateCalendarSupported || NullYear != 1930)
         { return UnsupportedReference("INDEX with live finance positions requires the default calendar settings for text coercion."); }
         if (!ScalarArgument(call, Selector(1)) || !ScalarArgument(call, Selector(2))) { return null; }
 
         var prefix = "_xlpm.ix." + (financeIndexBindings++).ToString(CultureInfo.InvariantCulture) + ".";
         var scope = new LetScope(prefix, true, consumer.Name == "VDB" || array ? NextVariableBalanceBinding : null);
-        var (row, column, selector) = sumProduct is not null && LiteralPosition(1, int.MaxValue, out var rowLiteral)
+        var (row, column, selector) = reduction is not null && LiteralPosition(1, int.MaxValue, out var rowLiteral)
                 && LiteralPosition(2, short.MaxValue, out var columnLiteral)
             ? (rowLiteral, columnLiteral, null) : BindSelectors();
 
@@ -41,7 +41,7 @@ internal sealed partial class OpenFormula
         var failure = scope.Bind("failure", selector is null ? outside
             : $"IFERROR({outside}+(MIN({row},{column})<0)+ISERROR({selector}),1)");
         string expression;
-        if (sumProduct is not null)
+        if (reduction is not null)
         {
             var firstRow = Endpoint(row, "1");
             var firstColumn = Endpoint(column, "1");
@@ -50,7 +50,7 @@ internal sealed partial class OpenFormula
             var reference = $"(INDEX({range},{firstRow},{firstColumn}):INDEX({range},{lastRow},{lastColumn}))";
             call.FinanceSliceReference = reference;
             consumer.FinanceSliceCount++;
-            sumProduct.HasArrayDepreciation = true;
+            reduction.HasArrayDepreciation = true;
             var value = selector is null ? reference
                 : $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{reference}))";
             expression = scope.Finish(call, value);
@@ -130,7 +130,7 @@ internal sealed partial class OpenFormula
         for (; index >= 0; index--)
         {
             var frame = frames[index];
-            if (frame.Mapped is { Name: "SUMPRODUCT" } sumProduct) { return sumProduct; }
+            if (frame.Mapped is { } reduction && (reduction.Name == "SUMPRODUCT" || IsPairedData(reduction))) { return reduction; }
             if (frame.Function && frame.Mapped?.Name is not ("IFERROR" or "ISERROR")) { return null; }
         }
         return null;

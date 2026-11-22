@@ -31,14 +31,9 @@ internal sealed partial class OpenFormula
             context.CancellationToken.ThrowIfCancellationRequested();
             var argument = call.Arguments[index];
             var generated = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
-            if (generated is { } operand)
-            {
-                foreach (var binding in operand.Program.Declarations) { scope.BindName(binding.Name, binding.Value); }
-            }
-            var (start, end) = Unwrap(argument);
-            var cell = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
-            var selection = IndexesOneCell(start, end);
-            var raw = scope.Bind("raw", generated?.Result ?? TokenText(argument));
+            var cell = IsCellOperand(argument);
+            var selection = IsSingleCellIndexOperand(argument);
+            var raw = BindReductionOperand(scope, "raw", argument, generated);
             var rows = BindOperandExtent(scope, "rows", "ROWS", raw, cell || selection ? 1 : null);
             var columns = BindOperandExtent(scope, "columns", "COLUMNS", raw, cell || selection ? 1 : null);
             var reference = cell ? "1" : selection ? scope.Bind("reference", $"ISREF({Argument(argument)})") : null;
@@ -82,21 +77,6 @@ internal sealed partial class OpenFormula
         }
         var sum = BindColumnOrderedSum(scope, product, (last.Rows, last.Columns));
         return $"IF(ISERROR({eager}),{eager},IF({valid},{sum},{invalid}))";
-
-        bool IndexesOneCell(int start, int end)
-        {
-            if (end == start + 1)
-            {
-                return tokens[start] is { ComputedExtent: (1, 1) } token
-                    && token.Text.StartsWith("INDEX(", StringComparison.Ordinal);
-            }
-            return end == start + 7 && tokens[start].Text == "INDEX(" && tokens[start + 1].Area is not null
-                && tokens[start + 2].Text == "," && tokens[start + 4].Text == ","
-                && PositivePosition(start + 3) && PositivePosition(start + 5) && tokens[start + 6].Text == ")";
-        }
-
-        bool PositivePosition(int index)
-            => tokens[index].TryNumericLiteral(out var position) && position > 0 && position == Math.Truncate(position);
     }
 
     private static string BindColumnOrderedSum(LetScope scope, string raw, (string Rows, string Columns)? extent)
@@ -105,10 +85,7 @@ internal sealed partial class OpenFormula
         var sum = scope.Bind("sum", $"SUMPRODUCT({values})");
         var rows = extent?.Rows ?? BindOperandExtent(scope, "rows", "ROWS", values, null);
         var columns = extent?.Columns ?? BindOperandExtent(scope, "columns", "COLUMNS", values, null);
-        var size = scope.Bind("size", $"{rows}*{columns}");
-        var ordinal = scope.Bind("err", $"IF(ISERROR({sum}),MIN(IF(ISERROR({values}),{ColumnMajorPositions(rows, columns)},{size})),{size})");
         // Calc visits array errors by column and Excel visits them by row.
-        var coordinates = CashFlowCoordinates(ordinal, rows, columns, columnOrder: true, vector: false);
-        return $"IF({ordinal}<{size},INDEX({values},{coordinates}),{sum})";
+        return BindFirstColumnError(scope, values, rows, columns, $"ISERROR({sum})", sum);
     }
 }

@@ -309,10 +309,10 @@ from intermediate overflow or underflow. Excel rounds subnormal results to zero.
 fractional lives and periods. A zero life gives `#DIV/0!` in `SLN`.
 `SYD` gives `#NUM!` for lives 0 and −1. Both use binary scaling to preserve
 finite results when an intermediate difference or product exceeds the numeric range.
-Both accept live `INDEX` slices as complete inputs in `SUMPRODUCT` operands,
-including with `IFERROR` or `ISERROR`. Within each depreciation calculation,
-singleton axes broadcast and positions beyond shorter non-singleton axes give
-`#VALUE!`. The resulting `SUMPRODUCT` operands must have matching dimensions.
+Both accept live `INDEX` slices as complete inputs in `SUMPRODUCT` and paired
+statistics, including with `IFERROR` or `ISERROR`. Within each depreciation
+calculation, singleton axes broadcast and positions beyond shorter
+non-singleton axes give `#VALUE!`. The reduced operands must match in shape.
 Other array consumers of live finance slices require loss permission.
 
 `DB` rounds the annual rate to three decimals and allows lives through 1,200.
@@ -611,12 +611,12 @@ argument for zero-spread skewness and can lose precision on closely spaced large
 Calc's error-cell imports and cache precision also differ. The converter retains the stored values and caches.
 
 `CORREL` and `PEARSON` calculate correlation, and `COVAR` calculates population covariance.
-`SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST` and `STEYX` preserve scalar linear-regression results.
-Paired ranges remain live. A `LET`-capable consumer checks both dimensions and returns `#N/A`
-for mismatched shapes. `FORECAST` also retains a scalar prediction input. Native Excel skips
-pairs containing text, logicals or blanks.
-Calc can include referenced logicals and uses different errors for empty numeric pairs or fewer
-than three `STEYX` pairs.
+`SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST` and `STEYX` preserve live regression results.
+`FORECAST` takes a scalar prediction input. Paired ranges must match in both dimensions.
+For a live depreciation slice, these reductions skip pairs containing text or blanks
+and count logicals as 1 or 0. Shape mismatches, empty samples and fewer than three
+`STEYX` pairs give `#VALUE!`. Ordinary ranges use native Excel treatment of logicals,
+empty samples and small samples, with `#N/A` for mismatched ranges.
 `SUMX2MY2`, `SUMX2PY2` and `SUMXMY2` keep both operands live and return `#VALUE!`
 when either dimension differs. The first two skip pairs with text or blanks and
 include logicals as 1/0. `SUMXMY2` squares each difference after array subtraction.
