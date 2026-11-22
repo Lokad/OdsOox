@@ -18,7 +18,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             await Value(writer, "name", pattern.Name).ConfigureAwait(false);
             // One pattern has at most nine levels. Reused policies need one resolution
             // and one loss diagnostic, independent of generated native level templates.
-            var fonts = new Dictionary<(WordRunFormat, WordLabelScripts), WordRunFormat>(pattern.Levels.Count);
+            var fonts = new Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat>(pattern.Levels.Count);
             for (var index = 0; index < pattern.Levels.Count; index++)
             {
                 await WriteLevelAsync(writer, index, pattern.Levels[index], fonts).ConfigureAwait(false);
@@ -31,7 +31,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             await Start(writer, "num").ConfigureAwait(false);
             await Attribute(writer, "numId", Invariant(instance.Id)).ConfigureAwait(false);
             await Value(writer, "abstractNumId", Invariant(instance.AbstractId)).ConfigureAwait(false);
-            Dictionary<(WordRunFormat, WordLabelScripts), WordRunFormat>? fonts = null;
+            Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat>? fonts = null;
             for (var level = 0; level < instance.Starts.Count; level++)
             {
                 await Start(writer, "lvlOverride").ConfigureAwait(false);
@@ -49,7 +49,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level, Dictionary<(WordRunFormat, WordLabelScripts), WordRunFormat> fonts)
+    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level, Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat> fonts)
     {
         await Start(writer, "lvl").ConfigureAwait(false);
         await Attribute(writer, "ilvl", Invariant(index)).ConfigureAwait(false);
@@ -63,10 +63,13 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await Value(writer, "lvlJc", level.Layout.Alignment).ConfigureAwait(false);
         await WriteParagraphPropertiesAsync(writer, null, new() { Left = level.Layout.Left, FirstLine = level.Layout.FirstLine }, new(null, index, level.Layout), null, false, context).ConfigureAwait(false);
         var scripts = level.Font.ScriptsForLabel(level.Text, context);
-        var key = (level.Font, scripts);
+        var caseText = level.Font.TextTransform == OdtTextTransform.Uppercase ? level.Text : null;
+        var key = (level.Font, scripts, caseText);
         if (!fonts.TryGetValue(key, out var font))
         {
-            level.Font.ValidateLanguages(context); font = level.Font.ForLabel(scripts, context); fonts.Add(key, font);
+            level.Font.ValidateLanguages(context);
+            font = level.Font.ForLabel(scripts, context).ForTextCase(level.Text, context);
+            fonts.Add(key, font);
         }
         await WriteRunPropertiesAsync(writer, font, null, context).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);

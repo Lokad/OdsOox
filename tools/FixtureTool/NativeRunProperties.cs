@@ -17,7 +17,7 @@ internal sealed class NativeRunProperties(XDocument styles)
     public bool ComplexItalic(XElement run) => Toggle(run, "iCs");
     public bool Strike(XElement run) => Toggle(run, "strike");
     public bool Hidden(XElement run) => Toggle(run, "vanish");
-    public bool SmallCaps(XElement run) => Toggle(run, "smallCaps");
+    public bool SmallCaps(XElement run) => !AllCaps(run) && Toggle(run, "smallCaps");
     public bool AllCaps(XElement run) => Toggle(run, "caps");
     public string Underline(XElement run)
     {

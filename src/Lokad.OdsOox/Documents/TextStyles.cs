@@ -24,6 +24,7 @@ internal sealed record WordRunFormat
     public bool? ComplexItalic { get; init; }
     public bool? Strike { get; init; }
     public bool? SmallCaps { get; init; }
+    public OdtTextTransform? TextTransform { get; init; }
     public WordFontRelief? Relief { get; init; }
     public bool? Outline { get; init; }
     public WordEmphasis? AsianEmphasis { get; init; }
@@ -55,7 +56,22 @@ internal sealed record WordRunFormat
     public WordRunFormat ForAsian() => this with { Size = AsianSize ?? Size, Bold = AsianBold ?? Bold, Italic = AsianItalic ?? Italic, Emphasis = AsianEmphasis ?? Emphasis };
     public bool NeedsComplexPosition => Position is { UsesFontBasis: true } && (ComplexSize ?? Size)?.Value != Size?.Value;
     public WordRunFormat ForComplexPosition() => this with { Size = ComplexSize ?? Size };
-    public WordRunFormat WithoutGlyphEffects() => Relief is null && Outline is null ? this : this with { Relief = null, Outline = null };
+    public WordRunFormat WithoutGlyphEffects() => Relief is null && Outline is null && TextTransform is null ? this
+        : this with { Relief = null, Outline = null, TextTransform = null };
+    public WordRunFormat ForTextCase(ReadOnlySpan<char> text, ConversionContext context)
+    {
+        if (TextTransform is null or OdtTextTransform.None) { return this; }
+        var loss = (TextTransform, SmallCaps) switch
+        {
+            (_, true) => "Active text transformation with small caps has undefined display in ODF. Small caps and stored characters are retained.",
+            (OdtTextTransform.Lowercase, _) => "Lowercase display requires a transformation without an editable Word run mapping. Stored characters are retained.",
+            (OdtTextTransform.Capitalize, _) => "Capitalized display requires a transformation without an editable Word run mapping. Stored characters are retained.",
+            _ => WordTextCase.UppercaseLoss(text, LatinLanguage.Value, context.CancellationToken)
+        };
+        if (loss is null) { return this; }
+        context.Unsupported(loss);
+        return this with { TextTransform = null };
+    }
     // A relative character-style placement cannot be compiled before its use-site
     // font is known. Every actual run emits the resolved placement directly.
     public WordRunFormat ForStyle()
@@ -76,7 +92,8 @@ internal sealed record WordRunFormat
         }
         return result;
     }
-    public WordRunFormat ForLabel(string text, ConversionContext context) => ForLabel(ScriptsForLabel(text, context), context);
+    public WordRunFormat ForLabel(string text, ConversionContext context)
+        => ForLabel(ScriptsForLabel(text, context), context).ForTextCase(text, context);
     public WordRunFormat ForLabel(WordLabelScripts scripts, ConversionContext context)
     {
         if (Combination.Active.Mode is not null)
@@ -108,7 +125,8 @@ internal sealed record WordRunFormat
         Size = child.Size ?? Size, AsianSize = child.AsianSize ?? AsianSize, ComplexSize = child.ComplexSize ?? ComplexSize,
         Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
-        SmallCaps = child.SmallCaps ?? SmallCaps, Relief = child.Relief ?? Relief, Outline = child.Outline ?? Outline,
+        SmallCaps = child.SmallCaps ?? SmallCaps, TextTransform = child.TextTransform ?? TextTransform,
+        Relief = child.Relief ?? Relief, Outline = child.Outline ?? Outline,
         AsianEmphasis = child.AsianEmphasis ?? AsianEmphasis, Emphasis = child.Emphasis ?? Emphasis,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Position = child.Position ?? Position, Combination = Combination.Overlay(child.Combination),

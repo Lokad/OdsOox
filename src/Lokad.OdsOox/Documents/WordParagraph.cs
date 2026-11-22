@@ -545,7 +545,7 @@ internal sealed partial class WordParagraph : IDisposable
         async Task RunAsync(string text, WordRunFormat format, string? id)
         {
             await StartRunAsync().ConfigureAwait(false);
-            await WritePropertiesAsync(format, id, 0, false, nativeCombination).ConfigureAwait(false);
+            await WritePropertiesAsync(format.ForTextCase(text, context), id, 0, false, nativeCombination).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null ? "t" : "delText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(text).ConfigureAwait(false);

@@ -270,9 +270,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
             else if (ns == Fo && name == "text-transform")
             {
-                var token = value.AsSpan().Trim(" \t\r\n");
-                if (token is not ("none" or "uppercase" or "lowercase" or "capitalize")) { context.Invalid("The text transformation is invalid."); }
-                if (token is not "none") { context.Unsupported("Active character-case transformations have no qualified display mapping; stored characters and the font variant are retained."); }
+                OdtTextTransform? transform = value.AsSpan().Trim(" \t\r\n") switch
+                {
+                    "none" => OdtTextTransform.None, "uppercase" => OdtTextTransform.Uppercase,
+                    "lowercase" => OdtTextTransform.Lowercase, "capitalize" => OdtTextTransform.Capitalize, _ => null
+                };
+                if (transform is null) { context.Invalid("The text transformation is invalid."); }
+                format = format with { TextTransform = transform };
             }
             else if (ns == Style && name == "font-weight-complex") { format = format with { ComplexBold = FontWeight(value) }; }
             else if (ns == Style && name == "font-style-complex") { format = format with { ComplexItalic = FontStyle(value) }; }

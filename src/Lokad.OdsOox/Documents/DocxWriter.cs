@@ -90,7 +90,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Start(writer, "styles").ConfigureAwait(false);
             await Start(writer, "docDefaults").ConfigureAwait(false);
             await Start(writer, "rPrDefault").ConfigureAwait(false);
-            // Word accumulates these effects across native styles. Keep ODF overrides on the actual glyph runs.
+            // Resolve glyph effects and case on each run so native style inheritance cannot revive a source reset.
             await WriteRunPropertiesAsync(writer, styles.Default.Run.WithoutGlyphEffects(), null, context).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Start(writer, "pPrDefault").ConfigureAwait(false);
@@ -596,7 +596,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.ComplexBold is { } complexBold) { await Value(writer, "bCs", complexBold ? "1" : "0").ConfigureAwait(false); }
         if (format.Italic is { } italic) { await Value(writer, "i", italic ? "1" : "0").ConfigureAwait(false); }
         if (format.ComplexItalic is { } complexItalic) { await Value(writer, "iCs", complexItalic ? "1" : "0").ConfigureAwait(false); }
-        if (format.SmallCaps is { } smallCaps) { await Value(writer, "smallCaps", smallCaps ? "1" : "0").ConfigureAwait(false); }
+        // All Caps takes precedence over inherited Small Caps in Word. The two
+        // elements are mutually exclusive on the run, even for an explicit reset.
+        if (format.TextTransform == OdtTextTransform.Uppercase && format.SmallCaps != true)
+        { await Value(writer, "caps", "1").ConfigureAwait(false); }
+        else if (format.SmallCaps is { } smallCaps) { await Value(writer, "smallCaps", smallCaps ? "1" : "0").ConfigureAwait(false); }
         if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
         if (relief)
         {

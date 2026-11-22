@@ -102,10 +102,14 @@ Text-property `text:display` retains `none`, visible `true` resets and `conditio
 consumer view and print settings can reveal them. Field/section display controls remain separate.
 
 Text `fo:font-variant` retains `normal`/`small-caps`, inheritance and explicit resets without
-rewriting stored character case. `fo:text-transform="none"` is accepted; active uppercase,
-lowercase and capitalization transformations require diagnosed loss, retaining characters and
-the independent font variant. Word and pinned Writer retain native small caps and formatting
-edits; their ODT imports misread some declarations/resets.
+rewriting stored characters. `fo:text-transform` retains `uppercase` as editable Word All Caps
+and `none` clears an inherited transformation. The uppercase mapping covers ordinary Latin,
+Greek, Cyrillic, Armenian and fullwidth letters, including Turkish dotted I. Cases outside the
+qualified display, such as sharp S, Georgian, alphabetic ligatures and accented lowercase Greek
+in Greek-language runs, require diagnosed loss. Lowercase, capitalization and active transforms
+combined with small caps also require loss permission. Lossy conversion retains original text and
+any independent small-caps formatting. Word and pinned Writer retain native small caps and
+formatting edits, though their ODT imports misread some declarations and resets.
 `SmallCapsPercentage66=false` uses Word's normal 80% small caps with native font-size rounding.
 The 66% setting requires loss permission.
 
