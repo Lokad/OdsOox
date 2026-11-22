@@ -77,6 +77,11 @@ pinned Writer ignores both native typography settings, so nonzero compression ca
 
 ## Text, styles and navigation
 
+Ruby above the base uses separate editable runs and retains alignment and character formatting.
+Below-base placement requires loss permission and moves the guide above the base to avoid
+overlap. For complex bases such as links, fields and nested ruby, loss permission retains the
+base as ordinary inline content and omits the guide.
+
 Ordered paragraphs, authored empties, Unicode and nested spans survive. Raw XML whitespace
 collapses under ODF paragraph rules; explicit spaces, tabs and breaks remain significant.
 DOCX uses native text/tabs/breaks, without SpreadsheetML escape spelling.

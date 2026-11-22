@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Xml;
 
@@ -235,6 +236,66 @@ internal sealed class WordParagraph : IDisposable
         await EndRunAsync().ConfigureAwait(false);
         content = true;
         textScript = TextScript.Latin;
+    }
+
+    public async Task RubyAsync(string? alignment, string guide, WordRunFormat guidePatch, string? guideStyle,
+        Func<WordParagraph, Task> writeBase)
+    {
+        var continued = content && pendingSpace is null;
+        await FlushSpaceAsync().ConfigureAwait(false);
+        await FlushAsync().ConfigureAwait(false);
+        await SwitchLinkAsync(link).ConfigureAwait(false);
+
+        var baseFont = EffectiveFont;
+        var guideFont = (baseFont with
+        {
+            Size = GuideDefault(baseFont.Size),
+            AsianSize = baseFont.AsianSize is { } asian ? GuideDefault(asian) : null,
+            ComplexSize = baseFont.ComplexSize is { } complex ? GuideDefault(complex) : null
+        }).Overlay(guidePatch);
+        var baseSize = baseFont.Size?.HalfPoints ?? 24;
+        var guideScript = OdfTextScript.Advance(Rune.GetRuneAt(guide, 0), TextScript.Latin);
+        var (guideSize, language) = guideScript switch
+        {
+            TextScript.Asian => (guideFont.AsianSize ?? guideFont.Size, guideFont.AsianLanguage),
+            TextScript.Complex => (guideFont.ComplexSize ?? guideFont.Size, guideFont.ComplexLanguage),
+            _ => (guideFont.Size, guideFont.LatinLanguage)
+        };
+        var halfPoints = guideSize?.HalfPoints ?? 12;
+        await StartRunAsync().ConfigureAwait(false);
+        await DocxWriter.Start(writer, "ruby").ConfigureAwait(false);
+        await DocxWriter.Start(writer, "rubyPr").ConfigureAwait(false);
+        await DocxWriter.Value(writer, "rubyAlign", alignment ?? "left").ConfigureAwait(false);
+        await DocxWriter.Value(writer, "hps", halfPoints.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        await DocxWriter.Value(writer, "hpsRaise", baseSize.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        await DocxWriter.Value(writer, "hpsBaseText", baseSize.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        await DocxWriter.Value(writer, "lid", language.Value ?? "und").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await DocxWriter.Start(writer, "rt").ConfigureAwait(false);
+        using (var guideParagraph = new WordParagraph(writer, guideFont, paragraphDefault, textDefault, true, bindStyles, null, null, links, budget, context))
+        {
+            guideParagraph.style = guideStyle;
+            await guideParagraph.LiteralAsync(guide.AsMemory()).ConfigureAwait(false);
+            await guideParagraph.FinishAsync().ConfigureAwait(false);
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await DocxWriter.Start(writer, "rubyBase").ConfigureAwait(false);
+        using (var baseParagraph = new WordParagraph(writer, font, paragraphDefault, textDefault, trackScripts, bindStyles, null, null, links, budget, context))
+        {
+            baseParagraph.style = style;
+            baseParagraph.content = continued;
+            baseParagraph.textScript = textScript;
+            await writeBase(baseParagraph).ConfigureAwait(false);
+            if (baseParagraph.pendingSpace is { } trailing) { pendingSpace = (trailing.Font, trailing.Style, link); }
+            await baseParagraph.FinishAsync().ConfigureAwait(false);
+            textScript = baseParagraph.textScript;
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await EndRunAsync().ConfigureAwait(false);
+        content = true;
+
+        static OdtFontSize GuideDefault(OdtFontSize? size) => new(Math.Max(2, (size?.Value ?? 24) / 2), FontSizeKind.Absolute);
     }
 
     public async Task NoteAsync(DocumentNote note, WordRunFormat patch, string? citationStyle, bool body)

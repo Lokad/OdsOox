@@ -78,6 +78,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private async Task ReadStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
     {
         var family = xml.Reader.GetAttribute("family", Style);
+        if (family == "ruby") { await ReadRubyStyleAsync(xml, scope, document).ConfigureAwait(false); return; }
         if (family == "section") { await Pages().ReadSectionAsync(xml, scope).ConfigureAwait(false); return; }
         if (family == "graphic")
         {
@@ -150,8 +151,51 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
         }
         paragraph = paragraph with { Hyphenation = paragraph.Hyphenation.Overlay(textHyphenation) };
-        styles.Add(new(family == "paragraph", scope, name), parent, next, display,
+        styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, aliases, document, isDefault);
+    }
+
+    private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
+    {
+        var isDefault = xml.Is(Style, "default-style");
+        var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
+        var parent = xml.Reader.GetAttribute("parent-style-name", Style);
+        var display = xml.Reader.GetAttribute("display-name", Style);
+        if (isDefault) { xml.CheckAttributes((Style, "family")); }
+        else { xml.CheckAttributes((Style, "family"), (Style, "name"), (Style, "parent-style-name"), (Style, "display-name")); }
+        var depth = xml.Reader.Depth;
+        var patch = WordStyleFormat.Empty;
+        var seen = false;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Style, "ruby-properties"))
+                {
+                    if (seen) { context.Invalid("Ruby properties are duplicated."); }
+                    seen = true;
+                    var alignment = xml.Reader.GetAttribute("ruby-align", Style) switch
+                    {
+                        null => null, "left" => "left", "center" => "center", "right" => "right",
+                        "distribute-letter" => "distributeLetter", "distribute-space" => "distributeSpace", _ => "invalid"
+                    };
+                    var position = xml.Reader.GetAttribute("ruby-position", Style);
+                    if (alignment == "invalid" || position is not (null or "above" or "below"))
+                    { context.Invalid("A ruby position or alignment is invalid."); }
+                    patch = patch with { RubyAlignment = alignment, RubyBelow = position is null ? null : position == "below" };
+                    xml.CheckAttributes((Style, "ruby-align"), (Style, "ruby-position"));
+                    await ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                {
+                    xml.Unsupported("This ruby style property group has no preservation mapping.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a ruby style."); }
+            }
+        }
+        styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault);
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(

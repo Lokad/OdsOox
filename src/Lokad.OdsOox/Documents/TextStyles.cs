@@ -198,16 +198,25 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
     public TextStyleReference? ListStyle { get; init; }
     public int? DefaultOutline { get; init; }
     public string? MasterPage { get; init; }
+    public string? RubyAlignment { get; init; }
+    public bool? RubyBelow { get; init; }
     public bool ControlsLayout => MasterPage is not null || Paragraph.PageNumber is not null
         || Paragraph.BreakBefore is "page" or "column" || Paragraph.BreakAfter is "page" or "column";
     public static WordStyleFormat Empty { get; } = new(new(), new());
     public WordStyleFormat Overlay(WordStyleFormat child) => new(Run.Overlay(child.Run), Paragraph.Overlay(child.Paragraph))
-    { ListStyle = child.ListStyle ?? ListStyle, DefaultOutline = child.DefaultOutline ?? DefaultOutline, MasterPage = child.MasterPage ?? MasterPage };
+    {
+        ListStyle = child.ListStyle ?? ListStyle, DefaultOutline = child.DefaultOutline ?? DefaultOutline, MasterPage = child.MasterPage ?? MasterPage,
+        RubyAlignment = child.RubyAlignment ?? RubyAlignment, RubyBelow = child.RubyBelow ?? RubyBelow
+    };
 }
 
 internal sealed record TextStyleReference(bool StylesDocument, string Name);
 internal enum TextStyleScope { Named, ContentAutomatic, StylesAutomatic }
-internal readonly record struct TextStyleKey(bool Paragraph, TextStyleScope Scope, string Name);
+internal enum TextStyleFamily { Character, Paragraph, Ruby }
+internal readonly record struct TextStyleKey(TextStyleFamily Family, TextStyleScope Scope, string Name)
+{
+    public bool Paragraph => Family == TextStyleFamily.Paragraph;
+}
 internal readonly record struct TextFontAliases(string? Latin, string? Asian, string? Complex)
 {
     public bool Any => Latin is not null || Asian is not null || Complex is not null;
@@ -239,7 +248,7 @@ internal sealed class TextStyles : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<TextStyleKey, TextStyleDefinition> definitions = [];
     private readonly Dictionary<(bool Document, string Name), string> fonts = [];
-    private readonly Dictionary<bool, TextStyleDefinition> defaults = [];
+    private readonly Dictionary<TextStyleFamily, TextStyleDefinition> defaults = [];
     private readonly Dictionary<string, FontHints> fontHints = new(StringComparer.OrdinalIgnoreCase);
     public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
     public bool HasFontFaces => fontHints.Count != 0;
@@ -338,11 +347,11 @@ internal sealed class TextStyles : IDisposable
     public void UseTextPosition() => hasTextPosition = true;
     public bool HasContextualSpacing { get; private set; }
     public void UseContextualSpacing() => HasContextualSpacing = true;
-    public IEnumerable<TextStyleDefinition> Definitions => definitions.Values;
-    public string DefaultSourcePart => defaults.TryGetValue(true, out var value) ? value.Part : "styles.xml";
-    private WordStyleFormat SourceDefault => defaults.TryGetValue(true, out var value) ? Resolve(value) : WordStyleFormat.Empty;
+    public IEnumerable<TextStyleDefinition> Definitions => definitions.Values.Where(value => value.Key.Family != TextStyleFamily.Ruby);
+    public string DefaultSourcePart => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? value.Part : "styles.xml";
+    private WordStyleFormat SourceDefault => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);
-    public WordRunFormat TextDefault => defaults.TryGetValue(false, out var value) ? Initial.Run.Overlay(Resolve(value).Run) : Initial.Run;
+    public WordRunFormat TextDefault => defaults.TryGetValue(TextStyleFamily.Character, out var value) ? Initial.Run.Overlay(Resolve(value).Run) : Initial.Run;
 
     public TextStyles(IMemoryBudget budget, ConversionContext context)
     {
@@ -389,7 +398,7 @@ internal sealed class TextStyles : IDisposable
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
         if (isDefault)
         {
-            if (!defaults.TryAdd(key.Paragraph, value)) { context.Invalid("A default text style is duplicated."); }
+            if (!defaults.TryAdd(key.Family, value)) { context.Invalid("A default text style is duplicated."); }
         }
         else if (!definitions.TryAdd(key, value)) { context.Invalid("A text style identity is duplicated."); }
     }
@@ -435,7 +444,7 @@ internal sealed class TextStyles : IDisposable
     public TextStyleDefinition? FindNamed(bool paragraph, string? name)
     {
         if (name is null) { return null; }
-        if (definitions.TryGetValue(new(paragraph, TextStyleScope.Named, name), out var value)) { return value; }
+        if (definitions.TryGetValue(new(paragraph ? TextStyleFamily.Paragraph : TextStyleFamily.Character, TextStyleScope.Named, name), out var value)) { return value; }
         context.Invalid("A referenced named text style is missing or belongs to another family.");
         return null;
     }
@@ -449,10 +458,19 @@ internal sealed class TextStyles : IDisposable
         => FindNamed(true, CommonParagraphStyle(value)?.Next);
 
     public TextStyleDefinition? Find(bool paragraph, string? name, bool stylesDocument)
+        => Find(paragraph ? TextStyleFamily.Paragraph : TextStyleFamily.Character, name, stylesDocument);
+
+    public WordStyleFormat RubyFormat(string? name, bool stylesDocument)
+    {
+        var baseline = defaults.TryGetValue(TextStyleFamily.Ruby, out var value) ? Resolve(value) : WordStyleFormat.Empty;
+        return Find(TextStyleFamily.Ruby, name, stylesDocument) is { } style ? baseline.Overlay(Resolve(style)) : baseline;
+    }
+
+    private TextStyleDefinition? Find(TextStyleFamily family, string? name, bool stylesDocument)
     {
         if (name is null) { return null; }
-        if (definitions.TryGetValue(new(paragraph, stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var value)
-            || definitions.TryGetValue(new(paragraph, TextStyleScope.Named, name), out value)) { return value; }
+        if (definitions.TryGetValue(new(family, stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var value)
+            || definitions.TryGetValue(new(family, TextStyleScope.Named, name), out value)) { return value; }
         context.Invalid("A referenced text style is missing or belongs to another family.");
         return null;
     }
@@ -474,7 +492,7 @@ internal sealed class TextStyles : IDisposable
             path.Add(current);
             if (current.Parent is { } parent)
             {
-                if (!definitions.TryGetValue(new(current.Key.Paragraph, TextStyleScope.Named, parent), out var ancestor))
+                if (!definitions.TryGetValue(new(current.Key.Family, TextStyleScope.Named, parent), out var ancestor))
                 {
                     context.Part = current.Part;
                     context.Invalid("The named parent of a text style is missing.");
@@ -494,7 +512,7 @@ internal sealed class TextStyles : IDisposable
             }
             if (patch.Run.HasRelativeSizes)
             {
-                var fallback = defaults.TryGetValue(item.Key.Paragraph, out var standard) && !ReferenceEquals(standard, item)
+                var fallback = defaults.TryGetValue(item.Key.Family, out var standard) && !ReferenceEquals(standard, item)
                     ? Resolve(standard).Run : Initial.Run;
                 patch = patch with { Run = ResolveSizes(patch.Run, result.Run, fallback) };
             }

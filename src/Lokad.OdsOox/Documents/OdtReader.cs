@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, DocumentFonts fonts, PackageImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, DocumentFonts fonts, PackageImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private OdtListReader lists = new(styles, numbering, tables, graphics, pages, false, context);
     private DocumentHeadings headings = new(numbering, budget, context);
@@ -549,15 +549,20 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         return (format, list);
     }
 
-    private async Task WriteParagraphContentAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format, int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel)
+    private Task WriteParagraphContentAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format, int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel)
+        => WriteInlineAsync(xml, writer, paragraph, format, leadingIndent, continuation, shapeLabel, xml.Reader.Depth, false, false);
+
+    private async Task<bool> WriteInlineAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format,
+        int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel, int depth, bool current, bool rubyFallback,
+        int? anchorDepth = null, bool checkedTabGrid = false)
     {
-        var depth = xml.Reader.Depth;
-        var checkedTabGrid = false;
-        int? anchorDepth = null;
-        if (!xml.Reader.IsEmptyElement)
+        using var nestedRubies = rubyFallback ? new RubyFallbackFrames(this, budget, context) : null;
+        if (current || !xml.Reader.IsEmptyElement)
         {
-            while (await xml.ReadAsync().ConfigureAwait(false))
+            while (current || await xml.ReadAsync().ConfigureAwait(false))
             {
+                current = false;
+                if (nestedRubies is not null && await nestedRubies.HandleAsync(xml).ConfigureAwait(false)) { continue; }
                 var reader = xml.Reader;
                 if (reader.NodeType == XmlNodeType.EndElement)
                 {
@@ -570,7 +575,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     paragraph.Exit(reader.Depth);
                 }
                 else if (shapeLabel && reader.NodeType == XmlNodeType.Element && (reader.NamespaceURI != OdfPackage.Text
-                    || reader.LocalName is not ("span" or "s" or "a" or "tab" or "line-break")))
+                    || reader.LocalName is not ("span" or "s" or "a" or "tab" or "line-break" or "ruby")))
                 {
                     xml.Unsupported("This shape label element and its content have no qualified native mapping and are omitted.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
@@ -586,18 +591,19 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, paragraph, continuation).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "span"))
                 {
-                    var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
-                    xml.CheckAttributes((OdfPackage.Text, "style-name"));
-                    paragraph.Enter(reader.Depth, style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id);
+                    var (run, id) = ReadInlineStyle(xml);
+                    paragraph.Enter(reader.Depth, run, id);
                     if (reader.IsEmptyElement) { paragraph.Exit(reader.Depth); }
                 }
                 else if (xml.Is(OdfPackage.Text, "s"))
                 {
-                    var count = reader.GetAttribute("c", OdfPackage.Text);
-                    var spaces = count is null ? 1L : SpaceCount(count);
-                    xml.CheckAttributes((OdfPackage.Text, "c"));
-                    await paragraph.SpacesAsync(spaces).ConfigureAwait(false);
+                    await paragraph.SpacesAsync(ReadInlineSpaces(xml)).ConfigureAwait(false);
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Is(OdfPackage.Text, "ruby"))
+                {
+                    checkedTabGrid = await WriteRubyAsync(xml, writer, paragraph, format, leadingIndent, continuation, shapeLabel,
+                        anchorDepth, checkedTabGrid).ConfigureAwait(false);
                 }
                 else if (xml.Is(OdfPackage.Text, "a") || xml.Is(OdtGraphicStyleReader.Draw, "a"))
                 {
@@ -680,6 +686,22 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 }
             }
         }
+        return checkedTabGrid;
+    }
+
+    private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml)
+    {
+        var style = styles.Find(false, xml.Reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
+        xml.CheckAttributes((OdfPackage.Text, "style-name"));
+        return (style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id);
+    }
+
+    private long ReadInlineSpaces(XmlPart xml)
+    {
+        var count = xml.Reader.GetAttribute("c", OdfPackage.Text);
+        var spaces = count is null ? 1L : SpaceCount(count);
+        xml.CheckAttributes((OdfPackage.Text, "c"));
+        return spaces;
     }
 
     private void BeginParagraphLink(XmlPart xml, WordParagraph paragraph)

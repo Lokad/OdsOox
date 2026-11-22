@@ -343,6 +343,8 @@ internal sealed class DocumentLinks : IDisposable
     internal static Grammar Child(Grammar parent, string ns, string name) => parent switch
     {
         Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name == "note" => Grammar.Note,
+        Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name == "ruby" => Grammar.Ruby,
+        Grammar.Ruby when ns == OdfPackage.Text && name == "ruby-base" => Grammar.Inline,
         Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Office && name == "annotation" => Grammar.Comment,
         Grammar.Comment when ns == OdfPackage.Text && name == "p" => Grammar.Paragraph,
         Grammar.Comment when ns == OdfPackage.Text && name == "list" => Grammar.List,
@@ -369,7 +371,7 @@ internal sealed class DocumentLinks : IDisposable
     }
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
-    internal enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Comment, Omitted }
+    internal enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Ruby, Note, Comment, Omitted }
     private sealed class NoteTarget(string noteClass, bool eligible)
     {
         public string Class { get; } = noteClass;
