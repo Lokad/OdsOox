@@ -309,6 +309,10 @@ from intermediate overflow or underflow. Excel rounds subnormal results to zero.
 fractional lives and periods. A zero life gives `#DIV/0!` in `SLN`.
 `SYD` gives `#NUM!` for lives 0 and −1. Both use binary scaling to preserve
 finite results when an intermediate difference or product exceeds the numeric range.
+In scalar formulas, worksheet ranges intersect at the caller's row for a column,
+at the caller's column for a row, or at both coordinates for a foreign-sheet rectangle.
+This includes whole rows and columns and applies before arithmetic and numeric coercion.
+A missed intersection gives `#VALUE!`.
 Both accept worksheet rectangles and live `INDEX` slices as complete inputs
 in `SUMPRODUCT` and paired statistics, including with `IFERROR` or `ISERROR`.
 Arithmetic with `+`, `-`, `*`, `/` and `%` accepts worksheet rectangles,

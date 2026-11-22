@@ -5,7 +5,7 @@ internal sealed partial class OpenFormula
     private readonly record struct ArithmeticStep(char Operator, int Token, int Left, int Right, bool Matrix);
     private readonly record struct ArithmeticValue(string Raw, string Number, string? Failure, string? Infinity);
 
-    private int DepreciationArithmeticAreaCount((int Start, int End) argument)
+    private int DepreciationArithmeticAreaCount((int Start, int End) argument, bool pointwise)
     {
         var (start, end) = Unwrap(argument);
         if (end - start < 2) { return 0; }
@@ -18,7 +18,7 @@ internal sealed partial class OpenFormula
             if (token.Area is { } area)
             {
                 if (IsSingleCell(area)) { continue; }
-                if (!IsDepreciationArea(area)) { return 0; }
+                if (!IsDepreciationArea(area, pointwise)) { return 0; }
                 count++;
             }
             else if (!token.NumericLiteral && !IsError(token.Text)
@@ -27,19 +27,20 @@ internal sealed partial class OpenFormula
         return count;
     }
 
-    private string BindDepreciationArithmetic(LetScope scope, int first, int last, out string? failure)
+    private string BindDepreciationArithmetic(LetScope scope, int first, int last, bool pointwise, out string? failure)
     {
-        var steps = DepreciationArithmeticSteps(first, last);
-        var keepInfinity = ArithmeticInfinityDependencies(steps);
-        var references = new Dictionary<string, (string Raw, (string Rows, string Columns)? Shape)>(StringComparer.Ordinal);
+        var steps = DepreciationArithmeticSteps(first, last, pointwise);
+        var keepInfinity = pointwise ? ArithmeticInfinityDependencies(steps) : null;
+        var references = new Dictionary<string, (string Raw, string Reference, (string Rows, string Columns)? Shape)>(StringComparer.Ordinal);
         foreach (var step in steps)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (step.Operator != '\0') { continue; }
             var token = tokens[step.Token];
-            if (token.Area is null || references.ContainsKey(token.Text)) { continue; }
-            var raw = scope.Bind("reference", token.Text);
-            references.Add(token.Text, (raw, step.Matrix
+            if (token.Area is not { } area || references.ContainsKey(token.Text)) { continue; }
+            var (raw, reference) = !pointwise && !IsSingleCell(area) ? BindDepreciationIntersection(scope, token)
+                : (scope.Bind("reference", token.Text), token.Text);
+            references.Add(token.Text, (raw, reference, step.Matrix
                 ? (BindOperandExtent(scope, "rows", "ROWS", raw, null), BindOperandExtent(scope, "columns", "COLUMNS", raw, null))
                 : null));
         }
@@ -67,19 +68,20 @@ internal sealed partial class OpenFormula
                 if (infinity is not null && step.Operator == 'n') { infinity = scope.Bind("infinity", $"-{infinity}"); }
                 values[slot] = BindResult(expression, right.Failure, infinity);
             }
-            else { values[slot] = Binary(step, values[step.Left], right, keepInfinity[slot]); }
+            else { values[slot] = Binary(step, values[step.Left], right, keepInfinity is not null && keepInfinity[slot]); }
         }
         var result = values[^1];
         failure = result.Failure;
         return result.Number;
 
-        string Overlap(IEnumerable<string> sizes) => sizes.Aggregate((a, b) => scope.Bind("overlap", BroadcastOverlap(a, b)));
+        string Overlap(IEnumerable<string> sizes) => sizes.Aggregate("1", (a, b)
+            => a == "1" ? b : scope.Bind("overlap", BroadcastOverlap(a, b)));
 
         ArithmeticValue Reference(string text)
         {
             if (bound.TryGetValue(text, out var cached)) { return cached; }
-            var (raw, shape) = references[text];
-            var number = BindCalcNumberWithBlankCells(scope, "number", raw, text);
+            var (raw, reference, shape) = references[text];
+            var number = BindCalcNumberWithBlankCells(scope, "number", raw, reference);
             if (shape is { } extent && arrays.Length > 1)
             {
                 var keptRows = extent.Rows == rows ? rows : scope.Bind("cropRows", $"MIN({extent.Rows},{rows})");
@@ -166,7 +168,7 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private List<ArithmeticStep> DepreciationArithmeticSteps(int first, int last)
+    private List<ArithmeticStep> DepreciationArithmeticSteps(int first, int last, bool pointwise)
     {
         List<ArithmeticStep> steps = [];
         var operands = new Stack<int>();
@@ -196,7 +198,7 @@ internal sealed partial class OpenFormula
                     break;
                 default:
                     operands.Push(steps.Count);
-                    steps.Add(new('\0', index, -1, -1, token.Area is { } area && !IsSingleCell(area)));
+                    steps.Add(new('\0', index, -1, -1, pointwise && token.Area is { } area && !IsSingleCell(area)));
                     atOperand = false;
                     break;
             }

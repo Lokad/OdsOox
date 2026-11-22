@@ -18,6 +18,7 @@ internal sealed partial class OpenFormula
         public bool HasFinanceIndexProjection { get; set; }
         public string? FinanceSliceReference { get; set; }
         public int FinanceArrayOperandCount { get; set; }
+        public int FinanceIntersectionCount { get; set; }
         public bool HasArrayDepreciation { get; set; }
         public LetProgram? GeneratedLet { get; set; }
         public PermutationArgument? FirstPermutation { get; set; }
@@ -164,6 +165,7 @@ internal sealed partial class OpenFormula
         var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
         Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
+            || call.HasArrayDepreciation
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE" or "FVSCHEDULE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
         if (call.GeneratedLet is not null || returnsText || call.ProductFactor is not null || extent is not null || financeIndexSelection)
@@ -408,7 +410,7 @@ internal sealed partial class OpenFormula
         var rightOperand = shared is null ? ArithmeticOperand(rightArgument) : null;
         var pointOperand = forecast ? ArithmeticOperand(call.Arguments[0]) : null;
         var compact = shared is not null || UsesPermutationBindings(leftOperand) || UsesPermutationBindings(rightOperand) || UsesPermutationBindings(pointOperand);
-        var scope = new LetScope(prefix, false, call.HasArrayDepreciation ? NextVariableBalanceBinding : compact ? NextPermutationBinding : null);
+        var scope = new LetScope(prefix, call.HasArrayDepreciation, call.HasArrayDepreciation ? NextVariableBalanceBinding : compact ? NextPermutationBinding : null);
         var (left, right, shape) = shared is { } permutations ? BindPair(permutations) : BindSeparate();
         var point = forecast ? scope.Bind("point", TokenText(call.Arguments[0]), pointOperand) : null;
         var pairedSquares = IsPairedSquare(call.Name);

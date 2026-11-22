@@ -4,21 +4,27 @@ internal sealed partial class OpenFormula
 {
     private static bool IsArrayDepreciation(string name) => name is "SLN" or "SYD";
 
-    private bool IsDepreciationArea(FormulaArea area)
-        => area is { First.Shape: 0, Last.Shape: 0 } && !IsSingleCell(area) && SameWorksheet(area);
+    private bool IsDepreciationArea(FormulaArea area, bool pointwise)
+        => (!pointwise || area is { First.Shape: 0, Last.Shape: 0 }) && !IsSingleCell(area) && SameWorksheet(area);
 
     private bool RegisterDepreciationArea(MappedCall? call, ReferenceEnd first, ReferenceEnd last)
     {
         if (call is null || !IsArrayDepreciation(call.Name) || namedDefinition || validationScalar || validationRange
-            || !IsDepreciationArea(new(first, last)) || DepreciationArrayConsumer(call) is not { } reduction) { return false; }
-        RegisterDepreciationArrayOperand(call, reduction);
+            || !IsDepreciationArea(new(first, last), pointwise: false)) { return false; }
+        if (first.Shape == 0 && DepreciationArrayConsumer(call) is { } reduction)
+        {
+            RegisterDepreciationArrayOperand(call, reduction);
+            return true;
+        }
+        if (InAuthoredArrayCalculation()) { return false; }
+        call.FinanceIntersectionCount++;
         return true;
     }
 
     private string? CompileArrayDepreciation(MappedCall call)
     {
         var references = call.Arguments.Select(ArrayReference).ToArray();
-        var arithmetic = call.Arguments.Select(DepreciationArithmeticAreaCount).ToArray();
+        var arithmetic = call.Arguments.Select(argument => DepreciationArithmeticAreaCount(argument, pointwise: true)).ToArray();
         if (references.Count(reference => reference is not null) + arithmetic.Sum() != call.FinanceArrayOperandCount)
         { return UnsupportedReference("Array depreciation requires each live INDEX slice as a complete operand and direct areas as complete operands or inputs to supported arithmetic."); }
 
@@ -42,7 +48,7 @@ internal sealed partial class OpenFormula
             string raw;
             if (computed)
             {
-                raw = BindDepreciationArithmetic(scope, start, end, out var arithmeticError);
+                raw = BindDepreciationArithmetic(scope, start, end, pointwise: true, out var arithmeticError);
                 numbers[index] = raw;
                 if (arithmeticError is not null) { eagerErrors.Add((arithmeticError, $"ISERROR({arithmeticError})")); }
             }
@@ -98,7 +104,7 @@ internal sealed partial class OpenFormula
             var (start, end) = Unwrap(argument);
             if (end != start + 1) { return null; }
             var token = tokens[start];
-            return token.FinanceSliceReference ?? (token.Area is { } area && IsDepreciationArea(area) ? token.Text : null);
+            return token.FinanceSliceReference ?? (token.Area is { } area && IsDepreciationArea(area, pointwise: true) ? token.Text : null);
         }
     }
 

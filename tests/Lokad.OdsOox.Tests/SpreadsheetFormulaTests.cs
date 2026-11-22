@@ -215,6 +215,37 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("of:=SLN([.B1:.B5];10;5)", "B1:B5")]
+    [InlineData("of:=SYD(100;10;[.B:.B]+[.C:.C];2)", "B:B")]
+    public async Task ScalarDepreciationIntersectsAreasBeforeCoercingValues(string source, string range)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Cells(zip).Single();
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"_xlfn.ISFORMULA(INDEX({range},", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ROW()", formula.Value, StringComparison.Ordinal);
+        Assert.Equal("5", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("of:=SUMPRODUCT(SLN([.B1:.B5];10;5))+SLN([.B1:.B5];10;5)", "SUMPRODUCT(")]
+    [InlineData("of:=SLN([.B1:.B5];10;5)+SUMX2PY2(SLN([.B1:.B5];10;5);[.C1:.C5])", "SUM(")]
+    public async Task ScalarAndReducedDepreciationShareOneScope(string source, string reducer)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal(2, formula.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        Assert.Contains(reducer, formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=VDB(100;[.A2];5;1.5;4;2;(FALSE()))", "of:=VDB(100;[.A2];5;1.5;4;2;0)")]
     [InlineData("of:=VDB(TRUE();0;5;0;4;2;TRUE())", "of:=VDB(1;0;5;0;4;2;1)")]
     public async Task VariableBalanceLogicalLiteralsUseNumericOperands(string logical, string numeric)
@@ -466,6 +497,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=CUMPRINC(0.05;4;1000;1;3;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=SUMPRODUCT(VDB(100;10;5;1;INDEX([.B1:.B3];0;1)))", "requires a scalar worksheet formula")]
     [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1)+1))", "each live INDEX slice as a complete operand")]
+    [InlineData("of:=SLN([.B1:.B3]+ABS([.E1]);10;5)", "Scalar depreciation requires worksheet areas")]
     [InlineData("of:=FV(INDEX([.B1:.B3];0;1;1);4;-50;-500)", "requires at most three arguments")]
     [InlineData("of:=SLN(100;10;INDEX([.B1:.B3]+1;2;1))", "requires one explicit worksheet range.")]
     [InlineData("of:=SLN(100;10;INDEX([$First.$B$1:$Last.$B$3];2;1))", "requires one explicit worksheet range.")]

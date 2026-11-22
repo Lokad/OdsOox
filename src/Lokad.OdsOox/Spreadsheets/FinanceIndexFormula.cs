@@ -94,13 +94,9 @@ internal sealed partial class OpenFormula
 
         string Intersect()
         {
-            var corner = $"INDEX({range},1,1)";
-            var localRow = scope.Bind("localRow", $"IF({row},{row},IF({height}=1,1,ROW()-ROW({corner})+1))");
-            var localColumn = scope.Bind("localColumn", $"IF({column},{column},IF({width}=1,1,COLUMN()-COLUMN({corner})+1))");
             var (first, _) = Unwrap(call.Arguments[0]);
-            var sameSheet = tokens[first].Area?.First.Sheet is null ? "" : $",_xlfn.SHEET({range})=_xlfn.SHEET()";
-            var rectangle = $"AND({row}=0,{column}=0,{height}>1,{width}>1{sameSheet})";
-            var misses = $"OR({localRow}<1,{localRow}>{height},{localColumn}<1,{localColumn}>{width},{rectangle})";
+            var (localRow, localColumn, misses) =
+                BindFinanceIntersection(scope, range, height, width, row, column, tokens[first].Area?.First.Sheet is not null);
             var selectedRow = $"IF(ISERROR({selector}),{selector},IF({failure},{row},IF({misses},#VALUE!,{localRow})))";
             var selectedColumn = $"IFERROR(IF({failure},{column},{localColumn}),1)";
             return $"INDEX({range},{selectedRow},{selectedColumn})";
@@ -120,6 +116,29 @@ internal sealed partial class OpenFormula
             computed = true;
             return BindCalcScalarOperand(scope, stem, argument);
         }
+    }
+
+    private static (string Row, string Column, string Misses) BindFinanceIntersection(LetScope scope,
+        string range, string height, string width, string row, string column, bool qualified)
+    {
+        var corner = $"INDEX({range},1,1)";
+        var localRow = scope.Bind("localRow", $"IF({row},{row},IF({height}=1,1,ROW()-ROW({corner})+1))");
+        var localColumn = scope.Bind("localColumn", $"IF({column},{column},IF({width}=1,1,COLUMN()-COLUMN({corner})+1))");
+        var sameSheet = qualified ? $",_xlfn.SHEET({range})=_xlfn.SHEET()" : "";
+        var rectangle = $"AND({row}=0,{column}=0,{height}>1,{width}>1{sameSheet})";
+        var misses = $"OR({localRow}<1,{localRow}>{height},{localColumn}<1,{localColumn}>{width},{rectangle})";
+        return (localRow, localColumn, misses);
+    }
+
+    private static (string Value, string Reference) BindDepreciationIntersection(LetScope scope, Token token)
+    {
+        var range = scope.Bind("area", token.Text);
+        var height = scope.Bind("height", $"ROWS({range})");
+        var width = scope.Bind("width", $"COLUMNS({range})");
+        var (row, column, misses) = BindFinanceIntersection(scope, range, height, width, "0", "0", token.Area?.First.Sheet is not null);
+        var selectedRow = scope.Bind("intersectionRow", $"IF({misses},#VALUE!,{row})");
+        var reference = $"INDEX({token.Text},{selectedRow},{column})";
+        return (scope.Bind("intersectionValue", reference), reference);
     }
 
     private MappedCall? DepreciationArrayConsumer(MappedCall depreciation)

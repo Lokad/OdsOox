@@ -4,7 +4,7 @@ internal sealed partial class OpenFormula
 {
     private string CompileDepreciationSumProduct(MappedCall call)
     {
-        var scope = new LetScope(DepreciationBindingPrefix, InLetComposition(), NextVariableBalanceBinding);
+        var scope = new LetScope(DepreciationBindingPrefix, nested: true, NextVariableBalanceBinding);
         string result;
         if (call.Arguments.Count == 1)
         {

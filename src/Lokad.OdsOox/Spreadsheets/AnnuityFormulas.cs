@@ -36,7 +36,13 @@ internal sealed partial class OpenFormula
         };
         if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
         if (call.FinanceArrayOperandCount > 0) { return CompileArrayDepreciation(call); }
-        if (!ScalarArguments(call)) { return null; }
+        var intersections = call.FinanceIntersectionCount == 0 ? null : call.Arguments.Select(IntersectionCount).ToArray();
+        if (intersections is not null && intersections.Sum() != call.FinanceIntersectionCount)
+        { return UnsupportedReference("Scalar depreciation requires worksheet areas as complete operands or inputs to supported arithmetic."); }
+        for (var index = 0; index < call.Arguments.Count; index++)
+        {
+            if (intersections?[index] is not > 0 && !ScalarArgument(call, call.Arguments[index])) { return null; }
+        }
 
         var periodCount = call.Name == "NPER";
         // Expose worksheet-level depreciation bindings so Calc can evaluate
@@ -147,12 +153,33 @@ internal sealed partial class OpenFormula
             }
             var argument = call.Arguments[index];
             var (start, end) = cumulative || rateConversion || investmentGrowth || constantPrincipal || depreciation ? Unwrap(argument) : default;
+            if (intersections?[index] is > 0)
+            {
+                financeIndexArrayFormula = true;
+                if (end == start + 1)
+                {
+                    var (selected, projection) = BindDepreciationIntersection(scope, tokens[start]);
+                    var coerced = BindCalcNumberWithBlankCells(scope, stem, selected, projection);
+                    supplied.Add((argument, selected, coerced, false, null));
+                    return coerced;
+                }
+                var value = BindDepreciationArithmetic(scope, start, end, pointwise: false, out _);
+                supplied.Add((argument, value, value, true, null));
+                return value;
+            }
             var directReference = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
             var raw = BindFinanceOperand(scope, stem, argument, out var selectionFailure);
             var number = BindCalcNumberWithBlankCells(scope, stem, raw, directReference);
             // A direct reference can produce a coercion error, never an earlier expression error.
             supplied.Add((argument, raw, number, !directReference, selectionFailure));
             return number;
+        }
+
+        int IntersectionCount((int Start, int End) argument)
+        {
+            var (start, end) = Unwrap(argument);
+            return end == start + 1 && tokens[start].Area is { } area && IsDepreciationArea(area, pointwise: false)
+                ? 1 : DepreciationArithmeticAreaCount(argument, pointwise: false);
         }
     }
 
