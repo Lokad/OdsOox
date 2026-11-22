@@ -17,7 +17,7 @@ internal readonly record struct FormulaScalar(double? Number, string? Text, bool
 // Development-only expression reader for bounded, authored array-calculation probes.
 // It has no source-formula compiler dependency and accepts equivalent native arithmetic.
 internal sealed class NativeArrayFormula(string source, string sheet, bool date1904, bool unicodePositions,
-    IReadOnlyDictionary<string, NativeArrayFormula.Area>? namedAreas)
+    IReadOnlyDictionary<string, NativeArrayFormula.Node>? namedLookups)
 {
     public NativeArrayFormula(string source, string sheet, bool date1904, bool unicodePositions)
         : this(source, sheet, date1904, unicodePositions, null) { }
@@ -101,8 +101,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         return CreateCall(computation.Operator, arguments);
     }
 
-    public Area ParseArea() => Parse() is Reference reference ? reference.Bounds
-        : throw new FormatException("A bound lookup name must refer to one worksheet area.");
+    public Node ParseLookup()
+    {
+        var lookup = Parse();
+        return lookup is Reference or Constant ? lookup
+            : throw new FormatException("A bound lookup name must refer to one worksheet area or scalar literal.");
+    }
 
     public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell, Func<Area, bool> containsFormula,
         ((int Row, int Column) Origin, IReadOnlyDictionary<string, int> SheetNumbers)? location)
@@ -1560,8 +1564,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 if (word.Equals("TRUE", StringComparison.OrdinalIgnoreCase)) { return new Constant(FormulaScalar.Boolean(true)); }
                 if (word.Equals("FALSE", StringComparison.OrdinalIgnoreCase)) { return new Constant(FormulaScalar.Boolean(false)); }
-                if (namedAreas?.TryGetValue(word, out var area) == true)
-                { References.Add(area); return new Reference(area); }
+                if (namedLookups?.TryGetValue(word, out var lookup) == true)
+                {
+                    if (lookup is Reference namedReference) { References.Add(namedReference.Bounds); }
+                    return lookup;
+                }
                 return new Variable(word);
             }
             var name = word.ToUpperInvariant();

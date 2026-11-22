@@ -153,6 +153,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IF" or "IFERROR" when ConditionalMirrHasArea(call) => UnsupportedReference("MIRR has no qualified mapping for conditional payment areas."),
                         "IF" => CompileComposedIf(call),
                         "IFERROR" => CompileComposedIfError(call),
+                        "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
                         _ when ComposesNativeArguments(call.Name) => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "UNICODE" => CompileUnicodeCodePoint(call),
@@ -171,7 +172,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ => CompileLookup(call)
                     };
                     if (expression is null) { return null; }
-                    if (call.Name is "IF" or "IFERROR" or "IFNA" && InFormulaPresenceBranch())
+                    if (call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE" && InFormulaPresenceBranch())
                     { call.PresenceStatus = CompileConditionalPresence(call); }
                     ReplaceMapped(call, CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
                     position++;
@@ -407,7 +408,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
-                composedBranch |= function is "IF" or "IFERROR" && InFormulaPresenceBranch();
+                composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
@@ -479,7 +480,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 "SUM(" => WorksheetIndexUse.SumRange,
                 "ISREF(" => WorksheetIndexUse.ReferenceTest,
                 "ISFORMULA(" => WorksheetIndexUse.FormulaTest,
-                "IF(" or "IFERROR(" or "IFNA(" when InFormulaPresenceBranch() => WorksheetIndexUse.FormulaStatus,
+                "IF(" or "IFERROR(" or "IFNA(" or "CHOOSE(" when InFormulaPresenceBranch() => WorksheetIndexUse.FormulaStatus,
                 _ => WorksheetIndexUse.Native
             };
         }
@@ -490,7 +491,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool CanProjectOrdinaryIndex(MappedCall call, int closing)
         {
             if (call.WorksheetIndex == WorksheetIndexUse.Native || call.Arguments.Count is < 1 or > 3
-                || !IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: true))
+                || !IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: true) && !IsNamedFormulaPresenceIndexSource(call))
             { return false; }
             if (call.WorksheetIndex is WorksheetIndexUse.Scalar or WorksheetIndexUse.FormulaTest && TryScalarIndexCoordinates(call, out var row, out var column)
                 && row <= int.MaxValue && column <= short.MaxValue) { return false; }
@@ -688,7 +689,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
-                && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "NPV"
+                && call.Name is not ("IF" or "CHOOSE" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "NPV"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));

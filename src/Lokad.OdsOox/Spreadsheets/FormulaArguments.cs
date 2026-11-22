@@ -529,6 +529,7 @@ internal sealed partial class OpenFormula
             var program = status.Program with { Result = $"MOD({status.Program.Result},2)" };
             var test = RenderCombinedScope(program, call.PrefixLength + 4, call.Name);
             if (test is null) { Limit("ISFORMULA with conditional references exceeds the XLSX formula bounds."); }
+            call.GeneratedLet = program with { Result = $"({program.Result}=1)" };
             return $"({test}=1)";
         }
         var atom = end == start + 1 && IsFormulaPresenceReferenceAtom(tokens[start]);

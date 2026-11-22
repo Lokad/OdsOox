@@ -37,7 +37,8 @@ internal sealed partial class OpenFormula
         var operand = parity ? "parity" : text ? consumerName : "finance";
         if (call.Arguments.Count is < 1 or > 3)
         { return UnsupportedReference($"INDEX in a {operand} operand requires at most three arguments for a worksheet range."); }
-        if (!IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: ordinary))
+        var named = IsNamedFormulaPresenceIndexSource(call);
+        if (!IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: ordinary) && !named)
         { return UnsupportedReference($"INDEX in a {operand} operand requires one explicit worksheet range."); }
         var array = InAuthoredArrayCalculation();
         var reduction = array && consumer is not null && IsArrayDepreciation(consumerName) ? DepreciationArrayConsumer(consumer) : null;
@@ -97,7 +98,16 @@ internal sealed partial class OpenFormula
         {
             var reference = Intersect();
             var value = scope.Bind("selectedValue", reference);
-            scope.Finish(call, FormulaPresenceCode(value, reference));
+            var presence = FormulaPresenceCode(value, reference);
+            if (named)
+            {
+                // A scalar named value is not a Calc INDEX range. A failing
+                // selector can still supply the original #N/A error.
+                var wrongSource = selector is null ? Dimension(FormulaPresenceError)
+                    : $"IF(ISNA({selector}),{FormulaPresenceNotAvailable},{FormulaPresenceError})";
+                presence = $"IF(ISREF({range}),{presence},{wrongSource})";
+            }
+            scope.Finish(call, presence);
             if (call.GeneratedLet is { } status) { call.PresenceStatus = new(status, true); }
             call.GeneratedLet = null;
             return TokenText((call.Opening, tokens.Count)) + ")";
@@ -163,7 +173,7 @@ internal sealed partial class OpenFormula
         {
             var (first, _) = Unwrap(call.Arguments[0]);
             var (localRow, localColumn, misses) =
-                BindFinanceIntersection(scope, range, height, width, row, column, tokens[first].Area?.First.Sheet is not null);
+                BindFinanceIntersection(scope, range, height, width, row, column, tokens[first].Area?.First.Sheet is not null, named);
             if (ordinary) { return OrdinaryReference(localRow, localColumn, misses); }
             var selectedRow = $"IF(ISERROR({selector}),{selector},IF({failure},{row},IF({misses},#VALUE!,{localRow})))";
             var selectedColumn = $"IFERROR(IF({failure},{column},{localColumn}),1)";
@@ -287,13 +297,14 @@ internal sealed partial class OpenFormula
     }
 
     private static (string Row, string Column, string Misses) BindFinanceIntersection(LetScope scope,
-        string range, string height, string width, string row, string column, bool qualified)
+        string range, string height, string width, string row, string column, bool qualified, bool named)
     {
         var corner = $"INDEX({range},1,1)";
         var localRow = scope.Bind("localRow", $"IF({row},{row},IF({height}=1,1,ROW()-ROW({corner})+1))");
         var localColumn = scope.Bind("localColumn", $"IF({column},{column},IF({width}=1,1,COLUMN()-COLUMN({corner})+1))");
-        var sameSheet = qualified ? $",_xlfn.SHEET({range})=_xlfn.SHEET()" : "";
-        var rectangle = $"AND({row}=0,{column}=0,{height}>1,{width}>1{sameSheet})";
+        var sameSheet = qualified || named ? $"_xlfn.SHEET({range})=_xlfn.SHEET()" : "";
+        var rectangle = $"AND({row}=0,{column}=0,{height}>1,{width}>1{(qualified ? "," + sameSheet : "")})";
+        if (named) { rectangle = $"IF({rectangle},{sameSheet},FALSE())"; }
         var misses = $"OR({localRow}<1,{localRow}>{height},{localColumn}<1,{localColumn}>{width},{rectangle})";
         return (localRow, localColumn, misses);
     }
@@ -303,7 +314,7 @@ internal sealed partial class OpenFormula
         var range = scope.Bind("area", token.Text);
         var height = scope.Bind("height", $"ROWS({range})");
         var width = scope.Bind("width", $"COLUMNS({range})");
-        var (row, column, misses) = BindFinanceIntersection(scope, range, height, width, "0", "0", token.Area?.First.Sheet is not null);
+        var (row, column, misses) = BindFinanceIntersection(scope, range, height, width, "0", "0", token.Area?.First.Sheet is not null, false);
         var selectedRow = scope.Bind("intersectionRow", $"IF({misses},#VALUE!,{row})");
         var reference = $"INDEX({token.Text},{selectedRow},{column})";
         return (scope.Bind("intersectionValue", reference), reference);

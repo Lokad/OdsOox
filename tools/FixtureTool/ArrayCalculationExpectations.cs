@@ -28,7 +28,7 @@ public static class ArrayCalculationExpectations
             ?.Element(compatibility + "version");
         var unicodePositions = (string?)textVersion?.Attribute("setVersion") == "2";
         var resultSheet = intent.GetProperty("sheet").GetString() ?? "";
-        var namedAreas = new Dictionary<string, NativeArrayFormula.Area>(StringComparer.OrdinalIgnoreCase);
+        var namedLookups = new Dictionary<string, NativeArrayFormula.Node>(StringComparer.OrdinalIgnoreCase);
         if (calculations.TryGetProperty("lookupNames", out var lookupNames))
         {
             foreach (var lookup in lookupNames.EnumerateArray())
@@ -37,7 +37,7 @@ public static class ArrayCalculationExpectations
                 var definition = workbook.Descendants(s + "definedName").SingleOrDefault(element => element.Attribute("localSheetId") is null
                     && string.Equals((string?)element.Attribute("name"), name, StringComparison.OrdinalIgnoreCase));
                 if (definition is null) { errors.Add("A named lookup source is missing: " + name + "."); continue; }
-                try { namedAreas.Add(name, new NativeArrayFormula(definition.Value, resultSheet, date1904, unicodePositions).ParseArea()); }
+                try { namedLookups.Add(name, new NativeArrayFormula(definition.Value, resultSheet, date1904, unicodePositions).ParseLookup()); }
                 catch (FormatException error) { errors.Add("The named lookup source is invalid: " + error.Message); }
             }
         }
@@ -75,7 +75,7 @@ public static class ArrayCalculationExpectations
                 if (calculations.TryGetProperty("array", out var array) && array.GetBoolean()
                     && ((string?)formula.Attribute("t") != "array" || (string?)formula.Attribute("ref") != address))
                 { errors.Add(address + ": single-cell array calculation binding differs."); }
-                var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet, date1904, unicodePositions, namedAreas);
+                var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet, date1904, unicodePositions, namedLookups);
                 var expression = reader.Parse();
                 if (reader.References.Any(a => !data.Any(d => Covers(d, a))))
                 { errors.Add(address + ": calculation references data outside authored regions."); continue; }

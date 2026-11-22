@@ -557,9 +557,9 @@ without a scalar selector requires loss permission.
 
 `ISFORMULA` tests whether a referenced cell contains a formula, even when its result is an
 error. It accepts single-cell references, including supported names and reference expressions.
-Value expressions and invalid selections return false. Scalar `IF`, `IFERROR` and `IFNA`
-preserve the selected cell in branches with direct cell references or supported `INDEX`
-selections, including nested fallbacks. Explicit multi-cell predicate operands and reference
+Value expressions and invalid selections return false. Scalar `IF`, `IFERROR`, `IFNA` and
+`CHOOSE` preserve the selected cell through nested branches, including omitted `IF` branches
+and live `INDEX` selections over named ranges. Explicit multi-cell predicate operands and reference
 operators require loss permission. `ISREF` tests reference identity, including ranges and unions.
 Both predicates accept live `INDEX` positions over an explicit worksheet reference in scalar
 worksheet formulas with default calendar settings. `ISFORMULA` uses the caller intersection

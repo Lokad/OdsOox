@@ -139,6 +139,34 @@
         <table:table-cell/>
         <table:table-cell table:formula="of:=ISFORMULA(IFERROR([.A1];[.A2]))+1" office:value-type="float" office:value="2"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR(INDEX(TargetRange;[.D1];1);[.A3]))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFNA(INDEX(PlainNumber;[.D1];1);[.A1]))" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR(CHOOSE([.D1];[.A1];[.A2];[.A3];[.A4];[.A5]);[.A1]))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR([.A3];CHOOSE([.D1];[.A1];[.A2])))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IF([.D1];IFERROR([.A1];[.A2])))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR([.A3];ISFORMULA(IFERROR([.A1];[.A2]))))" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IF([.D1];;[.A1]))" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
     </table:table>
     <table:table table:name="Cross inputs">
       <table:table-column/>
