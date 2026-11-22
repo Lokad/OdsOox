@@ -287,6 +287,7 @@ can use live selectors over one worksheet reference. Scalar uses intersect the s
 at the caller. A complete `INDEX` argument to `SUM` consumes the whole selected range,
 counts logical cells, ignores text and preserves column-order errors. Arithmetic inside
 a selector uses the editor's coercion, which can differ for logical and early date text.
+An omitted pair of positions defaults to zero on both axes, retaining the whole reference.
 
 `FV`, `PV` and `PMT` keep scalar rates, period counts, amounts and payment timing
 editable. An omitted balance or timing uses zero. Nonzero timing means payment at

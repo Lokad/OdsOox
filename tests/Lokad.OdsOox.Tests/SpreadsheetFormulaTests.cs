@@ -44,6 +44,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUM([.$A:.$C])", "SUM($A:$C)")]
     [InlineData("of:=SUM([.$1:.$3])", "SUM($1:$3)")]
     [InlineData("of:=SUM(INDEX([.B1:.B3];[.E1];1):INDEX([.B1:.B3];3;1))", "SUM(INDEX(B1:B3,E1,1):INDEX(B1:B3,3,1))")]
+    [InlineData("of:=ROWS(INDEX([.B1:.C3]))", "ROWS(INDEX(B1:C3,0,0))")]
+    [InlineData("of:=ISREF(INDEX([.B1:.C3]))", "ISREF(INDEX(B1:C3,0,0))")]
     [InlineData("of:=['Data O''Brien'.$B2]+[$Other.C$3]", "'Data O''Brien'!$B2+'Other'!C$3")]
     [InlineData("of:=SUM([$First.$A$1:$Last.$B$2])", "SUM('First:Last'!$A$1:$B$2)")]
     [InlineData("of:=Tax_Rate+$$Tax_Rate+'Other'.$$'Tax_Rate'", "Tax_Rate+Tax_Rate+'Other'!Tax_Rate")]

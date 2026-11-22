@@ -95,6 +95,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
                 ReducePower(frame, ref callSequence);
                 FinishArgument(frame);
+                if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "INDEX(")
+                {
+                    // Excel needs a position argument. Zero on both axes preserves the source reference.
+                    for (var axis = 0; axis < 2; axis++)
+                    {
+                        Add(",");
+                        var start = tokens.Count;
+                        Add("0", null, true);
+                        frame.Mapped?.Arguments.Add((start, tokens.Count));
+                    }
+                }
                 if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
