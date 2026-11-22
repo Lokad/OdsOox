@@ -17,6 +17,7 @@ internal sealed partial class OpenFormula
         public bool HasOrdinaryIndex { get; set; }
         public bool IndexHasArea { get; set; }
         public string? FinanceSelectionFailure { get; set; }
+        public string? ComparisonIndexReference { get; set; }
         public bool HasFinanceIndexProjection { get; set; }
         public FinanceIndexSlice? FinanceSlice { get; set; }
         public int FinanceArrayOperandCount { get; set; }

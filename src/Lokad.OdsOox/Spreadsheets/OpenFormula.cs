@@ -116,7 +116,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
-                var selection = ReadComparisonSelection(frame);
+                var isIndex = frame.Function && tokens[frame.Opening].Text == "INDEX(";
+                var selection = isIndex ? null : ReadComparisonSelection(frame);
+                var indexSelection = isIndex ? ReadComparisonIndex(frame) : null;
                 if (frame.Mapped is { } call)
                 {
                     mappedFunctions--;
@@ -185,6 +187,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     ReplaceMapped(call, CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
                     if (selection is not null)
                     { tokens[^1] = tokens[^1] with { ComparisonSelection = selection }; }
+                    if (indexSelection is not null)
+                    {
+                        if (call is { GeneratedLet: { } program, ComparisonIndexReference: { } reference, FinanceSelectionFailure: { } failure })
+                        { indexSelection = indexSelection with { Projection = new(program, reference, failure) }; }
+                        tokens[^1] = tokens[^1] with { ComparisonIndex = indexSelection };
+                    }
                     position++;
                     operand = false;
                     continue;
@@ -192,6 +200,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 RememberScalarResult(frame);
                 if (selection is not null)
                 { tokens[frame.Opening] = tokens[frame.Opening] with { ComparisonSelection = selection }; }
+                if (indexSelection is not null)
+                { tokens[frame.Opening] = tokens[frame.Opening] with { ComparisonIndex = indexSelection }; }
                 Add(")"); position++; operand = false; continue;
             }
             if (c == ';')
@@ -441,7 +451,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 Add(function + "(");
                 position++;
-                var captureSelection = hasComparisonSyntax && (function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation();
+                var captureSelection = hasComparisonSyntax && ((function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation()
+                    || function == "INDEX" && CanProjectWorksheetIndex());
                 frames.Add(new(tokens.Count - 1, tokens.Count, 0, false, call)
                 {
                     ComparisonSelectionArguments = captureSelection ? call?.Arguments ?? [] : null
@@ -618,11 +629,18 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (validationRange && !validationScalar) { area = new(first.Value, inheritedEnd); }
         if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
         { return NamedReference(first.Value, inheritedEnd, split >= 0); }
-        if (mappedFunctions != 0) { area = new(first.Value, inheritedEnd); }
+        if (mappedFunctions != 0 || InComparisonIndexSource()) { area = new(first.Value, inheritedEnd); }
         var sheet = first.Value.Sheet;
         if (last.Value.Sheet is { } end && !string.Equals(end, sheet, StringComparison.OrdinalIgnoreCase)) { sheet = (sheet ?? context.Sheet) + ":" + end; }
         var result = (sheet is null ? "" : QuoteSheet(sheet) + "!") + first.Value.Address;
         return split < 0 ? result : result + ":" + last.Value.Address;
+    }
+
+    private bool InComparisonIndexSource()
+    {
+        var index = frames.FindLastIndex(static frame => frame.Function);
+        return index >= 0 && frames[index] is { ComparisonSelectionArguments.Count: 0 } call
+            && tokens[call.Opening].Text == "INDEX(";
     }
 
     private ReferenceEnd? Endpoint(string source)
@@ -786,6 +804,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public LetProgram? GeneratedLet { get; init; }
         public FormulaPresenceStatus? PresenceStatus { get; init; }
         public ComparisonSelection? ComparisonSelection { get; init; }
+        public ComparisonIndex? ComparisonIndex { get; init; }
+        public int ComparisonSelectionEnd => ComparisonSelection?.End ?? ComparisonIndex?.End ?? 0;
         public PermutationFactor? ProductFactor { get; init; }
         public (int Rows, int Columns)? ComputedExtent { get; init; }
         public bool NumericLiteral => TryNumericLiteral(out _);

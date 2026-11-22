@@ -146,6 +146,27 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("INDEX([.$B$2:.$B$3];[.$D$2];1)=[.$E$2]", "$B$2:$B$3", true)]
+    [InlineData("IFERROR(INDEX([.$B$2:.$D$2];[.$E$2]);[.$F$2])<>[.$G$2]", "$B$2:$D$2", false)]
+    [InlineData("INDEX([.$B$2];1;1)>[.$E$2]", "$B$2", false)]
+    [InlineData("CHOOSE([.$H$2];INDEX([.$B$160:.$D$160];[.$D$2];[.$E$2]);INDEX([.$D$160:.$D$162];[.$D$2];[.$E$2]))=[.$F$2]",
+        "$B$160:$D$160", true)]
+    public async Task IndexComparisonsKeepTheSelectedReferenceAndSavedBoolean(string source, string range, bool array)
+    {
+        using var input = Input(Cell("of:=" + source, "boolean", "true"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal(array ? "array" : null, formula.Attribute("t")?.Value);
+        Assert.Contains($"ISBLANK(INDEX({range},", formula.Value, StringComparison.Ordinal);
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal("1", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData(48, false, false, false)]
     [InlineData(60, false, false, true)]
     [InlineData(60, true, false, true)]

@@ -321,7 +321,7 @@ internal sealed partial class OpenFormula
                     operands.Push(steps.Count);
                     steps.Add(new('\0', index, -1, -1, pointwise && (token.FinanceSlice is not null
                         || token.Area is { } area && !IsSingleCell(area))));
-                    if (includeSelections && token.ComparisonSelection is { } selection) { index = selection.End - 1; }
+                    if (includeSelections && token.ComparisonSelectionEnd is > 0 and var selectionEnd) { index = selectionEnd - 1; }
                     else if (IsArithmeticLiteralCall(token.Text)) { index++; }
                     atOperand = false;
                     break;

@@ -16,10 +16,10 @@ internal sealed partial class OpenFormula
             context.CancellationToken.ThrowIfCancellationRequested();
             var token = tokens[index];
             if (token.Before || token.After) { return false; }
-            if (allowSelection && token.ComparisonSelection is { } selection)
+            if (allowSelection && token.ComparisonSelectionEnd is > 0 and var selectionEnd)
             {
-                if (selection.End > end) { return false; }
-                index = selection.End - 1;
+                if (selectionEnd > end) { return false; }
+                index = selectionEnd - 1;
                 continue;
             }
             if (allowComparison && token.ScalarComparison) { continue; }
@@ -41,13 +41,19 @@ internal sealed partial class OpenFormula
 
         var prefix = ScalarComparisonBindingPrefix + Dimension(scalarComparisonBindings++) + ".";
         var nextBinding = scalarComparisonBindings;
-        var (result, program, _) = Compile(packSelectors: false);
+        var (result, program, _, usesIndex) = Compile(packSelectors: false, compactNames: false);
         var lengthLimit = MaxFormulaLength - 2 * start;
+        var compactNames = usesIndex && result.Length > lengthLimit;
+        if (compactNames)
+        {
+            scalarComparisonBindings = nextBinding;
+            (result, program, _, _) = Compile(packSelectors: false, compactNames: true);
+        }
         // A single-cell array can pack direct tests at the worksheet formula boundary.
         if (wholeFormula && result.Length > lengthLimit && (HasSelector(lhs) || HasSelector(rhs)))
         {
             scalarComparisonBindings = nextBinding;
-            var packed = Compile(packSelectors: true);
+            var packed = Compile(packSelectors: true, compactNames);
             if (packed.UsesArray && packed.Expression.Length <= lengthLimit)
             {
                 (result, program) = (packed.Expression, packed.Program);
@@ -65,14 +71,14 @@ internal sealed partial class OpenFormula
         return true;
 
         bool Computed(IReadOnlyList<ArithmeticStep> steps) => steps.Count > 1
-            || tokens[steps[0].Token] is { ScalarPower: true } or { ComparisonSelection.CanSelectReference: true };
+            || tokens[steps[0].Token] is { ScalarPower: true } or { ComparisonSelection.CanSelectReference: true } or { ComparisonIndex: not null };
 
         bool HasSelector(IReadOnlyList<ArithmeticStep> steps) => steps.Any(step => step.Operator == '\0'
             && tokens[step.Token].ComparisonSelection is { IsIf: true, Selector.Atom: { ScalarCell: true } });
 
-        (string Expression, LetProgram? Program, bool UsesArray) Compile(bool packSelectors)
+        (string Expression, LetProgram? Program, bool UsesArray, bool UsesIndex) Compile(bool packSelectors, bool compactNames)
         {
-            var scope = CreateScalarArithmeticScope(prefix);
+            var scope = compactNames ? new LetScope(prefix, true, NextVariableBalanceBinding) : CreateScalarArithmeticScope(prefix);
             var arithmetic = new ScalarArithmeticBindings(this, scope, packSelectors);
             var a = arithmetic.Bind(tokens, lhs);
             var b = arithmetic.Bind(tokens, rhs);
@@ -96,7 +102,7 @@ internal sealed partial class OpenFormula
                 else { unqualifiedCaseComparison |= CaseSensitive == true; }
             }
             var expression = scope.Finish(GuardErrors(relation, a, b, a.Raw, b.Raw), logical: true, out var compiled);
-            return (expression, compiled, arithmetic.UsesArray);
+            return (expression, compiled, arithmetic.UsesArray, arithmetic.UsesIndex);
 
             string Comparable(ScalarArithmeticOperand operand, ScalarArithmeticOperand other)
             {
@@ -138,6 +144,7 @@ internal sealed partial class OpenFormula
 
         public ScalarArithmeticBindings(OpenFormula formula, LetScope scope) : this(formula, scope, false) { }
         public bool UsesArray { get; private set; }
+        public bool UsesIndex { get; private set; }
 
         public ScalarArithmeticOperand Bind(IReadOnlyList<Token> tokens, IReadOnlyList<ArithmeticStep> steps)
         {
@@ -180,6 +187,7 @@ internal sealed partial class OpenFormula
         {
             var text = token.Text;
             if (token.ComparisonSelection is { } selection) { return BindSelection(selection); }
+            if (token.ComparisonIndex is { } index) { return BindIndex(index); }
             if (token.ScalarComparison)
             {
                 var program = token.GeneratedLet;
@@ -206,6 +214,53 @@ internal sealed partial class OpenFormula
             if (program is null) { return expression; }
             foreach (var declaration in program.Declarations) { scope.BindName(declaration.Name, declaration.Value); }
             return program.Result;
+        }
+
+        private ScalarArithmeticOperand BindIndex(ComparisonIndex index)
+        {
+            UsesIndex = true;
+            if (index.Projection is { } projected)
+            {
+                var projectedValue = Flatten(projected.Program, projected.Reference);
+                return SelectedIndex(projectedValue, projected.Reference, projected.Failure);
+            }
+
+            var range = index.Range;
+            var rowInput = Bind(index.Row.Tokens, index.Row.Steps);
+            var columnInput = Bind(index.Column.Tokens, index.Column.Steps);
+            var rowLiteral = LiteralOrdinal(rowInput.Raw, int.MaxValue);
+            var columnLiteral = LiteralOrdinal(columnInput.Raw, short.MaxValue);
+            string row, column;
+            if (rowLiteral is null && columnLiteral is null)
+            {
+                (row, column) = BindFinanceIndexPositions(scope, rowInput.Raw, columnInput.Raw, out _);
+                formula.financeIndexArrayFormula = true;
+            }
+            else
+            {
+                row = rowLiteral ?? BindFinanceOrdinals(scope, rowInput.Raw, "2147483647.5");
+                column = columnLiteral ?? BindFinanceOrdinals(scope, columnInput.Raw, "32767.5");
+            }
+            var selector = scope.Bind("", GuardErrors($"0*{column}+{row}", rowInput, columnInput, row, column));
+            var height = scope.Bind("", $"ROWS({range})");
+            var width = scope.Bind("", $"COLUMNS({range})");
+            if (index.TwoArguments)
+            {
+                column = scope.Bind("", $"IF({height}=1,{row},0)");
+                row = scope.Bind("", $"IF({height}=1,0,{row})");
+            }
+            var failure = scope.Bind("", $"IFERROR(({row}>{height})+({column}>{width})+(MIN({row},{column})<0)+ISERROR({selector}),1)");
+            var (selectRow, selectColumn, misses) = BindFinanceIntersection(scope, range, height, width, row, column, index.Qualified, named: false);
+            var reference = BindWorksheetIndexReference(scope, range, height, row, column, selector, failure, selectRow, selectColumn,
+                misses, bindCoordinates: true);
+            return SelectedIndex(scope.Bind("", reference), reference, failure);
+
+            static string? LiteralOrdinal(string raw, int limit)
+                => TryFiniteNumber(raw, out var value) && value >= 0 && value <= limit && value == Math.Truncate(value)
+                    ? Dimension((int)value) : null;
+
+            ScalarArithmeticOperand SelectedIndex(string value, string reference, string failure)
+                => BindSelectionStatus(value, $"IF({failure},0,IF(ISBLANK({reference}),2,1))");
         }
 
         private ScalarArithmeticOperand BindSelection(ComparisonSelection selection)
@@ -387,10 +442,12 @@ internal sealed partial class OpenFormula
             if (expression.Empty) { return ("0", "2"); }
             if (expression.Atom is { ScalarCell: true } cell)
             { return (cell.Text, grouped ? "1" : $"IF(ISBLANK({cell.Text}),2,1)"); }
-            if (expression.Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelection: null } atom)
+            if (expression.Atom is { ScalarPower: false, ScalarComparison: false, ComparisonSelectionEnd: 0 } atom)
             { return (Leaf(atom).Raw, "0"); }
             var guard = position is { } index ? $"IFERROR({selector}={Dimension(index)},0)" : selector;
-            var branch = scope.WithGuard(guard, () => new ScalarArithmeticBindings(formula, scope).Bind(expression.Tokens, expression.Steps));
+            var bindings = new ScalarArithmeticBindings(formula, scope);
+            var branch = scope.WithGuard(guard, () => bindings.Bind(expression.Tokens, expression.Steps));
+            UsesIndex |= bindings.UsesIndex;
             return (branch.Raw, SelectionState(branch));
         }
 

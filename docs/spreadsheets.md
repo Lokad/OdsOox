@@ -260,7 +260,8 @@ retain the types and positions of the other entries. Array entries must fit the 
 literal magnitude bound. Consumers such as Excel may flush subnormal values to zero.
 
 Scalar worksheet comparisons accept single cells, literals, supported arithmetic and
-concatenation. `IF`, `CHOOSE`, `IFERROR` and `IFNA` can select these operands, including blank
+concatenation. With default calendar settings they also accept `INDEX` over one worksheet
+reference. `IF`, `CHOOSE`, `IFERROR` and `IFNA` can select these operands, including blank
 cell references. Booleans compare as zero or one. Numeric comparisons preserve Calc's tolerance
 for nearly equal values and keep distinct representable integers exact. Text equality defaults
 to case-sensitive. An explicit false flag uses the editor's case-insensitive comparison. Text
@@ -302,7 +303,8 @@ counts logical cells, ignores text and preserves column-order errors.
 An omitted pair of positions defaults to zero on both axes, retaining the whole reference.
 Selector arithmetic with `+`, `-`, `*`, `/` and `%` over single cells and literals coerces
 numeric, logical, ISO date and clock text before calculating. `INDEX` truncates the result
-and checks signed position limits. Nested functions use the editor's coercion.
+and checks signed position limits. Text very close to an integer can select a different
+position in Excel. Other nested functions use the editor's coercion.
 
 `FV`, `PV` and `PMT` keep scalar rates, period counts, amounts and payment timing
 editable. An omitted balance or timing uses zero. Nonzero timing means payment at

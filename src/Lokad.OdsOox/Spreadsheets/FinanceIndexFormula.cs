@@ -115,6 +115,7 @@ internal sealed partial class OpenFormula
         else
         {
             var selected = Intersect();
+            if (call.WorksheetIndex == WorksheetIndexUse.Scalar) { call.ComparisonIndexReference = selected; }
             if (parity || text || ordinary)
             {
                 selected = scope.Bind("selected", selected);
@@ -181,21 +182,8 @@ internal sealed partial class OpenFormula
         }
 
         string OrdinaryReference(string selectRow, string selectColumn, string? misses)
-        {
-            // Native INDEX could coerce the shifted column a second time in Calc's two-argument form.
-            var outsideRow = $"{height}+1";
-            var fault = selector is null ? outsideRow : $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{outsideRow}))";
-            var insideRow = misses is null ? selectRow : $"IF({misses},#VALUE!,{selectRow})";
-            var insideColumn = misses is null ? selectColumn : $"IF({misses},1,{selectColumn})";
-            var indexRow = $"IF({failure},{fault},{insideRow})";
-            var indexColumn = $"IF({failure},1,{insideColumn})";
-            if (call.WorksheetIndex == WorksheetIndexUse.FormulaStatus)
-            {
-                indexRow = scope.Bind("selectedRow", indexRow);
-                indexColumn = scope.Bind("selectedColumn", indexColumn);
-            }
-            return $"INDEX({range},{indexRow},{indexColumn})";
-        }
+            => BindWorksheetIndexReference(scope, range, height, row, column, selector, failure, selectRow, selectColumn, misses,
+                bindCoordinates: call.WorksheetIndex == WorksheetIndexUse.FormulaStatus);
 
         (int Start, int End) Selector(int slot) => slot < call.Arguments.Count ? call.Arguments[slot] : default;
 
@@ -211,6 +199,24 @@ internal sealed partial class OpenFormula
             computed = true;
             return BindCalcScalarOperand(scope, stem, argument);
         }
+    }
+
+    private static string BindWorksheetIndexReference(LetScope scope, string range, string height, string row, string column,
+        string? selector, string failure, string selectRow, string selectColumn, string? misses, bool bindCoordinates)
+    {
+        // An out-of-range INDEX preserves the reference error in both readers.
+        var outsideRow = $"{height}+1";
+        var fault = selector is null ? outsideRow : $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{outsideRow}))";
+        var insideRow = misses is null ? selectRow : $"IF({misses},#VALUE!,{selectRow})";
+        var insideColumn = misses is null ? selectColumn : $"IF({misses},1,{selectColumn})";
+        var indexRow = $"IF({failure},{fault},{insideRow})";
+        var indexColumn = $"IF({failure},1,{insideColumn})";
+        if (bindCoordinates)
+        {
+            indexRow = scope.Bind("selectedRow", indexRow);
+            indexColumn = scope.Bind("selectedColumn", indexColumn);
+        }
+        return $"INDEX({range},{indexRow},{indexColumn})";
     }
 
     private bool TryLiteralIndexPosition((int Start, int End) argument, int maximum, out string position)
