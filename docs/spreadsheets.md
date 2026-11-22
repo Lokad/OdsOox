@@ -309,9 +309,10 @@ from intermediate overflow or underflow. Excel rounds subnormal results to zero.
 fractional lives and periods. A zero life gives `#DIV/0!` in `SLN`.
 `SYD` gives `#NUM!` for lives 0 and −1. Both use binary scaling to preserve
 finite results when an intermediate difference or product exceeds the numeric range.
-Both accept live `INDEX` slices as complete inputs within a single-argument
-`SUMPRODUCT`, including with `IFERROR` or `ISERROR`. Singleton rows and columns
-broadcast. Positions beyond a shorter non-singleton axis give `#VALUE!`.
+Both accept live `INDEX` slices as complete inputs in `SUMPRODUCT` operands,
+including with `IFERROR` or `ISERROR`. Within each depreciation calculation,
+singleton axes broadcast and positions beyond shorter non-singleton axes give
+`#VALUE!`. The resulting `SUMPRODUCT` operands must have matching dimensions.
 Other array consumers of live finance slices require loss permission.
 
 `DB` rounds the annual rate to three decimals and allows lives through 1,200.
@@ -540,6 +541,7 @@ arguments return false. `ISREF` tests reference identity, including ranges and u
 `SUMPRODUCT` evaluates each computed argument once and sums corresponding products. Arguments must have
 matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1/0; blanks and text,
 including numeric text, contribute zero. Errors propagate, including when another factor is zero.
+When an operand contains a live depreciation slice, text skips the entire position, including cell errors there.
 Arithmetic and comparisons retain array evaluation and scalar broadcasting within each argument.
 Calls support up to 255 arguments within the XLSX formula limits. Wide calls use direct
 literals and references, with separate `LET` scopes if computed operands exceed one scope's

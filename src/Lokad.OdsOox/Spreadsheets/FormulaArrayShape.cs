@@ -40,6 +40,19 @@ internal sealed partial class OpenFormula
     private static string ColumnMajorPositions(string rows, string columns)
         => $"_xlfn.SEQUENCE({rows},1,0)+{rows}*_xlfn.SEQUENCE(1,{columns},0)";
 
+    private static string ScalarResultError(string value) => $"IF(IFERROR(ROWS({value})*COLUMNS({value}),1)=1,{value},0)";
+
+    private static string FirstExpressionError(IReadOnlyList<string> operands)
+    {
+        var result = "0";
+        for (var index = operands.Count - 1; index >= 0; index--)
+        {
+            var value = operands[index];
+            result = $"IF(ISERROR({value}),{value},{result})";
+        }
+        return result;
+    }
+
     private static string BroadcastOverlap(string left, string right)
         => $"IF({left}=1,{right},IF({right}=1,{left},MIN({left},{right})))";
 

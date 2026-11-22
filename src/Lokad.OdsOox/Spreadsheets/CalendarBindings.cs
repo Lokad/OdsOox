@@ -10,7 +10,11 @@ internal sealed partial class OpenFormula
     private const string CompactCalendarBindingPrefix = "_xlpm.o.";
     private const int MaxLetBindings = 126;
 
-    private sealed record LetProgram(IReadOnlyList<LetDeclaration> Declarations, string Result);
+    private sealed record LetProgram(IReadOnlyList<LetDeclaration> Declarations, string Result)
+    {
+        // An array consumer can need the scalar expression error before checking dimensions.
+        public string? ArrayEagerError { get; init; }
+    }
     private readonly record struct LetDeclaration(string Name, string Value);
     private readonly record struct LetOperand(LetProgram Program, bool Negative)
     {
@@ -76,17 +80,40 @@ internal sealed partial class OpenFormula
         var (first, last) = Unwrap(argument);
         if (last - first < 2) { return null; }
         List<LetDeclaration> declarations = [];
+        List<string>? eagerErrors = null;
         var expression = new StringBuilder();
         var hasRange = false;
+        var trackErrors = financeIndexArrayFormula
+            && tokens.FindIndex(first, last - first, static token => token.GeneratedLet?.ArrayEagerError is not null) >= 0;
         for (var index = first; index < last; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var token = tokens[index];
             if (token.Before || token.After) { return null; }
+            if (trackErrors && ScalarArithmeticOperand(index) is { } end)
+            {
+                var name = NextVariableBalanceBinding();
+                declarations.Add(new(name, TokenText((index, end))));
+                (eagerErrors ??= []).Add(name);
+                expression.Append(name);
+                index = end - 1;
+                continue;
+            }
             if (token.Numeric && token.GeneratedLet is { } operand)
             {
                 declarations.AddRange(operand.Declarations);
-                expression.Append('(').Append(operand.Result).Append(')');
+                if (trackErrors && operand.ArrayEagerError is null)
+                {
+                    var value = NextVariableBalanceBinding();
+                    declarations.Add(new(value, operand.Result));
+                    (eagerErrors ??= []).Add(ScalarResultError(value));
+                    expression.Append(value);
+                }
+                else
+                {
+                    if (operand.ArrayEagerError is { } eager) { (eagerErrors ??= []).Add(eager); }
+                    expression.Append('(').Append(operand.Result).Append(')');
+                }
             }
             else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.NumericLiteral
                 || IsError(token.Text))
@@ -96,10 +123,69 @@ internal sealed partial class OpenFormula
                 hasRange |= !IsSingleCell(area);
                 expression.Append(token.Text);
             }
+            else if (trackErrors && token.Numeric)
+            {
+                var value = NextVariableBalanceBinding();
+                declarations.Add(new(value, token.Text));
+                (eagerErrors ??= []).Add(ScalarResultError(value));
+                expression.Append(value);
+            }
             else { return null; }
         }
-        if (hasRange && !declarations.Exists(IsArithmeticBinding)) { return null; }
-        return declarations.Count == 0 ? null : new(new(declarations, expression.ToString()), false);
+        if (hasRange && eagerErrors is null && !declarations.Exists(IsArithmeticBinding)) { return null; }
+        if (declarations.Count == 0) { return null; }
+        return new(new(declarations, expression.ToString())
+        {
+            ArrayEagerError = eagerErrors is null ? null : FirstExpressionError(eagerErrors)
+        }, false);
+
+        int? ScalarArithmeticOperand(int index)
+        {
+            var token = tokens[index];
+            // Multiplication and division evaluate from the left. A scalar prefix is
+            // eager before the first array factor, as is a separate scalar addend.
+            var product = ReadScalarProduct(index);
+            if (product is not null) { return product; }
+            if (token.GroupEnd > index && token.GroupEnd < last && IsScalarTest((index, token.GroupEnd + 1)))
+            {
+                var (begin, end) = Unwrap((index, token.GroupEnd + 1));
+                if (end != begin + 1 || tokens[begin].Area is null) { return token.GroupEnd + 1; }
+            }
+            return IsError(token.Text) ? index + 1 : null;
+        }
+
+        int? ReadScalarProduct(int start)
+        {
+            if (start != first && tokens[start - 1].Text != "("
+                && (start < first + 2 || tokens[start - 1].Text is not ("+" or "-")
+                    || tokens[start - 2].Text is "+" or "-" or "*" or "/" or "^" or "("))
+            { return null; }
+            var atom = ReadScalarAtom(start);
+            if (atom == start) { return null; }
+            var end = atom;
+            while (end < last && tokens[end].Text is "*" or "/")
+            {
+                var right = ReadScalarAtom(end + 1);
+                if (right == end + 1) { break; }
+                end = right;
+            }
+            return end == atom ? null : end;
+        }
+
+        int ReadScalarAtom(int start)
+        {
+            var position = start;
+            while (position < last && tokens[position].Text is "+" or "-") { position++; }
+            if (position == last) { return start; }
+            var token = tokens[position];
+            if (token.GroupEnd > position && token.GroupEnd < last && IsScalarTest((position, token.GroupEnd + 1)))
+            { position = token.GroupEnd + 1; }
+            else if (token.NumericLiteral || IsError(token.Text) || token.Area is { } area && IsSingleCell(area))
+            { position++; }
+            else { return start; }
+            while (position < last && tokens[position].Text == "%") { position++; }
+            return position;
+        }
     }
 
     private LetOperand? GeneratedLetOperand((int Start, int End) argument)
@@ -263,6 +349,7 @@ internal sealed partial class OpenFormula
         public LetScope(string prefix, bool nested) : this(prefix, nested, null) { }
         public string Prefix { get; } = prefix;
         public int Count => bindings.Count;
+        public string? ArrayEagerError { get; set; }
 
         public void Append(LetScope source, int count)
         {
@@ -324,7 +411,10 @@ internal sealed partial class OpenFormula
                     }
                     Append(new(binding.Name, value));
                 }
-                program = declarations is null ? null : new(declarations, logical ? AsLogical(result) : result);
+                program = declarations is null ? null : new(declarations, logical ? AsLogical(result) : result)
+                {
+                    ArrayEagerError = this.ArrayEagerError
+                };
                 call.GeneratedLet = nested ? program : null;
                 var expression = output.Append(result).Append(')', scopes).ToString();
                 return logical ? AsLogical(expression) : expression;

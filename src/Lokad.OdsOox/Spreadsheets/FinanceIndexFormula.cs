@@ -23,15 +23,9 @@ internal sealed partial class OpenFormula
 
         var prefix = "_xlpm.ix." + (financeIndexBindings++).ToString(CultureInfo.InvariantCulture) + ".";
         var scope = new LetScope(prefix, true, consumer.Name == "VDB" || array ? NextVariableBalanceBinding : null);
-        var rawRow = Position(1, "rawRow", out var rowExpression);
-        var rawColumn = Position(2, "rawColumn", out var columnExpression);
-        var (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn);
-
-        // Evaluated selector expressions can fail before INDEX coerces its column and then its row.
-        var error = $"0*{column}+{row}";
-        if (columnExpression) { error = PreserveEagerOperandError(Selector(2), rawColumn, error, null); }
-        if (rowExpression) { error = PreserveEagerOperandError(Selector(1), rawRow, error, null); }
-        var selector = scope.Bind("selector", error);
+        var (row, column, selector) = sumProduct is not null && LiteralPosition(1, int.MaxValue, out var rowLiteral)
+                && LiteralPosition(2, short.MaxValue, out var columnLiteral)
+            ? (rowLiteral, columnLiteral, null) : BindSelectors();
 
         var range = Argument(call.Arguments[0]);
         var height = scope.Bind("height", $"ROWS({range})");
@@ -43,19 +37,23 @@ internal sealed partial class OpenFormula
             row = scope.Bind("row", $"IF({height}=1,0,{row})");
         }
 
-        var failure = scope.Bind("failure", $"IFERROR(({row}>{height})+({column}>{width})+(MIN({row},{column})<0)+ISERROR({selector}),1)");
+        var outside = $"({row}>{height})+({column}>{width})";
+        var failure = scope.Bind("failure", selector is null ? outside
+            : $"IFERROR({outside}+(MIN({row},{column})<0)+ISERROR({selector}),1)");
         string expression;
         if (sumProduct is not null)
         {
-            var firstRow = $"IF({row},{row},1)";
-            var firstColumn = $"IF({column},{column},1)";
-            var lastRow = $"IF({row},{row},{height})";
-            var lastColumn = $"IF({column},{column},{width})";
+            var firstRow = Endpoint(row, "1");
+            var firstColumn = Endpoint(column, "1");
+            var lastRow = Endpoint(row, height);
+            var lastColumn = Endpoint(column, width);
             var reference = $"(INDEX({range},{firstRow},{firstColumn}):INDEX({range},{lastRow},{lastColumn}))";
             call.FinanceSliceReference = reference;
             consumer.FinanceSliceCount++;
             sumProduct.HasArrayDepreciation = true;
-            expression = scope.Finish(call, $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{reference}))");
+            var value = selector is null ? reference
+                : $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{reference}))";
+            expression = scope.Finish(call, value);
         }
         else
         {
@@ -67,6 +65,33 @@ internal sealed partial class OpenFormula
         // The generated selector vector needs an array record even though the source formula is scalar.
         financeIndexArrayFormula = true;
         return expression;
+
+        (string Row, string Column, string Selector) BindSelectors()
+        {
+            var rawRow = Position(1, "rawRow", out var rowExpression);
+            var rawColumn = Position(2, "rawColumn", out var columnExpression);
+            var (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn);
+            // Evaluated expressions can fail before INDEX coerces its column and then its row.
+            var error = $"0*{column}+{row}";
+            if (columnExpression) { error = PreserveEagerOperandError(Selector(2), rawColumn, error, null); }
+            if (rowExpression) { error = PreserveEagerOperandError(Selector(1), rawRow, error, null); }
+            return (row, column, scope.Bind("selector", error));
+        }
+
+        bool LiteralPosition(int slot, int maximum, out string position)
+        {
+            var argument = Selector(slot);
+            var (start, end) = Unwrap(argument);
+            position = "0";
+            if (start == end) { return true; }
+            if (!TrySignedNumericLiteral(argument, out var value) || value < 0 || value > maximum || value != Math.Truncate(value))
+            { return false; }
+            position = Dimension((int)value);
+            return true;
+        }
+
+        static string Endpoint(string selector, string fallback)
+            => selector == "0" ? fallback : char.IsAsciiDigit(selector[0]) ? selector : $"IF({selector},{selector},{fallback})";
 
         string Intersect()
         {

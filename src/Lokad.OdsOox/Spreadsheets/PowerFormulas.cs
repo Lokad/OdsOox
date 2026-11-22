@@ -76,8 +76,8 @@ internal sealed partial class OpenFormula
     {
         // Number the bindings even at the root, where another caret can consume this term.
         var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
-        var basis = BindPowerOperand(scope, "b", call.Arguments[0]);
-        var exponent = BindPowerOperand(scope, "e", call.Arguments[1]);
+        var basis = BindPowerOperand(scope, "b", call.Arguments[0], out _);
+        var exponent = BindPowerOperand(scope, "e", call.Arguments[1], out _);
         var absoluteBase = BindPowerValue(scope, "a", $"ABS({basis.Number})");
         var absoluteExponent = BindPowerValue(scope, "x", $"ABS({exponent.Number})");
         var sign = BindPowerSign(call, scope, basis.Number, absoluteExponent, "1");
@@ -141,21 +141,22 @@ internal sealed partial class OpenFormula
         string Bind(string name, string value) => BindPowerValue(scope, name, value);
     }
 
-    private (string? Raw, string Number) BindPowerOperand(LetScope scope, string stem, (int Start, int End) argument)
+    private (string? Raw, string Number) BindPowerOperand(LetScope scope, string stem, (int Start, int End) argument, out string? arrayError)
     {
+        arrayError = null;
         if (argument.Start == argument.End) { return (null, "0"); }
         if (PowerOperandIncludesUnion(argument)) { return (null, "#VALUE!"); }
         if (TrySignedNumericLiteral(argument, out _)) { return (null, BindPowerValue(scope, stem + "val", TokenText(argument))); }
         var (first, last, signed, negative) = UnwrapSignedOperand(argument);
         if (signed && last == first + 1)
         {
-            var input = BindCalcScalarOperand(scope, stem, (first, last));
+            var input = BindCalcScalarOperand(scope, stem, (first, last), out arrayError);
             var number = BindCalcNumberWithBlankCells(scope, stem, input);
             if (!negative) { return (input, number); }
             var negated = BindPowerValue(scope, stem + "neg", "-" + number);
             return (negated, negated);
         }
-        var raw = BindCalcScalarOperand(scope, stem, argument);
+        var raw = BindCalcScalarOperand(scope, stem, argument, out arrayError);
         return (raw, BindCalcNumberWithBlankCells(scope, stem, raw));
     }
 

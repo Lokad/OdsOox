@@ -107,6 +107,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.D3];[.E1];0)))", "B1:D3", null)]
     [InlineData("of:=SUMPRODUCT(IFERROR(SYD(INDEX([.B1:.D3];[.E1];0);10;5;INDEX([.B1:.C2];0;[.E2]));0))",
         "B1:D3", "B1:C2")]
+    [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.D3];[.E1];0));[.G1:.G3])", "B1:D3", null)]
     public async Task DepreciationSlicesKeepLiveRangeEndpointsWithinSumProduct(string source, string first, string? second)
     {
         using var input = Input(Cell(source, "float", "5"), "");
@@ -135,6 +136,33 @@ public sealed class SpreadsheetFormulaTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
         Assert.Contains("NOT(ISREF(INDEX(B1:D3,1,1)))", formula.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TwoSumOfYearsSchedulesFitOneLiveSumProduct()
+    {
+        const string source = "of:=SUMPRODUCT(SYD(100;10;INDEX([.B1:.D3];[.E1];[.E2]);2);SYD(45;0;INDEX([.G1:.H3];0;1);2))";
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("CHOOSE({1;2},E2,E1)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("INDEX(G1:H3,1,1):INDEX(G1:H3,", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("1/0+SLN(100;10;INDEX([.B1:.D3];[.E1];[.E2]))")]
+    [InlineData("SLN(100;10;INDEX([.B1:.D3];[.E1];[.E2]))+1/0")]
+    public async Task DepreciationProductsBindScalarDivisionBeforeComparingShapes(string argument)
+    {
+        using var input = Input(Cell($"of:=SUMPRODUCT({argument};[.G1:.G2])", "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Contains(",1/0,", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("G1:G2", formula.Value, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -389,7 +417,6 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=CUMPRINC(0.05;4;1000;1;3;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=SUMPRODUCT(VDB(100;10;5;1;INDEX([.B1:.B3];0;1)))", "requires a scalar worksheet formula")]
     [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1)+1))", "each live INDEX slice as a complete operand")]
-    [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1));[.C1:.C3])", "require one SUMPRODUCT operand")]
     [InlineData("of:=FV(INDEX([.B1:.B3];0;1;1);4;-50;-500)", "requires at most three arguments")]
     [InlineData("of:=SLN(100;10;INDEX([.B1:.B3]+1;2;1))", "requires one explicit worksheet range.")]
     [InlineData("of:=SLN(100;10;INDEX([$First.$B$1:$Last.$B$3];2;1))", "requires one explicit worksheet range.")]

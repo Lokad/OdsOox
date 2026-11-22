@@ -13,8 +13,8 @@ internal sealed partial class OpenFormula
         if (PowerOperandIncludesUnion(left) || PowerOperandIncludesUnion(right)) { return null; }
 
         var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
-        var basis = BindPowerOperand(scope, "b", left);
-        var exponent = BindPowerOperand(scope, "e", right);
+        var basis = BindPowerOperand(scope, "b", left, out var baseError);
+        var exponent = BindPowerOperand(scope, "e", right, out var exponentError);
         var number = basis.Number;
         var power = exponent.Number;
         var rawBase = basis.Raw ?? number;
@@ -83,6 +83,16 @@ internal sealed partial class OpenFormula
             }
         }
 
+        if (baseError is not null || exponentError is not null)
+        {
+            var candidates = new[] { baseError ?? ScalarError(rawBase, baseMatrix), exponentError ?? ScalarError(rawExponent, exponentMatrix) };
+            var eager = scope.Bind("failure", FirstExpressionError(candidates));
+            scope.ArrayEagerError = eager;
+            var rows = $"MAX({rowsLeft},{rowsRight})";
+            var columns = $"MAX({columnsLeft},{columnsRight})";
+            result = $"IF(ISERROR({eager}),{eager}+0*_xlfn.SEQUENCE({rows},{columns}),{result})";
+        }
+
         var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
@@ -98,6 +108,8 @@ internal sealed partial class OpenFormula
             && BroadcastCompatible(a.Rows, b.Rows) && BroadcastCompatible(a.Columns, b.Columns);
 
         string Bind(string name, string value) => BindPowerValue(scope, name, value);
+
+        static string ScalarError(string raw, string matrix) => $"IF({matrix},0,{raw})";
 
         static bool? IsMatrix((int Rows, int Columns)? extent) => extent is { } size ? size != (1, 1) : null;
         static string Dimension(int extent) => FormattableString.Invariant($"{extent}");

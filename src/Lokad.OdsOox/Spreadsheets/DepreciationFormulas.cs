@@ -19,6 +19,11 @@ internal sealed partial class OpenFormula
             var argument = call.Arguments[index];
             var (start, end) = Unwrap(argument);
             if (start == end) { numbers[index] = "0"; continue; }
+            if (TrySignedNumericLiteral(argument, out _))
+            {
+                numbers[index] = Argument(argument);
+                continue;
+            }
             var slice = references[index];
             var direct = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
             var raw = BindFinanceOperand(scope, "operand", argument, out var failure);
@@ -48,12 +53,16 @@ internal sealed partial class OpenFormula
         var result = BindDepreciation(scope, numbers[0], numbers[1], numbers[2],
             call.Name == "SYD" ? numbers[3] : null, pointwise: true);
         foreach (var value in numbers) { result = $"IF(ISERROR({value}),{value},{result})"; }
+        var eager = "0";
         for (var index = eagerErrors.Count - 1; index >= 0; index--)
         {
             var (raw, condition) = eagerErrors[index];
+            eager = $"IF({condition},{raw},{eager})";
             result = $"IF({condition},{raw}+0*_xlfn.SEQUENCE({rows},{columns}),{result})";
         }
-        var expression = scope.Finish(call, result, CompactVariableBalanceBindings);
+        var output = scope.Bind("value", result);
+        scope.ArrayEagerError = $"IF({rows}*{columns}=1,{output},{eager})";
+        var expression = scope.Finish(call, output, CompactVariableBalanceBindings);
         CheckNesting(expression, call.Name);
         return expression;
 

@@ -15,14 +15,14 @@ internal sealed partial class OpenFormula
     private static string FinanceLogOnePlus(string value)
         => $"IF(ABS({value})<1E-4,{value}*({LogOnePlusRatioSeries(value)}),LN(STANDARDIZE(1,-{value},1)))";
 
-    private static (string Value, string Power) BindNormalizedFinanceNumber(LetScope scope, string stem, string value, bool pointwise = false)
+    private static (string Value, string Power) BindNormalizedFinanceNumber(LetScope scope, string stem, string value, bool pointwise)
     {
         var power = BindFinanceScalePower(scope, stem, value, pointwise);
         return (scope.Bind(stem + "scaled", $"{value}/POWER(2,{power})"), power);
     }
 
     private static (string Value, string Power, string Scale) BindScaledFinanceDifference(
-        LetScope scope, string stem, string left, string right, bool minimumUnit, bool pointwise = false)
+        LetScope scope, string stem, string left, string right, bool minimumUnit, bool pointwise)
     {
         var minimum = minimumUnit ? ",1" : "";
         var magnitude = pointwise ? PointwiseMagnitude() : scope.Bind(stem + "larger", $"MAX(ABS({left}),ABS({right}){minimum})");

@@ -236,17 +236,9 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string? CompileSumProduct(MappedCall call)
+    private string CompileSumProduct(MappedCall call)
     {
-        if (call.HasArrayDepreciation)
-        {
-            if (call.Arguments.Count != 1)
-            { return UnsupportedReference("Live depreciation slices require one SUMPRODUCT operand."); }
-            var depreciation = SumDepreciation();
-            CheckNesting(depreciation, call.Name);
-            arrayFormula = true;
-            return depreciation;
-        }
+        if (call.HasArrayDepreciation) { return CompileDepreciationSumProduct(call); }
         if (call.SharedPermutations is { } permutations) { return CompileSharedProducts(permutations, null); }
         if (call.PermutationProduct is { } product && IsCompletePermutationProduct(call, product))
         { return CompileSharedProducts(null, product); }
@@ -276,7 +268,7 @@ internal sealed partial class OpenFormula
             var stem = shared is null ? "p" : (index + 1).ToString(CultureInfo.InvariantCulture);
             var argument = call.Arguments[index];
             scope.Bind(stem, TokenText(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
-            var operand = Coerce(scope.Prefix + stem);
+            var operand = CoerceSumProductOperand(scope.Prefix + stem);
             operands[index] = shared is null ? scope.Finish(call, operand) : operand;
         }
         var native = NativeCall(call.Name, operands);
@@ -284,22 +276,6 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;
-
-        string SumDepreciation()
-        {
-            var argument = call.Arguments[0];
-            var scope = new LetScope(DepreciationBindingPrefix, InLetComposition(), NextVariableBalanceBinding);
-            var raw = scope.Bind("raw", TokenText(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
-            var values = scope.Bind("values", Coerce(raw));
-            var sum = scope.Bind("sum", $"SUMPRODUCT({values})");
-            var rows = scope.Bind("rows", $"IFERROR(ROWS({values}),1)");
-            var columns = scope.Bind("cols", $"IFERROR(COLUMNS({values}),1)");
-            var size = scope.Bind("size", $"{rows}*{columns}");
-            var ordinal = scope.Bind("err", $"IF(ISERROR({sum}),MIN(IF(ISERROR({values}),{ColumnMajorPositions(rows, columns)},{size})),{size})");
-            // Calc visits array errors by column and Excel visits them by row.
-            var coordinates = CashFlowCoordinates(ordinal, rows, columns, columnOrder: true, vector: false);
-            return scope.Finish(call, $"IF({ordinal}<{size},INDEX({values},{coordinates}),{sum})", CompactVariableBalanceBindings);
-        }
 
         string CompileSharedProducts(IReadOnlyList<PermutationArgument>? direct, PermutationProduct? product)
         {
@@ -324,7 +300,7 @@ internal sealed partial class OpenFormula
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (inputs[index] is not null) { continue; }
                 var argument = call.Arguments[index];
-                inputs[index] = DirectOperand(argument) ?? Coerce(scope.Bind("operand", TokenText(argument),
+                inputs[index] = DirectOperand(argument) ?? CoerceSumProductOperand(scope.Bind("operand", TokenText(argument),
                     GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument)));
             }
             var formula = scope.Finish(call, NativeCall(call.Name, inputs), CompactPermutationBindings);
@@ -344,7 +320,7 @@ internal sealed partial class OpenFormula
             if (signed) { return null; }
             if (token.Text.StartsWith('"')) { return "0"; }
             if (IsError(token.Text)) { return token.Text; }
-            return token.Area is null ? null : Coerce(token.Text);
+            return token.Area is null ? null : CoerceSumProductOperand(token.Text);
         }
 
         bool HasIndependentScopes((int Start, int End) argument)
@@ -354,9 +330,10 @@ internal sealed partial class OpenFormula
                 && token.Text.Contains(LetOpen, StringComparison.Ordinal);
         }
 
-        // ODF arrays count logicals and ignore text. Native N can scalarize an array.
-        static string Coerce(string value) => $"IF(ISTEXT({value}),0,{value}*1)";
     }
+
+    // ODF arrays count logicals and ignore text. Native N can scalarize an array.
+    private static string CoerceSumProductOperand(string value) => $"IF(ISTEXT({value}),0,{value}*1)";
 
     private string CompileQuantile(MappedCall call, string rank)
     {

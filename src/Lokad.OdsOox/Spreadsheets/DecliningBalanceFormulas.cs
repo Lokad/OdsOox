@@ -60,9 +60,9 @@ internal sealed partial class OpenFormula
         var decay = scope.Bind("decay", $"IF({small},-{weighted}*({LogOnePlusRatioSeries($"(-{rate})")}),{ordinaryDecay})");
         var growth = $"IF(OR({small},AND({adjust},{elapsed}>128)),EXP({decay}),POWER({retention},{elapsed}))";
         var opening = scope.Bind("opening", DecliningBookValue(cost, decay, growth));
-        var (bookValue, bookPower) = BindNormalizedFinanceNumber(scope, "book", opening);
-        var (factorValue, factorPower) = BindNormalizedFinanceNumber(scope, "factor", factor);
-        var (lifeValue, lifePower) = BindNormalizedFinanceNumber(scope, "life", life);
+        var (bookValue, bookPower) = BindNormalizedFinanceNumber(scope, "book", opening, pointwise: false);
+        var (factorValue, factorPower) = BindNormalizedFinanceNumber(scope, "factor", factor, pointwise: false);
+        var (lifeValue, lifePower) = BindNormalizedFinanceNumber(scope, "life", life, pointwise: false);
         var amount = BindRestoredFinanceValue(scope, $"{bookValue}*{factorValue}/{lifeValue}", $"{bookPower}+{factorPower}-{lifePower}");
         var basis = scope.Bind("basis", $"STANDARDIZE({cost},{salvage},1)");
         var limited = $"MAX(0,MIN({amount},STANDARDIZE({opening},{salvage},1)))";

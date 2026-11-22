@@ -26,7 +26,10 @@ internal sealed partial class OpenFormula
     {
         var declarations = program.Declarations.Select(declaration => new LetDeclaration(
             names.GetValueOrDefault(declaration.Name, declaration.Name), Rewrite(declaration.Value))).ToArray();
-        return new(declarations, Rewrite(program.Result));
+        return new(declarations, Rewrite(program.Result))
+        {
+            ArrayEagerError = program.ArrayEagerError is { } eager ? Rewrite(eager) : null
+        };
 
         string Rewrite(string expression)
         {

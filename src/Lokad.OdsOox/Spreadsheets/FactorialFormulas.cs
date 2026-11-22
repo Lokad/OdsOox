@@ -40,7 +40,14 @@ internal sealed partial class OpenFormula
     }
 
     private string BindCalcScalarOperand(LetScope scope, string stem, (int Start, int End) argument)
-        => scope.Bind(stem + "raw", Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+        => BindCalcScalarOperand(scope, stem, argument, out _);
+
+    private string BindCalcScalarOperand(LetScope scope, string stem, (int Start, int End) argument, out string? arrayError)
+    {
+        var operand = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
+        arrayError = operand?.Program.ArrayEagerError;
+        return scope.Bind(stem + "raw", Argument(argument), operand);
+    }
 
     private static string BindCalcScalarCoercion(LetScope scope, string stem, string raw)
     {
