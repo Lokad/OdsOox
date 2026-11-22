@@ -213,6 +213,16 @@ public sealed class SpreadsheetFormulaTests
         await ValidateBooleanArrayFormula(expression, savedValue: false);
     }
 
+    [Fact]
+    public async Task IndexOrdinalUsedByTwoGuardedArmsFitsWithEagerPositions()
+    {
+        const string guarded = "INDEX([.$H$160:.$J$162];[.$A$2];[.$C$7])";
+        const string eager = "INDEX([.$L$160:.$N$162];[.$A$2];[.$C$3])";
+        const string first = $"IF([.$C$2]=0;IFERROR({guarded};[.$C$160])=[.$C$7];FALSE())";
+        const string second = $"IF([.$C$3]=0;TRUE();IFNA({guarded};[.$C$161])=[.$C$7])";
+        await ValidateBooleanArrayFormula($"OR({first};{second};{eager}=2)", savedValue: true);
+    }
+
     private static async Task ValidateBooleanArrayFormula(string expression, bool savedValue)
     {
         using var input = Input(Cell("of:=" + expression, "boolean", savedValue ? "true" : "false"), "");

@@ -15,6 +15,7 @@ internal sealed partial class OpenFormula
     }
     private readonly record struct IndexBooleanResult(string Expression, string? SkippedHandler);
     private readonly record struct IndexConditionalResults(string Predicate, int Then, int Else);
+    private readonly record struct IndexConditionalGuards(string Predicate, string? Then, string? Else);
 
     private static string? LiteralComparisonOrdinal(string raw, int limit)
         => TryFiniteNumber(raw, out var value) && value >= 0 && value <= limit && value == Math.Truncate(value)
@@ -159,16 +160,19 @@ internal sealed partial class OpenFormula
             }
 
             var comparisons = EagerComparisons(term);
+            var staged = shareWithArms && ReferenceEquals(term, tree) && comparisons.Count > 0;
+            var prepared = staged ? PrepareOrdinals(term, comparisons, known) : null;
             if (BindInputs(comparisons, condition, known) is not { } inputs) { return null; }
             Dictionary<IndexBooleanTerm, IndexConditionalResults>? shared = null;
-            if (shareWithArms && ReferenceEquals(term, tree) && comparisons.Count > 0)
+            if (staged)
             {
                 shared = new(ReferenceEqualityComparer.Instance);
                 List<(ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)> combined = [.. inputs];
                 foreach (var child in term.Arguments)
                 {
                     if (!CanShareConditional(child)) { continue; }
-                    if (ShareConditionalInputs(child, known, comparisons, combined) is not { } conditional) { return null; }
+                    var guards = prepared is null ? (IndexConditionalGuards?)null : prepared[child];
+                    if (ShareConditionalInputs(child, known, comparisons, combined, guards) is not { } conditional) { return null; }
                     shared.Add(child, conditional);
                 }
                 inputs = combined.ToArray();
@@ -226,6 +230,60 @@ internal sealed partial class OpenFormula
             }
         }
 
+        Dictionary<IndexBooleanTerm, IndexConditionalGuards>? PrepareOrdinals(IndexBooleanTerm term,
+            IReadOnlyList<IndexComparison> comparisons, Dictionary<ComparisonOrdinal, string> known)
+        {
+            var eager = UnboundOrdinals(ReadComparisonIndexes(comparisons).Values, known);
+            var eagerSet = eager.ToHashSet();
+            Dictionary<IndexBooleanTerm, (ComparisonOrdinal[] Then, ComparisonOrdinal[] Else)> inputs = new(ReferenceEqualityComparer.Instance);
+            foreach (var child in term.Arguments)
+            {
+                if (CanShareConditional(child))
+                { inputs.Add(child, (ArmOrdinals(child.Arguments[1]), ArmOrdinals(child.Arguments[2]))); }
+            }
+            if (!inputs.Values.Any(static item => item.Then.Length != 0 || item.Else.Length != 0)) { return null; }
+
+            Dictionary<IndexBooleanTerm, IndexConditionalGuards> regions = new(ReferenceEqualityComparer.Instance);
+            Dictionary<ComparisonOrdinal, List<string>> guards = [];
+            foreach (var (child, (then, otherwise)) in inputs)
+            {
+                var predicate = scope.Bind("", child.Arguments[0].Text);
+                var thenGuard = child.Arguments[1].Comparison is null ? null : ActivateArm(predicate, null, thenArm: true);
+                var elseGuard = child.Arguments[2].Comparison is null ? null : ActivateArm(predicate, null, thenArm: false);
+                if (thenGuard is not null) { Add(then, thenGuard); }
+                if (elseGuard is not null) { Add(otherwise, elseGuard); }
+                regions.Add(child, new(predicate, thenGuard, elseGuard));
+            }
+            // Eager positions are always read. A position used only in IF arms
+            // is read when at least one of its consuming arms is active.
+            var combined = eager.Concat(guards.Keys).ToArray();
+            var raw = combined.Select(SelectRawOrdinal).ToArray();
+            var positions = DecodeComparisonPositions(scope, BindComparisonVector(scope, raw), combined.Select(static input => input.Limit).ToArray());
+            for (var index = 0; index < combined.Length; index++)
+            { known.Add(combined[index], BindDecodedPosition(scope, positions, index, combined.Length)); }
+            return regions;
+
+            ComparisonOrdinal[] ArmOrdinals(IndexBooleanTerm arm) => arm.Comparison is { } comp
+                ? UnboundOrdinals(ReadComparisonIndexes([comp]).Values, known).Where(input => !eagerSet.Contains(input)).ToArray()
+                : [];
+
+            string SelectRawOrdinal(ComparisonOrdinal ordinal)
+            {
+                if (!guards.TryGetValue(ordinal, out var active)) { return ordinal.Text; }
+                var guard = active.Count == 1 ? active[0] : $"OR({string.Join(',', active)})";
+                return $"IF({guard},{ordinal.Text},0)";
+            }
+
+            void Add(ComparisonOrdinal[] ordinals, string active)
+            {
+                foreach (var ordinal in ordinals)
+                {
+                    if (!guards.TryGetValue(ordinal, out var list)) { guards.Add(ordinal, list = []); }
+                    list.Add(active);
+                }
+            }
+        }
+
         static bool CanShareConditional(IndexBooleanTerm term)
             => term.IsIf && term.Arguments.Count == 3
                 && term.Arguments[0] is { Comparison: null, Arguments.Count: 0, ReadsError: false }
@@ -233,14 +291,15 @@ internal sealed partial class OpenFormula
                 && (term.Arguments[1].Comparison is not null || term.Arguments[2].Comparison is not null);
 
         IndexConditionalResults? ShareConditionalInputs(IndexBooleanTerm term, Dictionary<ComparisonOrdinal, string> known,
-            List<IndexComparison> comparisons, List<(ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)> inputs)
+            List<IndexComparison> comparisons, List<(ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)> inputs,
+            IndexConditionalGuards? prepared)
         {
-            var predicate = scope.Bind("", term.Arguments[0].Text);
+            var predicate = prepared?.Predicate ?? scope.Bind("", term.Arguments[0].Text);
             var yes = term.Arguments[1].Comparison;
             var no = term.Arguments[2].Comparison;
             var thenKnown = new Dictionary<ComparisonOrdinal, string>(known);
             var elseKnown = new Dictionary<ComparisonOrdinal, string>(known);
-            if (yes is not null && no is not null)
+            if (prepared is null && yes is not null && no is not null)
             { BindConditionalPositions(scope, predicate, null, ([yes], thenKnown), ([no], elseKnown)); }
             if (!Append(yes, thenKnown, thenArm: true, out var then) || !Append(no, elseKnown, thenArm: false, out var otherwise))
             { return null; }
@@ -250,7 +309,7 @@ internal sealed partial class OpenFormula
             {
                 index = -1;
                 if (comparison is null) { return true; }
-                var active = ActivateArm(predicate, null, thenArm);
+                var active = (thenArm ? prepared?.Then : prepared?.Else) ?? ActivateArm(predicate, null, thenArm);
                 if (BindInputs([comparison], active, armKnown) is not { } operands) { return false; }
                 index = comparisons.Count;
                 comparisons.Add(comparison);
