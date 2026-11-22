@@ -12,32 +12,13 @@ internal sealed partial class OpenFormula
 
         var nested = InLetComposition();
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.par.", nested), nested);
-        var raw = BindParityOperand(scope, argument, out var error);
+        var raw = BindGuardedScalarOperand(scope, argument, out var error);
         var logical = call.Name is "ISEVEN" or "ISODD";
         var result = logical ? BindParityTest(call.Name, raw, scope) : BindParityRounding(call.Name, raw, scope);
         if (error is not null) { result = $"IF(ISERROR({error}),{error},{result})"; }
         var expression = logical ? scope.FinishLogical(call, result) : scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
-    }
-
-    private string BindParityOperand(LetScope scope, (int Start, int End) argument, out string? error)
-    {
-        var operand = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
-        if (operand is not { Program.ArrayEagerError: { } eager } generated)
-        {
-            error = null;
-            return scope.Bind("raw", Argument(argument), operand);
-        }
-
-        // Bind the error guard and its declarations together even if LET needs another scope.
-        foreach (var declaration in generated.Program.Declarations)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            scope.BindName(declaration.Name, declaration.Value);
-        }
-        error = scope.Bind("eager", eager);
-        return scope.Bind("raw", generated.Result);
     }
 
     private static string BindParityTest(string name, string raw, LetScope scope)
@@ -74,7 +55,7 @@ internal sealed partial class OpenFormula
         var owner = finance || IsMappedTextFunction(parent) ? parent : "parity";
         if (!TryScalarIndexCoordinates(call, out var row, out var column))
         {
-            if (consumer is not null && (call.FinanceIndex || IsParityFunction(parent)))
+            if (consumer is not null && (call.FinanceIndex || IsParityFunction(parent) || IsMappedTextFunction(parent)))
             { return CompileWorksheetIndexProjection(call, consumer); }
             return UnsupportedReference("INDEX in a " + owner + " operand requires positive literal row and column indexes.");
         }

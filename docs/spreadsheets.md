@@ -544,7 +544,9 @@ isolated UTF-16 surrogates. Excel uses `REGEXREPLACE` for NUL and noncharacters.
 `UNICODE` reads the first code point of scalar text, including isolated surrogates.
 Logicals use `1` and `0` as in Calc. Normal finite numbers use Calc's leading-digit
 rounding through a shared hidden lookup worksheet. Subnormals use the consumer's decoder.
-Explicit area operands require loss permission.
+`CLEAN` and `UNICHAR` can read a live `INDEX` selection in a scalar worksheet formula with
+default calendar settings. Zero positions use the caller intersection. An explicit area operand
+without a scalar selector requires loss permission.
 
 `ISFORMULA` tests whether a referenced cell contains a formula, even when its result is an
 error. It accepts single-cell references, including supported names and reference expressions.

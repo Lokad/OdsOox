@@ -16,10 +16,9 @@ internal sealed partial class OpenFormula
 
         var nested = InLetComposition();
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.cl.", nested), nested);
-        var raw = scope.Prefix + "raw";
         var text = scope.Prefix + "text";
         var result = scope.Prefix + "result";
-        scope.Bind("raw", Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+        var raw = BindGuardedScalarOperand(scope, argument, out var error);
         var numberText = BindCleanNumberText(scope, raw);
         var operandText = $"IF(ISBLANK({raw}),\"\",IF(ISLOGICAL({raw}),IF({raw},\"1\",\"0\"),IF(ISNUMBER({raw}),{numberText},{raw}&\"\")))";
         scope.Bind("text", operandText);
@@ -28,7 +27,8 @@ internal sealed partial class OpenFormula
         scope.Bind("result", $"_xlfn.REGEXREPLACE({text},{pattern},\"\")");
         // Calc implements the same Unicode filter through its ICU regex function.
         var alternate = $"_xlfn.ORG.LIBREOFFICE.REGEX({text},{pattern},\"\",\"g\")";
-        var expression = scope.Finish(call, $"IF(IFERROR(ERROR.TYPE({result})=5,FALSE()),{alternate},{result})");
+        var clean = $"IF(IFERROR(ERROR.TYPE({result})=5,FALSE()),{alternate},{result})";
+        var expression = scope.Finish(call, error is null ? clean : $"IF(ISERROR({error}),{error},{clean})");
         CheckNesting(expression, call.Name);
         return expression;
     }

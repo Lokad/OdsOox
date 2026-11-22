@@ -188,6 +188,25 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private string BindGuardedScalarOperand(LetScope scope, (int Start, int End) argument, out string? error)
+    {
+        var operand = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
+        if (operand is not { Program.ArrayEagerError: { } eager } generated)
+        {
+            error = null;
+            return scope.Bind("raw", Argument(argument), operand);
+        }
+
+        // Bind the error guard and its declarations together even if LET needs another scope.
+        foreach (var declaration in generated.Program.Declarations)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            scope.BindName(declaration.Name, declaration.Value);
+        }
+        error = scope.Bind("eager", eager);
+        return scope.Bind("raw", generated.Result);
+    }
+
     private LetOperand? GeneratedLetOperand((int Start, int End) argument)
     {
         var (first, last, signed, negative) = UnwrapSignedOperand(argument);

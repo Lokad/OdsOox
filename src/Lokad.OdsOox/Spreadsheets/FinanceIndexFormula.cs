@@ -28,7 +28,8 @@ internal sealed partial class OpenFormula
     private string? CompileWorksheetIndexProjection(MappedCall call, MappedCall consumer)
     {
         var parity = IsParityFunction(consumer.Name);
-        var operand = parity ? "parity" : "finance";
+        var text = IsMappedTextFunction(consumer.Name);
+        var operand = parity ? "parity" : text ? consumer.Name : "finance";
         if (call.Arguments.Count is < 1 or > 3)
         { return UnsupportedReference($"INDEX in a {operand} operand requires at most three arguments for a worksheet range."); }
         if (!IsWorksheetIndexRange(call.Arguments[0]))
@@ -36,7 +37,7 @@ internal sealed partial class OpenFormula
         var array = InAuthoredArrayCalculation();
         var reduction = array && IsArrayDepreciation(consumer.Name) ? DepreciationArrayConsumer(consumer) : null;
         if (namedDefinition || validationScalar || validationRange || array && reduction is null)
-        { return UnsupportedReference(parity ? "INDEX with live parity positions requires a scalar worksheet formula."
+        { return UnsupportedReference(parity || text ? $"INDEX with live {operand} positions requires a scalar worksheet formula."
             : "INDEX with live finance positions requires a scalar worksheet formula or an SLN or SYD slice in SUMPRODUCT or a paired statistic."); }
         if (!DateCalendarSupported || NullYear != 1930)
         { return UnsupportedReference($"INDEX with live {operand} positions requires the default calendar settings for text coercion."); }
@@ -74,7 +75,7 @@ internal sealed partial class OpenFormula
         else
         {
             var selected = Intersect();
-            if (parity)
+            if (parity || text)
             {
                 selected = scope.Bind("selected", selected);
                 scope.ArrayEagerError = $"IF({failure},{selected},0)";

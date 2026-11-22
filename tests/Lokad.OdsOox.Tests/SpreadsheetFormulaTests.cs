@@ -125,6 +125,25 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("CLEAN(INDEX([.B1:.D3];[.E1]+1;0))", "E1+1")]
+    [InlineData("UNICHAR(1/0+INDEX([.B1:.D1];[.E1]))", "1/0")]
+    public async Task ScalarTextFormulasKeepLiveIndexPositions(string source, string operand)
+    {
+        using var input = Input(Cell("of:=" + source, "string", "x"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Cells(zip).Single();
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("str", (string?)cell.Attribute("t"));
+        Assert.Equal("x", (string?)cell.Element(S + "v"));
+        Assert.Contains(operand, formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ROW()", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("COLUMN()", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.D3];[.E1];0)))", "B1:D3", null)]
     [InlineData("of:=SUMPRODUCT(IFERROR(SYD(INDEX([.B1:.D3];[.E1];0);10;5;INDEX([.B1:.C2];0;[.E2]));0))",
         "B1:D3", "B1:C2")]
@@ -557,9 +576,9 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=FV(RATE(2;230;-100;-362);2;230;-100)", "RATE in a function that combines LET scopes")]
     [InlineData("of:=CLEAN([.A1:.A2])", "CLEAN requires a scalar argument. Explicit areas")]
     [InlineData("of:=CLEAN([.A1]~[.B1])", "CLEAN requires a scalar argument. Explicit reference operators")]
-    [InlineData("of:=CLEAN(INDEX([.A1:.A2];0;1))", "INDEX in a CLEAN operand requires positive literal row and column indexes.")]
+    [InlineData("of:=CLEAN(INDEX([.A1:.A2];0;1;1))", "INDEX in a CLEAN operand requires at most three arguments")]
     [InlineData("of:=UNICHAR([.A1:.A2])", "UNICHAR requires a scalar argument. Explicit areas")]
-    [InlineData("of:=UNICHAR(INDEX([.A1:.A2];0;1))", "INDEX in a UNICHAR operand requires positive literal row and column indexes.")]
+    [InlineData("of:=UNICHAR(INDEX([.A1:.A2]+1;0;1))", "INDEX in a UNICHAR operand requires one explicit worksheet range.")]
     [InlineData("of:=T([.A1]~[.B1])", "Explicit reference operators")]
     [InlineData("of:=ORG.OPENOFFICE.ERRORTYPE([.A1])", "Unsupported formula function: ORG.OPENOFFICE.ERRORTYPE.")]
     [InlineData("of:=UNICODE([.A1:.A2])", "UNICODE arguments require scalar values")]

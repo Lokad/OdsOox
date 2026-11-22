@@ -47,7 +47,8 @@ internal sealed partial class OpenFormula
         usesUnicodeCharacter = true;
 
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.uc.", nested: true), nested: true);
-        var value = BindCalcScalarNumber(scope, "", call.Arguments[0], emptyTextIsZero: false);
+        var raw = BindGuardedScalarOperand(scope, call.Arguments[0], out var error);
+        var value = scope.Bind("val", BindCalcScalarCoercion(scope, "", raw));
         var code = BindApproximateNonnegativeFloor(scope, "n", value, "1114112");
         var outside = $"OR({code}>1114111,AND(SIGN({value})<0,{code}>0))";
 
@@ -60,7 +61,8 @@ internal sealed partial class OpenFormula
         // MIDB slices the surrogate's code unit in both Excel text-position modes.
         var surrogate = $"MIDB(_xlfn.UNICHAR({pairedCode}),IF({high},1,2),1)";
         var alternate = $"IF(AND({code}>=55296,{code}<=57343),{surrogate},{scalar})";
-        var expression = scope.Finish(call, $"IF({outside},#VALUE!,IFERROR({native},{alternate}))");
+        var character = $"IF({outside},#VALUE!,IFERROR({native},{alternate}))";
+        var expression = scope.Finish(call, error is null ? character : $"IF(ISERROR({error}),{error},{character})");
         CheckNesting(expression, call.Name);
         return expression;
     }
