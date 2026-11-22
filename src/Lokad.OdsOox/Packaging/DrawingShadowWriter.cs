@@ -9,13 +9,11 @@ internal static class DrawingShadowWriter
     public static async Task WriteAsync(XmlWriter writer, DrawingShadow? shadow, ConversionContext context)
     {
         if (shadow is null) { return; }
-        var distance = Math.Round(Math.Sqrt((double)shadow.X * shadow.X + (double)shadow.Y * shadow.Y), MidpointRounding.AwayFromZero);
+        var (distance, direction) = DrawingShadow.PolarOffset(shadow.X, shadow.Y);
         if (distance > 27273042316900)
         { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The drawing shadow offset exceeds the native radial distance bound."); }
-        var direction = (long)Math.Round(Math.Atan2(shadow.Y, shadow.X) * 10800000 / Math.PI, MidpointRounding.AwayFromZero);
-        direction = (direction + 21600000) % 21600000;
         await Start("effectLst").ConfigureAwait(false); await Start("outerShdw").ConfigureAwait(false);
-        await Number("blurRad", 0).ConfigureAwait(false); await Number("dist", (long)distance).ConfigureAwait(false); await Number("dir", direction).ConfigureAwait(false);
+        await Number("blurRad", 0).ConfigureAwait(false); await Number("dist", distance).ConfigureAwait(false); await Number("dir", direction).ConfigureAwait(false);
         // ODF offsets are page vectors, independently of drawing mirrors.
         await Attr("rotWithShape", "0").ConfigureAwait(false);
         await Start("srgbClr").ConfigureAwait(false); await Attr("val", shadow.Color[2..]).ConfigureAwait(false);

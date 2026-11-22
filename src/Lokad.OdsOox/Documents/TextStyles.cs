@@ -27,6 +27,7 @@ internal sealed record WordRunFormat
     public OdtTextTransform? TextTransform { get; init; }
     public WordFontRelief? Relief { get; init; }
     public bool? Outline { get; init; }
+    public OdtTextShadow? Shadow { get; init; }
     public WordEmphasis? AsianEmphasis { get; init; }
     public WordEmphasis? Emphasis { get; init; }
     public bool? Kerning { get; init; }
@@ -42,7 +43,7 @@ internal sealed record WordRunFormat
     public TextLanguage AsianLanguage { get; init; }
     public TextLanguage ComplexLanguage { get; init; }
     public long Characters => (long)(Font?.Length ?? 0) + (AsianFont?.Length ?? 0) + (ComplexFont?.Length ?? 0)
-        + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters + (Background?.Color?.Length ?? 0);
+        + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters + (Background?.Color?.Length ?? 0) + (Shadow?.Color?.Length ?? 0);
     public void ValidateLanguages(ConversionContext context)
     { LatinLanguage.ValidateActive(context); AsianLanguage.ValidateActive(context); ComplexLanguage.ValidateActive(context); }
     public bool? Hidden { get; init; }
@@ -56,8 +57,8 @@ internal sealed record WordRunFormat
     public WordRunFormat ForAsian() => this with { Size = AsianSize ?? Size, Bold = AsianBold ?? Bold, Italic = AsianItalic ?? Italic, Emphasis = AsianEmphasis ?? Emphasis };
     public bool NeedsComplexPosition => Position is { UsesFontBasis: true } && (ComplexSize ?? Size)?.Value != Size?.Value;
     public WordRunFormat ForComplexPosition() => this with { Size = ComplexSize ?? Size };
-    public WordRunFormat WithoutGlyphEffects() => Relief is null && Outline is null && TextTransform is null ? this
-        : this with { Relief = null, Outline = null, TextTransform = null };
+    public WordRunFormat WithoutGlyphEffects() => Relief is null && Outline is null && TextTransform is null && Shadow is null ? this
+        : this with { Relief = null, Outline = null, TextTransform = null, Shadow = null };
     public WordRunFormat ForTextCase(ReadOnlySpan<char> text, ConversionContext context)
     {
         if (TextTransform is null or OdtTextTransform.None) { return this; }
@@ -126,7 +127,7 @@ internal sealed record WordRunFormat
         Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
         SmallCaps = child.SmallCaps ?? SmallCaps, TextTransform = child.TextTransform ?? TextTransform,
-        Relief = child.Relief ?? Relief, Outline = child.Outline ?? Outline,
+        Relief = child.Relief ?? Relief, Outline = child.Outline ?? Outline, Shadow = child.Shadow ?? Shadow,
         AsianEmphasis = child.AsianEmphasis ?? AsianEmphasis, Emphasis = child.Emphasis ?? Emphasis,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Position = child.Position ?? Position, Combination = Combination.Overlay(child.Combination),

@@ -318,6 +318,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 { context.Invalid("The text outline flag is not an ODF boolean."); }
                 format = format with { Outline = outline };
             }
+            else if (ns == Fo && name == "text-shadow") { format = format with { Shadow = OdtTextShadow.Read(value, context) }; }
             else if (ns == Fo && name == "color")
             {
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }

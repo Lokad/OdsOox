@@ -140,7 +140,13 @@ color edit; future editing and cross-reader rendering remain qualified limits.
 Embossing, engraving, and outline apply to editable runs, including inherited effects and resets.
 Joint relief and outline require loss permission and keep the relief. An outline with opacity
 uses a stroke carrying that opacity. Relief with opacity requires loss permission and keeps the
-opacity and any outline.
+opacity and any outline. Text `fo:text-shadow` retains one editable shadow with signed physical
+offsets, optional blur and sRGB color. Omitted color uses the resolved foreground. `none` clears an
+inherited shadow. Shadow and outline can share a run. A shadow combined with relief requires loss
+permission and keeps relief unless opacity already takes precedence. Lossy conversion keeps the
+first shadow in a stack, uses an authored sRGB fallback for ICC colors and uses fixed black when
+the shadow would follow automatic foreground. Font-relative or device-dependent offsets and
+system colors require diagnosed omission. Pinned Writer uses a preset shadow for active values.
 
 Paragraph/character styles resolve named parents within their family; automatic styles keep
 their declaring-part scope. Body/notes use content.xml automatic styles, headers/footers use

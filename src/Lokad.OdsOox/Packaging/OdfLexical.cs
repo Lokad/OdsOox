@@ -80,11 +80,11 @@ internal static class OdfLexical
         return true;
     }
 
-    public static bool TryRgbColor(string value, out string rgb)
+    public static bool TryRgbColor(ReadOnlySpan<char> value, out string rgb)
     {
         rgb = "";
-        if (value.Length != 7 || value[0] != '#' || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0) { return false; }
-        rgb = value[1..].ToUpperInvariant();
+        if (value.Length != 7 || value[0] != '#' || value[1..].IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0) { return false; }
+        rgb = value[1..].ToString().ToUpperInvariant();
         return true;
     }
 

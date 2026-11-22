@@ -539,6 +539,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         }
         var outline = format.Outline == true;
         var relief = format.Relief is WordFontRelief.Embossed or WordFontRelief.Engraved;
+        var shadow = format.Shadow?.Resolve(format, context);
         if (relief && opacity is not null)
         {
             context.Unsupported("Word text opacity suppresses native relief; opacity and any outline are retained.");
@@ -549,6 +550,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             context.Unsupported("Word cannot combine native text outline and relief on the same run; the relief is retained.");
             outline = false;
         }
+        if (relief && shadow is not null)
+        {
+            context.Unsupported("Word text shadows suppress native relief. The relief is retained and the shadow is omitted.");
+            shadow = null;
+        }
+        var modernOutline = outline && (opacity is not null || shadow is not null);
         baseline = ValidateBaseline((long)baseline + (combination?.Raise ?? 0), context);
         var size = format.Size;
         var complexSize = format.ComplexSize;
@@ -572,7 +579,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
         }
         await Start(writer, "rPr").ConfigureAwait(false);
-        if (opacity is not null)
+        if (opacity is not null || shadow is not null)
         {
             await writer.WriteAttributeStringAsync("xmlns", "w14", null, Word2010).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("mc", "Ignorable", MarkupCompatibility, "w14").ConfigureAwait(false);
@@ -606,7 +613,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await Value(writer, format.Relief == WordFontRelief.Embossed ? "emboss" : "imprint", "1").ConfigureAwait(false);
         }
-        else if (outline && opacity is null) { await Value(writer, "outline", "1").ConfigureAwait(false); }
+        else if (outline && !modernOutline) { await Value(writer, "outline", "1").ConfigureAwait(false); }
         if (format.Hidden is { } hidden) { await Value(writer, "vanish", hidden ? "1" : "0").ConfigureAwait(false); }
         if (format.AutomaticColor == true) { await Value(writer, "color", "auto").ConfigureAwait(false); }
         else if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
@@ -653,11 +660,28 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (revision is { } mark) { await mark.EmptyAsync(writer).ConfigureAwait(false); }
-        if (opacity is { } alpha) { await WriteTextOpacityAsync(writer, format, alpha, outline).ConfigureAwait(false); }
+        if (shadow is { } effect) { await WriteTextShadowAsync(writer, effect).ConfigureAwait(false); }
+        if (opacity is not null || modernOutline)
+        { await WriteTextPaintAsync(writer, format, opacity ?? 100000, modernOutline).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private static async Task WriteTextOpacityAsync(XmlWriter writer, WordRunFormat format, int opacity, bool outline)
+    private static async Task WriteTextShadowAsync(XmlWriter writer, WordTextShadow shadow)
+    {
+        await writer.WriteStartElementAsync("w14", "shadow", Word2010).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "blurRad", Word2010, Invariant(shadow.Blur)).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "dist", Word2010, Invariant(shadow.Distance)).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "dir", Word2010, Invariant(shadow.Direction)).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "sx", Word2010, "100000").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "sy", Word2010, "100000").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "algn", Word2010, "ctr").ConfigureAwait(false);
+        await writer.WriteStartElementAsync("w14", "srgbClr", Word2010).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "val", Word2010, shadow.Color).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task WriteTextPaintAsync(XmlWriter writer, WordRunFormat format, int opacity, bool outline)
     {
         // LibreOffice's automatic-color sentinel serializes as zero opacity, not invisible text.
         // Word's w14:alpha uses transparency, unlike DrawingML's image opacity multiplier.

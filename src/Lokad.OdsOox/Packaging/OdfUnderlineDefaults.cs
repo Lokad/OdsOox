@@ -10,7 +10,7 @@ internal static class OdfUnderlineDefaults
         if (xml.Reader.LocalName == "text-underline-color")
         {
             if (value is "font-color") { return; }
-            if (value.Length != 7 || !OdfLexical.TryRgbColor(value.ToString(), out _))
+            if (!OdfLexical.TryRgbColor(value, out _))
             { context.Invalid("The underline color is invalid."); }
             xml.Unsupported("Separate underline colors have no preservation mapping; the native line follows its text color.");
             return;

@@ -1,6 +1,18 @@
 namespace Lokad.OdsOox;
 
-internal sealed record DrawingShadow(string Color, int Opacity, long X, long Y);
+internal sealed record DrawingShadow(string Color, int Opacity, long X, long Y)
+{
+    public static (long Distance, long Direction) PolarOffset(decimal horizontal, decimal vertical)
+    {
+        // DrawingML and Word convert the EMU vector to a radius and 60,000ths of a degree.
+        var x = (double)horizontal;
+        var y = (double)vertical;
+        var distance = (long)Math.Round(Math.Sqrt(x * x + y * y), MidpointRounding.AwayFromZero);
+        if (distance == 0) { return (0, 0); }
+        var direction = (long)Math.Round(Math.Atan2(y, x) * 10800000 / Math.PI, MidpointRounding.AwayFromZero);
+        return (distance, (direction + 21600000) % 21600000);
+    }
+}
 
 // Retain incomplete inherited patches until the actual drawing resolves its style.
 internal readonly record struct OdfDrawingShadow
