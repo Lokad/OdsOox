@@ -25,18 +25,21 @@ internal sealed partial class OpenFormula
             => selector == "0" ? fallback : char.IsAsciiDigit(selector[0]) ? selector : $"IF({selector},{selector},{fallback})";
     }
 
-    private string? CompileFinanceIndexProjection(MappedCall call, MappedCall consumer)
+    private string? CompileWorksheetIndexProjection(MappedCall call, MappedCall consumer)
     {
+        var parity = IsParityFunction(consumer.Name);
+        var operand = parity ? "parity" : "finance";
         if (call.Arguments.Count is < 1 or > 3)
-        { return UnsupportedReference("INDEX in a finance operand requires at most three arguments for a worksheet range."); }
+        { return UnsupportedReference($"INDEX in a {operand} operand requires at most three arguments for a worksheet range."); }
         if (!IsWorksheetIndexRange(call.Arguments[0]))
-        { return UnsupportedReference("INDEX in a finance operand requires one explicit worksheet range."); }
+        { return UnsupportedReference($"INDEX in a {operand} operand requires one explicit worksheet range."); }
         var array = InAuthoredArrayCalculation();
         var reduction = array && IsArrayDepreciation(consumer.Name) ? DepreciationArrayConsumer(consumer) : null;
         if (namedDefinition || validationScalar || validationRange || array && reduction is null)
-        { return UnsupportedReference("INDEX with live finance positions requires a scalar worksheet formula or an SLN or SYD slice in SUMPRODUCT or a paired statistic."); }
+        { return UnsupportedReference(parity ? "INDEX with live parity positions requires a scalar worksheet formula."
+            : "INDEX with live finance positions requires a scalar worksheet formula or an SLN or SYD slice in SUMPRODUCT or a paired statistic."); }
         if (!DateCalendarSupported || NullYear != 1930)
-        { return UnsupportedReference("INDEX with live finance positions requires the default calendar settings for text coercion."); }
+        { return UnsupportedReference($"INDEX with live {operand} positions requires the default calendar settings for text coercion."); }
         if (!ScalarArgument(call, Selector(1)) || !ScalarArgument(call, Selector(2))) { return null; }
 
         var prefix = "_xlpm.ix." + (financeIndexBindings++).ToString(CultureInfo.InvariantCulture) + ".";
@@ -70,7 +73,13 @@ internal sealed partial class OpenFormula
         }
         else
         {
-            expression = scope.Finish(call, Intersect());
+            var selected = Intersect();
+            if (parity)
+            {
+                selected = scope.Bind("selected", selected);
+                scope.ArrayEagerError = $"IF({failure},{selected},0)";
+            }
+            expression = scope.Finish(call, selected);
         }
         CheckNesting(expression, "INDEX");
         call.FinanceSelectionFailure = failure;

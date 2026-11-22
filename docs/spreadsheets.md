@@ -439,8 +439,10 @@ An omitted or empty-text second operand uses zero. Recalculation requires `LET`.
 `EVEN` and `ODD` round away from zero with Calc's near-integer approximation. They accept
 numeric and logical text and use zero for blank references. `ISEVEN` and `ISODD` accept numbers
 and logicals and return an error for text or a blank reference. All four take one scalar argument,
-propagate operand errors and require `LET`. A direct `INDEX` operand can select a cell with positive
-literal row and column indexes.
+propagate operand errors and require `LET`. In scalar worksheet formulas with default calendar
+settings, `INDEX` positions can read live cells or calculations over one worksheet range. A zero
+position selects a row, column or range and the parity function reads its caller intersection.
+Editor coercion can differ for text dates before March 1900 in position calculations.
 
 `QUOTIENT` uses Calc's near-integer approximation before truncating toward zero. `MROUND` uses
 Calc's rounding to a multiple, including opposite signs and decimal midpoints. Both functions

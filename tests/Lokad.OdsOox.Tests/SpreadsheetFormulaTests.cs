@@ -104,6 +104,27 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("ISEVEN", "INDEX([.B1:.D3];[.E1];0)", "E1")]
+    [InlineData("ISODD", "INDEX([.B1:.D3];0;[.E2])+1/0", "1/0")]
+    [InlineData("EVEN", "1/0+INDEX([.B1:.D3];[.E1];[.E2])", "1/0")]
+    [InlineData("ODD", "INDEX([.B1:.D1];[.E1])", "E1")]
+    public async Task IntegerParityKeepsLiveIndexPositions(string function, string operand, string expected)
+    {
+        using var input = Input(Cell($"of:={function}({operand})", "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Cells(zip).Single();
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("5", (string?)cell.Element(S + "v"));
+        Assert.Contains(function + "(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains(expected, formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ROW()", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("COLUMN()", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.D3];[.E1];0)))", "B1:D3", null)]
     [InlineData("of:=SUMPRODUCT(IFERROR(SYD(INDEX([.B1:.D3];[.E1];0);10;5;INDEX([.B1:.C2];0;[.E2]));0))",
         "B1:D3", "B1:C2")]
@@ -509,7 +530,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=DELTA([.A1]~[.B1])", "DELTA requires scalar arguments. Explicit reference operators")]
     [InlineData("of:=ISEVEN([.A1:.A2])", "ISEVEN requires a scalar argument. Explicit areas")]
     [InlineData("of:=ISODD([.A1]~[.B1])", "ISODD requires a scalar argument. Explicit reference operators")]
-    [InlineData("of:=ISODD(INDEX([.A1:.A2];0;1))", "INDEX in a parity operand requires positive literal row and column indexes.")]
+    [InlineData("of:=ISODD(INDEX([.A1:.A2];0;1;1))", "INDEX in a parity operand requires at most three arguments")]
     [InlineData("of:=ODD([.A1:.A2])", "ODD requires a scalar argument. Explicit areas")]
     [InlineData("of:=MROUND([.A1];[.B1:.B2])", "MROUND requires scalar arguments. Explicit areas")]
     [InlineData("of:=QUOTIENT([.A1:.A2];[.B1])", "QUOTIENT requires scalar arguments. Explicit areas")]
