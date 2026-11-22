@@ -63,6 +63,7 @@ Names below use the suffix `.ods.xml`.
 | month-offsets | Live EDATE and EOMONTH operands, Gregorian month ends, negative offsets, date bounds and independent caches |
 | days360 | U.S. and European day counts, reversed dates, February ends, scalar edits and independent caches |
 | datedif | Six editable interval units, Gregorian rollovers, invalid inputs, and original caches |
+| yearfrac | Five editable day-count bases, leap years, February month ends, and original caches |
 | networkdays | Inclusive workday counts, live holiday and workweek ranges, the 1900 boundary, operand edits and independent caches |
 | workday | Signed workday offsets, fractional inputs, editable calendars, both directions across the 1900 boundary and independent caches |
 | business-day-intl | Calc's business-day aliases, live weekend codes and masks, quoted holiday arrays, rounding and independent caches |

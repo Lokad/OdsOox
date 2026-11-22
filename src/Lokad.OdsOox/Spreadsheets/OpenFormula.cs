@@ -163,6 +163,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "DAYS" => CompileDays(call),
                         "DAYS360" => CompileDays360(call),
                         "DATEDIF" => CompileDateDif(call),
+                        "YEARFRAC" => CompileYearFrac(call),
                         "NETWORKDAYS" or NetworkdaysIntl => CompileNetworkdays(call),
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
@@ -928,7 +929,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsAggregate(string name)
         => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || IsRank(name) || IsPercentRank(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
-        => name is "TIME" or "DATE" or "DATEDIF" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
+        => name is "TIME" or "DATE" or "DATEDIF" or "DAYS" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
             or "TODAY" or "NOW" or "DATEVALUE" or "TIMEVALUE" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" || IsBusinessDayFunction(name);
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {

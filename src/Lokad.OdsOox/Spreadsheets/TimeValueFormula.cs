@@ -115,7 +115,9 @@ internal sealed partial class OpenFormula
     }
 
     // Calc floors the 15-significant-digit approximation of the serial.
-    private static string ApproximateDateFloor(string total) => $"INT(IF({total}=0,0,ROUND({total},14-INT(LOG10(ABS({total}))))))";
+    private static string ApproximateDateFloor(string total) => $"INT({ApproximateDateSerial(total)})";
+
+    private static string ApproximateDateSerial(string total) => $"IF({total}=0,0,ROUND({total},14-INT(LOG10(ABS({total})))))";
 
     private static string TimeTextMatches(string text, string pattern) => $"_xlfn.REGEXTEST({text},\"{pattern}\",1)";
 
