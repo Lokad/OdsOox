@@ -306,7 +306,7 @@ internal sealed partial class OpenFormula
                 case "+" or "-" when atOperand:
                     operators.Push(token.Text[0] == '+' ? 'p' : 'n');
                     break;
-                case "+" or "-" or "*" or "/":
+                case "+" or "-" or "*" or "/" or "&":
                     var symbol = token.Text[0];
                     while (operators.TryPeek(out var previous) && Precedence(previous) >= Precedence(symbol))
                     { Apply(operators.Pop()); }
@@ -318,6 +318,7 @@ internal sealed partial class OpenFormula
                     operands.Push(steps.Count);
                     steps.Add(new('\0', index, -1, -1, pointwise && (token.FinanceSlice is not null
                         || token.Area is { } area && !IsSingleCell(area))));
+                    if (IsArithmeticLiteralCall(token.Text)) { index++; }
                     atOperand = false;
                     break;
             }
@@ -333,8 +334,11 @@ internal sealed partial class OpenFormula
             steps.Add(new(op, -1, left, right, steps[right].Matrix || left >= 0 && steps[left].Matrix));
         }
 
-        static int Precedence(char op) => op is 'p' or 'n' ? 3 : op is '*' or '/' ? 2 : op == '(' ? 0 : 1;
+        static int Precedence(char op) => op switch
+        { '(' => 0, '&' => 1, '+' or '-' => 2, '*' or '/' => 3, _ => 4 };
     }
+
+    private static bool IsArithmeticLiteralCall(string text) => text is "TRUE(" or "FALSE(" or "NA(";
 
     private bool[] ArithmeticInfinityDependencies(IReadOnlyList<ArithmeticStep> steps)
     {

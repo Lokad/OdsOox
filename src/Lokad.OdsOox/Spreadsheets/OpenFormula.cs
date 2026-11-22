@@ -751,6 +751,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReturnsText { get; init; }
         public bool ScalarCell { get; init; }
         public bool ScalarComparison { get; init; }
+        public bool ScalarPower { get; init; }
         public DeferredComparison? DeferredComparison { get; init; }
         public int NativeScalarEnd { get; init; }
         public ScalarResult NativeScalarResult { get; init; }

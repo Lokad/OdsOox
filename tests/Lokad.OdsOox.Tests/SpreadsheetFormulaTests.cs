@@ -64,6 +64,46 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("of:=([.A2]+0)=[.B2]", "_xlfn.ISFORMULA(A2)")]
+    [InlineData("of:=([.A2]-[.B2])=0", "STANDARDIZE(")]
+    [InlineData("of:=([.A2]&\"\")=\"X\"", "EXACT(")]
+    [InlineData("of:=(\"\"+1)=[.A2]", "TRIM(\"\")")]
+    [InlineData("of:=(([.A2]+1)^2)>[.B2]", "_xlfn.ISFORMULA(A2)")]
+    [InlineData("of:=(([.A2]+1)^[.B2])>1", "_xlpm.pw0.bop.v1")]
+    public async Task ComputedComparisonsKeepScalarBindingsAndTheSavedBoolean(string source, string expected)
+    {
+        using var input = Input(Cell(source, "boolean", "true"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.StartsWith("(_xlfn.LET(", formula.Value, StringComparison.Ordinal);
+        Assert.Equal(formula.Value.IndexOf("_xlfn.LET(", StringComparison.Ordinal),
+            formula.Value.LastIndexOf("_xlfn.LET(", StringComparison.Ordinal));
+        Assert.Contains(expected, formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlfn.ISFORMULA(\"\")", formula.Value, StringComparison.Ordinal);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal("1", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task ComputedComparisonCombinesWithSharedWorksheetComparisons()
+    {
+        using var input = Input(Cell("of:=AND(([.A2]+0)=1;[.A2]=[.B2];[.B2]=[.A2])", "boolean", "false"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", formula.Attribute("t")?.Value);
+        Assert.Equal(formula.Value.IndexOf("_xlfn.LET(", StringComparison.Ordinal),
+            formula.Value.LastIndexOf("_xlfn.LET(", StringComparison.Ordinal));
+        Assert.Contains("_xlfn.ISFORMULA(A2)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("INDEX(_xlpm.sceq,2)=0", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("TRUE()", "7", "boolean", "true", "b", "1")]
     [InlineData("\"label\"", "FALSE()", "string", "label", "str", "label")]
     public async Task MixedIfSharesRepeatedComparisonsInsideItsCondition(string whenTrue, string whenFalse,

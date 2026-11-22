@@ -259,16 +259,16 @@ change their value. Supported constant arrays reconstruct affected entries in pl
 retain the types and positions of the other entries. Array entries must fit the native
 literal magnitude bound. Consumers such as Excel may flush subnormal values to zero.
 
-In scalar worksheet comparisons of single-cell references and scalar literals, Booleans
-compare as zero or one. Numeric comparisons preserve Calc's tolerance for nearly equal
-values, with distinct representable integers kept exact. Text equality is case-sensitive by
-default. An explicit false flag uses native case-insensitive comparison, whose Unicode behavior
-varies by editor and locale. An explicit true flag requires diagnosed loss for ordered text
+In scalar worksheet comparisons of single-cell references, literals and supported arithmetic
+or concatenation, Booleans compare as zero or one. Numeric comparisons preserve Calc's tolerance
+for nearly equal values and keep distinct representable integers exact. Text equality is
+case-sensitive by default. An explicit false flag uses native case-insensitive comparison, whose
+Unicode behavior varies by editor and locale. An explicit true flag requires diagnosed loss for ordered text
 comparisons and equality outside the scalar profile. Matching functions retain their supported
-criteria and search modes. When both referenced cells contain errors, the comparison returns
-the right operand's error. A single-cell array formula can share comparisons in logical
-compositions and in IFs whose results are all Boolean or all numeric or text. An IF with both
-Boolean and other results can share repeated comparisons of one operand pair in its condition.
+criteria and search modes. Computed operand errors take precedence in evaluation order. Otherwise
+two direct cell errors return the right operand's error. A single-cell array formula can share
+comparisons in logical compositions and in IFs whose results are all Boolean or all numeric or text.
+An IF with both Boolean and other results can share repeated comparisons of one pair in its condition.
 
 | Group | Names |
 | --- | --- |

@@ -58,7 +58,9 @@ internal sealed partial class OpenFormula
             tokens[^1] = tokens[^1] with { AuthoredNumber = result };
             return;
         }
+        var scalar = !InArrayCalculation() && IsScalarArithmetic(call.Arguments[0]) && IsScalarArithmetic(call.Arguments[1]);
         ReplaceMapped(call, CompileScalarPower(call));
+        if (scalar) { tokens[^1] = tokens[^1] with { ScalarPower = true }; }
     }
 
     private string CompilePower(MappedCall call)
@@ -149,6 +151,21 @@ internal sealed partial class OpenFormula
         if (argument.Start == argument.End) { return (null, "0"); }
         if (PowerOperandIncludesUnion(argument)) { return (null, "#VALUE!"); }
         if (TrySignedNumericLiteral(argument, out _)) { return (null, BindPowerValue(scope, stem + "val", TokenText(argument))); }
+        var (start, end) = Unwrap(argument);
+        if (end > start + 1 && !InArrayCalculation() && IsScalarArithmetic(argument))
+        {
+            var steps = ReadArithmeticSteps(argument.Start, argument.End, pointwise: false, out _);
+            if (steps.Exists(static step => step.Operator is not ('\0' or 'p')))
+            {
+                // Excel rejects a binding name whose dotted prefix is another local name.
+                var arithmeticScope = CreateScalarArithmeticScope(scope.Prefix + stem + "op.");
+                var arithmetic = new ScalarArithmeticBindings(tokens, arithmeticScope, context.CancellationToken);
+                var operand = arithmetic.Bind(steps);
+                var value = arithmetic.Number(operand);
+                scope.Append(arithmeticScope, arithmeticScope.Count);
+                return (operand.Raw, value);
+            }
+        }
         var (first, last, signed, negative) = UnwrapSignedOperand(argument);
         if (signed && last == first + 1)
         {

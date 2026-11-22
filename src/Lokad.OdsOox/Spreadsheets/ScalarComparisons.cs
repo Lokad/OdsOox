@@ -16,11 +16,14 @@ internal sealed partial class OpenFormula
         if (frame.Comparison < 0) { unqualifiedCaseComparison |= CaseSensitive == true; return; }
         var supportedContext = !(frame.Union || namedDefinition || validationScalar || validationRange || InArrayCalculation());
         if (!supportedContext && CaseSensitive != true) { return; }
-        var left = ReadOperand((frame.Start, frame.Comparison));
-        var right = ReadOperand((frame.Comparison + 1, tokens.Count));
+        var leftArgument = (frame.Start, frame.Comparison);
+        var rightArgument = (frame.Comparison + 1, tokens.Count);
+        var left = ReadOperand(leftArgument);
+        var right = ReadOperand(rightArgument);
         var op = tokens[frame.Comparison].Text;
         if (left is not { } a || right is not { } b || !supportedContext)
         {
+            if (supportedContext && TryReduceComputedComparison(frame.Start, leftArgument, rightArgument, op)) { return; }
             if (CaseSensitive == true && (left is null || left.Value.Operand.CanBeText) && (right is null || right.Value.Operand.CanBeText))
             { unqualifiedCaseComparison = true; }
             return;
@@ -55,7 +58,7 @@ internal sealed partial class OpenFormula
             if (end == start + 1 && tokens[start].ScalarCell)
             {
                 var cell = tokens[start].Text;
-                return (new(cell, true), $"IF(ISLOGICAL({cell}),N({cell}),{cell})", false, true);
+                return (new(cell, true), NormalizeLogical(cell), false, true);
             }
             if (NumericLogicalLiteral(start, end) is { } logical) { return (new(logical, false), logical, true, logical != "0"); }
             var numeric = TrySignedNumericLiteral(argument, out var number);
@@ -204,11 +207,17 @@ internal sealed partial class OpenFormula
         var positions = new Dictionary<ComparisonOperands, int>();
         var inputs = new List<ComparisonOperands>();
         var textEquality = false;
+        var computed = false;
         var comparisons = 0;
         for (var index = start; index < end; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (tokens[index].DeferredComparison is not { } comparison) { continue; }
+            var token = tokens[index];
+            if (token.DeferredComparison is not { } comparison)
+            {
+                computed |= token is { ScalarComparison: true, GeneratedLet: not null };
+                continue;
+            }
             if (positions.TryAdd(comparison.Operands, inputs.Count + 1)) { inputs.Add(comparison.Operands); }
             textEquality |= comparison.Operands.CanCompareText && IsEquality(comparison.Operator);
             comparisons++;
@@ -222,25 +231,71 @@ internal sealed partial class OpenFormula
         usesArray = pack;
         var scope = new LetScope("_xlpm.sc", nested: false);
         var (order, equality) = BindOrder();
-        var result = new StringBuilder(characters);
-        for (var index = start; index < end; index++)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            var token = tokens[index];
-            if (token.DeferredComparison is not { } comparison) { AppendToken(result, token); continue; }
-            var value = equality is not null && IsEquality(comparison.Operator) ? equality : order;
-            if (pack)
-            {
-                result.Append("INDEX(").Append(value).Append(',').Append(Dimension(positions[comparison.Operands])).Append(')');
-            }
-            else { result.Append(value); }
-            result.Append(comparison.Operator).Append('0');
-        }
-        var formula = scope.Finish(result.ToString(), logical: conditionOnly || resultType == ScalarResult.Logical, out _);
+        var formula = scope.Finish(Render(start, end), logical: conditionOnly || resultType == ScalarResult.Logical, out _);
         if (conditionOnly) { formula = TokenText((0, start)) + formula + TokenText((end, tokens.Count)); }
         if (formula.Length > MaxFormulaLength) { Limit("Shared scalar comparisons exceed the XLSX 8192-character bound."); }
         CheckNesting(formula, "Shared scalar comparisons");
         return formula;
+
+        string RenderOrderedCall(int first, int last)
+        {
+            // Native AND/OR in a packed Calc formula can report a later argument's error.
+            var args = new List<string>();
+            var argument = first + 1;
+            for (var index = argument; index < last - 1; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var token = tokens[index];
+                if (token.GroupEnd > index) { index = token.GroupEnd; }
+                else if (token.NativeScalarEnd > index) { index = token.NativeScalarEnd - 1; }
+                else if (token.Text == ",") { AddArgument(index); }
+            }
+            AddArgument(last - 1);
+            var failure = scope.Bind("fault" + Dimension(first), FirstExpressionError(args));
+            return $"IF(ISERROR({failure}),{failure},{tokens[first].Text}{string.Join(',', args)}))";
+
+            void AddArgument(int boundary)
+            {
+                args.Add(scope.Bind("arg" + Dimension(argument), Render(argument, boundary)));
+                argument = boundary + 1;
+            }
+        }
+
+        string Render(int first, int last)
+        {
+            var result = new StringBuilder();
+            for (var index = first; index < last; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var token = tokens[index];
+                if (computed && token.Text is ("AND(" or "OR(") && token.NativeScalarEnd > index + 1 && token.NativeScalarEnd <= last
+                    && tokens.FindIndex(index + 1, token.NativeScalarEnd - index - 2,
+                        static item => item is { ScalarComparison: true, GeneratedLet: not null }) >= 0)
+                {
+                    result.Append(RenderOrderedCall(index, token.NativeScalarEnd));
+                    index = token.NativeScalarEnd - 1;
+                    continue;
+                }
+                if (token.DeferredComparison is not { } comparison)
+                {
+                    if (token is { ScalarComparison: true, GeneratedLet: { } program })
+                    {
+                        foreach (var declaration in program.Declarations) { scope.BindName(declaration.Name, declaration.Value); }
+                        result.Append(program.Result);
+                    }
+                    else { AppendToken(result, token); }
+                    continue;
+                }
+                var value = equality is not null && IsEquality(comparison.Operator) ? equality : order;
+                if (pack)
+                {
+                    result.Append("INDEX(").Append(value).Append(',').Append(Dimension(positions[comparison.Operands])).Append(')');
+                }
+                else { result.Append(value); }
+                result.Append(comparison.Operator).Append('0');
+            }
+            return result.ToString();
+        }
 
         (string Order, string? Equality) BindOrder()
         {

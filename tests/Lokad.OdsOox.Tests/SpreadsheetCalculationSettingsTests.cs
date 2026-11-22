@@ -213,6 +213,19 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
         await SpreadsheetFormulaTests.Validate(output);
     }
 
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public async Task ComputedTextEqualityFollowsExplicitCaseSensitivity(string setting, bool exact)
+    {
+        using var input = Input($"<table:calculation-settings table:case-sensitive=\"{setting}\"/>", "([.A2]&\"\")<>\"X\"");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f"));
+        Assert.Equal(exact, formula.Value.Contains("NOT(EXACT(", StringComparison.Ordinal));
+        await SpreadsheetFormulaTests.Validate(output);
+    }
+
     [Fact]
     public async Task ExplicitTextOrderingReportsOnlyTheAffectedFormula()
     {
