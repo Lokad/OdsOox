@@ -9,18 +9,19 @@ internal static class WordParagraphTabsWriter
         WordListParagraph? list, bool relative, ConversionContext context)
     {
         var current = format.Tabs; var numbered = list?.Layout.Tab;
-        if (current is null && numbered is null) { return; }
         var inherited = current is null ? null : nativeBase?.Tabs;
-        if ((current?.Count ?? 0) == 0 && (inherited?.Count ?? 0) == 0 && numbered is null) { return; }
-        int? implicitStop = (current?.Count ?? 0) != 0 && (format.FirstLine ?? list?.Layout.FirstLine ?? 0) < 0 ? format.LeadingIndent(list) : null;
+        var leading = format.LeadingIndent(list);
+        var realIndent = list?.IndentTab;
+        var indentStop = realIndent ?? ((current?.Count ?? 0) != 0 && (format.FirstLine ?? list?.Layout.FirstLine ?? 0) < 0 ? leading : (int?)null);
+        if ((current?.Count ?? 0) == 0 && (inherited?.Count ?? 0) == 0 && numbered is null && indentStop is null) { return; }
         var sourceIndex = 0; var inheritedIndex = 0;
         await Start(writer, "tabs").ConfigureAwait(false);
-        while (sourceIndex < (current?.Count ?? 0) || inheritedIndex < (inherited?.Count ?? 0) || numbered is not null || implicitStop is not null)
+        while (sourceIndex < (current?.Count ?? 0) || inheritedIndex < (inherited?.Count ?? 0) || numbered is not null || indentStop is not null)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            long source = current is not null && sourceIndex < current.Count ? Position(current[sourceIndex], format.LeadingIndent(list)) : long.MaxValue;
+            long source = current is not null && sourceIndex < current.Count ? Position(current[sourceIndex], leading) : long.MaxValue;
             long previous = inherited is not null && inheritedIndex < inherited.Count && nativeBase is not null ? Position(inherited[inheritedIndex], nativeBase.LeadingIndent(null)) : long.MaxValue;
-            var position = Math.Min(Math.Min(source, previous), Math.Min(numbered ?? long.MaxValue, implicitStop ?? long.MaxValue));
+            var position = Math.Min(Math.Min(source, previous), Math.Min(numbered ?? long.MaxValue, indentStop ?? long.MaxValue));
             if (position == source && current is not null)
             {
                 var stop = current[sourceIndex++];
@@ -29,11 +30,11 @@ internal static class WordParagraphTabsWriter
                 var alignment = numbered == position && stop.Alignment == (format.Direction == ParagraphDirection.RightToLeft ? "right" : "left") && stop.Leader == "none" ? "num" : stop.Alignment;
                 await Tab(alignment, position, stop.Leader).ConfigureAwait(false);
             }
-            else if (numbered == position) { await Tab("num", position, "none").ConfigureAwait(false); }
+            else if (numbered == position || realIndent == position) { await Tab("num", position, "none").ConfigureAwait(false); }
             else { await Tab("clear", position, "none").ConfigureAwait(false); }
             if (previous == position) { inheritedIndex++; }
             if (numbered == position) { numbered = null; }
-            if (implicitStop == position) { implicitStop = null; }
+            if (indentStop == position) { indentStop = null; }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
 

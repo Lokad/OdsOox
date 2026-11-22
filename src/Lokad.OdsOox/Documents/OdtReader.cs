@@ -48,7 +48,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         styles.Prepare(settings.TabsRelativeToIndent);
         pages.LineNumbering?.Prepare(styles, context);
         Notes.Prepare(styles);
-        numbering.Prepare();
+        numbering.Prepare(settings.ShowsEmptyListSuffix);
         tables.Prepare();
         graphics.Prepare();
         pages.Prepare(contentNeeds.PageSequence);
@@ -544,6 +544,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 Left = explicitProperties.Left ?? (list.NumberingId is null ? list.Layout.Left : null),
                 FirstLine = explicitProperties.FirstLine ?? (list.NumberingId is null ? 0 : null)
             } };
+            list = numbering.ApplyIndentTab(list, format.Paragraph, styles.RelativeTabs);
         }
         return (format, list);
     }

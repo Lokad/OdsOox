@@ -342,6 +342,11 @@ paragraph-style hints discovered before output.
 Supported labels are decimal, repeated Latin letters (a…z, aa, bb…), Roman, suppressed labels
 and Unicode bullets. Modern label alignment maps margins, indents, tabs, separators and fonts;
 legacy positioning supports zero minimum label distance. Counter overflow/nesting bounds fail.
+Authored list tabs can extend past the hanging indent. Other tabbed levels keep a fallback at
+the text indent. An empty label omits its separator and list tab unless Writer's
+`NoNumberingShowFollowBy` is enabled. Visible custom labels keep their separators.
+Word compatibility mode 15 requires loss permission when it would replace a later authored
+list tab with the hanging-indent stop.
 
 Named `number:num-list-format` templates retain literal text and reordered/repeated level
 placeholders in ordinary lists and outlines. `style:num-list-format-name` overrides legacy

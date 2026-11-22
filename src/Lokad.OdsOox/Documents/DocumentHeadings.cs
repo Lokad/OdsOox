@@ -55,7 +55,10 @@ internal sealed class DocumentHeadings(TextNumbering numbering, IMemoryBudget bu
         }
         counter.HasNumber = true;
         for (var deeper = level + 1; deeper < counters.Count; deeper++) { counters[deeper].HasNumber = false; }
-        if (definition is null || levels[level].Format == "none" && levels[level].LabelFormat is null) { return (level, null); }
+        var selected = levels[level];
+        if (definition is null || selected.Format == "none" && selected.LabelFormat is null
+            && selected.Layout.Left == 0 && selected.Layout.FirstLine == 0
+            && (!numbering.ShowsEmptyListSuffix || selected.Layout.Suffix == "nothing")) { return (level, null); }
         var pattern = format.Pattern ??= numbering.Pattern(definition.DisplayName, levels);
         // Only the active prefix participates; deeper retained slots are reset and reused.
         var active = new List<ListCounter>(level + 1);
@@ -63,7 +66,7 @@ internal sealed class DocumentHeadings(TextNumbering numbering, IMemoryBudget bu
         {
             active.Add(counters[index]);
         }
-        return (level, new(numbering.Numbering(pattern, active), level, levels[level].Layout));
+        return (level, numbering.Numbering(pattern, active));
     }
 
     public void Dispose() => memory.Dispose();

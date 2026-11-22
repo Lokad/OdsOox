@@ -165,9 +165,9 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                         }
                         frame.State.Counter.HasNumber = true;
                     }
-                    var number = numbered
-                        ? numbering.Numbering(frame.Pattern, counters) : (int?)null;
-                    await paragraph(xml, writer, new(number, frame.Level, frame.Levels[frame.Level].Layout)).ConfigureAwait(false);
+                    var layout = numbered ? numbering.Numbering(frame.Pattern, counters)
+                        : new WordListParagraph(null, frame.Level, frame.Pattern.Levels[frame.Level].Layout);
+                    await paragraph(xml, writer, layout).ConfigureAwait(false);
                     frame.FirstParagraph = false;
                 }
                 else if (frame.ItemDepth >= 0 && reader.Depth == frame.ItemDepth + 1 && xml.Is(Text, "list"))

@@ -64,7 +64,10 @@ internal sealed class ListCounter(int value, ListCounterDomain domain)
 }
 internal sealed class ListCounterDomain { public WordNumberingInstance? Current { get; set; } }
 internal sealed record SourceListState(ListStyleDefinition? Style, ListCounter Counter);
-internal sealed record WordListParagraph(int? NumberingId, int Level, ListLevelLayout Layout);
+internal sealed record WordListParagraph(int? NumberingId, int Level, ListLevelLayout Layout)
+{
+    public int? IndentTab { get; init; }
+}
 
 internal sealed class TextNumbering : IDisposable
 {
@@ -80,6 +83,9 @@ internal sealed class TextNumbering : IDisposable
     private readonly Dictionary<string, SourceListState> identities = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, TextStyleReference> hints = [];
     private long retained;
+    public bool ShowsEmptyListSuffix { get; private set; }
+    public bool UsesExplicitListTabs { get; private set; }
+    public string? LaterListTabPart { get; private set; }
     public IEnumerable<WordListPattern> Patterns => patterns.Values;
     public IReadOnlyList<WordNumberingInstance> Instances => instances;
     public bool HasParts => patterns.Count != 0;
@@ -129,8 +135,9 @@ internal sealed class TextNumbering : IDisposable
         return null;
     }
 
-    public void Prepare()
+    public void Prepare(bool showsEmptyListSuffix)
     {
+        ShowsEmptyListSuffix = showsEmptyListSuffix;
         var part = context.Part;
         foreach (var definition in definitions.Values)
         {
@@ -150,6 +157,8 @@ internal sealed class TextNumbering : IDisposable
                     && !labelFormats.TryGetValue((level.StylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out labelFormat)
                     && !labelFormats.TryGetValue((TextStyleScope.Named, name), out labelFormat))
                 { context.Invalid("A list level references a missing label format in its document scope."); }
+                UsesExplicitListTabs |= level.Layout.Tab is not null
+                    && (showsEmptyListSuffix || level.Format != "none" || level.LabelKind != ListLabelKind.Legacy);
                 definition.Levels[index] = level with { Font = font, FontAliases = default, LabelFormat = labelFormat };
             }
         }
@@ -218,7 +227,10 @@ internal sealed class TextNumbering : IDisposable
             { LabelKind = level.LabelKind };
         }
         for (var index = 0; index < compiled.Length; index++)
-        { if (!compiled[index].CustomLabel) { compiled[index] = compiled[index] with { Text = LegacyText(index, compiled, null) }; } }
+        {
+            var level = compiled[index];
+            compiled[index] = WithLabel(level, level.CustomLabel ? level.Text : LegacyText(index, compiled, null));
+        }
         var pattern = new WordListPattern(name, compiled);
         if (patterns.TryGetValue(pattern, out var existing)) { ResetScratch(); return existing; }
         Admit(8192 + characters * 4);
@@ -228,7 +240,7 @@ internal sealed class TextNumbering : IDisposable
         return pattern;
     }
 
-    public int Numbering(WordListPattern pattern, IReadOnlyList<ListCounter> counters)
+    public WordListParagraph Numbering(WordListPattern pattern, IReadOnlyList<ListCounter> counters)
     {
         var level = counters.Count - 1;
         var counter = counters[level];
@@ -282,7 +294,8 @@ internal sealed class TextNumbering : IDisposable
                 var definition = pattern.Levels[index];
                 if (level == 0 || !definition.CustomLabel && definition.Format is "bullet" or "none") { continue; }
                 var value = definition.CustomLabel ? BindCustomText(definition.Text, literals) : LegacyText(index, pattern.Levels, literals);
-                if (value != definition.Text) { overrides[index] = definition with { Text = value, Start = index == level ? counter.Value : definition.Start }; }
+                if (value != definition.Text)
+                { overrides[index] = WithLabel(definition, value) with { Start = index == level ? counter.Value : definition.Start }; }
             }
             long retainedText = 0;
             foreach (var definition in overrides) { retainedText = checked(retainedText + (definition?.Text.Length ?? 0)); }
@@ -296,7 +309,40 @@ internal sealed class TextNumbering : IDisposable
         }
         instance.Values[level] = counter.Value;
         for (var index = level + 1; index < 9; index++) { instance.Values[index] = null; }
-        return instance.Id;
+        return new(instance.Id, level, (instance.Overrides[level] ?? pattern.Levels[level]).Layout);
+    }
+
+    public WordListParagraph ApplyIndentTab(WordListParagraph list, WordParagraphFormat paragraph, bool relative)
+    {
+        if (!UsesExplicitListTabs || list.NumberingId is null || list.Layout.Suffix != "tab"
+            || (paragraph.FirstLine ?? list.Layout.FirstLine) >= 0) { return list; }
+
+        var indent = paragraph.LeadingIndent(list);
+        if (list.Layout.Tab == indent) { return list; }
+        if (list.Layout.Tab is { } authored && authored > indent)
+        {
+            // Writer keeps the indent as a fallback if an ordinary stop already
+            // lies between that indent and the additional list stop.
+            var stops = paragraph.Tabs;
+            if (stops is null || !stops.Any(stop =>
+            {
+                var position = stop.Position + (relative ? (long)indent : 0);
+                return position >= indent && position < authored;
+            }))
+            {
+                LaterListTabPart ??= context.Part ?? "content.xml";
+                return list;
+            }
+        }
+        return list with { IndentTab = indent };
+    }
+
+    private WordListLevel WithLabel(WordListLevel level, string text)
+    {
+        // An invisible list label contributes neither its separator nor its additional tab stop.
+        if (!ShowsEmptyListSuffix && level.Format == "none" && text.Length == 0 && level.Layout.Suffix != "nothing")
+        { return level with { Text = text, Layout = level.Layout with { Suffix = "nothing", Tab = null } }; }
+        return text == level.Text ? level : level with { Text = text };
     }
 
     private string LegacyText(int index, IReadOnlyList<WordListLevel> levels, IReadOnlyList<string?>? literals)

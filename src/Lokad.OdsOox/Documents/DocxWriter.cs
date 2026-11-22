@@ -17,7 +17,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private WordHyphenationBoundary? boundaryHyphenation;
     private bool HasFontTable => styles.HasFontFaces || fonts.HasParts;
     private bool? TrackChanges => settings.ProtectionEnablesTracking ? true : revisions.TrackChanges;
-    private bool HasSettings => pages.MirrorMargins || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any
+    private bool HasSettings => pages.MirrorMargins || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || numbering.UsesExplicitListTabs
         || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null
         || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || boundaryHyphenation is not null || styles.HasTextOpacity || TrackChanges is not null;
 
@@ -74,6 +74,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         }
         await images.WriteReferencedThumbnailAsync(archive, "word").ConfigureAwait(false);
         boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
+        var modernLayout = modernFootnotes || boundaryHyphenation is { Allow: false };
+        if (modernLayout && numbering.LaterListTabPart is { } listTabPart)
+        {
+            var part = context.Part; context.Part = listTabPart;
+            try { context.Unsupported("Word compatibility mode 15 cannot retain the authored list tab beyond the hanging indent. Lossy conversion keeps the mode required by page-wide footnotes or boundary hyphenation."); }
+            finally { context.Part = part; }
+        }
         foreach (var part in properties.Parts)
         { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
         await WritePartAsync("word/styles.xml", async writer =>
@@ -246,7 +253,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     { await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
-                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity, boundaryHyphenation, modernFootnotes).ConfigureAwait(false);
+                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity, boundaryHyphenation, modernLayout,
+                    numbering.UsesExplicitListTabs && !modernLayout).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await settings.WriteRevisionSessionsAsync(writer).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
