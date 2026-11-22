@@ -197,6 +197,7 @@ internal sealed partial class OpenFormula
         var text = token.Text;
         if (text.Length == 0)
         {
+            if (token.IndexComparison is not null) { Limit("A formula exceeds the XLSX 8192-character bound."); }
             if (token.ProductFactor is not { } factor) { throw new InvalidOperationException("A deferred permutation has no consumer."); }
             text = factor.Standalone ??= RenderArrayPermutation(factor.Call, factor.Value, repetition: false);
             if (output.Length + text.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }

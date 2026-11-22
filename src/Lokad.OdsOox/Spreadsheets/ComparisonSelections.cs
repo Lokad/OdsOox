@@ -85,7 +85,11 @@ internal sealed partial class OpenFormula
     private SelectionExpression? ReadSelectionExpression((int Start, int End) argument)
     {
         if (!IsScalarArithmetic(argument, allowSelection: true, allowComparison: true)) { return null; }
-        var steps = ReadArithmeticSteps(argument.Start, argument.End, pointwise: false, includeSelections: true, out _);
+        return CaptureSelectionExpression(ReadArithmeticSteps(argument.Start, argument.End, pointwise: false, includeSelections: true, out _));
+    }
+
+    private SelectionExpression CaptureSelectionExpression(List<ArithmeticStep> steps)
+    {
         List<Token> leaves = [];
         for (var index = 0; index < steps.Count; index++)
         {

@@ -103,6 +103,24 @@ internal sealed partial class OpenFormula
     private static bool CanShareComparisonArguments(string function)
         => function is "AND(" or "OR(" or "NOT(" or "IF(";
 
+    private IEnumerable<(int Start, int End)> ScalarArgumentRanges(int first, int last)
+    {
+        var begin = first + 1;
+        for (var index = begin; index < last - 1; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index];
+            if (token.GroupEnd > index) { index = token.GroupEnd; }
+            else if (token.NativeScalarEnd > index) { index = token.NativeScalarEnd - 1; }
+            else if (token.Text == ",")
+            {
+                yield return (begin, index);
+                begin = index + 1;
+            }
+        }
+        yield return (begin, last - 1);
+    }
+
     private ScalarResult ReadScalarResult(int start, int end)
     {
         (start, end) = Unwrap((start, end));
@@ -241,24 +259,12 @@ internal sealed partial class OpenFormula
         {
             // Native AND/OR in a packed Calc formula can report a later argument's error.
             var args = new List<string>();
-            var argument = first + 1;
-            for (var index = argument; index < last - 1; index++)
+            foreach (var (start, end) in ScalarArgumentRanges(first, last))
             {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                var token = tokens[index];
-                if (token.GroupEnd > index) { index = token.GroupEnd; }
-                else if (token.NativeScalarEnd > index) { index = token.NativeScalarEnd - 1; }
-                else if (token.Text == ",") { AddArgument(index); }
+                args.Add(scope.Bind("arg" + Dimension(start), Render(start, end)));
             }
-            AddArgument(last - 1);
             var failure = scope.Bind("fault" + Dimension(first), FirstExpressionError(args));
             return $"IF(ISERROR({failure}),{failure},{tokens[first].Text}{string.Join(',', args)}))";
-
-            void AddArgument(int boundary)
-            {
-                args.Add(scope.Bind("arg" + Dimension(argument), Render(argument, boundary)));
-                argument = boundary + 1;
-            }
         }
 
         string Render(int first, int last)

@@ -168,6 +168,29 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("AND", 4)]
+    [InlineData("IF", 2)]
+    public async Task MultipleIndexComparisonsFitOneFormulaAndKeepTheSavedBoolean(string function, int count)
+    {
+        var predicates = Enumerable.Range(0, count).Select(index =>
+        {
+            var row = function == "IF" ? index + 2 : 2;
+            return $"INDEX([.${(char)('D' + index * 4)}$100:.${(char)('F' + index * 4)}$102];[.$A${row}];[.$C${index + 2}])=[.$C$7]";
+        });
+        var expression = function == "IF" ? $"IF({string.Join(';', predicates)};FALSE())" : $"AND({string.Join(';', predicates)})";
+        using var input = Input(Cell("of:=" + expression, "boolean", "true"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", formula.Attribute("t")?.Value);
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal("1", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData(48, false, false, false)]
     [InlineData(60, false, false, true)]
     [InlineData(60, true, false, true)]
