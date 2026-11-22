@@ -282,6 +282,12 @@ require loss permission. Recalculation uses the consumer's coercion and error ru
 `IFNA` keeps a live scalar fallback for `#N/A` and propagates other errors. Both arguments
 are required. Direct area arguments require loss permission.
 
+With default calendar settings, direct worksheet `INDEX`, `ABS` and scalar arithmetic
+can use live selectors over one worksheet reference. Scalar uses intersect the selection
+at the caller. A complete `INDEX` argument to `SUM` consumes the whole selected range,
+counts logical cells, ignores text and preserves column-order errors. Arithmetic inside
+a selector uses the editor's coercion, which can differ for logical and early date text.
+
 `FV`, `PV` and `PMT` keep scalar rates, period counts, amounts and payment timing
 editable. An omitted balance or timing uses zero. Nonzero timing means payment at
 the start of the period. The shared formula preserves precision near zero rates.

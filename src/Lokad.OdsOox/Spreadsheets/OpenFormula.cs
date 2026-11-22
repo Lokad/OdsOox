@@ -62,6 +62,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         variableBalanceBindings = 0;
         financeIndexBindings = 0;
         financeIndexArrayFormula = false;
+        ordinaryIndexArithmetic = false;
         hasPermutationProduct = false;
         arrayFormula = false;
         usesSearch = false;
@@ -81,6 +82,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var callSequence = 0;
         bool? hasPowerSyntax = null;
         bool? hasPermutationSyntax = null;
+        bool? hasIndexSyntax = null;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -116,6 +118,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsScalarFinance(call.Name) => CompileScalarFinance(call),
                         "INDEX" when call.FinanceIndex && !call.IndexHasArea => TokenText((call.Opening, tokens.Count)) + ")",
                         "INDEX" when call.FinanceIndex || InScalarIndexContext() || IsFinanceIndexSelection(call) => CompileScalarIndex(call),
+                        "INDEX" when CanProjectOrdinaryIndex(call, position) => CompileWorksheetIndexProjection(call, InnermostMappedCall()),
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "IRR" => CompileIrr(call),
@@ -128,6 +131,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
+                        "SUM" when call.HasOrdinaryIndex => CompileWorksheetSum(call),
+                        "ABS" when call.HasOrdinaryIndex => CompileWorksheetAbs(call),
                         "DATE" => CompileDate(call),
                         "DAYS" => CompileDays(call),
                         "DAYS360" => CompileDays360(call),
@@ -371,7 +376,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var mappedIndex = function == "INDEX" && (InScalarIndexContext()
+                var ordinaryIndex = function == "INDEX" ? ReadWorksheetIndexUse() : WorksheetIndexUse.Native;
+                var mappedIndex = function == "INDEX" && (ordinaryIndex != WorksheetIndexUse.Native || InScalarIndexContext()
                     || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 } || IsCashFlowProjection(InnermostMappedCall()) || InArrayCalculation()
                     && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
                 var financeIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
@@ -386,8 +392,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
                     && (InLetComposition() || HasPowerSyntax() || (function is "IFERROR" or "ISERROR")
                         && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
+                composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
+                    && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
-                    ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex } : null;
+                    ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null)
                 {
@@ -424,8 +432,19 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         foreach (var token in tokens) { AppendToken(output, token); }
         NeedsUnicodeTextPositions |= usesSearch;
         var formula = output.ToString();
-        if (HasSeparateArithmeticScopes(formula) && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
-        { formula = RenderCombinedScope(generated.Program, 0, "arithmetic expression") ?? formula; }
+        if ((ordinaryIndexArithmetic || HasSeparateArithmeticScopes(formula)) && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
+        {
+            var program = generated.Program;
+            if (ordinaryIndexArithmetic && program.ArrayEagerError is { } error)
+            {
+                var eager = NextVariableBalanceBinding();
+                program = new([.. program.Declarations, new(eager, error)], $"IF(ISERROR({eager}),{eager},{program.Result})");
+                var expression = RenderCombinedScope(program, 0, "INDEX arithmetic");
+                if (expression is null) { Limit("INDEX arithmetic exceeds the XLSX formula bounds."); }
+                else { formula = expression; }
+            }
+            else { formula = RenderCombinedScope(program, 0, "arithmetic expression") ?? formula; }
+        }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
         return new(formula, recalculate, arrayFormula || financeIndexArrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
 
@@ -433,6 +452,42 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
         bool InScalarIndexContext() => InnermostMappedCall() is { } parent
             && (IsParityFunction(parent.Name) || IsMappedTextFunction(parent.Name));
+
+        WorksheetIndexUse ReadWorksheetIndexUse()
+        {
+            if (!CanProjectWorksheetIndex()) { return WorksheetIndexUse.Native; }
+            var last = frames.FindLastIndex(static frame => frame.Function);
+            if (last < 0) { return WorksheetIndexUse.Scalar; }
+            return tokens[frames[last].Opening].Text switch
+            {
+                "ABS(" => WorksheetIndexUse.Scalar,
+                "SUM(" => WorksheetIndexUse.SumRange,
+                _ => WorksheetIndexUse.Native
+            };
+        }
+
+        bool CanProjectWorksheetIndex()
+            => !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation() && DateCalendarSupported && NullYear == 1930;
+
+        bool CanProjectOrdinaryIndex(MappedCall call, int closing)
+        {
+            if (call.WorksheetIndex == WorksheetIndexUse.Native || call.Arguments.Count is < 1 or > 3
+                || !IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: true))
+            { return false; }
+            if (call.WorksheetIndex == WorksheetIndexUse.Scalar && TryScalarIndexCoordinates(call, out var row, out var column)
+                && row <= int.MaxValue && column <= short.MaxValue) { return false; }
+
+            var parent = frames.FindLastIndex(static frame => frame.Function);
+            var following = source.AsSpan(closing + 1).TrimStart();
+            var leading = call.Opening - 1;
+            while (leading >= 0 && tokens[leading].Text == "(") { leading--; }
+            for (var i = frames.Count - 1; i > Math.Max(parent, 0) && !following.IsEmpty && following[0] == ')'; i--)
+            { following = following[1..].TrimStart(); }
+            if (leading >= 0 && tokens[leading].Text is ":" or "!" or "~" || !following.IsEmpty && following[0] is ':' or '!' or '~')
+            { return false; }
+            if (call.WorksheetIndex != WorksheetIndexUse.SumRange) { return true; }
+            return leading < frames[parent].Start && !following.IsEmpty && following[0] is ';' or ')';
+        }
     }
 
     private string? Reference(string source, out FormulaArea? area, out bool explicitRange)

@@ -59,7 +59,7 @@ internal sealed partial class OpenFormula
             { return CompileWorksheetIndexProjection(call, consumer); }
             return UnsupportedReference("INDEX in a " + owner + " operand requires positive literal row and column indexes.");
         }
-        if (call.FinanceIndex && !IsWorksheetIndexRange(call.Arguments[0]))
+        if (call.FinanceIndex && !IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: false))
         { return UnsupportedReference("INDEX in a " + owner + " operand requires one explicit worksheet range."); }
         if (finance && (row > int.MaxValue || column > short.MaxValue))
         {
@@ -76,7 +76,7 @@ internal sealed partial class OpenFormula
 
     private bool IsFinanceIndexSelection(MappedCall call)
         => InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
-            && TryScalarIndexCoordinates(call, out _, out _) && IsWorksheetIndexRange(call.Arguments[0]);
+            && TryScalarIndexCoordinates(call, out _, out _) && IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: false);
 
     private bool TryScalarIndexCoordinates(MappedCall call, out double row, out double column)
     {
@@ -93,9 +93,9 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private bool IsWorksheetIndexRange((int Start, int End) argument)
+    private bool IsWorksheetIndexSource((int Start, int End) argument, bool allowSingleCell)
     {
         var (start, end) = Unwrap(argument);
-        return end == start + 1 && tokens[start].Area is { } area && !IsSingleCell(area) && SameWorksheet(area);
+        return end == start + 1 && tokens[start].Area is { } area && (allowSingleCell || !IsSingleCell(area)) && SameWorksheet(area);
     }
 }

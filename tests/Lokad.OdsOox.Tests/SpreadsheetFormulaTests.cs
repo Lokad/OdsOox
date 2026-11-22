@@ -43,6 +43,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=IFERROR([#REF!];#N/A)", "IFERROR(#REF!,#N/A)")]
     [InlineData("of:=SUM([.$A:.$C])", "SUM($A:$C)")]
     [InlineData("of:=SUM([.$1:.$3])", "SUM($1:$3)")]
+    [InlineData("of:=SUM(INDEX([.B1:.B3];[.E1];1):INDEX([.B1:.B3];3;1))", "SUM(INDEX(B1:B3,E1,1):INDEX(B1:B3,3,1))")]
     [InlineData("of:=['Data O''Brien'.$B2]+[$Other.C$3]", "'Data O''Brien'!$B2+'Other'!C$3")]
     [InlineData("of:=SUM([$First.$A$1:$Last.$B$2])", "SUM('First:Last'!$A$1:$B$2)")]
     [InlineData("of:=Tax_Rate+$$Tax_Rate+'Other'.$$'Tax_Rate'", "Tax_Rate+Tax_Rate+'Other'!Tax_Rate")]
@@ -140,6 +141,41 @@ public sealed class SpreadsheetFormulaTests
         Assert.Contains(operand, formula.Value, StringComparison.Ordinal);
         Assert.Contains("ROW()", formula.Value, StringComparison.Ordinal);
         Assert.Contains("COLUMN()", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("INDEX([.B1:.D3];[.E1];[.E2])", "E2,E1")]
+    [InlineData("(INDEX([.B1:.D3];[.E1];0))+1/0", "1/0")]
+    [InlineData("ABS(1/0+INDEX([.B1:.D3];[.E1];[.E2]))", "ABS(")]
+    public async Task WorksheetIndexExpressionsResolveLiveCoordinates(string source, string operand)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains(operand, formula.Value, StringComparison.Ordinal);
+        Assert.Contains("INDEX(B1:D3,", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ROW()", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("COLUMN()", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("SUM(7;((INDEX([.B1:.D3];[.E1];0)));2)")]
+    [InlineData("SUM(INDEX([.B1:.D3]);INDEX([.B1];[.E1];1))")]
+    public async Task SumUsesWholeIndexSelection(string source)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("ISTEXT(INDEX(B1:D3,", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("SUM(", formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("ROW()", formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("COLUMN()", formula.Value, StringComparison.Ordinal);
         await Validate(output);
     }
 

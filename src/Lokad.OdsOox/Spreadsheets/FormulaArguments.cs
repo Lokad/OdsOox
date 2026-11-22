@@ -13,6 +13,8 @@ internal sealed partial class OpenFormula
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
         public bool FinanceIndex { get; init; }
+        public WorksheetIndexUse WorksheetIndex { get; init; }
+        public bool HasOrdinaryIndex { get; set; }
         public bool IndexHasArea { get; set; }
         public string? FinanceSelectionFailure { get; set; }
         public bool HasFinanceIndexProjection { get; set; }

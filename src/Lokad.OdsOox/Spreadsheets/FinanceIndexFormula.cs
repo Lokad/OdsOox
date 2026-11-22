@@ -6,6 +6,9 @@ internal sealed partial class OpenFormula
 {
     private int financeIndexBindings;
     private bool financeIndexArrayFormula;
+    private bool ordinaryIndexArithmetic;
+
+    private enum WorksheetIndexUse { Native, Scalar, SumRange }
 
     private readonly record struct FinanceSliceKey(string Source, string Row, string Column, int Arity);
     private readonly record struct FinanceIndexOrdinals(string RawRow, string RawColumn, string Row, string Column, string First);
@@ -25,17 +28,19 @@ internal sealed partial class OpenFormula
             => selector == "0" ? fallback : char.IsAsciiDigit(selector[0]) ? selector : $"IF({selector},{selector},{fallback})";
     }
 
-    private string? CompileWorksheetIndexProjection(MappedCall call, MappedCall consumer)
+    private string? CompileWorksheetIndexProjection(MappedCall call, MappedCall? consumer)
     {
-        var parity = IsParityFunction(consumer.Name);
-        var text = IsMappedTextFunction(consumer.Name);
-        var operand = parity ? "parity" : text ? consumer.Name : "finance";
+        var ordinary = call.WorksheetIndex != WorksheetIndexUse.Native;
+        var consumerName = consumer?.Name ?? "";
+        var parity = IsParityFunction(consumerName);
+        var text = IsMappedTextFunction(consumerName);
+        var operand = parity ? "parity" : text ? consumerName : "finance";
         if (call.Arguments.Count is < 1 or > 3)
         { return UnsupportedReference($"INDEX in a {operand} operand requires at most three arguments for a worksheet range."); }
-        if (!IsWorksheetIndexRange(call.Arguments[0]))
+        if (!IsWorksheetIndexSource(call.Arguments[0], allowSingleCell: ordinary))
         { return UnsupportedReference($"INDEX in a {operand} operand requires one explicit worksheet range."); }
         var array = InAuthoredArrayCalculation();
-        var reduction = array && IsArrayDepreciation(consumer.Name) ? DepreciationArrayConsumer(consumer) : null;
+        var reduction = array && consumer is not null && IsArrayDepreciation(consumerName) ? DepreciationArrayConsumer(consumer) : null;
         if (namedDefinition || validationScalar || validationRange || array && reduction is null)
         { return UnsupportedReference(parity || text ? $"INDEX with live {operand} positions requires a scalar worksheet formula."
             : "INDEX with live finance positions requires a scalar worksheet formula or an SLN or SYD slice in SUMPRODUCT or a paired statistic."); }
@@ -44,9 +49,10 @@ internal sealed partial class OpenFormula
         if (!ScalarArgument(call, Selector(1)) || !ScalarArgument(call, Selector(2))) { return null; }
 
         var prefix = "_xlpm.ix." + (financeIndexBindings++).ToString(CultureInfo.InvariantCulture) + ".";
-        var scope = new LetScope(prefix, true, consumer.Name == "VDB" || array ? NextVariableBalanceBinding : null);
+        var scope = new LetScope(prefix, true, ordinary || consumerName == "VDB" || array ? NextVariableBalanceBinding : null);
         FinanceIndexOrdinals? ordinals = null;
-        var (row, column, selector) = reduction is not null && LiteralPosition(1, int.MaxValue, out var rowLiteral)
+        var (row, column, selector) = (reduction is not null || call.WorksheetIndex == WorksheetIndexUse.SumRange)
+                && LiteralPosition(1, int.MaxValue, out var rowLiteral)
                 && LiteralPosition(2, short.MaxValue, out var columnLiteral)
             ? (rowLiteral, columnLiteral, null) : BindSelectors();
 
@@ -69,13 +75,17 @@ internal sealed partial class OpenFormula
             var key = new FinanceSliceKey(range, Argument(Selector(1)), Argument(Selector(2)), call.Arguments.Count);
             var slice = new FinanceIndexSlice(key, height, width, row, column, selector, ordinals);
             call.FinanceSlice = slice;
-            RegisterDepreciationArrayOperand(consumer, reduction);
+            if (consumer is not null) { RegisterDepreciationArrayOperand(consumer, reduction); }
             expression = scope.Finish(call, slice.Value(slice.Reference(range)));
+        }
+        else if (call.WorksheetIndex == WorksheetIndexUse.SumRange)
+        {
+            expression = scope.Finish(call, OrdinaryReference(row, column, null));
         }
         else
         {
             var selected = Intersect();
-            if (parity || text)
+            if (parity || text || ordinary)
             {
                 selected = scope.Bind("selected", selected);
                 scope.ArrayEagerError = $"IF({failure},{selected},0)";
@@ -84,7 +94,12 @@ internal sealed partial class OpenFormula
         }
         CheckNesting(expression, "INDEX");
         call.FinanceSelectionFailure = failure;
-        consumer.HasFinanceIndexProjection = true;
+        if (consumer is not null)
+        {
+            if (ordinary) { consumer.HasOrdinaryIndex = true; }
+            else { consumer.HasFinanceIndexProjection = true; }
+        }
+        ordinaryIndexArithmetic |= ordinary && !frames.Exists(static frame => frame.Function);
         // The generated selector vector needs an array record even though the source formula is scalar.
         financeIndexArrayFormula = true;
         return expression;
@@ -119,9 +134,20 @@ internal sealed partial class OpenFormula
             var (first, _) = Unwrap(call.Arguments[0]);
             var (localRow, localColumn, misses) =
                 BindFinanceIntersection(scope, range, height, width, row, column, tokens[first].Area?.First.Sheet is not null);
+            if (ordinary) { return OrdinaryReference(localRow, localColumn, misses); }
             var selectedRow = $"IF(ISERROR({selector}),{selector},IF({failure},{row},IF({misses},#VALUE!,{localRow})))";
             var selectedColumn = $"IFERROR(IF({failure},{column},{localColumn}),1)";
             return $"INDEX({range},{selectedRow},{selectedColumn})";
+        }
+
+        string OrdinaryReference(string selectRow, string selectColumn, string? misses)
+        {
+            // Native INDEX could coerce the shifted column a second time in Calc's two-argument form.
+            var outsideRow = $"{height}+1";
+            var fault = selector is null ? outsideRow : $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{outsideRow}))";
+            var insideRow = misses is null ? selectRow : $"IF({misses},#VALUE!,{selectRow})";
+            var insideColumn = misses is null ? selectColumn : $"IF({misses},1,{selectColumn})";
+            return $"INDEX({range},IF({failure},{fault},{insideRow}),IF({failure},1,{insideColumn}))";
         }
 
         (int Start, int End) Selector(int slot) => slot < call.Arguments.Count ? call.Arguments[slot] : default;
@@ -137,6 +163,78 @@ internal sealed partial class OpenFormula
             { return Argument(argument); }
             computed = true;
             return BindCalcScalarOperand(scope, stem, argument);
+        }
+    }
+
+    private string CompileWorksheetAbs(MappedCall call)
+    {
+        RequireArguments(call, 1);
+        var scope = new LetScope("", InLetComposition(), NextVariableBalanceBinding);
+        var operand = BindGuardedScalarOperand(scope, call.Arguments[0], out var error);
+        var result = $"ABS({operand})";
+        if (error is not null) { result = $"IF(ISERROR({error}),{error},{result})"; }
+        var expression = scope.Finish(call, result);
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
+
+    private string CompileWorksheetSum(MappedCall call)
+    {
+        var scope = new LetScope("", InLetComposition(), NextVariableBalanceBinding);
+        var arguments = new string[call.Arguments.Count];
+        List<string> eagerErrors = [];
+        List<string> referenceErrors = [];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var argument = call.Arguments[i];
+            var (start, end) = Unwrap(argument);
+            if (end == start + 1 && tokens[start] is { FinanceSelectionFailure: { } failure, GeneratedLet: { } selection })
+            {
+                foreach (var binding in selection.Declarations) { scope.BindName(binding.Name, binding.Value); }
+                var numbers = BindReference(selection.Result, false);
+                eagerErrors.Add(scope.Bind("selectionError", $"IF({failure},INDEX({numbers},1,1),0)"));
+                arguments[i] = numbers;
+            }
+            else if (end == start + 1 && tokens[start].Area is { } area && SameWorksheet(area))
+            { arguments[i] = BindReference(tokens[start].Text, IsSingleCell(area)); }
+            else if (IsLiteralOperandError(argument))
+            {
+                arguments[i] = TokenText(argument);
+                referenceErrors.Add(arguments[i]);
+            }
+            else if (start < end && !(end == start + 1 && (tokens[start].NumericLiteral || tokens[start].Text.StartsWith('"')))
+                && (IsScalarTest(argument) || GeneratedLetOperand(argument) is not null))
+            {
+                var value = BindGuardedScalarOperand(scope, argument, out var error);
+                if (error is not null) { eagerErrors.Add(error); }
+                eagerErrors.Add(scope.Bind("scalarError", ScalarResultError(value)));
+                arguments[i] = value;
+            }
+            else { arguments[i] = TokenText(argument); }
+        }
+        // Positions and other expressions fail in authored order. SUM then reads references
+        // from the last argument to the first, and cells within each range by column.
+        referenceErrors.Reverse();
+        var errorOrder = scope.Bind("firstError", FirstExpressionError([.. eagerErrors, .. referenceErrors]));
+        var sum = NativeCall(call.Name, arguments);
+        var expression = scope.Finish(call, $"IF(ISERROR({errorOrder}),{errorOrder},{sum})");
+        CheckNesting(expression, call.Name);
+        return expression;
+
+        string BindReference(string reference, bool singleCell)
+        {
+            // Calc sums referenced logicals and ignores text, including a formula returning empty text.
+            var numbers = scope.Bind("numbers", CoerceSumProductOperand(reference));
+            if (singleCell) { referenceErrors.Add(numbers); }
+            else
+            {
+                var rows = BindOperandExtent(scope, "rows", "ROWS", numbers, null);
+                var columns = BindOperandExtent(scope, "columns", "COLUMNS", numbers, null);
+                var scan = $"SUMPRODUCT(--ISERROR({numbers}))>0";
+                referenceErrors.Add(scope.Bind("cellError", BindFirstColumnError(scope, numbers, rows, columns, scan, "0")));
+            }
+            return numbers;
         }
     }
 
