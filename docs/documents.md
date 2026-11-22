@@ -133,6 +133,11 @@ their unbound native definitions cannot retain an editable color-dependent fill.
 need a bound foreground. Word can freeze automatic fills on reexport or reset transparency on a
 color edit; future editing and cross-reader rendering remain qualified limits.
 
+Embossing, engraving, and outline apply to editable runs, including inherited effects and resets.
+Joint relief and outline require loss permission and keep the relief. An outline with opacity
+uses a stroke carrying that opacity. Relief with opacity requires loss permission and keeps the
+opacity and any outline.
+
 Paragraph/character styles resolve named parents within their family; automatic styles keep
 their declaring-part scope. Body/notes use content.xml automatic styles, headers/footers use
 styles.xml. Missing references, duplicates and inheritance cycles fail. Font aliases resolve in the declaring

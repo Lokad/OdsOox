@@ -90,7 +90,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Start(writer, "styles").ConfigureAwait(false);
             await Start(writer, "docDefaults").ConfigureAwait(false);
             await Start(writer, "rPrDefault").ConfigureAwait(false);
-            await WriteRunPropertiesAsync(writer, styles.Default.Run, null, context).ConfigureAwait(false);
+            // Word accumulates these effects across native styles. Keep ODF overrides on the actual glyph runs.
+            await WriteRunPropertiesAsync(writer, styles.Default.Run.WithoutGlyphEffects(), null, context).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Start(writer, "pPrDefault").ConfigureAwait(false);
             // Enabling the document switch must not enable unselected source paragraphs.
@@ -131,7 +132,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     }
                     await WriteParagraphPropertiesAsync(writer, null, paragraph, null, inherited, styles.RelativeTabs, context).ConfigureAwait(false);
                 }
-                await WriteRunPropertiesAsync(writer, definition.Key.Paragraph ? format.Run : format.Run.ForStyle(), null, context).ConfigureAwait(false);
+                var styleRun = definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
+                await WriteRunPropertiesAsync(writer, styleRun.WithoutGlyphEffects(), null, context).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, definition.DisplayName + " (East Asian)", format.Run).ConfigureAwait(false); }
                 if (styles.HasContextualSpacing && definition.Key.Paragraph && definition.Key.Scope == TextStyleScope.Named)
@@ -188,7 +190,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "type", "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", AsianStyleId(id)).ConfigureAwait(false);
                 await Value(writer, "name", name).ConfigureAwait(false);
-                await WriteRunPropertiesAsync(writer, format.ForAsian().ForStyle(), null, context).ConfigureAwait(false);
+                await WriteRunPropertiesAsync(writer, format.ForAsian().ForStyle().WithoutGlyphEffects(), null, context).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
@@ -506,7 +508,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "jc", alignment).ConfigureAwait(false);
         }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
-        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null, 0, false, revision, null, context).ConfigureAwait(false); }
+        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont.WithoutGlyphEffects(), null, 0, false, revision, null, context).ConfigureAwait(false); }
         else if (revision is { } mark)
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
@@ -534,6 +536,18 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             context.Unsupported("Text opacity without a bound foreground color has no native fill mapping; opacity is omitted.");
             opacity = null;
+        }
+        var outline = format.Outline == true;
+        var relief = format.Relief is WordFontRelief.Embossed or WordFontRelief.Engraved;
+        if (relief && opacity is not null)
+        {
+            context.Unsupported("Word text opacity suppresses native relief; opacity and any outline are retained.");
+            relief = false;
+        }
+        if (relief && outline)
+        {
+            context.Unsupported("Word cannot combine native text outline and relief on the same run; the relief is retained.");
+            outline = false;
         }
         baseline = ValidateBaseline((long)baseline + (combination?.Raise ?? 0), context);
         var size = format.Size;
@@ -584,6 +598,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.ComplexItalic is { } complexItalic) { await Value(writer, "iCs", complexItalic ? "1" : "0").ConfigureAwait(false); }
         if (format.SmallCaps is { } smallCaps) { await Value(writer, "smallCaps", smallCaps ? "1" : "0").ConfigureAwait(false); }
         if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
+        if (relief)
+        {
+            await Value(writer, format.Relief == WordFontRelief.Embossed ? "emboss" : "imprint", "1").ConfigureAwait(false);
+        }
+        else if (outline && opacity is null) { await Value(writer, "outline", "1").ConfigureAwait(false); }
         if (format.Hidden is { } hidden) { await Value(writer, "vanish", hidden ? "1" : "0").ConfigureAwait(false); }
         if (format.AutomaticColor == true) { await Value(writer, "color", "auto").ConfigureAwait(false); }
         else if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
@@ -630,16 +649,18 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (revision is { } mark) { await mark.EmptyAsync(writer).ConfigureAwait(false); }
-        if (opacity is { } alpha) { await WriteTextOpacityAsync(writer, format, alpha).ConfigureAwait(false); }
+        if (opacity is { } alpha) { await WriteTextOpacityAsync(writer, format, alpha, outline).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private static async Task WriteTextOpacityAsync(XmlWriter writer, WordRunFormat format, int opacity)
+    private static async Task WriteTextOpacityAsync(XmlWriter writer, WordRunFormat format, int opacity, bool outline)
     {
         // LibreOffice's automatic-color sentinel serializes as zero opacity, not invisible text.
         // Word's w14:alpha uses transparency, unlike DrawingML's image opacity multiplier.
         var transparency = format.AutomaticColor == true && opacity == 0 ? 0 : 100000 - opacity;
-        await writer.WriteStartElementAsync("w14", "textFill", Word2010).ConfigureAwait(false);
+        await writer.WriteStartElementAsync("w14", outline ? "textOutline" : "textFill", Word2010).ConfigureAwait(false);
+        // The modern stroke uses the same 0.14 pt width as Word's legacy outline.
+        if (outline) { await writer.WriteAttributeStringAsync("w14", "w", Word2010, "1778").ConfigureAwait(false); }
         await writer.WriteStartElementAsync("w14", "solidFill", Word2010).ConfigureAwait(false);
         await writer.WriteStartElementAsync("w14", format.AutomaticColor == true ? "schemeClr" : "srgbClr", Word2010).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync("w14", "val", Word2010, format.AutomaticColor == true ? "phClr" : format.Color ?? "000000").ConfigureAwait(false);
@@ -649,6 +670,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        if (outline)
+        {
+            await writer.WriteStartElementAsync("w14", "textFill", Word2010).ConfigureAwait(false);
+            await writer.WriteStartElementAsync("w14", "noFill", Word2010).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
     }
 
     public static Task Start(XmlWriter writer, string element) => writer.WriteStartElementAsync("w", element, Main);

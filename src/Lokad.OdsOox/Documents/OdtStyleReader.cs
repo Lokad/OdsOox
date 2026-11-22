@@ -296,6 +296,24 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 format = format with { Combination = name == "text-combine-start-char" ? combination with { Left = bracket } : combination with { Right = bracket } };
             }
             else if (ns == Style && name == "text-emphasize") { format = format with { AsianEmphasis = OdtTextEmphasis.Parse(value, context) }; }
+            else if (ns == Style && name == "font-relief")
+            {
+                var relief = value.AsSpan().Trim(" \t\r\n") switch
+                {
+                    "none" => WordFontRelief.None,
+                    "embossed" => WordFontRelief.Embossed,
+                    "engraved" => WordFontRelief.Engraved,
+                    _ => (WordFontRelief?)null
+                };
+                if (relief is null) { context.Invalid("The font relief mode is invalid."); }
+                format = format with { Relief = relief };
+            }
+            else if (ns == Style && name == "text-outline")
+            {
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var outline))
+                { context.Invalid("The text outline flag is not an ODF boolean."); }
+                format = format with { Outline = outline };
+            }
             else if (ns == Fo && name == "color")
             {
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }
