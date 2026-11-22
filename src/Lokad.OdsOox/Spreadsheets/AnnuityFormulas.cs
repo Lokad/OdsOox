@@ -35,8 +35,8 @@ internal sealed partial class OpenFormula
             _ => (3, 5)
         };
         if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
+        if (call.FinanceArrayOperandCount > 0) { return CompileArrayDepreciation(call); }
         if (!ScalarArguments(call)) { return null; }
-        if (call.FinanceSliceCount > 0) { return CompileArrayDepreciation(call); }
 
         var periodCount = call.Name == "NPER";
         // Expose worksheet-level depreciation bindings so Calc can evaluate

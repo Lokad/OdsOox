@@ -489,7 +489,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return UnsupportedReference("SEARCH requires scalar arguments. Explicit areas have no qualified mapping."); }
             if (InBitwiseArgument() && !ReducesArea())
             { return UnsupportedReference("Bitwise functions require scalar arguments. Explicit areas have no qualified mapping."); }
-            if (ScalarFunctionRequirement(allowCombinatorialArrays: true) is { } scalar && !ReducesArea())
+            if (!RegisterDepreciationArea(consumer, first.Value, inheritedEnd)
+                && ScalarFunctionRequirement(allowCombinatorialArrays: true) is { } scalar && !ReducesArea())
             { return UnsupportedReference(scalar + " Explicit areas have no qualified mapping."); }
         }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row

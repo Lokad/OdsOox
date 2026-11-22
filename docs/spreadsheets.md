@@ -309,9 +309,9 @@ from intermediate overflow or underflow. Excel rounds subnormal results to zero.
 fractional lives and periods. A zero life gives `#DIV/0!` in `SLN`.
 `SYD` gives `#NUM!` for lives 0 and −1. Both use binary scaling to preserve
 finite results when an intermediate difference or product exceeds the numeric range.
-Both accept live `INDEX` slices as complete inputs in `SUMPRODUCT` and paired
-statistics, including with `IFERROR` or `ISERROR`. Within each depreciation
-calculation, singleton axes broadcast and positions beyond shorter
+Both accept worksheet rectangles and live `INDEX` slices as complete inputs
+in `SUMPRODUCT` and paired statistics, including with `IFERROR` or `ISERROR`.
+Within each depreciation calculation, singleton axes broadcast and positions beyond shorter
 non-singleton axes give `#VALUE!`. The reduced operands must match in shape.
 Other array consumers of live finance slices require loss permission.
 

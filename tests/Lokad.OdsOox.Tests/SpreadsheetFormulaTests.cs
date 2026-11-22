@@ -185,6 +185,21 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("of:=SUMPRODUCT(SLN(([.B1:.D3]);10;5))", "SUMPRODUCT(")]
+    [InlineData("of:=CORREL(SYD([.B1:.D3];INDEX([.E1:.G3];0;1);5;2);[.H1:.J3])", "CORREL(")]
+    public async Task DepreciationAcceptsCompleteWorksheetAreasInReductions(string source, string reduction)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("_xlfn.ISFORMULA(B1:D3)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains(reduction, formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=VDB(100;[.A2];5;1.5;4;2;(FALSE()))", "of:=VDB(100;[.A2];5;1.5;4;2;0)")]
     [InlineData("of:=VDB(TRUE();0;5;0;4;2;TRUE())", "of:=VDB(1;0;5;0;4;2;1)")]
     public async Task VariableBalanceLogicalLiteralsUseNumericOperands(string logical, string numeric)

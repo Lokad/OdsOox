@@ -49,8 +49,7 @@ internal sealed partial class OpenFormula
             var lastColumn = Endpoint(column, width);
             var reference = $"(INDEX({range},{firstRow},{firstColumn}):INDEX({range},{lastRow},{lastColumn}))";
             call.FinanceSliceReference = reference;
-            consumer.FinanceSliceCount++;
-            reduction.HasArrayDepreciation = true;
+            RegisterDepreciationArrayOperand(consumer, reduction);
             var value = selector is null ? reference
                 : $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{reference}))";
             expression = scope.Finish(call, value);
@@ -134,6 +133,13 @@ internal sealed partial class OpenFormula
             if (frame.Function && frame.Mapped?.Name is not ("IFERROR" or "ISERROR")) { return null; }
         }
         return null;
+    }
+
+    private void RegisterDepreciationArrayOperand(MappedCall depreciation, MappedCall reduction)
+    {
+        depreciation.FinanceArrayOperandCount++;
+        reduction.HasArrayDepreciation = true;
+        financeIndexArrayFormula = true;
     }
 
     private static (string Row, string Column) BindFinanceIndexPositions(LetScope scope, string rawRow, string rawColumn)

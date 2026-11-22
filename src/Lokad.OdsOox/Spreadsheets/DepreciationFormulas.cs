@@ -4,11 +4,22 @@ internal sealed partial class OpenFormula
 {
     private static bool IsArrayDepreciation(string name) => name is "SLN" or "SYD";
 
+    private bool IsDepreciationArea(FormulaArea area)
+        => area is { First.Shape: 0, Last.Shape: 0 } && !IsSingleCell(area) && SameWorksheet(area);
+
+    private bool RegisterDepreciationArea(MappedCall? call, ReferenceEnd first, ReferenceEnd last)
+    {
+        if (call is null || !IsArrayDepreciation(call.Name) || namedDefinition || validationScalar || validationRange
+            || !IsDepreciationArea(new(first, last)) || DepreciationArrayConsumer(call) is not { } reduction) { return false; }
+        RegisterDepreciationArrayOperand(call, reduction);
+        return true;
+    }
+
     private string? CompileArrayDepreciation(MappedCall call)
     {
-        var references = call.Arguments.Select(SliceReference).ToArray();
-        if (references.Count(reference => reference is not null) != call.FinanceSliceCount)
-        { return UnsupportedReference("Array depreciation requires each live INDEX slice as a complete operand."); }
+        var references = call.Arguments.Select(ArrayReference).ToArray();
+        if (references.Count(reference => reference is not null) != call.FinanceArrayOperandCount)
+        { return UnsupportedReference("Array depreciation requires each live INDEX slice as a complete operand. Direct areas also require complete operands."); }
 
         var scope = new LetScope(DepreciationBindingPrefix, nested: true, NextVariableBalanceBinding);
         var numbers = new string[references.Length];
@@ -17,6 +28,8 @@ internal sealed partial class OpenFormula
         for (var index = 0; index < references.Length; index++)
         {
             var argument = call.Arguments[index];
+            var reference = references[index];
+            if (reference is null && !ScalarArgument(call, argument)) { return null; }
             var (start, end) = Unwrap(argument);
             if (start == end) { numbers[index] = "0"; continue; }
             if (TrySignedNumericLiteral(argument, out _))
@@ -24,13 +37,12 @@ internal sealed partial class OpenFormula
                 numbers[index] = Argument(argument);
                 continue;
             }
-            var slice = references[index];
-            var direct = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
+            var direct = end == start + 1 && tokens[start].Area is not null;
             var raw = BindFinanceOperand(scope, "operand", argument, out var failure);
-            numbers[index] = BindCalcNumberWithBlankCells(scope, "number", raw, slice ?? (direct ? raw : null));
+            numbers[index] = BindCalcNumberWithBlankCells(scope, "number", raw, reference ?? (direct ? raw : null));
             if (!direct && (failure ?? EagerOperandCondition(argument, raw, null)) is { } condition)
             { eagerErrors.Add((raw, condition)); }
-            if (slice is not null)
+            if (reference is not null)
             {
                 sizes.Add((index, BindOperandExtent(scope, "rows", "ROWS", raw, null),
                     BindOperandExtent(scope, "columns", "COLUMNS", raw, null)));
@@ -69,10 +81,12 @@ internal sealed partial class OpenFormula
         string Maximum(string stem, IEnumerable<string> extents)
             => sizes.Count == 1 ? extents.First() : scope.Bind(stem, $"MAX({string.Join(',', extents)})");
 
-        string? SliceReference((int Start, int End) argument)
+        string? ArrayReference((int Start, int End) argument)
         {
             var (start, end) = Unwrap(argument);
-            return end == start + 1 ? tokens[start].FinanceSliceReference : null;
+            if (end != start + 1) { return null; }
+            var token = tokens[start];
+            return token.FinanceSliceReference ?? (token.Area is { } area && IsDepreciationArea(area) ? token.Text : null);
         }
     }
 

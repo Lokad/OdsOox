@@ -17,7 +17,7 @@ internal sealed partial class OpenFormula
         public string? FinanceSelectionFailure { get; set; }
         public bool HasFinanceIndexProjection { get; set; }
         public string? FinanceSliceReference { get; set; }
-        public int FinanceSliceCount { get; set; }
+        public int FinanceArrayOperandCount { get; set; }
         public bool HasArrayDepreciation { get; set; }
         public LetProgram? GeneratedLet { get; set; }
         public PermutationArgument? FirstPermutation { get; set; }
