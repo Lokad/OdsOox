@@ -4,6 +4,8 @@ internal sealed partial class OpenFormula
 {
     private readonly record struct ArithmeticStep(char Operator, int Token, int Left, int Right, bool Matrix);
     private readonly record struct ArithmeticValue(string Raw, string Number, string? Failure, string? Infinity);
+    private readonly record struct ArithmeticReference(string Raw, string Address, (string Rows, string Columns)? Shape,
+        string? Failure, string? Matrix);
 
     private int DepreciationArithmeticAreaCount((int Start, int End) argument, bool pointwise)
     {
@@ -15,6 +17,7 @@ internal sealed partial class OpenFormula
             context.CancellationToken.ThrowIfCancellationRequested();
             var token = tokens[index];
             if (token.Before || token.After) { return 0; }
+            if (pointwise && token.FinanceSlice is not null) { count++; continue; }
             if (token.Area is { } area)
             {
                 if (IsSingleCell(area)) { continue; }
@@ -27,29 +30,55 @@ internal sealed partial class OpenFormula
         return count;
     }
 
-    private string BindDepreciationArithmetic(LetScope scope, int first, int last, bool pointwise, out string? failure)
+    private string BindDepreciationArithmetic(LetScope scope, int first, int last, bool pointwise, out string? failure, out bool indexed)
     {
-        var steps = DepreciationArithmeticSteps(first, last, pointwise);
+        var steps = DepreciationArithmeticSteps(first, last, pointwise, out var hasIndexOrdinals);
         var keepInfinity = pointwise ? ArithmeticInfinityDependencies(steps) : null;
-        var references = new Dictionary<string, (string Raw, string Reference, (string Rows, string Columns)? Shape)>(StringComparer.Ordinal);
+        var packed = hasIndexOrdinals && BindPackedFinanceIndexPositions(scope, ReadIndexOrdinals());
+        var references = new Dictionary<string, ArithmeticReference>(StringComparer.Ordinal);
+        Dictionary<FinanceSliceKey, ArithmeticReference>? selections = null;
         foreach (var step in steps)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (step.Operator != '\0') { continue; }
             var token = tokens[step.Token];
-            if (token.Area is not { } area || references.ContainsKey(token.Text)) { continue; }
-            var (raw, reference) = !pointwise && !IsSingleCell(area) ? BindDepreciationIntersection(scope, token)
+            if (references.ContainsKey(token.Text)) { continue; }
+            if (pointwise && token is { FinanceSlice: { } slice, FinanceSelectionFailure: { } failureExpression, GeneratedLet: { } program })
+            {
+                selections ??= [];
+                if (selections.TryGetValue(slice.Key, out var cached))
+                {
+                    references.Add(token.Text, cached);
+                    continue;
+                }
+                var (raw, reference) = BindFinanceSlice(scope, slice, program, packed);
+                var selectionFailure = scope.Bind("selectionError", $"IF({failureExpression},INDEX({raw},1,1),0)");
+                var height = BindOperandExtent(scope, "rows", "ROWS", raw, null);
+                var width = BindOperandExtent(scope, "columns", "COLUMNS", raw, null);
+                var matrix = scope.Bind("matrix", $"({height}*{width}>1)*NOT(ISERROR({selectionFailure}))");
+                var input = new ArithmeticReference(raw, reference, (height, width), selectionFailure, matrix);
+                references.Add(token.Text, input);
+                selections.Add(slice.Key, input);
+                continue;
+            }
+            if (token.Area is not { } area) { continue; }
+            var (value, address) = !pointwise && !IsSingleCell(area) ? BindDepreciationIntersection(scope, token)
                 : (scope.Bind("reference", token.Text), token.Text);
-            references.Add(token.Text, (raw, reference, step.Matrix
-                ? (BindOperandExtent(scope, "rows", "ROWS", raw, null), BindOperandExtent(scope, "columns", "COLUMNS", raw, null))
-                : null));
+            references.Add(token.Text, new(value, address, step.Matrix
+                ? (BindOperandExtent(scope, "rows", "ROWS", value, null), BindOperandExtent(scope, "columns", "COLUMNS", value, null))
+                : null, null, null));
         }
-        var arrays = references.Values.Where(reference => reference.Shape.HasValue)
-            .Select(reference => reference.Shape.GetValueOrDefault()).ToArray();
+        var hasSelectors = selections is not null;
+        indexed = hasSelectors;
+        var matrices = references.Values.Where(reference => reference.Shape.HasValue);
+        if (hasSelectors) { matrices = matrices.DistinctBy(reference => reference.Raw); }
+        var arrays = matrices.Select(reference => reference.Shape.GetValueOrDefault()).ToArray();
         var rows = Overlap(arrays.Select(shape => shape.Rows));
         var columns = Overlap(arrays.Select(shape => shape.Columns));
         var bound = new Dictionary<string, ArithmeticValue>(StringComparer.Ordinal);
+        var shapes = hasSelectors ? new string?[steps.Count] : null;
         var values = new ArithmeticValue[steps.Count];
+        List<string> potentialFailures = [];
         for (var slot = 0; slot < steps.Count; slot++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -57,7 +86,16 @@ internal sealed partial class OpenFormula
             if (step.Operator == '\0')
             {
                 var token = tokens[step.Token];
-                values[slot] = token.Area is null ? new(token.Text, token.Text, null, null) : Reference(token.Text);
+                if (references.TryGetValue(token.Text, out var input))
+                {
+                    values[slot] = Reference(input);
+                    if (shapes is not null && input.Failure is { } selection)
+                    {
+                        potentialFailures.Add(selection);
+                        shapes[slot] = input.Matrix;
+                    }
+                }
+                else { values[slot] = new(token.Text, token.Text, null, null); }
                 continue;
             }
             var right = values[step.Right];
@@ -67,31 +105,83 @@ internal sealed partial class OpenFormula
                 var infinity = right.Infinity;
                 if (infinity is not null && step.Operator == 'n') { infinity = scope.Bind("infinity", $"-{infinity}"); }
                 values[slot] = BindResult(expression, right.Failure, infinity);
+                if (shapes is not null) { shapes[slot] = shapes[step.Right]; }
             }
-            else { values[slot] = Binary(step, values[step.Left], right, keepInfinity is not null && keepInfinity[slot]); }
+            else
+            {
+                var leftShape = MatrixTest(step.Left);
+                var rightShape = MatrixTest(step.Right);
+                if (shapes is not null && (shapes[step.Left] is not null || shapes[step.Right] is not null))
+                {
+                    shapes[slot] = (leftShape, rightShape) switch
+                    {
+                        ("1", _) or (_, "1") => null,
+                        ("0", _) => rightShape,
+                        (_, "0") => leftShape,
+                        _ when leftShape == rightShape => leftShape,
+                        _ => scope.Bind("matrix", $"--(({leftShape}+{rightShape})>0)")
+                    };
+                }
+                values[slot] = Binary(step, values[step.Left], right, leftShape, rightShape, shapes?[slot],
+                    keepInfinity is not null && keepInfinity[slot]);
+            }
+            if (shapes is not null)
+            {
+                if (shapes[slot] is { } matrix)
+                { potentialFailures.Add(scope.Bind("scalarError", $"IF({matrix},0,INDEX({values[slot].Number},1,1))")); }
+                else if (!step.Matrix) { potentialFailures.Add(values[slot].Number); }
+            }
         }
         var result = values[^1];
         failure = result.Failure;
+        if (hasSelectors)
+        {
+            var eager = scope.Bind("selectionError", FirstExpressionError(potentialFailures.Distinct(StringComparer.Ordinal).ToArray()));
+            failure = result.Failure is null ? eager : scope.Bind("failure", $"IF(ISERROR({eager}),{eager},{failure})");
+        }
         return result.Number;
+
+        string MatrixTest(int index) => shapes?[index] ?? (steps[index].Matrix ? "1" : "0");
+
+        List<(FinanceIndexOrdinals Ordinals, LetProgram Program)> ReadIndexOrdinals()
+        {
+            var seen = new HashSet<FinanceSliceKey>();
+            var inputs = new List<(FinanceIndexOrdinals, LetProgram)>();
+            foreach (var step in steps)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (step.Operator == '\0' && tokens[step.Token] is { FinanceSlice: { Ordinals: { } ordinals } slice, GeneratedLet: { } program }
+                    && seen.Add(slice.Key)) { inputs.Add((ordinals, program)); }
+            }
+            return inputs;
+        }
 
         string Overlap(IEnumerable<string> sizes) => sizes.Aggregate("1", (a, b)
             => a == "1" ? b : scope.Bind("overlap", BroadcastOverlap(a, b)));
 
-        ArithmeticValue Reference(string text)
+        ArithmeticValue Reference(ArithmeticReference input)
         {
-            if (bound.TryGetValue(text, out var cached)) { return cached; }
-            var (raw, reference, shape) = references[text];
+            var (raw, reference, shape, _, _) = input;
+            var key = raw;
+            if (bound.TryGetValue(key, out var cached)) { return cached; }
             var number = BindCalcNumberWithBlankCells(scope, "number", raw, reference);
             if (shape is { } extent && arrays.Length > 1)
             {
-                var keptRows = extent.Rows == rows ? rows : scope.Bind("cropRows", $"MIN({extent.Rows},{rows})");
-                var keptColumns = extent.Columns == columns ? columns : scope.Bind("cropColumns", $"MIN({extent.Columns},{columns})");
+                var keptRows = Crop("cropRows", extent.Rows, rows);
+                var keptColumns = Crop("cropColumns", extent.Columns, columns);
                 raw = scope.Bind("croppedRaw", $"_xlfn.TAKE({raw},{keptRows},{keptColumns})");
                 number = scope.Bind("croppedNumber", $"_xlfn.TAKE({number},{keptRows},{keptColumns})");
             }
             var value = new ArithmeticValue(raw, number, null, null);
-            bound.Add(text, value);
+            bound.Add(key, value);
             return value;
+        }
+
+        string Crop(string stem, string available, string requested)
+        {
+            if (available == requested) { return requested; }
+            var minimum = $"MIN({available},{requested})";
+            return hasSelectors ? minimum : scope.Bind(stem, minimum);
         }
 
         ArithmeticValue BindResult(string expression, string? error, string? infinity)
@@ -100,60 +190,61 @@ internal sealed partial class OpenFormula
             return new(number, number, error, infinity);
         }
 
-        ArithmeticValue Binary(ArithmeticStep step, ArithmeticValue left, ArithmeticValue right, bool keep)
+        ArithmeticValue Binary(ArithmeticStep step, ArithmeticValue left, ArithmeticValue right, string leftMatrix,
+            string rightMatrix, string? resultMatrix, bool keep)
         {
             var op = step.Operator;
-            var leftMatrix = steps[step.Left].Matrix;
-            var rightMatrix = steps[step.Right].Matrix;
+            var dynamic = leftMatrix is not ("0" or "1") || rightMatrix is not ("0" or "1");
             var arithmetic = $"({left.Number}){op}({right.Number})";
             if (op is '+' or '-')
             {
                 var subtrahend = op == '-' ? right.Number : scope.Bind("negative", $"-({right.Number})");
                 // Mixed scalar/matrix operations use ordinary binary64 subtraction.
-                arithmetic = leftMatrix == rightMatrix
-                    ? BindCalcApproximateDifference(scope, left.Number, subtrahend)
+                arithmetic = dynamic || leftMatrix == rightMatrix
+                    ? BindCalcApproximateDifference(scope, left.Number, subtrahend,
+                        dynamic && leftMatrix != rightMatrix ? $"{leftMatrix}={rightMatrix}" : null)
                     : $"STANDARDIZE({left.Number},{subtrahend},1)";
             }
-            string? error = null;
-            if (leftMatrix && rightMatrix)
+            if (dynamic && op == '/') { arithmetic = scope.Bind("quotient", arithmetic); }
+            var operation = (leftMatrix, rightMatrix) switch
             {
-                arithmetic = $"IF(ISERROR({left.Raw}),{left.Raw},IF(ISERROR({right.Raw}),{right.Raw},{arithmetic}))";
-                if (op == '/')
-                {
-                    var zero = $"IFERROR(IF(ISTEXT({left.Raw})+ISTEXT({right.Raw}),FALSE(),{right.Number}=0),FALSE())";
-                    arithmetic = $"IF({zero},#DIV/0!,{arithmetic})";
-                }
-            }
-            else if (step.Matrix)
+                ("0", "0") => Scalar(),
+                ("1", "1") => Paired(),
+                ("1", "0") => Mixed(left, right),
+                ("0", "1") => Mixed(right, left),
+                ("1", _) => $"IF({rightMatrix},{Paired()},{Mixed(left, right)})",
+                (_, "1") => $"IF({leftMatrix},{Paired()},{Mixed(right, left)})",
+                ("0", _) => $"IF({rightMatrix},{Mixed(right, left)},{Scalar()})",
+                (_, "0") => $"IF({leftMatrix},{Mixed(left, right)},{Scalar()})",
+                _ => $"IF({leftMatrix}*{rightMatrix},{Paired()},IF({leftMatrix},{Mixed(left, right)},"
+                    + $"IF({rightMatrix},{Mixed(right, left)},{Scalar()})))"
+            };
+            var error = (leftMatrix, rightMatrix) switch
             {
-                var matrix = leftMatrix ? left : right;
-                var scalar = leftMatrix ? right : left;
-                arithmetic = $"IF(ISERROR({scalar.Number}),IF(ISTEXT({matrix.Raw})*ISERROR({matrix.Number}),"
-                    + $"{matrix.Number},{scalar.Number}),{arithmetic})";
-                if (op == '/')
-                {
-                    var zero = $"IFERROR({right.Number}=0,FALSE())";
-                    arithmetic = $"IF({zero},#DIV/0!+0*_xlfn.SEQUENCE(ROWS({matrix.Raw}),COLUMNS({matrix.Raw})),{arithmetic})";
-                }
-                var scalarStep = steps[leftMatrix ? step.Right : step.Left];
-                if (scalarStep.Operator != '\0') { error = scalar.Number; }
-            }
-            else { arithmetic = $"IF(ISERROR({right.Number}),{right.Number},IF(ISERROR({left.Number}),{left.Number},{arithmetic}))"; }
+                ("1", "0") when steps[step.Right].Operator != '\0' => right.Number,
+                ("0", "1") when steps[step.Left].Operator != '\0' => left.Number,
+                _ => null
+            };
 
             // Keep infinities separate from authored errors. A later division can
             // return zero, as can Calc's approximate cancellation of opposing infinities.
-            var noText = leftMatrix && rightMatrix && (left.Infinity is not null || right.Infinity is not null)
-                ? $"*NOT(ISTEXT({left.Raw}))*NOT(ISTEXT({right.Raw}))" : "";
+            var noText = "";
+            if (leftMatrix != "0" && rightMatrix != "0" && (left.Infinity is not null || right.Infinity is not null))
+            {
+                noText = dynamic ? $"*NOT({leftMatrix}*{rightMatrix}*(ISTEXT({left.Raw})+ISTEXT({right.Raw})))"
+                    : $"*NOT(ISTEXT({left.Raw}))*NOT(ISTEXT({right.Raw}))";
+            }
             if (op == '/' && right.Infinity is { } denominator)
-            { arithmetic = $"IF(ISNUMBER({left.Number})*({denominator}<>0){noText},0,{arithmetic})"; }
+            { operation = $"IF(ISNUMBER({left.Number})*({denominator}<>0){noText},0,{operation})"; }
             else if (op is '+' or '-' && left.Infinity is { } a && right.Infinity is { } b)
-            { arithmetic = $"IF({a}*{b}={(op == '+' ? "-1" : "1")},0,{arithmetic})"; }
+            { operation = $"IF({a}*{b}={(op == '+' ? "-1" : "1")},0,{operation})"; }
 
-            var result = BindResult(arithmetic, error, null);
+            var result = BindResult(operation, error, null);
             if (!keep) { return result; }
             var leftInf = left.Infinity ?? "0";
             var rightInf = right.Infinity ?? "0";
             var available = $"(ISNUMBER({left.Number})+({leftInf}<>0))*(ISNUMBER({right.Number})+({rightInf}<>0))";
+            if (resultMatrix is not null) { available += $"*{resultMatrix}"; }
             if (op == '/' && right.Infinity is not null) { available += $"*({rightInf}=0)"; }
             var sign = op switch
             {
@@ -163,14 +254,39 @@ internal sealed partial class OpenFormula
             var infinity = scope.Bind("infinity", $"IF(ISERROR({result.Number})*{available}{noText},{sign},0)");
             return result with { Infinity = infinity };
 
+            string Scalar()
+            {
+                var result = dynamic && TryFiniteNumber(left.Number, out _) ? arithmetic
+                    : $"IF(ISERROR({left.Number}),{left.Number},{arithmetic})";
+                return dynamic && TryFiniteNumber(right.Number, out _) ? result : $"IF(ISERROR({right.Number}),{right.Number},{result})";
+            }
+
+            string Paired()
+            {
+                var result = $"IF(ISERROR({left.Raw}),{left.Raw},IF(ISERROR({right.Raw}),{right.Raw},{arithmetic}))";
+                if (op != '/') { return result; }
+                var zero = $"IFERROR(IF(ISTEXT({left.Raw})+ISTEXT({right.Raw}),FALSE(),{right.Number}=0),FALSE())";
+                return $"IF({zero},#DIV/0!,{result})";
+            }
+
+            string Mixed(ArithmeticValue matrix, ArithmeticValue scalar)
+            {
+                var result = dynamic && TryFiniteNumber(scalar.Number, out _) ? arithmetic
+                    : $"IF(ISERROR({scalar.Number}),IF(ISTEXT({matrix.Raw})*ISERROR({matrix.Number}),{matrix.Number},{scalar.Number}),{arithmetic})";
+                if (op != '/' || dynamic && TryFiniteNumber(right.Number, out var divisor) && divisor != 0) { return result; }
+                var zero = $"IFERROR({right.Number}=0,FALSE())";
+                return $"IF({zero},#DIV/0!+0*_xlfn.SEQUENCE(ROWS({matrix.Raw}),COLUMNS({matrix.Raw})),{result})";
+            }
+
             static string Sign(ArithmeticValue value)
                 => value.Infinity is { } inf ? $"IF({inf},{inf},SIGN({value.Number}))" : $"SIGN({value.Number})";
         }
     }
 
-    private List<ArithmeticStep> DepreciationArithmeticSteps(int first, int last, bool pointwise)
+    private List<ArithmeticStep> DepreciationArithmeticSteps(int first, int last, bool pointwise, out bool hasIndexOrdinals)
     {
         List<ArithmeticStep> steps = [];
+        hasIndexOrdinals = false;
         var operands = new Stack<int>();
         var operators = new Stack<char>();
         var atOperand = true;
@@ -197,8 +313,10 @@ internal sealed partial class OpenFormula
                     atOperand = true;
                     break;
                 default:
+                    hasIndexOrdinals |= pointwise && token.FinanceSlice?.Ordinals is not null;
                     operands.Push(steps.Count);
-                    steps.Add(new('\0', index, -1, -1, pointwise && token.Area is { } area && !IsSingleCell(area)));
+                    steps.Add(new('\0', index, -1, -1, pointwise && (token.FinanceSlice is not null
+                        || token.Area is { } area && !IsSingleCell(area))));
                     atOperand = false;
                     break;
             }

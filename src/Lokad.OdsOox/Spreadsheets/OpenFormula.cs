@@ -645,7 +645,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReturnsText { get; init; }
         public bool FinanceIndexSelection { get; init; }
         public string? FinanceSelectionFailure { get; init; }
-        public string? FinanceSliceReference { get; init; }
+        public FinanceIndexSlice? FinanceSlice { get; init; }
         public CashFlowKind PeriodicCashFlow { get; init; }
         public PeriodicSelection? CashFlowSelection { get; init; }
         public LetProgram? GeneratedLet { get; init; }

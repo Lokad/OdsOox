@@ -214,6 +214,35 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    [Fact]
+    public async Task DepreciationReductionsShareRepeatedIndexSelections()
+    {
+        const string index = "INDEX([.B1:.D3];[.E1];[.E2])";
+        using var input = Input(Cell($"of:=SUMPRODUCT(SLN(({index}*2)-({index}*2);0;1))", "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("B1:D3", formula.Value, StringComparison.Ordinal);
+        Assert.Equal(2, formula.Value.Split("CHOOSE({1;2},", StringSplitOptions.None).Length);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task IndexedSydArithmeticFitsOneScopeWithLivePeriods()
+    {
+        const string source = "of:=SUMPRODUCT(SYD((INDEX([.B1:.D3];[.M1];[.M2])+[.F1:.G2])*INDEX([.H1:.J3];[.M3];[.M4]);0;[.N1];[.N2]))";
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Cells(zip).Single().Element(S + "f"));
+        Assert.Equal(2, formula.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        Assert.Contains("_xlfn.TAKE(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("N1", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("N2", formula.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
     [Theory]
     [InlineData("of:=SLN([.B1:.B5];10;5)", "B1:B5")]
     [InlineData("of:=SYD(100;10;[.B:.B]+[.C:.C];2)", "B:B")]
@@ -496,7 +525,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=PPMT(0.05;2;4;1000;0;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=CUMPRINC(0.05;4;1000;1;3;[.B1:.B3])", "Explicit areas")]
     [InlineData("of:=SUMPRODUCT(VDB(100;10;5;1;INDEX([.B1:.B3];0;1)))", "requires a scalar worksheet formula")]
-    [InlineData("of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1)+1))", "each live INDEX slice as a complete operand")]
+    [InlineData("""of:=SUMPRODUCT(SLN(100;10;INDEX([.B1:.B3];0;1)&""))""", "as a complete operand or input to supported arithmetic")]
     [InlineData("of:=SLN([.B1:.B3]+ABS([.E1]);10;5)", "Scalar depreciation requires worksheet areas")]
     [InlineData("of:=FV(INDEX([.B1:.B3];0;1;1);4;-50;-500)", "requires at most three arguments")]
     [InlineData("of:=SLN(100;10;INDEX([.B1:.B3]+1;2;1))", "requires one explicit worksheet range.")]

@@ -7,6 +7,24 @@ internal sealed partial class OpenFormula
     private int financeIndexBindings;
     private bool financeIndexArrayFormula;
 
+    private readonly record struct FinanceSliceKey(string Source, string Row, string Column, int Arity);
+    private readonly record struct FinanceIndexOrdinals(string RawRow, string RawColumn, string Row, string Column, string First);
+
+    private readonly record struct FinanceIndexSlice(FinanceSliceKey Key, string Height, string Width, string Row, string Column,
+        string? Selector, FinanceIndexOrdinals? Ordinals)
+    {
+        public string Source => Key.Source;
+
+        public string Reference(string source)
+            => $"(INDEX({source},{Endpoint(Row, "1")},{Endpoint(Column, "1")}):INDEX({source},{Endpoint(Row, Height)},{Endpoint(Column, Width)}))";
+
+        public string Value(string reference) => Selector is null ? reference
+            : $"IF(ISERROR({Selector}),{Selector},IF(MIN({Row},{Column})<0,#VALUE!,{reference}))";
+
+        private static string Endpoint(string selector, string fallback)
+            => selector == "0" ? fallback : char.IsAsciiDigit(selector[0]) ? selector : $"IF({selector},{selector},{fallback})";
+    }
+
     private string? CompileFinanceIndexProjection(MappedCall call, MappedCall consumer)
     {
         if (call.Arguments.Count is < 1 or > 3)
@@ -23,6 +41,7 @@ internal sealed partial class OpenFormula
 
         var prefix = "_xlpm.ix." + (financeIndexBindings++).ToString(CultureInfo.InvariantCulture) + ".";
         var scope = new LetScope(prefix, true, consumer.Name == "VDB" || array ? NextVariableBalanceBinding : null);
+        FinanceIndexOrdinals? ordinals = null;
         var (row, column, selector) = reduction is not null && LiteralPosition(1, int.MaxValue, out var rowLiteral)
                 && LiteralPosition(2, short.MaxValue, out var columnLiteral)
             ? (rowLiteral, columnLiteral, null) : BindSelectors();
@@ -43,16 +62,11 @@ internal sealed partial class OpenFormula
         string expression;
         if (reduction is not null)
         {
-            var firstRow = Endpoint(row, "1");
-            var firstColumn = Endpoint(column, "1");
-            var lastRow = Endpoint(row, height);
-            var lastColumn = Endpoint(column, width);
-            var reference = $"(INDEX({range},{firstRow},{firstColumn}):INDEX({range},{lastRow},{lastColumn}))";
-            call.FinanceSliceReference = reference;
+            var key = new FinanceSliceKey(range, Argument(Selector(1)), Argument(Selector(2)), call.Arguments.Count);
+            var slice = new FinanceIndexSlice(key, height, width, row, column, selector, ordinals);
+            call.FinanceSlice = slice;
             RegisterDepreciationArrayOperand(consumer, reduction);
-            var value = selector is null ? reference
-                : $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{reference}))";
-            expression = scope.Finish(call, value);
+            expression = scope.Finish(call, slice.Value(slice.Reference(range)));
         }
         else
         {
@@ -69,7 +83,8 @@ internal sealed partial class OpenFormula
         {
             var rawRow = Position(1, "rawRow", out var rowExpression);
             var rawColumn = Position(2, "rawColumn", out var columnExpression);
-            var (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn);
+            var (row, column) = BindFinanceIndexPositions(scope, rawRow, rawColumn, out var first);
+            if (reduction is not null) { ordinals = new(rawRow, rawColumn, row, column, first); }
             // Evaluated expressions can fail before INDEX coerces its column and then its row.
             var error = $"0*{column}+{row}";
             if (columnExpression) { error = PreserveEagerOperandError(Selector(2), rawColumn, error, null); }
@@ -88,9 +103,6 @@ internal sealed partial class OpenFormula
             position = Dimension((int)value);
             return true;
         }
-
-        static string Endpoint(string selector, string fallback)
-            => selector == "0" ? fallback : char.IsAsciiDigit(selector[0]) ? selector : $"IF({selector},{selector},{fallback})";
 
         string Intersect()
         {
@@ -161,9 +173,15 @@ internal sealed partial class OpenFormula
         financeIndexArrayFormula = true;
     }
 
-    private static (string Row, string Column) BindFinanceIndexPositions(LetScope scope, string rawRow, string rawColumn)
+    private static (string Row, string Column) BindFinanceIndexPositions(LetScope scope, string rawRow, string rawColumn, out string first)
     {
-        var operands = scope.Bind("operands", $"CHOOSE({{1;2}},{rawColumn},{rawRow})");
+        first = scope.Bind("operands", $"CHOOSE({{1;2}},{rawColumn},{rawRow})");
+        var valid = BindFinanceOrdinals(scope, first, "{32767.5;2147483647.5}");
+        return (scope.Bind("ordinalRow", $"INDEX({valid},2)"), scope.Bind("ordinalColumn", $"INDEX({valid},1)"));
+    }
+
+    private static string BindFinanceOrdinals(LetScope scope, string operands, string limits)
+    {
         var trimmed = scope.Bind("trimmed", $"IF(ISTEXT({operands}),TRIM({operands}),{operands})");
         var text = scope.Bind("text", $"""IF(MID({trimmed},11,1)="T",REPLACE({trimmed},11,1," "),{trimmed})""");
         var clock = scope.Bind("clock", $"""ISNUMBER(IFERROR(LEFT({text},FIND(":",{text})-1)*1,""))""");
@@ -177,8 +195,7 @@ internal sealed partial class OpenFormula
         var nearEpoch = $"IF(ABS({shiftedDate}-146097)<2,TRUNC({shifted}*1-146097),{number})";
         var positions = scope.Bind("positions", $"IF(({date}>0)*({date}<60),{number}+{shift},IF(({date}=60)*{shift},#VALUE!,{nearEpoch}))");
         // Signed-width overflow occurs during coercion. In-width negative ordinals fail after both coercions.
-        var valid = scope.Bind("valid", $"IF(ABS({positions}+0.5)>{{32767.5;2147483647.5}},#VALUE!,{positions})");
-        return (scope.Bind("ordinalRow", $"INDEX({valid},2)"), scope.Bind("ordinalColumn", $"INDEX({valid},1)"));
+        return scope.Bind("valid", $"IF(ABS({positions}+0.5)>{limits},#VALUE!,{positions})");
     }
 
     private string BindFinanceOperand(LetScope scope, string stem, (int Start, int End) argument, out string? selectionFailure)
@@ -192,6 +209,54 @@ internal sealed partial class OpenFormula
         }
         selectionFailure = null;
         return BindCalcScalarOperand(scope, stem, argument);
+    }
+
+    private static (string Raw, string Reference) BindFinanceSlice(LetScope scope, FinanceIndexSlice slice, LetProgram selection, bool packed)
+    {
+        var source = scope.Bind("indexSource", slice.Source);
+        var skipThrough = packed ? slice.Ordinals?.Column : null;
+        foreach (var declaration in selection.Declarations)
+        {
+            if (skipThrough is not null)
+            {
+                if (declaration.Name == skipThrough) { skipThrough = null; }
+                continue;
+            }
+            var value = declaration.Name == slice.Height ? $"ROWS({source})"
+                : declaration.Name == slice.Width ? $"COLUMNS({source})" : declaration.Value;
+            scope.BindName(declaration.Name, value);
+        }
+        // ISFORMULA needs the selected reference to distinguish empty text from blank cells in Calc.
+        var reference = slice.Reference(source);
+        return (scope.Bind("indexValue", slice.Value(reference)), reference);
+    }
+
+    private static bool BindPackedFinanceIndexPositions(LetScope scope, IReadOnlyList<(FinanceIndexOrdinals Ordinals, LetProgram Program)> selections)
+    {
+        // CHOOSE accepts up to 254 choices. Wider expressions retain the per-slice decoder and format checks.
+        if (selections.Count is < 2 or > 127) { return false; }
+        var operands = new List<string>(selections.Count * 2);
+        foreach (var (ordinals, program) in selections)
+        {
+            foreach (var declaration in program.Declarations)
+            {
+                if (declaration.Name == ordinals.First) { break; }
+                scope.BindName(declaration.Name, declaration.Value);
+            }
+            operands.Add(ordinals.RawColumn);
+            operands.Add(ordinals.RawRow);
+        }
+        var indexes = string.Join(';', Enumerable.Range(1, operands.Count).Select(Dimension));
+        var limits = string.Join(';', Enumerable.Repeat("32767.5;2147483647.5", selections.Count));
+        var packed = scope.Bind("operands", $"CHOOSE({{{indexes}}},{string.Join(',', operands)})");
+        var valid = BindFinanceOrdinals(scope, packed, $"{{{limits}}}");
+        for (var index = 0; index < selections.Count; index++)
+        {
+            var ordinals = selections[index].Ordinals;
+            scope.BindName(ordinals.Row, $"INDEX({valid},{Dimension(index * 2 + 2)})");
+            scope.BindName(ordinals.Column, $"INDEX({valid},{Dimension(index * 2 + 1)})");
+        }
+        return true;
     }
 
     private string PreserveFinanceOperandError((int Start, int End) argument, string raw, string result, string? selectionFailure)

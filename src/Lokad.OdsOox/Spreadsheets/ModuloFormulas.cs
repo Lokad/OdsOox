@@ -17,7 +17,7 @@ internal sealed partial class OpenFormula
         var floor = Floor("f", magnitude);
         var units = Bind("j", $"IF({ratio}<0,-{floor}-({Compare(magnitude, floor)}>0),{floor})");
         var multiple = Bind("p", $"{units}*{divisor}");
-        var remainder = BindCalcApproximateDifference(scope, number, multiple);
+        var remainder = BindCalcApproximateDifference(scope, number, multiple, null);
         var sign = Bind("g", $"SIGN({divisor})");
         var inRange = $"(SIGN({remainder})*{sign}>=0)*({Compare(remainder, divisor)}*{sign}<0)";
         var arithmetic = $"IFERROR(IF({inRange},{remainder},#VALUE!),#VALUE!)";
@@ -62,11 +62,13 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private static string BindCalcApproximateDifference(LetScope scope, string minuend, string subtrahend)
+    private static string BindCalcApproximateDifference(LetScope scope, string minuend, string subtrahend, string? approximate)
     {
         var difference = scope.Bind("x", $"STANDARDIZE({minuend},{subtrahend},1)");
         var left = scope.Bind("l", $"ABS({minuend})");
-        var right = scope.Bind("r", $"ABS({subtrahend})");
+        int? literalMagnitude = approximate is not null && TryFiniteNumber(subtrahend, out var literal)
+            && literal == Math.Truncate(literal) && Math.Abs(literal) <= int.MaxValue ? (int)Math.Abs(literal) : null;
+        var right = literalMagnitude is { } magnitude ? Dimension(magnitude) : scope.Bind("r", $"ABS({subtrahend})");
         var smaller = scope.Bind("s", $"IF({Compare(left, right)}<0,{left},{right})");
         // Scale both tolerance terms before computing the decimal decade of a tiny value.
         var scale = scope.Bind("t", $"IF({smaller}<1E-294,1E100,1)");
@@ -76,8 +78,10 @@ internal sealed partial class OpenFormula
         var absolute = $"ABS({difference})";
         var close = $"(({absolute}<{sample}*POWER(2,-48)/{scale})+({absolute}<{decade}*5E-15/{scale}))";
         // Calc's approximate subtraction keeps distinct integers below 2^53 exact.
-        var bothIntegers = $"({RepresentableInteger("l", left)})*({RepresentableInteger("r", right)})";
+        var leftIntegral = RepresentableInteger("l", left);
+        var bothIntegers = literalMagnitude.HasValue ? leftIntegral : $"({leftIntegral})*({RepresentableInteger("r", right)})";
         var cancel = $"(SIGN({minuend})*SIGN({subtrahend})>0)*{close}*(({bothIntegers})=0)";
+        if (approximate is not null) { cancel = $"({approximate})*{cancel}"; }
         return scope.Bind("w", $"IF({cancel},0,{difference})");
 
         string RepresentableInteger(string stem, string value)

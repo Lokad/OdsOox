@@ -315,10 +315,13 @@ This includes whole rows and columns and applies before arithmetic and numeric c
 A missed intersection gives `#VALUE!`.
 Both accept worksheet rectangles and live `INDEX` slices as complete inputs
 in `SUMPRODUCT` and paired statistics, including with `IFERROR` or `ISERROR`.
-Arithmetic with `+`, `-`, `*`, `/` and `%` accepts worksheet rectangles,
-single cells, numeric literals and error literals. Inside arithmetic, unequal
-non-singleton axes are cropped to their overlap. `INDEX` slices require
-complete operands. Excel can reject extreme numeric text such as `1E308`.
+Arithmetic within these reductions accepts worksheet rectangles, live `INDEX` slices,
+single cells, numeric and error literals, and the operators `+`, `-`, `*`, `/` and `%`.
+A live selection can switch between a cell and a range. Unequal non-singleton
+axes in arithmetic are cropped to their overlap. Excel can reject extreme
+numeric text such as `1E308`. Arithmetic inside `INDEX` positions uses the editor's
+coercion, which can differ for text dates before March 1900.
+Expanded formulas must fit the XLSX formula limit.
 Within each depreciation calculation, singleton axes broadcast and positions beyond shorter
 non-singleton axes give `#VALUE!`. The reduced operands must match in shape.
 Other array consumers of live finance slices require loss permission.

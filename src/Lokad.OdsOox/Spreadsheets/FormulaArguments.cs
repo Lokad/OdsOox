@@ -16,7 +16,7 @@ internal sealed partial class OpenFormula
         public bool IndexHasArea { get; set; }
         public string? FinanceSelectionFailure { get; set; }
         public bool HasFinanceIndexProjection { get; set; }
-        public string? FinanceSliceReference { get; set; }
+        public FinanceIndexSlice? FinanceSlice { get; set; }
         public int FinanceArrayOperandCount { get; set; }
         public int FinanceIntersectionCount { get; set; }
         public bool HasArrayDepreciation { get; set; }
@@ -174,7 +174,7 @@ internal sealed partial class OpenFormula
             {
                 GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ProductFactor = call.ProductFactor,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
-                FinanceSliceReference = call.FinanceSliceReference
+                FinanceSlice = call.FinanceSlice
             };
         }
         if (cashFlowSelection is not null)

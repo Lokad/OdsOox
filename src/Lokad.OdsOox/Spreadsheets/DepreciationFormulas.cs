@@ -26,12 +26,13 @@ internal sealed partial class OpenFormula
         var references = call.Arguments.Select(ArrayReference).ToArray();
         var arithmetic = call.Arguments.Select(argument => DepreciationArithmeticAreaCount(argument, pointwise: true)).ToArray();
         if (references.Count(reference => reference is not null) + arithmetic.Sum() != call.FinanceArrayOperandCount)
-        { return UnsupportedReference("Array depreciation requires each live INDEX slice as a complete operand and direct areas as complete operands or inputs to supported arithmetic."); }
+        { return UnsupportedReference("Array depreciation requires each live INDEX slice or direct area as a complete operand or input to supported arithmetic."); }
 
         var scope = new LetScope(DepreciationBindingPrefix, nested: true, NextVariableBalanceBinding);
         var numbers = new string[references.Length];
         var eagerErrors = new List<(string Raw, string Condition)>();
         var sizes = new List<(int Slot, string Rows, string Columns)>();
+        var indexed = false;
         for (var index = 0; index < references.Length; index++)
         {
             var argument = call.Arguments[index];
@@ -48,7 +49,8 @@ internal sealed partial class OpenFormula
             string raw;
             if (computed)
             {
-                raw = BindDepreciationArithmetic(scope, start, end, pointwise: true, out var arithmeticError);
+                raw = BindDepreciationArithmetic(scope, start, end, pointwise: true, out var arithmeticError, out var usesIndex);
+                indexed |= usesIndex;
                 numbers[index] = raw;
                 if (arithmeticError is not null) { eagerErrors.Add((arithmeticError, $"ISERROR({arithmeticError})")); }
             }
@@ -81,7 +83,7 @@ internal sealed partial class OpenFormula
             }
         }
         var result = BindDepreciation(scope, numbers[0], numbers[1], numbers[2],
-            call.Name == "SYD" ? numbers[3] : null, pointwise: true);
+            call.Name == "SYD" ? numbers[3] : null, pointwise: true, compactLiterals: indexed);
         foreach (var value in numbers) { result = $"IF(ISERROR({value}),{value},{result})"; }
         var eager = "0";
         for (var index = eagerErrors.Count - 1; index >= 0; index--)
@@ -104,13 +106,17 @@ internal sealed partial class OpenFormula
             var (start, end) = Unwrap(argument);
             if (end != start + 1) { return null; }
             var token = tokens[start];
-            return token.FinanceSliceReference ?? (token.Area is { } area && IsDepreciationArea(area, pointwise: true) ? token.Text : null);
+            if (token.FinanceSlice is { } slice) { return slice.Reference(slice.Source); }
+            return token.Area is { } area && IsDepreciationArea(area, pointwise: true) ? token.Text : null;
         }
     }
 
-    private static string BindDepreciation(LetScope scope, string cost, string salvage, string life, string? period, bool pointwise)
+    private static string BindDepreciation(LetScope scope, string cost, string salvage, string life, string? period, bool pointwise,
+        bool compactLiterals)
     {
-        var (basis, basisPower, _) = BindScaledFinanceDifference(scope, "basis", cost, salvage, minimumUnit: false, pointwise);
+        var (basis, basisPower) = compactLiterals && salvage == "0"
+            ? BindNormalizedFinanceNumber(scope, "basis", cost, pointwise)
+            : ScaledBasis();
         var (scaledLife, lifePower) = BindNormalizedFinanceNumber(scope, "life", life, pointwise);
         if (period is null)
         {
@@ -120,6 +126,13 @@ internal sealed partial class OpenFormula
 
         var next = scope.Bind("next", $"STANDARDIZE(1,-{life},1)");
         var (scaledNext, nextPower) = BindNormalizedFinanceNumber(scope, "next", next, pointwise);
+        var invalidLife = pointwise ? $"(SIGN({life})=0)+(SIGN({next})=0)" : $"OR(SIGN({life})=0,SIGN({next})=0)";
+        if (compactLiterals && life == period)
+        {
+            // The remaining-life factor is exactly one when the period equals the life.
+            var equalValue = BindRestoredFinanceValue(scope, $"2*{basis}/{scaledLife}/{scaledNext}", $"{basisPower}-{lifePower}-{nextPower}");
+            return $"IF({invalidLife},#NUM!,IFERROR({equalValue},#NUM!))";
+        }
         var (tail, tailPower, tailScale) = BindScaledFinanceDifference(scope, "tail", life, period, minimumUnit: true, pointwise);
         // Keep the error from subtracting the periods in case adding one cancels the leading difference.
         // Equal periods give a tail of exactly one even when its scaled value would be subnormal.
@@ -129,7 +142,12 @@ internal sealed partial class OpenFormula
         var (scaledRemaining, remainingPower) = BindNormalizedFinanceNumber(scope, "remaining", remaining, pointwise);
         var exponent = $"{basisPower}+{remainingPower}+IF({equalPeriods},0,{tailPower})-{lifePower}-{nextPower}";
         var value = BindRestoredFinanceValue(scope, $"2*{basis}*{scaledRemaining}/{scaledLife}/{scaledNext}", exponent);
-        var invalidLife = pointwise ? $"(SIGN({life})=0)+(SIGN({next})=0)" : $"OR(SIGN({life})=0,SIGN({next})=0)";
         return $"IF({invalidLife},#NUM!,IFERROR({value},#NUM!))";
+
+        (string Basis, string Power) ScaledBasis()
+        {
+            var (value, power, _) = BindScaledFinanceDifference(scope, "basis", cost, salvage, minimumUnit: false, pointwise);
+            return (value, power);
+        }
     }
 }

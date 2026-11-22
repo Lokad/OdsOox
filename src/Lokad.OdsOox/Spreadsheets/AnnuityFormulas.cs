@@ -99,7 +99,7 @@ internal sealed partial class OpenFormula
                     call.Arguments.Count == 5 ? Number(4, "months") : null),
                 "DDB" => BindDecliningBalance(scope, first, second, life, Number(3, "period"),
                     call.Arguments.Count == 5 ? Number(4, "factor") : "2"),
-                _ => BindDepreciation(scope, first, second, life, call.Name == "SYD" ? Number(3, "period") : null, pointwise: false)
+                _ => BindDepreciation(scope, first, second, life, call.Name == "SYD" ? Number(3, "period") : null, pointwise: false, compactLiterals: false)
             };
         }
         else if (cumulative)
@@ -163,7 +163,7 @@ internal sealed partial class OpenFormula
                     supplied.Add((argument, selected, coerced, false, null));
                     return coerced;
                 }
-                var value = BindDepreciationArithmetic(scope, start, end, pointwise: false, out _);
+                var value = BindDepreciationArithmetic(scope, start, end, pointwise: false, out _, out _);
                 supplied.Add((argument, value, value, true, null));
                 return value;
             }
