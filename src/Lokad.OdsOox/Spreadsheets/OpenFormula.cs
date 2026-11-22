@@ -171,6 +171,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ => CompileLookup(call)
                     };
                     if (expression is null) { return null; }
+                    if (call.Name is "IF" or "IFERROR" or "IFNA" && InFormulaPresenceBranch())
+                    { call.PresenceStatus = CompileConditionalPresence(call); }
                     ReplaceMapped(call, CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
                     position++;
                     operand = false;
@@ -223,7 +225,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("CONCAT requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "UNICODE" or "N" or "T" })
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
-                if (consumer is { Name: "ISFORMULA" })
+                if (consumer is not null && InFormulaPresenceBranch())
                 { return Unsupported("ISFORMULA requires a single-cell reference. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { FinanceIndex: true, Arguments.Count: 0 })
                 { return Unsupported("INDEX in a finance operand requires one explicit worksheet range."); }
@@ -405,6 +407,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
+                composedBranch |= function is "IF" or "IFERROR" && InFormulaPresenceBranch();
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
@@ -469,12 +472,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (!CanProjectWorksheetIndex()) { return WorksheetIndexUse.Native; }
             var last = frames.FindLastIndex(static frame => frame.Function);
             if (last < 0) { return WorksheetIndexUse.Scalar; }
-            return tokens[frames[last].Opening].Text switch
+            var frame = frames[last];
+            return tokens[frame.Opening].Text switch
             {
                 "ABS(" => WorksheetIndexUse.Scalar,
                 "SUM(" => WorksheetIndexUse.SumRange,
                 "ISREF(" => WorksheetIndexUse.ReferenceTest,
                 "ISFORMULA(" => WorksheetIndexUse.FormulaTest,
+                "IF(" or "IFERROR(" or "IFNA(" when InFormulaPresenceBranch() => WorksheetIndexUse.FormulaStatus,
                 _ => WorksheetIndexUse.Native
             };
         }
@@ -546,7 +551,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
         {
             if (consumer is { FinanceIndex: true, Arguments.Count: 0 }) { consumer.IndexHasArea = true; }
-            if (consumer is { Name: "ISFORMULA" })
+            if (consumer is not null && InFormulaPresenceBranch())
             { return UnsupportedReference("ISFORMULA requires a single-cell reference. Explicit area arguments have no qualified mapping."); }
             if (consumer is { Name: "N" or "T" })
             { return UnsupportedReference(consumer.Name + " arguments require scalar values; explicit area arguments have no qualified mapping."); }
@@ -720,6 +725,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public CashFlowKind PeriodicCashFlow { get; init; }
         public PeriodicSelection? CashFlowSelection { get; init; }
         public LetProgram? GeneratedLet { get; init; }
+        public FormulaPresenceStatus? PresenceStatus { get; init; }
         public PermutationFactor? ProductFactor { get; init; }
         public (int Rows, int Columns)? ComputedExtent { get; init; }
         public bool NumericLiteral => TryNumericLiteral(out _);

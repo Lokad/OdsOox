@@ -8,7 +8,7 @@ internal sealed partial class OpenFormula
     private bool financeIndexArrayFormula;
     private bool ordinaryIndexArithmetic;
 
-    private enum WorksheetIndexUse { Native, Scalar, SumRange, ReferenceTest, FormulaTest }
+    private enum WorksheetIndexUse { Native, Scalar, SumRange, ReferenceTest, FormulaTest, FormulaStatus }
 
     private readonly record struct FinanceSliceKey(string Source, string Row, string Column, int Arity);
     private readonly record struct FinanceIndexOrdinals(string RawRow, string RawColumn, string Row, string Column, string First);
@@ -54,7 +54,7 @@ internal sealed partial class OpenFormula
         var compact = ordinary || consumerName == "VDB" || array || rowSteps is not null || columnSteps is not null;
         var scope = new LetScope(prefix, true, compact ? NextVariableBalanceBinding : null);
         FinanceIndexOrdinals? ordinals = null;
-        var (row, column, selector) = (reduction is not null || call.WorksheetIndex is WorksheetIndexUse.SumRange or WorksheetIndexUse.FormulaTest)
+        var (row, column, selector) = (reduction is not null || call.WorksheetIndex is WorksheetIndexUse.SumRange or WorksheetIndexUse.FormulaTest or WorksheetIndexUse.FormulaStatus)
                 && TryLiteralIndexPosition(Selector(1), int.MaxValue, out var rowLiteral)
                 && TryLiteralIndexPosition(Selector(2), short.MaxValue, out var columnLiteral)
             ? (rowLiteral, columnLiteral, null) : BindSelectors();
@@ -91,7 +91,16 @@ internal sealed partial class OpenFormula
         }
         else if (call.WorksheetIndex == WorksheetIndexUse.FormulaTest)
         {
-            expression = scope.FinishLogical(call, $"IFERROR(_xlfn.ISFORMULA({Intersect()}),FALSE())");
+            expression = scope.FinishLogical(call, TestFormulaPresence(Intersect()));
+        }
+        else if (call.WorksheetIndex == WorksheetIndexUse.FormulaStatus)
+        {
+            var reference = Intersect();
+            var value = scope.Bind("selectedValue", reference);
+            scope.Finish(call, FormulaPresenceCode(value, reference));
+            if (call.GeneratedLet is { } status) { call.PresenceStatus = new(status, true); }
+            call.GeneratedLet = null;
+            return TokenText((call.Opening, tokens.Count)) + ")";
         }
         else
         {
@@ -168,7 +177,14 @@ internal sealed partial class OpenFormula
             var fault = selector is null ? outsideRow : $"IF(ISERROR({selector}),{selector},IF(MIN({row},{column})<0,#VALUE!,{outsideRow}))";
             var insideRow = misses is null ? selectRow : $"IF({misses},#VALUE!,{selectRow})";
             var insideColumn = misses is null ? selectColumn : $"IF({misses},1,{selectColumn})";
-            return $"INDEX({range},IF({failure},{fault},{insideRow}),IF({failure},1,{insideColumn}))";
+            var indexRow = $"IF({failure},{fault},{insideRow})";
+            var indexColumn = $"IF({failure},1,{insideColumn})";
+            if (call.WorksheetIndex == WorksheetIndexUse.FormulaStatus)
+            {
+                indexRow = scope.Bind("selectedRow", indexRow);
+                indexColumn = scope.Bind("selectedColumn", indexColumn);
+            }
+            return $"INDEX({range},{indexRow},{indexColumn})";
         }
 
         (int Start, int End) Selector(int slot) => slot < call.Arguments.Count ? call.Arguments[slot] : default;

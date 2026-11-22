@@ -95,6 +95,50 @@
         <table:table-cell/>
         <table:table-cell table:formula="of:=ISREF(INDEX(['Cross inputs'.A1:.A2];[.D1];1))" office:value-type="boolean" office:boolean-value="true"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(4)" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(&quot;literal&quot;)" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(TRUE())" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(SUM([.A1:.A2]))" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(ISREF([.A1]))" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR([.A1];[.A2]))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR(IFERROR([.A1];[.A2]);[.A3]))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFNA([.A3];[.A2]))" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR(INDEX(['Cross inputs'.A1:.A2];[.D1];1);[.A3]))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR(IF([.D1]=1;[.A1];[.A2]);[.A3]))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(IFERROR([.A1];[.A2]))+1" office:value-type="float" office:value="2"/>
+      </table:table-row>
     </table:table>
     <table:table table:name="Cross inputs">
       <table:table-column/>

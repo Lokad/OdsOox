@@ -23,6 +23,7 @@ internal sealed partial class OpenFormula
         public int FinanceIntersectionCount { get; set; }
         public bool HasArrayDepreciation { get; set; }
         public LetProgram? GeneratedLet { get; set; }
+        public FormulaPresenceStatus? PresenceStatus { get; set; }
         public PermutationArgument? FirstPermutation { get; set; }
         public List<PermutationArgument>? SharedPermutations { get; set; }
         public PermutationProduct? PermutationProduct { get; set; }
@@ -170,11 +171,12 @@ internal sealed partial class OpenFormula
             || call.HasArrayDepreciation
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE" or "FVSCHEDULE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
-        if (call.GeneratedLet is not null || returnsText || call.ProductFactor is not null || extent is not null || financeIndexSelection)
+        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null || extent is not null || financeIndexSelection)
         {
             tokens[^1] = tokens[^1] with
             {
                 GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ProductFactor = call.ProductFactor,
+                PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
                 FinanceSlice = call.FinanceSlice
             };
@@ -519,7 +521,21 @@ internal sealed partial class OpenFormula
         { return "ISREF(" + TokenText(argument) + ")"; }
         // OpenFormula does not propagate errors from this predicate. Excel can
         // signal an invalid argument when a reference-valued expression fails.
-        var expression = "IFERROR(_xlfn.ISFORMULA(" + Argument(argument) + "),FALSE())";
+        var (start, end) = Unwrap(argument);
+        var operand = TokenText((start, end));
+        if (end == start + 1 && tokens[start].PresenceStatus is { } status)
+        {
+            financeIndexArrayFormula |= status.ArrayFormula;
+            var program = status.Program with { Result = $"MOD({status.Program.Result},2)" };
+            var test = RenderCombinedScope(program, call.PrefixLength + 4, call.Name);
+            if (test is null) { Limit("ISFORMULA with conditional references exceeds the XLSX formula bounds."); }
+            return $"({test}=1)";
+        }
+        var atom = end == start + 1 && IsFormulaPresenceReferenceAtom(tokens[start]);
+        // INDEX with zero positions keeps the operand's extent and gives Excel a
+        // reference-capable argument even when the expression evaluates to a value.
+        if (!atom && !operand.StartsWith("INDEX(", StringComparison.Ordinal)) { operand = $"INDEX({operand},0,0)"; }
+        var expression = TestFormulaPresence(operand);
         CheckNesting(expression, call.Name);
         return expression;
 
@@ -539,6 +555,8 @@ internal sealed partial class OpenFormula
             return false;
         }
     }
+
+    private static string TestFormulaPresence(string reference) => $"IFERROR(_xlfn.ISFORMULA({reference}),FALSE())";
 
     private string? CompileBranches(MappedCall call)
     {
