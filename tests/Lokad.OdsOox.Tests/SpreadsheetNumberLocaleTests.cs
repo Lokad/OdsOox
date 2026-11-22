@@ -67,6 +67,30 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     }
 
     [Theory]
+    [InlineData("NZ", "1409")]
+    [InlineData("IE", "1809")]
+    [InlineData("ZA", "1C09")]
+    [InlineData("JM", "2009")]
+    [InlineData("BZ", "2809")]
+    [InlineData("TT", "2C09")]
+    [InlineData("ZW", "3009")]
+    [InlineData("PH", "3409")]
+    [InlineData("HK", "3C09")]
+    [InlineData("IN", "4009")]
+    [InlineData("MY", "4409")]
+    public async Task EnglishRegionsKeepDistinctNumberFormatLocales(string region, string lcid)
+    {
+        using var source = NumberWithLocale($"""number:rfc-language-tag="en-{region}" """, false);
+        using var split = NumberWithLocale($"""number:language="en" number:country="{region}" """, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var splitOutput = await SpreadsheetFormulaTests.Convert(split);
+        Assert.Equal(output.ToArray(), splitOutput.ToArray());
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal($"[$-{lcid}]0.00", (string?)Assert.Single(
+            SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt")).Attribute("formatCode"));
+    }
+
+    [Theory]
     [InlineData("", false)]
     [InlineData("sr__RS", true)]
     [InlineData("es--419", false)]
@@ -87,6 +111,10 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("""number:rfc-language-tag="fr-FR-u-nu-arab" number:language="fr" number:country="FR" """)]
     [InlineData("""number:rfc-language-tag="es" """)]
     [InlineData("""number:rfc-language-tag="fr-DZ" """)]
+    [InlineData("""number:rfc-language-tag="en-029" """)]
+    [InlineData("""number:rfc-language-tag="en-AE" """)]
+    [InlineData("""number:rfc-language-tag="en-ID" """)]
+    [InlineData("""number:rfc-language-tag="en-SG" """)]
     [InlineData("""number:language="zh" number:script="Hans" number:country="TW" """)]
     [InlineData("""number:language="sr" number:country="RS" """)]
     public async Task UnmappedLocaleIdentityRequiresDiagnosedLoss(string attributes)
@@ -313,7 +341,7 @@ public sealed class SpreadsheetNumberLocaleTests(SpreadsheetNumberLocaleFixture 
     [InlineData("fr", null)] [InlineData(null, "FR")] [InlineData("fr", "DZ")]
     [InlineData("de", "BE")] [InlineData("en", "FR")]
     [InlineData("nb", "SE")] [InlineData("sv", null)] [InlineData("nn", null)]
-    [InlineData("zh", null)] [InlineData("ko", "CN")] [InlineData("en", "HK")]
+    [InlineData("zh", null)] [InlineData("ko", "CN")]
     public async Task UnknownAndIncompleteNewLocalesStillRequireDiagnosedLoss(string? language, string? country)
     {
         var locale = (language is null ? "" : " number:language=\"" + language + "\"") + (country is null ? "" : " number:country=\"" + country + "\"");

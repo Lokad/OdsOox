@@ -80,13 +80,14 @@ the stored number with a rounded display value.
 Supported pictures include digit padding/grouping, optional decimals, ordinary scientific notation,
 quoted literals, Gregorian fields, localized month/day names, clock/elapsed fields, AM/PM,
 percentage scaling and text placeholders. Native locale tags support be-BY, bg-BG, cs-CZ, da-DK,
-de-AT, de-CH, de-DE, de-LI, de-LU, el-GR, en-AU, en-CA, en-GB, en-US,
+de-AT, de-CH, de-DE, de-LI, de-LU, el-GR,
 et-EE, fi-FI, fo-FO, fr-029, fr-BE, fr-CA, fr-CD, fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA,
 fr-MC, fr-ML, fr-RE, fr-SN, he-IL, hr-BA, hr-HR, hu-HU, is-IS, it-CH, it-IT, ja-JP, ko-KR, lt-LT, lv-LV,
 mk-MK, nb-NO, nl-BE, nl-NL, nn-NO, pl-PL, pt-BR, pt-PT, ro-MD, ro-RO, ru-MD, ru-RU, sk-SK, sl-SI,
 sq-AL, sv-FI, sv-SE, th-TH, tr-TR, uk-UA, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW. Bosnian supports explicit
 Cyrillic and Latin scripts in BA. Serbian supports both scripts in BA, ME and RS.
 Chinese accepts Hans for CN and SG and Hant for HK, MO and TW.
+English supports AU, BZ, CA, GB, HK, IE, IN, JM, MY, NZ, PH, TT, US, ZA and ZW.
 Spanish supports es-419 and the fixed regions AR, BO, CL, CO, CR, CU, DO, EC, ES, GT, HN, MX, NI,
 PA, PE, PR, PY, SV, US, UY and VE.
 Arabic supports AE, BH, DZ, EG, IQ, JO, KW, LB, LY, MA, OM, QA, SA, SY, TN and YE.
