@@ -14,6 +14,7 @@ internal sealed partial class OpenFormula
         public bool IsIf => Text == "IF(" && Arguments.Count != 0;
     }
     private readonly record struct IndexBooleanResult(string Expression, string? SkippedHandler);
+    private readonly record struct IndexConditionalResults(string Predicate, int Then, int Else);
 
     private static string? LiteralComparisonOrdinal(string raw, int limit)
         => TryFiniteNumber(raw, out var value) && value >= 0 && value <= limit && value == Math.Truncate(value)
@@ -25,14 +26,35 @@ internal sealed partial class OpenFormula
         var tree = ReadTerm(0, tokens.Count);
         if (tree is null || ReadScalarResult(0, tokens.Count) != ScalarResult.Logical) { return null; }
         var packed = false;
+        var shareWithArms = false;
+        var firstBinding = variableBalanceBindings;
         var scope = new LetScope("", nested: false, NextComparisonBinding);
-        if (RenderRegion(tree, null, [], handlerAfter: false, skippedBefore: null) is not { } body
-            || scope.Count > MaxLetBindings) { return null; }
-        var expression = scope.Count == 0 ? body.Expression : scope.Finish(body.Expression, logical: true, out _);
-        if (expression.Length > MaxFormulaLength) { return null; }
+        var expression = RenderFormula(out var exceedsBounds);
+        if (exceedsBounds && tree.Text is ("AND(" or "OR(") && tree.Arguments.Any(CanShareConditional))
+        {
+            // A predicate with no comparison bindings can select its operands
+            // before the surrounding call computes the shared comparison vector.
+            shareWithArms = true;
+            packed = false;
+            variableBalanceBindings = firstBinding;
+            scope = new LetScope("", nested: false, NextComparisonBinding);
+            expression = RenderFormula(out _);
+        }
+        if (expression is null) { return null; }
         CheckNesting(expression, "Shared INDEX comparisons");
         usesArray = packed;
         return expression;
+
+        string? RenderFormula(out bool exceedsBounds)
+        {
+            exceedsBounds = false;
+            if (RenderRegion(tree, null, [], handlerAfter: false, skippedBefore: null) is not { } body) { return null; }
+            exceedsBounds = scope.Count > MaxLetBindings;
+            if (exceedsBounds) { return null; }
+            var candidate = scope.Count == 0 ? body.Expression : scope.Finish(body.Expression, logical: true, out _);
+            exceedsBounds = candidate.Length > MaxFormulaLength;
+            return exceedsBounds ? null : candidate;
+        }
 
         IndexBooleanTerm? ReadTerm(int first, int last)
         {
@@ -109,9 +131,7 @@ internal sealed partial class OpenFormula
                 {
                     var arm = term.Arguments[index];
                     if (arm.Comparison is null && arm.Arguments.Count == 0) { branches[index] = arm.Text; continue; }
-                    var check = index == 1 ? predicate : $"NOT({predicate})";
-                    if (condition is not null) { check = $"IF({condition},{check},0)"; }
-                    var active = scope.Bind("", $"IFERROR({check},0)");
+                    var active = ActivateArm(predicate, condition, thenArm: index == 1);
                     // Inputs read by the predicate are available in either arm.
                     // Other inputs are available only in their own arm.
                     var armKnown = index == 1 ? thenKnown : elseKnown;
@@ -134,13 +154,26 @@ internal sealed partial class OpenFormula
                     branches[1] = outcomes[0];
                     branches[2] = outcomes[1];
                 }
-                var skipped = skippedByArm[1] == skippedByArm[2] && skippedByArm[1] is null or "1" ? skippedByArm[1]
-                    : $"IFERROR(IF({predicate},{skippedByArm[1] ?? "0"},{skippedByArm[2] ?? "0"}),{(armsReadError ? "1" : "0")})";
+                var skipped = SkippedBySelection(predicate, skippedByArm[1], skippedByArm[2], armsReadError);
                 return new(NativeCall("IF", branches), CombineSkipped(test.SkippedHandler, skipped));
             }
 
             var comparisons = EagerComparisons(term);
             if (BindInputs(comparisons, condition, known) is not { } inputs) { return null; }
+            Dictionary<IndexBooleanTerm, IndexConditionalResults>? shared = null;
+            if (shareWithArms && ReferenceEquals(term, tree) && comparisons.Count > 0)
+            {
+                shared = new(ReferenceEqualityComparer.Instance);
+                List<(ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)> combined = [.. inputs];
+                foreach (var child in term.Arguments)
+                {
+                    if (!CanShareConditional(child)) { continue; }
+                    if (ShareConditionalInputs(child, known, comparisons, combined) is not { } conditional) { return null; }
+                    shared.Add(child, conditional);
+                }
+                inputs = combined.ToArray();
+                packed = true;
+            }
             var results = BindPackedComparisonResults(scope, comparisons, inputs);
             var nextResult = 0;
             return Render(term, handlerAfter, skippedBefore);
@@ -148,6 +181,17 @@ internal sealed partial class OpenFormula
             IndexBooleanResult? Render(IndexBooleanTerm current, bool handlerFollows, string? skippedEarlier)
             {
                 if (current.Comparison is not null) { return new(results[nextResult++], null); }
+                if (shared is not null && shared.TryGetValue(current, out var conditional))
+                {
+                    var (predicate, then, otherwise) = conditional;
+                    var yes = current.Arguments[1];
+                    var no = current.Arguments[2];
+                    var thenResult = then < 0 ? yes.Text : results[then];
+                    var elseResult = otherwise < 0 ? no.Text : results[otherwise];
+                    var skippedByArm = SkippedBySelection(predicate, no.ReadsError ? "1" : null, yes.ReadsError ? "1" : null,
+                        yes.ReadsError || no.ReadsError);
+                    return new($"IF({predicate},{thenResult},{elseResult})", skippedByArm);
+                }
                 if (current.IsIf) { return RenderRegion(current, condition, known, handlerFollows, skippedEarlier); }
                 if (current.Arguments.Count == 0) { return new(current.Text, null); }
                 var arguments = new string[current.Arguments.Count];
@@ -181,6 +225,50 @@ internal sealed partial class OpenFormula
                 return new($"IF(ISERROR({error}),{error},{current.Text}{string.Join(',', arguments)}))", skipped);
             }
         }
+
+        static bool CanShareConditional(IndexBooleanTerm term)
+            => term.IsIf && term.Arguments.Count == 3
+                && term.Arguments[0] is { Comparison: null, Arguments.Count: 0, ReadsError: false }
+                && term.Arguments[1].Arguments.Count == 0 && term.Arguments[2].Arguments.Count == 0
+                && (term.Arguments[1].Comparison is not null || term.Arguments[2].Comparison is not null);
+
+        IndexConditionalResults? ShareConditionalInputs(IndexBooleanTerm term, Dictionary<ComparisonOrdinal, string> known,
+            List<IndexComparison> comparisons, List<(ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)> inputs)
+        {
+            var predicate = scope.Bind("", term.Arguments[0].Text);
+            var yes = term.Arguments[1].Comparison;
+            var no = term.Arguments[2].Comparison;
+            var thenKnown = new Dictionary<ComparisonOrdinal, string>(known);
+            var elseKnown = new Dictionary<ComparisonOrdinal, string>(known);
+            if (yes is not null && no is not null)
+            { BindConditionalPositions(scope, predicate, null, ([yes], thenKnown), ([no], elseKnown)); }
+            if (!Append(yes, thenKnown, thenArm: true, out var then) || !Append(no, elseKnown, thenArm: false, out var otherwise))
+            { return null; }
+            return new(predicate, then, otherwise);
+
+            bool Append(IndexComparison? comparison, Dictionary<ComparisonOrdinal, string> armKnown, bool thenArm, out int index)
+            {
+                index = -1;
+                if (comparison is null) { return true; }
+                var active = ActivateArm(predicate, null, thenArm);
+                if (BindInputs([comparison], active, armKnown) is not { } operands) { return false; }
+                index = comparisons.Count;
+                comparisons.Add(comparison);
+                inputs.Add(operands[0]);
+                return true;
+            }
+        }
+
+        string ActivateArm(string predicate, string? condition, bool thenArm)
+        {
+            var active = thenArm ? predicate : $"NOT({predicate})";
+            if (condition is not null) { active = $"IF({condition},{active},0)"; }
+            return scope.Bind("", $"IFERROR({active},0)");
+        }
+
+        static string? SkippedBySelection(string predicate, string? then, string? otherwise, bool hasHandlers)
+            => then == otherwise && then is null or "1" ? then
+                : $"IFERROR(IF({predicate},{then ?? "0"},{otherwise ?? "0"}),{(hasHandlers ? "1" : "0")})";
 
         (ScalarArithmeticOperand Left, ScalarArithmeticOperand Right)[]? BindInputs(IReadOnlyList<IndexComparison> comparisons,
             string? condition, Dictionary<ComparisonOrdinal, string> known)

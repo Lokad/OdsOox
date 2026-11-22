@@ -178,16 +178,7 @@ public sealed class SpreadsheetFormulaTests
             return $"INDEX([.${(char)('D' + index * 4)}$100:.${(char)('F' + index * 4)}$102];[.$A${row}];[.$C${index + 2}])=[.$C$7]";
         });
         var expression = function == "IF" ? $"IF({string.Join(';', predicates)};FALSE())" : $"AND({string.Join(';', predicates)})";
-        using var input = Input(Cell("of:=" + expression, "boolean", "true"), "");
-        using var output = await Convert(input);
-        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        var cell = Assert.Single(Cells(zip));
-        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
-        Assert.Equal("array", formula.Attribute("t")?.Value);
-        Assert.InRange(formula.Value.Length, 1, 8192);
-        Assert.Equal("b", cell.Attribute("t")?.Value);
-        Assert.Equal("1", cell.Element(S + "v")?.Value);
-        await Validate(output);
+        await ValidateBooleanArrayFormula(expression, savedValue: true);
     }
 
     [Theory]
@@ -201,7 +192,30 @@ public sealed class SpreadsheetFormulaTests
         var expression = bothArms
             ? $"IF([.$C$2]=0;IFNA({first};[.$C$161])=[.$C$7];{fallback})"
             : $"IF({first}=[.$C$7];{fallback};FALSE())";
-        using var input = Input(Cell("of:=" + expression, "boolean", "true"), "");
+        await ValidateBooleanArrayFormula(expression, savedValue: true);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GuardedAndEagerIndexComparisonsFitOneFormula(bool separateConditions)
+    {
+        const string first = "INDEX([.$D$160:.$F$162];[.$A$2];[.$C$2])";
+        const string thenIndex = "INDEX([.$H$160:.$J$162];[.$A$2];[.$C$2])";
+        const string elseIndex = "INDEX([.$H$160:.$J$162];[.$A$2];[.$C$3])";
+        const string last = "INDEX([.$L$160:.$N$162];[.$A$2];[.$C$3])";
+        const string predicate = "[.$C$2]=0";
+        var then = $"IFERROR({(separateConditions ? elseIndex : thenIndex)};[.$D$161])=[.$C$7]";
+        const string otherwise = $"IFNA({elseIndex};[.$D$161])=[.$C$7]";
+        var expression = separateConditions
+            ? $"OR(IF({predicate};{then};FALSE());IF([.$C$3]=0;TRUE();{otherwise});{last}=2)"
+            : $"AND({first}=0;IF({predicate};{then};{otherwise});{last}=2)";
+        await ValidateBooleanArrayFormula(expression, savedValue: false);
+    }
+
+    private static async Task ValidateBooleanArrayFormula(string expression, bool savedValue)
+    {
+        using var input = Input(Cell("of:=" + expression, "boolean", savedValue ? "true" : "false"), "");
         using var output = await Convert(input);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var cell = Assert.Single(Cells(zip));
@@ -210,7 +224,7 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal("A1", formula.Attribute("ref")?.Value);
         Assert.InRange(formula.Value.Length, 1, 8192);
         Assert.Equal("b", cell.Attribute("t")?.Value);
-        Assert.Equal("1", cell.Element(S + "v")?.Value);
+        Assert.Equal(savedValue ? "1" : "0", cell.Element(S + "v")?.Value);
         await Validate(output);
     }
 
