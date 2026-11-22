@@ -199,7 +199,13 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 if (!xml.Is(OdfPackage.Office, "text")) { context.Invalid("The ODT body must contain a text document."); }
                 if (textSeen) { context.Invalid("The ODT text body is duplicated."); }
                 textSeen = true;
-                xml.CheckAttributes();
+                if (reader.GetAttribute("global", OdfPackage.Text) is { } global)
+                {
+                    if (!OdfLexical.TryBoolean(global.AsSpan().Trim(" \t\r\n"), out var master))
+                    { context.Invalid("The deprecated text:global master-document flag is invalid."); }
+                    if (master) { context.Unsupported("Master-document editing and the SaveGlobalDocumentLinks policy have no native mapping. The saved document content is retained."); }
+                }
+                xml.CheckAttributes((OdfPackage.Text, "global"));
                 await WriteTextAsync(xml, writer).ConfigureAwait(false);
             }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a document paragraph."); }

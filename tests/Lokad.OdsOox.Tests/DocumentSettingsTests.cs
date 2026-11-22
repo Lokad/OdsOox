@@ -13,6 +13,69 @@ public sealed class DocumentSettingsTests
     private static readonly XNamespace C = "urn:oasis:names:tc:opendocument:xmlns:config:1.0";
     private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/settings-expectations.json");
 
+    [Theory]
+    [InlineData("false", null)]
+    [InlineData("true", null)]
+    [InlineData(" 0 ", "false")]
+    [InlineData("1", " 0 ")]
+    public async Task MasterLinkSaveFlagIsInactiveInOrdinaryOdt(string saveLinks, string? master)
+    {
+        using var baseline = Source(Group("configuration-settings", ""));
+        using var source = Source(Group("configuration-settings", Item("SaveGlobalDocumentLinks", "boolean", saveLinks)));
+        if (master is not null) { SetGlobalMode(source, master); }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("true", "false")]
+    [InlineData(" 1 ", "true")]
+    public async Task DeprecatedMasterModeRequiresLossPermission(string master, string saveLinks)
+    {
+        using var baseline = Source(Group("configuration-settings", ""));
+        using var source = Source(Group("configuration-settings", Item("SaveGlobalDocumentLinks", "boolean", saveLinks)));
+        SetGlobalMode(source, master);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("content.xml", strict.Diagnostic.Part);
+        Assert.Contains("Master-document editing", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(strict.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData("string", "true", false)]
+    [InlineData("boolean", "YES", false)]
+    [InlineData("boolean", "false", true)]
+    public async Task MasterLinkSaveFlagRequiresOneTypedBoolean(string type, string value, bool duplicate)
+    {
+        var item = Item("SaveGlobalDocumentLinks", type, value);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Fact]
+    public async Task MalformedDeprecatedMasterModeFailsEvenWithLossPermission()
+    {
+        using var source = Source(Group("configuration-settings", ""));
+        SetGlobalMode(source, "YES");
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "content.xml");
+    }
+
+    private static void SetGlobalMode(MemoryStream source, string value)
+    {
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        Change(source, "content.xml", doc => Assert.Single(doc.Descendants(office + "text")).SetAttributeValue(text + "global", value));
+    }
+
     [Fact]
     public async Task AuthoredSettingsRetainIndependentBodyAndBehaviorIntent()
     {

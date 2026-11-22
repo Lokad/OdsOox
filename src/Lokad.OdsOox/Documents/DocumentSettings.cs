@@ -29,7 +29,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession
         | Property.FormerLineSpacing | Property.ShrinkFirstLine | Property.LegacySmallCaps
         | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition
-        | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate)) != Property.None;
+        | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -124,6 +124,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "ApplyUserData") => Property.ApplyUserData,
                     (Group.Configuration, "SaveVersionOnClose") => Property.SaveVersionOnClose,
                     (Group.Configuration, "UpdateFromTemplate") => Property.UpdateFromTemplate,
+                    (Group.Configuration, "SaveGlobalDocumentLinks") => Property.SaveGlobalDocumentLinks,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
                     (Group.Configuration, "RsidRoot") => Property.RevisionRoot,
                     (Group.Configuration, "Rsid") => Property.RevisionSession,
@@ -262,6 +263,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.SaveVersionOnClose: OdfSettings.CheckSaveVersionOnClose(value, context); break;
                     // DocumentProperties diagnoses any template association, including its update policy.
                     case Property.UpdateFromTemplate: break;
+                    // This affects master documents only. The ODT reader diagnoses deprecated master mode.
+                    case Property.SaveGlobalDocumentLinks: break;
                     case Property.CollapseEmptyCells:
                         // Native tables already collapse an empty final paragraph after nested
                         // content; hideMark would also shrink ordinary empty cells.
@@ -405,5 +408,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32, RevisionRoot = 1UL << 33, RevisionSession = 1UL << 34,
         FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36, LegacySmallCaps = 1UL << 37,
         TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40,
-        SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42 }
+        SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43 }
 }
