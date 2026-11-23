@@ -27,6 +27,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool applyParagraphMarkFormatToNumbering;
     private bool useBreakFontForTerminalLine;
     private bool useMarkFontForTerminalLine;
+    private bool hiddenMarkPerLineProperties;
+    private HiddenMarkJoin? pendingHiddenMark;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
     public DocumentRevisions Revisions { get; } = new(budget, context);
@@ -49,6 +51,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         applyParagraphMarkFormatToNumbering = settings.ApplyParagraphMarkFormatToNumbering;
         useBreakFontForTerminalLine = settings.UseBreakFontForTerminalLine;
         useMarkFontForTerminalLine = settings.UseMarkFontForTerminalLine;
+        hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         var stylePart = context.Part;
@@ -233,6 +236,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a document paragraph."); }
         }
         if (!textSeen) { context.Invalid("The ODT text body is missing."); }
+        pendingHiddenMark = null;
         Comments.FinishBody();
         Revisions.FinishStory();
         if (pendingImages.Count != 0)
@@ -286,6 +290,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             cellDepth = 1;
             lastBlockIsParagraph = false;
             bodyBlockSeen = false;
+            pendingHiddenMark = null;
             context.Part = "styles.xml";
             var gap = await WordHeaderFooterWriter.StartBoxAsync(writer, pages.Master(story.Master), story.Footer, context).ConfigureAwait(false);
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
@@ -305,6 +310,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;
             bodyBlockSeen = previousBody;
+            pendingHiddenMark = null;
         }
     }
 
@@ -383,6 +389,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
+        pendingHiddenMark = null;
         var end = cellDepth == 0 && !textBoxStory ? layouts.EndAt(xml.Position, true) : null;
         if (cellDepth != 0 || stylesDocument || textBoxStory)
         {
@@ -411,6 +418,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             inherited = cell;
             suppressIdentities |= repeatedCopy;
             lastBlockIsParagraph = false;
+            pendingHiddenMark = null;
             cellDepth++;
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
             if (!lastBlockIsParagraph) { await EmptyParagraphAsync(writer, cell).ConfigureAwait(false); }
@@ -421,6 +429,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             inherited = previousInherited;
             suppressIdentities = previousSuppression;
             lastBlockIsParagraph = previousBlock;
+            pendingHiddenMark = null;
         }
     }
 
@@ -484,6 +493,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             { context.Unsupported("Historical formatting at this terminal deletion has no qualified native mapping; current paragraph properties are retained."); }
             continuation = current;
         }
+        if (deletionBody is null) { ObserveHiddenMarkJoin(continuation); }
         styles.ObserveHyphenation(continuation.Format.Paragraph);
         await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
@@ -496,7 +506,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, list?.SourceTabIndent ?? format.Paragraph.LeadingIndent(list), continuation, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         paragraph.CheckTerminalLine(continuation.Format.Paragraph.LineSpacing, paragraphFont, continuation.MarkFont?.Font,
-            useBreakFontForTerminalLine, useMarkFontForTerminalLine);
+            useBreakFontForTerminalLine, useMarkFontForTerminalLine, continuation.HasHiddenMark);
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         lastBlockIsParagraph = true;
@@ -525,7 +535,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             var levelDefinesColor = label.Font.Color is not null || label.Font.AutomaticColor is not null;
             var protectedMark = new WordRunFormat
             {
-                Underline = source.Underline, SmallCaps = source.SmallCaps,
+                Hidden = source.Hidden, Underline = source.Underline, SmallCaps = source.SmallCaps,
                 Bold = label.Font.Bold is not null ? source.Bold : null,
                 Color = levelDefinesColor ? source.Color : null,
                 AutomaticColor = levelDefinesColor ? source.AutomaticColor : null
@@ -541,6 +551,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             Font = source.Font, AsianFont = source.AsianFont, ComplexFont = source.ComplexFont,
             Size = source.Size, ComplexSize = source.ComplexSize,
             Bold = source.Bold, ComplexBold = source.ComplexBold, Italic = source.Italic, ComplexItalic = source.ComplexItalic,
+            Hidden = source.Hidden,
             Color = source.Color, AutomaticColor = source.AutomaticColor, CharacterSpacing = source.CharacterSpacing,
             Underline = source.Underline, SmallCaps = source.SmallCaps, Strike = source.Strike,
             Background = label is null ? source.Background : null, Position = label is null ? source.Position : null,
@@ -571,6 +582,34 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             return new(font, true);
         }
     }
+
+    private void ObserveHiddenMarkJoin(ParagraphContinuation paragraph)
+    {
+        var format = paragraph.Format.Paragraph;
+        if (pendingHiddenMark is { } previous)
+        {
+            if (previous.SectionBoundary)
+            { context.Unsupported("Word can join text across a source section boundary at a hidden paragraph mark. The authored paragraphs and marks are retained."); }
+            else if (previous.List != paragraph.List || !SameParagraphLayout(previous.Format, format) ||
+                     format.ContextualSpacing == true && !string.Equals(previous.Style, paragraph.Style, StringComparison.Ordinal))
+            {
+                var layout = hiddenMarkPerLineProperties ? "Writer's per-line properties" : "the source paragraph properties";
+                context.Unsupported("Word can select different layout at a hidden paragraph mark with " + layout + ". The authored paragraphs and marks are retained.");
+            }
+        }
+        pendingHiddenMark = paragraph.HasHiddenMark ? new(format, paragraph.Style, paragraph.List, false) : null;
+
+        static bool SameParagraphLayout(WordParagraphFormat previous, WordParagraphFormat current) =>
+            previous == current || previous with { Tabs = current.Tabs } == current &&
+            (previous.Tabs ?? []).SequenceEqual(current.Tabs ?? []);
+    }
+
+    private void CrossHiddenMarkSectionBoundary()
+    {
+        if (pendingHiddenMark is { } previous) { pendingHiddenMark = previous with { SectionBoundary = true }; }
+    }
+
+    private readonly record struct HiddenMarkJoin(WordParagraphFormat Format, string? Style, WordListParagraph? List, bool SectionBoundary);
 
     private (int? Before, int? After) DirectMargins(WordParagraphFormat effective, bool hasStyle, WordParagraphFormat nativeBase,
         TextStyleDefinition? definition, TextStyleDefinition? nativeDefinition)
@@ -922,6 +961,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         WordParagraphFormat NativeBase, (int? Before, int? After) Margins, bool RelativeTabs, WordParagraphMark? MarkFont, bool PageBreak,
         Func<XmlWriter, Task>? Ending, bool Heading)
     {
+        public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
+
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
@@ -994,6 +1035,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var previousCellDepth = cellDepth;
         var previousBlock = lastBlockIsParagraph;
         var previousBody = bodyBlockSeen;
+        var previousHiddenMark = pendingHiddenMark;
         try
         {
             textBoxStory = true;
@@ -1003,6 +1045,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             cellDepth = 0;
             lastBlockIsParagraph = false;
             bodyBlockSeen = false;
+            pendingHiddenMark = null;
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
             if (!bodyBlockSeen) { await EmptyParagraphAsync(writer, textStyle).ConfigureAwait(false); }
         }
@@ -1015,6 +1058,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;
             bodyBlockSeen = previousBody;
+            pendingHiddenMark = previousHiddenMark;
         }
     }
 
@@ -1104,6 +1148,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteCarrierAsync(XmlWriter writer, NativeSection? section, WordField? index, Queue<WordDrawingFrame>? drawings)
     {
+        pendingHiddenMark = null;
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.Start(writer, "pPr").ConfigureAwait(false);
         await DocxWriter.Start(writer, "spacing").ConfigureAwait(false);
@@ -1134,6 +1179,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (DocumentLayouts.ReadProtection(xml.Reader, context) && (cellDepth != 0 || stylesDocument || noteBody is not null || commentBody || deletionBody is not null))
         { context.Unsupported("Section protection inside cells or secondary/historical stories has no native editing mapping and is omitted."); }
         xml.CheckAttributes((OdfPackage.Text, "name"), (OdfPackage.Text, "style-name"), (OdfPackage.Text, "display"), (OdfPackage.Text, "protected"));
+        CrossHiddenMarkSectionBoundary();
         if (bookmark is not null) { await DocumentLinks.WriteBookmarkAsync(writer, bookmark, false).ConfigureAwait(false); }
         var previousSectionDepth = sectionDepth;
         try
@@ -1143,6 +1189,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await write(xml, writer).ConfigureAwait(false);
         }
         finally { sectionDepth = previousSectionDepth; }
+        CrossHiddenMarkSectionBoundary();
         if (bookmark is not null) { await DocumentLinks.WriteBookmarkAsync(writer, bookmark, true).ConfigureAwait(false); }
     }
 
@@ -1283,6 +1330,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             inherited = WordStyleFormat.Empty;
             suppressIdentities = suppress;
             lastBlockIsParagraph = false;
+            pendingHiddenMark = null;
             context.Part = "content.xml";
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
             if (noteMarkerPending) { await WriteNoteCarrierAsync(writer).ConfigureAwait(false); }
@@ -1301,6 +1349,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             noteMarkerPending = previousMarker;
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;
+            pendingHiddenMark = null;
         }
     }
     public Task ReadNoteHintsAsync(XmlPart xml) => lists.ReadHintsAsync(xml, true, contentNeeds.TextBoxes);

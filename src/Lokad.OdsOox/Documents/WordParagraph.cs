@@ -578,10 +578,17 @@ internal sealed partial class WordParagraph : IDisposable
     }
 
     public void CheckTerminalLine(WordLineSpacing? spacing, WordRunFormat baseFont, WordRunFormat? markFont,
-        bool useBreakFont, bool useMarkFont)
+        bool useBreakFont, bool useMarkFont, bool hiddenMark = false)
     {
         if (terminalLine is not { } line || spacing is { Rule: WordLineSpacingRule.Exact }) { return; }
         var baseline = paragraphDefault.Overlay(baseFont);
+        if (hiddenMark)
+        {
+            if (line.WhitespaceFont is { } whitespace &&
+                (line.AmbiguousWhitespace || !SameLineFace(whitespace, baseline) || !SameLineSize(whitespace, baseline)))
+            { context.Unsupported("Word can ignore the font metrics of styled whitespace before a hidden paragraph mark. The whitespace and mark formatting are retained."); }
+            return;
+        }
         var marker = markFont is null ? baseline : baseline.Overlay(markFont);
         var source = line.WhitespaceFont ?? baseline;
         if (line.WhitespaceFont is null && line.BreakFont is { } beforeBreak)

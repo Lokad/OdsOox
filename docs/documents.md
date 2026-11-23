@@ -299,6 +299,11 @@ authored whitespace, break formatting or the paragraph mark. Word uses the
 mark's metrics. A difference under font-dependent spacing requires loss
 permission. The fallback keeps breaks, whitespace and mark formatting.
 
+Hidden paragraph marks remain editable in Word. Joins with different paragraph
+properties and joins across source sections require loss permission. Styled
+trailing whitespace with different font metrics also requires loss permission
+under font-dependent line spacing. The fallback retains the source formatting.
+
 ### Links and bookmarks
 
 Links preserve labels, formatting, whitespace, tooltips, target frames and
