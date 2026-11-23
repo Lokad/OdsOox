@@ -28,6 +28,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool useBreakFontForTerminalLine;
     private bool useMarkFontForTerminalLine;
     private bool hiddenMarkPerLineProperties;
+    private bool noGapAfterNoteNumber;
     private HiddenMarkJoin? pendingHiddenMark;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
@@ -52,6 +53,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         useBreakFontForTerminalLine = settings.UseBreakFontForTerminalLine;
         useMarkFontForTerminalLine = settings.UseMarkFontForTerminalLine;
         hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
+        noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         var stylePart = context.Part;
@@ -454,6 +456,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         // existing paragraphs (ODF 19.800). Resolve their own style normally.
         var definition = styles.Find(true, sourceStyle, stylesDocument);
         var format = styles.ParagraphFormat(definition, inherited);
+        var sourceHasHangingIndent = noteMarkerPending && format.Paragraph.FirstLine is < 0;
         if (textBoxStory && format.ControlsLayout)
         { context.Unsupported("Main-story page layout controls on text frame paragraphs have no qualified mapping and are omitted."); }
         else if (!stylesDocument && !commentBody && Revisions.ActiveCount != 0 && format.ControlsLayout)
@@ -499,7 +502,22 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
         if (!textBoxStory)
         {
-            if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
+            if (noteMarkerPending)
+            {
+                await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false);
+                var noteFormat = continuation.Format.Paragraph;
+                if (!noGapAfterNoteNumber && (sourceHasHangingIndent || (noteFormat.FirstLine ?? continuation.List?.Layout.FirstLine) is < 0))
+                {
+                    var markerAtStart = noteFormat.Alignment switch
+                    {
+                        null or "start" or "both" => true,
+                        "left" => noteFormat.Direction is null or ParagraphDirection.LeftToRight,
+                        "right" => noteFormat.Direction == ParagraphDirection.RightToLeft,
+                        _ => false
+                    };
+                    paragraph.CheckNoteNumberGap(markerAtStart && !continuation.HasHiddenMark && continuation.List?.VisibleLabel != true);
+                }
+            }
             await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         }
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }

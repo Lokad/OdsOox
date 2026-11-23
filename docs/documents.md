@@ -558,6 +558,10 @@ document-end. Each repeated note gets a new native body/ID. Cross-story links re
 For files whose `meta:generator` identifies LibreOffice, an explicit note start is a zero-based
 offset. Writer footnotes that restart on each page begin at one and discard the inactive offset.
 Other ODF inputs use the declared first number directly.
+Writer's automatic hanging note-number gap requires loss permission where it
+can affect the marker or first line. The fallback keeps the native note,
+indentation and authored whitespace. `NoGapAfterNoteNumber=true` uses ordinary
+native note spacing.
 On single-column pages with multicolumn sections, Writer's `FootnoteInColumnToPageEnd`
 places existing footnotes across the page. The DOCX uses a single footnote column in
 each section and Word compatibility mode 15. Loss permission is required when the

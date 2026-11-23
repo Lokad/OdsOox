@@ -40,6 +40,7 @@ internal sealed partial class WordParagraph : IDisposable
     private int combinedLatinLetters;
     private bool combinedTrailingSpace;
     private bool rubyText;
+    private bool pendingNoteNumberGap;
     private TerminalLine? terminalLine = new TerminalLine(null);
 
     public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentRevisions? revisions, RevisionSource? deletion, DocumentLinks links, TextCombinationIds combinationIds, IMemoryBudget budget, ConversionContext context)
@@ -250,6 +251,8 @@ internal sealed partial class WordParagraph : IDisposable
         await SwitchLinkAsync(link).ConfigureAwait(false);
         var precedingLine = terminalLine;
         var effective = EffectiveFont;
+        // A leading break ends the marker-only first line of a start-aligned note.
+        if (token == "br") { pendingNoteNumberGap = false; }
         await StartRunAsync().ConfigureAwait(false);
         await WritePropertiesAsync(effective, style, 0, false, null).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
@@ -353,6 +356,18 @@ internal sealed partial class WordParagraph : IDisposable
         else { await EndRunAsync().ConfigureAwait(false); }
         terminalLine = null;
         content = true;
+    }
+
+    public void CheckNoteNumberGap(bool needsFirstLineContent)
+    {
+        if (needsFirstLineContent) { pendingNoteNumberGap = true; }
+        else { ReportNoteNumberGap(); }
+    }
+
+    private void ReportNoteNumberGap()
+    {
+        pendingNoteNumberGap = false;
+        context.Unsupported("Word can omit Writer's automatic gap after a note number in a hanging paragraph. The note mark, text and indentation are retained.");
     }
 
     public async Task BeginFieldAsync(WordField? field)
@@ -742,6 +757,7 @@ internal sealed partial class WordParagraph : IDisposable
     { for (var i = 0; i < (revisionMembership?.Active.Count ?? 0) + (deletion is null ? 0 : 1); i++) { await writer.WriteEndElementAsync().ConfigureAwait(false); } }
     private async Task StartRunAsync()
     {
+        if (pendingNoteNumberGap) { ReportNoteNumberGap(); }
         terminalLine = null;
         await StartRevisionScopeAsync().ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);

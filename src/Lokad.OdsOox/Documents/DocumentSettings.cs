@@ -26,6 +26,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool UseBreakFontForTerminalLine { get; private set; }
     public bool UseMarkFontForTerminalLine { get; private set; }
     public bool HiddenParagraphMarkPerLineProperties { get; private set; }
+    public bool NoGapAfterNoteNumber { get; private set; }
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
     public bool ApplyParagraphMarkFormatToNumbering { get; private set; }
@@ -45,7 +46,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.OldNumbering | Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition
         | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics | Property.ApplyParagraphMarkFormatToNumbering
         | Property.ListLabelAlignmentIgnoresDirection | Property.TabAtListIndent | Property.TerminalBreakFont | Property.TerminalMarkFont
-        | Property.HiddenMarkPerLineProperties)) != Property.None;
+        | Property.HiddenMarkPerLineProperties | Property.NoGapAfterNoteNumber)) != Property.None;
 
     public bool ListLabelAlignmentIgnoresDirection(string? generator)
         => listLabelAlignmentIgnoresDirection ?? (configuration && UsesHistoricalListAlignment(generator.AsSpan()));
@@ -175,6 +176,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "ApplyTextAttrToEmptyLineAtEndOfParagraph") => Property.TerminalBreakFont,
                     (Group.Configuration, "ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph") => Property.TerminalMarkFont,
                     (Group.Configuration, "HiddenParagraphMarkPerLineProperties") => Property.HiddenMarkPerLineProperties,
+                    (Group.Configuration, "NoGapAfterNoteNumber") => Property.NoGapAfterNoteNumber,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
@@ -347,6 +349,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.TerminalBreakFont: UseBreakFontForTerminalLine = value; break;
                     case Property.TerminalMarkFont: UseMarkFontForTerminalLine = value; break;
                     case Property.HiddenMarkPerLineProperties: HiddenParagraphMarkPerLineProperties = value; break;
+                    case Property.NoGapAfterNoteNumber: NoGapAfterNoteNumber = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
@@ -519,5 +522,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         OldNumbering = 1UL << 48, IgnoreNumberedFirstLineIndent = 1UL << 49, ConsiderWrapPosition = 1UL << 50,
         LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52, ApplyParagraphMarkFormatToNumbering = 1UL << 53,
         ListLabelAlignmentIgnoresDirection = 1UL << 54, TabAtListIndent = 1UL << 55,
-        TerminalBreakFont = 1UL << 56, TerminalMarkFont = 1UL << 57, HiddenMarkPerLineProperties = 1UL << 58 }
+        TerminalBreakFont = 1UL << 56, TerminalMarkFont = 1UL << 57, HiddenMarkPerLineProperties = 1UL << 58,
+        NoGapAfterNoteNumber = 1UL << 59 }
 }
