@@ -70,13 +70,14 @@ internal sealed class DocumentLinks : IDisposable
 
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
-    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart, bool> observe, Action<XmlPart> observeNote, DocumentComments comments, DocumentRevisions revisions)
+    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart, bool, bool> observe, Action<XmlPart> observeNote, DocumentComments comments, DocumentRevisions revisions)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var first = ordered.Count;
         using var memory = context.Reserve(budget, 64 * 1024);
         var rootStory = ++nextStory;
-        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story)> { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory) };
+        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup)>
+            { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false) };
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -97,7 +98,8 @@ internal sealed class DocumentLinks : IDisposable
             {
                 var parent = frames[^1].Kind;
                 var bodyInline = !story && frames[^1].Story == rootStory && parent is Grammar.Paragraph or Grammar.Inline;
-                observe(xml, bodyInline);
+                var groupMember = frames[^1].DrawingGroup;
+                observe(xml, bodyInline, groupMember);
                 comments.Observe(xml, frames[^1].Story, bodyInline);
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
                 if (kind == Grammar.Index) { HasIndexes = true; }
@@ -161,7 +163,8 @@ internal sealed class DocumentLinks : IDisposable
                         context.Grow(memory, checked(64 * 1024 + capacity * 256L));
                         frames.Capacity = capacity;
                     }
-                    frames.Add((reader.Depth, kind, section, sourceStory));
+                    var drawingGroup = reader.NamespaceURI == OdtGraphicStyleReader.Draw && (reader.LocalName == "g" || groupMember && reader.LocalName == "a");
+                    frames.Add((reader.Depth, kind, section, sourceStory, drawingGroup));
                 }
             }
         }

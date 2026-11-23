@@ -36,6 +36,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool useFormerObjectPositioning;
     private bool checkFormerTextWrapping;
     private bool hasUnqualifiedFormerTextWrapping;
+    private bool hasUnqualifiedInlineMinimumHeight;
     private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
     private PageCaptureNeeds pageCaptureNeeds;
@@ -77,8 +78,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         checkFormerTextWrapping = settings.UseFormerTextWrapping.HasValue;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
-        if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
-        await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
+        using var inlineDrawings = settings.HasInlineDrawingMinimumHeight ? new DocumentInlineDrawings(graphics, budget, context) : null;
+        if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true, inlineDrawings).ConfigureAwait(false); }
+        await ReadStylePartAsync("content.xml", false, inlineDrawings).ConfigureAwait(false);
         if (settings.FieldAutoUpdate is { } automatic) { ApplyFieldRefreshPolicy(automatic); }
         var stylePart = context.Part;
         await fonts.PrepareAsync().ConfigureAwait(false);
@@ -92,6 +94,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             settings.UnbreakableNumberings == false);
         tables.Prepare();
         graphics.Prepare();
+        hasUnqualifiedInlineMinimumHeight = inlineDrawings?.HasInlineDrawing() == true;
         pages.Prepare(contentNeeds.PageSequence);
         links.Prepare();
         if (contentNeeds.PageSequence) { await PlanLayoutsAsync().ConfigureAwait(false); }
@@ -197,7 +200,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { context.Part = part; }
     }
 
-    private async Task ReadStylePartAsync(string part, bool document)
+    private async Task ReadStylePartAsync(string part, bool document, DocumentInlineDrawings? inlineDrawings)
     {
         await using var stream = await package.OpenPartAsync(part).ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
@@ -226,7 +229,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
                     if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
-                    await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true, storyNeeds.Observe, _ => { }, Comments, Revisions)).ConfigureAwait(false);
+                    await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true, Observe, _ => { }, Comments, Revisions)).ConfigureAwait(false);
                 }
                 else if (!document && xml.Is(OdfPackage.Office, "scripts"))
                 {
@@ -237,7 +240,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (body) { context.Invalid("The text document body is duplicated."); }
                     body = true;
-                    await links.ReadBookmarksAsync(xml, false, contentNeeds.Observe, Notes.Observe, Comments, Revisions).ConfigureAwait(false);
+                    await links.ReadBookmarksAsync(xml, false, Observe, Notes.Observe, Comments, Revisions).ConfigureAwait(false);
                 }
                 else
                 {
@@ -248,6 +251,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside the document body."); }
         }
         if (!root || !document && !body) { context.Invalid("The text document root or body is missing."); }
+
+        void Observe(XmlPart source, bool bodyStory, bool groupMember)
+        {
+            (document ? storyNeeds : contentNeeds).Observe(source, bodyStory);
+            inlineDrawings?.Observe(source, document, groupMember);
+        }
     }
 
     public async Task WriteBodyAsync(XmlWriter writer)
@@ -1159,7 +1168,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public void FinishDrawingSettings(DocumentSettings settings, bool modernLayout)
     {
         if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
-            && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping) { return; }
+            && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedInlineMinimumHeight) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
@@ -1167,6 +1176,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (hasUnqualifiedFormerTextWrapping)
             {
                 context.Unsupported("UseFormerTextWrapping can change how text wraps around floating drawings. Lossy conversion uses native Word wrapping.");
+            }
+            if (hasUnqualifiedInlineMinimumHeight)
+            {
+                context.Unsupported("MsWordCompMinLineHeightByFly can change the height of lines with inline drawings. Lossy conversion uses native Word line height.");
             }
             if (hasUnqualifiedWrapPosition)
             {

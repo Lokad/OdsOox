@@ -92,10 +92,22 @@ internal sealed class DocumentGraphicStyles : IDisposable
     {
         var fallback = standard is null ? new GraphicFormat() : Resolve(standard);
         if (name is null) { return fallback; }
-        if (!styles.TryGetValue((stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var definition) && !styles.TryGetValue((TextStyleScope.Named, name), out definition))
-        { context.Invalid("A referenced graphic style is missing or has the wrong family."); }
+        var definition = FindDefinition(name, stylesDocument);
+        if (definition is null) { context.Invalid("A referenced graphic style is missing or has the wrong family."); }
         return fallback.Overlay(Resolve(definition));
     }
+
+    public bool TryFindAnchor(string? name, bool stylesDocument, out string? anchor)
+    {
+        // The planning pass calls this after Prepare has resolved both scopes.
+        var definition = name is null ? null : FindDefinition(name, stylesDocument);
+        anchor = definition?.Resolved?.Anchor ?? standard?.Resolved?.Anchor;
+        return name is null || definition is not null;
+    }
+
+    private Definition? FindDefinition(string name, bool stylesDocument)
+        => styles.GetValueOrDefault((stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name))
+            ?? styles.GetValueOrDefault((TextStyleScope.Named, name));
 
     private GraphicFormat Resolve(Definition value)
     {
