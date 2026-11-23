@@ -31,6 +31,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool noGapAfterNoteNumber;
     private bool retainFieldCaches;
     private bool checkFrameOffsets;
+    private bool? considerWrapOnObjectPosition;
+    private bool hasUnqualifiedWrapPosition;
     private bool useFormerObjectPositioning;
     private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
@@ -68,6 +70,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
         noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
         checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
+        considerWrapOnObjectPosition = settings.ConsiderWrapOnObjectPosition;
         useFormerObjectPositioning = settings.UsesFormerObjectPositioning;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
@@ -1081,7 +1084,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit).ConfigureAwait(false)
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
                 .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
-        if (checkFrameOffsets && deletionBody is null && drawing is { Inline: false })
+        if (deletionBody is not null || drawing is not { Inline: false }) { return drawing; }
+        if (considerWrapOnObjectPosition is { } considerWrap)
+        { hasUnqualifiedWrapPosition |= !PreservesWrapPosition(drawing, considerWrap); }
+        if (checkFrameOffsets)
         {
             if (floatingDrawings < 2) { floatingDrawings++; }
             hasWrappingDrawing |= drawing.Format.Wrap != "run-through";
@@ -1093,7 +1099,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 hasSquareWrappedFrame |= isFrame && drawing.Format.Wrap is null or "parallel";
             }
         }
-        if (deletionBody is null && drawing is { Anchor: "paragraph" or "char" })
+        if (drawing.Anchor is "paragraph" or "char")
         {
             hasFormerParagraphOrigin |= useFormerObjectPositioning && drawing.VerticalRelative == "paragraph"
                 && drawing.Format.Vertical != "bottom";
@@ -1105,6 +1111,21 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (doNotCaptureDrawingsOnPage.HasValue) { ObservePageCapture(drawing); }
         }
         return drawing;
+    }
+
+    private bool PreservesWrapPosition(WordDrawingFrame drawing, bool considerWrap)
+    {
+        var format = drawing.Format;
+        var wraps = format.Wrap != "run-through";
+        if (!wraps && (drawing.Anchor == "page" || doNotCaptureDrawingsOnPage == true && format.FlowWithText != true))
+        { return true; }
+
+        // Native cell-relative offsets retain the authored cell alignment when
+        // Writer does not use wrapping to reposition a drawing or its anchor text.
+        return (!wraps || !considerWrap) && format.FlowWithText == true && cellDepth == 1
+            && !stylesDocument && !textBoxStory && noteBody is null && !commentBody
+            && drawing.HorizontalRelative == "column" && drawing.VerticalRelative == "paragraph"
+            && format.Horizontal is null or "from-left" && format.Vertical is null or "from-top";
     }
 
     private void ObservePageCapture(WordDrawingFrame drawing)
@@ -1129,11 +1150,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     public void FinishDrawingSettings(DocumentSettings settings, bool modernLayout)
     {
-        if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin) { return; }
+        if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin && !hasUnqualifiedWrapPosition) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
         {
+            if (hasUnqualifiedWrapPosition)
+            {
+                context.Unsupported("ConsiderTextWrapOnObjPos has no qualified equivalent for the drawing's wrapping and anchor. Lossy conversion retains the drawing and text with native Word layout.");
+            }
             if ((pageCaptureNeeds & PageCaptureNeeds.FlowConstraint) != 0)
             {
                 context.Unsupported("DoNotCaptureDrawObjsOnPage cannot preserve Writer's page-relative placement of a drawing constrained to the text flow. Lossy conversion retains the native Word drawing.");

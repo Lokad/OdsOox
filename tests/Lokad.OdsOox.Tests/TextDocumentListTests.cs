@@ -14,12 +14,12 @@ public sealed class TextDocumentListTests
         """;
 
     [Theory]
-    [InlineData(null, "480", false)]
-    [InlineData("false", "480", false)]
-    [InlineData(" &#x9;1 ", "0", false)]
-    [InlineData("omitted", "0", false)]
-    [InlineData("wrap", "480", true)]
-    public async Task WriterFirstLinePolicyAppliesOnlyToNumberedParagraphs(string? mode, string indent, bool warn)
+    [InlineData(null, "480")]
+    [InlineData("false", "480")]
+    [InlineData(" &#x9;1 ", "0")]
+    [InlineData("omitted", "0")]
+    [InlineData("wrap", "480")]
+    public async Task WriterFirstLinePolicyAppliesOnlyToNumberedParagraphs(string? mode, string indent)
     {
         const string list = """
             <text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1">
@@ -45,16 +45,7 @@ public sealed class TextDocumentListTests
             };
             DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", setting));
         }
-        var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var bytes = await DocumentSettingsTests.Convert(input, warn ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict, sink);
-        if (warn)
-        {
-            var diagnostic = Assert.Single(sink.Diagnostics);
-            Assert.Equal("settings.xml", diagnostic.Part);
-            Assert.Contains("ConsiderTextWrapOnObjPos", diagnostic.Message, StringComparison.Ordinal);
-        }
-        else { Assert.Empty(sink.Diagnostics); }
-
+        var bytes = await ConvertBytes(input);
         using var package = new ZipArchive(new MemoryStream(bytes));
         var document = Read(package, "word/document.xml");
         Assert.Equal(new[] { "480", indent, "480" }, document.Descendants(W + "ind").Select(p => (string?)p.Attribute(W + "firstLine")));

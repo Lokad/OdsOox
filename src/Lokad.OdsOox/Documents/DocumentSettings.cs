@@ -14,7 +14,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? embedFonts, embedSystemFonts;
     private bool? listLabelAlignmentIgnoresDirection;
     private bool? formerObjectPositioning, doNotCaptureDrawingsOnPage;
-    private bool considerWrapPositionDeclared;
     private bool configuration;
     private bool recommendReadOnly;
     private string? characterCompression;
@@ -33,6 +32,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? FieldAutoUpdate { get; private set; }
     public bool? AddFrameOffsets { get; private set; }
     public bool? AddVerticalFrameOffsets { get; private set; }
+    public bool? ConsiderWrapOnObjectPosition { get; private set; }
     public bool UsesFormerObjectPositioning => formerObjectPositioning ?? configuration;
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
@@ -51,7 +51,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     {
         if (doNotCaptureDrawingsOnPage is { } declared) { return declared; }
         // The presence of the wrapping flag distinguishes newer Writer configurations.
-        if (configuration) { return !considerWrapPositionDeclared; }
+        if (configuration) { return !ConsiderWrapOnObjectPosition.HasValue; }
         return generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true ? false : null;
     }
 
@@ -246,12 +246,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 if (reader.GetAttribute("type", Config) != type)
                 { context.Invalid("A document setting has the wrong scalar type."); }
                 xml.CheckAttributes((Config, "name"), (Config, "type"));
-                if (property == Property.ConsiderWrapPosition)
-                {
-                    // Its presence selects Writer's newer indentation defaults. Its
-                    // effect on the positioning of wrapped objects remains unsupported.
-                    xml.Unsupported("This text-document setting has no preservation mapping and is omitted.");
-                }
                 if (databaseName)
                 {
                     if (await OdfSettings.HasScalarTextAsync(xml, context).ConfigureAwait(false)) { OmitDatabaseSetting(name); }
@@ -376,6 +370,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.FrameOffsets: AddFrameOffsets = value; break;
                     case Property.VerticalFrameOffsets: AddVerticalFrameOffsets = value; break;
                     case Property.FormerObjectPositioning: formerObjectPositioning = value; break;
+                    case Property.ConsiderWrapPosition: ConsiderWrapOnObjectPosition = value; break;
                     case Property.DoNotCaptureDrawingsOnPage: doNotCaptureDrawingsOnPage = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
@@ -411,8 +406,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
-        considerWrapPositionDeclared = seen[(int)Property.ConsiderWrapPosition];
-        if (configuration && !seen[(int)Property.IgnoreNumberedFirstLineIndent] && !considerWrapPositionDeclared)
+        if (configuration && !seen[(int)Property.IgnoreNumberedFirstLineIndent] && !ConsiderWrapOnObjectPosition.HasValue)
         { IgnoreNumberedFirstLineIndent = true; }
         // Writer's complete zero rectangle is the default empty view area.
         if (viewCoordinates != 0 && (viewCoordinates != 4 || nonzeroViewArea))
