@@ -23,9 +23,10 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
         or "sender-country" or "sender-state-or-province" or "file-name" or "template-name" or "sheet-name"
         or "chapter" or "page-continuation" or "database-display" or "database-name" or "database-row-number";
 
-    public async Task WriteAsync(XmlPart xml, WordParagraph paragraph)
+    public async Task WriteAsync(XmlPart xml, WordParagraph paragraph, bool retainCache)
     {
         var field = Read(xml);
+        if (retainCache && field is { Locked: false }) { field = field with { Dirty = false }; }
         var sourceDepth = xml.Reader.Depth;
         paragraph.Enter(sourceDepth, field?.Run ?? WordStyleFormat.Empty.Run, null);
         try

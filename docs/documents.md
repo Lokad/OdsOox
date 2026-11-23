@@ -64,7 +64,7 @@ configuration group omits `ListLabelAlignmentIgnoresDirection`.
 | Printer metrics | `low-resolution` retains device independence with a warning about virtual-printer resolution. |
 | Retired Writer flags | Writer ignores the Boolean values of `UseOldPrinterMetrics` and `OutlineLevelYieldsNumbering`. |
 | Section protection | Protected body sections require `ProtectForm` enforcement. Explicitly disabling it requires loss permission. |
-| Fields | `FieldAutoUpdate` is unsupported. |
+| Fields | `FieldAutoUpdate` is inactive without refresh-dependent fields. Explicit manual refresh preserves editable caches for body text bookmark references, simple variables, sequences and sequence-value references. Automatic editing refresh, other stories and manual refresh mixed with live pagination or metadata fields require loss permission. |
 | Font selection | `EmbedOnlyUsedFonts` and the three script selectors are unsupported. Editor save settings are independent of [preserved font assets](#text-styles-and-navigation). |
 
 Form protection, read-only advice, and change recording and visibility are independent.

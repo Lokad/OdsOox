@@ -5,7 +5,7 @@ namespace Lokad.OdsOox;
 
 internal sealed class OdtVariableFieldReader(DocumentVariables variables, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
 {
-    public async Task WriteAsync(XmlPart xml, WordParagraph paragraph, bool otherStory, bool suppressIdentities)
+    public async Task WriteAsync(XmlPart xml, WordParagraph paragraph, bool otherStory, bool suppressIdentities, bool retainCache)
     {
         var r = xml.Reader; var kind = r.LocalName; var name = r.GetAttribute("name", OdfPackage.Text);
         var display = r.GetAttribute("display", OdfPackage.Text) ?? "value";
@@ -52,7 +52,7 @@ internal sealed class OdtVariableFieldReader(DocumentVariables variables, Docume
                 if (value is null) { buffered = await ReadCacheAsync(xml, scratch).ConfigureAwait(false); value = buffered; }
                 context.Grow(scratch, checked(65536 + value.Length * 32L));
                 var assignment = links.NextFieldName(); definition.CurrentAssignment = assignment;
-                var setter = new WordField("SET " + assignment + " " + VariableFieldSyntax.Argument(value), false);
+                var setter = new WordField("SET " + assignment + " " + VariableFieldSyntax.Argument(value), false) { Dirty = !retainCache };
                 await paragraph.BeginFieldAsync(setter).ConfigureAwait(false);
                 if (hidden)
                 {
@@ -78,6 +78,7 @@ internal sealed class OdtVariableFieldReader(DocumentVariables variables, Docume
                 }
             }
         }
+        if (retainCache && field is not null) { field = field with { Dirty = false }; }
         var depth = xml.Reader.Depth;
         paragraph.Enter(depth, new() { Hidden = hidden ? true : null }, null);
         try

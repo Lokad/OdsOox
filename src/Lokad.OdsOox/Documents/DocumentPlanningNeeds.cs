@@ -1,5 +1,8 @@
 namespace Lokad.OdsOox;
 
+[Flags]
+internal enum FieldRefreshNeeds { None = 0, ManualCache = 1, Unqualified = 2, IndependentLive = 4 }
+
 // Collected during the identity pass, without retaining source nodes or style names.
 // Observe omitted subtrees too: their fields/declarations still require source validation.
 internal sealed class DocumentPlanningNeeds
@@ -10,18 +13,51 @@ internal sealed class DocumentPlanningNeeds
     public bool TextBoxes { get; private set; }
     public bool TextBoxChains { get; private set; }
     public bool PageSequence { get; private set; }
+    public bool CheckFieldRefresh { private get; set; }
+    public FieldRefreshNeeds FieldRefresh { get; private set; }
 
-    public void Observe(XmlPart xml)
+    public void Observe(XmlPart xml, bool bodyStory)
     {
         Variables |= DocumentVariables.IsContainer(xml) || DocumentVariables.IsField(xml);
         Regions |= xml.Reader.NamespaceURI == OdfPackage.Text
             && xml.Reader.LocalName is "section" or "table-of-content" or "index-title" or "index-body";
         Lists |= xml.Is(OdfPackage.Text, "list");
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
+        if (CheckFieldRefresh) { FieldRefresh |= ObserveFieldRefresh(xml, bodyStory); }
         if (xml.Is(OdtGraphicStyleReader.Draw, "text-box"))
         {
             TextBoxes = true;
             TextBoxChains |= xml.Reader.GetAttribute("chain-next-name", OdtGraphicStyleReader.Draw) is not null;
+        }
+    }
+
+    private static FieldRefreshNeeds ObserveFieldRefresh(XmlPart xml, bool bodyStory)
+    {
+        var reader = xml.Reader;
+        if (reader.NamespaceURI != OdfPackage.Text)
+        {
+            return reader.NamespaceURI == OdfPackage.Table && reader.LocalName is "table-cell" or "covered-table-cell"
+                && reader.GetAttribute("formula", OdfPackage.Table) is not null ? FieldRefreshNeeds.Unqualified : FieldRefreshNeeds.None;
+        }
+        var name = reader.LocalName;
+        switch (name)
+        {
+            case "bookmark-ref" when reader.GetAttribute("reference-format", OdfPackage.Text) == "text":
+            case "sequence-ref" when reader.GetAttribute("reference-format", OdfPackage.Text) == "value":
+            case "variable-set" or "variable-get" or "sequence":
+                return bodyStory ? FieldRefreshNeeds.ManualCache : FieldRefreshNeeds.Unqualified;
+            case "bookmark-ref" or "sequence-ref" or "note-ref" or "reference-ref" or "chapter" or "expression"
+                or "conditional-text" or "hidden-text" or "hidden-paragraph" or "table-formula" or "variable-input" or "user-field-input":
+                return FieldRefreshNeeds.Unqualified;
+            case "user-field-get" or "page-count":
+                return FieldRefreshNeeds.IndependentLive;
+            default:
+                if (name is "page-number" or "date" or "time" || OdtMetadataFieldReader.IsField(name))
+                {
+                    var fixedValue = reader.GetAttribute("fixed", OdfPackage.Text);
+                    if (!OdfLexical.TryBoolean(fixedValue.AsSpan().Trim(), out var locked) || !locked) { return FieldRefreshNeeds.IndependentLive; }
+                }
+                return FieldRefreshNeeds.None;
         }
     }
 }

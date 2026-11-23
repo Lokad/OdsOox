@@ -29,6 +29,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool useMarkFontForTerminalLine;
     private bool hiddenMarkPerLineProperties;
     private bool noGapAfterNoteNumber;
+    private bool retainFieldCaches;
     private HiddenMarkJoin? pendingHiddenMark;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
@@ -54,8 +55,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         useMarkFontForTerminalLine = settings.UseMarkFontForTerminalLine;
         hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
         noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
+        contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
+        if (settings.FieldAutoUpdate is { } automatic) { ApplyFieldRefreshPolicy(automatic); }
         var stylePart = context.Part;
         await fonts.PrepareAsync().ConfigureAwait(false);
         context.Part = stylePart;
@@ -153,6 +156,24 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await using var xml = new XmlPart(stream, budget, context);
             await layouts.PlanAsync(xml, contentNeeds.PageSequence, settings.SingleColumnBreakAsPageBreak).ConfigureAwait(false);
         }
+    }
+
+    private void ApplyFieldRefreshPolicy(bool automatic)
+    {
+        var needs = contentNeeds.FieldRefresh | storyNeeds.FieldRefresh;
+        if ((needs & (FieldRefreshNeeds.ManualCache | FieldRefreshNeeds.Unqualified)) == FieldRefreshNeeds.None) { return; }
+        // A dirty live field can refresh otherwise clean REF/SET/SEQ fields on open.
+        retainFieldCaches = !automatic && needs == FieldRefreshNeeds.ManualCache;
+        if (retainFieldCaches) { return; }
+        var part = context.Part;
+        context.Part = "settings.xml";
+        try
+        {
+            context.Unsupported(automatic
+                ? "FieldAutoUpdate=true requests automatic field refresh during editing, which has no qualified Word mapping. Lossy conversion retains the original field caches with the usual Word refresh behavior."
+                : "FieldAutoUpdate=false has no qualified manual refresh mapping for this combination of fields and stories. Lossy conversion retains the original field caches with the usual Word refresh behavior.");
+        }
+        finally { context.Part = part; }
     }
 
     private async Task ReadStylePartAsync(string part, bool document)
@@ -815,9 +836,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (DocumentVariables.IsField(xml))
                 {
                     if (deletionBody is not null) { context.Unsupported("Deleted variable bindings have no qualified history mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
-                    else { await new OdtVariableFieldReader(Variables, links, budget, context).WriteAsync(xml, paragraph, stylesDocument || noteBody is not null || commentBody, suppressIdentities).ConfigureAwait(false); }
+                    else { await new OdtVariableFieldReader(Variables, links, budget, context).WriteAsync(xml, paragraph, stylesDocument || noteBody is not null || commentBody, suppressIdentities, retainFieldCaches).ConfigureAwait(false); }
                 }
-                else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, temporal, properties, stylesDocument, context).WriteAsync(xml, paragraph).ConfigureAwait(false); }
+                else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, temporal, properties, stylesDocument, context).WriteAsync(xml, paragraph, retainFieldCaches).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";

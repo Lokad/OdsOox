@@ -70,7 +70,7 @@ internal sealed class DocumentLinks : IDisposable
 
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
-    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart> observe, Action<XmlPart> observeNote, DocumentComments comments, DocumentRevisions revisions)
+    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart, bool> observe, Action<XmlPart> observeNote, DocumentComments comments, DocumentRevisions revisions)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var first = ordered.Count;
@@ -95,9 +95,10 @@ internal sealed class DocumentLinks : IDisposable
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
-                observe(xml);
                 var parent = frames[^1].Kind;
-                comments.Observe(xml, frames[^1].Story, !story && frames[^1].Story == rootStory && parent is Grammar.Paragraph or Grammar.Inline);
+                var bodyInline = !story && frames[^1].Story == rootStory && parent is Grammar.Paragraph or Grammar.Inline;
+                observe(xml, bodyInline);
+                comments.Observe(xml, frames[^1].Story, bodyInline);
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
                 if (kind == Grammar.Index) { HasIndexes = true; }
                 if (kind == Grammar.Note && (story || frames[^1].Story != rootStory)) { kind = Grammar.Omitted; }
