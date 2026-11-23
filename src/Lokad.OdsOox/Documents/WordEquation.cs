@@ -151,6 +151,15 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 await End().ConfigureAwait(false);
                 return;
             }
+            if (node.PreserveGrouping)
+            {
+                await Start("box").ConfigureAwait(false);
+                await Start("e").ConfigureAwait(false);
+                await WriteChildrenAsync(node.Children).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                return;
+            }
             switch (node.Name)
             {
                 case "mfrac":
@@ -375,6 +384,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         public Accent? Accent { get; init; }
         public OperatorSymbol? Symbol { get; init; }
         public OperatorApplication? Application { get; set; }
+        public bool PreserveGrouping { get; set; }
     }
 
     private sealed partial class Parser(IMemoryReservation memory, ConversionContext context)

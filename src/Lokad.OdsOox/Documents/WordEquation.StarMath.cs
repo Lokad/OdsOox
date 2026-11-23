@@ -34,13 +34,13 @@ internal sealed partial class WordEquation
                 if (node.Application is { } application) { return Operator(node, application); }
                 return node.Name switch
                 {
-                    "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence),
+                    "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence, node),
                     "mfrac" => GroupedOrAtomic(node.Children[0]) && Take("over") && GroupedOrAtomic(node.Children[1]),
-                    "msqrt" => Take("sqrt") && Take("{") && Sequence(node.Children, 0) && Take("}"),
-                    "msub" => GroupedOrAtomic(node.Children[0]) && Take("_") && GroupedOrAtomic(node.Children[1]),
-                    "msup" => GroupedOrAtomic(node.Children[0]) && Take("^") && GroupedOrAtomic(node.Children[1]),
-                    "msubsup" => GroupedOrAtomic(node.Children[0]) && Take("_") && GroupedOrAtomic(node.Children[1])
-                        && Take("^") && GroupedOrAtomic(node.Children[2]),
+                    "msqrt" => Take("sqrt") && Take("{") && Sequence(node.Children, 0, null) && Take("}"),
+                    "msub" => GroupedOrAtomic(node.Children[0]) && Take("_") && ScriptArgument(node.Children[1]),
+                    "msup" => GroupedOrAtomic(node.Children[0]) && Take("^") && ScriptArgument(node.Children[1]),
+                    "msubsup" => GroupedOrAtomic(node.Children[0]) && Take("_") && ScriptArgument(node.Children[1])
+                        && Take("^") && ScriptArgument(node.Children[2]),
                     "mi" or "mn" => Base(node),
                     "mo" when node.Style == "p" && node.Text is "+" or "=" or "−" or "-" => Take(node.Text == "−" ? "-" : node.Text),
                     "mo" when node.Style == "p" && node.Text == "→" => Take("toward"),
@@ -54,19 +54,26 @@ internal sealed partial class WordEquation
                 var vertical = application.HasVerticalBounds;
                 if (vertical && !application.Centered && symbol.ExplicitMovableLimits == true) { return false; }
                 if (!Take(symbol.Command)) { return false; }
-                if (lower is { } first && TakeLower(first.Vertical))
+                if (lower is { } first && TakeBound(first.Vertical, false, out var firstRelation))
                 {
-                    if (!GroupedOrScriptedAtom(first.Expression)) { return false; }
+                    if (!MatchBound(first.Expression, firstRelation)) { return false; }
                     lower = null;
                 }
-                if (upper is { } high && (!(high.Vertical ? Take("to") || Take("csup") : Take("rsup") || Take("^"))
-                    || !GroupedOrScriptedAtom(high.Expression))) { return false; }
-                if (lower is { } last && (!TakeLower(last.Vertical) || !GroupedOrScriptedAtom(last.Expression))) { return false; }
+                if (upper is { } high && (!TakeBound(high.Vertical, true, out var upperRelation)
+                    || !MatchBound(high.Expression, upperRelation))) { return false; }
+                if (lower is { } last && (!TakeBound(last.Vertical, false, out var lastRelation)
+                    || !MatchBound(last.Expression, lastRelation))) { return false; }
                 if (operand is not null && !GroupedOrScriptedAtom(operand)) { return false; }
                 if (vertical && !application.Centered) { node.Application = application with { Centered = true }; }
                 return true;
 
-                bool TakeLower(bool aboveOrBelow) => aboveOrBelow ? Take("from") || Take("csub") : Take("rsub") || Take("_");
+                bool TakeBound(bool aboveOrBelow, bool upperBound, out bool relation)
+                {
+                    relation = aboveOrBelow && Take(upperBound ? "to" : "from");
+                    return relation || (aboveOrBelow ? Take(upperBound ? "csup" : "csub")
+                        : Take(upperBound ? "rsup" : "rsub") || Take(upperBound ? "^" : "_"));
+                }
+                bool MatchBound(Node argument, bool relation) => relation ? GroupedOrScriptedAtom(argument) : ScriptArgument(argument);
             }
 
             bool Delimiter(Node node, Fence fence)
@@ -161,10 +168,12 @@ internal sealed partial class WordEquation
             {
                 if (node.Text is not { } text) { return false; }
                 if (node.Name == "mn")
-                { return node.Style == "p" && text.AsSpan().IndexOfAnyExceptInRange('0', '9') < 0 && Take(text); }
-                if (node.Name != "mi" || text.Length != 1 || node.Style is not ("p" or "i")) { return false; }
+                { return node.Style == "p" && text.AsSpan().IndexOfAnyExceptInRange('0', '9') < 0 && TakeAtom(text, true); }
+                if (node.Name != "mi" || node.Style is not ("p" or "i")) { return false; }
                 var italic = node.Style == "i";
-                if (char.IsAsciiLetter(text[0])) { return italic && Take(text); }
+                if (text.Length == 2 && text[0] == 'd' && char.IsAsciiLetter(text[1])) { return italic && TakeAtom(text, false); }
+                if (text.Length != 1) { return false; }
+                if (char.IsAsciiLetter(text[0])) { return italic && TakeAtom(text, false); }
                 if (text == "∞") { return !italic && (Take("infinity") || Take("infty")); }
                 var index = LowercaseGreek.IndexOf(text[0]);
                 if (index >= 0) { return TakeGreek(GreekNames[index], false, italic); }
@@ -202,13 +211,39 @@ internal sealed partial class WordEquation
                 }
             }
             bool Group(Node node) => Take("{") && Match(node, 0) && Take("}");
-            bool GroupedOrAtomic(Node node) => Take("{") ? Match(node, 0) && Take("}") : Base(node);
+            bool GroupedOrAtomic(Node node) => Take("{") ? Match(node, 0) && Take("}")
+                : node.Fence is not null ? Match(node, 0) : Base(node);
             bool GroupedOrScriptedAtom(Node node) => Take("{") ? Match(node, 0) && Take("}")
-                : node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" && Match(node, 0);
-            bool Sequence(IReadOnlyList<Node> nodes, int enclosingPrecedence)
+                : (node.Fence is not null || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup") && Match(node, 0);
+            bool ScriptArgument(Node node)
             {
-                if (nodes.Count == 2 && nodes[0] is { Name: "mo", Style: "p", Text: "+" or "-" or "−" })
-                { return Match(nodes[0], 0) && GroupedOrScriptedAtom(nodes[1]); }
+                if (Take("{")) { return Match(node, 0) && Take("}"); }
+                if (node.Fence is not null) { return Match(node, 0); }
+                if (node.Name != "mrow" || node.Children.Count < 2)
+                { return Base(node) && (!CompactAtom(node) || !ContinuesCompactScript()); }
+
+                // Writer puts contiguous plain names and integers in the same
+                // script. A space ends the script, as in x^2 y versus x^2y.
+                for (var index = 0; index < node.Children.Count; index++)
+                {
+                    var item = node.Children[index];
+                    if (index != 0 && !ContinuesCompactScript() || !CompactAtom(item) || !Base(item)) { return false; }
+                }
+                return !ContinuesCompactScript();
+            }
+            bool ContinuesCompactScript() => offset < notation.Length && char.IsLetterOrDigit(notation[offset]);
+            static bool CompactAtom(Node node) => node.Name == "mn"
+                || node.Name == "mi" && node.Text is { } text && char.IsAsciiLetter(text[0]);
+            bool Sequence(IReadOnlyList<Node> nodes, int enclosingPrecedence, Node? owner)
+            {
+                if (nodes.Count == 2 && IsSign(nodes[0]))
+                {
+                    var operand = nodes[1];
+                    if (!Match(nodes[0], 0) || !GroupedOrScriptedAtom(operand)) { return false; }
+                    if (operand.Name == "mrow" && IsJuxtaposition(operand.Children)) { operand.PreserveGrouping = true; }
+                    return true;
+                }
+                if (IsJuxtaposition(nodes)) { return Juxtaposition(nodes, enclosingPrecedence, owner); }
                 if (nodes.Count % 2 == 0) { return false; }
                 for (var index = 1; index < nodes.Count; index += 2)
                 {
@@ -224,6 +259,30 @@ internal sealed partial class WordEquation
                 }
                 return true;
             }
+            bool Juxtaposition(IReadOnlyList<Node> terms, int enclosingPrecedence, Node? owner)
+            {
+                // StarMath places adjacent complete relations in a row. Braces
+                // are required when that row is a term of a tighter operator.
+                var grouped = enclosingPrecedence > 0;
+                if (grouped && !Take("{")) { return false; }
+                for (var index = 0; index < terms.Count; index++)
+                {
+                    var term = terms[index];
+                    if (term.Name == "mo") { return false; }
+                    SkipSpace(ref offset);
+                    if (index != 0 && offset < notation.Length && notation[offset] is '+' or '-') { return false; }
+                    var signed = term.Name == "mrow" && term.Children.Count == 2 && IsSign(term.Children[0]);
+                    var groupedSign = signed && offset < notation.Length && notation[offset] == '{';
+                    if (!(groupedSign ? Group(term) : Match(term, 0))) { return false; }
+                    if (signed || term.Name is "mrow" or "mtd" && term.Children.Count >= 3 && OperatorPrecedence(term.Children[1]) > 0)
+                    { term.PreserveGrouping = true; }
+                }
+                if (grouped && !Take("}")) { return false; }
+                if (grouped && owner is not null) { owner.PreserveGrouping = true; }
+                return true;
+            }
+            static bool IsJuxtaposition(IReadOnlyList<Node> terms) => terms.Count > 1 && terms[1].Name != "mo";
+            static bool IsSign(Node node) => node is { Name: "mo", Style: "p", Text: "+" or "-" or "−" };
             static int OperatorPrecedence(Node node) => node.Name != "mo" ? 0
                 : node.Text switch { "=" or "→" => 1, "+" or "-" or "−" => 2, _ => 0 };
             bool Complete()
@@ -236,6 +295,19 @@ internal sealed partial class WordEquation
                 SkipSpace(ref offset);
                 if (!At(offset, token)) { return false; }
                 offset += token.Length;
+                return true;
+            }
+            bool TakeAtom(string atom, bool integer)
+            {
+                SkipSpace(ref offset);
+                var trailing = notation.AsSpan(offset);
+                if (!trailing.StartsWith(atom, StringComparison.Ordinal)) { return false; }
+                if (trailing.Length > atom.Length)
+                {
+                    var next = trailing[atom.Length];
+                    if (integer ? char.IsAsciiDigit(next) || next is '.' or ',' or 'e' or 'E' : char.IsLetter(next)) { return false; }
+                }
+                offset += atom.Length;
                 return true;
             }
             bool At(int position, string token)
