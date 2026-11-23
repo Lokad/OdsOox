@@ -22,10 +22,11 @@ internal sealed partial class WordEquation
                 cancellationToken.ThrowIfCancellationRequested();
                 if (node.Fence is { } fence) { return Delimiter(node, fence); }
                 if (node.Matrix is { } matrix) { return Matrix(node, matrix); }
+                if (node.Accent is { } accent) { return Take(accent.Command) && GroupedOrAtomic(node.Children[0]); }
                 return node.Name switch
                 {
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence),
-                    "mfrac" => FractionOperand(node.Children[0]) && Take("over") && FractionOperand(node.Children[1]),
+                    "mfrac" => GroupedOrAtomic(node.Children[0]) && Take("over") && GroupedOrAtomic(node.Children[1]),
                     "msqrt" => Take("sqrt") && Take("{") && Sequence(node.Children, 0) && Take("}"),
                     "msub" => Base(node.Children[0]) && Take("_") && Script(node.Children[1]),
                     "msup" => Base(node.Children[0]) && Take("^") && Script(node.Children[1]),
@@ -120,7 +121,7 @@ internal sealed partial class WordEquation
                 && Take(text);
             bool Script(Node node) => node.Name is "mi" or "mn" ? Base(node) : Group(node);
             bool Group(Node node) => Take("{") && Match(node, 0) && Take("}");
-            bool FractionOperand(Node node) => Take("{") ? Match(node, 0) && Take("}") : Base(node);
+            bool GroupedOrAtomic(Node node) => Take("{") ? Match(node, 0) && Take("}") : Base(node);
             bool Sequence(IReadOnlyList<Node> nodes, int enclosingPrecedence)
             {
                 if (nodes.Count % 2 == 0) { return false; }

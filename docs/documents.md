@@ -522,6 +522,10 @@ Conflicting alignment uses the table default with a diagnostic. A verified StarM
 stack becomes a Word equation array. Stack alignment overrides require loss permission,
 as do spanning cells and labeled rows.
 
+Explicit fixed hats, dots and tildes, stretched vector arrows, and spanning overlines
+and underlines stay editable. Stretched hats and fixed-width vector arrows require
+loss permission. Word limits the width of the hat and stretches the vector arrow.
+
 Fixed dimensions, custom offsets, floating placement, other stretching, and formula-specific formatting
 without a native mapping require loss permission. Supported expressions then use Word's
 inline layout. Unverified StarMath source and unsupported MathML structures omit the

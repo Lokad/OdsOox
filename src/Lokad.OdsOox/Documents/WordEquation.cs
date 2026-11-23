@@ -128,6 +128,16 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 await WriteMatrixAsync(node.Children, matrix).ConfigureAwait(false);
                 return;
             }
+            if (node.Accent is { } accent)
+            {
+                await Start(accent.Bar ? "bar" : "acc").ConfigureAwait(false);
+                await Start(accent.Bar ? "barPr" : "accPr").ConfigureAwait(false);
+                await Value(accent.Bar ? "pos" : "chr", accent.Value).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await Argument("e", node.Children[0]).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                return;
+            }
             if (node.Text is { } text)
             {
                 await Start("r").ConfigureAwait(false);
@@ -272,6 +282,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         public Fence? Fence { get; set; }
         public IReadOnlyList<ColumnAlignment> Alignments { get; init; } = [];
         public MatrixLayout? Matrix { get; set; }
+        public Accent? Accent { get; init; }
     }
 
     private sealed partial class Parser(IMemoryReservation memory, ConversionContext context)
@@ -293,6 +304,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var equation = await ReadNodeAsync(xml, 0, null).ConfigureAwait(false);
             if (equation is not null && unmatchedFenceTokens != 0)
             { context.Unsupported("A MathML fence or separator outside a qualified group uses literal operator text."); }
+            if (equation is not null) { ReportAccentWidths(); }
             return equation;
         }
 
@@ -302,7 +314,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var name = reader.LocalName;
             if (nesting == 64 || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
                 or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
-                or "mtable" or "mtr" or "mtd"))
+                or "mtable" or "mtr" or "mtd" or "mover" or "munder"))
             {
                 xml.Unsupported("This MathML structure has no native mapping; the equation is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -316,6 +328,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var open = name == "mfenced" ? reader.GetAttribute("open") ?? "(" : "";
             var close = name == "mfenced" ? reader.GetAttribute("close") ?? ")" : "";
             var separators = name == "mfenced" ? reader.GetAttribute("separators") ?? "," : "";
+            var accented = name is "mover" or "munder";
+            Accent? accent = null;
             IReadOnlyList<ColumnAlignment> alignments = [];
             if (name == "math")
             {
@@ -324,6 +338,17 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 xml.CheckAttributes(("", "display"));
             }
             else if (name == "mfenced") { xml.CheckAttributes(("", "open"), ("", "close"), ("", "separators")); }
+            else if (accented)
+            {
+                var attribute = name == "mover" ? "accent" : "accentunder";
+                xml.CheckAttributes(("", attribute), ("", "align"));
+                if (reader.GetAttribute(attribute) != "true" || reader.GetAttribute("align") is not (null or "center"))
+                {
+                    xml.Unsupported("This MathML over- or underscript has no qualified accent mapping; the equation is omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    return null;
+                }
+            }
             else if (name is "mtable" or "mtr" or "mtd")
             {
                 alignments = ReadColumnAlignments(reader.GetAttribute("columnalign"), name == "mtd");
@@ -379,6 +404,12 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                         continue;
                     }
                     expressions++;
+                    if (accented && expressions == 2)
+                    {
+                        accent = await ReadAccentAsync(xml, name == "munder", nesting + 1).ConfigureAwait(false);
+                        available &= accent is not null;
+                        continue;
+                    }
                     var node = await ReadNodeAsync(xml, nesting + 1, name).ConfigureAwait(false);
                     if (node is null) { available = false; }
                     else { children.Add(node); }
@@ -386,7 +417,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             var required = name switch
             {
-                "semantics" => 1, "mfrac" or "mroot" or "msub" or "msup" => 2, "msubsup" => 3, _ => expressions
+                "semantics" => 1, "mfrac" or "mroot" or "msub" or "msup" or "mover" or "munder" => 2,
+                "msubsup" => 3, _ => expressions
             };
             if (expressions != required) { context.Invalid("A MathML structure has the wrong number of expressions."); }
             if (expressions == 0 && name is "math" or "msqrt")
@@ -400,7 +432,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             if (name == "mtable") { return ReadMatrix(children, alignments); }
             if (name == "mtd" && ReadExpandedFence(children) is { } cellFence)
             { return new Node(name, null, "", [cellFence]) { Alignments = alignments }; }
-            return new Node(name, null, "", children) { Alignments = alignments };
+            return new Node(name, null, "", children) { Alignments = alignments, Accent = accent };
         }
 
         private async Task<string?> ReadLeafAsync(XmlPart xml, bool collapseWhitespace)
