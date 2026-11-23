@@ -275,7 +275,7 @@ internal sealed class TextStyles : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<TextStyleKey, TextStyleDefinition> definitions = [];
-    private readonly Dictionary<(bool Document, string Name), string> fonts = [];
+    private readonly Dictionary<(bool Document, string Name), string?> fonts = [];
     private readonly Dictionary<TextStyleFamily, TextStyleDefinition> defaults = [];
     private readonly Dictionary<string, FontHints> fontHints = new(StringComparer.OrdinalIgnoreCase);
     public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
@@ -389,11 +389,11 @@ internal sealed class TextStyles : IDisposable
         reservation = context.Reserve(budget, 64 * 1024);
     }
 
-    public void AddFont(bool document, string name, string family, FontHints hints)
+    public void AddFont(bool document, string name, string? family, FontHints hints)
     {
-        Admit(name.Length + (long)family.Length);
+        Admit(name.Length + (long)(family?.Length ?? 0));
         if (!fonts.TryAdd((document, name), family)) { context.Invalid("A font-face name is duplicated."); }
-        MergeFontHints(family, hints);
+        if (family is not null) { MergeFontHints(family, hints); }
     }
 
     public void AddFontHints(string family, FontHints hints)
@@ -581,12 +581,13 @@ internal sealed class TextStyles : IDisposable
         => SourceDefault.Run.Overlay(inherited).Overlay(value is null ? WordStyleFormat.Empty.Run : Resolve(value).Run);
     public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => !aliases.Any ? run : run with
     {
-        Font = aliases.Latin is { } latin ? FontName(document, latin) : run.Font,
-        AsianFont = aliases.Asian is { } asian ? FontName(document, asian) : run.AsianFont,
-        ComplexFont = aliases.Complex is { } complex ? FontName(document, complex) : run.ComplexFont
+        Font = FontName(document, aliases.Latin) ?? run.Font,
+        AsianFont = FontName(document, aliases.Asian) ?? run.AsianFont,
+        ComplexFont = FontName(document, aliases.Complex) ?? run.ComplexFont
     };
-    public string FontName(bool document, string alias)
+    public string? FontName(bool document, string? alias)
     {
+        if (alias is null) { return null; }
         if (!fonts.TryGetValue((document, alias), out var family) && (document || !fonts.TryGetValue((true, alias), out family)))
         { context.Invalid("A referenced font-face declaration is missing."); }
         return family;

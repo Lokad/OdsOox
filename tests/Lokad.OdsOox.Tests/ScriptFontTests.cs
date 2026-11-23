@@ -75,6 +75,40 @@ public sealed class ScriptFontTests
     }
 
     [Theory]
+    [InlineData("", null)]
+    [InlineData(null, "Arial")]
+    [InlineData("  ", "Arial")]
+    public async Task UnboundLocalFaceKeepsDirectOrInheritedSelection(string? family, string? direct)
+    {
+        const string body = "<text:p text:style-name=\"P\">نص</text:p>";
+        const string start = "<style:style style:name=\"P\" style:family=\"paragraph\"><style:text-properties";
+        const string end = "/></style:style>";
+        var common = "<office:font-face-decls>" + Face("Shared", "Calibri") + "</office:font-face-decls>"
+            + "<office:styles><style:default-style style:family=\"paragraph\"><style:text-properties style:font-family-complex=\"Courier New\"/></style:default-style></office:styles>";
+        var properties = direct is null ? "" : " style:font-family-complex=\"" + direct + "\"";
+        using var baseline = TextDocumentConversionTests.Package(body, start + properties + end, common);
+        using var input = TextDocumentConversionTests.Package(body, start + properties + " style:font-name-complex=\"Shared\"" + end, common);
+        Change(input, "content.xml", xml =>
+        {
+            var face = new XElement(Style + "font-face", new XAttribute(Style + "name", "Shared"));
+            face.SetAttributeValue(Svg + "font-family", family);
+            if (family == "  ") { face.Value = ""; }
+            xml.Root?.AddFirst(new XElement(Office + "font-face-decls", face));
+        });
+
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("no named family", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), output);
+    }
+
+    [Theory]
     [InlineData("font-name")]
     [InlineData("font-name-asian")]
     [InlineData("font-name-complex")]

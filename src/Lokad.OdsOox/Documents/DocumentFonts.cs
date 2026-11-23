@@ -52,13 +52,17 @@ internal sealed class DocumentFonts : IDisposable
             || style is not (null or "normal" or "italic" or "oblique")) { context.Invalid("An embedded-font face descriptor is invalid."); }
         if (xml.Reader.IsEmptyElement)
         {
-            if (weight is not null || style is not null || declaration.Family is null) { xml.Unsupported("Font selection descriptors or an inferred family without an embedded source have no qualified mapping."); }
+            ReportMissingSource();
             return;
         }
         var depth = xml.Reader.Depth; var seen = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth)
+            {
+                if (!seen) { ReportMissingSource(); }
+                return;
+            }
             if (xml.Is(Svg, "font-face-src"))
             {
                 if (seen) { context.Invalid("A font-face source container is duplicated."); }
@@ -99,6 +103,14 @@ internal sealed class DocumentFonts : IDisposable
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             { xml.Unsupported("This font-source declaration has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A font-face declaration contains unexpected text."); }
+        }
+
+        void ReportMissingSource()
+        {
+            if (declaration.Family is null)
+            { xml.Unsupported("A font face has no named family or embedded source. Lossy conversion uses direct or inherited font selection."); }
+            else if (weight is not null || style is not null)
+            { xml.Unsupported("Font selection descriptors without an embedded source have no qualified mapping."); }
         }
     }
 

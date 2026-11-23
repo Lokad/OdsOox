@@ -28,9 +28,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (container == "font-face-decls" && xml.Is(Style, "font-face"))
             {
                 var name = Required(xml.Reader.GetAttribute("name", Style));
-                var family = xml.Reader.GetAttribute("font-family", Svg) is { } declared ? FontName(Required(declared)) : null;
-                var hints = FontHints.Read(xml, true, context);
-                styles.AddFont(document, name, family ?? name, family is null ? default : hints);
+                var declared = xml.Reader.GetAttribute("font-family", Svg);
+                var family = declared is not null && !declared.AsSpan().Trim(" \t\r\n").IsEmpty ? FontName(declared) : null;
+                var hints = FontHints.Read(xml, true, family is not null, context);
+                styles.AddFont(document, name, family, hints);
                 await fonts.ReadSourcesAsync(xml, new(document, name, family, hints)).ConfigureAwait(false);
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
@@ -346,7 +347,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         {
             var hints = FontHints.ReadText(xml, suffix, true, context);
             if (family is null || hints is null) { return; }
-            if (alias is not null && !FontHints.MatchNames(family, styles.FontName(document, alias), context)) { return; }
+            if (alias is not null && styles.FontName(document, alias) is { } named && !FontHints.MatchNames(family, named, context)) { return; }
             styles.AddFontHints(family, hints.Value);
         }
     }

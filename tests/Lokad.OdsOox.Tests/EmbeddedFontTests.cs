@@ -45,6 +45,7 @@ public sealed class EmbeddedFontTests(EmbeddedFontIntentFixture fixture, Embedde
     [InlineData("descriptors")]
     [InlineData("hints")]
     [InlineData("inferred-family")]
+    [InlineData("blank-family")]
     [InlineData("styles-source")]
     [InlineData("escaped-member")]
     [InlineData("embedding-disabled")]
@@ -59,6 +60,7 @@ public sealed class EmbeddedFontTests(EmbeddedFontIntentFixture fixture, Embedde
             var content = Read(zip, "content.xml");
             if (variant == "descriptors") { foreach (var f in content.Descendants(Style + "font-face")) { f.Attribute(Svg + "font-weight")?.Remove(); f.Attribute(Svg + "font-style")?.Remove(); } }
             else if (variant == "inferred-family") { foreach (var f in content.Descendants(Style + "font-face")) { f.Attribute(Svg + "font-family")?.Remove(); } }
+            else if (variant == "blank-family") { foreach (var f in content.Descendants(Style + "font-face")) { f.SetAttributeValue(Svg + "font-family", ""); } }
             else if (variant == "family-alias") { foreach (var f in content.Descendants(Style + "font-face")) { f.SetAttributeValue(Svg + "font-family", "OdsOox Authored Alias"); } }
             else if (variant == "hints") { foreach (var f in content.Descendants(Style + "font-face")) { f.Attribute(Style + "font-family-generic")?.Remove(); f.Attribute(Style + "font-pitch")?.Remove(); } }
             else if (variant == "escaped-member") { content.Descendants(Svg + "font-face-uri").First().SetAttributeValue(Link + "href", "./Fonts/OdsOoxFixture-%52egular.ttf"); }

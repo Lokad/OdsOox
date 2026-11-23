@@ -151,6 +151,8 @@ decorative and fixed/variable pitch hints. Direct hints need a name on the same
 property element. Matching names merge complementary hints. With loss permission,
 conflicts keep the first native hint or the alias. System-family selection is
 unsupported.
+Blank and omitted families can resolve through an embedded font. With neither a
+family nor a usable source, loss permission leaves the font to direct or inherited selection.
 
 Embedded static TrueType and CFF OpenType fonts retain their bytes, aliases and
 regular/bold/italic/bold-italic bindings. Omitted family names, linking flags and
