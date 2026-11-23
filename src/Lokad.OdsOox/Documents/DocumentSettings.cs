@@ -35,7 +35,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition
         | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
         | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument
-        | Property.OldNumbering | Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition)) != Property.None;
+        | Property.OldNumbering | Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition
+        | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -115,6 +116,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "PropLineSpacingShrinksFirstLine") => Property.ShrinkFirstLine,
                     (Group.Configuration, "SmallCapsPercentage66") => Property.LegacySmallCaps,
                     (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
+                    (Group.Configuration, "UseOldPrinterMetrics") => Property.LegacyPrinterMetrics,
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
                     (Group.Configuration, "AlignTabStopPosition") => Property.AlignTabStopPosition,
@@ -138,6 +140,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "LinkUpdateMode") => Property.LinkUpdateMode,
                     (Group.Configuration, "IsLabelDocument") => Property.LabelDocument,
                     (Group.Configuration, "UseOldNumbering") => Property.OldNumbering,
+                    (Group.Configuration, "OutlineLevelYieldsNumbering") => Property.LegacyOutlineNumbering,
                     (Group.Configuration, "IgnoreFirstLineIndentInNumbering") => Property.IgnoreNumberedFirstLineIndent,
                     (Group.Configuration, "ConsiderTextWrapOnObjPos") => Property.ConsiderWrapPosition,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
@@ -288,6 +291,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.EmptyListSuffix: ShowsEmptyListSuffix = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
+                    // Writer accepts both typed Booleans and ignores their values.
+                    case Property.LegacyOutlineNumbering:
+                    case Property.LegacyPrinterMetrics: break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
@@ -450,5 +456,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40,
         SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
         FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47,
-        OldNumbering = 1UL << 48, IgnoreNumberedFirstLineIndent = 1UL << 49, ConsiderWrapPosition = 1UL << 50 }
+        OldNumbering = 1UL << 48, IgnoreNumberedFirstLineIndent = 1UL << 49, ConsiderWrapPosition = 1UL << 50,
+        LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52 }
 }

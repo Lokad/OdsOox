@@ -490,6 +490,10 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("TreatSingleColumnBreakAsPageBreak", "boolean", "on")]
     [InlineData("GutterAtTop", "string", "false")]
     [InlineData("PrinterIndependentLayout", "boolean", "true")]
+    [InlineData("UseOldPrinterMetrics", "string", "false")]
+    [InlineData("UseOldPrinterMetrics", "boolean", "on")]
+    [InlineData("OutlineLevelYieldsNumbering", "string", "false")]
+    [InlineData("OutlineLevelYieldsNumbering", "boolean", "on")]
     public async Task KnownPropertiesRequireTheirOwnScalarType(string name, string type, string value)
     { using var input = Source(name, type, value); await Invalid(input); }
 
@@ -506,6 +510,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AddParaLineSpacingToTableCells", "boolean", "true")]
     [InlineData("GutterAtTop", "boolean", "false")]
     [InlineData("PrinterIndependentLayout", "string", "disabled")]
+    [InlineData("UseOldPrinterMetrics", "boolean", "false")]
+    [InlineData("OutlineLevelYieldsNumbering", "boolean", "true")]
     public async Task DuplicateKnownPropertiesCannotOverrideEarlierValues(string name, string type, string value)
     {
         using var input = TextDocumentConversionTests.Package("<text:p>keep</text:p>", "", "");
@@ -515,9 +521,26 @@ public sealed class DocumentLayoutSettingsTests
     [Fact]
     public async Task LegacyPrinterMetricsIsNotMistakenForTheLayoutSelector()
     {
-        using var input = Source("UseOldPrinterMetrics", "boolean", "false"); using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
-        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
-        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Equal(0, budget.Current);
+        using var baseline = Source("PrinterIndependentLayout", "string", "disabled");
+        using var input = TextDocumentConversionTests.Package("<text:p>keep</text:p>", "", "");
+        DocumentSettingsTests.AddSettings(input, Group(Item("PrinterIndependentLayout", "string", "disabled")
+            + Item("UseOldPrinterMetrics", "boolean", "true")));
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await TextDocumentConversionTests.ConvertBytes(input));
+    }
+
+    [Theory]
+    [InlineData("true", "1")]
+    [InlineData("0", "false")]
+    public async Task RetiredFlagsProduceTheSameOutputAsOmission(string printer, string outline)
+    {
+        const string body = "<text:h text:outline-level=\"1\">Heading</text:h><text:p>Body</text:p>";
+        var stable = Item("UseOldNumbering", "boolean", "false");
+        using var baseline = TextDocumentConversionTests.Package(body, "", "");
+        using var input = TextDocumentConversionTests.Package(body, "", "");
+        DocumentSettingsTests.AddSettings(baseline, Group(stable));
+        DocumentSettingsTests.AddSettings(input, Group(stable + Item("UseOldPrinterMetrics", "boolean", printer)
+            + Item("OutlineLevelYieldsNumbering", "boolean", outline)));
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await TextDocumentConversionTests.ConvertBytes(input));
     }
 
     [Fact]
