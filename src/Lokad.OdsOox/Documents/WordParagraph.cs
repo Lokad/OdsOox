@@ -40,6 +40,7 @@ internal sealed partial class WordParagraph : IDisposable
     private int combinedLatinLetters;
     private bool combinedTrailingSpace;
     private bool rubyText;
+    private TerminalLine? terminalLine = new TerminalLine(null);
 
     public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentRevisions? revisions, RevisionSource? deletion, DocumentLinks links, TextCombinationIds combinationIds, IMemoryBudget budget, ConversionContext context)
     {
@@ -100,7 +101,11 @@ internal sealed partial class WordParagraph : IDisposable
         if (link is not null) { await MarkerAsync(null, false, link, null, null).ConfigureAwait(false); }
     }
 
-    public Task BookmarkAsync(DocumentBookmark bookmark, bool end) => MarkerAsync(bookmark, end, link, null, null);
+    public Task BookmarkAsync(DocumentBookmark bookmark, bool end)
+    {
+        if (terminalLine is { } line) { terminalLine = line with { BookmarkAfterBreak = true }; }
+        return MarkerAsync(bookmark, end, link, null, null);
+    }
     public Task CommentAsync(DocumentComment comment, bool end) => MarkerAsync(null, end, link, comment, null);
     public Task RevisionAsync(RevisionSource source, bool end) => MarkerAsync(null, end, link, null, source);
 
@@ -137,6 +142,7 @@ internal sealed partial class WordParagraph : IDisposable
     public async Task NextDeletedParagraphAsync()
     {
         await FinishAsync().ConfigureAwait(false); content = false; fragmentWritten = false; fragmentRawSpace = false; textScript = TextScript.Latin;
+        terminalLine = new TerminalLine(null);
     }
 
     public async Task FinishDeletedFragmentAsync()
@@ -242,11 +248,14 @@ internal sealed partial class WordParagraph : IDisposable
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
+        var precedingLine = terminalLine;
+        var effective = EffectiveFont;
         await StartRunAsync().ConfigureAwait(false);
-        await WritePropertiesAsync(EffectiveFont, style, 0, false, null).ConfigureAwait(false);
+        await WritePropertiesAsync(effective, style, 0, false, null).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await EndRunAsync().ConfigureAwait(false);
+        terminalLine = token == "br" ? new TerminalLine(effective) : precedingLine?.WithWhitespace(effective);
         content = true;
         textScript = TextScript.Latin;
     }
@@ -342,6 +351,7 @@ internal sealed partial class WordParagraph : IDisposable
         }
         if (body) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
         else { await EndRunAsync().ConfigureAwait(false); }
+        terminalLine = null;
         content = true;
     }
 
@@ -365,6 +375,7 @@ internal sealed partial class WordParagraph : IDisposable
         }
         // ODF's interoperability whitespace rule treats an opaque field as an inline
         // content boundary, including an empty cached result. Its own text is literal.
+        terminalLine = null;
         content = true;
     }
 
@@ -373,9 +384,11 @@ internal sealed partial class WordParagraph : IDisposable
     public async Task BeginIndexAsync(WordField field)
     {
         var previous = content;
+        var previousLine = terminalLine;
         await BeginFieldAsync(field).ConfigureAwait(false);
         // Generated range markers are not an ODF inline whitespace boundary.
         content = previous;
+        terminalLine = previousLine;
     }
 
     public async Task EndFieldAsync(WordField? field)
@@ -544,12 +557,15 @@ internal sealed partial class WordParagraph : IDisposable
 
         async Task RunAsync(string text, WordRunFormat format, string? id)
         {
+            var precedingLine = terminalLine;
             await StartRunAsync().ConfigureAwait(false);
             await WritePropertiesAsync(format.ForTextCase(text, context), id, 0, false, nativeCombination).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null ? "t" : "delText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(text).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRunAsync().ConfigureAwait(false);
+            if (precedingLine is { } line && text.AsSpan().Trim(' ').IsEmpty)
+            { terminalLine = line.WithWhitespace(format); }
         }
     }
 
@@ -559,6 +575,62 @@ internal sealed partial class WordParagraph : IDisposable
         await EndCombinationAsync().ConfigureAwait(false);
         await FlushMarkersAsync(RawSpaceState.Trimmed).ConfigureAwait(false);
         await SwitchLinkAsync(null).ConfigureAwait(false);
+    }
+
+    public void CheckTerminalLine(WordLineSpacing? spacing, WordRunFormat baseFont, WordRunFormat? markFont,
+        bool useBreakFont, bool useMarkFont)
+    {
+        if (terminalLine is not { } line || spacing is { Rule: WordLineSpacingRule.Exact }) { return; }
+        var baseline = paragraphDefault.Overlay(baseFont);
+        var marker = markFont is null ? baseline : baseline.Overlay(markFont);
+        var source = line.WhitespaceFont ?? baseline;
+        if (line.WhitespaceFont is null && line.BreakFont is { } beforeBreak)
+        {
+            if (useBreakFont && !line.BookmarkAfterBreak) { source = beforeBreak; }
+            else if (useMarkFont) { source = marker; }
+        }
+        if (line.AmbiguousWhitespace || !SameLineFace(source, marker) || !SameLineSize(source, marker))
+        { context.Unsupported("Word uses paragraph-mark metrics for the final empty line. The source line break, whitespace and mark formatting are retained."); }
+    }
+
+    private static bool SameLineFace(WordRunFormat left, WordRunFormat right) =>
+        StringComparer.OrdinalIgnoreCase.Equals(left.Font, right.Font) &&
+        StringComparer.OrdinalIgnoreCase.Equals(left.AsianFont ?? left.Font, right.AsianFont ?? right.Font) &&
+        StringComparer.OrdinalIgnoreCase.Equals(left.ComplexFont ?? left.Font, right.ComplexFont ?? right.Font) &&
+        left.Bold.GetValueOrDefault() == right.Bold.GetValueOrDefault() &&
+        left.Italic.GetValueOrDefault() == right.Italic.GetValueOrDefault() &&
+        (left.AsianBold ?? left.Bold).GetValueOrDefault() == (right.AsianBold ?? right.Bold).GetValueOrDefault() &&
+        (left.AsianItalic ?? left.Italic).GetValueOrDefault() == (right.AsianItalic ?? right.Italic).GetValueOrDefault() &&
+        (left.ComplexBold ?? left.Bold).GetValueOrDefault() == (right.ComplexBold ?? right.Bold).GetValueOrDefault() &&
+        (left.ComplexItalic ?? left.Italic).GetValueOrDefault() == (right.ComplexItalic ?? right.Italic).GetValueOrDefault() &&
+        left.Position == right.Position && left.Hidden.GetValueOrDefault() == right.Hidden.GetValueOrDefault();
+
+    private static bool SameLineSize(WordRunFormat left, WordRunFormat right) =>
+        left.Size?.HalfPoints == right.Size?.HalfPoints &&
+        (left.AsianSize ?? left.Size)?.HalfPoints == (right.AsianSize ?? right.Size)?.HalfPoints &&
+        (left.ComplexSize ?? left.Size)?.HalfPoints == (right.ComplexSize ?? right.Size)?.HalfPoints;
+
+    private static bool AtLeastAsLarge(WordRunFormat left, WordRunFormat right) =>
+        left.Size?.HalfPoints >= right.Size?.HalfPoints &&
+        (left.AsianSize ?? left.Size)?.HalfPoints >= (right.AsianSize ?? right.Size)?.HalfPoints &&
+        (left.ComplexSize ?? left.Size)?.HalfPoints >= (right.ComplexSize ?? right.Size)?.HalfPoints;
+
+    private readonly record struct TerminalLine(WordRunFormat? BreakFont)
+    {
+        public WordRunFormat? WhitespaceFont { get; init; }
+        public bool AmbiguousWhitespace { get; init; }
+        public bool BookmarkAfterBreak { get; init; }
+
+        public TerminalLine WithWhitespace(WordRunFormat font)
+        {
+            if (WhitespaceFont is not { } previous) { return this with { WhitespaceFont = font }; }
+            if (SameLineFace(previous, font))
+            {
+                if (SameLineSize(previous, font) || AtLeastAsLarge(previous, font)) { return this; }
+                if (AtLeastAsLarge(font, previous)) { return this with { WhitespaceFont = font }; }
+            }
+            return this with { AmbiguousWhitespace = true };
+        }
     }
 
     private async Task FlushMarkersAsync(RawSpaceState precedingRawSpace)
@@ -662,7 +734,12 @@ internal sealed partial class WordParagraph : IDisposable
     private async Task EndRevisionScopeAsync()
     { for (var i = 0; i < (revisionMembership?.Active.Count ?? 0) + (deletion is null ? 0 : 1); i++) { await writer.WriteEndElementAsync().ConfigureAwait(false); } }
     private async Task StartRunAsync()
-    { await StartRevisionScopeAsync().ConfigureAwait(false); await DocxWriter.Start(writer, "r").ConfigureAwait(false); fragmentWritten = true; }
+    {
+        terminalLine = null;
+        await StartRevisionScopeAsync().ConfigureAwait(false);
+        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+        fragmentWritten = true;
+    }
     private async Task EndRunAsync()
     { await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRevisionScopeAsync().ConfigureAwait(false); }
 

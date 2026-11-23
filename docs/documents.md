@@ -294,6 +294,11 @@ Line height inherits as one of normal, proportional, fixed or minimum. A local
 and concurrent minimum/extra leading need loss permission. Writer can clamp
 percentages below 50%.
 
+Writer can size a blank paragraph or final empty line using paragraph defaults,
+authored whitespace, break formatting or the paragraph mark. Word uses the
+mark's metrics. A difference under font-dependent spacing requires loss
+permission. The fallback keeps breaks, whitespace and mark formatting.
+
 ### Links and bookmarks
 
 Links preserve labels, formatting, whitespace, tooltips, target frames and

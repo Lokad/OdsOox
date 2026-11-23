@@ -25,6 +25,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool formModeDeclared;
     private bool ignoreNumberedFirstLineIndent;
     private bool applyParagraphMarkFormatToNumbering;
+    private bool useBreakFontForTerminalLine;
+    private bool useMarkFontForTerminalLine;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
     public DocumentRevisions Revisions { get; } = new(budget, context);
@@ -45,6 +47,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         formModeDeclared = settings.HasFormProtectionMode;
         ignoreNumberedFirstLineIndent = settings.IgnoreNumberedFirstLineIndent;
         applyParagraphMarkFormatToNumbering = settings.ApplyParagraphMarkFormatToNumbering;
+        useBreakFontForTerminalLine = settings.UseBreakFontForTerminalLine;
+        useMarkFontForTerminalLine = settings.UseMarkFontForTerminalLine;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         var stylePart = context.Part;
@@ -491,6 +495,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, list?.SourceTabIndent ?? format.Paragraph.LeadingIndent(list), continuation, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
+        paragraph.CheckTerminalLine(continuation.Format.Paragraph.LineSpacing, paragraphFont, continuation.MarkFont?.Font,
+            useBreakFontForTerminalLine, useMarkFontForTerminalLine);
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         lastBlockIsParagraph = true;
@@ -1018,15 +1024,17 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         xml.CheckAttributes((OdfPackage.Text, "style-name"));
         var definition = styles.Find(true, sourceStyle, stylesDocument);
         var format = styles.ParagraphFormat(definition, inheritedLabel);
+        var paragraphFont = styles.ParagraphSourceFont(definition, inheritedLabel.Run);
         if (format.ControlsLayout || format.ListStyle is not null)
         { context.Unsupported("A drawing label paragraph has layout or numbering that has no qualified native mapping."); }
         format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, null, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inheritedLabel.Run), styles.Default.Run,
+        using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run,
             styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, combinationIds, budget, context);
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(null), null, true).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
+        paragraph.CheckTerminalLine(format.Paragraph.LineSpacing, paragraphFont, format.Run, useBreakFontForTerminalLine, useMarkFontForTerminalLine);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
     private async Task WriteExplicitPagesAsync(XmlPart xml, XmlWriter writer, int bodyDepth)
