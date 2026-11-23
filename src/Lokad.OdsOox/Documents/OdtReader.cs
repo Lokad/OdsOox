@@ -36,7 +36,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool useFormerObjectPositioning;
     private bool checkFormerTextWrapping;
     private bool hasUnqualifiedFormerTextWrapping;
-    private bool hasUnqualifiedInlineMinimumHeight;
+    private InlineDrawingPolicies unqualifiedInlineDrawingPolicies;
     private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
     private PageCaptureNeeds pageCaptureNeeds;
@@ -78,7 +78,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         checkFormerTextWrapping = settings.UseFormerTextWrapping.HasValue;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
-        using var inlineDrawings = settings.HasInlineDrawingMinimumHeight ? new DocumentInlineDrawings(graphics, budget, context) : null;
+        using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
+            ? new DocumentInlineDrawings(settings.InlineDrawingPolicies, graphics, budget, context) : null;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true, inlineDrawings).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false, inlineDrawings).ConfigureAwait(false);
         if (settings.FieldAutoUpdate is { } automatic) { ApplyFieldRefreshPolicy(automatic); }
@@ -94,7 +95,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             settings.UnbreakableNumberings == false);
         tables.Prepare();
         graphics.Prepare();
-        hasUnqualifiedInlineMinimumHeight = inlineDrawings?.HasInlineDrawing() == true;
+        unqualifiedInlineDrawingPolicies = inlineDrawings?.ApplicablePolicies() ?? InlineDrawingPolicies.None;
         pages.Prepare(contentNeeds.PageSequence);
         links.Prepare();
         if (contentNeeds.PageSequence) { await PlanLayoutsAsync().ConfigureAwait(false); }
@@ -1168,7 +1169,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public void FinishDrawingSettings(DocumentSettings settings, bool modernLayout)
     {
         if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
-            && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedInlineMinimumHeight) { return; }
+            && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
@@ -1177,9 +1178,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             {
                 context.Unsupported("UseFormerTextWrapping can change how text wraps around floating drawings. Lossy conversion uses native Word wrapping.");
             }
-            if (hasUnqualifiedInlineMinimumHeight)
+            if ((unqualifiedInlineDrawingPolicies & InlineDrawingPolicies.MinimumHeight) != 0)
             {
                 context.Unsupported("MsWordCompMinLineHeightByFly can change the height of lines with inline drawings. Lossy conversion uses native Word line height.");
+            }
+            if ((unqualifiedInlineDrawingPolicies & InlineDrawingPolicies.ClipFrames) != 0)
+            {
+                context.Unsupported("ClipAsCharacterAnchoredWriterFlyFrames=true can shrink an inline frame to its anchor's text area. Lossy conversion keeps the frame's authored width with native Word layout.");
             }
             if (hasUnqualifiedWrapPosition)
             {
