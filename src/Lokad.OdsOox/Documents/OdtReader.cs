@@ -39,6 +39,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private InlineDrawingPolicies unqualifiedInlineDrawingPolicies;
     private bool checkFloatingPictureClipping;
     private bool hasUnqualifiedFloatingPictureClipping;
+    private bool? tableRowKeep;
+    private bool hasUnqualifiedTableRowKeep;
+    private RowKeepCell? rowKeepCell;
     private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
     private PageCaptureNeeds pageCaptureNeeds;
@@ -79,6 +82,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         useFormerObjectPositioning = settings.UsesFormerObjectPositioning;
         checkFormerTextWrapping = settings.UseFormerTextWrapping.HasValue;
         checkFloatingPictureClipping = settings.HasFloatingPictureClippingPolicy;
+        tableRowKeep = settings.TableRowKeep;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
@@ -448,6 +452,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
         if (checkFrameOffsets && deletionBody is null) { hasTable = true; }
+        // A leading nested table occupies the first Writer layout block of its cell.
+        if (rowKeepCell is { } cell && cell.Depth == cellDepth) { rowKeepCell = cell with { Qualified = false }; }
         pendingHiddenMark = null;
         var end = cellDepth == 0 && !textBoxStory ? layouts.EndAt(xml.Position, true) : null;
         if (cellDepth != 0 || stylesDocument || textBoxStory)
@@ -461,26 +467,34 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         // Source tables can nest arbitrarily. Break synchronous continuation chains at
         // this structural boundary; memory admission, rather than a depth quota, governs it.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-        await new OdtTableReader(tables, stylesDocument, budget, context).WriteAsync(xml, writer, WriteCellAsync, EmptyParagraphAsync, suppressIdentities).ConfigureAwait(false);
+        await new OdtTableReader(tables, stylesDocument, budget, context).WriteAsync(xml, writer, WriteCellAsync, WriteEmptyTableCellAsync, suppressIdentities).ConfigureAwait(false);
         lastBlockIsParagraph = false;
         if (end is not null) { await WriteCarrierAsync(writer, end).ConfigureAwait(false); }
     }
 
-    private async Task WriteCellAsync(XmlPart xml, XmlWriter writer, WordStyleFormat cell, bool repeatedCopy)
+    private async Task WriteCellAsync(XmlPart xml, XmlWriter writer, WordStyleFormat cell, bool repeatedCopy, bool firstCell)
     {
         var previousInherited = inherited;
         var previousSuppression = suppressIdentities;
         var previousBlock = lastBlockIsParagraph;
         var previousCellDepth = cellDepth;
+        var previousRowKeepCell = rowKeepCell;
         try
         {
             inherited = cell;
             suppressIdentities |= repeatedCopy;
             lastBlockIsParagraph = false;
             pendingHiddenMark = null;
+            rowKeepCell = firstCell && tableRowKeep.HasValue && !hasUnqualifiedTableRowKeep
+                ? new(cellDepth + 1, sectionDepth, IsMainStoryTable) : null;
             cellDepth++;
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
-            if (!lastBlockIsParagraph) { await EmptyParagraphAsync(writer, cell).ConfigureAwait(false); }
+            if (!lastBlockIsParagraph)
+            {
+                var format = styles.Default.Overlay(cell);
+                ObserveFirstTableParagraph(format.Paragraph);
+                await WriteEmptyParagraphAsync(writer, format).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -488,13 +502,39 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             inherited = previousInherited;
             suppressIdentities = previousSuppression;
             lastBlockIsParagraph = previousBlock;
+            rowKeepCell = previousRowKeepCell;
             pendingHiddenMark = null;
         }
     }
 
-    private async Task EmptyParagraphAsync(XmlWriter writer, WordStyleFormat cell)
+    private bool IsMainStoryTable => cellDepth == 0 && !textBoxStory && deletionBody is null;
+
+    private Task WriteEmptyTableCellAsync(XmlWriter writer, WordStyleFormat cell, bool firstCell, bool verticalContinuation)
     {
-        var format = styles.Default.Overlay(cell); format.ValidateTabDelimiters(context);
+        var format = styles.Default.Overlay(cell);
+        if (firstCell) { ObserveTableKeep(format.Paragraph, !verticalContinuation && IsMainStoryTable); }
+        return WriteEmptyParagraphAsync(writer, format);
+    }
+
+    private void ObserveFirstTableParagraph(WordParagraphFormat format)
+    {
+        if (rowKeepCell is not { } cell || cell.Depth != cellDepth) { return; }
+        rowKeepCell = null;
+        ObserveTableKeep(format, cell.Qualified && cell.SectionDepth == sectionDepth);
+    }
+
+    private void ObserveTableKeep(WordParagraphFormat format, bool qualified)
+    {
+        // Word can promote the paragraph keep to the row even where Writer ignores it.
+        if (tableRowKeep is { } enabled && format.KeepNext == true && (!enabled || !qualified))
+        { hasUnqualifiedTableRowKeep = true; }
+    }
+
+    private readonly record struct RowKeepCell(int Depth, int SectionDepth, bool Qualified);
+
+    private async Task WriteEmptyParagraphAsync(XmlWriter writer, WordStyleFormat format)
+    {
+        format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null,
             styles.Default.Paragraph, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
@@ -554,6 +594,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             continuation = current;
         }
         if (deletionBody is null) { ObserveHiddenMarkJoin(continuation); }
+        ObserveFirstTableParagraph(continuation.Format.Paragraph);
         styles.ObserveHyphenation(continuation.Format.Paragraph);
         await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
@@ -1170,15 +1211,21 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         drawing.PositionOutsideCell = true;
     }
 
-    public void FinishDrawingSettings(DocumentSettings settings, bool modernLayout)
+    public void FinishLayoutSettings(DocumentSettings settings, bool modernLayout)
     {
         if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
             && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
-            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
+            && !hasUnqualifiedTableRowKeep && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
         {
+            if (hasUnqualifiedTableRowKeep)
+            {
+                context.Unsupported(tableRowKeep == false
+                    ? "TableRowKeep=false disables row keeps based on paragraph formatting in Writer. Lossy conversion retains the paragraph keeps and native Word pagination."
+                    : "TableRowKeep=true has no qualified row-keep mapping for this table structure. Lossy conversion retains the paragraph keeps and native Word pagination.");
+            }
             if (hasUnqualifiedFormerTextWrapping)
             {
                 context.Unsupported("UseFormerTextWrapping can change how text wraps around floating drawings. Lossy conversion uses native Word wrapping.");
@@ -1272,7 +1319,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             bodyBlockSeen = false;
             pendingHiddenMark = null;
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
-            if (!bodyBlockSeen) { await EmptyParagraphAsync(writer, textStyle).ConfigureAwait(false); }
+            if (!bodyBlockSeen) { await WriteEmptyParagraphAsync(writer, styles.Default.Overlay(textStyle)).ConfigureAwait(false); }
         }
         finally
         {
@@ -1374,6 +1421,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private async Task WriteCarrierAsync(XmlWriter writer, NativeSection? section, WordField? index, Queue<WordDrawingFrame>? drawings)
     {
         pendingHiddenMark = null;
+        ObserveFirstTableParagraph(styles.Default.Paragraph);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.Start(writer, "pPr").ConfigureAwait(false);
         await DocxWriter.Start(writer, "spacing").ConfigureAwait(false);

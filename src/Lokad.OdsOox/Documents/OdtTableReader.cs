@@ -12,8 +12,8 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
     private long rowNumber;
 
     public async Task WriteAsync(XmlPart xml, XmlWriter writer,
-        Func<XmlPart, XmlWriter, WordStyleFormat, bool, Task> cellContent,
-        Func<XmlWriter, WordStyleFormat, Task> emptyParagraph, bool suppressIdentities)
+        Func<XmlPart, XmlWriter, WordStyleFormat, bool, bool, Task> cellContent,
+        Func<XmlWriter, WordStyleFormat, bool, bool, Task> emptyCell, bool suppressIdentities)
     {
         using var memory = context.Reserve(budget, 64 * 1024);
         var name = xml.Reader.GetAttribute("name", Table);
@@ -143,7 +143,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                 if (Active(column) is not null) { context.Invalid("A required covered-cell placeholder is missing."); }
                 var cell = CellFormat(column, null);
                 await StartCellAsync(cell, 1, null, CellWidth(column, 1)).ConfigureAwait(false);
-                await emptyParagraph(target, cell.Text).ConfigureAwait(false);
+                await emptyCell(target, cell.Text, column == 0, false).ConfigureAwait(false);
                 await target.WriteEndElementAsync().ConfigureAwait(false);
                 column++;
             }
@@ -165,7 +165,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     {
                         var continuation = merge.Format with { Top = new("nil", 0, null), Bottom = merge.EndRow == rowNumber ? merge.Format.Bottom : new("nil", 0, null) };
                         await StartCellAsync(continuation, merge.Width, "continue", CellWidth(column, merge.Width)).ConfigureAwait(false);
-                        await emptyParagraph(target, WordStyleFormat.Empty).ConfigureAwait(false);
+                        await emptyCell(target, WordStyleFormat.Empty, column == 0, true).ConfigureAwait(false);
                         await target.WriteEndElementAsync().ConfigureAwait(false);
                     }
                     column++;
@@ -186,7 +186,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                 }
                 var painted = height > 1 ? cellFormat with { Bottom = new("nil", 0, null) } : cellFormat;
                 await StartCellAsync(painted, span, height > 1 ? "restart" : null, CellWidth(column, span)).ConfigureAwait(false);
-                await cellContent(cellXml, target, cellFormat.Text, repeatedIdentity).ConfigureAwait(false);
+                await cellContent(cellXml, target, cellFormat.Text, repeatedIdentity, column == 0).ConfigureAwait(false);
                 await target.WriteEndElementAsync().ConfigureAwait(false);
                 column++;
             }

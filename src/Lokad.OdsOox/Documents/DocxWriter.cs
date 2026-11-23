@@ -76,7 +76,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await images.WriteReferencedThumbnailAsync(archive, "word").ConfigureAwait(false);
         boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
         var modernLayout = modernFootnotes || boundaryHyphenation is { Allow: false };
-        source.FinishDrawingSettings(settings, modernLayout);
+        source.FinishLayoutSettings(settings, modernLayout);
         if (modernLayout && numbering.LaterListTabPart is { } listTabPart)
         {
             var part = context.Part; context.Part = listTabPart;
