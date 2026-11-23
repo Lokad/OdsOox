@@ -10,7 +10,8 @@ internal sealed partial class OpenFormula
     private sealed record FormulaPresenceStatus(LetProgram Program, bool ArrayFormula);
 
     private MappedCall? ReferenceSelectionConsumer()
-        => frames.FindLast(static frame => frame.Mapped is { } call && (IsCalendarDifference(call.Name) || call.Name is "TYPE" or "ROMAN")).Mapped;
+        => frames.FindLast(static frame => frame.Mapped is { } call
+            && (IsCalendarDifference(call.Name) || call.Name == "TYPE" || IsNumeralFunction(call.Name))).Mapped;
 
     private string? ConditionalReferenceTest(MappedCall call, bool includeAreas)
     {

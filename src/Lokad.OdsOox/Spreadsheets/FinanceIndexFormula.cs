@@ -5,7 +5,6 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private int financeIndexBindings;
-    private bool financeIndexArrayFormula;
     private bool ordinaryIndexArithmetic;
 
     private enum WorksheetIndexUse { Native, Scalar, SumRange, ReferenceTest, FormulaTest, FormulaStatus }
@@ -133,7 +132,7 @@ internal sealed partial class OpenFormula
         }
         ordinaryIndexArithmetic |= ordinary && !frames.Exists(static frame => frame.Function);
         // The generated selector vector needs an array record even though the source formula is scalar.
-        financeIndexArrayFormula = true;
+        requiresSingleCellArray = true;
         return expression;
 
         (string Row, string Column, string Selector) BindSelectors()
@@ -346,7 +345,7 @@ internal sealed partial class OpenFormula
     {
         depreciation.FinanceArrayOperandCount++;
         reduction.HasArrayDepreciation = true;
-        financeIndexArrayFormula = true;
+        requiresSingleCellArray = true;
     }
 
     private static (string Row, string Column) BindFinanceIndexPositions(LetScope scope, string rawRow, string rawColumn,

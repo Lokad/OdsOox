@@ -290,7 +290,7 @@ XLSX formula limits.
 | Finance | CUMIPMT, CUMPRINC, DB, DDB, EFFECT, FV, FVSCHEDULE, IPMT, IRR, ISPMT, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, SLN, SYD, VDB, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROMAN, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROMAN, ARABIC, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
 
@@ -420,6 +420,13 @@ ISO date text uses Calc serials, including January and February 1900.
 Scalar areas intersect the caller, and `SUMPRODUCT` can reduce pointwise
 results. Explicit reference operators and multi-sheet ranges require loss
 permission. Recalculation of translated operands requires `LET`.
+
+`ARABIC` reads Calc's ASCII numeral forms for 0–3999, regardless of case.
+Blank cells and empty text return zero. Invalid numerals, numbers and logicals
+return `#VALUE!`. Scalar areas intersect the caller, and reductions such as
+`SUMPRODUCT` can consume pointwise results. Recalculation requires `LET` and
+modern array functions. Defined expressions, validation formulas, explicit
+reference operators and multi-sheet areas require loss permission.
 
 `BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT` and `BITRSHIFT` preserve live scalar computations.
 Operands round down as in Calc. Masks and values to shift must be unsigned 48-bit integers
@@ -564,6 +571,7 @@ matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1
 including numeric text, contribute zero. Errors propagate, including when another factor is zero.
 When an operand contains a live depreciation slice, text skips the entire position, including cell errors there.
 Arithmetic and comparisons retain array evaluation and scalar broadcasting within each argument.
+Direct rectangular constant arrays are supported.
 Calls support up to 255 arguments within the XLSX formula limits. Wide calls use direct
 literals and references, with separate `LET` scopes if computed operands exceed one scope's
 capacity. Pinned Calc can still reject nested native `LET` scopes in compound formulas.

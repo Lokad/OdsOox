@@ -32,6 +32,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private int compactPermutationBindings;
     private bool hasPermutationProduct;
     private bool arrayFormula;
+    private bool requiresSingleCellArray;
     private bool usesSearch;
     private bool usesGeneratedText;
     private bool usesNumberCodePoints;
@@ -67,7 +68,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         deferredIndexCharacters = 0;
         deferredDateValueCharacters = 0;
         unqualifiedCaseComparison = false;
-        financeIndexArrayFormula = false;
+        requiresSingleCellArray = false;
         ordinaryIndexArithmetic = false;
         hasPermutationProduct = false;
         arrayFormula = false;
@@ -92,7 +93,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
         bool? hasTextNumberSyntax = null;
-        bool? hasRomanSyntax = null;
+        bool? hasNumeralSyntax = null;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -180,6 +181,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
                         "ROMAN" => CompileRoman(call),
+                        "ARABIC" => CompileArabic(call),
                         "CLEAN" => CompileClean(call),
                         "NUMBERVALUE" => CompileNumberValue(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
@@ -273,8 +275,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("CONCAT requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "UNICODE" or "N" or "T" })
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
-                if (consumer is { Name: "ROMAN" } && c is ':' or '!' && !ReducesArea())
-                { return Unsupported("ROMAN requires bracketed areas. Explicit range and intersection operators have no qualified mapping."); }
+                if (consumer is not null && IsNumeralFunction(consumer.Name) && c is ':' or '!' && !ReducesArea())
+                { return Unsupported(consumer.Name + " requires bracketed areas. Explicit range and intersection operators have no qualified mapping."); }
                 if (consumer is not null && InFormulaPresenceBranch())
                 { return Unsupported("ISFORMULA requires a single-cell reference. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { FinanceIndex: true, Arguments.Count: 0 })
@@ -293,8 +295,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     if (consumer is { Name: "TYPE" })
                     { return Unsupported("TYPE has no qualified mapping for reference unions."); }
-                    if (consumer is { Name: "ROMAN" })
-                    { return Unsupported("ROMAN has no qualified mapping for reference unions."); }
+                    if (consumer is not null && IsNumeralFunction(consumer.Name))
+                    { return Unsupported(consumer.Name + " has no qualified mapping for reference unions."); }
                     if (consumer is { Name: "ERROR.TYPE" })
                     { return Unsupported("ERROR.TYPE requires a scalar argument; reference unions have no qualified mapping."); }
                     if (consumer is { Name: "MULTINOMIAL" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" })
@@ -329,7 +331,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (c == '{' && InnermostMappedCall() is { } statistic
-                && (statistic.Name == "TYPE" || statistic.Name == "ROMAN" && InArrayCalculation()
+                && (statistic.Name is "TYPE" or "SUMPRODUCT" || IsNumeralFunction(statistic.Name) && InArrayCalculation()
                     || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                     && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
                     || statistic.Name == "MULTINOMIAL" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
@@ -451,15 +453,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
                 var financeIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
-                var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "ROMAN" or "N" or "T" or "ISFORMULA" or "ISREF"
+                var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
-                    || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
+                    || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
+                    || IsNumeralFunction(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
-                    && (InLetComposition() || HasPowerSyntax() || HasRomanSyntax() || (hasTextNumberSyntax ??= source.Contains("NUMBERVALUE", StringComparison.OrdinalIgnoreCase)
+                    && (InLetComposition() || HasPowerSyntax() || HasNumeralSyntax() || (hasTextNumberSyntax ??= source.Contains("NUMBERVALUE", StringComparison.OrdinalIgnoreCase)
                             || source.Contains("DATEVALUE", StringComparison.OrdinalIgnoreCase) || source.Contains("TIMEVALUE", StringComparison.OrdinalIgnoreCase))
                         || (function is "IFERROR" or "ISERROR")
                         && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
@@ -467,7 +470,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
                 composedBranch |= function == "CHOOSE" && ReferenceSelectionConsumer() is not null;
-                composedBranch |= ComposesNumeralArguments(function) && HasRomanSyntax();
+                composedBranch |= ComposesNumeralArguments(function) && HasNumeralSyntax();
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
@@ -517,9 +520,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (deferredIndexCharacters > 0 && (characters > MaxFormulaLength || tokens.Exists(static token => token is { IndexComparison: not null, Text.Length: 0 }))
             && ComposeIndexComparisons(out var indexArray) is { } indexFormula)
-        { return new(indexFormula, recalculate, arrayFormula || financeIndexArrayFormula || indexArray); }
+        { return new(indexFormula, recalculate, arrayFormula || requiresSingleCellArray || indexArray); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
-        { return new(sharedFormula, recalculate, arrayFormula || financeIndexArrayFormula || packedComparisons); }
+        { return new(sharedFormula, recalculate, arrayFormula || requiresSingleCellArray || packedComparisons); }
         if (characters > MaxFormulaLength && deferredDateValueCharacters == 0)
         { Limit("A formula exceeds the XLSX 8192-character bound."); }
         if (usesGeneratedText) { ComposeTextConcatenation(0); }
@@ -544,10 +547,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
         if (formula.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
-        return new(formula, recalculate, arrayFormula || financeIndexArrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
+        return new(formula, recalculate, arrayFormula || requiresSingleCellArray) { UsesNumberCodePoints = usesNumberCodePoints };
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
-        bool HasRomanSyntax() => hasRomanSyntax ??= source.Contains("ROMAN(", StringComparison.OrdinalIgnoreCase);
+        bool HasNumeralSyntax() => hasNumeralSyntax ??= source.Contains("ROMAN(", StringComparison.OrdinalIgnoreCase)
+            || source.Contains("ARABIC(", StringComparison.OrdinalIgnoreCase);
 
         bool IsWholeFormulaGroup(Frame frame, ReadOnlySpan<char> remainder)
         {

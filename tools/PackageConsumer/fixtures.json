@@ -2189,6 +2189,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "arabic-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/arabic-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/arabic-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "roman-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/roman-formulas.ods.xml",

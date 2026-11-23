@@ -155,7 +155,7 @@ internal sealed partial class OpenFormula
             var (start, end) = cumulative || rateConversion || investmentGrowth || constantPrincipal || depreciation ? Unwrap(argument) : default;
             if (intersections?[index] is > 0)
             {
-                financeIndexArrayFormula = true;
+                requiresSingleCellArray = true;
                 if (end == start + 1)
                 {
                     var (selected, projection) = BindDepreciationIntersection(scope, tokens[start]);

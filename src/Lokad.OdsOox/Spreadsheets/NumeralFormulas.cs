@@ -8,12 +8,7 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count is < 1 or > 2 || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
         var pointwise = InArrayCalculation();
-        foreach (var argument in call.Arguments)
-        {
-            var (first, last) = Unwrap(argument);
-            if (last == first + 1 && tokens[first].Area is { } area && !SameWorksheet(area))
-            { return UnsupportedReference("ROMAN cannot dereference an area across multiple worksheets."); }
-        }
+        if (!NumeralOperandsStayWithinSheets(call)) { return null; }
 
         usesGeneratedText = true;
         var scope = new LetScope(CalendarPrefix(call, RomanBindingPrefix, nested: true), nested: true);
@@ -53,34 +48,53 @@ internal sealed partial class OpenFormula
                 var integer = Dimension((int)literal);
                 return (integer, integer, integer);
             }
-            var (first, last) = Unwrap(argument);
-            var token = tokens[first];
-            var area = last == first + 1 ? token.Area : null;
-            var raw = BindCalcScalarOperand(scope, stem, argument);
-            var reference = area is not null ? token.Text : null;
-            if (!pointwise && (area is not null && !IsSingleCell(area) || last == first + 1 && token.MayReturnReference))
-            {
-                // Calc can read a conditional reference from its original
-                // expression but loses its usable geometry in a LET binding.
-                var address = token.ReferenceTest is null ? raw : Argument(argument);
-                var selected = area is null
-                    ? scope.Bind(stem + "ref", $"IFERROR({ReferenceSelectionTest(argument, includeAreas: true)},FALSE())")
-                    : null;
-                var rows = Extent("rows", "ROWS");
-                var columns = Extent("columns", "COLUMNS");
-                var (row, column, misses) = BindWorksheetIntersection(scope, stem, address, rows, columns, "0", "0",
-                    area?.First.Sheet is not null, named: selected is not null);
-                reference = $"INDEX({address},IF({misses},#VALUE!,{row}),{column})";
-                raw = scope.Bind(stem + "selected", selected is null ? reference : $"IF({selected},{reference},{raw})");
-                if (selected is not null) { reference = null; }
-
-                string Extent(string name, string function) => scope.Bind(stem + name,
-                    selected is null ? $"{function}({address})" : $"IF({selected},{function}({address}),1)");
-            }
+            var (raw, reference) = BindNumeralOperand(scope, stem, argument, pointwise);
             var coerced = DateCalendarSupported
                 ? BindBlankCellNumber(scope, stem, raw, reference, BindCalcCalendarSerial(scope, stem + "date.", raw, pointwise))
                 : BindCalcNumberWithBlankCells(scope, stem, raw, reference);
             return (raw, coerced, BindApproximateNonnegativeFloor(scope, stem, coerced, limit, pointwise));
         }
+    }
+
+    private static bool IsNumeralFunction(string name) => name is "ROMAN" or "ARABIC";
+
+    private bool NumeralOperandsStayWithinSheets(MappedCall call)
+    {
+        foreach (var argument in call.Arguments)
+        {
+            var (first, last) = Unwrap(argument);
+            if (last != first + 1 || tokens[first].Area is not { } area || SameWorksheet(area)) { continue; }
+            UnsupportedReference(call.Name + " cannot dereference an area across multiple worksheets.");
+            return false;
+        }
+        return true;
+    }
+
+    private (string Value, string? Reference) BindNumeralOperand(LetScope scope, string stem, (int Start, int End) argument, bool pointwise)
+    {
+        var (first, last) = Unwrap(argument);
+        var token = tokens[first];
+        var area = last == first + 1 ? token.Area : null;
+        var raw = BindCalcScalarOperand(scope, stem, argument);
+        var reference = area is not null ? token.Text : null;
+        if (pointwise || !(area is not null && !IsSingleCell(area) || last == first + 1 && token.MayReturnReference))
+        { return (raw, reference); }
+
+        // Calc can read a conditional reference from its original
+        // expression but loses its usable geometry in a LET binding.
+        var address = token.ReferenceTest is null ? raw : Argument(argument);
+        var selected = area is null
+            ? scope.Bind(stem + "ref", $"IFERROR({ReferenceSelectionTest(argument, includeAreas: true)},FALSE())")
+            : null;
+        var rows = Extent("rows", "ROWS");
+        var columns = Extent("columns", "COLUMNS");
+        var (row, column, misses) = BindWorksheetIntersection(scope, stem, address, rows, columns, "0", "0",
+            area?.First.Sheet is not null, named: selected is not null);
+        reference = $"INDEX({address},IF({misses},#VALUE!,{row}),{column})";
+        var value = scope.Bind(stem + "selected", selected is null ? reference : $"IF({selected},{reference},{raw})");
+        return (value, selected is null ? reference : null);
+
+        string Extent(string name, string function) => scope.Bind(stem + name,
+            selected is null ? $"{function}({address})" : $"IF({selected},{function}({address}),1)");
     }
 }

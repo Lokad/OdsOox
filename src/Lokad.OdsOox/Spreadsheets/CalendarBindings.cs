@@ -29,8 +29,8 @@ internal sealed partial class OpenFormula
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
             || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || ComposesNativeArguments(call.Name)
-            || ComposesNumeralArguments(call.Name)
-            || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "ROMAN" or "UNICODE" or "SUMPRODUCT"));
+            || ComposesNumeralArguments(call.Name) || IsNumeralFunction(call.Name)
+            || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT"));
 
     private static bool ComposesNativeArguments(string name)
         => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN"
@@ -90,7 +90,7 @@ internal sealed partial class OpenFormula
         List<string>? eagerErrors = null;
         var expression = new StringBuilder();
         var hasRange = false;
-        var trackErrors = financeIndexArrayFormula
+        var trackErrors = requiresSingleCellArray
             && tokens.FindIndex(first, last - first, static token => token.GeneratedLet?.ArrayEagerError is not null) >= 0;
         for (var index = first; index < last; index++)
         {

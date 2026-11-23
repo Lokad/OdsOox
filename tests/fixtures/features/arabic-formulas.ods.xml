@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Numerals">
+      <table:table-column table:number-columns-repeated="7"/>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="IX"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="case and subtraction"/>
+        <table:table-cell table:formula="of:=ARABIC([.D1])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="VIV"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="noncanonical addition"/>
+        <table:table-cell table:formula="of:=ARABIC([.D2])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="MMMDCCCCLXXXXVIIII"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="longest numeral"/>
+        <table:table-cell table:formula="of:=ARABIC([.D3])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value=" iX "/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="ASCII only"/>
+        <table:table-cell table:formula="of:=ARABIC([.D4])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="blank and non-text"/>
+        <table:table-cell table:formula="of:=ARABIC([.D5])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell table:formula="of:=NA()" office:value-type="error" office:string-value="#N/A"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="live error"/>
+        <table:table-cell table:formula="of:=ARABIC([.D6])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="499"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="string" office:string-value="ROMAN round trip"/>
+        <table:table-cell table:formula="of:=ARABIC(ROMAN([.D7];[.E7]))" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="I"/>
+        <table:table-cell office:value-type="string" office:string-value="IV"/>
+        <table:table-cell office:value-type="string" office:string-value="arithmetic composition"/>
+        <table:table-cell table:formula="of:=ARABIC([.D8])+ARABIC([.E8])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell office:value-type="string" office:string-value="LVII"/>
+        <table:table-cell office:value-type="string" office:string-value="conditional composition"/>
+        <table:table-cell table:formula='of:=IF([.D9];ARABIC([.E9]);ARABIC("CM"))' office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="X"/>
+        <table:table-cell office:value-type="string" office:string-value="IX"/>
+        <table:table-cell office:value-type="string" office:string-value="concatenated input"/>
+        <table:table-cell table:formula="of:=ARABIC([.D10]&amp;[.E10])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="XXV"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="scalar intersection"/>
+        <table:table-cell table:formula="of:=ARABIC([.D11:.D12])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="D"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="missed intersection"/>
+        <table:table-cell table:formula="of:=ARABIC([.D10:.D11])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="string" office:string-value="live INDEX selection"/>
+        <table:table-cell table:formula="of:=ARABIC(INDEX([.D11:.D12];[.E13]))" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="M"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="named column"/>
+        <table:table-cell table:formula="of:=ARABIC($$NumeralColumn)" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="IV"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell office:value-type="string" office:string-value="conditional reference"/>
+        <table:table-cell table:formula="of:=ARABIC(IF([.E15];[.D14:.D15];[.D14]))" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="I"/>
+        <table:table-cell office:value-type="string" office:string-value="II"/>
+        <table:table-cell office:value-type="string" office:string-value="pointwise rectangle"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(ARABIC([.D16:.E17]);{1;3|2;4})" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="III"/>
+        <table:table-cell office:value-type="string" office:string-value="IV"/>
+        <table:table-cell office:value-type="string" office:string-value="pointwise second row"/>
+        <table:table-cell table:formula="of:=ARABIC([.D17])" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="Ix"/>
+        <table:table-cell office:value-type="string" office:string-value="z"/>
+        <table:table-cell office:value-type="string" office:string-value="pointwise error fallback"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(IFERROR(ARABIC([.D18:.E19]);7))" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell office:value-type="string" office:string-value="constant rectangle"/>
+        <table:table-cell table:formula='of:=SUMPRODUCT(ARABIC({"i";"M"|"";"MM"}))' office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="499"/>
+        <table:table-cell office:value-type="float" office:value="49"/>
+        <table:table-cell office:value-type="string" office:string-value="pointwise round trip"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(ARABIC(ROMAN([.D20:.E21];4)))" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="44"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="string" office:string-value="generated array preserves scalar arguments"/>
+        <table:table-cell table:formula='of:=ARABIC("V")+LEN(ROMAN([.D20:.D21]))' office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="?"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="lazy error fallback"/>
+        <table:table-cell table:formula="of:=IFERROR(ARABIC([.D22]);37)" office:value-type="float" office:value="-321.75"/>
+      </table:table-row>
+    </table:table>
+    <table:named-expressions>
+      <table:named-range table:name="NumeralColumn" table:base-cell-address="$Numerals.$D$14"
+          table:cell-range-address="$Numerals.$D$14:.$D$15"/>
+    </table:named-expressions>
+  </office:spreadsheet></office:body>
+</office:document-content>

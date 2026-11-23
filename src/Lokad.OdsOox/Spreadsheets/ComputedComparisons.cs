@@ -274,7 +274,7 @@ internal sealed partial class OpenFormula
             {
                 if (HasIndexArithmetic(index.Row) && HasIndexArithmetic(index.Column))
                 {
-                    formula.financeIndexArrayFormula = true;
+                    formula.requiresSingleCellArray = true;
                     var (a, b) = formula.BindIndexExpressions(scope, (index.Row.Tokens, index.Row.Steps, ""),
                         (index.Column.Tokens, index.Column.Steps, ""), preciseOrdinals: true);
                     return (new(a, ScalarOperandType.Number, null, true), new(b, ScalarOperandType.Number, null, true));
@@ -289,7 +289,7 @@ internal sealed partial class OpenFormula
                 var columnLiteral = LiteralComparisonOrdinal(columnInput.Raw, short.MaxValue);
                 if (rowLiteral is null && columnLiteral is null && rowInput.CanBeText && columnInput.CanBeText)
                 {
-                    formula.financeIndexArrayFormula = true;
+                    formula.requiresSingleCellArray = true;
                     return BindFinanceIndexPositions(scope, rowInput.Raw, columnInput.Raw, preciseOrdinals: true, out _);
                 }
                 return (rowLiteral ?? Ordinal(rowInput, "2147483647.5"), columnLiteral ?? Ordinal(columnInput, "32767.5"));

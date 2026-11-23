@@ -285,10 +285,16 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 return Shape(call.Arguments[0]) is { } size ? (checked(size.Rows * size.Columns), 1) : null;
             }
-            if (call.Name == "_XLFN.TAKE")
+            if (call.Name is "_XLFN.TAKE" or "_XLFN.DROP")
             {
-                return TakeSlice(call) is { } slice ? (slice.Rows, slice.Columns) : null;
+                return ArraySlice(call) is { } slice ? (slice.Rows, slice.Columns) : null;
             }
+            if (call.Name == "TRANSPOSE" && call.Arguments is [var original] && Shape(original) is { } transposed)
+            { return (transposed.Columns, transposed.Rows); }
+            if (call.Name == "MMULT")
+            { return MatrixProductShape(call) is { } product ? (product.Rows, product.Columns) : (1, 1); }
+            if (call.Name == "_XLFN.WRAPROWS")
+            { return WrapRowsShape(call) is { } wrapped ? (wrapped.Rows, wrapped.Columns) : (1, 1); }
             if (call.Name is "_XLFN.VSTACK" or "_XLFN.HSTACK") { return StackExtent(call); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -305,17 +311,40 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
         }
 
-        (int Top, int Left, int Rows, int Columns)? TakeSlice(Call call)
+        (int Top, int Left, int Rows, int Columns)? ArraySlice(Call call)
         {
-            if (call.Arguments.Length is not (2 or 3) || Shape(call.Arguments[0]) is not { } size
-                || !Number(Evaluate(call.Arguments[1], 0, 0), out var height) || Math.Abs(height) < 1)
+            if (call.Arguments.Length is not (2 or 3) || Shape(call.Arguments[0]) is not { } size)
             { return null; }
-            double width = size.Columns;
-            if (call.Arguments.Length == 3 && (!Number(Evaluate(call.Arguments[2], 0, 0), out width) || Math.Abs(width) < 1))
+            var drop = call.Name == "_XLFN.DROP";
+            if (!SliceAxis(1, size.Rows, out var top, out var height) || !SliceAxis(2, size.Columns, out var left, out var width))
             { return null; }
-            var rowCount = (int)Math.Min(Math.Abs(height), size.Rows);
-            var columnCount = (int)Math.Min(Math.Abs(width), size.Columns);
-            return (height < 0 ? size.Rows - rowCount : 0, width < 0 ? size.Columns - columnCount : 0, rowCount, columnCount);
+            return (top, left, height, width);
+
+            bool SliceAxis(int index, int extent, out int origin, out int count)
+            {
+                origin = 0;
+                count = extent;
+                if (index == call.Arguments.Length || call.Arguments[index] is Omitted) { return true; }
+                if (!Number(Evaluate(call.Arguments[index], 0, 0), out var requested) || Math.Abs(requested) < 1) { return false; }
+                var selected = (int)Math.Min(Math.Abs(requested), extent);
+                origin = drop ? (requested > 0 ? selected : 0) : (requested < 0 ? extent - selected : 0);
+                count = drop ? extent - selected : selected;
+                return count > 0;
+            }
+        }
+
+        (int Rows, int Inner, int Columns)? MatrixProductShape(Call call)
+            => call.Arguments is [var left, var right] && Shape(left) is { } a && Shape(right) is { } b && a.Columns == b.Rows
+                ? (a.Rows, a.Columns, b.Columns) : null;
+
+        (int Rows, int Columns, int SourceColumns, int Count)? WrapRowsShape(Call call)
+        {
+            if (call.Arguments is not [var vector, var width] || Shape(vector) is not { } size || size.Rows > 1 && size.Columns > 1
+                || !Number(Evaluate(width, 0, 0), out var requested) || requested is < 1 or > 16_384)
+            { return null; }
+            var count = checked(size.Rows * size.Columns);
+            var columns = (int)requested;
+            return (1 + (count - 1) / columns, columns, size.Columns, count);
         }
 
         (int Rows, int Columns)? StackExtent(Call call)
@@ -693,13 +722,41 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1 && Shape(call.Arguments[0]) is { } matrixSize)
             { return Evaluate(call.Arguments[0], row / matrixSize.Columns, row % matrixSize.Columns); }
-            if (call.Name == "_XLFN.TAKE")
+            if (call.Name is "_XLFN.TAKE" or "_XLFN.DROP")
             {
-                if (TakeSlice(call) is not { } slice) { return FormulaScalar.Failure("#VALUE!"); }
+                if (ArraySlice(call) is not { } slice) { return FormulaScalar.Failure("#VALUE!"); }
                 var y = slice.Rows == 1 ? 0 : row;
                 var x = slice.Columns == 1 ? 0 : column;
                 return y < slice.Rows && x < slice.Columns
                     ? Evaluate(call.Arguments[0], slice.Top + y, slice.Left + x) : FormulaScalar.Failure("#N/A");
+            }
+            if (call.Name == "TRANSPOSE" && call.Arguments is [var transposed])
+            { return Evaluate(transposed, column, row); }
+            if (call.Name == "MMULT")
+            {
+                if (MatrixProductShape(call) is not { } product) { return FormulaScalar.Failure("#VALUE!"); }
+                var y = product.Rows == 1 ? 0 : row;
+                var x = product.Columns == 1 ? 0 : column;
+                if (y >= product.Rows || x >= product.Columns) { return FormulaScalar.Failure("#N/A"); }
+                var sum = 0.0;
+                for (var inner = 0; inner < product.Inner; inner++)
+                {
+                    var a = Evaluate(call.Arguments[0], y, inner);
+                    var b = Evaluate(call.Arguments[1], inner, x);
+                    if (a.Error is not null) { return a; }
+                    if (b.Error is not null) { return b; }
+                    if (a.Number is not { } factor || b.Number is not { } other) { return FormulaScalar.Failure("#VALUE!"); }
+                    sum += factor * other;
+                }
+                return double.IsFinite(sum) ? FormulaScalar.Numeric(sum) : FormulaScalar.Failure("#NUM!");
+            }
+            if (call.Name == "_XLFN.WRAPROWS")
+            {
+                if (WrapRowsShape(call) is not { } wrapped) { return FormulaScalar.Failure("#VALUE!"); }
+                var offset = checked((wrapped.Rows == 1 ? 0 : row) * wrapped.Columns + (wrapped.Columns == 1 ? 0 : column));
+                return offset < wrapped.Count
+                    ? Evaluate(call.Arguments[0], offset / wrapped.SourceColumns, offset % wrapped.SourceColumns)
+                    : FormulaScalar.Failure("#N/A");
             }
             if (call.Name is "_XLFN.VSTACK" or "_XLFN.HSTACK")
             {
@@ -1652,7 +1709,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 do
                 {
                     Space();
-                    arguments.Add(IsExtendedLookup(name) && position < source.Length && source[position] is ',' or ')'
+                    var acceptsOmitted = IsExtendedLookup(name) || name is "_XLFN.TAKE" or "_XLFN.DROP";
+                    arguments.Add(acceptsOmitted && position < source.Length && source[position] is ',' or ')'
                         ? new Omitted() : Expression());
                 } while (Take(","));
                 Need(")");
