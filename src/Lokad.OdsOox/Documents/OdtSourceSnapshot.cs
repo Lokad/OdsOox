@@ -3,8 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-// Owns one repeated source row/cell. Replay reparses markup through the ordinary document
-// path, so list counters and nested table instances are freshly constructed for each copy.
+// Owns a retained source subtree and the original positions needed for document replay.
 internal sealed class OdtSourceSnapshot : IDisposable
 {
     private readonly ConversionContext context;
@@ -23,7 +22,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
         this.context = context;
         this.budget = budget;
         memory = context.Reserve(budget, 192 * 1024);
-        bytes = new(context, capacity => Admit(capacity, PositionCapacity), "A repeated source row or cell exceeds managed buffer capacity.");
+        bytes = new(context, capacity => Admit(capacity, PositionCapacity), "A retained source element exceeds managed buffer capacity.");
         Positions = new(lists, notes, annotations, paragraphs);
     }
 
@@ -31,9 +30,8 @@ internal sealed class OdtSourceSnapshot : IDisposable
 
     public Task CaptureAsync(XmlPart source) => CaptureAsync(source, null);
 
-    // Deleted content needs one retained body, while its attribution is parsed once
-    // from the live source rather than copied and reparsed with every body.
-    public async Task CaptureAsync(XmlPart source, Func<XmlPart, Task>? attribution)
+    // A direct child handled by the caller is consumed from the input and left out of the snapshot.
+    public async Task CaptureAsync(XmlPart source, Func<XmlPart, Task?>? readChild)
     {
         await using var writer = XmlWriter.Create(bytes, new XmlWriterSettings
         {
@@ -46,8 +44,8 @@ internal sealed class OdtSourceSnapshot : IDisposable
             while (true)
             {
                 var reader = source.Reader;
-                if (attribution is not null && source.Is(OdfPackage.Office, "change-info") && reader.Depth == depth + 1)
-                { await attribution(source).ConfigureAwait(false); }
+                if (reader.NodeType == XmlNodeType.Element && reader.Depth == depth + 1 && readChild?.Invoke(source) is { } handled)
+                { await handled.ConfigureAwait(false); }
                 else if (reader.NodeType == XmlNodeType.Element)
                 {
                     if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "section" or "table-of-content" or "index-title") { HasIdentities = true; }
@@ -90,7 +88,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
                         await writer.WriteStringAsync(new string(source.TextChunk(count))).ConfigureAwait(false);
                     }
                 }
-                if (!await source.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated source element is incomplete."); }
+                if (!await source.ReadAsync().ConfigureAwait(false)) { context.Invalid("The retained source element is incomplete."); }
             }
             await writer.FlushAsync().ConfigureAwait(false);
         }

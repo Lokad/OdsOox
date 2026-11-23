@@ -268,17 +268,19 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
     {
         xml.CheckAttributes(); RevisionAttribution? attribution = null;
         Admit(2048); var snapshot = new OdtSourceSnapshot(budget, context); deletedBodies.Add(snapshot);
-        await snapshot.CaptureAsync(xml, async source =>
-        {
-            if (attribution is not null) { context.Invalid("Change attribution is duplicated."); }
-            attribution = await AttributionAsync(source).ConfigureAwait(false);
-        }).ConfigureAwait(false);
+        await snapshot.CaptureAsync(xml, source => source.Is(OdfPackage.Office, "change-info") ? ReadAttributionAsync(source) : null).ConfigureAwait(false);
         if (attribution is null) { context.Invalid("A tracked deletion requires change attribution."); }
         var parsed = await ReadAsync().ConfigureAwait(false);
         if (parsed.Supported && parsed.Count == 0) { context.Unsupported("This deletion contains no reconstructible paragraph history and is omitted."); }
         var retain = parsed.Supported && parsed.Count != 0;
         if (!retain) { deletedBodies.RemoveAt(deletedBodies.Count - 1); snapshot.Dispose(); }
         return new(name, "deletion", attribution) { Deletion = retain ? new(snapshot, parsed.Count) : null };
+
+        async Task ReadAttributionAsync(XmlPart source)
+        {
+            if (attribution is not null) { context.Invalid("Change attribution is duplicated."); }
+            attribution = await AttributionAsync(source).ConfigureAwait(false);
+        }
 
         async Task<(int Count, bool Supported)> ReadAsync()
         {

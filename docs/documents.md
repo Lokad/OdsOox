@@ -479,6 +479,9 @@ in Word 2010 and later. Nested groups retain member order, geometry, names, alte
 embedded pictures. Shapes share picture anchors and wrapping. Labels retain editable paragraphs,
 supported styles, spans, links, spaces, tabs and line breaks. Solid fills and strokes, opacity,
 line width, and supported shadows and text insets survive.
+Enhanced rectangles with full rectangular paths, full text areas and standard
+connection sites also remain editable. This includes Writer's literal view-box
+rectangles and imported rectangles built from width and height guides.
 
 Empty or collapsed groups, independent child anchors, group style effects, transformed shapes
 and other contours require loss permission.

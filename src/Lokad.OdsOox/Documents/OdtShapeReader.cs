@@ -11,7 +11,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
     private const string Svg = OdtGraphicStyleReader.Svg;
     private const string Text = OdfPackage.Text;
     public static bool IsDrawing(XmlReader reader) => reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == Draw
-        && reader.LocalName is "frame" or "rect" or "ellipse" or "circle" or "line" or "g";
+        && reader.LocalName is "frame" or "rect" or "ellipse" or "circle" or "line" or "custom-shape" or "g";
     public static bool IsShape(XmlReader reader) => IsDrawing(reader) && reader.LocalName != "frame";
 
     public async Task<WordShapeFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit,
@@ -74,7 +74,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                     if (member is not null) { parent.Add(member); }
                     else { retained = current.StartBytes; }
                 }
-                else if (await ReadAlternativeAsync(current.Metadata).ConfigureAwait(false)) { }
+                else if (await ReadAlternativeAsync(xml, current.Metadata).ConfigureAwait(false)) { }
                 else if (r.NodeType == XmlNodeType.Element)
                 {
                     if (!IsDrawing(r) || r.GetAttribute("anchor-type", Text) is not null
@@ -150,6 +150,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         {
             var line = shape.Kind == "line";
             var oval = shape.Kind is "circle" or "ellipse";
+            var custom = shape.Kind == "custom-shape";
             var radial = oval && (r.GetAttribute("cx", Svg) is not null || r.GetAttribute("cy", Svg) is not null
                 || r.GetAttribute(shape.Kind == "circle" ? "r" : "rx", Svg) is not null || r.GetAttribute("ry", Svg) is not null);
             var preset = line ? "line" : oval ? "ellipse" : "rect";
@@ -213,23 +214,51 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             if (format.ImageOpacity is not (null or 100000)) { xml.Unsupported("Image opacity on a shape has no qualified native mapping and is omitted."); }
             if (format.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a drawing primitive has no qualified native mapping and is omitted."); }
             var metadata = new AlternativeText();
-            var label = await ReadPrimitiveContentAsync(metadata, format, labelStyle).ConfigureAwait(false);
+            XmlSnapshotBuffer? label;
+            if (custom)
+            {
+                // The source may put paragraphs before geometry. Qualify the geometry before
+                // allowing label conversion to create relationships for the drawing.
+                using var snapshot = new OdtSourceSnapshot(budget, context);
+                var hasGeometry = false;
+                OdfEnhancedRectangle? rectangle = null;
+                await snapshot.CaptureAsync(xml, source => source.Is(Draw, "enhanced-geometry") ? ReadGeometryAsync(source) : null).ConfigureAwait(false);
+                if (rectangle is not { } geometry)
+                {
+                    context.Unsupported("This enhanced shape geometry has no qualified native mapping. The drawing and its label are omitted.");
+                    return null;
+                }
+                flipH ^= geometry.MirrorHorizontal;
+                flipV ^= geometry.MirrorVertical;
+                await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
+                await replay.ReadAsync().ConfigureAwait(false);
+                label = await ReadPrimitiveContentAsync(replay, metadata, format, labelStyle).ConfigureAwait(false);
+
+                async Task ReadGeometryAsync(XmlPart source)
+                {
+                    if (hasGeometry) { context.Invalid("A custom shape has duplicate enhanced geometry."); }
+                    hasGeometry = true;
+                    rectangle = await OdfEnhancedRectangle.ReadAsync(source, budget, context).ConfigureAwait(false);
+                }
+            }
+            else { label = await ReadPrimitiveContentAsync(xml, metadata, format, labelStyle).ConfigureAwait(false); }
             return Member(shape, metadata, box, new WordPrimitive(preset, radius, format, format.Shadow.Resolve(context), flipH, flipV, label));
         }
 
-        async Task<XmlSnapshotBuffer?> ReadPrimitiveContentAsync(AlternativeText metadata, GraphicFormat format, string? style)
+        async Task<XmlSnapshotBuffer?> ReadPrimitiveContentAsync(XmlPart source, AlternativeText metadata, GraphicFormat format, string? style)
         {
-            if (r.IsEmptyElement) { return null; }
-            var depth = r.Depth;
+            var reader = source.Reader;
+            if (reader.IsEmptyElement) { return null; }
+            var depth = reader.Depth;
             XmlSnapshotBuffer? buffer = null;
             XmlWriter? writer = null;
             var capacity = 0;
             try
             {
-                while (await xml.ReadAsync().ConfigureAwait(false))
+                while (await source.ReadAsync().ConfigureAwait(false))
                 {
-                    if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
-                    if (xml.Is(Text, "p"))
+                    if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+                    if (source.Is(Text, "p"))
                     {
                         if (writer is null)
                         {
@@ -241,12 +270,12 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                                 NewLineHandling = NewLineHandling.Entitize, OmitXmlDeclaration = true
                             });
                         }
-                        await writeLabel(xml, writer, format.LabelStyle, style).ConfigureAwait(false);
+                        await writeLabel(source, writer, format.LabelStyle, style).ConfigureAwait(false);
                     }
-                    else if (await ReadAlternativeAsync(metadata).ConfigureAwait(false)) { }
-                    else if (r.NodeType == XmlNodeType.Element)
-                    { xml.Unsupported("This primitive shape child and its content have no native mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
-                    else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a document shape."); }
+                    else if (await ReadAlternativeAsync(source, metadata).ConfigureAwait(false)) { }
+                    else if (reader.NodeType == XmlNodeType.Element)
+                    { source.Unsupported("This primitive shape child and its content have no native mapping and are omitted."); await source.SkipElementAsync().ConfigureAwait(false); }
+                    else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a document shape."); }
                 }
                 if (writer is not null) { await writer.FlushAsync().ConfigureAwait(false); retained -= 32768; }
                 return buffer;
@@ -262,28 +291,29 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             }
         }
 
-        async Task<bool> ReadAlternativeAsync(AlternativeText metadata)
+        async Task<bool> ReadAlternativeAsync(XmlPart source, AlternativeText metadata)
         {
-            var title = xml.Is(Svg, "title");
-            if (!title && !xml.Is(Svg, "desc")) { return false; }
+            var reader = source.Reader;
+            var title = source.Is(Svg, "title");
+            if (!title && !source.Is(Svg, "desc")) { return false; }
             if ((title ? metadata.Title : metadata.Description) is not null) { context.Invalid("Shape alternative text metadata is duplicated."); }
-            xml.CheckAttributes();
+            source.CheckAttributes();
             var value = new StringBuilder();
-            var depth = r.Depth;
-            if (!r.IsEmptyElement)
+            var depth = reader.Depth;
+            if (!reader.IsEmptyElement)
             {
-                while (await xml.ReadAsync().ConfigureAwait(false))
+                while (await source.ReadAsync().ConfigureAwait(false))
                 {
-                    if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
-                    if (r.NodeType == XmlNodeType.Element)
-                    { xml.Unsupported("Shape alternative text markup and its content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
-                    else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                    if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+                    if (reader.NodeType == XmlNodeType.Element)
+                    { source.Unsupported("Shape alternative text markup and its content are omitted."); await source.SkipElementAsync().ConfigureAwait(false); }
+                    else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
                     {
                         int count;
-                        while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                        while ((count = await source.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
                         {
                             context.Grow(memory, checked(retained + (value.Length + (long)count) * 8));
-                            value.Append(xml.TextChunk(count));
+                            value.Append(source.TextChunk(count));
                         }
                     }
                 }
