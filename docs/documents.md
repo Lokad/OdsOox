@@ -512,6 +512,7 @@ manifest-declared formula directory linked from the frame. It preserves identifi
 fixed operators, text, rows, fractions, roots, scripts and common stretchy delimiters. Supported token
 styles are normal, italic, bold and bold italic. Writer's StarMath annotation is accepted
 when the supported authoring notation agrees with the presentation expression.
+Verified notation includes infinity, Greek names and unary signs.
 `mfenced` and expanded operator rows support paired or one-sided fences and uniform
 separators, including verified StarMath `mline`. Mixed separators remain editable
 literal tokens with a diagnostic.

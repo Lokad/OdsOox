@@ -4,6 +4,14 @@ internal sealed partial class WordEquation
 {
     private sealed partial class Parser
     {
+        private const string LowercaseGreek = "αβγδϵζηθικλμνξοπρστυϕχψω";
+        private const string UppercaseGreek = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ";
+        private static readonly string[] GreekNames =
+        [
+            "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu",
+            "nu", "xi", "omicron", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"
+        ];
+
         // Writer prefers the saved StarMath annotation when it differs from the
         // presentation tree. Verify the intersection whose token and grouping
         // semantics are identical before using that tree.
@@ -29,10 +37,10 @@ internal sealed partial class WordEquation
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence),
                     "mfrac" => GroupedOrAtomic(node.Children[0]) && Take("over") && GroupedOrAtomic(node.Children[1]),
                     "msqrt" => Take("sqrt") && Take("{") && Sequence(node.Children, 0) && Take("}"),
-                    "msub" => Base(node.Children[0]) && Take("_") && Script(node.Children[1]),
-                    "msup" => Base(node.Children[0]) && Take("^") && Script(node.Children[1]),
-                    "msubsup" => Base(node.Children[0]) && Take("_") && Script(node.Children[1])
-                        && Take("^") && Script(node.Children[2]),
+                    "msub" => GroupedOrAtomic(node.Children[0]) && Take("_") && GroupedOrAtomic(node.Children[1]),
+                    "msup" => GroupedOrAtomic(node.Children[0]) && Take("^") && GroupedOrAtomic(node.Children[1]),
+                    "msubsup" => GroupedOrAtomic(node.Children[0]) && Take("_") && GroupedOrAtomic(node.Children[1])
+                        && Take("^") && GroupedOrAtomic(node.Children[2]),
                     "mi" or "mn" => Base(node),
                     "mo" when node.Style == "p" && node.Text is "+" or "=" or "−" or "-" => Take(node.Text == "−" ? "-" : node.Text),
                     "mo" when node.Style == "p" && node.Text == "→" => Take("toward"),
@@ -48,19 +56,17 @@ internal sealed partial class WordEquation
                 if (!Take(symbol.Command)) { return false; }
                 if (lower is { } first && TakeLower(first.Vertical))
                 {
-                    if (!BoundOrOperand(first.Expression)) { return false; }
+                    if (!GroupedOrScriptedAtom(first.Expression)) { return false; }
                     lower = null;
                 }
                 if (upper is { } high && (!(high.Vertical ? Take("to") || Take("csup") : Take("rsup") || Take("^"))
-                    || !BoundOrOperand(high.Expression))) { return false; }
-                if (lower is { } last && (!TakeLower(last.Vertical) || !BoundOrOperand(last.Expression))) { return false; }
-                if (operand is not null && !BoundOrOperand(operand)) { return false; }
+                    || !GroupedOrScriptedAtom(high.Expression))) { return false; }
+                if (lower is { } last && (!TakeLower(last.Vertical) || !GroupedOrScriptedAtom(last.Expression))) { return false; }
+                if (operand is not null && !GroupedOrScriptedAtom(operand)) { return false; }
                 if (vertical && !application.Centered) { node.Application = application with { Centered = true }; }
                 return true;
 
                 bool TakeLower(bool aboveOrBelow) => aboveOrBelow ? Take("from") || Take("csub") : Take("rsub") || Take("_");
-                bool BoundOrOperand(Node argument) => Take("{") ? Match(argument, 0) && Take("}")
-                    : argument.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" && Match(argument, 0);
             }
 
             bool Delimiter(Node node, Fence fence)
@@ -140,15 +146,58 @@ internal sealed partial class WordEquation
                 }
                 return false;
             }
-            bool Base(Node node) => node.Text is { } text && (node.Name == "mi" && node.Style == "i"
-                && text.Length == 1 && char.IsAsciiLetter(text[0])
-                || node.Name == "mn" && node.Style == "p" && text.AsSpan().IndexOfAnyExceptInRange('0', '9') < 0)
-                && Take(text);
-            bool Script(Node node) => node.Name is "mi" or "mn" ? Base(node) : Group(node);
+            bool Base(Node node)
+            {
+                if (node.Text is not { } text) { return false; }
+                if (node.Name == "mn")
+                { return node.Style == "p" && text.AsSpan().IndexOfAnyExceptInRange('0', '9') < 0 && Take(text); }
+                if (node.Name != "mi" || text.Length != 1 || node.Style is not ("p" or "i")) { return false; }
+                var italic = node.Style == "i";
+                if (char.IsAsciiLetter(text[0])) { return italic && Take(text); }
+                if (text == "∞") { return !italic && (Take("infinity") || Take("infty")); }
+                var index = LowercaseGreek.IndexOf(text[0]);
+                if (index >= 0) { return TakeGreek(GreekNames[index], false, italic); }
+                index = UppercaseGreek.IndexOf(text[0]);
+                if (index >= 0) { return TakeGreek(GreekNames[index], true, italic); }
+                var variant = text[0] switch
+                {
+                    'ε' => "varepsilon", 'ϑ' => "vartheta", 'ϖ' => "varpi",
+                    'ϱ' => "varrho", 'ς' => "varsigma", 'φ' => "varphi", _ => null
+                };
+                return variant is not null && TakeGreek(variant, false, italic);
+            }
+            bool TakeGreek(string name, bool uppercase, bool italic)
+            {
+                SkipSpace(ref offset);
+                if (offset == notation.Length || notation[offset] != '%') { return false; }
+                var start = offset + 1;
+                // Writer's standard Greek catalog uses italic lowercase and upright
+                // uppercase. The i-prefixed aliases explicitly request italic.
+                if (italic && start < notation.Length && notation[start] == 'i' && HasName(start + 1)) { start++; }
+                else if (italic == uppercase || !HasName(start)) { return false; }
+                offset = start + name.Length;
+                return true;
+
+                bool HasName(int position)
+                {
+                    if (notation.Length - position < name.Length) { return false; }
+                    for (var index = 0; index < name.Length; index++)
+                    {
+                        var expected = uppercase ? char.ToUpperInvariant(name[index]) : name[index];
+                        if (notation[position + index] != expected) { return false; }
+                    }
+                    var end = position + name.Length;
+                    return end == notation.Length || !char.IsLetterOrDigit(notation[end]);
+                }
+            }
             bool Group(Node node) => Take("{") && Match(node, 0) && Take("}");
             bool GroupedOrAtomic(Node node) => Take("{") ? Match(node, 0) && Take("}") : Base(node);
+            bool GroupedOrScriptedAtom(Node node) => Take("{") ? Match(node, 0) && Take("}")
+                : node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" && Match(node, 0);
             bool Sequence(IReadOnlyList<Node> nodes, int enclosingPrecedence)
             {
+                if (nodes.Count == 2 && nodes[0] is { Name: "mo", Style: "p", Text: "+" or "-" or "−" })
+                { return Match(nodes[0], 0) && GroupedOrScriptedAtom(nodes[1]); }
                 if (nodes.Count % 2 == 0) { return false; }
                 for (var index = 1; index < nodes.Count; index += 2)
                 {
