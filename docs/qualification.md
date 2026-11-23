@@ -20,7 +20,8 @@ A configured CI workflow is distinct from an executed run. Keep failed/interrupt
 independent intents. Catalog, prepared, copied, exercised and output sets must agree on both
 frameworks. Each input is converted directly and through admitted non-seekable buffering; hashes and
 lengths must agree, and both modes verify borrowed ownership. Equal bytes share one schema/semantic
-check. The development tool checks exact loaded package
+check. A catalog entry with an expected loss also checks strict refusal, then verifies the exact
+warning in both successful conversions. The development tool checks exact loaded package
 assets, target schemas and shared semantic expectations. Source/intent hashes, inputs, outputs and
 receipts remain under `artifacts/package-consumers/`, including failed runs. CI uploads this evidence.
 

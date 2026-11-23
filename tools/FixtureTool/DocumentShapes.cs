@@ -188,7 +188,7 @@ internal static class DocumentShapes
         var body = shape?.Element(Wps + "bodyPr");
         if ((string?)paragraph.Element(W + "pPr")?.Element(W + "jc")?.Attribute(W + "val") != "center"
             || (string?)body?.Attribute("anchor") != "ctr" || (string?)body?.Attribute("anchorCtr") != "1"
-            || (string?)body?.Attribute("wrap") != "none"
+            || (string?)body?.Attribute("wrap") != intent.GetProperty("wrap").GetString()
             || new[] { "lIns", "rIns", "tIns", "bIns" }.Any(side => (long?)body?.Attribute(side) != intent.GetProperty("inset").GetInt64()))
         { errors.Add("Shape label alignment, wrap or margins differ."); }
         return errors;

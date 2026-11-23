@@ -24,6 +24,15 @@ internal sealed record GraphicFormat
     public WordStyleFormat LabelStyle { get; init; } = WordStyleFormat.Empty;
     public string? Background { get; init; }
     public FrameBorders Borders { get; init; }
+
+    public GraphicFormat PreserveWordTextWidth(XmlPart xml, string message)
+    {
+        if (Shape.Wrap != false) { return this; }
+        // Word uses the size of nonwrapping text to resize its containing shape.
+        xml.Unsupported(message);
+        return this with { Shape = Shape with { Wrap = true } };
+    }
+
     public GraphicFormat Overlay(GraphicFormat child) => new()
     {
         Anchor = child.Anchor ?? Anchor, Horizontal = child.Horizontal ?? Horizontal, HorizontalRelative = child.HorizontalRelative ?? HorizontalRelative,

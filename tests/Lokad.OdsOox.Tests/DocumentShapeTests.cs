@@ -5,7 +5,18 @@ using Lokad.OdsOox.FixtureTool;
 namespace Lokad.OdsOox.Tests;
 
 public sealed class DocumentShapeFixture() : SemanticFeatureFixture("document-shapes.odt.xml",
-    "features/document-shapes-expectations.json", ["body", "geometry", "shape-label"]);
+    "features/document-shapes-expectations.json", ["body", "geometry", "shape-label"])
+{
+    protected override async Task<(byte[] Input, byte[] Output)> PrepareAsync(string name)
+    {
+        var source = await FeatureFixtureSource.ReadInputAsync(name);
+        using var input = new MemoryStream(source, false);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("retains the authored shape width", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        return (source, output);
+    }
+}
 
 public sealed class DocumentShapeTests(DocumentShapeFixture fixture) : IClassFixture<DocumentShapeFixture>
 {
@@ -17,6 +28,7 @@ public sealed class DocumentShapeTests(DocumentShapeFixture fixture) : IClassFix
     [Theory]
     [InlineData("group-offset", "geometry")]
     [InlineData("label", "shape-label")]
+    [InlineData("wrap", "shape-label")]
     [InlineData("body", "body")]
     public Task IndependentIntentsDetectShapeLabelGeometryAndStoryChanges(string change, string fails)
         => fixture.WithCopyAsync((path, expected) =>
@@ -34,6 +46,11 @@ public sealed class DocumentShapeTests(DocumentShapeFixture fixture) : IClassFix
                 {
                     var label = Assert.Single(document.Descendants(Wps + "txbx"));
                     label.Descendants(W + "t").Last().Value = "Changed second line";
+                }
+                else if (change == "wrap")
+                {
+                    var label = Assert.Single(document.Descendants(Wps + "txbx"));
+                    Assert.IsType<XElement>(label.Parent).Element(Wps + "bodyPr")?.SetAttributeValue("wrap", "none");
                 }
                 else { document.Descendants(W + "t").First().Value = "Changed story"; }
                 zip.GetEntry(part)!.Delete();
@@ -54,6 +71,8 @@ public sealed class DocumentShapeTests(DocumentShapeFixture fixture) : IClassFix
     public async Task ShapeAndGroupedImageAdmissionReleasesAllBorrowedMemory(bool cancellation)
     {
         var input = await FeatureFixtureSource.ReadInputAsync("document-shapes.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(input, TextDocumentConversionTests.Convert, cancellation, 32 * 1024 * 1024);
+        await ConversionAdmissionAssertions.SweepAsync(input,
+            (source, output, budget, sink, token) => TextDocumentConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.AllowLossy), budget, sink, token), cancellation, 32 * 1024 * 1024);
     }
 }

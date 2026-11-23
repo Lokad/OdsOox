@@ -87,6 +87,7 @@ public static class InstalledPackageVerification
             var original = preparedByName[fixture.Name];
             var exercised = exercisedByName[fixture.Name];
             Require(original.Family == fixture.Family && exercised.Family == fixture.Family, fixture.Name + ": family differs.");
+            Require(exercised.VerifiedLoss == fixture.ExpectedLoss, fixture.Name + ": verified diagnostic differs.");
             var input = Path.Combine(installedInputs, fixture.InputName);
             Require(FixtureCatalog.Hash(input) == original.InputSha256 && exercised.InputSha256 == original.InputSha256, fixture.Name + ": copied or exercised input identity differs.");
             var output = Path.Combine(outputDirectory, fixture.OutputName);

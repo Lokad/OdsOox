@@ -50,6 +50,7 @@ public sealed class InstalledPackageVerificationTests(InstalledReceiptFixture fi
     [InlineData("no-buffered-ownership", "buffered ownership")]
     [InlineData("wrong-buffered-hash", "buffered output identity")]
     [InlineData("wrong-buffered-length", "buffered output identity")]
+    [InlineData("unexpected-loss", "verified diagnostic")]
     [InlineData("changed-catalog", "catalog copy")]
     [InlineData("changed-source", "source identity")]
     public void IncompleteStaleOrIncorrectEvidenceCannotQualify(string mutation, string expectedError)
@@ -86,6 +87,7 @@ public sealed class InstalledPackageVerificationTests(InstalledReceiptFixture fi
             case "no-buffered-ownership": run = run with { Fixtures = [first with { BufferedOwnershipVerified = false }, .. run.Fixtures[1..]] }; break;
             case "wrong-buffered-hash": run = run with { Fixtures = [first with { BufferedOutputSha256 = "wrong" }, .. run.Fixtures[1..]] }; break;
             case "wrong-buffered-length": run = run with { Fixtures = [first with { BufferedOutputBytes = first.OutputBytes + 1 }, .. run.Fixtures[1..]] }; break;
+            case "unexpected-loss": run = run with { Fixtures = [first with { VerifiedLoss = new("content.xml", "Unexpected loss.") }, .. run.Fixtures[1..]] }; break;
             case "changed-catalog": File.AppendAllText(Path.Combine(copy.Installed, "fixtures.json"), " "); break;
             case "changed-source": File.WriteAllBytes(Path.Combine(copy.Repository, "input.ods"), [1, 2, 3]); break;
             default: throw new ArgumentException("Unknown mutation.", nameof(mutation));

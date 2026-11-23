@@ -242,6 +242,10 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 }
             }
             else { label = await ReadPrimitiveContentAsync(xml, metadata, format, labelStyle).ConfigureAwait(false); }
+            if (label is not null)
+            {
+                format = format.PreserveWordTextWidth(xml, "Nonwrapping shape text can resize its containing shape in Word. Lossy conversion retains the authored shape width and allows text to wrap.");
+            }
             return Member(shape, metadata, box, new WordPrimitive(preset, radius, format, format.Shadow.Resolve(context), flipH, flipV, label));
         }
 

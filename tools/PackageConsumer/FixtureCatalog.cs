@@ -8,10 +8,16 @@ public sealed record PackageFixture(string Name, string Family, string Source, s
 {
     [JsonIgnore] public string InputName => Name + "." + Family;
     [JsonIgnore] public string OutputName => Name + (Family == "ods" ? ".xlsx" : ".docx");
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ExpectedFixtureLoss? ExpectedLoss { get; init; }
 }
 
+public sealed record ExpectedFixtureLoss(string Part, string Message);
+
 public sealed record ExercisedFixture(string Name, string Family, string InputSha256, string OutputSha256, long OutputBytes, bool BorrowedOwnershipVerified,
-    string BufferedOutputSha256, long BufferedOutputBytes, bool BufferedOwnershipVerified);
+    string BufferedOutputSha256, long BufferedOutputBytes, bool BufferedOwnershipVerified)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ExpectedFixtureLoss? VerifiedLoss { get; init; }
+}
 public sealed record ConsumerRun(string CatalogSha256, string Framework, string RuntimeAssembly, string RuntimeAssemblySha256,
     string RuntimeVersion, ExercisedFixture[] Fixtures);
 
@@ -45,6 +51,8 @@ public static class FixtureCatalog
             if (fixture.Intents.Length == 0 || fixture.Intents.Any(string.IsNullOrWhiteSpace)
                 || fixture.Intents.Distinct(StringComparer.Ordinal).Count() != fixture.Intents.Length)
             { throw new InvalidDataException("Every fixture needs distinct named intent checks."); }
+            if (fixture.ExpectedLoss is { } loss && (string.IsNullOrWhiteSpace(loss.Part) || string.IsNullOrWhiteSpace(loss.Message)))
+            { throw new InvalidDataException("An expected loss requires its source part and full diagnostic message."); }
         }
         return fixtures;
     }

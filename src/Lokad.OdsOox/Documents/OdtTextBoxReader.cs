@@ -60,11 +60,9 @@ internal static class OdtTextBoxReader
             xml.Unsupported("An inline text frame with dynamic height requires bottom baseline alignment in the native format.");
             format = format with { Vertical = "bottom" };
         }
-        if (sizing == WordTextBoxSizing.FitHeight && format.Shape.Wrap == false)
-        {
-            xml.Unsupported("A fixed-width growing text frame uses native wrapping to keep its width.");
-            format = format with { Shape = format.Shape with { Wrap = true } };
-        }
+        format = format.PreserveWordTextWidth(xml, sizing == WordTextBoxSizing.FitHeight
+            ? "A fixed-width growing text frame uses native wrapping to keep its width."
+            : "Nonwrapping text can resize a fixed text frame in Word. Lossy conversion retains the authored frame width and allows text to wrap.");
         if (format.ImageOpacity is not (null or 100000) || format.FlipHorizontal == true || format.FlipVertical == true)
         { xml.Unsupported("Image opacity or mirrors on a text frame have no qualified mapping and are omitted."); }
         var radius = reader.GetAttribute("corner-radius", Draw) is { } rawRadius ? OdfDrawingLength.Read(rawRadius, false, context) : null;

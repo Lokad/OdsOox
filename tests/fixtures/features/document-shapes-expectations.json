@@ -45,7 +45,7 @@
     "shape-label": {
       "drawingLabels": {
         "name": "Labelled rectangle", "text": "Editable label\nNext line", "boldText": "label",
-        "color": "223344", "size": 22, "inset": 36000
+        "color": "223344", "size": 22, "inset": 36000, "wrap": "square"
       }
     }
   }

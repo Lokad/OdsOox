@@ -14,7 +14,7 @@ public abstract class SemanticFeatureFixture(string source, string expectations,
     public async Task InitializeAsync()
     {
         if (output is not null) { throw new InvalidOperationException("The semantic fixture is already initialized."); }
-        var prepared = await FeatureFixtureSource.CreateAsync(source);
+        var prepared = await PrepareAsync(source);
         await WithFileAsync(prepared.Output, (path, expected) =>
         {
             Assert.Empty(TargetValidation.Validate(path));
@@ -23,6 +23,8 @@ public abstract class SemanticFeatureFixture(string source, string expectations,
         });
         output = prepared.Output;
     }
+
+    protected virtual Task<(byte[] Input, byte[] Output)> PrepareAsync(string name) => FeatureFixtureSource.CreateAsync(name);
 
     public byte[] CopyOutput() => Baseline.ToArray();
 

@@ -352,7 +352,11 @@
     "family": "odt",
     "source": "tests/fixtures/features/document-shapes.odt.xml",
     "expectations": "tests/fixtures/features/document-shapes-expectations.json",
-    "intents": ["body", "geometry", "shape-label"]
+    "intents": ["body", "geometry", "shape-label"],
+    "expectedLoss": {
+      "part": "content.xml",
+      "message": "Nonwrapping shape text can resize its containing shape in Word. Lossy conversion retains the authored shape width and allows text to wrap. Source element {urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}rect."
+    }
   },
   {
     "name": "document-text-frames",

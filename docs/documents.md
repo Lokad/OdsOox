@@ -489,6 +489,8 @@ and other contours require loss permission.
 Editable text frames support fixed width, fixed or content-sized height, and inline or floating
 placement. Frame stories retain supported paragraphs, lists, tables and hyperlinks. Solid
 backgrounds, uniform solid borders and padding survive. Fixed frames can be group members.
+Nonwrapping labels and frame stories require loss permission. Word can resize their containers to
+the text width. Lossy conversion keeps the authored width and allows the text to wrap.
 Positive minimum heights become initial extents in lossy mode. Editors can resize below that extent.
 Named floating frames with fixed dimensions can share an editable chain within the body or within
 one header or footer. Continuations may contain an empty paragraph as a placeholder. Unmapped
