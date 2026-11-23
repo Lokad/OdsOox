@@ -167,13 +167,12 @@ internal sealed partial class WordEquation
             bool Base(Node node)
             {
                 if (node.Text is not { } text) { return false; }
-                if (node.Name == "mn")
-                { return node.Style == "p" && text.AsSpan().IndexOfAnyExceptInRange('0', '9') < 0 && TakeAtom(text, true); }
+                if (node.Name == "mn") { return node.Style == "p" && TakeNumber(text); }
                 if (node.Name != "mi" || node.Style is not ("p" or "i")) { return false; }
                 var italic = node.Style == "i";
-                if (text.Length == 2 && text[0] == 'd' && char.IsAsciiLetter(text[1])) { return italic && TakeAtom(text, false); }
+                if (text.Length == 2 && text[0] == 'd' && char.IsAsciiLetter(text[1])) { return italic && TakeIdentifier(text); }
                 if (text.Length != 1) { return false; }
-                if (char.IsAsciiLetter(text[0])) { return italic && TakeAtom(text, false); }
+                if (char.IsAsciiLetter(text[0])) { return italic && TakeIdentifier(text); }
                 if (text == "∞") { return !italic && (Take("infinity") || Take("infty")); }
                 var index = LowercaseGreek.IndexOf(text[0]);
                 if (index >= 0) { return TakeGreek(GreekNames[index], false, italic); }
@@ -222,7 +221,7 @@ internal sealed partial class WordEquation
                 if (node.Name != "mrow" || node.Children.Count < 2)
                 { return Base(node) && (!CompactAtom(node) || !ContinuesCompactScript()); }
 
-                // Writer puts contiguous plain names and integers in the same
+                // Writer puts contiguous plain names and numbers in the same
                 // script. A space ends the script, as in x^2 y versus x^2y.
                 for (var index = 0; index < node.Children.Count; index++)
                 {
@@ -231,7 +230,8 @@ internal sealed partial class WordEquation
                 }
                 return !ContinuesCompactScript();
             }
-            bool ContinuesCompactScript() => offset < notation.Length && char.IsLetterOrDigit(notation[offset]);
+            bool ContinuesCompactScript() => offset < notation.Length && (char.IsLetterOrDigit(notation[offset])
+                || notation[offset] == '.' && IsDigitAt(notation.AsSpan(), offset + 1));
             static bool CompactAtom(Node node) => node.Name == "mn"
                 || node.Name == "mi" && node.Text is { } text && char.IsAsciiLetter(text[0]);
             bool Sequence(IReadOnlyList<Node> nodes, int enclosingPrecedence, Node? owner)
@@ -297,7 +297,7 @@ internal sealed partial class WordEquation
                 offset += token.Length;
                 return true;
             }
-            bool TakeAtom(string atom, bool integer)
+            bool TakeIdentifier(string atom)
             {
                 SkipSpace(ref offset);
                 var trailing = notation.AsSpan(offset);
@@ -305,11 +305,47 @@ internal sealed partial class WordEquation
                 if (trailing.Length > atom.Length)
                 {
                     var next = trailing[atom.Length];
-                    if (integer ? char.IsAsciiDigit(next) || next is '.' or ',' or 'e' or 'E' : char.IsLetter(next)) { return false; }
+                    if (char.IsLetter(next)) { return false; }
                 }
                 offset += atom.Length;
                 return true;
             }
+            bool TakeNumber(string number)
+            {
+                SkipSpace(ref offset);
+                var token = notation.AsSpan(offset);
+                var end = 0;
+                var digits = false;
+                var decimalPoint = false;
+                // Writer uses a dot as its decimal point and also accepts
+                // legacy comma groups. Preserve the spelling of the entire token.
+                for (; end < token.Length; end++)
+                {
+                    if (end % 4096 == 0) { cancellationToken.ThrowIfCancellationRequested(); }
+                    var current = token[end];
+                    if (char.IsAsciiDigit(current)) { digits = true; }
+                    else if (current == '.' && !decimalPoint) { decimalPoint = true; }
+                    else if (digits && current is 'e' or 'E')
+                    {
+                        var exponent = end + 1;
+                        var signed = exponent < token.Length && token[exponent] is '+' or '-';
+                        if (signed) { exponent++; }
+                        if (!IsDigitAt(token, exponent))
+                        {
+                            if (signed) { return false; }
+                            break;
+                        }
+                        end = exponent - 1;
+                    }
+                    else if (current != ',' || !digits || !IsDigitAt(token, end + 1)) { break; }
+                    if (end >= number.Length) { return false; }
+                }
+                if (!digits || end != number.Length || !token[..end].SequenceEqual(number)) { return false; }
+                offset += end;
+                return true;
+            }
+            static bool IsDigitAt(ReadOnlySpan<char> text, int position)
+                => position < text.Length && char.IsAsciiDigit(text[position]);
             bool At(int position, string token)
             {
                 if (!notation.AsSpan(position).StartsWith(token, StringComparison.Ordinal)) { return false; }
