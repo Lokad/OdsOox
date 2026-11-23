@@ -325,16 +325,19 @@ font aliases.
 
 Labels include decimal, repeated Latin letters (a…z, aa, bb…), Roman, suppressed
 labels and Unicode bullets. Modern label alignment preserves indents, margins,
-tabs, separators and fonts. Legacy positioning uses a positional tab for minimum
-label width. Combining a positive width with a nonzero paragraph first-line
-offset requires loss permission. The fallback retains label and continuation
-indents. A nonzero minimum label distance also requires loss permission.
-Counter or nesting overflow fails.
+tabs, separators and fonts. Legacy width-and-position lists use native Word
+numbering for alignment and minimum distance. Physical alignment in a level
+with mixed directions and first-line offsets combined with reserved label space
+require loss permission. Counter or nesting overflow fails.
 
 An empty label omits the separator and tab unless `NoNumberingShowFollowBy` is
-enabled. Visible custom labels keep their separators. Tabbed levels use the
-authored stop or the text indent. In Word compatibility mode 15, a later
-authored stop requires loss permission when Word uses the hanging-indent stop.
+enabled. Visible custom labels keep their separators.
+`TabAtLeftIndentForParagraphsInList=true` allows a tab at the hanging indent
+while retaining the authored list stop. In Word compatibility mode 15, a later
+stop requires loss permission if the source skips the indent and Word uses it.
+With the indent stop disabled, body tabs between an ordinary stop inside the
+hanging indent and a later list stop also require loss permission. The fallback
+retains the authored tabs.
 
 Named `number:num-list-format` templates support literal and reordered or
 repeated level placeholders. `style:num-list-format-name` overrides legacy
@@ -356,11 +359,6 @@ Its current counter stays live. Word can truncate patterns longer than 31 UTF-16
 positions, counting each numeric placeholder once. It can display placeholders
 after the ninth as literal text and drop a line feed inside a label. These
 patterns require loss permission, and the DOCX retains the complete pattern.
-
-Legacy width-and-position lists use native Word numbering for label alignment
-and minimum distance from the body. Mixed paragraph directions at one level
-with physical alignment, or first-line offsets combined with reserved label
-space, require loss permission.
 
 Affixed and supplementary-plane bullets use constant numbering templates.
 Image labels, synchronized letters (aa, ab, …),

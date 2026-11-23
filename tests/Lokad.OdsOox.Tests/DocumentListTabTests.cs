@@ -7,6 +7,8 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class DocumentListTabTests
 {
+    private const string IndentFlag = "TabAtLeftIndentForParagraphsInList";
+
     [Theory]
     [InlineData(null, false)]
     [InlineData("false", false)]
@@ -48,6 +50,67 @@ public sealed class DocumentListTabTests
         Assert.Equal(["1700"], TabPositions(paragraphs[1]));
         Assert.Equal(["1140", "1700"], TabPositions(paragraphs[2]));
         Assert.Equal(["1700"], TabPositions(paragraphs[3]));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("false", false)]
+    [InlineData(" &#x9;1 ", true)]
+    public async Task WriterIndentPolicyKeepsTheAuthoredStopAndTheBodyTab(string? value, bool atIndent)
+    {
+        var body = Item("Late", "before<text:tab/>after") + Item("Hidden", "before<text:tab/>after");
+        var styles = List("Late", "1", "listtab", "144pt", "") + List("Hidden", "", "listtab", "144pt", "");
+        using var input = Package(body, styles, "");
+        if (value is not null)
+        {
+            DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+                DocumentSettingsTests.Item(IndentFlag, "boolean", value)));
+        }
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var numbering = Read(zip, "word/numbering.xml");
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal(atIndent ? ["1700", "2880"] : ["2880"], TabPositions(paragraphs[0]));
+        Assert.Equal(["2880"], TabPositions(ActiveLevel(paragraphs[0], numbering)));
+        Assert.Empty(TabPositions(paragraphs[1]));
+        Assert.All(paragraphs, paragraph => Assert.Single(paragraph.Elements(W + "r").Elements(W + "tab")));
+    }
+
+    [Theory]
+    [InlineData("false", "clear")]
+    [InlineData("true", "num")]
+    public async Task AnEarlyOrdinaryStopCanMakeTheDisabledIndentUnrepresentable(string value, string indentKind)
+    {
+        const string body = """
+            <text:list text:style-name="N"><text:list-item><text:p text:style-name="P">first</text:p></text:list-item>
+              <text:list-item><text:p text:style-name="P">before<text:tab/>after</text:p></text:list-item></text:list>
+            """;
+        var styles = List("N", "1", "listtab", "144pt", "") + """
+            <style:style style:name="P" style:family="paragraph"><style:paragraph-properties><style:tab-stops>
+              <style:tab-stop style:position="70pt" style:type="left"/>
+            </style:tab-stops></style:paragraph-properties></style:style>
+            """;
+        using var input = Package(body, styles, "");
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+            DocumentSettingsTests.Item(IndentFlag, "boolean", value) + DocumentSettingsTests.Item("TabsRelativeToIndent", "boolean", "false")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (value == "false")
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Equal("content.xml", failure.Diagnostic.Part);
+            Assert.Contains("for a body tab between", failure.Diagnostic.Message, StringComparison.Ordinal);
+            input.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        var bytes = await DocumentSettingsTests.Convert(input, value == "false" ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict, sink);
+        Assert.Equal(value == "false" ? 1 : 0, sink.Diagnostics.Count);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Empty(paragraphs[0].Elements(W + "r").Elements(W + "tab"));
+        Assert.Single(paragraphs[1].Elements(W + "r").Elements(W + "tab"));
+        var tabs = paragraphs[1].Elements(W + "pPr").Elements(W + "tabs").Elements(W + "tab");
+        Assert.Equal(new[] { "left", indentKind, "num" }, tabs.Select(tab => (string?)tab.Attribute(W + "val")));
+        Assert.Equal(["1400", "1700", "2880"], TabPositions(paragraphs[1]));
     }
 
     [Theory]
@@ -105,6 +168,25 @@ public sealed class DocumentListTabTests
         Assert.Equal("15", (string?)mode.Attribute(W + "val"));
         Assert.Empty(settings.Descendants(W + "doNotUseIndentAsNumberingTabStop"));
         Assert.Equal(new[] { "1" }, DocumentNumbering.Labels(Read(zip, "word/document.xml"), Read(zip, "word/numbering.xml")));
+    }
+
+    [Fact]
+    public async Task AnIndentStopKeepsTheLaterAuthoredTabInMode15()
+    {
+        const string defaults = """
+            <office:styles><style:default-style style:family="paragraph"><style:paragraph-properties fo:hyphenation-keep="page"/>
+              <style:text-properties fo:hyphenate="true"/></style:default-style></office:styles>
+            """;
+        using var input = Package(Item("N"), List("N", "1", "listtab", "144pt", ""), defaults);
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+            DocumentSettingsTests.Item(IndentFlag, "boolean", "true")));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var settings = Read(zip, "word/settings.xml");
+        var mode = Assert.Single(settings.Descendants(W + "compatSetting"), setting => (string?)setting.Attribute(W + "name") == "compatibilityMode");
+        Assert.Equal("15", (string?)mode.Attribute(W + "val"));
+        Assert.Empty(settings.Descendants(W + "doNotUseIndentAsNumberingTabStop"));
+        var paragraph = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "p"));
+        Assert.Equal(["1700", "2880"], TabPositions(paragraph));
     }
 
     [Fact]

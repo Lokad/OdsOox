@@ -111,6 +111,7 @@ internal sealed record WordListParagraph(int? NumberingId, int Level, ListLevelL
     public int? IndentTab { get; init; }
     public int? SourceTabIndent { get; init; }
     public bool VisibleLabel { get; init; }
+    public bool BodyTabMayUseSkippedIndent { get; init; }
 }
 
 internal sealed class TextNumbering : IDisposable
@@ -128,6 +129,7 @@ internal sealed class TextNumbering : IDisposable
     private readonly Dictionary<XmlSourcePosition, TextStyleReference> hints = [];
     private long retained;
     private bool labelAlignmentIgnoresDirection;
+    private bool tabAtListIndent;
     public bool ShowsEmptyListSuffix { get; private set; }
     public bool UseOldNumbering { get; private set; }
     public bool UsesExplicitListTabs { get; private set; }
@@ -202,11 +204,12 @@ internal sealed class TextNumbering : IDisposable
         return null;
     }
 
-    public void Prepare(bool showsEmptyListSuffix, bool useOldNumbering, bool ignoreLabelDirection)
+    public void Prepare(bool showsEmptyListSuffix, bool useOldNumbering, bool ignoreLabelDirection, bool tabAtIndent)
     {
         ShowsEmptyListSuffix = showsEmptyListSuffix;
         UseOldNumbering = useOldNumbering;
         labelAlignmentIgnoresDirection = ignoreLabelDirection;
+        tabAtListIndent = tabAtIndent;
         var part = context.Part;
         foreach (var definition in definitions.Values)
         {
@@ -408,25 +411,29 @@ internal sealed class TextNumbering : IDisposable
 
     public WordListParagraph ApplyIndentTab(WordListParagraph list, WordParagraphFormat paragraph, bool relative)
     {
+        var firstLine = paragraph.FirstLine ?? list.Layout.FirstLine;
         if (!UsesExplicitListTabs || list.NumberingId is null || list.Layout.Suffix != "tab"
-            || (paragraph.FirstLine ?? list.Layout.FirstLine) >= 0) { return list; }
+            || firstLine >= 0) { return list; }
 
         var indent = paragraph.LeadingIndent(list);
         if (list.Layout.Tab == indent) { return list; }
-        if (list.Layout.Tab is { } authored && authored > indent)
+        if (!tabAtListIndent && list.Layout.Tab is { } authored && authored > indent)
         {
             // Writer keeps the indent as a fallback if an ordinary stop already
             // lies between that indent and the additional list stop.
-            var stops = paragraph.Tabs;
-            if (stops is null || !stops.Any(stop =>
+            var beforeIndent = false;
+            if (paragraph.Tabs is { } stops)
             {
-                var position = stop.Position + (relative ? (long)indent : 0);
-                return position >= indent && position < authored;
-            }))
-            {
-                LaterListTabPart ??= context.Part ?? "content.xml";
-                return list;
+                foreach (var stop in stops)
+                {
+                    var position = stop.Position + (relative ? (long)indent : 0);
+                    if (position >= indent && position < authored) { return list with { IndentTab = indent }; }
+                    beforeIndent |= position > (long)indent + firstLine && position < indent;
+                }
             }
+            LaterListTabPart ??= context.Part ?? "content.xml";
+            // Word can use an implicit indent stop for a body tab after the early stop.
+            return beforeIndent ? list with { BodyTabMayUseSkippedIndent = true } : list;
         }
         return list with { IndentTab = indent };
     }

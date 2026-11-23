@@ -54,7 +54,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         styles.Prepare(settings.TabsRelativeToIndent);
         pages.LineNumbering?.Prepare(styles, context);
         Notes.Prepare(styles);
-        numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering, settings.ListLabelAlignmentIgnoresDirection(properties.Generator));
+        numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering,
+            settings.ListLabelAlignmentIgnoresDirection(properties.Generator), settings.TabAtListIndent);
         tables.Prepare();
         graphics.Prepare();
         pages.Prepare(contentNeeds.PageSequence);
@@ -756,7 +757,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";
-                    if (token == "tab" && !checkedTabGrid) { styles.CheckAutomaticTabGrid(leadingIndent); checkedTabGrid = true; }
+                    if (token == "tab" && !checkedTabGrid)
+                    {
+                        styles.CheckAutomaticTabGrid(leadingIndent);
+                        if (continuation?.List?.BodyTabMayUseSkippedIndent == true)
+                        { context.Unsupported("Word can use the hanging indent for a body tab between an early ordinary stop and a later list stop. The authored tabs are retained."); }
+                        checkedTabGrid = true;
+                    }
                     xml.CheckAttributes();
                     await paragraph.TokenAsync(token).ConfigureAwait(false);
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);

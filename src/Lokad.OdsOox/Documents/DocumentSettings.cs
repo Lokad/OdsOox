@@ -22,6 +22,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? SingleColumnBreakAsPageBreak { get; private set; }
     public bool FootnotesAtPageEnd { get; private set; }
     public bool ShowsEmptyListSuffix { get; private set; }
+    public bool TabAtListIndent { get; private set; }
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
     public bool ApplyParagraphMarkFormatToNumbering { get; private set; }
@@ -40,7 +41,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument
         | Property.OldNumbering | Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition
         | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics | Property.ApplyParagraphMarkFormatToNumbering
-        | Property.ListLabelAlignmentIgnoresDirection)) != Property.None;
+        | Property.ListLabelAlignmentIgnoresDirection | Property.TabAtListIndent)) != Property.None;
 
     public bool ListLabelAlignmentIgnoresDirection(string? generator)
         => listLabelAlignmentIgnoresDirection ?? (configuration && UsesHistoricalListAlignment(generator.AsSpan()));
@@ -166,6 +167,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "TreatSingleColumnBreakAsPageBreak") => Property.SingleColumnBreakAsPageBreak,
                     (Group.Configuration, "FootnoteInColumnToPageEnd") => Property.FootnotesAtPageEnd,
                     (Group.Configuration, "NoNumberingShowFollowBy") => Property.EmptyListSuffix,
+                    (Group.Configuration, "TabAtLeftIndentForParagraphsInList") => Property.TabAtListIndent,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
@@ -334,6 +336,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         break;
                     case Property.FootnotesAtPageEnd: FootnotesAtPageEnd = value; break;
                     case Property.EmptyListSuffix: ShowsEmptyListSuffix = value; break;
+                    case Property.TabAtListIndent: TabAtListIndent = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
@@ -505,5 +508,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47,
         OldNumbering = 1UL << 48, IgnoreNumberedFirstLineIndent = 1UL << 49, ConsiderWrapPosition = 1UL << 50,
         LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52, ApplyParagraphMarkFormatToNumbering = 1UL << 53,
-        ListLabelAlignmentIgnoresDirection = 1UL << 54 }
+        ListLabelAlignmentIgnoresDirection = 1UL << 54, TabAtListIndent = 1UL << 55 }
 }
