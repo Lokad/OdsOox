@@ -69,6 +69,53 @@ public sealed class DocumentListDirectionTests
     }
 
     [Fact]
+    public async Task LegacyGapAndSignedPositionStayNativeAcrossUniformDirections()
+    {
+        using var input = Package(List("Ltr", "Ltr") + List("Rtl", "Rtl"), "start", "label-width-and-position", Settings("false"),
+            "text:space-before=\"-12pt\" text:min-label-width=\"24pt\" text:min-label-distance=\"6pt\"");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var ids = NumberingIds(zip);
+        Assert.Equal(ids[0], ids[1]);
+        Assert.Equal(ids[2], ids[3]);
+        Assert.NotEqual(ids[0], ids[2]);
+        Assert.Null(LevelOverride(Instance(zip, ids[0]), "0"));
+        var rtl = Assert.IsType<XElement>(LevelOverride(Instance(zip, ids[2]), "0"));
+        Assert.Equal("4", (string?)rtl.Element(W + "start")?.Attribute(W + "val"));
+        Assert.Equal("right", (string?)rtl.Element(W + "lvlJc")?.Attribute(W + "val"));
+        var numbering = TextDocumentConversionTests.Read(zip, "word/numbering.xml");
+        Assert.All(numbering.Descendants(W + "legacy"), legacy =>
+        {
+            Assert.Equal("0", (string?)legacy.Attribute(W + "legacyIndent"));
+            Assert.Equal("120", (string?)legacy.Attribute(W + "legacySpace"));
+        });
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var indents = document.Descendants(W + "pPr").Elements(W + "ind").ToArray();
+        Assert.Equal(new[] { "240", "240", "480", "480" }, indents.Select(ind => (string?)ind.Attribute(W + "hanging")));
+        Assert.All(indents, ind => Assert.Equal("240", (string?)ind.Attribute(W + "left")));
+        Assert.Empty(document.Descendants(W + "ptab"));
+    }
+
+    [Fact]
+    public async Task MixedLegacyDirectionsKeepOneNumberingInstanceWithADiagnostic()
+    {
+        using var input = Package(List("Ltr", "Rtl", "Ltr"), "end", "label-width-and-position", Settings("false"),
+            "text:min-label-width=\"24pt\"");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.StartsWith(MixedWarning, error.Diagnostic.Message);
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.StartsWith(MixedWarning, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var id = Assert.Single(NumberingIds(zip).Distinct());
+        Assert.Null(LevelOverride(Instance(zip, id), "0"));
+    }
+
+    [Fact]
     public async Task NestedLevelsResolveDirectionIndependentlyWithinOneList()
     {
         using var input = Package("""
@@ -115,11 +162,11 @@ public sealed class DocumentListDirectionTests
     private static string List(params string[] directions) => "<text:list text:style-name=\"L\">" + string.Concat(directions.Select((direction, index) =>
         $"<text:list-item{(index == 0 ? " text:start-value=\"4\"" : "")}><text:p text:style-name=\"{direction}\">{direction}{index}</text:p></text:list-item>")) + "</text:list>";
 
-    private static MemoryStream Package(string body, string alignment, string? positioning, string? settings)
+    private static MemoryStream Package(string body, string alignment, string? positioning, string? settings, string legacy = "")
     {
         const string modern = "<style:list-level-label-alignment fo:margin-left=\"30pt\" fo:text-indent=\"-18pt\" text:label-followed-by=\"space\"/>";
         var layout = positioning is null ? "" : $"""
-            <style:list-level-properties fo:text-align="{alignment}" text:list-level-position-and-space-mode="{positioning}">
+            <style:list-level-properties fo:text-align="{alignment}" text:list-level-position-and-space-mode="{positioning}" {legacy}>
               {(positioning == Modern ? modern : "")}
             </style:list-level-properties>
             """;

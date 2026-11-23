@@ -9,6 +9,18 @@ internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string
 {
     public ListLevelPositioning Positioning { get; init; }
     public bool LegacyPositioning => Positioning == ListLevelPositioning.WidthAndPosition;
+    public int LegacyIndent => Left + FirstLine;
+    public int MinimumLabelDistance { get; init; }
+
+    public int LegacyFirstLine(bool rightToLeft, int offset, ConversionContext context)
+    {
+        // Writer confines left-to-right labels to the paragraph's leading edge.
+        // The authored paragraph first-line offset is applied independently.
+        var result = (!rightToLeft && LegacyIndent < 0 ? -(long)Left : FirstLine) + offset;
+        if (result is < int.MinValue or > int.MaxValue)
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The combined list indentation exceeds native Word units."); }
+        return (int)result;
+    }
 }
 internal enum ListLabelKind { Legacy, Named, Inline }
 internal sealed record ListLevelSpec(string Format, string Prefix, string Suffix, int DisplayLevels, int Start,
@@ -75,12 +87,15 @@ internal sealed class WordNumberingInstance(int id, int abstractId, WordListPatt
 
     public WordListLevel? OutputOverride(int index)
     {
-        var bit = 1 << index;
-        if (((rightToLeftLevels & ~leftToRightLevels) & bit) == 0) { return Overrides[index]; }
+        if (!IsRightToLeft(index)) { return Overrides[index]; }
         var level = Level(index);
-        return level with { Start = Starts[index], Layout = level.Layout with
-        { Alignment = level.Layout.Alignment == "left" ? "right" : "left" } };
+        var layout = level.Layout;
+        if (layout.Alignment != "center" && (!layout.LegacyPositioning || layout.FirstLine != 0))
+        { layout = layout with { Alignment = layout.Alignment == "left" ? "right" : "left" }; }
+        return level with { Start = Starts[index], Layout = layout };
     }
+
+    public bool IsRightToLeft(int index) => ((rightToLeftLevels & ~leftToRightLevels) & (1 << index)) != 0;
 }
 
 internal sealed class ListCounter(int value, ListCounterDomain domain)
@@ -95,7 +110,7 @@ internal sealed record WordListParagraph(int? NumberingId, int Level, ListLevelL
 {
     public int? IndentTab { get; init; }
     public int? SourceTabIndent { get; init; }
-    public bool PadLegacyLabel { get; init; }
+    public bool VisibleLabel { get; init; }
 }
 
 internal sealed class TextNumbering : IDisposable
@@ -130,11 +145,13 @@ internal sealed class TextNumbering : IDisposable
 
     public void ObserveLabelDirection(WordListParagraph paragraph, ParagraphDirection? direction)
     {
-        if (!labelAlignmentIgnoresDirection || paragraph.NumberingId is not { } id || paragraph.Layout.Positioning != ListLevelPositioning.LabelAlignment
-            || paragraph.Layout.Alignment == "center") { return; }
+        if (paragraph.NumberingId is not { } id || !paragraph.VisibleLabel) { return; }
+        var layout = paragraph.Layout;
+        var physical = layout.Alignment != "center" && (layout.LegacyPositioning && layout.FirstLine < 0
+            || labelAlignmentIgnoresDirection && layout.Positioning == ListLevelPositioning.LabelAlignment);
+        if (!physical && !(layout.LegacyPositioning && layout.LegacyIndent < 0)) { return; }
         var instance = instances[id - 1];
-        if (instance.Level(paragraph.Level).Text.Length == 0) { return; }
-        if (instance.ObserveLabelDirection(paragraph.Level, direction == ParagraphDirection.RightToLeft))
+        if (instance.ObserveLabelDirection(paragraph.Level, direction == ParagraphDirection.RightToLeft) && physical)
         {
             context.Unsupported("A list level with physical label alignment uses both paragraph directions. The editable list keeps Word's direction-relative alignment.");
         }
@@ -379,10 +396,7 @@ internal sealed class TextNumbering : IDisposable
         for (var index = level + 1; index < 9; index++) { instance.Values[index] = null; }
         var effective = instance.Level(level);
         var layout = effective.Layout;
-        return new(instance.Id, level, layout)
-        {
-            PadLegacyLabel = layout.LegacyPositioning && layout.FirstLine < 0 && layout.Suffix == "nothing" && effective.Text.Length != 0
-        };
+        return new(instance.Id, level, layout) { VisibleLabel = effective.Text.Length != 0 };
 
         int? AncestorValue(int index)
         {

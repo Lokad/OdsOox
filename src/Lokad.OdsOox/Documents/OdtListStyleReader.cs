@@ -246,12 +246,11 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             (Text, "min-label-distance"), (Style, "font-name"), (Fo, "text-align"));
         var left = (long)before + width;
         if (left is < int.MinValue or > int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The list indentation exceeds native Word units."); }
-        var layout = new ListLevelLayout((int)left, -width, null, "nothing", alignment) { Positioning = ListLevelPositioning.WidthAndPosition };
-        if (mode == "label-width-and-position" && distance != 0)
+        var layout = new ListLevelLayout((int)left, -width, null, "nothing", alignment)
         {
-            context.Unsupported("The legacy minimum label distance is replaced by a native space after the label.");
-            layout = layout with { Suffix = "space" };
-        }
+            Positioning = ListLevelPositioning.WidthAndPosition,
+            MinimumLabelDistance = distance
+        };
         if (mode == "label-alignment") { layout = new(0, 0, null, "tab", alignment) { Positioning = ListLevelPositioning.LabelAlignment }; }
         var depth = xml.Reader.Depth;
         var seen = false;

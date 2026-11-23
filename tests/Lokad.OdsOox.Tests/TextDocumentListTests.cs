@@ -92,8 +92,13 @@ public sealed class TextDocumentListTests
         var ind = Assert.Single(paragraph.Descendants(W + "ind"));
         Assert.Equal("1080", (string?)ind.Attribute(W + "left"));
         Assert.Equal(lineValue, (string?)ind.Attribute(W + lineProperty));
-        var tab = Assert.Single(paragraph.Descendants(W + "ptab"));
-        Assert.Equal("indent", (string?)tab.Attribute(W + "relativeTo"));
+        var level = Assert.Single(Read(package, "word/numbering.xml").Descendants(W + "lvl"),
+            level => (string?)level.Attribute(W + "ilvl") == "0");
+        var legacy = Assert.IsType<XElement>(level.Element(W + "legacy"));
+        Assert.Equal("1", (string?)legacy.Attribute(W + "legacy"));
+        Assert.Equal("120", (string?)legacy.Attribute(W + "legacyIndent"));
+        Assert.Equal("0", (string?)legacy.Attribute(W + "legacySpace"));
+        Assert.Empty(paragraph.Descendants(W + "ptab"));
         Assert.Equal(new[] { "first", "next" }, paragraph.Descendants(W + "t").Select(run => run.Value));
         Assert.Single(paragraph.Descendants(W + "br"));
         Assert.Empty(paragraph.Descendants(W + "tab"));
@@ -189,7 +194,6 @@ public sealed class TextDocumentListTests
     [InlineData("<text:list-style style:name=\"N\" text:consecutive-numbering=\"true\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\"/></text:list-style>")]
     [InlineData("<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"a\" style:num-letter-sync=\"true\"/></text:list-style>")]
     [InlineData("<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"unsupported\"/></text:list-style>")]
-    [InlineData("<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\"><style:list-level-properties text:min-label-distance=\"6pt\"/></text:list-level-style-number></text:list-style>")]
     public async Task UnrepresentedNumberingBehaviorFailsStrictlyAndLossyModeRetainsTextWithWarnings(string definition)
     {
         using var input = Package("<text:list text:style-name=\"N\"><text:list-item><text:p>retained</text:p></text:list-item></text:list>", definition, "");

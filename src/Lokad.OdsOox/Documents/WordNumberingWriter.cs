@@ -21,7 +21,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             var fonts = new Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat>(pattern.Levels.Count);
             for (var index = 0; index < pattern.Levels.Count; index++)
             {
-                await WriteLevelAsync(writer, index, pattern.Levels[index], fonts).ConfigureAwait(false);
+                await WriteLevelAsync(writer, index, pattern.Levels[index], false, fonts).ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
@@ -40,7 +40,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
                 if (instance.OutputOverride(level) is { } definition)
                 {
                     fonts ??= new(instance.Starts.Count);
-                    await WriteLevelAsync(writer, level, definition, fonts).ConfigureAwait(false);
+                    await WriteLevelAsync(writer, level, definition, instance.IsRightToLeft(level), fonts).ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
@@ -49,7 +49,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level, Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat> fonts)
+    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level, bool rightToLeft, Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat> fonts)
     {
         await Start(writer, "lvl").ConfigureAwait(false);
         await Attribute(writer, "ilvl", Invariant(index)).ConfigureAwait(false);
@@ -60,8 +60,20 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await Value(writer, "numFmt", format).ConfigureAwait(false);
         await Value(writer, "suff", level.Layout.Suffix).ConfigureAwait(false);
         await Value(writer, "lvlText", level.Text).ConfigureAwait(false);
+        var firstLine = level.Layout.FirstLine;
+        if (level.Layout.LegacyPositioning && level.Text.Length != 0)
+        {
+            firstLine = level.Layout.LegacyFirstLine(rightToLeft, 0, context);
+            await Start(writer, "legacy").ConfigureAwait(false);
+            await Attribute(writer, "legacy", "1").ConfigureAwait(false);
+            // Word discards levels with a negative legacyIndent. Signed positions
+            // are already represented by the native paragraph indents.
+            await Attribute(writer, "legacyIndent", Invariant(Math.Max(0, level.Layout.LegacyIndent))).ConfigureAwait(false);
+            await Attribute(writer, "legacySpace", Invariant(level.Layout.MinimumLabelDistance)).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await Value(writer, "lvlJc", level.Layout.Alignment).ConfigureAwait(false);
-        await WriteParagraphPropertiesAsync(writer, null, new() { Left = level.Layout.Left, FirstLine = level.Layout.FirstLine }, new(null, index, level.Layout), null, false, context).ConfigureAwait(false);
+        await WriteParagraphPropertiesAsync(writer, null, new() { Left = level.Layout.Left, FirstLine = firstLine }, new(null, index, level.Layout), null, false, context).ConfigureAwait(false);
         var scripts = level.Font.ScriptsForLabel(level.Text, context);
         var caseText = level.Font.TextTransform == OdtTextTransform.Uppercase ? level.Text : null;
         var key = (level.Font, scripts, caseText);

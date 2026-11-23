@@ -357,11 +357,16 @@ positions, counting each numeric placeholder once. It can display placeholders
 after the ninth as literal text and drop a line feed inside a label. These
 patterns require loss permission, and the DOCX retains the complete pattern.
 
+Legacy width-and-position lists use native Word numbering for label alignment
+and minimum distance from the body. Mixed paragraph directions at one level
+with physical alignment, or first-line offsets combined with reserved label
+space, require loss permission.
+
 Affixed and supplementary-plane bullets use constant numbering templates.
 Image labels, synchronized letters (aa, ab, …),
 cross-level consecutive counters, per-item overrides, numbered paragraphs,
-non-100% relative bullets, percent affixes and unsupported legacy distances
-require loss permission. These fallbacks retain item text.
+non-100% relative bullets and percent affixes require loss permission. These
+fallbacks retain item text.
 
 ### Headings
 

@@ -610,14 +610,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 var paragraph = format.Paragraph;
                 var sourceLeft = paragraph.Left.GetValueOrDefault();
                 var offset = ignoreNumberedFirstLineIndent ? 0 : paragraph.FirstLine.GetValueOrDefault();
-                if (list.PadLegacyLabel && offset != 0)
+                if (list.VisibleLabel && offset != 0 && (list.Layout.FirstLine != 0 || list.Layout.MinimumLabelDistance != 0))
                 {
                     context.Unsupported("A legacy label width combined with a first-line offset has no qualified body-position mapping. The label and continuation indent are retained.");
                 }
                 format = format with { Paragraph = paragraph with
                 {
                     Left = ListIndent((long)list.Layout.Left + sourceLeft),
-                    FirstLine = ListIndent((long)list.Layout.FirstLine + offset)
+                    FirstLine = list.VisibleLabel
+                        ? list.Layout.LegacyFirstLine(paragraph.Direction == ParagraphDirection.RightToLeft, offset, context)
+                        : ListIndent((long)list.Layout.FirstLine + offset)
                 } };
                 return (format, list with { SourceTabIndent = sourceLeft });
             }
@@ -917,17 +919,6 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 await DocxWriter.Start(writer, "r").ConfigureAwait(false);
                 await DocxWriter.Start(writer, "br").ConfigureAwait(false);
                 await DocxWriter.Attribute(writer, "type", "column").ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
-            }
-            if (List?.PadLegacyLabel == true)
-            {
-                await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-                await DocxWriter.Start(writer, "ptab").ConfigureAwait(false);
-                // Word applies these positions in the paragraph's reading direction.
-                await DocxWriter.Attribute(writer, "alignment", "left").ConfigureAwait(false);
-                await DocxWriter.Attribute(writer, "relativeTo", "indent").ConfigureAwait(false);
-                await DocxWriter.Attribute(writer, "leader", "none").ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
