@@ -32,7 +32,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.FormerLineSpacing | Property.ShrinkFirstLine | Property.LegacySmallCaps
         | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition
         | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
-        | Property.FootnotesAtPageEnd | Property.EmptyListSuffix)) != Property.None;
+        | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -130,6 +130,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "SaveVersionOnClose") => Property.SaveVersionOnClose,
                     (Group.Configuration, "UpdateFromTemplate") => Property.UpdateFromTemplate,
                     (Group.Configuration, "SaveGlobalDocumentLinks") => Property.SaveGlobalDocumentLinks,
+                    (Group.Configuration, "LinkUpdateMode") => Property.LinkUpdateMode,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
                     (Group.Configuration, "RsidRoot") => Property.RevisionRoot,
                     (Group.Configuration, "Rsid") => Property.RevisionSession,
@@ -151,7 +152,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     _ when databaseName => "string",
                     Property.DatabaseCommandType or Property.RevisionRoot or Property.RevisionSession => "int",
                     Property.PrinterLayout => "string",
-                    Property.Compression => "short",
+                    Property.Compression or Property.LinkUpdateMode => "short",
                     Property.RedlineProtectionKey => "base64Binary",
                     _ => "boolean"
                 };
@@ -206,6 +207,14 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         printerMetrics = false;
                     }
                     else { context.Invalid("The printer-independent layout mode is invalid."); }
+                    continue;
+                }
+                if (property == Property.LinkUpdateMode)
+                {
+                    if (!short.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var mode)
+                        || mode is < 0 or > 3)
+                    { context.Invalid("LinkUpdateMode must be 0, 1, 2 or 3."); }
+                    // Writer takes link refresh policy from the editor profile on import.
                     continue;
                 }
                 if (property == Property.Compression)
@@ -418,5 +427,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36, LegacySmallCaps = 1UL << 37,
         TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40,
         SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
-        FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45 }
+        FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46 }
 }

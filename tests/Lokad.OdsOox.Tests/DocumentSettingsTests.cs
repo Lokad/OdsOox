@@ -14,6 +14,60 @@ public sealed class DocumentSettingsTests
     private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/settings-expectations.json");
 
     [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData(" &#x9;+003 ")]
+    public async Task WriterLinkUpdateModeMatchesOmission(string mode)
+    {
+        using var baseline = TextDocumentConversionTests.Package("<text:p>keep 世界</text:p>", "", "");
+        using var source = Source(Group("configuration-settings", Item("LinkUpdateMode", "short", mode)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("int", "1", false)]
+    [InlineData("short", "1.0", false)]
+    [InlineData("short", "-1", false)]
+    [InlineData("short", "4", false)]
+    [InlineData("short", "1", true)]
+    public async Task WriterLinkUpdateModeRequiresOneTypedValueInRange(string type, string mode, bool duplicate)
+    {
+        var item = Item("LinkUpdateMode", type, mode);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Fact]
+    public async Task WriterLinkUpdateModeRetainsTheLinkedSectionDiagnostic()
+    {
+        const string body = """
+            <text:section text:name="Linked">
+              <text:section-source xlink:type="simple" xlink:href="linked.odt"/>
+              <text:p>Cached section text</text:p>
+            </text:section>
+            """;
+        using var baseline = TextDocumentConversionTests.Package(body, "", "");
+        using var source = TextDocumentConversionTests.Package(body, "", "");
+        AddSettings(source, Group("configuration-settings", Item("LinkUpdateMode", "short", "2")));
+        var baselineSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var sourceSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sourceSink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Equal(error.Diagnostic, Assert.Single(sourceSink.Diagnostics));
+
+        source.Position = 0;
+        sourceSink.Diagnostics.Clear();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.AllowLossy, baselineSink),
+            await Convert(source, UnsupportedContentHandling.AllowLossy, sourceSink));
+        Assert.Equal(Assert.Single(baselineSink.Diagnostics), Assert.Single(sourceSink.Diagnostics));
+    }
+
+    [Theory]
     [InlineData("false", null)]
     [InlineData("true", null)]
     [InlineData(" 0 ", "false")]
