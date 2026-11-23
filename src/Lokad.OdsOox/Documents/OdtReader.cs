@@ -41,6 +41,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool hasUnqualifiedFloatingPictureClipping;
     private bool? tableRowKeep;
     private bool hasUnqualifiedTableRowKeep;
+    private bool checkWhitespaceLineHeight;
+    private bool hasUnqualifiedWhitespaceLineHeight;
     private RowKeepCell? rowKeepCell;
     private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
@@ -83,6 +85,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         checkFormerTextWrapping = settings.UseFormerTextWrapping.HasValue;
         checkFloatingPictureClipping = settings.HasFloatingPictureClippingPolicy;
         tableRowKeep = settings.TableRowKeep;
+        checkWhitespaceLineHeight = settings.HasWhitespaceLineHeightPolicy;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
@@ -598,6 +601,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         styles.ObserveHyphenation(continuation.Format.Paragraph);
         await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
+        if (checkWhitespaceLineHeight && !hasUnqualifiedWhitespaceLineHeight)
+        {
+            paragraph.TrackWhitespaceLineHeight(continuation.Format.Run, continuation.MarkFont?.Font,
+                continuation.List?.VisibleLabel == true || continuation.HasHiddenMark || revision is not null);
+        }
         if (!textBoxStory)
         {
             if (noteMarkerPending)
@@ -623,6 +631,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await paragraph.FinishAsync().ConfigureAwait(false);
         paragraph.CheckTerminalLine(continuation.Format.Paragraph.LineSpacing, paragraphFont, continuation.MarkFont?.Font,
             useBreakFontForTerminalLine, useMarkFontForTerminalLine, continuation.HasHiddenMark);
+        hasUnqualifiedWhitespaceLineHeight |= paragraph.HasUnqualifiedWhitespaceLineHeight;
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         lastBlockIsParagraph = true;
@@ -1215,11 +1224,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     {
         if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
             && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
-            && !hasUnqualifiedTableRowKeep && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
+            && !hasUnqualifiedTableRowKeep && !hasUnqualifiedWhitespaceLineHeight && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
         {
+            if (hasUnqualifiedWhitespaceLineHeight)
+            {
+                context.Unsupported("IgnoreTabsAndBlanksForLineCalculation can change line metrics. Lossy conversion retains the authored text, whitespace and formatting with native Word line height.");
+            }
             if (hasUnqualifiedTableRowKeep)
             {
                 context.Unsupported(tableRowKeep == false
@@ -1348,9 +1361,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, null, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run,
             styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, combinationIds, budget, context);
+        if (checkWhitespaceLineHeight && !hasUnqualifiedWhitespaceLineHeight)
+        { paragraph.TrackWhitespaceLineHeight(format.Run, null, false); }
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(null), null, true).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         paragraph.CheckTerminalLine(format.Paragraph.LineSpacing, paragraphFont, format.Run, useBreakFontForTerminalLine, useMarkFontForTerminalLine);
+        hasUnqualifiedWhitespaceLineHeight |= paragraph.HasUnqualifiedWhitespaceLineHeight;
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
     private async Task WriteExplicitPagesAsync(XmlPart xml, XmlWriter writer, int bodyDepth)

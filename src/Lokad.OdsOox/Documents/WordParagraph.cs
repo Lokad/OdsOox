@@ -125,6 +125,7 @@ internal sealed partial class WordParagraph : IDisposable
 
     public async Task DeletedAsync(RevisionSource source, Func<WordParagraph, Task> write)
     {
+        whitespaceLineHeight.ObserveOpaqueContent();
         var sourceFont = EffectiveFont; var sourceStyle = style; var sourceLink = link; var sourceContent = content; var sourceScript = textScript;
         if (pendingSpace is null) { await WriteAsync(RawSpaceState.None).ConfigureAwait(false); }
         else { GrowMarkers(); markers.Add((null, false, null, null, null, null, WriteAsync)); }
@@ -165,6 +166,7 @@ internal sealed partial class WordParagraph : IDisposable
     {
         if (frame.Inline)
         {
+            whitespaceLineHeight.ObserveOtherMetrics();
             try
             {
                 await FlushSpaceAsync().ConfigureAwait(false);
@@ -323,6 +325,7 @@ internal sealed partial class WordParagraph : IDisposable
         await SwitchLinkAsync(link).ConfigureAwait(false);
         var precedingLine = terminalLine;
         var effective = EffectiveFont;
+        whitespaceLineHeight.ObserveToken(effective, token == "tab");
         // A leading break ends the marker-only first line of a start-aligned note.
         if (token == "br") { pendingNoteNumberGap = false; }
         await StartRunAsync().ConfigureAwait(false);
@@ -338,6 +341,7 @@ internal sealed partial class WordParagraph : IDisposable
     public async Task RubyAsync(string? alignment, string guide, WordRunFormat guidePatch, string? guideStyle,
         Func<WordParagraph, Task> writeBase)
     {
+        whitespaceLineHeight.ObserveOpaqueContent();
         var continued = content && pendingSpace is null;
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
@@ -399,6 +403,8 @@ internal sealed partial class WordParagraph : IDisposable
 
     public async Task NoteAsync(DocumentNote note, WordRunFormat patch, string? citationStyle, bool body)
     {
+        if (note.Mark is null) { whitespaceLineHeight.ObserveOtherMetrics(); }
+        else { whitespaceLineHeight.ObserveOpaqueContent(); }
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
@@ -444,6 +450,7 @@ internal sealed partial class WordParagraph : IDisposable
 
     public async Task BeginFieldAsync(WordField? field)
     {
+        whitespaceLineHeight.ObserveOpaqueContent();
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
@@ -521,6 +528,7 @@ internal sealed partial class WordParagraph : IDisposable
             activeCombination = combination;
             if (combination.Mode is not null)
             {
+                whitespaceLineHeight.ObserveOpaqueContent();
                 if (rubyText || deletion is not null) { RequireOrdinaryText(value); }
                 else if (combination.Mode == TextCombinationMode.Letters) { collectingKumimoji = true; }
                 else { nativeCombination = new(combinationIds.Next(), combination.NativeBrackets(context)); }
@@ -649,6 +657,7 @@ internal sealed partial class WordParagraph : IDisposable
 
         async Task RunAsync(string text, WordRunFormat format, string? id, bool complexScript)
         {
+            whitespaceLineHeight.ObserveText(text, format);
             var precedingLine = terminalLine;
             await StartRunAsync().ConfigureAwait(false);
             await WritePropertiesAsync(format.ForTextCase(text, context), id, 0, false, nativeCombination, complexScript).ConfigureAwait(false);
