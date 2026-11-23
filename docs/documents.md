@@ -509,13 +509,14 @@ the first expanded copy. Height caps, variable widths and nested text boxes requ
 
 Inline formula objects use editable Word math. The converter reads inline MathML or a
 manifest-declared formula directory linked from the frame. It preserves identifiers, numbers,
-fixed operators, text, rows, fractions, roots, scripts and common stretchy delimiters. Supported token
+fixed operators, text, rows, fractions, roots, scripts and common fixed or stretchy delimiters. Supported token
 styles are normal, italic, bold and bold italic. Writer's StarMath annotation is accepted
 when the supported authoring notation agrees with the presentation expression.
 Verified notation includes infinity, Greek names and unary signs.
 `mfenced` and expanded operator rows support paired or one-sided fences and uniform
 separators, including verified StarMath `mline`. Mixed separators remain editable
 literal tokens with a diagnostic.
+Fixed and growing edges keep their sizes independently, including nested pairs.
 
 MathML tables become editable matrices. Short rows pad with empty cells. Matrix
 columns preserve consistent alignment from table, row and cell declarations.

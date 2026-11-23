@@ -113,14 +113,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             context.CancellationToken.ThrowIfCancellationRequested();
             if (node.Fence is { } fence)
             {
-                await Start("d").ConfigureAwait(false);
-                await Start("dPr").ConfigureAwait(false);
-                await Value("begChr", fence.Open).ConfigureAwait(false);
-                if (fence.Separator is { } separator) { await Value("sepChr", separator).ConfigureAwait(false); }
-                await Value("endChr", fence.Close).ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-                foreach (var argument in fence.Arguments) { await Argument("e", argument).ConfigureAwait(false); }
-                await End().ConfigureAwait(false);
+                await WriteFenceAsync(fence).ConfigureAwait(false);
                 return;
             }
             if (node.Matrix is { } matrix)
@@ -196,6 +189,40 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     await End().ConfigureAwait(false);
                     break;
                 default: await WriteChildrenAsync(node.Children).ConfigureAwait(false); break;
+            }
+        }
+
+        async Task WriteFenceAsync(Fence fence)
+        {
+            var (open, close, separator, arguments, growth) = fence;
+            var asymmetric = growth is FenceGrowth.OpenOnly or FenceGrowth.CloseOnly;
+            if (asymmetric)
+            {
+                // The outer delimiter grows around the operand and the fixed edge.
+                var growOpen = growth == FenceGrowth.OpenOnly;
+                await StartFenceAsync(growOpen ? open : "", growOpen ? "" : close, null, true).ConfigureAwait(false);
+                await Start("e").ConfigureAwait(false);
+                if (growOpen) { open = ""; }
+                else { close = ""; }
+            }
+            await StartFenceAsync(open, close, separator, growth == FenceGrowth.Growing).ConfigureAwait(false);
+            foreach (var argument in arguments) { await Argument("e", argument).ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+            if (asymmetric)
+            {
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+
+            async Task StartFenceAsync(string begin, string end, string? between, bool grow)
+            {
+                await Start("d").ConfigureAwait(false);
+                await Start("dPr").ConfigureAwait(false);
+                await Value("begChr", begin).ConfigureAwait(false);
+                if (between is not null) { await Value("sepChr", between).ConfigureAwait(false); }
+                await Value("endChr", end).ConfigureAwait(false);
+                if (!grow) { await Value("grow", "0").ConfigureAwait(false); }
+                await End().ConfigureAwait(false);
             }
         }
 
@@ -341,6 +368,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
     internal sealed record Node(string Name, string? Text, string Style, IReadOnlyList<Node> Children)
     {
         public FenceRole Role { get; init; }
+        public bool FixedFence { get; init; }
         public Fence? Fence { get; set; }
         public IReadOnlyList<ColumnAlignment> Alignments { get; init; } = [];
         public MatrixLayout? Matrix { get; set; }
@@ -581,7 +609,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var separator = name == "mo" ? reader.GetAttribute("separator") : null;
             var form = name == "mo" ? reader.GetAttribute("form") : null;
             var movableLimits = name == "mo" ? reader.GetAttribute("movablelimits") : null;
-            var edge = fence is (null or "true") && separator is null && stretchy is (null or "true")
+            var fixedFence = fence == "true" && stretchy == "false";
+            var edge = fence is (null or "true") && separator is null && (stretchy is null or "true" || fixedFence)
                 && form is (null or "prefix" or "postfix");
             var separatorToken = separator == "true" && fence is null && stretchy is null && form is (null or "infix");
             var style = variant switch { "normal" => "p", "italic" => "i", "bold" => "b", "bold-italic" => "bi", _ => null };
@@ -636,7 +665,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             else if (name == "mi" && style is (null or "p")) { symbol = ReadNamedLimit(value); }
             return new Node(name, value, style ?? (name == "mi" && Rune.GetRuneAt(value, 0).Utf16SequenceLength == value.Length ? "i" : "p"), [])
-            { Role = role, Symbol = symbol };
+            { Role = role, FixedFence = fixedFence, Symbol = symbol };
         }
 
         private void Admit(long bytes)

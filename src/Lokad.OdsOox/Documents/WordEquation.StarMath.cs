@@ -71,9 +71,21 @@ internal sealed partial class WordEquation
 
             bool Delimiter(Node node, Fence fence)
             {
+                if (fence.Growth == FenceGrowth.Fixed)
+                {
+                    var pairedClose = fence.Open switch
+                    {
+                        "(" => ")", "[" => "]", "{" => "}", "|" => "|", "‖" => "‖",
+                        "⟨" => "⟩", "⌈" => "⌉", "⌊" => "⌋", _ => null
+                    };
+                    var closing = FenceToken(fence.Close, false);
+                    return fence.Close == pairedClose && fence.Arguments.Count == 1 && Take(FenceToken(fence.Open, true))
+                        && MatchArgument(fence.Arguments[0], closing, null) && Take(closing);
+                }
+                if (fence.Growth != FenceGrowth.Growing) { return false; }
                 if (fence.Open == "|" && fence.Close == "|" && fence.Arguments.Count == 1 && Take("abs"))
                 { return Group(fence.Arguments[0]); }
-                if (!Take("left") || !TakeFence(fence.Open, true)) { return false; }
+                if (!Take("left") || !Take(FenceToken(fence.Open, true))) { return false; }
                 var pending = fence.Separator is null && fence.Arguments.Count == 1
                     ? SplitArguments(fence.Arguments[0], true) : null;
                 var arguments = pending?.Arguments ?? fence.Arguments;
@@ -81,18 +93,18 @@ internal sealed partial class WordEquation
                 for (var index = 0; index < arguments.Count; index++)
                 {
                     if (index != 0 && (separator != "|" || !Take("mline"))) { return false; }
-                    if (!MatchArgument(arguments[index], false)) { return false; }
+                    if (!MatchArgument(arguments[index], "right", "mline")) { return false; }
                 }
-                if (!Take("right") || !TakeFence(fence.Close, false)) { return false; }
+                if (!Take("right") || !Take(FenceToken(fence.Close, false))) { return false; }
                 if (pending is { } split) { node.Fence = fence with { Separator = split.Separator, Arguments = split.Arguments }; }
                 return true;
             }
-            bool TakeFence(string value, bool opening) => Take(value switch
+            static string FenceToken(string value, bool opening) => value switch
             {
                 "" => "none", "{" => "lbrace", "}" => "rbrace", "|" => opening ? "lline" : "rline",
                 "‖" => opening ? "ldline" : "rdline", "⟨" => "langle", "⟩" => "rangle",
                 "⌈" => "lceil", "⌉" => "rceil", "⌊" => "lfloor", "⌋" => "rfloor", _ => value
-            });
+            };
             bool Matrix(Node node, MatrixLayout matrix)
             {
                 var stack = Take("stack");
@@ -110,7 +122,7 @@ internal sealed partial class WordEquation
                         var alignment = Take("alignl") ? ColumnAlignment.Left
                             : Take("alignr") ? ColumnAlignment.Right : ColumnAlignment.Center;
                         if (alignment == ColumnAlignment.Center) { _ = Take("alignc"); }
-                        if (alignment != CellAlignment(node.Alignments, row, column) || !MatchArgument(row.Children[column], true))
+                        if (alignment != CellAlignment(node.Alignments, row, column) || !MatchArgument(row.Children[column], "}", "#"))
                         { return false; }
                     }
                 }
@@ -122,7 +134,7 @@ internal sealed partial class WordEquation
                 }
                 return true;
             }
-            bool MatchArgument(Node node, bool matrixCell)
+            bool MatchArgument(Node node, string close, string? separator)
             {
                 var start = offset;
                 SkipSpace(ref start);
@@ -138,9 +150,8 @@ internal sealed partial class WordEquation
                     {
                         start++;
                         SkipSpace(ref start);
-                        var boundary = matrixCell
-                            ? start < notation.Length && notation[start] is '#' or '}'
-                            : At(start, "right") || At(start, "mline");
+                        var boundary = At(start, close) || separator is not null
+                            && (separator == "#" ? start < notation.Length && notation[start] == '#' : At(start, separator));
                         return boundary ? Group(node) : Match(node, 0);
                     }
                 }

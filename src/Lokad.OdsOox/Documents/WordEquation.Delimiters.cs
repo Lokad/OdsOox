@@ -3,8 +3,9 @@ namespace Lokad.OdsOox;
 internal sealed partial class WordEquation
 {
     internal enum FenceRole { None, Open, Close, Either, Separator }
+    internal enum FenceGrowth { Fixed, Growing, OpenOnly, CloseOnly }
 
-    internal sealed record Fence(string Open, string Close, string? Separator, IReadOnlyList<Node> Arguments);
+    internal sealed record Fence(string Open, string Close, string? Separator, IReadOnlyList<Node> Arguments, FenceGrowth Growth);
 
     private static bool IsFence(string value)
         => value is "(" or ")" or "[" or "]" or "{" or "}" or "|" or "‖" or "⟨" or "⟩" or "⌈" or "⌉" or "⌊" or "⌋";
@@ -34,7 +35,7 @@ internal sealed partial class WordEquation
             var uniform = values.Count == 0 ? "" : values[0];
             var nativeEdges = (open.Length == 0 || IsFence(open)) && (close.Length == 0 || IsFence(close));
             if (nativeEdges && nativeSeparators)
-            { return Delimited(open, close, required == 0 ? null : uniform, children.Count == 0 ? [Row([])] : children); }
+            { return Delimited(open, close, required == 0 ? null : uniform, children.Count == 0 ? [Row([])] : children, FenceGrowth.Growing); }
 
             context.Unsupported("This MathML fenced group uses literal tokens for unsupported fences or mixed separators.");
             Admit(checked(1024 + children.Count * 512L));
@@ -47,7 +48,7 @@ internal sealed partial class WordEquation
                 literal.Add(children[index]);
             }
             if (!nativeEdges && close.Length != 0) { literal.Add(Token(close)); }
-            return nativeEdges ? Delimited(open, close, null, [Row(literal)]) : Row(literal);
+            return nativeEdges ? Delimited(open, close, null, [Row(literal)], FenceGrowth.Growing) : Row(literal);
         }
 
         private Node? ReadExpandedFence(List<Node> children)
@@ -64,14 +65,23 @@ internal sealed partial class WordEquation
             var length = children.Count - start - (hasClose ? 1 : 0);
             var open = hasOpen ? first.Text ?? "" : "";
             var close = hasClose ? last.Text ?? "" : "";
+            var growth = (hasOpen ? first.FixedFence : last.FixedFence, hasClose ? last.FixedFence : first.FixedFence) switch
+            {
+                (true, true) => FenceGrowth.Fixed,
+                (true, false) => FenceGrowth.CloseOnly,
+                (false, true) => FenceGrowth.OpenOnly,
+                _ => FenceGrowth.Growing
+            };
             unmatchedFenceTokens -= children.Count - length;
             var inner = Slice(children, start, length);
             if (SplitArguments(inner, false) is { } split)
             {
                 unmatchedFenceTokens -= split.Arguments.Count - 1;
-                return Delimited(open, close, split.Separator, split.Arguments);
+                if (growth != FenceGrowth.Growing && split.Separator is "|" or "‖")
+                { context.Unsupported("A bar separator in a MathML group with fixed fences uses Word's fixed delimiter height."); }
+                return Delimited(open, close, split.Separator, split.Arguments, growth);
             }
-            return Delimited(open, close, null, [inner]);
+            return Delimited(open, close, null, [inner], growth);
         }
 
         // Only a verified StarMath mline command promotes the producer's plain
@@ -118,8 +128,8 @@ internal sealed partial class WordEquation
             return Row(row);
         }
 
-        private static Node Delimited(string open, string close, string? separator, IReadOnlyList<Node> arguments)
-            => new("mfenced", null, "", []) { Fence = new(open, close, separator, arguments) };
+        private static Node Delimited(string open, string close, string? separator, IReadOnlyList<Node> arguments, FenceGrowth growth)
+            => new("mfenced", null, "", []) { Fence = new(open, close, separator, arguments, growth) };
 
         private static Node Row(IReadOnlyList<Node> children) => new("mrow", null, "", children);
         private static Node Token(string value) => new("mo", value, "p", []);
