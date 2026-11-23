@@ -104,6 +104,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         await using var xml = new XmlPart(stream, budget, context);
         var groups = new Group[3];
         var root = false; var settings = false; var view = false;
+        var forceZeroUnixLeading = false;
         var nonzeroViewArea = false;
         var viewCoordinates = 0;
         var seen = new bool[(int)Property.Count];
@@ -178,6 +179,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "SmallCapsPercentage66") => Property.LegacySmallCaps,
                     (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
                     (Group.Configuration, "UseOldPrinterMetrics") => Property.LegacyPrinterMetrics,
+                    (Group.Configuration, "UnxForceZeroExtLeading") => Property.LegacyUnixLeading,
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
                     (Group.Configuration, "AlignTabStopPosition") => Property.AlignTabStopPosition,
@@ -401,6 +403,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     // Writer accepts both typed Booleans and ignores their values.
                     case Property.LegacyOutlineNumbering:
                     case Property.LegacyPrinterMetrics: break;
+                    case Property.LegacyUnixLeading: forceZeroUnixLeading = value; break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
@@ -428,6 +431,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
+        if (forceZeroUnixLeading && externalLeading != false)
+        {
+            context.Unsupported("UnxForceZeroExtLeading=true can suppress font leading on Writer's Unix virtual device. Lossy conversion keeps the document's native external-leading policy.");
+        }
         if (configuration && !seen[(int)Property.IgnoreNumberedFirstLineIndent] && !ConsiderWrapOnObjectPosition.HasValue)
         { IgnoreNumberedFirstLineIndent = true; }
         // Writer's complete zero rectangle is the default empty view area.
@@ -564,7 +571,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, FrameOffsets, VerticalFrameOffsets,
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
-        WhitespaceLineHeight, HiddenTextLineHeight,
+        WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         Count
     }
 }

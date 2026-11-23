@@ -492,6 +492,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("PrinterIndependentLayout", "boolean", "true")]
     [InlineData("UseOldPrinterMetrics", "string", "false")]
     [InlineData("UseOldPrinterMetrics", "boolean", "on")]
+    [InlineData("UnxForceZeroExtLeading", "string", "false")]
+    [InlineData("UnxForceZeroExtLeading", "boolean", "on")]
     [InlineData("OutlineLevelYieldsNumbering", "string", "false")]
     [InlineData("OutlineLevelYieldsNumbering", "boolean", "on")]
     [InlineData("ApplyParagraphMarkFormatToNumbering", "string", "true")]
@@ -515,6 +517,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("GutterAtTop", "boolean", "false")]
     [InlineData("PrinterIndependentLayout", "string", "disabled")]
     [InlineData("UseOldPrinterMetrics", "boolean", "false")]
+    [InlineData("UnxForceZeroExtLeading", "boolean", "false")]
     [InlineData("OutlineLevelYieldsNumbering", "boolean", "true")]
     [InlineData("ApplyParagraphMarkFormatToNumbering", "boolean", "false")]
     [InlineData("ListLabelAlignmentIgnoresDirection", "boolean", "false")]
@@ -547,6 +550,37 @@ public sealed class DocumentLayoutSettingsTests
         DocumentSettingsTests.AddSettings(input, Group(stable + Item("UseOldPrinterMetrics", "boolean", printer)
             + Item("OutlineLevelYieldsNumbering", "boolean", outline)));
         Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await TextDocumentConversionTests.ConvertBytes(input));
+    }
+
+    [Theory]
+    [InlineData(null, "0", true)]
+    [InlineData(null, "true", false)]
+    [InlineData("true", "false", true)]
+    [InlineData("true", "true", false)]
+    [InlineData("false", "1", true)]
+    public async Task LegacyUnixLeadingOnlyQualifiesWhenInactive(string? external, string legacy, bool qualifies)
+    {
+        const string body = "<text:p>Before<text:line-break/>After</text:p>";
+        var setting = external is null ? "" : Item("AddExternalLeading", "boolean", external);
+        using var baseline = TextDocumentConversionTests.Package(body, "", "");
+        using var input = TextDocumentConversionTests.Package(body, "", "");
+        DocumentSettingsTests.AddSettings(baseline, Group(setting));
+        DocumentSettingsTests.AddSettings(input, Group(Item("UnxForceZeroExtLeading", "boolean", legacy) + setting));
+        var expected = await TextDocumentConversionTests.ConvertBytes(baseline);
+        if (qualifies)
+        {
+            Assert.Equal(expected, await TextDocumentConversionTests.ConvertBytes(input));
+            return;
+        }
+
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains("UnxForceZeroExtLeading=true", error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(expected, await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
     }
 
     [Fact]

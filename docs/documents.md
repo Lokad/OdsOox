@@ -23,6 +23,7 @@ Optional `settings.xml` maps the following settings to native DOCX policies.
 | `EmbedFonts` | Retain the font-embedding policy for a future editor save |
 | `EmbedSystemFonts` | Include or exclude common system fonts independently of the embedding switch |
 | `AddExternalLeading` | External font leading, through the inverse `noLeading` switch |
+| `UnxForceZeroExtLeading` | Inactive when `false` or when `AddExternalLeading=false`. Otherwise it requires loss permission and keeps the native external-leading policy. |
 | `MsWordUlTrailSpace` | Underline trailing spaces |
 | `MsWordCompTrailingBlanks` | `true` uses native Word trailing-space alignment and underlining. `false` requires loss permission. |
 | `DoNotJustifyLinesWithManualBreak` | Suppress justification of lines ending in a manual break |
