@@ -256,29 +256,28 @@ warnings. Fixed styling/data survives. Later editor style assignment does not re
 
 ## Formulas and names
 
-OpenFormula prefixes resolve by namespace URI. Token translation preserves operator grouping,
-literal strings/quotes, relative/absolute A1 axes, quoted/cross-sheet/3D references and whole axes.
-Separators, unions and intersections map to XLSX syntax. Repeated records repeat authored formulas;
-they are not copy/fill operations that rewrite addresses. The converter never evaluates a formula.
-Normal finite literals use exact binary64 arithmetic when Excel's numeric parser would
-change their value. Supported constant arrays reconstruct affected entries in place and
-retain the types and positions of the other entries. Array entries must fit the native
-literal magnitude bound. Consumers such as Excel may flush subnormal values to zero.
+OpenFormula prefixes resolve by namespace. Translation preserves grouping,
+strings, relative and absolute axes, sheet references, whole axes, unions and
+intersections. Repeated cells keep authored addresses. The converter does no
+calculation. Numeric literals use exact binary64 arithmetic when Excel would
+change the value. Supported constant arrays retain position and type, within
+native literal bounds. Excel can flush subnormals to zero.
 
-Scalar worksheet comparisons accept single cells, literals, supported arithmetic and
-concatenation. With default calendar settings they also accept `INDEX` over one worksheet
-reference. `IF`, `CHOOSE`, `IFERROR` and `IFNA` can select these operands, including blank
-cell references. Booleans compare as zero or one. Numeric comparisons preserve Calc's tolerance
-for nearly equal values and keep distinct representable integers exact. Text equality defaults
-to case-sensitive. An explicit false flag uses the editor's case-insensitive comparison. Text
-ordering depends on the editor and locale. An explicit true flag requires diagnosed loss for
-ordered text and equality outside the scalar profile. Evaluated operands propagate errors in
-evaluation order. When both operands select error cells, the right cell's error takes precedence.
-A single-cell array can share comparisons in logical formulas and in IFs whose results are all
-Boolean or all numeric or text. Long logical formulas can share `INDEX` position decoding
-while preserving lazy branches and nested error handlers selected by scalar `IF` or `CHOOSE`.
-An IF with both Boolean and other results can share repeated comparisons of one pair in its condition.
-Long chains of single-cell `IF` tests can use a single-cell array formula to fit the XLSX limit.
+Scalar comparisons support cells, literals, arithmetic and concatenation, plus
+`INDEX` over one worksheet reference under default calendar settings.
+`IF`, `CHOOSE`, `IFERROR` and `IFNA` can select these operands, including blanks.
+Booleans use 0/1. Numeric comparisons keep Calc's near-equality tolerance and
+distinguish representable integers. Text equality defaults to case sensitive.
+An explicit false flag uses editor case-insensitive equality. Editor locale
+affects ordering. An explicit true flag with ordered text or equality outside
+the scalar profile requires loss permission. Errors propagate in evaluation
+order, except the right error cell wins when both operands select error cells.
+
+Single-cell array formulas can share comparisons in logical expressions and
+IFs with homogeneous result types. An IF with mixed types can share repeated
+comparisons of one pair in its condition. Long logical formulas can share
+INDEX positions across lazy branches and selected error handlers within
+XLSX formula limits.
 
 | Group | Names |
 | --- | --- |
@@ -326,142 +325,89 @@ different position in Excel for decimal text very close to an integer.
 
 ### Finance
 
-`FV`, `PV` and `PMT` keep scalar rates, period counts, amounts and payment timing
-editable. An omitted balance or timing uses zero. Nonzero timing means payment at
-the start of the period. The shared formula preserves precision near zero rates.
-`PMT` requires a positive period count. Undefined powers and unrepresentable results
-return `#NUM!`. Direct multi-cell areas and reference operators require loss permission.
+#### Scalar cash flow and depreciation
 
-Scalar annuity, rate, growth and depreciation formulas accept `INDEX` over
-one worksheet range. In worksheet cells with the default calendar settings,
-scalar positions can be live or omitted. If a position selects a row, column or full
-range, the formula uses Calc's scalar intersection rules. The generated
-single-cell array formula keeps the selectors and the selected cell editable.
-Multi-area selection requires loss permission.
+Scalar annuity, rate, growth and depreciation functions support `INDEX` over
+one worksheet range under default calendar settings. A selected row, column
+or area intersects the caller. Multi-area selections require loss permission.
 
-`IPMT` and `PPMT` keep the interest and principal portions of a payment editable.
-They use the same cash-flow and timing rules and accept fractional periods from 1
-through the final payment. An out-of-range period returns `#VALUE!`. The
-calculation preserves small interest and principal amounts in long schedules.
+| Functions | Inputs, defaults and error behavior |
+| --- | --- |
+| `FV`, `PV`, `PMT` | Scalar rate, periods, amounts and timing. Omitted balance/timing uses zero. Nonzero timing pays at period start. `PMT` needs positive periods. Undefined powers and out-of-range results give `#NUM!`. Direct multi-cell areas and reference operators require loss permission. |
+| `IPMT`, `PPMT` | Same cash flow and timing rules. Fractional payment periods from 1 through the final payment are allowed. Other periods give `#VALUE!`. |
+| `ISPMT` | Equal-principal interest. Allows signed and fractional periods. Period zero uses the full principal. Zero total periods give `#NUM!`. |
+| `SLN`, `SYD` | Signed and fractional lives and periods. Zero life gives `#DIV/0!` in `SLN`. Lives 0 and −1 give `#NUM!` in `SYD`. |
+| `DB`, `DDB` | `DB` rounds the rate to three decimals, accepts lives through 1,200 and defaults to 12 months in year one. `DDB` accepts fractional periods within the life, uses a default factor of 2 and respects salvage. Empty optional arguments give `#VALUE!`. |
+| `VDB` | Fractional lives and interval boundaries, including negative salvage. Defaults to factor 2 and enabled straight-line switching. |
+| `CUMIPMT`, `CUMPRINC` | Inclusive payment range with Calc's approximate floor on both bounds. Rate and present value must be positive. Timing takes 0 or 1. Blank cells supply zero and empty arguments give `#VALUE!`. |
+| `EFFECT`, `NOMINAL` | Require an original period count of at least one, then approximate floor. `EFFECT` accepts a zero rate. `NOMINAL` needs a positive one and gives `#VALUE!` at zero. |
+| `RRI`, `PDURATION` | `RRI` requires positive periods and a nonzero starting value. Zero ending value yields −100%. Opposite-sign balances need a whole reciprocal period count. `PDURATION` requires positive inputs and can return negative durations. |
+| `NPER` | Same scalar timing and cash flow rules as `PMT`. Equal and opposite balances give zero periods. Undefined real growth ratios give `#NUM!`. |
+| `RATE` | Same scalar inputs and timing. The guess selects among roots. Omitted guess starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined or non-convergent rates give `#NUM!`. Excel uses `REDUCE` and `LAMBDA`, and pinned Calc iterates with native `RATE`. Nested combined `LET` scopes such as in `FV` or `IF` require loss permission. |
 
-`ISPMT` computes interest for an equal-principal repayment schedule. Period
-zero uses the full principal, and fractional and signed periods are allowed.
-A zero total period count returns `#NUM!`. Binary scaling protects the result
-from intermediate overflow or underflow. Excel rounds subnormal results to zero.
+`SLN` and `SYD` intersect a column at the caller row, a row at the caller
+column, and foreign-sheet rectangles at both coordinates, including whole
+axes. A miss gives `#VALUE!`. Intersection happens before arithmetic and
+coercion. Within `SUMPRODUCT` and paired statistics they also support
+rectangles and live `INDEX` slices, including under `IFERROR` and `ISERROR`.
+Operand arithmetic supports `+`, `-`, `*`, `/` and `%` on those inputs, single
+cells and number/error literals. Arithmetic crops unequal non-singleton axes.
+Depreciation broadcasts singleton axes and yields `#VALUE!` beyond shorter
+non-singleton operands. Reduced arguments must match shapes. Other array
+consumers need loss permission. Excel can reject extreme numeric text such as
+`1E308`. Expanded formulas must fit native limits.
 
-`SLN` and `SYD` keep depreciation inputs editable, including signed and
-fractional lives and periods. A zero life gives `#DIV/0!` in `SLN`.
-`SYD` gives `#NUM!` for lives 0 and −1. Both use binary scaling to preserve
-finite results when an intermediate difference or product exceeds the numeric range.
-In scalar formulas, worksheet ranges intersect at the caller's row for a column,
-at the caller's column for a row, or at both coordinates for a foreign-sheet rectangle.
-This includes whole rows and columns and applies before arithmetic and numeric coercion.
-A missed intersection gives `#VALUE!`.
-Both accept worksheet rectangles and live `INDEX` slices as complete inputs
-in `SUMPRODUCT` and paired statistics, including with `IFERROR` or `ISERROR`.
-Arithmetic within these reductions accepts worksheet rectangles, live `INDEX` slices,
-single cells, numeric and error literals, and the operators `+`, `-`, `*`, `/` and `%`.
-A live selection can switch between a cell and a range. Unequal non-singleton
-axes in arithmetic are cropped to their overlap. Excel can reject extreme
-numeric text such as `1E308`.
-Expanded formulas must fit the XLSX formula limit.
-Within each depreciation calculation, singleton axes broadcast and positions beyond shorter
-non-singleton axes give `#VALUE!`. The reduced operands must match in shape.
-Other array consumers of live finance slices require loss permission.
+#### Schedules and returns
 
-`DB` rounds the annual rate to three decimals and allows lives through 1,200.
-The first year defaults to 12 months. `DDB` accepts fractional periods within
-the useful life, defaults the factor to 2 and respects the salvage floor.
-An empty optional argument in either function returns `#VALUE!`.
+- `FVSCHEDULE` accepts scalar rates, constant arrays, worksheet areas,
+  intersections and `INDEX` selections. Ranges and arrays ignore text, coerce
+  logicals and give `#VALUE!` on error entries. Scalar rates use normal numeric
+  coercion and propagate errors. Bare named schedules, unreduced computed
+  areas and unions need loss permission.
+- `IRR` visits payments in column order and skips blanks and text. Worksheet
+  areas, named sequences and `INDEX` selections support up to 1,048,576
+  cells. The guess selects the root. A one-cell named input gives
+  `#VALUE!`. Up to 20 Newton steps use `LET`, `SEQUENCE` and `FILTER`,
+  returning `#NUM!` on non-convergence. Mapping a saved Calc `Err:523` cache
+  to `#NUM!` requires loss permission.
+- `MIRR` shares the `IRR` payment order and also accepts arithmetic on literal
+  arrays. Zero and logicals each use one period. Input errors propagate,
+  missing signs give `#VALUE!`, and undefined discount factors or fractional
+  powers of negative ratios give `#NUM!`. Conditional and computed worksheet
+  areas require loss permission.
+- `NPV` discounts from period one. Worksheet areas use row order and skip
+  blanks and text. Numbers and logicals each use one period, including zero
+  and false. Constant arrays use column order and require numbers or
+  logicals. A missing scalar payment counts as zero and scalar text gives
+  `#VALUE!`. Named areas and `INDEX` selections over explicit areas support
+  up to 1,048,576 cells. Larger explicit areas and computed-area intersection
+  require loss permission. The mapping uses `LET`, `SEQUENCE`, `FILTER` and
+  `HSTACK`.
+- `XNPV` pairs at least two payments and dates in row order, including unequal
+  shapes with equal counts. Fractional dates truncate. It discounts from the
+  first date on a 365-day basis. Text and blanks count as zero, and logicals
+  as 0/1. Rate errors propagate. Invalid schedules and unrepresentable
+  discounts give `#VALUE!`. The mapping uses `LET` and `SEQUENCE`.
+- `XIRR` uses the same date basis and order and requires positive and negative
+  payments. Omitted guesses and empty text use 10%, while a blank cell
+  supplies zero. Invalid schedules and non-convergence give `#VALUE!`. Excel
+  uses `REDUCE` and `LAMBDA` to try the guess and retry grid. Pinned Calc uses
+  its native iteration. Nested `XIRR` requires loss permission.
 
-`VDB` supports fractional lives and interval boundaries, including negative
-salvage. The optional factor defaults to 2 and straight-line switching defaults
-to enabled. The generated single-cell array formula uses a bounded switch
-search and calculates small interval amounts directly.
-
-`CUMIPMT` and `CUMPRINC` sum over an inclusive range of payments. Both bounds
-use Calc’s approximate floor before validation. The rate and present value
-must be positive, and timing must be `0` or `1`. An empty timing argument
-returns `#VALUE!`. A blank timing cell supplies zero. Recalculation uses a
-closed form independent of the number of payments in the range.
-
-`FVSCHEDULE` compounds a principal using a scalar rate, constant array, worksheet
-area, intersection, or `INDEX` selection. Arrays and areas ignore text, use logical
-values as one or zero, and return `#VALUE!` for an error entry. Scalar rates use
-numeric coercion and propagate errors. Recalculation retains small aggregate growth
-and avoids overflow or underflow in the intermediate product. Bare named schedules,
-unreduced computed areas, and unions require loss permission.
-
-`EFFECT` and `NOMINAL` convert scalar nominal and effective rates. The original
-period count must be at least one and then uses Calc’s approximate floor.
-`EFFECT` accepts a zero rate. `NOMINAL` requires a positive rate and returns
-`#VALUE!` at zero. Both preserve small rates and avoid cancellation with large
-period counts.
-
-`RRI` requires a positive period count and a nonzero starting value. An ending
-value of zero gives −100%. An opposite-sign balance ratio requires a whole
-reciprocal period count. `PDURATION` requires positive inputs and can return
-negative durations when the value falls. Both keep small changes and avoid forming
-extreme balance ratios directly. Excel rounds subnormal results to zero.
-
-`NPER` solves for the period count with the same scalar input rules and payment timing.
-It retains precision near zero rates and when cash-flow terms nearly cancel. Equal and
-opposite balances return zero periods. Undefined real growth ratios return `#NUM!`.
-
-`RATE` keeps the same scalar cash flows and timing editable. The guess can select among
-multiple roots. An omitted guess starts at 10% and enables retries. An empty argument or
-blank guess cell starts at zero. Cash-flow scaling preserves small schedules. Nonpositive
-period counts return `#VALUE!`. Undefined rates and non-convergence return `#NUM!`.
-Excel recalculation uses `REDUCE` and `LAMBDA`. The pinned Calc build uses its native
-`RATE` for iteration. Calls nested in functions that combine `LET` scopes, such as
-`FV` and `IF`, require loss permission.
-
-`IRR` visits cash flows by column, skipping blanks and text. Worksheet areas, named
-sequences and `INDEX` selections up to 1,048,576 cells remain live. The starting guess
-selects the root when several exist. Recalculation uses `LET`, `SEQUENCE` and `FILTER`
-for up to 20 Newton steps, with `#NUM!` for non-convergence. A named one-cell input
-returns `#VALUE!`. A saved Calc `Err:523` cache maps to `#NUM!` with loss permission.
-Multi-sheet areas and unions require loss permission.
-
-`MIRR` uses `IRR`'s payment order and also accepts arithmetic on literal arrays.
-Numeric zero and logicals use one period. Both rates remain editable.
-Payment errors propagate, missing signs produce `#VALUE!`, and undefined
-discount factors or fractional powers of negative ratios produce `#NUM!`.
-Conditional and computed worksheet areas require loss permission.
-
-`XIRR` pairs payments and dates in row order on a 365-day basis, with the same date
-truncation as `XNPV`. The guess selects among possible roots and defaults to 10% when
-omitted or empty text. A blank cell used as the guess counts as zero. A schedule requires
-at least one positive and one negative payment. Invalid schedules and non-convergence
-return `#VALUE!`. Excel recalculation uses `REDUCE` and `LAMBDA` to try the guess and
-Calc's restart grid. The pinned Calc build uses its native `XIRR`. Nested `XIRR` calls,
-multi-sheet areas and unions require loss permission.
-
-`NPV` discounts from period one. Worksheet areas are visited by row, skipping blanks and
-text. Numbers and logicals each use one period, including zero and false. Constant
-matrices use Calc's column order and require numeric or logical entries. A missing scalar
-payment counts as zero. Scalar text returns `#VALUE!`.
-
-Named areas and `INDEX` selections from an explicit worksheet area stay live for cash-flow
-areas of up to 1,048,576 cells. Larger explicit areas, multi-sheet areas, unions and
-implicit intersection of computed areas require loss permission. Recalculation uses
-`LET`, `SEQUENCE`, `FILTER` and `HSTACK`.
-
-`XNPV` takes a scalar rate and pairs at least two cash flows and dates in row order.
-The sequences may have different shapes with equal entry counts. Calc truncates fractional
-dates and discounts from the first date on a 365-day basis. Sequence text and blanks count
-as zero, and logicals count as 1 or 0. Rate errors propagate. Invalid schedules and
-unrepresentable discount factors produce `#VALUE!`. Recalculation uses `LET` and `SEQUENCE`.
-Multi-sheet areas and unions require loss permission.
+Multi-sheet areas and unions require loss permission in `IRR`, `NPV`,
+`XNPV` and `XIRR`.
 
 ### Scalar and text functions
 
-`ERROR.TYPE` preserves live scalar classification of the seven standard spreadsheet errors.
-`TYPE` classifies evaluated numbers, text, logical values, errors and arrays. It returns
-1, 2, 4, 16 or 64. Scalar range inputs use worksheet intersection and return `#VALUE!`
-when they miss. Reference unions and ranges across multiple worksheets require loss permission.
-Non-errors return `#N/A`. Explicit multi-cell areas, reference unions and Calc's internal
+`ERROR.TYPE` classifies the seven standard spreadsheet errors and returns
+`#N/A` for non-errors. Direct multi-cell areas, unions and Calc's internal
 `ORG.OPENOFFICE.ERRORTYPE` require loss permission.
+
+`TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors
+and 64 for arrays. Formula references use their evaluated type. Scalar area
+inputs intersect the caller, with `#VALUE!` for a miss. Direct unions and
+multi-sheet ranges require loss permission. Calc can repeat an array's code
+inside `SUMPRODUCT` where Excel uses one scalar code.
 
 `N` keeps numbers, maps logicals to 1 or 0, and returns zero for text and blanks. `T` keeps
 text and returns an empty string for numbers, logicals and blanks. Both propagate errors.
@@ -795,119 +741,107 @@ Unrecognized error tokens fail under both policies.
 
 ## Links, pictures and notes
 
-Whole-cell hyperlinks retain URI relationships or internal cell/range/name locations, titles and
-supported text fonts. Targets are never opened. Relative external links escape the ODF package:
-`../manual.pdf` becomes `./manual.pdf`, preserving resolution when files share an outer base.
-Streams carry no location; callers control relocation. Package-member/self-query links and XML base
-overrides are unsupported. Numeric/formula cells keep their value/cache and separate display label.
+### Hyperlinks
 
-Partial/differing anchors require loss permission: text survives and the first usable target can
-cover the whole cell, with a warning. Other unmapped targets are omitted. Missing/malformed/nested
-anchors fail. Missing simple-link type is accepted for compatibility. Repeated links use compact
-ranges; the bound is 65,530 hyperlink objects per sheet, not linked-cell count.
+Whole-cell links keep URI or internal cell/range/name targets, titles and
+supported text formatting. Relative external links rebase from the package
+to the outer document base. The converter opens no targets. Package-member
+links, self-queries and XML base overrides are unsupported. Numeric and
+formula cells keep their values and separate labels.
 
-Manifest PNG/JPEG/SVG assets stream unchanged, once per part, including unreferenced recognized members.
-Container checks do not decode pixels or certify SVG rendering. SVG requires well-formed XML with
-an SVG root; DTDs are prohibited. Resources are neither resolved nor fetched. The first supported
-frame alternative wins. Preferred SVG uses the Office 2019+ SVG binding, with the first later
-PNG/JPEG as compatibility data if supplied. SVG-only has no fabricated raster fallback;
-older consumers may not display it.
+Partial or differing anchors require loss permission and can use the first
+usable target for the whole cell. Other unmapped targets are omitted. Labels
+survive. Missing, malformed or nested anchors fail. A missing simple-link type
+is accepted. Repeated links share ranges, with up to 65,530 link records per
+sheet.
 
-Sheet frames use absolute anchors; cell frames use
-one-cell or explicit two-cell anchors. Repeats receive distinct IDs/translated coordinates, retaining
-absolute endpoint axes. Explicit endpoints override extents; source stacking order breaks ties.
-Physical lengths map to bounded integer EMUs. Fixed dimensions are required strictly; lossy intrinsic
-size/aspect fallback is diagnosed and requires raster data. An SVG-only frame without fixed
-dimensions or explicit cell endpoints is diagnosed and omitted. Names/title/description and inherited mirrors survive.
-Image opacity supports inherited values and opaque resets from 0–100% in increments of 0.001%.
-The native multiplier preserves encoded pixel alpha, media bytes and geometry.
-Inherited raster crop rectangles and `fo:clip="auto"` resets stay editable. For PNG/JPEG with
-explicit physical density and no EXIF metadata, signed insets round to 0.001% of the original
-image independently of frame size. The encoded image survives. Crops with no visible original
-area fail. SVG, missing physical density and EXIF metadata require loss permission to omit the crop.
-Fixed-size pictures with absolute anchors on left-to-right sheets retain ordered translations and
-editable rotations. Cell-anchored and grouped pictures, scaling and shear require loss permission
-to omit the transform.
-External images, other embedded objects, other effects and picture
-hyperlinks are unsupported. Missing members or malformed image containers fail.
+### Pictures
 
-Drawing groups with positive extents stay editable, including nested groups of supported shapes,
-pictures and charts. Child order, names, titles and descriptions survive. Sheet, fixed cell and
-resizing cell anchors apply to the entire group. Empty and collapsed groups, group-level
-style effects and independently anchored children require loss permission.
+Manifest PNG, JPEG and SVG assets retain original bytes, including recognized
+unreferenced members. Integrity checks do not decode pixels or resolve SVG
+resources. SVG requires safe XML and an SVG root. The first supported frame
+alternative wins. Preferred SVG uses Office 2019+ binding and the first later
+PNG/JPEG fallback when supplied. Older consumers may omit SVG-only pictures.
 
-Rectangles, circular rounded corners, circles/ellipses and straight lines map to native vector shapes.
-Circles/ellipses accept center/radius or bounding-box geometry. Bounds are derived before rounding
-to EMUs; zero sizes and negative positions remain explicit. Cell endpoints retain sizing priority.
-Sheet, cell and cell-paragraph placements share picture anchoring, stacking and repeat rules.
-Explicit solid/no-fill and solid/no-stroke policies retain RGB, fill opacity and line width;
-unqualified application paint defaults require loss permission. Paragraphs, styled spans, explicit
-spaces, tabs and line breaks retain text, supported script fonts and alignment/insets. Graphic
-`fo:wrap-option` preserves wrap/no-wrap through defaults, parents and explicit resets. Empty
-shapes retain that policy for later text insertion; hard line breaks remain independent.
-Calc can drop the policy when resaving an empty shape. Overflow visibility depends on the consumer. Shape
-paragraphs can exceed the cell text bound under admission. Physical corner radii use native guides
-that survive resizing in Excel; Calc misinterprets these guides. Labels use the existing font
-profile; automatic text color needs diagnosed fixed-color fallback. Elliptical corners, text
-hyperlinks, richer text/layout and additional paint effects remain unmapped.
+Sheet frames anchor absolutely. Cell frames use one or two cells, with explicit
+endpoints overriding extents. Repeats translate relative axes and get distinct
+IDs. Stack ties use source order. Names, alternative text and inherited
+mirrors survive. Fixed dimensions or explicit endpoints are required. Lossy
+fallback can use raster dimensions and aspect ratio. Without geometry or raster
+fallback, SVG-only frames are omitted with a warning.
 
-Partial circles/ellipses (`arc`, `cut`, `section`) retain open arcs, chords or sectors, labels and
-the declared ellipse box through editable custom geometry. Both angles must be explicit; missing
-angles require whole-object omission, including labels. Degrees (bare or `deg`), `grad` and `rad`
-accept signed turns. Angles quantize to 1/60000 degree; distinct endpoints that collapse at that
-precision, or known collapsed bounds, fail with `UnsupportedInput`. Equal endpoints retain zero sweep. Native guides preserve
-ellipse parameters under unequal-axis resizing, including cell-endpoint placements. Excel's ODS
-importer can ignore suffixed angles and center/radius bounds; both reference importers can drop
-repeated source shapes. Label wrapping, fonts and page layout remain consumer-dependent.
+Opacity inherits and resets in 0.001% steps from 0 to 100%, multiplying pixel
+alpha. PNG/JPEG with physical density and without EXIF support signed crops
+at 0.001% of source size, plus `fo:clip="auto"` resets. Crops with no visible
+area fail. SVG, EXIF or missing density require loss permission to omit
+the crop. Absolute fixed pictures on LTR sheets keep ordered translations
+and rotations. Other anchors, group membership, scaling and shear require
+loss permission for transforms. External images, embedded objects and picture
+links are unsupported. Missing members and malformed containers fail.
 
-Worksheet `draw:frame`/`draw:text-box` content maps to editable text boxes through the same shape
-text, paint, shadow and anchoring profile. Multiple paragraphs, styled spans, explicit whitespace,
-late frame metadata and empty insertion defaults survive. Frames require fixed dimensions or
-cell endpoints. Linked boxes, nested lists/tables and size constraints need loss permission.
-`draw:auto-grow-height`/`draw:auto-grow-width` are validated and inherited; they apply only to
-text boxes. Active growth requires loss permission and retains fixed geometry plus all text;
-false resets remain fixed. Calc can drop the native text-box marker and empty text defaults on
-resave; font, wrapping, alignment and source-import behavior depend on the consumer.
+### Shapes and groups
 
-Shape writing modes preserve horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and
-sideways flow. Paragraph base direction is separate from shape flow and physical alignment;
-`start`/`end` resolve against the paragraph direction. Styles inherit through named parents and
-retain explicit resets. `page` resolves through the shape or its anchor, independently of the
-worksheet view. Empty shapes retain insertion defaults without invented text. A uniform vertical
-paragraph mode can supply an otherwise unspecified body orientation. Mixed paragraph orientations
-and automatic direction changes after editing require loss permission; all label text remains.
-Cell text, notes and print headers/footers still diagnose unmapped paragraph direction.
-Excel and Calc source importers can ignore graphic modes. Calc does not fully render Mongolian
-shape text and can discard horizontal column direction when importing native drawings.
+Groups with positive extents preserve nesting, member order, geometry and
+metadata for supported drawings. Sheet, fixed-cell and resizing-cell anchors
+apply to the whole group. Empty or collapsed groups, group effects and
+independent child anchors require loss permission.
 
-Shape, picture and note shadows preserve inherited visibility, RGB, opacity and signed page offsets.
-Visible shadows require a resolved color and both offsets. Hidden shadows emit no effect; inactive
-parameters are not retained for later toggling. Note visibility stays independent of its shadow.
-DrawingML offsets quantize to EMUs and 1/60000 degree; VML notes use Cartesian point offsets.
-Resizing keeps the physical offset. Opacity accepts 0.001% increments independently of image opacity
-and pixel alpha; Excel's legacy notes round opacity to a 16-bit fraction. Blur remains unmapped.
-Excel can drop ODS note shadows on import, and Calc can ignore native VML shadow parameters.
-Printed-note parity remains unqualified.
-Source importers can also render mirrored picture shadows with different offsets despite reporting
-the same parameters; the native page-vector policy stays explicit.
+Rectangles, circular rounded corners, circles/ellipses and straight lines
+stay editable. Center/radius and bounding-box geometry are supported.
+Bounds round to EMUs after resolving coordinates, including explicit zero
+sizes and negative positions. Shapes share picture anchors and repeats.
+Solid or absent fills and strokes retain RGB, opacity and width.
+Unqualified default paint needs loss permission. Native circular-corner
+guides retain resizing in Excel and can render differently in Calc.
 
-Polygons, polylines and SVG paths retain editable contours and view-box scaling. Paths support
-absolute/relative moves, lines, horizontal/vertical segments, cubic/quadratic curves, smooth
-reflections and closure, including implicit line sequences and post-close subpath restarts.
-Decimal/exponent coordinates use an exact integer lattice; unrepresentable precision fails.
-Polygons close; open contours retain dormant fill paint without an invented fill region.
-Regular polygons and stars map explicit corner counts, concavity and signed sharpness to closed
-freeform contours. Sharpness outside 0–100% is supported; two-tip stars retain the exact side of
-100%. Vertices quantize to a 2^30-unit grid per axis and scale with the shape bounds. Native vertex
-editing replaces source corner-count/sharpness controls. Degenerate intrinsic models require loss
-permission. Pinned Calc drops source `draw:regular-polygon` elements on import.
-Explicit round/bevel/miter joins and butt/round/square caps inherit through graphic styles;
-miter joins use the SVG limit of four. Deprecated/unspecified join policies need loss permission.
-Zero-size view boxes require diagnosed omission; malformed coordinates fail and native coordinate
-bounds never clamp. Native viewport dimensions are at most 2,147,483,647; equivalent scaling can
-reduce larger source dimensions. Calc can rebase contours and ignore declared dimensions, so
-source/native rendering may differ even when coordinates survive. Elliptical arcs, filled paths
-mixing open/closed contours, empty paths and groups remain outside this path profile.
+Shape labels keep styled paragraphs, supported script fonts, spaces, tabs,
+breaks, alignment and insets. `fo:wrap-option` inherits and resets, including
+in empty shapes. Calc can drop this setting on save. Automatic text color
+needs diagnosed fixed-color fallback. Elliptical corners, text links and
+other layout or paint effects remain unsupported.
+
+Partial ellipses use editable open arcs, chords or sectors with both angles
+explicit in degrees, grads or radians. Missing angles require omission of
+the object and its label. Bounds and angles must fit the native geometry.
+Distinct endpoints collapsing at 1/60000 degree, or known collapsed bounds,
+fail with `UnsupportedInput`. Equal endpoints keep zero sweep.
+Native guides keep the ellipse on unequal-axis resize.
+
+Polygons, polylines and SVG paths retain view-box scaling and editable
+contours. Paths support relative/absolute moves and lines, cubic and
+quadratic curves, smooth reflection and closure. Coordinates with
+unrepresentable precision fail. Regular polygons and stars preserve explicit
+corner count, concavity and signed sharpness, with vertices quantized to a
+2^30-unit axis grid. Degenerate models need loss permission.
+Round/bevel/miter joins and butt/round/square caps inherit. Miter limit is
+four. Deprecated or unspecified joins need loss permission. Zero view boxes
+are omitted with a warning. Native dimensions up to 2,147,483,647 can
+represent larger equivalent viewports by scaling. Elliptical path arcs,
+mixed open/closed filled paths, empty paths and path groups are unsupported.
+
+Worksheet text boxes share shape text, anchors, paint and shadows. Fixed
+dimensions or cell endpoints are required. Active auto-growth falls back to
+fixed geometry with a warning. Linked boxes, nested lists or tables, and size
+constraints require loss permission. Calc can drop native text-box flags
+and empty insertion defaults on save.
+
+Shape text supports horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`)
+and sideways flow.
+Paragraph direction controls start/end alignment independently of shape
+flow. `page` uses the shape or anchor, and uniform vertical paragraphs can
+supply an unspecified body orientation. Mixed paragraph orientations
+and automatic editing-time direction require loss permission. Cell text,
+notes and print stories diagnose unsupported direction. Calc can misrender
+Mongolian text and discard native horizontal column direction.
+
+Shape, picture and note shadows retain inherited visibility, RGB, opacity
+and signed physical offsets. Visible shadows need both offsets and color.
+Hidden shadows store no inactive parameters. DrawingML uses EMUs and
+1/60000 degree. Legacy notes use Cartesian points and Excel rounds note
+opacity to a 16-bit fraction. Resizing keeps the physical offset and note
+visibility is independent. Blur is unsupported. Calc can ignore VML shadows.
+
+### Charts
 
 Inline and manifest-declared charts map to editable bars and columns, areas, straight lines, XY scatter,
 2-D bubbles, radar, pies and doughnuts. Bars, columns and radar charts require a category range and equally sized
@@ -1051,67 +985,63 @@ Embedded chart packages can include empty style sections and a generator identic
 generator. The workbook application property preserves that value. Other chart metadata requires
 loss permission.
 
-Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
-physical boxes, visibility, supported paragraph alignment and shadows survive. Empty notes do not
-invent cell values. Comments/VML coexist with picture drawings. Dates/initials, text ranges, lists,
-clickable text, unsupported geometry/effects and multiple notes per cell require loss permission;
-lossy mode keeps supported text and only the first note. No threaded identities/replies are invented.
+### Notes
+
+Annotations become legacy Excel notes with authors, Unicode and rich text,
+repeated attachments, physical boxes, visibility, paragraph alignment and
+shadows. Empty notes leave cell values alone. Notes can coexist with
+worksheet pictures. Dates, initials, ranges, lists, clickable text,
+unsupported geometry and effects, and multiple notes per cell require
+loss permission. The first note's supported content survives.
 
 ## Validation and filters
 
-Validation definitions bind to filled, blank, repeated or covered cells. Whole/decimal/date/time/
-text-length rules support six comparisons and inclusive between/not-between; rules can also be
-prompt-only. Blank handling, plain messages, visibility, stop/warning/information actions and
-dropdown flags survive. Blank acceptance/input-visible/error-visible default to true/false/false. Existing values
-and caches, including invalid entries, never change.
+Validation binds filled, blank, repeated and covered cells. Whole, decimal,
+date, time and text-length rules support six comparisons, inclusive between,
+not-between and prompt-only rules. They preserve plain messages, dropdown
+flags and stop/warning/information actions. Blank acceptance defaults on,
+and prompts and errors default hidden. Existing values and caches survive,
+including invalid entries.
 
-Literal bounds retain their XML decimal spelling. Dates start at serial 61 (1900-03-01), where
-date systems agree; earlier literals require loss permission. Time bounds retain day fractions,
-including multi-day durations. The pre-March-1900 dependency guard also applies.
+- **Literal bounds.** Decimals retain XML spelling. Dates before 1900-03-01
+  (serial 61) require loss permission. Times retain fractions of a day,
+  including multi-day durations. The early-calendar dependency guard applies.
+- **Literal lists.** Very hidden sheets and hidden names retain order,
+  duplicates, empties, punctuation, Unicode and formula-like text. Only used
+  lists create helpers, with collision-free names. Lists hold at most
+  1,048,576 items of up to 32,767 UTF-16 units each.
+- **Live lists.** One bracketed area or supported name, including cross-sheet
+  references, relative axes and whole axes. Direct single-cell and one-axis
+  sources use inline ranges when all bindings fit the grid. Excel then
+  enforces membership even with blank source cells. A named list with blanks
+  can bypass nonblank membership checks in Excel.
+- **Live bounds.** A single cell, supported name or scalar expression.
+  Date expressions such as `DATE`, `DATEVALUE` and rolling clock bounds
+  require the default epoch. Computed date expressions rebase local
+  references to the caller and compare interval bounds in either order.
+  Excel can store edited January/February 1900 dates as raw numbers,
+  and readers can differ on bound errors and name edits. Direct multi-cell
+  bounds, standalone text and array results need loss permission.
+- **Custom rules.** `is-true-formula(expression)` supports scalar predicates.
+  Zero is false, nonzero numbers are true, and errors reject the input.
+  Editors coerce text. Blank acceptance is part of the expression, with
+  native `allowBlank` off so Excel evaluates named criteria. Typed rules
+  also encode blank behavior. Blank-only constraints use a custom rule.
+  Pinned Calc can reject allowed blanks and some caller-sheet names.
 
-Literal lists preserve order, duplicates, empties, punctuation, Unicode and formula-like text in
-veryHidden auxiliary sheets with hidden names. Only used lists create helpers; generated identities
-avoid authored and unresolved helper-like references. Limits are 32,767 UTF-16 units per item and
-1,048,576 items per list. More helper columns/sheets are not a processing allowance.
+The default base is A1 on the first source sheet. Explicit bases identify
+existing cells and worksheets. Unqualified areas follow the caller, and
+names resolve from the base sheet with live caller coordinates. Undefined
+names and sheets stay unresolved. Invalid bases fail. Relative sheet
+displacement and multi-sheet areas are unsupported.
 
-Live lists retain one bracketed area or supported defined name, including cross-sheet rectangles,
-relative axes and whole rows/columns. Direct single-cell and one-axis sources use an inline
-range when every binding stays within the grid. Excel then enforces
-membership even if the source contains blanks and empty input is allowed. An omitted base is A1 on
-the first source sheet. Explicit bases identify an existing cell and worksheet. Unqualified areas
-follow the caller sheet. Names resolve from the base sheet with live caller coordinates. Undefined
-names and sheets remain unresolved. Invalid bases fail in either mode. Relative sheet displacement
-and areas spanning sheets are unsupported.
-
-Either bound can use a bracketed single cell, supported name or supported scalar OpenFormula
-expression. Date expressions, including `DATE`, `DATEVALUE` and rolling clock bounds, require
-the default epoch. Single-cell bounds use the same base and caller rules. General date expressions
-rebase local references to each validated cell through internal R1C1 addresses. Direct multi-cell
-bounds, standalone text and array results require loss permission. Areas inside expressions must
-feed supported scalar consumers. Computed date intervals use a custom rule that accepts either
-bound order. Excel can store a typed January or February 1900 date identically
-to a raw number, so rules distinguishing those inputs can differ after edits. Consumers also differ
-when a bound evaluates to an error or a name definition changes.
-
-`is-true-formula(expression)` supports scalar custom predicates through the same compiler and
-reference/name binding. Zero is false, nonzero numbers are true, and errors reject the value;
-text truth conversion follows the consumer. Blank acceptance or rejection is encoded explicitly in the
-predicate, with native `allowBlank` disabled because Excel can skip named criteria when it is on.
-No existing value or cache is replaced. Array and early-calendar restrictions still apply.
-Other caller-sheet names use native `!` markers. Local validation aliases retain explicit name
-scope. Pinned Calc cannot evaluate some caller-sheet names that Excel accepts.
-
-Typed rules encode blank acceptance or rejection explicitly while retaining their native types;
-a blank-only constraint uses a native custom rule. Pinned Calc rejects some permitted blanks under
-this encoding. In Excel, named lists containing blank cells can bypass nonblank membership checks;
-that consumer limitation remains unresolved.
-
-Sorted dropdown presentation needs diagnosed unsorted fallback. Other unsupported conditions omit
-the rule with warnings at bound records; rich messages/macros require diagnosed loss. Limits are
-32 UTF-16 units for titles, 255 for prompts/numeric operands and 224 for errors; no truncation.
-Reference/base and generated definition formulas are bounded by 8,192 UTF-16 units.
-Bindings join compact rectangles, including a blank full-grid rule without cell expansion.
-Missing/duplicate identities, invalid flags and late definitions fail.
+Sorted dropdowns require loss permission and retain authored order.
+Other unsupported rules are omitted with diagnostics at their bindings.
+Rich messages and macros are unsupported. Titles, prompts or numeric
+operands, and errors have limits of 32, 255 and 224 UTF-16 units respectively.
+Formulas have an 8,192-unit limit. Adjacent bindings share rectangles,
+including full-grid blank rules. Missing or duplicate identities, invalid
+flags and late definitions fail.
 
 Database names become ordinary defined names where representable. One header-bearing,
 row-oriented rectangle per sheet maps to AutoFilter. Zero-based fields support numeric/text
