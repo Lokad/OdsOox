@@ -44,7 +44,7 @@ internal sealed partial class OpenFormula
     {
         RequireArguments(call, 1);
         if (!ScalarArgument(call, call.Arguments[0])) { return null; }
-        usesUnicodeCharacter = true;
+        usesGeneratedText = true;
 
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.uc.", nested: true), nested: true);
         var raw = BindGuardedScalarOperand(scope, call.Arguments[0], out var error);
@@ -67,7 +67,7 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private void ComposeCharacterConcatenation(int start)
+    private void ComposeTextConcatenation(int start)
     {
         if (tokens.Count - start < 3) { return; }
         List<LetDeclaration> declarations = [];
@@ -100,7 +100,7 @@ internal sealed partial class OpenFormula
         // Calc's XLSX importer can misinterpret adjacent or nested LET calls. A
         // concatenation consumes all operands, so its bindings can share a scope.
         var composition = new LetProgram(declarations, text.ToString());
-        if (RenderCombinedScope(composition, characters - charactersToReplace, "UNICHAR concatenation") is not { } combined) { return; }
+        if (RenderCombinedScope(composition, characters - charactersToReplace, "text concatenation") is not { } combined) { return; }
         characters -= charactersToReplace;
         tokens.RemoveRange(start, tokens.Count - start);
         Add(combined);

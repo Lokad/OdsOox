@@ -290,7 +290,7 @@ XLSX formula limits.
 | Finance | CUMIPMT, CUMPRINC, DB, DDB, EFFECT, FV, FVSCHEDULE, IPMT, IRR, ISPMT, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, SLN, SYD, VDB, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROMAN, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
 
@@ -412,6 +412,14 @@ inside `SUMPRODUCT` where Excel uses one scalar code.
 `N` keeps numbers, maps logicals to 1 or 0, and returns zero for text and blanks. `T` keeps
 text and returns an empty string for numbers, logicals and blanks. Both propagate errors.
 Explicit multi-cell areas and reference operators in their scalar arguments require loss permission.
+
+`ROMAN` emits text for 0–3999 in modes 0–4, including empty text at zero.
+Omitted and blank modes use zero. Calc-style approximate flooring and numeric
+coercion apply, including logical modes 0/1. Under the default epoch,
+ISO date text uses Calc serials, including January and February 1900.
+Scalar areas intersect the caller, and `SUMPRODUCT` can reduce pointwise
+results. Explicit reference operators and multi-sheet ranges require loss
+permission. Recalculation of translated operands requires `LET`.
 
 `BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT` and `BITRSHIFT` preserve live scalar computations.
 Operands round down as in Calc. Masks and values to shift must be unsigned 48-bit integers

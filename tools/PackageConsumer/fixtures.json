@@ -2189,6 +2189,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "roman-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/roman-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/roman-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "conditional-branches",
     "family": "ods",
     "source": "tests/fixtures/features/conditional-branches.ods.xml",

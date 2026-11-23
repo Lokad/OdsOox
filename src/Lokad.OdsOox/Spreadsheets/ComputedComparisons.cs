@@ -262,7 +262,7 @@ internal sealed partial class OpenFormula
                 row = scope.Bind("", $"IF({height}=1,0,{row})");
             }
             var failure = scope.Bind("", $"IFERROR(({row}>{height})+({column}>{width})+(MIN({row},{column})<0)+ISERROR({selector}),1)");
-            var (selectRow, selectColumn, misses) = BindWorksheetIntersection(scope, range, height, width, row, column, index.Qualified, named: false);
+            var (selectRow, selectColumn, misses) = BindWorksheetIntersection(scope, "", range, height, width, row, column, index.Qualified, named: false);
             var reference = BindWorksheetIndexReference(scope, range, height, row, column, selector, failure, selectRow, selectColumn,
                 shared ? scope.Bind("", misses) : misses, bindCoordinates: true);
             return SelectedIndex(scope.Bind("", ReadReference(reference)), reference, failure);

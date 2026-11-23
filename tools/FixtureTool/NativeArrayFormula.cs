@@ -1147,6 +1147,18 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var result = (call.Name == "ROUNDDOWN" ? Math.Truncate(scaled) : Math.Round(scaled, MidpointRounding.AwayFromZero)) / scale;
                 return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
             }
+            if (call.Name == "ROMAN" && call.Arguments is [var romanNumber, var romanMode])
+            {
+                var number = Evaluate(romanNumber, row, column);
+                var mode = Evaluate(romanMode, row, column);
+                if (number.Error is not null) { return number; }
+                if (mode.Error is not null) { return mode; }
+                if (!Number(number, out var magnitude) || !Number(mode, out var form)) { return FormulaScalar.Failure("#VALUE!"); }
+                var integer = Math.Truncate(magnitude);
+                var style = mode.Logical is { } flag ? (flag ? 0 : 4) : Math.Truncate(form);
+                return integer is >= 0 and < 4000 && style is >= 0 and <= 4
+                    ? FormulaScalar.String(RomanNumeral((int)integer, (int)style)) : FormulaScalar.Failure("#VALUE!");
+            }
             if (call.Name == "PI" && call.Arguments.Length == 0) { return FormulaScalar.Numeric(Math.PI); }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             if (call.Name is "N" or "T")
@@ -1507,6 +1519,33 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             else if (Take("/")) { node = new Binary("/", node, Power()); }
             else { return node; }
         }
+    }
+
+    private static string RomanNumeral(int value, int style)
+    {
+        ReadOnlySpan<int> denominations = [1000, 500, 100, 50, 10, 5, 1];
+        const string symbols = "MDCLXVI";
+        var result = new StringBuilder();
+        for (var index = 0; index < denominations.Length; index += 2)
+        {
+            var place = denominations[index];
+            var digit = value / place;
+            if (digit is 4 or 9)
+            {
+                var larger = index - (digit == 4 ? 1 : 2);
+                var smaller = Math.Min(index + style, denominations.Length - 1);
+                while (denominations[larger] - denominations[smaller] > value) { smaller--; }
+                result.Append(symbols[smaller]).Append(symbols[larger]);
+                value -= denominations[larger] - denominations[smaller];
+            }
+            else
+            {
+                if (digit >= 5) { result.Append(symbols[index - 1]); }
+                result.Append(symbols[index], digit % 5);
+                value %= place;
+            }
+        }
+        return result.ToString();
     }
 
     private static FormulaScalar PowerValue(double basis, double exponent)

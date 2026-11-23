@@ -28,7 +28,7 @@ internal sealed partial class OpenFormula
             var reference = multipleCells ? null : scope.Bind("reference", $"IFERROR({ReferenceSelectionTest(argument, includeAreas: true)},FALSE())");
             var height = BindExtent("height", "ROWS");
             var width = BindExtent("width", "COLUMNS");
-            var (row, column, misses) = BindWorksheetIntersection(scope, operand, height, width, "0", "0",
+            var (row, column, misses) = BindWorksheetIntersection(scope, "", operand, height, width, "0", "0",
                 area?.First.Sheet is not null, named: reference is not null);
             var selected = $"INDEX({operand},{row},{column})";
             var selectedType = $"IF({misses},#VALUE!,TYPE({selected}))";

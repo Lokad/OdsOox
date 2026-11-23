@@ -131,20 +131,21 @@ internal sealed partial class OpenFormula
     private (string Value, string Input) BindCalcCalendarInteger(LetScope scope, string stem, (int Start, int End) argument, LetOperand? arithmetic)
     {
         var raw = scope.Bind(stem + "r", Argument(argument), arithmetic ?? GeneratedLetOperand(argument));
-        var serial = arithmetic is not null || IsNumericOperand(argument) ? raw : BindCalcCalendarSerial(scope, stem, raw);
+        var serial = arithmetic is not null || IsNumericOperand(argument) ? raw : BindCalcCalendarSerial(scope, stem, raw, pointwise: false);
         var whole = scope.Bind(stem + "w", $"TRUNC({ApproximateDateSerial(serial)})");
         return (scope.Bind(stem + "i", $"IF(AND({whole}>=-2147483648,{whole}<=2147483647),{whole},#VALUE!)"), raw);
     }
 
-    private static string BindCalcCalendarSerial(LetScope scope, string stem, string raw)
+    private static string BindCalcCalendarSerial(LetScope scope, string stem, string raw, bool pointwise)
     {
         var clean = scope.Bind(stem + "t", $"TRIM({raw})");
-        var iso = scope.Bind(stem + "z", $"AND(LEN({clean})>=10,MID({clean},5,1)=\"-\",MID({clean},8,1)=\"-\"," +
-            $"OR(LEN({clean})=10,MID({clean},11,1)=\" \",MID({clean},11,1)=\"T\"))");
+        var separator = DateCondition(pointwise, all: false, $"LEN({clean})=10", $"MID({clean},11,1)=\" \"", $"MID({clean},11,1)=\"T\"");
+        var iso = scope.Bind(stem + "z", DateCondition(pointwise, all: true,
+            $"LEN({clean})>=10", $"MID({clean},5,1)=\"-\"", $"MID({clean},8,1)=\"-\"", separator));
         var year = scope.Bind(stem + "y", $"LEFT({clean},4)*1");
         var month = scope.Bind(stem + "m", $"MID({clean},6,2)*1");
         var day = scope.Bind(stem + "d", $"MID({clean},9,2)*1");
-        var (date, valid) = BindCivilDate(scope, year, month, day, stem);
+        var (date, valid) = BindCivilDate(scope, year, month, day, stem, pointwise);
         var clock = $"IF(LEN({clean})=10,0,MID({clean},12,LEN({clean}))*1)";
         var text = $"IF({clean}=\"TRUE\",1,IF({clean}=\"FALSE\",0," +
             $"IF({iso},IF({valid},{date}+{clock},#VALUE!),IF({clean}=\"\",#VALUE!,{raw}*1))))";

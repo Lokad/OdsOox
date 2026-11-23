@@ -93,6 +93,9 @@ internal sealed partial class OpenFormula
     }
 
     private static (string Serial, string Valid) BindCivilDate(LetScope scope, string year, string month, string day, string stem)
+        => BindCivilDate(scope, year, month, day, stem, pointwise: false);
+
+    private static (string Serial, string Valid) BindCivilDate(LetScope scope, string year, string month, string day, string stem, bool pointwise)
     {
         var astronomicalYear = scope.Bind(stem + "cy", $"{year}+IF({year}<0,1,0)");
         var safeDate = scope.Bind(stem + "b", $"DATE(2000+MOD({astronomicalYear}-2000,400),{month},{day})");
@@ -102,10 +105,17 @@ internal sealed partial class OpenFormula
         var adjustedYear = scope.Bind(stem + "ay", $"{astronomicalYear}-IF({month}<=2,1,0)");
         var julianOffset = $"IF({julian},INT({adjustedYear}/100)-INT({adjustedYear}/400)-2,0)";
         var serial = $"{safeDate}+{GregorianCycleDays}*INT(({astronomicalYear}-2000)/400)+{julianOffset}";
-        var validDate = $"AND({year}<>0,OR({julian},{key}>=15821015),OR(AND({month}=MONTH({safeDate}),{day}=DAY({safeDate})),"
-            + $"AND({julian},{month}=2,{day}=29,MOD({astronomicalYear},4)=0)))";
+        var dateMatches = DateCondition(pointwise, all: true, $"{month}=MONTH({safeDate})", $"{day}=DAY({safeDate})");
+        var julianLeap = DateCondition(pointwise, all: true, julian, $"{month}=2", $"{day}=29", $"MOD({astronomicalYear},4)=0");
+        var validDate = DateCondition(pointwise, all: true, $"{year}<>0",
+            DateCondition(pointwise, all: false, julian, $"{key}>=15821015"),
+            DateCondition(pointwise, all: false, dateMatches, julianLeap));
         return (serial, validDate);
     }
+
+    private static string DateCondition(bool pointwise, bool all, params string[] parts)
+        => pointwise ? "(" + string.Join(all ? ")*(" : ")+(", parts) + ")"
+            : (all ? "AND(" : "OR(") + string.Join(',', parts) + ")";
 
     private static string ExcelLocalDate(string date)
     {

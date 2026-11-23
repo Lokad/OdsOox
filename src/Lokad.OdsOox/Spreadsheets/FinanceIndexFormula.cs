@@ -177,7 +177,7 @@ internal sealed partial class OpenFormula
         {
             var (first, _) = Unwrap(call.Arguments[0]);
             var (localRow, localColumn, misses) =
-                BindWorksheetIntersection(scope, range, height, width, row, column, tokens[first].Area?.First.Sheet is not null, named);
+                BindWorksheetIntersection(scope, "", range, height, width, row, column, tokens[first].Area?.First.Sheet is not null, named);
             if (ordinary) { return OrdinaryReference(localRow, localColumn, misses); }
             var selectedRow = $"IF(ISERROR({selector}),{selector},IF({failure},{row},IF({misses},#VALUE!,{localRow})))";
             var selectedColumn = $"IFERROR(IF({failure},{column},{localColumn}),1)";
@@ -305,12 +305,12 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private static (string Row, string Column, string Misses) BindWorksheetIntersection(LetScope scope,
+    private static (string Row, string Column, string Misses) BindWorksheetIntersection(LetScope scope, string stem,
         string range, string height, string width, string row, string column, bool qualified, bool named)
     {
         var corner = $"INDEX({range},1,1)";
-        var localRow = scope.Bind("localRow", $"IF({row},{row},IF({height}=1,1,ROW()-ROW({corner})+1))");
-        var localColumn = scope.Bind("localColumn", $"IF({column},{column},IF({width}=1,1,COLUMN()-COLUMN({corner})+1))");
+        var localRow = scope.Bind(stem + "localRow", $"IF({row},{row},IF({height}=1,1,ROW()-ROW({corner})+1))");
+        var localColumn = scope.Bind(stem + "localColumn", $"IF({column},{column},IF({width}=1,1,COLUMN()-COLUMN({corner})+1))");
         var sameSheet = qualified || named ? $"_xlfn.SHEET({range})=_xlfn.SHEET()" : "";
         var rectangle = $"AND({row}=0,{column}=0,{height}>1,{width}>1{(qualified ? "," + sameSheet : "")})";
         if (named) { rectangle = $"IF({rectangle},{sameSheet},FALSE())"; }
@@ -323,7 +323,7 @@ internal sealed partial class OpenFormula
         var range = scope.Bind("area", token.Text);
         var height = scope.Bind("height", $"ROWS({range})");
         var width = scope.Bind("width", $"COLUMNS({range})");
-        var (row, column, misses) = BindWorksheetIntersection(scope, range, height, width, "0", "0", token.Area?.First.Sheet is not null, false);
+        var (row, column, misses) = BindWorksheetIntersection(scope, "", range, height, width, "0", "0", token.Area?.First.Sheet is not null, false);
         var selectedRow = scope.Bind("intersectionRow", $"IF({misses},#VALUE!,{row})");
         var reference = $"INDEX({token.Text},{selectedRow},{column})";
         return (scope.Bind("intersectionValue", reference), reference);

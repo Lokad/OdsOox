@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Numerals">
+      <table:table-column table:number-columns-repeated="7"/>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="499"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell office:value-type="string" office:string-value="logical modes"/>
+        <table:table-cell table:formula="of:=ROMAN([.D1];[.E1])" office:value-type="string" office:string-value="saved-1"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="3999.9999999999995"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="round past the last numeral"/>
+        <table:table-cell table:formula="of:=ROMAN([.D2])" office:value-type="string" office:string-value="saved-2"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="-0.1"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="negative fraction"/>
+        <table:table-cell table:formula="of:=ROMAN([.D3])" office:value-type="string" office:string-value="saved-3"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="499"/>
+        <table:table-cell office:value-type="float" office:value="3.9999999999999996"/>
+        <table:table-cell office:value-type="string" office:string-value="round the mode"/>
+        <table:table-cell table:formula="of:=ROMAN([.D4];[.E4])" office:value-type="string" office:string-value="saved-4"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="blank reference"/>
+        <table:table-cell table:formula="of:=ROMAN([.D5])" office:value-type="string" office:string-value="saved-5"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="500"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="optional empty mode"/>
+        <table:table-cell table:formula="of:=ROMAN([.D6];)" office:value-type="string" office:string-value="saved-6"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell table:formula="of:=1/0" office:value-type="error" office:string-value="#DIV/0!"/>
+        <table:table-cell table:formula="of:=NA()" office:value-type="error" office:string-value="#N/A"/>
+        <table:table-cell office:value-type="string" office:string-value="mode cell error first"/>
+        <table:table-cell table:formula="of:=ROMAN([.D7];[.E7])" office:value-type="string" office:string-value="saved-7"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="computed error first"/>
+        <table:table-cell table:formula="of:=ROMAN(1/[.D8];NA())" office:value-type="string" office:string-value="saved-8"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="499"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="string" office:string-value="array inside text length"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(LEN(ROMAN([.D9:.D10];[.E9:.E10])))" office:value-type="string" office:string-value="saved-9"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="944"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="string" office:string-value="scalar intersection"/>
+        <table:table-cell table:formula="of:=ROMAN([.D9:.D10])" office:value-type="string" office:string-value="saved-10"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="missed intersection"/>
+        <table:table-cell table:formula="of:=ROMAN([.D9:.D10])" office:value-type="string" office:string-value="saved-11"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="499"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="string" office:string-value="named columns"/>
+        <table:table-cell table:formula="of:=ROMAN($$NumeralColumn;$$FormColumn)" office:value-type="string" office:string-value="saved-12"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="999"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell office:value-type="string" office:string-value="conditionally selected area"/>
+        <table:table-cell table:formula="of:=ROMAN(IF([.E13];[.D12:.D13];[.D12]);4)" office:value-type="string" office:string-value="saved-13"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="string" office:string-value="live INDEX selection"/>
+        <table:table-cell table:formula="of:=ROMAN(INDEX([.D12:.D13];[.D14]);[.E14])" office:value-type="string" office:string-value="saved-14"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="literal array"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(LEN(ROMAN({4;9})))" office:value-type="string" office:string-value="saved-15"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell office:value-type="float" office:value="499"/>
+        <table:table-cell office:value-type="string" office:string-value="branch composition"/>
+        <table:table-cell table:formula="of:=IF([.D16];LEN(ROMAN([.E16]));LEN(ROMAN(499;4)))" office:value-type="string" office:string-value="saved-16"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell table:formula='of:=""' office:value-type="string" office:string-value=""/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="formula empty text"/>
+        <table:table-cell table:formula="of:=ROMAN([.D17])" office:value-type="string" office:string-value="saved-17"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="1900-01-01T23:59:59"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="early ISO date text"/>
+        <table:table-cell table:formula="of:=ROMAN([.D18])" office:value-type="string" office:string-value="saved-18"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="float" office:value="9"/>
+        <table:table-cell office:value-type="string" office:string-value="live concatenation"/>
+        <table:table-cell table:formula='of:=ROMAN([.D19])&amp;"-"&amp;ROMAN([.E19])' office:value-type="string" office:string-value="saved-19"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="ISO texts inside a reduction"/>
+        <table:table-cell table:formula='of:=SUMPRODUCT(LEN(ROMAN({"1900-01-01";"1900-02-01"})))' office:value-type="string" office:string-value="saved-20"/>
+      </table:table-row>
+    </table:table>
+    <table:named-expressions>
+      <table:named-range table:name="NumeralColumn" table:base-cell-address="$Numerals.$D$12"
+          table:cell-range-address="$Numerals.$D$12:.$D$13"/>
+      <table:named-range table:name="FormColumn" table:base-cell-address="$Numerals.$E$12"
+          table:cell-range-address="$Numerals.$E$12:.$E$13"/>
+    </table:named-expressions>
+  </office:spreadsheet></office:body>
+</office:document-content>

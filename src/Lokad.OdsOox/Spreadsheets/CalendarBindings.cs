@@ -29,13 +29,18 @@ internal sealed partial class OpenFormula
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
             || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || ComposesNativeArguments(call.Name)
-            || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT"));
+            || ComposesNumeralArguments(call.Name)
+            || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "ROMAN" or "UNICODE" or "SUMPRODUCT"));
 
     private static bool ComposesNativeArguments(string name)
         => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN"
             or "SIN" or "COS" or "TAN" or "ATAN" or "ATAN2" or "ISERROR" or "ISERR" or "ISNA"
             or "ISNUMBER" or "ISTEXT" or "ISLOGICAL" or "ISBLANK" or "ISNONTEXT"
             or "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK" or "PRODUCT" or "SUMSQ";
+
+    private static bool ComposesNumeralArguments(string name)
+        => name is "LEN" or "LEFT" or "RIGHT" or "MID" or "LOWER" or "UPPER" or "TRIM" or "EXACT"
+            or "REPLACE" or "REPT" or "SUBSTITUTE" or "FIND";
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));

@@ -1,0 +1,86 @@
+namespace Lokad.OdsOox;
+
+internal sealed partial class OpenFormula
+{
+    private const string RomanBindingPrefix = "_xlpm.rm.";
+
+    private string? CompileRoman(MappedCall call)
+    {
+        if (call.Arguments.Count is < 1 or > 2 || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
+        var pointwise = InArrayCalculation();
+        foreach (var argument in call.Arguments)
+        {
+            var (first, last) = Unwrap(argument);
+            if (last == first + 1 && tokens[first].Area is { } area && !SameWorksheet(area))
+            { return UnsupportedReference("ROMAN cannot dereference an area across multiple worksheets."); }
+        }
+
+        usesGeneratedText = true;
+        var scope = new LetScope(CalendarPrefix(call, RomanBindingPrefix, nested: true), nested: true);
+        var (rawNumber, number, whole) = ReadOperand(call.Arguments[0], "n", "4000");
+        var hasMode = call.Arguments.Count == 2 && call.Arguments[1].Start != call.Arguments[1].End;
+        var (rawMode, mode, form) = hasMode ? ReadOperand(call.Arguments[1], "m", "5") : ("0", "0", "0");
+
+        // Give the native formatter numeric modes. Excel treats logical modes
+        // differently from Calc even though the five numeric modes agree.
+        var outside = $"(SIGN({number})<0)+({whole}>=4000)";
+        if (hasMode) { outside += $"+(SIGN({mode})<0)+({form}>=5)"; }
+        var result = $"IF({outside},#VALUE!,ROMAN({whole},{form}))";
+        if (scope.Count == 0) { return result; }
+        result = $"IF(ISERROR({number})*(1+ISERROR({mode})),{number},{result})";
+        if (hasMode)
+        {
+            result = $"IF(ISERROR({mode})*(1+ISERROR({number})),{mode},{result})";
+            var literalError = IsLiteralOperandError(call.Arguments[0]);
+            var eager = literalError
+                ? EagerOperandCondition(call.Arguments[1], rawMode, pointwise ? number : null)
+                : EagerOperandCondition(call.Arguments[0], rawNumber, pointwise ? mode : null);
+            if (eager is not null)
+            {
+                var error = literalError ? rawMode : rawNumber;
+                result = $"IF({eager},{error},{result})";
+            }
+            if (pointwise) { result = GuardMissingArrayOperands(scope, call, number, mode, result); }
+        }
+        var expression = scope.Finish(call, result);
+        CheckNesting(expression, call.Name);
+        return expression;
+
+        (string Raw, string Number, string Whole) ReadOperand((int Start, int End) argument, string stem, string limit)
+        {
+            if (TrySignedNumericLiteral(argument, out var literal) && literal is >= 0 and <= 4000 && literal == Math.Truncate(literal))
+            {
+                var integer = Dimension((int)literal);
+                return (integer, integer, integer);
+            }
+            var (first, last) = Unwrap(argument);
+            var token = tokens[first];
+            var area = last == first + 1 ? token.Area : null;
+            var raw = BindCalcScalarOperand(scope, stem, argument);
+            var reference = area is not null ? token.Text : null;
+            if (!pointwise && (area is not null && !IsSingleCell(area) || last == first + 1 && token.MayReturnReference))
+            {
+                // Calc can read a conditional reference from its original
+                // expression but loses its usable geometry in a LET binding.
+                var address = token.ReferenceTest is null ? raw : Argument(argument);
+                var selected = area is null
+                    ? scope.Bind(stem + "ref", $"IFERROR({ReferenceSelectionTest(argument, includeAreas: true)},FALSE())")
+                    : null;
+                var rows = Extent("rows", "ROWS");
+                var columns = Extent("columns", "COLUMNS");
+                var (row, column, misses) = BindWorksheetIntersection(scope, stem, address, rows, columns, "0", "0",
+                    area?.First.Sheet is not null, named: selected is not null);
+                reference = $"INDEX({address},IF({misses},#VALUE!,{row}),{column})";
+                raw = scope.Bind(stem + "selected", selected is null ? reference : $"IF({selected},{reference},{raw})");
+                if (selected is not null) { reference = null; }
+
+                string Extent(string name, string function) => scope.Bind(stem + name,
+                    selected is null ? $"{function}({address})" : $"IF({selected},{function}({address}),1)");
+            }
+            var coerced = DateCalendarSupported
+                ? BindBlankCellNumber(scope, stem, raw, reference, BindCalcCalendarSerial(scope, stem + "date.", raw, pointwise))
+                : BindCalcNumberWithBlankCells(scope, stem, raw, reference);
+            return (raw, coerced, BindApproximateNonnegativeFloor(scope, stem, coerced, limit, pointwise));
+        }
+    }
+}
