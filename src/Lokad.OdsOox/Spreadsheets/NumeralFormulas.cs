@@ -49,14 +49,25 @@ internal sealed partial class OpenFormula
                 return (integer, integer, integer);
             }
             var (raw, reference) = BindNumeralOperand(scope, stem, argument, pointwise);
-            var coerced = DateCalendarSupported
-                ? BindBlankCellNumber(scope, stem, raw, reference, BindCalcCalendarSerial(scope, stem + "date.", raw, pointwise))
-                : BindCalcNumberWithBlankCells(scope, stem, raw, reference);
+            var coerced = BindNumeralNumber(scope, stem, raw, reference, pointwise);
             return (raw, coerced, BindApproximateNonnegativeFloor(scope, stem, coerced, limit, pointwise));
         }
     }
 
-    private static bool IsNumeralFunction(string name) => name is "ROMAN" or "ARABIC" or "DECIMAL";
+    private static bool IsNumeralFunction(string name) => name is "ROMAN" or "ARABIC" or "DECIMAL" or "BASE";
+
+    private string BindNumeralNumber(LetScope scope, string stem, string raw, string? reference, bool pointwise)
+        => DateCalendarSupported
+            ? BindBlankCellNumber(scope, stem, raw, reference, BindCalcCalendarSerial(scope, stem + "date.", raw, pointwise))
+            : BindCalcNumberWithBlankCells(scope, stem, raw, reference);
+
+    private static string ExpandNumeralOperand(LetScope scope, string name, string input,
+        string inputRows, string inputColumns, string rows, string columns)
+    {
+        // Broadcast singleton axes before padding unequal non-singleton axes.
+        var positions = $"_xlfn.SEQUENCE(IF({inputRows}=1,{rows},{inputRows}),IF({inputColumns}=1,{columns},{inputColumns}),1,1)";
+        return scope.Bind(name, $"_xlfn.EXPAND(IF({positions}>0,{input},{input}),{rows},{columns},0)");
+    }
 
     private bool NumeralOperandsStayWithinSheets(MappedCall call)
     {

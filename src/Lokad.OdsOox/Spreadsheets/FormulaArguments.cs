@@ -166,12 +166,14 @@ internal sealed partial class OpenFormula
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
         var referenceTest = mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer
             ? ConditionalReferenceTest(call, selectionConsumer.Name == "TYPE" || IsNumeralFunction(selectionConsumer.Name)) : null;
+        var numericBaseFallback = call.Name == "IFERROR" && expression.Contains(BaseBindingPrefix, StringComparison.Ordinal)
+            && call.Arguments.All(IsNumericOperand);
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
-            || call.HasArrayDepreciation
+            || call.HasArrayDepreciation || numericBaseFallback
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
-        var returnsText = call.Name is "UNICHAR" or "ROMAN" or Concatenate;
+        var returnsText = call.Name is "UNICHAR" or "ROMAN" or "BASE" or Concatenate;
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference)
         {
@@ -254,11 +256,14 @@ internal sealed partial class OpenFormula
         var operands = new string[call.Arguments.Count];
         var separateScopes = call.Arguments.Any(HasIndependentScopes);
         var inline = separateScopes || operands.Length > MaxLetBindings;
+        var independentBase = separateScopes && call.Arguments.Any(argument =>
+            tokens.Skip(argument.Start).Take(argument.End - argument.Start)
+                .Any(token => token.Text.Contains(BaseBindingPrefix, StringComparison.Ordinal)));
         List<int> bound = [];
         for (var index = 0; index < operands.Length; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (inline && DirectOperand(call.Arguments[index]) is { } direct) { operands[index] = direct; }
+            if (inline && DirectOperand(call.Arguments[index], independentBase) is { } direct) { operands[index] = direct; }
             else { bound.Add(index); }
         }
 
@@ -309,7 +314,7 @@ internal sealed partial class OpenFormula
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (inputs[index] is not null) { continue; }
                 var argument = call.Arguments[index];
-                inputs[index] = DirectOperand(argument) ?? CoerceSumProductOperand(scope.Bind("operand", TokenText(argument),
+                inputs[index] = DirectOperand(argument, keepNumericMatrix: false) ?? CoerceSumProductOperand(scope.Bind("operand", TokenText(argument),
                     GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument)));
             }
             var formula = scope.Finish(call, NativeCall(call.Name, inputs), CompactPermutationBindings);
@@ -318,7 +323,7 @@ internal sealed partial class OpenFormula
             return formula;
         }
 
-        string? DirectOperand((int Start, int End) argument)
+        string? DirectOperand((int Start, int End) argument, bool keepNumericMatrix)
         {
             var (first, last, signed, _) = UnwrapSignedOperand(argument);
             if (!signed && NumericLogicalLiteral(first, last) is { } logical) { return logical; }
@@ -327,6 +332,10 @@ internal sealed partial class OpenFormula
             if (token.NumericLiteral) { return TokenText(argument); }
             if (HasIndependentScopes(argument)) { return "(" + TokenText(argument) + ")*1"; }
             if (signed) { return null; }
+            // A separate LET around a numeric matrix can make Calc scalarize the
+            // neighboring formatter. The matrix already has the required type.
+            if (keepNumericMatrix && token.ConstantArray && token.Text.AsSpan().IndexOfAny("\"#TF") < 0)
+            { return token.Text; }
             if (token.Text.StartsWith('"')) { return "0"; }
             if (IsError(token.Text)) { return token.Text; }
             return token.Area is null ? null : CoerceSumProductOperand(token.Text);

@@ -26,21 +26,12 @@ internal sealed partial class OpenFormula
             var columnNumbers = scope.Bind("x", $"_xlfn.SEQUENCE(1,{columns},1,1)");
             present = $"(({valueRows}=1)+({rowNumbers}<={valueRows}))*(({radixRows}=1)+({rowNumbers}<={radixRows}))*"
                 + $"(({valueColumns}=1)+({columnNumbers}<={valueColumns}))*(({radixColumns}=1)+({columnNumbers}<={radixColumns}))";
-            value = Expand("values", value, valueRows, valueColumns);
-            radix = Expand("radices", radix, radixRows, radixColumns);
+            value = ExpandNumeralOperand(scope, "values", value, valueRows, valueColumns, rows, columns);
+            radix = ExpandNumeralOperand(scope, "radices", radix, radixRows, radixColumns, rows, columns);
             reference = null;
-
-            string Expand(string name, string input, string inputRows, string inputColumns)
-            {
-                // Broadcast singleton axes before padding unequal non-singleton axes.
-                var positions = $"_xlfn.SEQUENCE(IF({inputRows}=1,{rows},{inputRows}),IF({inputColumns}=1,{columns},{inputColumns}),1,1)";
-                return scope.Bind(name, $"_xlfn.EXPAND(IF({positions}>0,{input},{input}),{rows},{columns},0)");
-            }
         }
 
-        var number = DateCalendarSupported
-            ? BindBlankCellNumber(scope, "r.", radix, reference, BindCalcCalendarSerial(scope, "r.date.", radix, pointwise))
-            : BindCalcNumberWithBlankCells(scope, "r.", radix, reference);
+        var number = BindNumeralNumber(scope, "r.", radix, reference, pointwise);
         var nonnegative = scope.Bind("number", $"IFERROR(IF({number}>=0,{number},0),0)");
         var whole = BindApproximateNonnegativeFloor(scope, "rad.", nonnegative, "37", pointwise);
         // Calc's general representation of large numeric cells uses an exponent with a sign.

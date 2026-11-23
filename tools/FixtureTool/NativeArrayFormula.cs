@@ -269,7 +269,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "PRODUCT" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "ROWS" or "COLUMNS" or "ISREF"
                 or "T" or "TYPE" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" or "_XLFN.SHEET"
-                || IsExtendedLookup(call.Name)) { return (1, 1); }
+                || call.Name == "_XLFN.LAMBDA" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "IF" && call.Arguments is [var test, var whenTrue, var whenFalse] && Shape(test) == (1, 1))
             {
@@ -297,6 +297,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             { return WrapRowsShape(call) is { } wrapped ? (wrapped.Rows, wrapped.Columns) : (1, 1); }
             if (call.Name == "_XLFN.EXPAND")
             { return ExpandShape(call) is { } expanded ? (expanded.Rows, expanded.Columns) : (1, 1); }
+            if (call.Name == "_XLFN.CHOOSECOLS" && call.Arguments.Length > 1 && Shape(call.Arguments[0]) is { } source)
+            { return (source.Rows, call.Arguments.Length - 1); }
             if (call.Name is "_XLFN.VSTACK" or "_XLFN.HSTACK") { return StackExtent(call); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -481,8 +483,26 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 if (call.Name == "_XLFN.LET")
                 { foreach (var area in Areas(call)) { yield return area; } }
+                else if (call.Name == "_XLFN.LAMBDA")
+                { foreach (var area in LambdaAreas(call)) { yield return area; } }
                 else { foreach (var argument in call.Arguments) { foreach (var area in BoundAreas(argument)) { yield return area; } } }
             }
+        }
+
+        Area[] LambdaAreas(Call call)
+        {
+            if (call.Arguments.Length == 0) { throw new FormatException("A native LAMBDA needs a body."); }
+            var outer = bindings;
+            try
+            {
+                foreach (var argument in call.Arguments.AsSpan()[..^1])
+                {
+                    if (argument is not Variable parameter) { throw new FormatException("A LAMBDA parameter is not an identifier."); }
+                    bindings = new Binding(parameter.Name, (_, _) => default, [], (1, 1), false, null, bindings);
+                }
+                return BoundAreas(call.Arguments[^1]).ToArray();
+            }
+            finally { bindings = outer; }
         }
 
         FormulaScalar? CollectNumbers(IEnumerable<Node> arguments, int row, int column, List<double> numbers, bool includeTextAndLogicals)
@@ -777,6 +797,17 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (y >= expanded.Rows || x >= expanded.Columns) { return FormulaScalar.Failure("#N/A"); }
                 return y < expanded.SourceRows && x < expanded.SourceColumns
                     ? Evaluate(call.Arguments[0], y, x) : Evaluate(call.Arguments[3], 0, 0);
+            }
+            if (call.Name == "_XLFN.CHOOSECOLS" && call.Arguments.Length > 1 && Shape(call.Arguments[0]) is { } chosen)
+            {
+                var selectionIndex = call.Arguments.Length == 2 ? 1 : column + 1;
+                if (selectionIndex >= call.Arguments.Length) { return FormulaScalar.Failure("#N/A"); }
+                var selection = Evaluate(call.Arguments[selectionIndex], 0, 0);
+                if (selection.Error is not null) { return selection; }
+                if (!Number(selection, out var chosenColumn) || Math.Abs(chosenColumn) < 1 || Math.Abs(chosenColumn) > chosen.Columns)
+                { return FormulaScalar.Failure("#VALUE!"); }
+                var x = chosenColumn < 0 ? chosen.Columns + (int)chosenColumn : (int)chosenColumn - 1;
+                return Evaluate(call.Arguments[0], row, x);
             }
             if (call.Name is "_XLFN.VSTACK" or "_XLFN.HSTACK")
             {
@@ -1180,6 +1211,38 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (operand.Error is not null) { return operand; }
                 return Number(operand, out var character) && character is >= 1 and < 128
                     ? FormulaScalar.String(((char)character).ToString()) : FormulaScalar.Failure("#VALUE!");
+            }
+            if (call.Name == "_XLFN.BASE" && call.Arguments.Length is 2 or 3)
+            {
+                var args = call.Arguments.Select(argument => Evaluate(argument, row, column)).ToArray();
+                foreach (var item in args) { if (item.Error is not null) { return item; } }
+                var minimum = 0.0;
+                if (!Number(args[0], out var amount) || !Number(args[1], out var suppliedRadix)
+                    || args.Length == 3 && !Number(args[2], out minimum))
+                { return FormulaScalar.Failure("#VALUE!"); }
+                if (amount is < 0 or >= 9_007_199_254_740_992 || suppliedRadix is < 2 or >= 37 || minimum is < 0 or >= 256)
+                { return FormulaScalar.Failure("#NUM!"); }
+                var integer = (ulong)amount;
+                var integerRadix = (uint)suppliedRadix;
+                Span<char> buffer = stackalloc char[53];
+                var end = buffer.Length;
+                do
+                {
+                    buffer[--end] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[(int)(integer % integerRadix)];
+                    integer /= integerRadix;
+                } while (integer > 0);
+                return FormulaScalar.String(new string(buffer[end..]).PadLeft((int)minimum, '0'));
+            }
+            if (call.Name == "REPT" && call.Arguments is [var repeated, var repetitions])
+            {
+                var pattern = Evaluate(repeated, row, column);
+                if (pattern.Error is not null) { return pattern; }
+                var howMany = Evaluate(repetitions, row, column);
+                if (howMany.Error is not null) { return howMany; }
+                var characters = Text(pattern);
+                if (!Number(howMany, out var times) || times is < 0 or > 32_767 || (int)times * characters.Length > 32_767)
+                { return FormulaScalar.Failure("#VALUE!"); }
+                return FormulaScalar.String(string.Concat(Enumerable.Repeat(characters, (int)times)));
             }
             if (call.Name == "_XLFN.DECIMAL" && call.Arguments is [var numeral, var radix])
             {

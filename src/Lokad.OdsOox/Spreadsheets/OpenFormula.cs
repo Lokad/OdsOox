@@ -183,6 +183,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "ROMAN" => CompileRoman(call),
                         "ARABIC" => CompileArabic(call),
                         "DECIMAL" => CompileDecimal(call),
+                        "BASE" => CompileBase(call),
                         "CLEAN" => CompileClean(call),
                         "NUMBERVALUE" => CompileNumberValue(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
@@ -553,7 +554,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
         bool HasNumeralSyntax() => hasNumeralSyntax ??= source.Contains("ROMAN(", StringComparison.OrdinalIgnoreCase)
             || source.Contains("ARABIC(", StringComparison.OrdinalIgnoreCase)
-            || source.Contains("DECIMAL(", StringComparison.OrdinalIgnoreCase);
+            || source.Contains("DECIMAL(", StringComparison.OrdinalIgnoreCase)
+            || source.Contains("BASE(", StringComparison.OrdinalIgnoreCase);
 
         bool IsWholeFormulaGroup(Frame frame, ReadOnlySpan<char> remainder)
         {
