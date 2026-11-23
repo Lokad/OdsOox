@@ -290,7 +290,7 @@ XLSX formula limits.
 | Finance | CUMIPMT, CUMPRINC, DB, DDB, EFFECT, FV, FVSCHEDULE, IPMT, IRR, ISPMT, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, SLN, SYD, VDB, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, VALUE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
@@ -299,6 +299,13 @@ XLSX formula limits.
 formulas. IFS supports up to 127 pairs. SWITCH supports up to 126 pairs and an optional default.
 An omitted IFS condition means false. Other omitted arguments and explicit unreduced ranges
 require loss permission. Recalculation uses the consumer's coercion and error rules.
+
+`VALUE` keeps qualified en-US number, currency, percent, date and clock inputs editable
+in worksheet formulas with the default epoch. Dates use the workbook's two-digit year
+window. Excel requires Microsoft 365 with regex functions and, in array calculations,
+`MAP`. Excel returns `#NUM!` for nonzero subnormal results. Editable text in defined names
+or validation formulas, explicit reference unions and multi-sheet references require
+loss permission.
 
 `NUMBERVALUE` keeps the text and both separators editable. It follows Calc's treatment of
 omitted separators, grouping characters before the decimal point, XML whitespace and trailing

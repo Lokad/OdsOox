@@ -271,6 +271,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 or "T" or "TYPE" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" or "_XLFN.SHEET"
                 || call.Name == "_XLFN.LAMBDA" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
+            if (call.Name == "_XLFN.MAP" && call.Arguments is [var mapped, _]) { return Shape(mapped); }
+            if (call.Name == "_XLFN.REGEXEXTRACT" && call.Arguments is [_, Constant { Value.Text: { } pattern }, Constant { Value.Number: 2 }, _])
+            { return (1, new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)).GetGroupNumbers().Length - 1); }
             if (call.Name == "IF" && call.Arguments is [var test, var whenTrue, var whenFalse] && Shape(test) == (1, 1))
             {
                 // A scalar condition selects a branch with its original dimensions.
@@ -613,6 +616,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     EvaluateCore(binary.Right, row, column, comparison));
             }
             var call = (Call)value;
+            if (call.Name == "_XLFN.MAP" && call.Arguments is [var mapped, Call { Name: "_XLFN.LAMBDA", Arguments: [Variable parameter, var body] }])
+            {
+                var item = Evaluate(mapped, row, column);
+                var previous = bindings;
+                bindings = new Binding(parameter.Name, (_, _) => item, [], (1, 1), false, null, previous);
+                try { return Evaluate(body, 0, 0); }
+                finally { bindings = previous; }
+            }
             if (call.Name == "_XLFN.TEXTJOIN" && call.Arguments.Length is >= 3 and <= 254)
             { return TextJoin(call.Arguments); }
             if (call.Name == "_XLFN.CONCAT" && call.Arguments.Length is >= 1 and <= 253)
@@ -1153,10 +1164,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return result.Error is not null && (call.Name == "IFERROR" || result.Error == "#N/A")
                     ? Evaluate(call.Arguments[1], row, column) : result;
             }
-            if (call.Name == "LOWER" && call.Arguments is [var lowerText])
+            if (call.Name is "LOWER" or "UPPER" && call.Arguments is [var casedText])
             {
-                var lower = Evaluate(lowerText, row, column);
-                return lower.Error is null ? FormulaScalar.String(Text(lower).ToLowerInvariant()) : lower;
+                var operandValue = Evaluate(casedText, row, column);
+                if (operandValue.Error is not null) { return operandValue; }
+                var text = Text(operandValue);
+                return FormulaScalar.String(call.Name == "LOWER" ? text.ToLowerInvariant() : text.ToUpperInvariant());
             }
             if (call.Name == "EXACT" && call.Arguments is [var leftText, var rightText])
             {
@@ -1174,8 +1187,22 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 // PCRE2 UTF dots consume Unicode scalars. The .NET test reader consumes
                 // UTF-16 units, so adapt the two dot-all forms in this bounded grammar.
                 var expression = pattern.Text.Replace("(?s:.)", UnicodeScalar, StringComparison.Ordinal).Replace("(?s:.*)", UnicodeScalar + "*", StringComparison.Ordinal);
-                var options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | (mode.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
+                var options = RegexOptions.CultureInvariant | (mode.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
                 return FormulaScalar.Boolean(Regex.IsMatch(Text(text), expression, options, TimeSpan.FromSeconds(1)));
+            }
+            if (call.Name == "_XLFN.REGEXEXTRACT" && call.Arguments is [var regexInput, var patternNode, var modeNode, var caseNode])
+            {
+                var text = Evaluate(regexInput, row, column);
+                var pattern = Evaluate(patternNode, row, column);
+                var mode = Evaluate(modeNode, row, column);
+                var casing = Evaluate(caseNode, row, column);
+                if (text.Error is not null) { return text; }
+                if (pattern.Text is not { } regex || mode.Number is not (0 or 2) || casing.Number is not (0 or 1))
+                { throw new FormatException("Unsupported regex extraction in the fixture reader."); }
+                var options = RegexOptions.CultureInvariant | (casing.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
+                var match = Regex.Match(Text(text), regex, options, TimeSpan.FromSeconds(1));
+                if (!match.Success) { return FormulaScalar.Failure("#N/A"); }
+                return FormulaScalar.String(mode.Number == 0 ? match.Value : match.Groups[column + 1].Value);
             }
             if (call.Name is "_XLFN.REGEXREPLACE" or "_XLFN.ORG.LIBREOFFICE.REGEX")
             {
@@ -1187,6 +1214,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     && args[2].Text is { } replacement && replacement.StartsWith(@"\x{", StringComparison.Ordinal) && replacement.EndsWith('}')
                     && int.TryParse(replacement.AsSpan(3, replacement.Length - 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var scalar))
                 { return Rune.IsValid(scalar) ? FormulaScalar.String(char.ConvertFromUtf32(scalar)) : FormulaScalar.Failure("#VALUE!"); }
+                if (call.Name == "_XLFN.REGEXREPLACE" && args.Length is 3 or 5 && args[1].Text is { } pattern && args[2].Text is { } replace
+                    && pattern != @"[\p{Cc}\p{Cn}]" && (args.Length == 3 || args[3].Number == 0 && args[4].Number is 0 or 1))
+                {
+                    var options = RegexOptions.CultureInvariant | (args.Length == 5 && args[4].Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
+                    return FormulaScalar.String(Regex.Replace(Text(args[0]), pattern, replace, options, TimeSpan.FromSeconds(1)));
+                }
                 if (args.Length != (call.Name == "_XLFN.REGEXREPLACE" ? 3 : 4)
                     || args[1].Text != @"[\p{Cc}\p{Cn}]" || args[2].Text != "" || args.Length == 4 && args[3].Text != "g")
                 { throw new FormatException("Unsupported regex replacement in the fixture reader."); }
@@ -1197,6 +1230,29 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     { output.Append(rune.ToString()); }
                 }
                 return FormulaScalar.String(output.ToString());
+            }
+            if (call.Name is "_XLFN.TEXTBEFORE" or "_XLFN.TEXTAFTER" && call.Arguments is [var splitText, var delimiter])
+            {
+                var text = Evaluate(splitText, row, column);
+                var separator = Evaluate(delimiter, row, column);
+                if (text.Error is not null) { return text; }
+                if (separator.Error is not null) { return separator; }
+                var content = Text(text);
+                var marker = Text(separator);
+                var index = content.IndexOf(marker, StringComparison.Ordinal);
+                if (index < 0) { return FormulaScalar.Failure("#N/A"); }
+                return FormulaScalar.String(call.Name == "_XLFN.TEXTBEFORE" ? content[..index] : content[(index + marker.Length)..]);
+            }
+            if (call.Name == "VALUE" && call.Arguments is [var valueInput])
+            {
+                var item = Evaluate(valueInput, row, column);
+                if (item.Error is not null) { return item; }
+                var text = Text(item).Trim();
+                var percentage = text.EndsWith('%');
+                if (percentage) { text = text[..^1]; }
+                if (text.StartsWith('(') && text.EndsWith(')')) { text = "-" + text[1..^1].Trim(); }
+                return double.TryParse(text, NumberStyles.Currency | NumberStyles.AllowExponent, CultureInfo.GetCultureInfo("en-US"), out var number)
+                    && double.IsFinite(number) ? FormulaScalar.Numeric(percentage ? number / 100 : number) : FormulaScalar.Failure("#VALUE!");
             }
             if (call.Name == "_XLFN.NUMBERVALUE" && call.Arguments is [var formatted, var decimalMark, var groupMark])
             {

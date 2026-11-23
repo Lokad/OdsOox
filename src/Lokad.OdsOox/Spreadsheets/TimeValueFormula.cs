@@ -25,7 +25,7 @@ internal sealed partial class OpenFormula
         var clock = scope.Bind("c", $"IF({isoTime},MID({text},{isoSeparator}+1,LEN({text})),TRIM({timeSuffix}))");
         var date = scope.Bind("d", $"IF({isoTime},LEFT({text},{isoSeparator}-1),TRIM(LEFT({text},LEN({text})-LEN({timeSuffix}))))");
         var serial = BindTimeValueDate(scope, date);
-        var (total, valid) = BindTextDateTime(scope, clock, date, isoTime, serial, strict: false);
+        var (total, valid) = BindTextDateTime(scope, clock, date, isoTime, serial, ClockParse.Time);
         // Calc snaps within 300 ns of a whole second after taking the clock fraction.
         var remainder = scope.Bind("r", $"{total}-{ApproximateDateFloor(total)}");
         var nearest = scope.Bind("z", $"ROUND({remainder}*86400,0)/86400");
@@ -36,8 +36,13 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private static (string Total, string Valid) BindTextDateTime(LetScope scope, string clock, string date, string isoTime, string serial, bool strict)
+    private enum ClockParse { Date, Time, Value }
+
+    private static (string Total, string Valid) BindTextDateTime(
+        LetScope scope, string clock, string date, string isoTime, string serial, ClockParse parse)
     {
+        var strict = parse == ClockParse.Date;
+        var bounded = parse != ClockParse.Time;
         // An explicitly empty capture retains its slot in Excel's group array.
         var signPattern = strict ? "()" : "([+-]?)";
         var fields = scope.Bind("g", ExtractTimeText(clock, @"\A" + signPattern + ClockTextFields + @"\z", 2));
@@ -54,7 +59,7 @@ internal sealed partial class OpenFormula
         var minutes = $"IF({minuteSecond},{first},{second})";
         var seconds = $"IF({minuteSecond},{second},{third})";
         var clockHours = $"IF({meridiem}=\"\",{hours},MOD({hours},12)+IF({meridiem}=\"PM\",12,0))";
-        if (strict)
+        if (bounded)
         {
             minutes = scope.Bind("mn", minutes);
             seconds = scope.Bind("se", seconds);
@@ -65,12 +70,14 @@ internal sealed partial class OpenFormula
         var clockMarker = $"OR(ISNUMBER(FIND(\":\",{clock})),{meridiem}<>\"\")";
         const string empty = @":[ :.,]";
         const string padded = @"(?:\A[+-]?|:)0{3,}(?:[:., ]|\z)";
-        var fieldShape = strict ? $"NOT({TimeTextMatches(clock, empty + "|" + padded)})" : $"NOT({TimeTextMatches(clock, empty)}),NOT({TimeTextMatches(clock, padded)})";
+        var fieldShape = strict ? $"NOT({TimeTextMatches(clock, empty + "|" + padded)})"
+            : parse == ClockParse.Value ? $"NOT({TimeTextMatches(clock, empty)})"
+            : $"NOT({TimeTextMatches(clock, empty)}),NOT({TimeTextMatches(clock, padded)})";
         var decimalMatches = $"OR({isoTime},{separator}=\"\",LEFT({separator},1)=MID(1.1&\"\",2,1))";
         var signMatches = strict ? "" : $"OR({date}=\"\",{sign}=\"\"),";
         var valid = $"AND({clockMarker},{fieldShape},{signMatches}"
             + $"OR({meridiem}=\"\",{hours}<=12),MAX({first},{second},{third})<=2147483647,{decimalMatches})";
-        if (strict)
+        if (bounded)
         {
             // DATEVALUE accepts a leap second and duration fields starting at zero.
             var duration = $"AND({hours}=0,{meridiem}=\"\")";

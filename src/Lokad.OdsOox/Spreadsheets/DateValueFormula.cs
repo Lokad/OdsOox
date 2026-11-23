@@ -62,7 +62,7 @@ internal sealed partial class OpenFormula
         var excelSerial = $"IF(OR({native}=0,{native}=60),#VALUE!,{native}+IF({native}<60,1,0))";
         var serial = scope.Bind("dt", $"IF(OR({isIso},{shortYear}),IF({valid},{civilSerial},#VALUE!),{excelSerial})");
         var clock = scope.Bind("c", $"IF({isoTime},MID({text},{isoSeparator}+1,LEN({text})),TRIM({suffix}))");
-        var (total, validClock) = BindTextDateTime(scope, clock, date, isoTime, serial, strict: true);
+        var (total, validClock) = BindTextDateTime(scope, clock, date, isoTime, serial, ClockParse.Date);
         var parsed = $"IF({date}=\"\",#VALUE!,IF({clock}=\"\",IF({isoTime},#VALUE!,{serial}),IF({validClock},{ApproximateDateFloor(total)},#VALUE!)))";
         // Validate the local spelling and use its original time with the expanded year.
         // A full year avoids Calc's formula-group parser discarding the workbook window.

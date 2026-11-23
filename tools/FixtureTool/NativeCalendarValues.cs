@@ -124,8 +124,13 @@ internal static class NativeCalendarValues
             time = hours / 24.0 + int.Parse(extended.Groups[3].Value, CultureInfo.InvariantCulture) / 1440.0
                 + double.Parse(extended.Groups[4].Value + extended.Groups[5].Value, CultureInfo.InvariantCulture) / 86400.0;
         }
-        else if (!DateTime.TryParse(text, culture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.NoCurrentDateDefault, out date)
-            || text.Contains('T') || !text.Contains('/') && !text.Contains('-')) { return FormulaScalar.Failure("#VALUE!"); }
+        else if (text.Contains('/') || text.Contains('-'))
+        {
+            if (text.Contains('T') || !DateTime.TryParse(text, culture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.NoCurrentDateDefault, out date))
+            { return FormulaScalar.Failure("#VALUE!"); }
+        }
+        else if (!DateTime.TryParseExact(text, ["MMM yyyy", "MMMM yyyy"], culture, DateTimeStyles.None, out date))
+        { return FormulaScalar.Failure("#VALUE!"); }
         var epoch = date1904 ? new DateTime(1904, 1, 1) : new DateTime(1899, 12, 31);
         if (date.Date < epoch || !date1904 && date.Year < 1900) { return FormulaScalar.Failure("#VALUE!"); }
         return FormulaScalar.Numeric(Math.Floor((date.Date - epoch).Days + (!date1904 && date >= new DateTime(1900, 3, 1) ? 1 : 0) + time));

@@ -167,12 +167,13 @@ internal sealed partial class OpenFormula
         var referenceTest = mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer
             ? ConditionalReferenceTest(call, selectionConsumer.Name == "TYPE" || IsNumeralFunction(selectionConsumer.Name)) : null;
         var numericRadixFallback = call.Name == "IFERROR" && (expression.Contains(BaseBindingPrefix, StringComparison.Ordinal)
-            || expression.Contains(SignedRadixBindingPrefix, StringComparison.Ordinal))
+            || expression.Contains(SignedRadixBindingPrefix, StringComparison.Ordinal)
+            || expression.Contains(ValueBindingPrefix, StringComparison.Ordinal))
             && call.Arguments.All(IsNumericOperand);
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation || numericRadixFallback || IsSignedRadixFunction(call.Name) && call.Name.EndsWith("DEC", StringComparison.Ordinal)
-            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL",
+            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "UNICHAR" or "ROMAN" or "BASE" or Concatenate
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
@@ -256,7 +257,8 @@ internal sealed partial class OpenFormula
         if (call.PermutationProduct is { } product && IsCompletePermutationProduct(call, product))
         { return CompileSharedProducts(null, product); }
         var operands = new string[call.Arguments.Count];
-        var separateScopes = call.Arguments.Any(HasIndependentScopes);
+        var valueArrays = call.Arguments.Any(ContainsValueArray);
+        var separateScopes = valueArrays || call.Arguments.Any(HasIndependentScopes);
         var inline = separateScopes || operands.Length > MaxLetBindings;
         var independentBase = separateScopes && call.Arguments.Any(argument =>
             tokens.Skip(argument.Start).Take(argument.End - argument.Start)
@@ -265,7 +267,9 @@ internal sealed partial class OpenFormula
         for (var index = 0; index < operands.Length; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (inline && DirectOperand(call.Arguments[index], independentBase) is { } direct) { operands[index] = direct; }
+            var argument = call.Arguments[index];
+            if (valueArrays && ContainsValueArray(argument) && NumericArrayExpression(argument)) { operands[index] = TokenText(argument); }
+            else if (inline && DirectOperand(argument, independentBase || valueArrays) is { } direct) { operands[index] = direct; }
             else { bound.Add(index); }
         }
 
@@ -349,6 +353,16 @@ internal sealed partial class OpenFormula
             return last == first + 1 && tokens[first] is { Numeric: true, GeneratedLet: null } token
                 && token.Text.Contains(LetOpen, StringComparison.Ordinal);
         }
+
+        bool ContainsValueArray((int Start, int End) argument)
+            => tokens.FindIndex(argument.Start, argument.End - argument.Start, static token => token.GeneratedLet is null
+                && token.Text.Contains(ValueBindingPrefix, StringComparison.Ordinal) && token.Text.Contains("_xlfn.MAP(", StringComparison.Ordinal)) >= 0;
+
+        bool NumericArrayExpression((int Start, int End) argument)
+            // A numeric operand can retain the inner MAP scope without wrapping it in another LET.
+            => tokens.FindIndex(argument.Start, argument.End - argument.Start, static token => !token.Numeric
+                && token.Text is not ("+" or "-" or "*" or "/" or "^" or "%" or "(" or ")")
+                && !(token.ConstantArray && token.Text.AsSpan().IndexOfAny("\"#TF") < 0)) < 0;
 
     }
 

@@ -2217,6 +2217,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "value-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/value-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/value-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "roman-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/roman-formulas.ods.xml",

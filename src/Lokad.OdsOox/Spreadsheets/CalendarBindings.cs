@@ -90,8 +90,9 @@ internal sealed partial class OpenFormula
         List<string>? eagerErrors = null;
         var expression = new StringBuilder();
         var hasRange = false;
-        var signedRadix = tokens.FindIndex(first, last - first, static token =>
-            token.GeneratedLet is not null && token.Text.Contains(SignedRadixBindingPrefix, StringComparison.Ordinal)) >= 0;
+        var textNumber = tokens.FindIndex(first, last - first, static token => token.GeneratedLet is not null
+            && (token.Text.Contains(SignedRadixBindingPrefix, StringComparison.Ordinal)
+                || token.Text.Contains(ValueBindingPrefix, StringComparison.Ordinal))) >= 0;
         var trackErrors = requiresSingleCellArray
             && tokens.FindIndex(first, last - first, static token => token.GeneratedLet?.ArrayEagerError is not null) >= 0;
         for (var index = first; index < last; index++)
@@ -108,7 +109,7 @@ internal sealed partial class OpenFormula
                 index = end - 1;
                 continue;
             }
-            if ((token.Numeric || signedRadix) && token.GeneratedLet is { } operand)
+            if ((token.Numeric || textNumber) && token.GeneratedLet is { } operand)
             {
                 declarations.AddRange(operand.Declarations);
                 if (trackErrors && operand.ArrayEagerError is null)
@@ -125,7 +126,7 @@ internal sealed partial class OpenFormula
                 }
             }
             else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.NumericLiteral
-                || IsError(token.Text) || signedRadix && (token.ConstantArray || token.Text.StartsWith('"')
+                || IsError(token.Text) || textNumber && (token.ConstantArray || token.Text.StartsWith('"')
                     || token.Text is "=" or "<>" or "<" or "<=" or ">" or ">="))
             { expression.Append(token.Text); }
             else if (validationDateExpression && (token.ScalarCell || token.Numeric && token.Area is null))

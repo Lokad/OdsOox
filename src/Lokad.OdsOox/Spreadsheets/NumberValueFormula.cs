@@ -64,24 +64,34 @@ internal sealed partial class OpenFormula
 
     private static string BindUpperNumberValue(LetScope scope, string canonical)
     {
-        // Excel's text parser rejects the highest decade. Admit only magnitudes below
-        // the binary64 overflow rounding midpoint, 2^1024 - 2^970.
-        const string head = "1797693134862315807937289714053034150799341327100378269361737789804449682927647509466490179775872070963302864166928879109465555478519404026306574886715058206819";
-        const string tail = "08902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792";
-        var magnitude = scope.Bind("m", $"_xlfn.REGEXREPLACE(UPPER({canonical}),\"\\A[+-]\",\"\")");
-        var mantissa = scope.Bind("mt", $"_xlfn.TEXTBEFORE({magnitude}&\"E\",\"E\")");
-        var exponent = scope.Bind("e", $"IFERROR(_xlfn.NUMBERVALUE(_xlfn.TEXTAFTER({magnitude},\"E\"),\".\",\",\"),0)");
-        var digits = scope.Bind("dg", $"SUBSTITUTE({mantissa},\".\",\"\")");
-        var significant = scope.Bind("s", $"_xlfn.REGEXREPLACE({digits},\"\\A0+\",\"\")");
-        var order = scope.Bind("o", $"LEN(_xlfn.TEXTBEFORE({mantissa}&\".\",\".\"))-LEN({digits})+LEN({significant})+{exponent}-1");
-        var padded = scope.Bind("z", $"LEFT(LEFT({significant},309)&REPT(\"0\",309),309)");
-        var leading = scope.Bind("hi", $"LEFT({padded},160)");
-        var within = $"OR({leading}<\"{head}\",AND({leading}=\"{head}\",MID({padded},161,149)<\"{tail}\"))";
+        var (magnitude, significant, order) = BindNumberMagnitude(scope, canonical);
+        var within = BindWithinBinary64(scope, significant, out _);
         // Calc accepts the historical 15-digit rendering of the largest double.
         var legacy = scope.Bind("max", $"SUBSTITUTE({magnitude},\"E+\",\"E\")=\"1.79769313486232E308\"");
         // Keep 15 significant digits before multiplying by the large power of ten.
         var significand = $"_xlfn.NUMBERVALUE(LEFT({significant},1)&\".\"&MID({significant},2,14),\".\",\",\")";
         var truncated = $"IF({legacy},1.79769313486231,{significand})";
         return $"IF(AND({order}=308,OR({within},{legacy})),IF(LEFT({canonical},1)=\"-\",-1,1)*{truncated}*1E307*10,#VALUE!)";
+    }
+
+    private static (string Magnitude, string Significant, string Order) BindNumberMagnitude(LetScope scope, string canonical)
+    {
+        var magnitude = scope.Bind("m", $"_xlfn.REGEXREPLACE(UPPER({canonical}),\"\\A[+-]\",\"\")");
+        var mantissa = scope.Bind("mt", $"_xlfn.TEXTBEFORE({magnitude}&\"E\",\"E\")");
+        var exponent = scope.Bind("e", $"IFERROR(_xlfn.NUMBERVALUE(_xlfn.TEXTAFTER({magnitude},\"E\"),\".\",\",\"),0)");
+        var digits = scope.Bind("dg", $"SUBSTITUTE({mantissa},\".\",\"\")");
+        var significant = scope.Bind("s", $"_xlfn.REGEXREPLACE({digits},\"\\A0+\",\"\")");
+        var order = scope.Bind("o", $"LEN(_xlfn.TEXTBEFORE({mantissa}&\".\",\".\"))-LEN({digits})+LEN({significant})+{exponent}-1");
+        return (magnitude, significant, order);
+    }
+
+    private static string BindWithinBinary64(LetScope scope, string significant, out string padded)
+    {
+        // The overflow midpoint is 2^1024 - 2^970. Split it to fit the XLSX string-token bound.
+        const string head = "1797693134862315807937289714053034150799341327100378269361737789804449682927647509466490179775872070963302864166928879109465555478519404026306574886715058206819";
+        const string tail = "08902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792";
+        padded = scope.Bind("z", $"LEFT(LEFT({significant},309)&REPT(\"0\",309),309)");
+        var leading = scope.Bind("hi", $"LEFT({padded},160)");
+        return $"OR({leading}<\"{head}\",AND({leading}=\"{head}\",MID({padded},161,149)<\"{tail}\"))";
     }
 }

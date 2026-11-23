@@ -54,7 +54,7 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private static bool IsNumeralFunction(string name) => name is "ROMAN" or "ARABIC" or "DECIMAL" or "BASE" || IsSignedRadixFunction(name);
+    private static bool IsNumeralFunction(string name) => name is "ROMAN" or "ARABIC" or "DECIMAL" or "BASE" or "VALUE" || IsSignedRadixFunction(name);
 
     private string BindNumeralNumber(LetScope scope, string stem, string raw, string? reference, bool pointwise)
         => DateCalendarSupported

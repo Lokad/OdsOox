@@ -184,6 +184,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "ARABIC" => CompileArabic(call),
                         "DECIMAL" => CompileDecimal(call),
                         "BASE" => CompileBase(call),
+                        "VALUE" => CompileValue(call),
                         _ when IsSignedRadixFunction(call.Name) => CompileSignedRadix(call),
                         "CLEAN" => CompileClean(call),
                         "NUMBERVALUE" => CompileNumberValue(call),
@@ -557,7 +558,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             || source.Contains("ARABIC(", StringComparison.OrdinalIgnoreCase)
             || source.Contains("DECIMAL(", StringComparison.OrdinalIgnoreCase)
             || source.Contains("BASE(", StringComparison.OrdinalIgnoreCase)
-            || HasSignedRadixSyntax(source);
+            || HasSignedRadixSyntax(source) || HasValueSyntax(source);
 
         bool IsWholeFormulaGroup(Frame frame, ReadOnlySpan<char> remainder)
         {
