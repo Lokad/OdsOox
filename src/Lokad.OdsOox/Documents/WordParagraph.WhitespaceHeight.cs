@@ -16,6 +16,17 @@ internal sealed partial class WordParagraph
     private static bool SameMetrics(WordRunFormat left, WordRunFormat right) =>
         SameLineFace(left, right) && SameLineSize(left, right) && left.Emphasis == right.Emphasis;
 
+    private static bool IsLatinLineText(ReadOnlySpan<char> text)
+    {
+        if (!text.ContainsAnyExceptInRange(' ', '~')) { return true; }
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value is '\t' or ' ' or '\u2002' or '\u2003' or '\u2005' or '\u00A0') { continue; }
+            if (OdfTextScript.Classify(rune) != TextScript.Latin) { return false; }
+        }
+        return true;
+    }
+
     // Writer can skip whitespace portions on mixed lines. If all runs use the
     // same line metrics, taking their maximum is independent of that choice.
     // Compare with the paragraph's metrics over the whole paragraph because a
@@ -36,13 +47,7 @@ internal sealed partial class WordParagraph
             hasWhitespace = hasWhitespace || text.ContainsAny(AffectedCharacters);
             if (hasOtherMetrics) { return; }
             ObserveFont(format);
-            if (!text.ContainsAnyExceptInRange(' ', '~')) { return; }
-            foreach (var rune in text.EnumerateRunes())
-            {
-                if (rune.Value is '\t' or ' ' or '\u2002' or '\u2003' or '\u2005' or '\u00A0') { continue; }
-                if (OdfTextScript.Classify(rune) != TextScript.Latin)
-                { hasOtherMetrics = true; break; }
-            }
+            hasOtherMetrics = hasOtherMetrics || !IsLatinLineText(text);
         }
 
         public void ObserveToken(WordRunFormat format, bool tab)

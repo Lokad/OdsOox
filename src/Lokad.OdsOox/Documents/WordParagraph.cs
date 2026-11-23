@@ -135,9 +135,11 @@ internal sealed partial class WordParagraph : IDisposable
             if (revisionMembership?.Active.Count > 0) { context.Unsupported("Expanded repeat boundaries leave this deletion inside an insertion; its history fragments retain no insertion membership."); }
             await SwitchLinkAsync(null).ConfigureAwait(false);
             using var history = new WordParagraph(writer, sourceFont, paragraphDefault, textDefault, trackScripts, bindStyles, revisions, source, links, combinationIds, budget, context);
+            history.hiddenTextLineHeight = hiddenTextLineHeight.ForNestedContent();
             history.style = sourceStyle; history.link = sourceLink; history.content = sourceContent && precedingRawSpace != RawSpaceState.Written; history.textScript = sourceScript;
             if (precedingRawSpace == RawSpaceState.Trimmed) { history.pendingSpace = (sourceFont, sourceStyle, sourceLink); }
             await write(history).ConfigureAwait(false); await history.FinishAsync().ConfigureAwait(false);
+            hiddenTextLineHeight.ObserveOpaqueContent(history.hiddenTextLineHeight.HasHiddenText);
         }
     }
 
@@ -267,7 +269,9 @@ internal sealed partial class WordParagraph : IDisposable
         await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
         await StartRunAsync().ConfigureAwait(false);
-        await WritePropertiesAsync(EffectiveFont, style, frame.Baseline, false, null).ConfigureAwait(false);
+        var format = EffectiveFont;
+        if (frame.Inline) { hiddenTextLineHeight.ObserveOpaqueContent(format.Hidden == true); }
+        await WritePropertiesAsync(format, style, frame.Baseline, false, null).ConfigureAwait(false);
         if (frame is ImageFrame picture) { links.UseImage(picture.Image); }
         else if (frame is WordShapeFrame shape)
         {
@@ -326,6 +330,7 @@ internal sealed partial class WordParagraph : IDisposable
         var precedingLine = terminalLine;
         var effective = EffectiveFont;
         whitespaceLineHeight.ObserveToken(effective, token == "tab");
+        hiddenTextLineHeight.ObserveToken(effective, token == "br");
         // A leading break ends the marker-only first line of a start-aligned note.
         if (token == "br") { pendingNoteNumberGap = false; }
         await StartRunAsync().ConfigureAwait(false);
@@ -384,6 +389,7 @@ internal sealed partial class WordParagraph : IDisposable
         await DocxWriter.Start(writer, "rubyBase").ConfigureAwait(false);
         using (var baseParagraph = new WordParagraph(writer, font, paragraphDefault, textDefault, trackScripts, bindStyles, null, null, links, combinationIds, budget, context))
         {
+            baseParagraph.hiddenTextLineHeight = hiddenTextLineHeight.ForNestedContent();
             baseParagraph.style = style;
             baseParagraph.rubyText = true;
             baseParagraph.content = continued;
@@ -391,6 +397,7 @@ internal sealed partial class WordParagraph : IDisposable
             await writeBase(baseParagraph).ConfigureAwait(false);
             if (baseParagraph.pendingSpace is { } trailing) { pendingSpace = (trailing.Font, trailing.Style, link); }
             await baseParagraph.FinishAsync().ConfigureAwait(false);
+            hiddenTextLineHeight.ObserveOpaqueContent(guideFont.Hidden == true || baseParagraph.hiddenTextLineHeight.HasHiddenText);
             textScript = baseParagraph.textScript;
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -411,6 +418,7 @@ internal sealed partial class WordParagraph : IDisposable
         if (body) { await DocxWriter.Start(writer, "r").ConfigureAwait(false); }
         else { await StartRunAsync().ConfigureAwait(false); }
         var noteFont = EffectiveFont.Overlay(patch);
+        hiddenTextLineHeight.ObserveOpaqueContent(noteFont.Hidden == true);
         if (note.Mark is null) { RequireOrdinaryText(noteFont); }
         await WritePropertiesAsync(note.Mark is { } label ? noteFont.ForLabel(label, context) : noteFont, citationStyle ?? style, 0, citationStyle is null, null).ConfigureAwait(false);
         if (!body || note.Mark is null)
@@ -456,9 +464,11 @@ internal sealed partial class WordParagraph : IDisposable
         await SwitchLinkAsync(link).ConfigureAwait(false);
         if (field is not null)
         {
+            var format = EffectiveFont;
+            hiddenTextLineHeight.ObserveOpaqueContent(format.Hidden == true);
             await FieldMarkerAsync("begin", field).ConfigureAwait(false);
             await StartRunAsync().ConfigureAwait(false);
-            await WritePropertiesAsync(EffectiveFont, style, 0, false, null).ConfigureAwait(false);
+            await WritePropertiesAsync(format, style, 0, false, null).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null ? "instrText" : "delInstrText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(" ").ConfigureAwait(false);
@@ -535,7 +545,10 @@ internal sealed partial class WordParagraph : IDisposable
             }
         }
         if (collectingKumimoji)
-        { text = text[(await ReadKumimojiAsync(text, value, id, hyperlink).ConfigureAwait(false))..]; }
+        {
+            hiddenTextLineHeight.ObserveOpaqueContent(value.Hidden == true);
+            text = text[(await ReadKumimojiAsync(text, value, id, hyperlink).ConfigureAwait(false))..];
+        }
         if (nativeCombination is not null && combinedLatinLetters >= 0) { ObserveCombinationText(text.Span); }
         if (!text.IsEmpty) { await AppendRunAsync(text, value, id, hyperlink).ConfigureAwait(false); }
     }
@@ -658,6 +671,7 @@ internal sealed partial class WordParagraph : IDisposable
         async Task RunAsync(string text, WordRunFormat format, string? id, bool complexScript)
         {
             whitespaceLineHeight.ObserveText(text, format);
+            hiddenTextLineHeight.ObserveText(text, format, nativeCombination is not null);
             var precedingLine = terminalLine;
             await StartRunAsync().ConfigureAwait(false);
             await WritePropertiesAsync(format.ForTextCase(text, context), id, 0, false, nativeCombination, complexScript).ConfigureAwait(false);
@@ -702,6 +716,9 @@ internal sealed partial class WordParagraph : IDisposable
     }
 
     private static bool SameLineFace(WordRunFormat left, WordRunFormat right) =>
+        SameLineTypeface(left, right) && left.Hidden.GetValueOrDefault() == right.Hidden.GetValueOrDefault();
+
+    private static bool SameLineTypeface(WordRunFormat left, WordRunFormat right) =>
         StringComparer.OrdinalIgnoreCase.Equals(left.Font, right.Font) &&
         StringComparer.OrdinalIgnoreCase.Equals(left.AsianFont ?? left.Font, right.AsianFont ?? right.Font) &&
         StringComparer.OrdinalIgnoreCase.Equals(left.ComplexFont ?? left.Font, right.ComplexFont ?? right.Font) &&
@@ -711,7 +728,7 @@ internal sealed partial class WordParagraph : IDisposable
         (left.AsianItalic ?? left.Italic).GetValueOrDefault() == (right.AsianItalic ?? right.Italic).GetValueOrDefault() &&
         (left.ComplexBold ?? left.Bold).GetValueOrDefault() == (right.ComplexBold ?? right.Bold).GetValueOrDefault() &&
         (left.ComplexItalic ?? left.Italic).GetValueOrDefault() == (right.ComplexItalic ?? right.Italic).GetValueOrDefault() &&
-        left.Position == right.Position && left.Hidden.GetValueOrDefault() == right.Hidden.GetValueOrDefault();
+        left.Position == right.Position;
 
     private static bool SameLineSize(WordRunFormat left, WordRunFormat right) =>
         left.Size?.HalfPoints == right.Size?.HalfPoints &&

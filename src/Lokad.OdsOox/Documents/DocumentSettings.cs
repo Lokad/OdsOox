@@ -38,6 +38,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool HasFloatingPictureClippingPolicy { get; private set; }
     public bool? TableRowKeep { get; private set; }
     public bool HasWhitespaceLineHeightPolicy { get; private set; }
+    public bool? IgnoreHiddenCharsForLineCalculation { get; private set; }
     public bool UsesFormerObjectPositioning => formerObjectPositioning ?? configuration;
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
@@ -200,6 +201,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "ClippedPictures") => Property.ClippedPictures,
                     (Group.Configuration, "TableRowKeep") => Property.TableRowKeep,
                     (Group.Configuration, "IgnoreTabsAndBlanksForLineCalculation") => Property.WhitespaceLineHeight,
+                    (Group.Configuration, "IgnoreHiddenCharsForLineCalculation") => Property.HiddenTextLineHeight,
                     (Group.Configuration, "DoNotCaptureDrawObjsOnPage") => Property.DoNotCaptureDrawingsOnPage,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
@@ -389,6 +391,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ClippedPictures: HasFloatingPictureClippingPolicy = true; break;
                     case Property.TableRowKeep: TableRowKeep = value; break;
                     case Property.WhitespaceLineHeight: HasWhitespaceLineHeightPolicy = true; break;
+                    case Property.HiddenTextLineHeight: IgnoreHiddenCharsForLineCalculation = value; break;
                     case Property.ConsiderWrapPosition: ConsiderWrapOnObjectPosition = value; break;
                     case Property.DoNotCaptureDrawingsOnPage: doNotCaptureDrawingsOnPage = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
@@ -560,7 +563,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
         ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, FrameOffsets, VerticalFrameOffsets,
-        DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep, WhitespaceLineHeight,
+        DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
+        WhitespaceLineHeight, HiddenTextLineHeight,
         Count
     }
 }
