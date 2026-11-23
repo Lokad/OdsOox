@@ -84,6 +84,7 @@ internal sealed class TextNumbering : IDisposable
     private readonly Dictionary<XmlSourcePosition, TextStyleReference> hints = [];
     private long retained;
     public bool ShowsEmptyListSuffix { get; private set; }
+    public bool UseOldNumbering { get; private set; }
     public bool UsesExplicitListTabs { get; private set; }
     public string? LaterListTabPart { get; private set; }
     public IEnumerable<WordListPattern> Patterns => patterns.Values;
@@ -135,9 +136,10 @@ internal sealed class TextNumbering : IDisposable
         return null;
     }
 
-    public void Prepare(bool showsEmptyListSuffix)
+    public void Prepare(bool showsEmptyListSuffix, bool useOldNumbering)
     {
         ShowsEmptyListSuffix = showsEmptyListSuffix;
+        UseOldNumbering = useOldNumbering;
         var part = context.Part;
         foreach (var definition in definitions.Values)
         {
@@ -246,7 +248,7 @@ internal sealed class TextNumbering : IDisposable
         return pattern;
     }
 
-    public WordListParagraph Numbering(WordListPattern pattern, IReadOnlyList<ListCounter> counters)
+    public WordListParagraph Numbering(WordListPattern pattern, IReadOnlyList<ListCounter> counters, bool bindUncountedAncestors)
     {
         var level = counters.Count - 1;
         var counter = counters[level];
@@ -258,7 +260,7 @@ internal sealed class TextNumbering : IDisposable
             {
                 if (index < instance.Ancestors.Count)
                 {
-                    reusable &= instance.Ancestors[index] == (counters[index].HasNumber ? counters[index].Value : null);
+                    reusable &= instance.Ancestors[index] == AncestorValue(index);
                 }
                 else { reusable &= instance.Values[index] is { } value && counters[index].HasNumber && value == counters[index].Value; }
             }
@@ -269,7 +271,8 @@ internal sealed class TextNumbering : IDisposable
             long literalCharacters = 0;
             for (var index = 0; index < level; index++)
             {
-                if (counters[index].HasNumber) { literalCharacters = checked(literalCharacters + LiteralLength(counters[index].Value, pattern.Levels[index].Format)); }
+                if (AncestorValue(index) is { } value)
+                { literalCharacters = checked(literalCharacters + LiteralLength(value, pattern.Levels[index].Format)); }
             }
             long characters = 0;
             foreach (var definition in pattern.Levels) { characters = checked(characters + definition.Text.Length); }
@@ -280,18 +283,20 @@ internal sealed class TextNumbering : IDisposable
                 {
                     if (definition.Text[index] != '%' || definition.Text[index + 1] is < '1' or > '9') { continue; }
                     var ancestor = definition.Text[++index] - '1';
-                    if (ancestor < level && counters[ancestor].HasNumber)
-                    { expandedCharacters = checked(expandedCharacters + LiteralLength(counters[ancestor].Value, pattern.Levels[ancestor].Format)); }
+                    if (ancestor < level && AncestorValue(ancestor) is { } value)
+                    { expandedCharacters = checked(expandedCharacters + LiteralLength(value, pattern.Levels[ancestor].Format)); }
                 }
             }
             // Custom templates may repeat ancestors. Charge every expanded occurrence and
             // builder/copy overlap before materializing either symbols or override strings.
             AdmitScratch(checked(65536 + characters * 12 + literalCharacters * 8 + expandedCharacters * 8));
-            var ancestors = counters.Take(level).Select(c => c.HasNumber ? (int?)c.Value : null).ToArray();
+            var ancestors = new int?[level];
             var literals = new string?[level];
             for (var index = 0; index < level; index++)
             {
-                if (ancestors[index] is { } value) { literals[index] = Literal(value, pattern.Levels[index].Format); }
+                ancestors[index] = AncestorValue(index);
+                if (ancestors[index] is { } value)
+                { literals[index] = Literal(value, pattern.Levels[index].Format, uncounted: !counters[index].HasNumber); }
             }
             var overrides = new WordListLevel?[9];
             string? labelWarning = null;
@@ -313,7 +318,8 @@ internal sealed class TextNumbering : IDisposable
             foreach (var definition in overrides) { retainedText = checked(retainedText + (definition?.Text.Length ?? 0)); }
             Admit(checked(4096 + retainedText * 4));
             var starts = pattern.Levels.Select(l => l.Start).ToArray();
-            for (var index = 0; index < counters.Count; index++) { if (counters[index].HasNumber) { starts[index] = counters[index].Value; } }
+            for (var index = 0; index < level; index++) { if (ancestors[index] is { } value) { starts[index] = value; } }
+            if (counter.HasNumber) { starts[level] = counter.Value; }
             instance = new(instances.Count + 1, pattern.Id, pattern, starts, ancestors, overrides);
             instances.Add(instance);
             counter.Domain.Current = instance;
@@ -322,6 +328,13 @@ internal sealed class TextNumbering : IDisposable
         instance.Values[level] = counter.Value;
         for (var index = level + 1; index < 9; index++) { instance.Values[index] = null; }
         return new(instance.Id, level, (instance.Overrides[level] ?? pattern.Levels[level]).Layout);
+
+        int? AncestorValue(int index)
+        {
+            var ancestor = counters[index];
+            if (ancestor.HasNumber) { return ancestor.Value; }
+            return bindUncountedAncestors ? pattern.Levels[index].Start - 1 : null;
+        }
     }
 
     public WordListParagraph ApplyIndentTab(WordListParagraph list, WordParagraphFormat paragraph, bool relative)
@@ -486,13 +499,13 @@ internal sealed class TextNumbering : IDisposable
         _ => 16
     };
 
-    private string Literal(int value, string format)
+    private string Literal(int value, string format, bool uncounted)
     {
         if (format == "none" || format == "bullet") { return ""; }
         if (format == "decimal") { return value.ToString(CultureInfo.InvariantCulture); }
         if (value == 0)
         {
-            context.Unsupported("A zero ancestor counter has no alphabetic or Roman symbol; its prefix uses decimal zero.");
+            if (!uncounted) { context.Unsupported("A zero ancestor counter has no alphabetic or Roman symbol; its prefix uses decimal zero."); }
             return "0";
         }
         if (format is "upperLetter" or "lowerLetter")

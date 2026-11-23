@@ -353,8 +353,10 @@ require loss permission. These fallbacks retain item text.
 
 Headings share the paragraph/list path and preserve actual outline levels 1–9 without invented
 formatting. The document outline style controls labels/layout; heading style overrides share its
-counters. Missing ancestors consume initial values; higher headings reset lower counters and
-suppression does not advance them. Enabled restarts use an explicit start or zero when absent;
+counters. With `UseOldNumbering=true`, a missing ancestor displays its start minus one and its
+first actual heading uses the start. A Writer configuration group without the flag uses the same
+policy. Otherwise missing ancestors consume their initial values. Higher headings reset lower
+counters and suppression does not advance them. Enabled restarts use an explicit start or zero when absent;
 an inactive start does not restart. Headings in ordinary lists use the list counters independently.
 Paragraph default-outline metadata
 is retained, while existing ordinary paragraphs explicitly suppress inherited outline assignment.

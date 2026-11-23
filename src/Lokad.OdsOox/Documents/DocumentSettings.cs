@@ -20,6 +20,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? SingleColumnBreakAsPageBreak { get; private set; }
     public bool FootnotesAtPageEnd { get; private set; }
     public bool ShowsEmptyListSuffix { get; private set; }
+    public bool UseOldNumbering { get; private set; }
     public bool HasFormProtectionMode => protectForm is not null;
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
@@ -32,7 +33,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.FormerLineSpacing | Property.ShrinkFirstLine | Property.LegacySmallCaps
         | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition
         | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
-        | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument)) != Property.None;
+        | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument
+        | Property.OldNumbering)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -72,6 +74,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             {
                 if (configuration) { context.Invalid("The document configuration settings set is duplicated."); }
                 configuration = true; xml.CheckAttributes((Config, "name")); groups[depth] = Group.Configuration;
+                // Writer uses legacy numbering when an imported configuration omits its flag.
+                UseOldNumbering = true;
             }
             else
             {
@@ -132,6 +136,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "SaveGlobalDocumentLinks") => Property.SaveGlobalDocumentLinks,
                     (Group.Configuration, "LinkUpdateMode") => Property.LinkUpdateMode,
                     (Group.Configuration, "IsLabelDocument") => Property.LabelDocument,
+                    (Group.Configuration, "UseOldNumbering") => Property.OldNumbering,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
                     (Group.Configuration, "RsidRoot") => Property.RevisionRoot,
                     (Group.Configuration, "Rsid") => Property.RevisionSession,
@@ -272,6 +277,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         break;
                     case Property.FootnotesAtPageEnd: FootnotesAtPageEnd = value; break;
                     case Property.EmptyListSuffix: ShowsEmptyListSuffix = value; break;
+                    case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
@@ -431,5 +437,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36, LegacySmallCaps = 1UL << 37,
         TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40,
         SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
-        FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47 }
+        FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47,
+        OldNumbering = 1UL << 48 }
 }

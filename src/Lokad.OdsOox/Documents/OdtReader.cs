@@ -50,7 +50,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         styles.Prepare(settings.TabsRelativeToIndent);
         pages.LineNumbering?.Prepare(styles, context);
         Notes.Prepare(styles);
-        numbering.Prepare(settings.ShowsEmptyListSuffix);
+        numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering);
         tables.Prepare();
         graphics.Prepare();
         pages.Prepare(contentNeeds.PageSequence);

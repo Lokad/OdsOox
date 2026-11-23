@@ -134,6 +134,17 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("string", "false", false)]
+    [InlineData("boolean", "YES", false)]
+    [InlineData("boolean", "false", true)]
+    public async Task WriterOldNumberingRequiresOneTypedBoolean(string type, string value, bool duplicate)
+    {
+        var item = Item("UseOldNumbering", type, value);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Theory]
     [InlineData("false", null)]
     [InlineData("true", null)]
     [InlineData(" 0 ", "false")]

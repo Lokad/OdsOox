@@ -165,7 +165,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                         }
                         frame.State.Counter.HasNumber = true;
                     }
-                    var layout = numbered ? numbering.Numbering(frame.Pattern, counters)
+                    var layout = numbered ? numbering.Numbering(frame.Pattern, counters, bindUncountedAncestors: false)
                         : new WordListParagraph(null, frame.Level, frame.Pattern.Levels[frame.Level].Layout);
                     await paragraph(xml, writer, layout).ConfigureAwait(false);
                     frame.FirstParagraph = false;

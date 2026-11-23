@@ -73,6 +73,56 @@ public sealed class TextDocumentHeadingTests
         await Inspect(await ConvertBytes(input), path => Assert.Equal(new[] { "1.b)", "2.", "2.b)" }, DocumentNumbering.Labels(path)));
     }
 
+    [Theory]
+    [InlineData("omitted", true)]
+    [InlineData(" &#x9;1 ", true)]
+    [InlineData("false", false)]
+    [InlineData("view", false)]
+    public async Task WriterOutlinePolicyDeterminesWhetherMissingAncestorsCount(string mode, bool legacy)
+    {
+        var body = H(2, "first child", "") + H(2, "second child", "") + H(1, "first parent", "") + H(2, "third child", "");
+        using var input = Package(body, "", "<office:styles>" + Outline + "</office:styles>");
+        var setting = mode == "omitted" ? DocumentSettingsTests.Item("SaveGlobalDocumentLinks", "boolean", "false")
+            : DocumentSettingsTests.Item("UseOldNumbering", "boolean", mode);
+        var groups = mode == "view"
+            ? DocumentSettingsTests.Group("view-settings", DocumentSettingsTests.Item("InBrowseMode", "boolean", "false"))
+            : DocumentSettingsTests.Group("configuration-settings", setting);
+        DocumentSettingsTests.AddSettings(input, groups);
+
+        await Inspect(await ConvertBytes(input), path =>
+        {
+            Assert.Equal(legacy ? ["0.b)", "0.c)", "1.", "1.b)"] : new[] { "1.b)", "1.c)", "2.", "2.b)" },
+                DocumentNumbering.Labels(path));
+            Assert.Equal(new[] { 2, 2, 1, 2 }, DocumentOutline.Read(path).Select(heading => heading.Level));
+        });
+    }
+
+    [Theory]
+    [InlineData(4, 7, "III.f.2)", "IV)", "IV.f.2)", "IV.g)")]
+    [InlineData(1, 1, "0.0.2)", "I)", "I.0.2)", "I.a)")]
+    public async Task LegacyAncestorTextUsesTheNumberFormatAndStartWithoutCounting(int root, int middle,
+        string initial, string firstRoot, string skipped, string firstMiddle)
+    {
+        var outline = $"""
+            <text:outline-style style:name="O">
+              <text:outline-level-style text:level="1" style:num-format="I" text:start-value="{root}" style:num-suffix=")"/>
+              <text:outline-level-style text:level="2" style:num-format="a" text:start-value="{middle}" text:display-levels="2" style:num-suffix=")"/>
+              <text:outline-level-style text:level="3" style:num-format="1" text:start-value="2" text:display-levels="3" style:num-suffix=")"/>
+            </text:outline-style>
+            """;
+        using var input = Package(H(3, "initial", "") + H(1, "root", "") + H(3, "skipped", "") + H(2, "middle", ""), "",
+            "<office:styles>" + outline + "</office:styles>");
+        DocumentSettingsTests.AddSettings(input,
+            DocumentSettingsTests.Group("configuration-settings", DocumentSettingsTests.Item("UseOldNumbering", "boolean", "true")));
+
+        await Inspect(await ConvertBytes(input), path =>
+        {
+            Assert.Equal(new[] { initial, firstRoot, skipped, firstMiddle }, DocumentNumbering.Labels(path));
+            using var package = ZipFile.OpenRead(path);
+            Assert.Null(package.GetEntry("word/settings.xml"));
+        });
+    }
+
     [Fact]
     public async Task HeadingListStyleFormatsShareCountersAndEmptyOverrideReturnsToOutline()
     {

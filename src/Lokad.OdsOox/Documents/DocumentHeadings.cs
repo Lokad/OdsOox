@@ -34,11 +34,14 @@ internal sealed class DocumentHeadings(TextNumbering numbering, IMemoryBudget bu
         }
         var levels = format.Levels ??= numbering.ResolveLevels(definition, null, 0);
         while (counters.Count <= level) { counters.Add(new(0, domain)); }
-        for (var ancestor = 0; ancestor < level; ancestor++)
+        if (!numbering.UseOldNumbering)
         {
-            if (counters[ancestor].HasNumber) { continue; }
-            counters[ancestor].Value = levels[ancestor].Start;
-            counters[ancestor].HasNumber = true;
+            for (var ancestor = 0; ancestor < level; ancestor++)
+            {
+                if (counters[ancestor].HasNumber) { continue; }
+                counters[ancestor].Value = levels[ancestor].Start;
+                counters[ancestor].HasNumber = true;
+            }
         }
         var counter = counters[level];
         if (restart)
@@ -66,7 +69,7 @@ internal sealed class DocumentHeadings(TextNumbering numbering, IMemoryBudget bu
         {
             active.Add(counters[index]);
         }
-        return (level, numbering.Numbering(pattern, active));
+        return (level, numbering.Numbering(pattern, active, bindUncountedAncestors: numbering.UseOldNumbering));
     }
 
     public void Dispose() => memory.Dispose();
