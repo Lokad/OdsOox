@@ -528,9 +528,9 @@ loss permission. Word limits the width of the hat and stretches the vector arrow
 
 Grouped sums, products and integrals retain their editable operands and bounds.
 Word uses n-ary operators for side bounds and editable limit elements for bounds
-above and below an inline operator. The named limit `lim` keeps its lower bound
-and grouped operand. Writer's `from` and `to` bounds retain their vertical placement.
-Mixed side and vertical StarMath bounds require loss permission.
+above and below an inline operator. Mixed bounds keep their individual positions.
+The named limits `lim`, `liminf` and `limsup` keep their lower bounds
+and grouped operands. Writer's `from` and `to` bounds retain their vertical placement.
 
 Fixed dimensions, custom offsets, floating placement, other stretching, and formula-specific formatting
 without a native mapping require loss permission. Supported expressions then use Word's

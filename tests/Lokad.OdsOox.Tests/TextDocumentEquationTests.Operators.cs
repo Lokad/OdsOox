@@ -60,16 +60,72 @@ public sealed partial class TextDocumentEquationTests
             : application.Descendants(Math + "lim").Single().Value);
     }
 
-    [Fact]
-    public async Task NamedLimitKeepsItsConditionAndFractionInsideTheFunction()
+    [Theory]
+    [InlineData("lim", "lim")]
+    [InlineData("lim inf", "liminf")]
+    [InlineData("lim sup", "limsup")]
+    public async Task NamedLimitKeepsItsConditionAndFractionInsideTheFunction(string name, string command)
     {
-        const string condition = "<munder><mi>lim</mi><mrow><mi>x</mi><mo stretchy=\"false\">→</mo><mn>0</mn></mrow></munder>";
-        using var source = OperatorInput("<mrow>" + condition + Fraction("a", "b") + "</mrow>", "lim from { x toward 0 } { a over b }");
+        var condition = $"""<munder><mi>{name}</mi><mrow><mi>x</mi><mo stretchy="false">→</mo><mn>0</mn></mrow></munder>""";
+        using var source = OperatorInput("<mrow>" + condition + Fraction("a", "b") + "</mrow>", command + " from { x toward 0 } { a over b }");
         var function = Assert.Single(ReadParagraph(await ConvertBytes(source)).Descendants(Math + "func"));
         var limit = Assert.Single(function.Element(Math + "fName")!.Elements(Math + "limLow"));
-        Assert.Equal("lim", limit.Element(Math + "e")?.Value);
+        var identifier = Assert.Single(limit.Element(Math + "e")!.Elements(Math + "r"));
+        Assert.Equal(name, identifier.Element(Math + "t")?.Value);
+        Assert.Equal("p", (string?)identifier.Element(Math + "rPr")?.Element(Math + "sty")?.Attribute(Math + "val"));
         Assert.Equal("x→0", limit.Element(Math + "lim")?.Value);
         Assert.Equal("ab", Assert.Single(function.Element(Math + "e")!.Elements(Math + "f")).Value);
+    }
+
+    [Theory]
+    [InlineData(true, "csub i rsup n")]
+    [InlineData(true, "rsup n csub i")]
+    [InlineData(false, "rsub i csup n")]
+    [InlineData(false, "csup n rsub i")]
+    public async Task AVerifiedMixedOperatorKeepsBothBoundPositions(bool lowerCentered, string script)
+    {
+        var head = lowerCentered
+            ? "<msup><munder><mo>∑</mo><mi>i</mi></munder><mi>n</mi></msup>"
+            : "<msub><mover><mo>∑</mo><mi>n</mi></mover><mi>i</mi></msub>";
+        using var source = OperatorInput("<mrow>" + head + Fraction("a", "b") + "</mrow>", "sum " + script + " { a over b }");
+        var function = Assert.Single(ReadParagraph(await ConvertBytes(source)).Descendants(Math + "func"));
+        var side = Assert.Single(function.Element(Math + "fName")!.Elements(Math + (lowerCentered ? "sSup" : "sSub")));
+        var vertical = Assert.Single(side.Element(Math + "e")!.Elements(Math + (lowerCentered ? "limLow" : "limUpp")));
+        Assert.Equal("∑", vertical.Element(Math + "e")?.Value);
+        Assert.Equal(lowerCentered ? "i" : "n", vertical.Element(Math + "lim")?.Value);
+        Assert.Equal(lowerCentered ? "n" : "i", side.Element(Math + (lowerCentered ? "sup" : "sub"))?.Value);
+        Assert.Equal("ab", Assert.Single(function.Element(Math + "e")!.Elements(Math + "f")).Value);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("false", true)]
+    public async Task MathMlMixedBoundsRespectMovableLimitsWithoutAnAnnotation(string? movableLimits, bool centered)
+    {
+        var attributes = movableLimits is null ? "" : $" movablelimits=\"{movableLimits}\"";
+        using var source = OperatorInput($"<mrow><msup><munder><mo{attributes}>∑</mo><mi>i</mi></munder><mi>n</mi></msup><mi>x</mi></mrow>", null);
+        var equation = Assert.Single(ReadParagraph(await ConvertBytes(source)).Descendants(Math + "oMath"));
+        var side = Assert.Single(equation.Descendants(Math + "sSup"));
+        Assert.Equal("n", side.Element(Math + "sup")?.Value);
+        if (centered)
+        {
+            Assert.Equal("i", side.Descendants(Math + "lim").Single().Value);
+            Assert.Equal("x", equation.Element(Math + "func")?.Element(Math + "e")?.Value);
+        }
+        else
+        {
+            Assert.Equal("i", side.Descendants(Math + "nary").Single().Element(Math + "sub")?.Value);
+            Assert.Equal("x", equation.Element(Math + "r")?.Value);
+        }
+    }
+
+    [Fact]
+    public async Task MixedBoundAnnotationsMustAgreeOnEachPlacement()
+    {
+        const string expression = "<mrow><msup><munder><mo>∑</mo><mi>i</mi></munder><mi>n</mi></msup><mi>x</mi></mrow>";
+        using var source = OperatorInput(expression, "sum csub i to n x");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(source));
+        Assert.Contains("StarMath authoring expression", error.Diagnostic.Message);
     }
 
     [Fact]

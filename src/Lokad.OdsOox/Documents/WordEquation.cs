@@ -138,7 +138,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 await End().ConfigureAwait(false);
                 return;
             }
-            if (node.Application is { } application)
+            // Preserve the nested scripts when inline MathML moves a vertical bound to the side.
+            if (node.Application is { } application && (application.Centered || !application.Mixed))
             {
                 await WriteOperatorAsync(application).ConfigureAwait(false);
                 return;
@@ -200,7 +201,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
 
         async Task WriteOperatorAsync(OperatorApplication application)
         {
-            var (head, symbol, lower, upper, operand, _, centered) = application;
+            var (head, symbol, lower, upper, operand, centered) = application;
             if (centered)
             {
                 if (operand is not null)
@@ -210,11 +211,15 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 }
                 // Word moves n-ary limits to the side in inline equations. Limit
                 // elements retain vertical placement and an editable base.
-                if (upper is not null) { await StartLimitAsync("limUpp").ConfigureAwait(false); }
-                if (lower is not null) { await StartLimitAsync("limLow").ConfigureAwait(false); }
+                var subscript = lower is { Vertical: false };
+                var script = subscript ? lower : upper is { Vertical: false } ? upper : null;
+                if (script is not null) { await StartBoundAsync(subscript ? "sSub" : "sSup").ConfigureAwait(false); }
+                if (upper is { Vertical: true }) { await StartBoundAsync("limUpp").ConfigureAwait(false); }
+                if (lower is { Vertical: true }) { await StartBoundAsync("limLow").ConfigureAwait(false); }
                 await WriteNodeAsync(head).ConfigureAwait(false);
-                if (lower is not null) { await EndLimitAsync(lower).ConfigureAwait(false); }
-                if (upper is not null) { await EndLimitAsync(upper).ConfigureAwait(false); }
+                if (lower is { Vertical: true } under) { await EndBoundAsync("lim", under.Expression).ConfigureAwait(false); }
+                if (upper is { Vertical: true } over) { await EndBoundAsync("lim", over.Expression).ConfigureAwait(false); }
+                if (script is { } side) { await EndBoundAsync(subscript ? "sub" : "sup", side.Expression).ConfigureAwait(false); }
                 if (operand is not null)
                 {
                     await End().ConfigureAwait(false);
@@ -231,20 +236,20 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             if (lower is null) { await Value("subHide", "1").ConfigureAwait(false); }
             if (upper is null) { await Value("supHide", "1").ConfigureAwait(false); }
             await End().ConfigureAwait(false);
-            await OptionalArgumentAsync("sub", lower).ConfigureAwait(false);
-            await OptionalArgumentAsync("sup", upper).ConfigureAwait(false);
+            await OptionalArgumentAsync("sub", lower?.Expression).ConfigureAwait(false);
+            await OptionalArgumentAsync("sup", upper?.Expression).ConfigureAwait(false);
             await OptionalArgumentAsync("e", operand).ConfigureAwait(false);
             await End().ConfigureAwait(false);
 
-            async Task StartLimitAsync(string limit)
+            async Task StartBoundAsync(string element)
             {
-                await Start(limit).ConfigureAwait(false);
+                await Start(element).ConfigureAwait(false);
                 await Start("e").ConfigureAwait(false);
             }
-            async Task EndLimitAsync(Node bound)
+            async Task EndBoundAsync(string name, Node bound)
             {
                 await End().ConfigureAwait(false);
-                await Argument("lim", bound).ConfigureAwait(false);
+                await Argument(name, bound).ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
             Task OptionalArgumentAsync(string name, Node? child) => child is null ? Empty(name) : Argument(name, child);
@@ -514,11 +519,15 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     return null;
                 }
                 application = BindOperator(children[0], symbol, children, name);
-                if (IsOperatorBound(application.Lower) || IsOperatorBound(application.Upper))
+                if (IsOperatorBound(application.Lower?.Expression) || IsOperatorBound(application.Upper?.Expression))
                 {
                     xml.Unsupported("This MathML bound uses an unqualified operator or accent; the equation is omitted.");
                     return null;
                 }
+            }
+            else if (name is "msub" or "msup")
+            {
+                application = BindMixedBounds(name, children[0], children[1]);
             }
             else if (name is "math" or "mrow" or "mtd" && children.Count == 2 && children[1].Name != "mo")
             {
@@ -625,8 +634,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     { xml.Unsupported("This operator's default MathML layout is unqualified; the operator text is retained."); }
                 }
             }
-            else if (name == "mi" && value == "lim" && style is (null or "p"))
-            { symbol = new OperatorSymbol(value, "lim", null, true); }
+            else if (name == "mi" && style is (null or "p")) { symbol = ReadNamedLimit(value); }
             return new Node(name, value, style ?? (name == "mi" && Rune.GetRuneAt(value, 0).Utf16SequenceLength == value.Length ? "i" : "p"), [])
             { Role = role, Symbol = symbol };
         }

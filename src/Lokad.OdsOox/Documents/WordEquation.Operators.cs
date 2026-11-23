@@ -8,7 +8,13 @@ internal sealed partial class WordEquation
     }
 
     internal sealed record OperatorApplication(
-        Node Head, OperatorSymbol Symbol, Node? Lower, Node? Upper, Node? Operand, bool Vertical, bool Centered);
+        Node Head, OperatorSymbol Symbol, OperatorBound? Lower, OperatorBound? Upper, Node? Operand, bool Centered)
+    {
+        public bool HasVerticalBounds => Lower is { Vertical: true } || Upper is { Vertical: true };
+        public bool Mixed => Lower is { } lower && Upper is { } upper && lower.Vertical != upper.Vertical;
+    }
+
+    internal readonly record struct OperatorBound(Node Expression, bool Vertical);
 
     private sealed partial class Parser
     {
@@ -31,6 +37,12 @@ internal sealed partial class WordEquation
         private static OperatorSymbol? GetLimitSymbol(Node node, string element)
             => node.Symbol is { } symbol && (!symbol.Named || element == "munder") ? symbol : null;
 
+        private static OperatorSymbol? ReadNamedLimit(string text)
+        {
+            var command = text switch { "lim" => "lim", "lim inf" => "liminf", "lim sup" => "limsup", _ => null };
+            return command is null ? null : new(text, command, null, true);
+        }
+
         // A single operator in an over- or underscript can supply the default
         // accent property. These bounds need an ordinary expression.
         private static bool IsOperatorBound(Node? bound)
@@ -44,16 +56,27 @@ internal sealed partial class WordEquation
         private OperatorApplication BindOperator(
             Node head, OperatorSymbol symbol, IReadOnlyList<Node> children, string element)
         {
-            var lower = element is "munder" or "munderover" or "msub" or "msubsup" ? children[1] : null;
-            var upper = element is "mover" or "munderover" or "msup" or "msubsup" ? children[^1] : null;
             var vertical = element is "mover" or "munder" or "munderover";
-            return new(head, symbol, lower, upper, null, vertical, vertical && (displayMath || !symbol.MovableLimits));
+            OperatorBound? lower = element is "munder" or "munderover" or "msub" or "msubsup" ? new(children[1], vertical) : null;
+            OperatorBound? upper = element is "mover" or "munderover" or "msup" or "msubsup" ? new(children[^1], vertical) : null;
+            return new(head, symbol, lower, upper, null, vertical && (displayMath || !symbol.MovableLimits));
+        }
+
+        private static OperatorApplication? BindMixedBounds(string element, Node basis, Node script)
+        {
+            if (basis.Application is not { Symbol.Named: false, Operand: null } vertical) { return null; }
+            return element switch
+            {
+                "msup" when vertical is { Lower.Vertical: true, Upper: null } => vertical with { Upper = new(script, false) },
+                "msub" when vertical is { Lower: null, Upper.Vertical: true } => vertical with { Lower = new(script, false) },
+                _ => null
+            };
         }
 
         private OperatorApplication? ApplyOperator(Node head, Node operand)
         {
             if (head.Application is { Operand: null } limits) { return limits with { Operand = operand }; }
-            if (head.Symbol is { Named: false } bare) { return new(head, bare, null, null, operand, false, false); }
+            if (head.Symbol is { Named: false } bare) { return new(head, bare, null, null, operand, false); }
             if (head.Name is "msub" or "msup" or "msubsup" && head.Children[0].Symbol is { Named: false } symbol)
             { return BindOperator(head.Children[0], symbol, head.Children, head.Name) with { Operand = operand }; }
             return null;

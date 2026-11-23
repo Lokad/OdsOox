@@ -42,22 +42,23 @@ internal sealed partial class WordEquation
 
             bool Operator(Node node, OperatorApplication application)
             {
-                var (_, symbol, lower, upper, operand, vertical, _) = application;
+                var (_, symbol, lower, upper, operand, _) = application;
+                var vertical = application.HasVerticalBounds;
                 if (vertical && !application.Centered && symbol.ExplicitMovableLimits == true) { return false; }
                 if (!Take(symbol.Command)) { return false; }
-                if (lower is not null && TakeLower())
+                if (lower is { } first && TakeLower(first.Vertical))
                 {
-                    if (!BoundOrOperand(lower)) { return false; }
+                    if (!BoundOrOperand(first.Expression)) { return false; }
                     lower = null;
                 }
-                if (upper is not null && (!(vertical ? Take("to") || Take("csup") : Take("rsup") || Take("^"))
-                    || !BoundOrOperand(upper))) { return false; }
-                if (lower is not null && (!TakeLower() || !BoundOrOperand(lower))) { return false; }
+                if (upper is { } high && (!(high.Vertical ? Take("to") || Take("csup") : Take("rsup") || Take("^"))
+                    || !BoundOrOperand(high.Expression))) { return false; }
+                if (lower is { } last && (!TakeLower(last.Vertical) || !BoundOrOperand(last.Expression))) { return false; }
                 if (operand is not null && !BoundOrOperand(operand)) { return false; }
                 if (vertical && !application.Centered) { node.Application = application with { Centered = true }; }
                 return true;
 
-                bool TakeLower() => vertical ? Take("from") || Take("csub") : Take("rsub") || Take("_");
+                bool TakeLower(bool aboveOrBelow) => aboveOrBelow ? Take("from") || Take("csub") : Take("rsub") || Take("_");
                 bool BoundOrOperand(Node argument) => Take("{") ? Match(argument, 0) && Take("}")
                     : argument.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" && Match(argument, 0);
             }
