@@ -233,6 +233,12 @@ internal sealed class TextNumbering : IDisposable
         }
         var pattern = new WordListPattern(name, compiled);
         if (patterns.TryGetValue(pattern, out var existing)) { ResetScratch(); return existing; }
+        foreach (var level in compiled)
+        {
+            if (WordLabelLimit(level.Text) is not { } warning) { continue; }
+            context.Unsupported(warning);
+            break;
+        }
         Admit(8192 + characters * 4);
         pattern.Id = patterns.Count;
         patterns.Add(pattern, pattern);
@@ -288,6 +294,7 @@ internal sealed class TextNumbering : IDisposable
                 if (ancestors[index] is { } value) { literals[index] = Literal(value, pattern.Levels[index].Format); }
             }
             var overrides = new WordListLevel?[9];
+            string? labelWarning = null;
             for (var index = level; index < overrides.Length; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -295,8 +302,12 @@ internal sealed class TextNumbering : IDisposable
                 if (level == 0 || !definition.CustomLabel && definition.Format is "bullet" or "none") { continue; }
                 var value = definition.CustomLabel ? BindCustomText(definition.Text, literals) : LegacyText(index, pattern.Levels, literals);
                 if (value != definition.Text)
-                { overrides[index] = WithLabel(definition, value) with { Start = index == level ? counter.Value : definition.Start }; }
+                {
+                    overrides[index] = WithLabel(definition, value) with { Start = index == level ? counter.Value : definition.Start };
+                    labelWarning ??= WordLabelLimit(value);
+                }
             }
+            if (labelWarning is not null) { context.Unsupported(labelWarning); }
             long retainedText = 0;
             foreach (var definition in overrides) { retainedText = checked(retainedText + (definition?.Text.Length ?? 0)); }
             Admit(checked(4096 + retainedText * 4));
@@ -343,6 +354,25 @@ internal sealed class TextNumbering : IDisposable
         if (!ShowsEmptyListSuffix && level.Format == "none" && text.Length == 0 && level.Layout.Suffix != "nothing")
         { return level with { Text = text, Layout = level.Layout with { Suffix = "nothing", Tab = null } }; }
         return text == level.Text ? level : level with { Text = text };
+    }
+
+    private static string? WordLabelLimit(string text)
+    {
+        // Word stores each numeric placeholder in one UTF-16 position before rendering its value.
+        var positions = 0;
+        var placeholders = 0;
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (text[index] == '%' && index + 1 < text.Length && text[index + 1] is >= '1' and <= '9')
+            {
+                if (++placeholders > 9)
+                { return "Word can display numeric list label placeholders after the ninth as literal text. The DOCX retains the complete pattern."; }
+                index++;
+            }
+            if (++positions > 31)
+            { return "Word can truncate a list label pattern longer than 31 UTF-16 positions. The DOCX retains the complete pattern."; }
+        }
+        return null;
     }
 
     private string LegacyText(int index, IReadOnlyList<WordListLevel> levels, IReadOnlyList<string?>? literals)

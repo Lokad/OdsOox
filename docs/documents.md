@@ -337,7 +337,12 @@ loss permission. Conflicts keep the named format or the bullet. Word can drop
 repeated current-level placeholders when saving after renumbering.
 
 A native list instance can use bound text for unavailable ancestor counters.
-Its current counter stays live. Affixed and supplementary-plane bullets use
+Its current counter stays live. Word can truncate patterns longer than 31 UTF-16
+positions, counting each numeric placeholder once. It can display placeholders
+after the ninth as literal text. These patterns require loss permission, and the
+DOCX retains the complete pattern.
+
+Affixed and supplementary-plane bullets use
 constant numbering templates. Image labels, synchronized letters (aa, ab, …),
 cross-level consecutive counters, per-item overrides, numbered paragraphs,
 non-100% relative bullets, percent affixes and unsupported legacy distances

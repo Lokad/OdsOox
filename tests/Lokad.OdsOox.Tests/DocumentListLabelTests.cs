@@ -14,6 +14,56 @@ public sealed class DocumentListLabelTests
     private const string List = "<text:list text:style-name=\"N\">" + Item + Item + "</text:list>";
 
     [Fact]
+    public async Task ThirtyOnePositionLabelKeepsItsSuffixAsTheCounterGrows()
+    {
+        var prefix = new string('a', 29);
+        var content = "<text:list text:style-name=\"N\"><text:list-item text:start-value=\"9\"><text:p>first</text:p></text:list-item>"
+            + Item + "</text:list>";
+        using var input = Package(content, AffixedListStyle(prefix), "");
+        Assert.Equal(new[] { prefix + "9!", prefix + "10!" }, Labels(await ConvertBytes(input)));
+    }
+
+    [Theory]
+    [InlineData("ab")]
+    [InlineData("😀")]
+    public async Task OverlongLabelsRequireLossPermissionAndKeepTheirPatterns(string ending)
+    {
+        var prefix = new string('a', 28) + ending;
+        using var input = Package(List, AffixedListStyle(prefix), "");
+        var bytes = await ConvertWithLabelWarning(input, "31 UTF-16 positions");
+        Assert.Equal(new[] { prefix + "1!", prefix + "2!" }, Labels(bytes));
+    }
+
+    [Fact]
+    public async Task TenPlaceholdersRequireLossPermissionEvenInAShortLabel()
+    {
+        var picture = Format("T", string.Concat(Enumerable.Repeat(One, 9)));
+        using var nine = Package(List, picture + Style("T", "1"), "");
+        Assert.Equal(new[] { new string('1', 9), new string('2', 9) }, Labels(await ConvertBytes(nine)));
+
+        using var ten = Package(List, Format("T", string.Concat(Enumerable.Repeat(One, 10))) + Style("T", "1"), "");
+        var bytes = await ConvertWithLabelWarning(ten, "after the ninth");
+        Assert.Equal(new[] { new string('1', 10), new string('2', 10) }, Labels(bytes));
+    }
+
+    [Theory]
+    [InlineData("999", false)]
+    [InlineData("1000", true)]
+    public async Task BoundAncestorTextCountsTowardTheOverrideLimit(string start, bool tooLong)
+    {
+        var prefix = new string('b', 25);
+        var definitions = "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\"/>"
+            + "<text:list-level-style-number text:level=\"2\" style:num-format=\"1\" text:display-levels=\"2\" style:num-prefix=\"" + prefix
+            + "\" style:num-suffix=\"!\"/></text:list-style>";
+        var content = "<text:list text:style-name=\"N\"><text:list-item text:start-value=\"" + start
+            + "\"><text:p>parent</text:p><text:list><text:list-item text:start-value=\"5\"><text:p>child</text:p></text:list-item>"
+            + "</text:list></text:list-item></text:list>";
+        using var input = Package(content, definitions, "");
+        var bytes = tooLong ? await ConvertWithLabelWarning(input, "31 UTF-16 positions") : await ConvertBytes(input);
+        Assert.Equal(new[] { start, prefix + start + ".5!" }, Labels(bytes));
+    }
+
+    [Fact]
     public async Task ReorderedRepeatedAncestorsBindThroughRestartsAndContinuation()
     {
         var definitions = Format("T", "<number:text>§ </number:text>" + Two + "<number:text> / </number:text>" + One + "<number:text> - </number:text>" + Two)
@@ -148,7 +198,28 @@ public sealed class DocumentListLabelTests
         var definitions = Format("T", picture) + "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"I\"/>"
             + "<text:list-level-style-number text:level=\"2\" style:num-format=\"a\" style:num-list-format-name=\"T\"/></text:list-style>";
         using var input = Package("<text:list text:style-name=\"N\"><text:list-item text:start-value=\"123\"><text:p>parent</text:p><text:list>" + Item + "</text:list></text:list-item></text:list>", definitions, "");
-        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), Convert, cancel, 16 * 1024 * 1024);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), static (source, output, budget, sink, token) =>
+            TextDocumentConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, token),
+            cancel, 16 * 1024 * 1024);
+    }
+
+    private static string AffixedListStyle(string prefix) => "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\""
+        + " style:num-format=\"1\" style:num-prefix=\"" + prefix + "\" style:num-suffix=\"!\"/></text:list-style>";
+
+    private static async Task<byte[]> ConvertWithLabelWarning(MemoryStream input, string expected)
+    {
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains(expected, error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        return bytes;
     }
 
     private static string Format(string name, string body) => "<number:num-list-format xmlns:number=\"" + Number + "\" style:name=\"" + name + "\">" + body + "</number:num-list-format>";

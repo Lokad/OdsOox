@@ -177,7 +177,9 @@ public sealed class InlineListLabelTests(InlineListLabelFixture fixture) : IClas
         var picture = string.Concat(Enumerable.Repeat("%1%/", 40)) + "%2%";
         var definitions = "<text:list-style style:name=\"N\">" + Level("%1%", "I", 1, "") + Level(picture, "a", 2, "") + "</text:list-style>";
         using var input = Package("<text:list text:style-name=\"N\"><text:list-item text:start-value=\"123\"><text:p>parent</text:p><text:list>" + Item + "</text:list></text:list-item></text:list>", definitions, "");
-        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), Convert, cancel, 16 * 1024 * 1024);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), static (source, output, budget, sink, token) =>
+            TextDocumentConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, token),
+            cancel, 16 * 1024 * 1024);
     }
 
     private static string Style(string picture, string format, int level, string attributes) => "<text:list-style style:name=\"N\">" + Level(picture, format, level, attributes) + "</text:list-style>";
