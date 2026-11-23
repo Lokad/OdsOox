@@ -2224,6 +2224,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "byte-character-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/byte-character-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/byte-character-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "roman-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/roman-formulas.ods.xml",

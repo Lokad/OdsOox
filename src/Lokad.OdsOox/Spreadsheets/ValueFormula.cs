@@ -8,17 +8,6 @@ internal sealed partial class OpenFormula
         + @"|([0-9]{1,2})/([0-9]{1,2})/([0-9]{2}|[0-9]{4})"
         + @"|([A-Za-z]{3,}) ([0-9]{1,2}),? ([0-9]{2}|[0-9]{4}))\z";
 
-    private static bool HasValueSyntax(string formula)
-    {
-        var remaining = formula.AsSpan();
-        while (remaining.IndexOf("VALUE(", StringComparison.OrdinalIgnoreCase) is var index && index >= 0)
-        {
-            if (index == 0 || !IdentifierCharacter(remaining[index - 1])) { return true; }
-            remaining = remaining[(index + "VALUE(".Length)..];
-        }
-        return false;
-    }
-
     private string? CompileValue(MappedCall call)
     {
         RequireArguments(call, 1);

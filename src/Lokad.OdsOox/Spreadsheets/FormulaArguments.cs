@@ -173,9 +173,9 @@ internal sealed partial class OpenFormula
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation || numericRadixFallback || IsSignedRadixFunction(call.Name) && call.Name.EndsWith("DEC", StringComparison.Ordinal)
-            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE",
+            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "CODE" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
-        var returnsText = call.Name is "UNICHAR" or "ROMAN" or "BASE" or Concatenate
+        var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference)

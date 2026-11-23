@@ -180,6 +180,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
+                        "CHAR" or "CODE" => CompileByteCharacter(call),
                         "ROMAN" => CompileRoman(call),
                         "ARABIC" => CompileArabic(call),
                         "DECIMAL" => CompileDecimal(call),
@@ -558,7 +559,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             || source.Contains("ARABIC(", StringComparison.OrdinalIgnoreCase)
             || source.Contains("DECIMAL(", StringComparison.OrdinalIgnoreCase)
             || source.Contains("BASE(", StringComparison.OrdinalIgnoreCase)
-            || HasSignedRadixSyntax(source) || HasValueSyntax(source);
+            || HasSignedRadixSyntax(source) || HasFunctionSyntax(source, "VALUE(")
+            || HasFunctionSyntax(source, "CHAR(") || HasFunctionSyntax(source, "CODE(");
 
         bool IsWholeFormulaGroup(Frame frame, ReadOnlySpan<char> remainder)
         {
@@ -767,6 +769,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
     private static bool IdentifierCharacter(char character) => char.IsLetterOrDigit(character) || character is '_' or '.';
 
+    private static bool HasFunctionSyntax(string formula, string opening)
+    {
+        var remaining = formula.AsSpan();
+        while (remaining.IndexOf(opening, StringComparison.OrdinalIgnoreCase) is var index && index >= 0)
+        {
+            if (index == 0 || !IdentifierCharacter(remaining[index - 1])) { return true; }
+            remaining = remaining[(index + opening.Length)..];
+        }
+        return false;
+    }
+
     private static void SkipQuoted(string expression, ref int index)
     {
         var quote = expression[index++];
@@ -938,7 +951,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
         || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name)
         || IsQuotientFunction(name) || IsDirectedRounding(name) || IsScalarFinance(name);
-    private static bool IsMappedTextFunction(string name) => name is "CLEAN" or "UNICHAR" or "NUMBERVALUE";
+    private static bool IsMappedTextFunction(string name) => name is "CHAR" or "CODE" or "CLEAN" or "UNICHAR" or "NUMBERVALUE";
     private static bool IsMappedScalarFunction(string name) => IsMappedTextFunction(name) || IsMappedScalarMath(name);
     private string? ScalarFunctionRequirement(bool allowCombinatorialArrays)
     {
