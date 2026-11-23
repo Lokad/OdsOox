@@ -64,7 +64,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         pages.LineNumbering?.Prepare(styles, context);
         Notes.Prepare(styles);
         numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering,
-            settings.ListLabelAlignmentIgnoresDirection(properties.Generator), settings.TabAtListIndent);
+            settings.ListLabelAlignmentIgnoresDirection(properties.Generator), settings.TabAtListIndent,
+            settings.UnbreakableNumberings == false);
         tables.Prepare();
         graphics.Prepare();
         pages.Prepare(contentNeeds.PageSequence);

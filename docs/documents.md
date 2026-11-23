@@ -370,6 +370,11 @@ positions, counting each numeric placeholder once. It can display placeholders
 after the ninth as literal text and drop a line feed inside a label. These
 patterns require loss permission, and the DOCX retains the complete pattern.
 
+Word keeps generated numeric labels together. `UnbreakableNumberings=false`
+requires loss permission for bound labels that can break. The fallback keeps
+editable numbering. An omitted setting uses ordinary native numbering. Writer
+can still wrap labels when it opens the source without an explicit setting.
+
 Affixed and supplementary-plane bullets use constant numbering templates.
 Image labels, synchronized letters (aa, ab, …),
 cross-level consecutive counters, per-item overrides, numbered paragraphs,

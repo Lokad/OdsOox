@@ -130,6 +130,7 @@ internal sealed class TextNumbering : IDisposable
     private long retained;
     private bool labelAlignmentIgnoresDirection;
     private bool tabAtListIndent;
+    private bool allowsNumberingBreaks;
     public bool ShowsEmptyListSuffix { get; private set; }
     public bool UseOldNumbering { get; private set; }
     public bool UsesExplicitListTabs { get; private set; }
@@ -204,12 +205,13 @@ internal sealed class TextNumbering : IDisposable
         return null;
     }
 
-    public void Prepare(bool showsEmptyListSuffix, bool useOldNumbering, bool ignoreLabelDirection, bool tabAtIndent)
+    public void Prepare(bool showsEmptyListSuffix, bool useOldNumbering, bool ignoreLabelDirection, bool tabAtIndent, bool allowsNumberingBreaks)
     {
         ShowsEmptyListSuffix = showsEmptyListSuffix;
         UseOldNumbering = useOldNumbering;
         labelAlignmentIgnoresDirection = ignoreLabelDirection;
         tabAtListIndent = tabAtIndent;
+        this.allowsNumberingBreaks = allowsNumberingBreaks;
         var part = context.Part;
         foreach (var definition in definitions.Values)
         {
@@ -399,6 +401,8 @@ internal sealed class TextNumbering : IDisposable
         for (var index = level + 1; index < 9; index++) { instance.Values[index] = null; }
         var effective = instance.Level(level);
         var layout = effective.Layout;
+        if (allowsNumberingBreaks && CanBreakLabel(effective, level, counter.Value))
+        { context.Unsupported("Word keeps numeric list labels together. The source allows this label to wrap and its editable numbering is retained."); }
         return new(instance.Id, level, layout) { VisibleLabel = effective.Text.Length != 0 };
 
         int? AncestorValue(int index)
@@ -407,6 +411,23 @@ internal sealed class TextNumbering : IDisposable
             if (ancestor.HasNumber) { return ancestor.Value; }
             return bindUncountedAncestors ? pattern.Levels[index].Start - 1 : null;
         }
+    }
+
+    private static bool CanBreakLabel(WordListLevel level, int index, int counter)
+    {
+        var label = level.Text;
+        if (label.Length == 0 || level.Format == "bullet") { return false; }
+        if (label.Length == 2 && label[0] == '%' && label[1] == '1' + index)
+        {
+            return level.Format switch
+            {
+                "decimal" => counter is < 0 or > 9,
+                "lowerLetter" or "upperLetter" => counter is < 1 or > 26,
+                "lowerRoman" or "upperRoman" => counter is not (1 or 5 or 10 or 50 or 100 or 500 or 1000),
+                _ => true
+            };
+        }
+        return label.Length > 1 && !(label.Length == 2 && char.IsSurrogatePair(label, 0));
     }
 
     public WordListParagraph ApplyIndentTab(WordListParagraph list, WordParagraphFormat paragraph, bool relative)
