@@ -17,7 +17,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool recommendReadOnly;
     private string? characterCompression;
     private uint? revisionRoot, revisionSession;
-    private Property seen;
+    private bool hasNativeSettings;
     public bool? TabsRelativeToIndent { get; private set; }
     public bool? SingleColumnBreakAsPageBreak { get; private set; }
     public bool FootnotesAtPageEnd { get; private set; }
@@ -39,19 +39,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool KeepsPageStartSpacing { get; private set; }
     public bool ProtectionEnablesTracking { get; private set; }
-    public bool Any => recommendReadOnly || revisionRoot is not null || revisionSession is not null
-        || (seen & ~(Property.ReadOnly | Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
-        | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey
-        | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession
-        | Property.FormerLineSpacing | Property.ShrinkFirstLine | Property.LegacySmallCaps
-        | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition
-        | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
-        | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument
-        | Property.OldNumbering | Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition
-        | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics | Property.ApplyParagraphMarkFormatToNumbering
-        | Property.ListLabelAlignmentIgnoresDirection | Property.TabAtListIndent | Property.TerminalBreakFont | Property.TerminalMarkFont
-        | Property.HiddenMarkPerLineProperties | Property.NoGapAfterNoteNumber | Property.UnbreakableNumberings
-        | Property.FieldAutoUpdate | Property.FrameOffsets | Property.VerticalFrameOffsets)) != Property.None;
+    public bool Any => recommendReadOnly || revisionRoot is not null || revisionSession is not null || hasNativeSettings;
 
     public bool ListLabelAlignmentIgnoresDirection(string? generator)
         => listLabelAlignmentIgnoresDirection ?? (configuration && UsesHistoricalListAlignment(generator.AsSpan()));
@@ -100,6 +88,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         var groups = new Group[3];
         var root = false; var settings = false; var view = false;
         var nonzeroViewArea = false;
+        var viewCoordinates = 0;
+        var seen = new bool[(int)Property.Count];
         var seenPrintSettings = OdfSettings.PrintSetting.None;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -219,10 +209,16 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }
-                if ((seen & property) != 0) { context.Invalid("A document settings property is duplicated."); }
-                seen |= property;
-                var viewArea = (property & Property.ViewArea) != 0;
-                var databaseName = (property & Property.DatabaseNames) != 0;
+                var index = (int)property;
+                if (seen[index]) { context.Invalid("A document settings property is duplicated."); }
+                seen[index] = true;
+                hasNativeSettings |= property is Property.Browse or Property.ExternalLeading or Property.UnderlineTrailingSpace
+                    or Property.ManualBreak or Property.TableGridHeight or Property.BalanceSpaces or Property.ParagraphSpacing
+                    or Property.PrinterLayout or Property.GutterAtTop or Property.PunctuationKerning or Property.Compression
+                    or Property.ShowChanges or Property.EmbedFonts or Property.EmbedSystemFonts or Property.ProtectForm;
+                var viewArea = property is Property.ViewAreaTop or Property.ViewAreaLeft or Property.ViewAreaWidth or Property.ViewAreaHeight;
+                if (viewArea) { viewCoordinates++; }
+                var databaseName = property is Property.EmbeddedDatabaseName or Property.DatabaseDataSource or Property.DatabaseCommand;
                 var type = property switch
                 {
                     _ when viewArea => "long",
@@ -397,11 +393,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
-        if (configuration && (seen & (Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition)) == 0)
+        if (configuration && !seen[(int)Property.IgnoreNumberedFirstLineIndent] && !seen[(int)Property.ConsiderWrapPosition])
         { IgnoreNumberedFirstLineIndent = true; }
         // Writer's complete zero rectangle is the default empty view area.
-        var area = seen & Property.ViewArea;
-        if (area != Property.None && (area != Property.ViewArea || nonzeroViewArea))
+        if (viewCoordinates != 0 && (viewCoordinates != 4 || nonzeroViewArea))
         { context.Unsupported("An incomplete or nonzero document view area has no native mapping and is omitted."); }
         if (revisionRoot is { } first && revisionSession is { } last && last < first)
         {
@@ -454,7 +449,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             try { context.Unsupported("Protected source sections require native form enforcement; the explicitly disabled document form mode cannot be retained independently."); }
             finally { context.Part = part; }
         }
-        protectForm = true; seen |= Property.ProtectForm;
+        protectForm = true; hasNativeSettings = true;
     }
 
     public async Task WritePropertiesAsync(XmlWriter writer, bool mirrorMargins)
@@ -518,24 +513,21 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     }
 
     private enum Group { None, Document, Settings, View, Configuration }
-    [Flags]
-    private enum Property : ulong { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
-        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192,
-        EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536, CollapseEmptyCells = 131072, WordTrailingBlanks = 262144, PageStartSpacing = 524288,
-        ViewAreaTop = 1 << 20, ViewAreaLeft = 1 << 21, ViewAreaWidth = 1 << 22, ViewAreaHeight = 1 << 23,
-        ViewArea = ViewAreaTop | ViewAreaLeft | ViewAreaWidth | ViewAreaHeight,
-        EmbeddedDatabaseName = 1 << 24, DatabaseDataSource = 1 << 25, DatabaseCommand = 1 << 26, DatabaseCommandType = 1 << 27,
-        DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType,
-        ApplyUserData = 1 << 28, RedlineProtectionKey = 1 << 29, SaveVersionOnClose = 1 << 30,
-        ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32, RevisionRoot = 1UL << 33, RevisionSession = 1UL << 34,
-        FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36, LegacySmallCaps = 1UL << 37,
-        TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40,
-        SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
-        FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47,
-        OldNumbering = 1UL << 48, IgnoreNumberedFirstLineIndent = 1UL << 49, ConsiderWrapPosition = 1UL << 50,
-        LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52, ApplyParagraphMarkFormatToNumbering = 1UL << 53,
-        ListLabelAlignmentIgnoresDirection = 1UL << 54, TabAtListIndent = 1UL << 55,
-        TerminalBreakFont = 1UL << 56, TerminalMarkFont = 1UL << 57, HiddenMarkPerLineProperties = 1UL << 58,
-        NoGapAfterNoteNumber = 1UL << 59, UnbreakableNumberings = 1UL << 60, FieldAutoUpdate = 1UL << 61,
-        FrameOffsets = 1UL << 62, VerticalFrameOffsets = 1UL << 63 }
+    private enum Property
+    {
+        None, Browse, ReadOnly, ExternalLeading, UnderlineTrailingSpace,
+        ManualBreak, TableGridHeight, BalanceSpaces, ParagraphSpacing, PrinterLayout,
+        GutterAtTop, RelativeTabs, PunctuationKerning, Compression, ShowChanges,
+        EmbedFonts, EmbedSystemFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,
+        PageStartSpacing, ViewAreaTop, ViewAreaLeft, ViewAreaWidth, ViewAreaHeight,
+        EmbeddedDatabaseName, DatabaseDataSource, DatabaseCommand, DatabaseCommandType, ApplyUserData,
+        RedlineProtectionKey, SaveVersionOnClose, ProtectBookmarks, ProtectFields, RevisionRoot,
+        RevisionSession, FormerLineSpacing, ShrinkFirstLine, LegacySmallCaps, TableCellParagraphSpacing,
+        TableCellLineSpacing, AlignTabStopPosition, SingleColumnBreakAsPageBreak, UpdateFromTemplate, SaveGlobalDocumentLinks,
+        FootnotesAtPageEnd, EmptyListSuffix, LinkUpdateMode, LabelDocument, OldNumbering,
+        IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
+        ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
+        NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, FrameOffsets, VerticalFrameOffsets,
+        Count
+    }
 }
