@@ -494,6 +494,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("UseOldPrinterMetrics", "boolean", "on")]
     [InlineData("UnxForceZeroExtLeading", "string", "false")]
     [InlineData("UnxForceZeroExtLeading", "boolean", "on")]
+    [InlineData("MathBaselineAlignment", "string", "true")]
+    [InlineData("MathBaselineAlignment", "boolean", "on")]
     [InlineData("OutlineLevelYieldsNumbering", "string", "false")]
     [InlineData("OutlineLevelYieldsNumbering", "boolean", "on")]
     [InlineData("ApplyParagraphMarkFormatToNumbering", "string", "true")]
@@ -518,6 +520,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("PrinterIndependentLayout", "string", "disabled")]
     [InlineData("UseOldPrinterMetrics", "boolean", "false")]
     [InlineData("UnxForceZeroExtLeading", "boolean", "false")]
+    [InlineData("MathBaselineAlignment", "boolean", "true")]
     [InlineData("OutlineLevelYieldsNumbering", "boolean", "true")]
     [InlineData("ApplyParagraphMarkFormatToNumbering", "boolean", "false")]
     [InlineData("ListLabelAlignmentIgnoresDirection", "boolean", "false")]
@@ -581,6 +584,21 @@ public sealed class DocumentLayoutSettingsTests
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         Assert.Equal(expected, await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
         Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
+    [Fact]
+    public async Task BothMathBaselineValuesAreInactiveInDocumentsWithoutEquations()
+    {
+        const string body = "<text:p>Before<text:line-break/>After</text:p>";
+        using var baseline = TextDocumentConversionTests.Package(body, "", "");
+        DocumentSettingsTests.AddSettings(baseline, Group(""));
+        var expected = await TextDocumentConversionTests.ConvertBytes(baseline);
+        foreach (var value in new[] { "true", "false" })
+        {
+            using var input = TextDocumentConversionTests.Package(body, "", "");
+            DocumentSettingsTests.AddSettings(input, Group(Item("MathBaselineAlignment", "boolean", value)));
+            Assert.Equal(expected, await TextDocumentConversionTests.ConvertBytes(input));
+        }
     }
 
     [Fact]

@@ -8,6 +8,8 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
     private const string MathMl = "http://www.w3.org/1998/Math/MathML";
     private const string OfficeMath = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
+    public static bool IsMathRoot(XmlPart xml) => xml.Is(MathMl, "math");
+
     public static async Task<(bool Recognized, WordEquation? Equation)> ReadObjectAsync(
         XmlPart xml, OdfPackage package, IMemoryBudget budget, ConversionContext context)
     {
@@ -47,7 +49,7 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
             }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (!xml.Is(MathMl, "math"))
+                if (!IsMathRoot(xml))
                 {
                     ReportOtherObject();
                     do { await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -209,7 +211,7 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
         public async Task<Node?> ReadPartAsync(XmlPart xml)
         {
             while (await xml.ReadAsync().ConfigureAwait(false) && xml.Reader.NodeType != XmlNodeType.Element) { }
-            if (!xml.Is(MathMl, "math")) { context.Invalid("The embedded formula content requires a MathML root."); }
+            if (!IsMathRoot(xml)) { context.Invalid("The embedded formula content requires a MathML root."); }
             var node = await ReadMathAsync(xml).ConfigureAwait(false);
             while (await xml.ReadAsync().ConfigureAwait(false)) { }
             return node;

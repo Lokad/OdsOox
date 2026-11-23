@@ -70,6 +70,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private LinkedTextFrames? linkedFrames;
     private TextFrameBindings? frameBindings;
     private bool noteMarkerPending;
+    private bool hasInlineEquation;
     private RevisionSource? deletionBody;
     private ParagraphContinuation? previousParagraph;
     public async Task ReadStylesAsync(DocumentSettings settings)
@@ -93,8 +94,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
             ? new DocumentInlineDrawings(settings.InlineDrawingPolicies, graphics, budget, context) : null;
-        if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true, inlineDrawings).ConfigureAwait(false); }
-        await ReadStylePartAsync("content.xml", false, inlineDrawings).ConfigureAwait(false);
+        var checkInlineMath = settings.HasMathBaselineAlignment && !package.HasEquationParts;
+        if (package.Contains("styles.xml"))
+        { await ReadStylePartAsync("styles.xml", true, inlineDrawings, checkInlineMath).ConfigureAwait(false); }
+        await ReadStylePartAsync("content.xml", false, inlineDrawings, checkInlineMath).ConfigureAwait(false);
+        if (settings.HasMathBaselineAlignment && (package.HasEquationParts || hasInlineEquation))
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("MathBaselineAlignment has no qualified Word editing policy for documents with equations. Lossy conversion uses native Word math alignment."); }
+            finally { context.Part = part; }
+        }
         if (settings.FieldAutoUpdate is { } automatic) { ApplyFieldRefreshPolicy(automatic); }
         var stylePart = context.Part;
         await fonts.PrepareAsync().ConfigureAwait(false);
@@ -214,7 +223,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { context.Part = part; }
     }
 
-    private async Task ReadStylePartAsync(string part, bool document, DocumentInlineDrawings? inlineDrawings)
+    private async Task ReadStylePartAsync(string part, bool document, DocumentInlineDrawings? inlineDrawings, bool checkInlineMath)
     {
         await using var stream = await package.OpenPartAsync(part).ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
@@ -270,6 +279,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             (document ? storyNeeds : contentNeeds).Observe(source, bodyStory);
             inlineDrawings?.Observe(source, document, groupMember);
+            if (checkInlineMath && !hasInlineEquation) { hasInlineEquation = WordEquation.IsMathRoot(source); }
         }
     }
 

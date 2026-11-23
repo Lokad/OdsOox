@@ -30,6 +30,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool NoGapAfterNoteNumber { get; private set; }
     public bool? UnbreakableNumberings { get; private set; }
     public bool? FieldAutoUpdate { get; private set; }
+    public bool HasMathBaselineAlignment { get; private set; }
     public bool? AddFrameOffsets { get; private set; }
     public bool? AddVerticalFrameOffsets { get; private set; }
     public bool? ConsiderWrapOnObjectPosition { get; private set; }
@@ -194,6 +195,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "UnbreakableNumberings") => Property.UnbreakableNumberings,
                     (Group.Configuration, "FieldAutoUpdate") => Property.FieldAutoUpdate,
                     (Group.Configuration, "ChartAutoUpdate") => Property.ChartAutoUpdate,
+                    (Group.Configuration, "MathBaselineAlignment") => Property.MathBaselineAlignment,
                     (Group.Configuration, "AddFrameOffsets") => Property.FrameOffsets,
                     (Group.Configuration, "AddVerticalFrameOffsets") => Property.VerticalFrameOffsets,
                     (Group.Configuration, "UseFormerObjectPositioning") => Property.FormerObjectPositioning,
@@ -382,6 +384,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.FieldAutoUpdate: FieldAutoUpdate = value; break;
                     // Embedded Writer charts and their refresh behavior have their own loss diagnostic.
                     case Property.ChartAutoUpdate: break;
+                    case Property.MathBaselineAlignment: HasMathBaselineAlignment = true; break;
                     case Property.FrameOffsets: AddFrameOffsets = value; break;
                     case Property.VerticalFrameOffsets: AddVerticalFrameOffsets = value; break;
                     case Property.FormerObjectPositioning: formerObjectPositioning = value; break;
@@ -569,7 +572,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         FootnotesAtPageEnd, EmptyListSuffix, LinkUpdateMode, LabelDocument, OldNumbering,
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
         ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
-        NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, FrameOffsets, VerticalFrameOffsets,
+        NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, MathBaselineAlignment, FrameOffsets, VerticalFrameOffsets,
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         Count

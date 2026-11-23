@@ -62,6 +62,46 @@ public sealed class TextDocumentEquationTests
     }
 
     [Theory]
+    [InlineData("body", "true", "word/document.xml")]
+    [InlineData("linked", "false", "word/document.xml")]
+    [InlineData("header", "true", "word/header1.xml")]
+    [InlineData("footnote", "false", "word/footnotes.xml")]
+    public async Task ExplicitMathAlignmentRequiresLossPermissionAcrossEquationRepresentationsAndStories(string story, string value, string part)
+    {
+        var formula = Formula("<mi>x</mi>");
+        var inline = Paragraph("<draw:object>" + formula + "</draw:object>", "as-char");
+        using var baseline = Source();
+        using var input = Source();
+        DocumentSettingsTests.AddSettings(baseline, Group(""));
+        DocumentSettingsTests.AddSettings(input, Group($"""<c:config-item c:name="MathBaselineAlignment" c:type="boolean">{value}</c:config-item>"""));
+        var expected = await ConvertBytes(baseline);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains("MathBaselineAlignment", error.Diagnostic.Message);
+
+        input.Position = 0;
+        var sink = new DiagnosticSink();
+        var lossy = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(expected, lossy);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var zip = new ZipArchive(new MemoryStream(lossy));
+        var equation = Assert.Single(Read(zip, part).Descendants(Math + "oMath"));
+        Assert.Equal("x", equation.Value);
+
+        MemoryStream Source() => story switch
+        {
+            "linked" => Linked(Paragraph(LinkedObject, "as-char"), formula, "text/xml"),
+            "header" => Package("""<text:p text:style-name="A">Body</text:p>""", TextDocumentHeaderFooterTests.BodyStyles,
+                TextDocumentHeaderFooterTests.Styles("<style:header>" + inline + "</style:header>", "", "")),
+            "footnote" => Package("<text:p>Note<text:note text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body>"
+                + inline + "</text:note-body></text:note></text:p>", "", ""),
+            _ => Package(inline, "", "")
+        };
+        static string Group(string items) => """<c:config-item-set c:name="app:configuration-settings">""" + items + "</c:config-item-set>";
+    }
+
+    [Theory]
     [InlineData(true, "frame placement", true)]
     [InlineData(false, "MathML structure", false)]
     public async Task LayoutAndExpressionLossHaveDistinctDiagnoses(bool placement, string message, bool keepsEquation)
