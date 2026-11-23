@@ -10,6 +10,7 @@ internal sealed class OdfPackage
     public const string SpreadsheetMime = "application/vnd.oasis.opendocument.spreadsheet";
     public const string TextMime = "application/vnd.oasis.opendocument.text";
     public const string ChartMime = "application/vnd.oasis.opendocument.chart";
+    private const string FormulaMime = "application/vnd.oasis.opendocument.formula";
     public const string ThumbnailPath = "Thumbnails/thumbnail.png";
     public const string Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     public const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
@@ -22,6 +23,7 @@ internal sealed class OdfPackage
     private readonly IMemoryBudget budget;
     private readonly string mime;
     private int unreadCharts;
+    private int unreadEquations;
     // Companion references are covered by the admitted package index.
     private List<(string Part, bool Metadata)>? chartCompanions;
 
@@ -46,6 +48,8 @@ internal sealed class OdfPackage
 
     public bool Contains(string part) => identities.ContainsKey(part);
     public bool IsChartPart(string part) => identities.TryGetValue(part, out var entry) && entry.Media == ChartMime;
+    public bool IsEquationPart(string part) => identities.TryGetValue(part, out var entry) && entry.Media == FormulaMime;
+    public bool HasEquationParts { get; private set; }
     public long PartLength(string part) => identities[part].Length;
     public PackageRdf Rdf { get; } = new();
     public IEnumerable<(string Name, string Media)> Images => identities.Values
@@ -101,6 +105,26 @@ internal sealed class OdfPackage
             if (entry.Media != ChartMime || entry.ChartRead) { continue; }
             context.Part = entry.Name;
             context.Unsupported("An unreferenced embedded chart is omitted.");
+        }
+    }
+
+    public void MarkEquationRead(string part)
+    {
+        var entry = identities[part];
+        if (entry.EquationRead) { return; }
+        identities[part] = entry with { EquationRead = true };
+        unreadEquations--;
+    }
+
+    public void CheckUnreadEquations()
+    {
+        if (unreadEquations == 0) { return; }
+        foreach (var entry in identities.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (entry.Media != FormulaMime || entry.EquationRead) { continue; }
+            context.Part = entry.Name;
+            context.Unsupported("An embedded formula outside the supported text flow is omitted.");
         }
     }
 
@@ -225,6 +249,15 @@ internal sealed class OdfPackage
                         context.Unsupported("The editable Writer chart and its refresh behavior have no native mapping. Lossy conversion retains any supported preview.");
                     }
                 }
+                else if (mime == TextMime && media == FormulaMime && name.EndsWith('/') && IsCanonicalPath(name))
+                {
+                    var content = name + "content.xml";
+                    if (!identities.TryGetValue(content, out var formula))
+                    { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The embedded formula content part is missing."); }
+                    identities[content] = formula with { Media = FormulaMime };
+                    HasEquationParts = true;
+                    unreadEquations++;
+                }
                 else if (identities.TryGetValue(name, out var identity))
                 {
                     // Retain the already admitted ZIP identity, not arbitrary manifest strings.
@@ -233,6 +266,11 @@ internal sealed class OdfPackage
                         && (name.EndsWith("/content.xml", StringComparison.Ordinal) || name.EndsWith("/meta.xml", StringComparison.Ordinal)
                             || name.EndsWith("/styles.xml", StringComparison.Ordinal))))
                     {
+                        identities[name] = identity with { XmlDeclaration = media == "text/xml" };
+                    }
+                    else if (mime == TextMime && name.EndsWith("/content.xml", StringComparison.Ordinal))
+                    {
+                        // The declaration can precede or follow the formula directory.
                         identities[name] = identity with { XmlDeclaration = media == "text/xml" };
                     }
                     else if (media is "image/png" or "image/jpeg" or "image/svg+xml")
@@ -298,6 +336,8 @@ internal sealed class OdfPackage
             }
             if (identities[name] is { Media: ChartMime, XmlDeclaration: false })
             { context.Invalid("The embedded chart content part must be declared as XML."); }
+            if (identities[name] is { Media: FormulaMime, XmlDeclaration: false })
+            { context.Invalid("The embedded formula content part must be declared as XML."); }
             if (unreadCharts != 0 && (name.EndsWith("/meta.xml", StringComparison.Ordinal) || name.EndsWith("/styles.xml", StringComparison.Ordinal))
                 && IsChartPart(name[..(name.LastIndexOf('/') + 1)] + "content.xml"))
             {
@@ -333,6 +373,7 @@ internal sealed class OdfPackage
         public string? Media { get; init; }
         public bool XmlDeclaration { get; init; }
         public bool ChartRead { get; init; }
+        public bool EquationRead { get; init; }
     }
 
     private static async Task<Dictionary<string, EntryIdentity>> ReadDirectoryAsync(Stream input, IMemoryBudget budget, ConversionContext context)

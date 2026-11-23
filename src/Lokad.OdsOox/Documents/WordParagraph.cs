@@ -192,6 +192,26 @@ internal sealed partial class WordParagraph : IDisposable
         }
     }
 
+    public async Task EquationAsync(WordEquation equation)
+    {
+        if (EffectiveFont.Hidden == true)
+        {
+            context.Unsupported("An equation in hidden text has no qualified native visibility mapping and is omitted.");
+            return;
+        }
+        whitespaceLineHeight.ObserveOtherMetrics();
+        hiddenTextLineHeight.ObserveOpaqueContent(false);
+        await FlushSpaceAsync().ConfigureAwait(false);
+        await EndCombinationAsync().ConfigureAwait(false);
+        await SwitchLinkAsync(link).ConfigureAwait(false);
+        if (pendingNoteNumberGap) { ReportNoteNumberGap(); }
+        terminalLine = null;
+        await StartRevisionScopeAsync().ConfigureAwait(false);
+        await equation.WriteAsync(writer, context).ConfigureAwait(false);
+        await EndRevisionScopeAsync().ConfigureAwait(false);
+        content = fragmentWritten = true;
+    }
+
     public async Task NoteDrawingAsync(WordDrawingFrame frame)
     {
         if (frame is WordShapeFrame shape)

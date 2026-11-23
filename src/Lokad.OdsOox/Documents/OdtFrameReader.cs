@@ -4,19 +4,22 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument,
+internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument,
     Func<XmlPart, XmlWriter, WordStyleFormat, Task>? writeTextBox, TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping,
     IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
     public bool HasPossiblePictureClipping { get; private set; }
-    public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit) => ReadAsync(xml, paragraph, pageLimit, false);
-    public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), null, true);
+    public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit, WordParagraph? equationParagraph)
+        => ReadAsync(xml, paragraph, pageLimit, false, equationParagraph);
+    public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), null, true, null);
 
-    private async Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit, bool grouped)
+    private async Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit, bool grouped,
+        WordParagraph? equationParagraph)
     {
         var memory = context.Reserve(budget, 64 * 1024);
+        WordEquation? equation = null;
         try
         {
             var reader = xml.Reader;
@@ -57,6 +60,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             var representations = new ImageRepresentations();
             TextBoxContent? textBox = null;
             var sawTextBox = false;
+            var sawEquation = false;
             string? title = null;
             string? description = null;
             var depth = reader.Depth;
@@ -65,9 +69,21 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
                 while (await xml.ReadAsync().ConfigureAwait(false))
                 {
                     if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
-                    if (xml.Is(Draw, "image"))
+                    if (equationParagraph is not null && xml.Is(Draw, "object"))
                     {
-                        if (textBox is not null) { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
+                        if (equation is not null || textBox is not null)
+                        {
+                            xml.Unsupported("An additional object in an equation or text frame is omitted.");
+                            await xml.SkipElementAsync().ConfigureAwait(false);
+                            continue;
+                        }
+                        var result = await WordEquation.ReadObjectAsync(xml, package, budget, context).ConfigureAwait(false);
+                        sawEquation |= result.Recognized;
+                        equation = result.Equation;
+                    }
+                    else if (xml.Is(Draw, "image"))
+                    {
+                        if (textBox is not null || equation is not null) { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
                         var href = reader.GetAttribute("href", DocumentLinks.Xlink);
                         var declared = reader.GetAttribute("mime-type", Draw);
                         PackageImage? candidate = null;
@@ -103,6 +119,12 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
                     }
                     else if (xml.Is(Draw, "text-box"))
                     {
+                        if (equation is not null)
+                        {
+                            xml.Unsupported("A text box in the same frame as an equation is omitted.");
+                            await xml.SkipElementAsync().ConfigureAwait(false);
+                            continue;
+                        }
                         sawTextBox = true;
                         if (!supported || textBox is not null || representations.Selected is not null)
                         { await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -135,6 +157,20 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
                     else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("An image frame contains unexpected character data."); }
                 }
             }
+            if (equation is not null && equationParagraph is not null)
+            {
+                if (anchor != "as-char" || format.Anchor is not (null or "as-char") || !supported
+                    || format != new GraphicFormat { Anchor = format.Anchor }
+                    || width.HasValue || height.HasValue || x != 0 || y != 0 || transformText is not null)
+                { context.Unsupported("The equation's frame placement or formatting has no native mapping; the equation is kept inline using Word math layout."); }
+                if (name is not null || title is not null || description is not null)
+                { context.Unsupported("The equation's drawing name or alternative text has no native mapping and is omitted."); }
+                if (representations.Selected is not null)
+                { context.Unsupported("An image preceding the equation is omitted; the editable equation is retained."); }
+                await equationParagraph.EquationAsync(equation).ConfigureAwait(false);
+                memory.Dispose();
+                return null;
+            }
             if (textBox is { } text)
             {
                 if (text.Shape.TextBoxLink is not null && name is not null) { bindings?.Use(name); }
@@ -154,7 +190,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             if (!supported || representations.Selected is not { } image)
             {
                 if (!sawTextBox) { RejectTransform(); }
-                if (supported && !sawTextBox) { context.Unsupported("The frame has no supported image payload and is omitted."); }
+                if (supported && !sawTextBox && !sawEquation) { context.Unsupported("The frame has no supported image payload and is omitted."); }
                 memory.Dispose(); return null;
             }
             if (format.Shape.Stroke is not (null or "none") || format.Shape.Fill is not (null or "none") || format.Shape.FillOpacity is not (null or 100000)
@@ -237,5 +273,6 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             }
         }
         catch { memory.Dispose(); throw; }
+        finally { equation?.Dispose(); }
     }
 }

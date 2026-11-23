@@ -80,6 +80,7 @@ public static class TextDocumentConverter
             await writer.WriteStoriesAsync(reader).ConfigureAwait(false);
             await writer.WriteNotesAsync(reader).ConfigureAwait(false);
             await writer.WriteCommentsAsync(reader).ConfigureAwait(false);
+            package.CheckUnreadEquations();
             reader.Revisions.Finish();
             await writer.FinishPartsAsync(reader).ConfigureAwait(false);
             await archive.FinishAsync().ConfigureAwait(false);

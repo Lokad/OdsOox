@@ -443,7 +443,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }
-                var image = await ReadDrawingAsync(xml, styles.Default.Paragraph, 1).ConfigureAwait(false);
+                var image = await ReadDrawingAsync(xml, styles.Default.Paragraph, 1, null).ConfigureAwait(false);
                 if (image is not null) { pendingImages.Enqueue(image); }
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -954,7 +954,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (OdtShapeReader.IsDrawing(reader))
                 {
-                    if (await ReadDrawingAsync(xml, format, null).ConfigureAwait(false) is { } drawing)
+                    if (await ReadDrawingAsync(xml, format, null, shapeLabel || deletionBody is not null ? null : paragraph)
+                        .ConfigureAwait(false) is { } drawing)
                     {
                         if (noteBody is not null && !textBoxStory)
                         { await paragraph.NoteDrawingAsync(drawing).ConfigureAwait(false); }
@@ -1158,14 +1159,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, pages, context);
-    private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, int? pageLimit)
+    private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, int? pageLimit, WordParagraph? equationParagraph)
     {
-        var frames = new OdtFrameReader(images, graphics, StyleReader(), stylesDocument,
+        var frames = new OdtFrameReader(package, images, graphics, StyleReader(), stylesDocument,
             textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
             suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, budget, context);
         var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
-        var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit).ConfigureAwait(false)
+        var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit, equationParagraph).ConfigureAwait(false)
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
                 .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
         hasUnqualifiedFloatingPictureClipping |= frames.HasPossiblePictureClipping;
@@ -1407,7 +1408,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 { context.Invalid("An explicit page sequence cannot be repeated or mixed with flowing body blocks."); }
                 if (OdtShapeReader.IsDrawing(reader))
                 {
-                    if (await ReadDrawingAsync(xml, styles.Default.Paragraph, sections.Count).ConfigureAwait(false) is not { } drawing) { continue; }
+                    if (await ReadDrawingAsync(xml, styles.Default.Paragraph, sections.Count, null).ConfigureAwait(false) is not { } drawing) { continue; }
                     try
                     {
                         context.Grow(placementMemory, checked(4096 + ++count * 512));

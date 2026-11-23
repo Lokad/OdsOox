@@ -504,6 +504,20 @@ one header or footer. Continuations may contain an empty paragraph as a placehol
 chains retain their frame stories independently in lossy mode. Repeated frames retain a link on
 the first expanded copy. Height caps, variable widths and nested text boxes require loss permission.
 
+### Equations
+
+Inline formula objects use editable Word math. The converter reads inline MathML or a
+manifest-declared formula directory linked from the frame. It preserves identifiers, numbers,
+fixed operators, text, rows, fractions, roots and subscript/superscript arguments. Supported token
+styles are normal, italic, bold and bold italic. Writer's StarMath annotation is accepted
+when the supported authoring notation agrees with the presentation expression.
+
+Fixed dimensions, custom offsets, floating placement, stretching, and formula-specific formatting
+without a native mapping require loss permission. Supported expressions then use Word's
+inline layout. Unverified StarMath source and unsupported MathML structures omit the
+editable equation, with any supported frame preview available as a fallback. Object
+settings and display behavior outside this profile remain diagnostic.
+
 ### Pages and sections
 
 Page sections map dimensions, margins, orientation, vertical alignment and supported page
@@ -707,7 +721,7 @@ Known character-only author, sender, file, template, sheet, chapter, page-contin
 database fields retain literal cached text and formatting with a warning. Their fixed flags
 and character-only content still need to be valid.
 
-Formatting history, equations, embedded objects, live user-context and database fields,
+Formatting history, other embedded objects, live user-context and database fields,
 and general computed dataflow remain unsupported.
 
 The shared [memory contract](memory.md#what-the-library-admits) describes admitted working sets,
