@@ -511,7 +511,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "jc", alignment).ConfigureAwait(false);
         }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
-        if (markFont is { } paragraphMark) { await WriteRunPropertiesAsync(writer, paragraphMark.Font, null, 0, false, revision, null, !paragraphMark.Authored, context).ConfigureAwait(false); }
+        if (markFont is { } paragraphMark) { await WriteRunPropertiesAsync(writer, paragraphMark.Font, null, 0, false, revision, null, !paragraphMark.Authored, false, context).ConfigureAwait(false); }
         else if (revision is { } mark)
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
@@ -527,21 +527,22 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
 
     public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, ConversionContext context)
-        => await WriteRunPropertiesAsync(writer, format, style, 0, false, null, context).ConfigureAwait(false);
+        => await WriteRunPropertiesAsync(writer, format, style, 0, false, null, false, context).ConfigureAwait(false);
 
     private Task WriteStyleRunPropertiesAsync(XmlWriter writer, WordRunFormat format)
     {
         // A single strike cannot clear an inherited double strike without writing both
         // native switches. When the source uses double strikes, resolve both on runs.
         if (styles.HasDoubleStrikethrough) { format = format with { Strike = default }; }
-        return WriteRunPropertiesAsync(writer, format.WithoutGlyphEffects(), null, 0, false, null, null, true, context);
+        return WriteRunPropertiesAsync(writer, format.WithoutGlyphEffects(), null, 0, false, null, null, true, false, context);
     }
 
-    public static Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordTextCombination? combination, ConversionContext context)
-        => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, false, context);
+    public static Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript,
+        WordTextCombination? combination, bool complexScript, ConversionContext context)
+        => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, false, complexScript, context);
 
     private static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript,
-        WordRevision? revision, WordTextCombination? combination, bool styleDefinition, ConversionContext context)
+        WordRevision? revision, WordTextCombination? combination, bool styleDefinition, bool complexScript, ConversionContext context)
     {
         var opacity = format.Opacity;
         if (format.HasUnboundOpacity)
@@ -653,6 +654,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         }
         if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
         if (vertical is not null) { await Value(writer, "vertAlign", vertical).ConfigureAwait(false); }
+        if (complexScript) { await Value(writer, "cs", "1").ConfigureAwait(false); }
         var emphasis = format.Emphasis ?? (format.AsianEmphasis is not null ? WordEmphasis.None : (WordEmphasis?)null);
         if (emphasis is { } markStyle)
         {

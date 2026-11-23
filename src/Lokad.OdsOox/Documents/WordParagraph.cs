@@ -603,24 +603,29 @@ internal sealed partial class WordParagraph : IDisposable
         if (buffer.Length == 0 || bufferedFont is null) { return; }
         await SwitchLinkAsync(bufferedLink).ConfigureAwait(false);
         var text = buffer.ToString();
-        if (!bufferedFont.NeedsAsianFormatting && !bufferedFont.NeedsComplexPosition)
+        var asian = bufferedFont.NeedsAsianFormatting;
+        var complex = bufferedFont.HasComplexFormatting;
+        if (!asian && !complex)
         {
             if (trackScripts) { foreach (var rune in text.EnumerateRunes()) { textScript = OdfTextScript.Advance(rune, textScript); } }
-            await RunAsync(text, bufferedFont, bufferedStyle).ConfigureAwait(false);
+            await RunAsync(text, bufferedFont, bufferedStyle, false).ConfigureAwait(false);
         }
         else
         {
             // The paragraph owner covers this bounded snapshot, one substring and the
             // selected formats through each awaited write; source text never accumulates.
-            var asianFont = bufferedFont.ForAsian(); var asianId = DocxWriter.AsianStyleId(bufferedStyle);
+            var asianFont = asian ? bufferedFont.ForAsian() : bufferedFont;
+            var asianId = asian ? DocxWriter.AsianStyleId(bufferedStyle) : bufferedStyle;
             var complexFont = bufferedFont.NeedsComplexPosition ? bufferedFont.ForComplexPosition() : bufferedFont;
+            if (complex && complexFont.ComplexSize is null) { complexFont = complexFont with { ComplexSize = TextStyles.InitialFontSize }; }
             var start = 0;
             while (start < text.Length)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var end = Segment(start, out var script);
                 var selected = script == TextScript.Asian ? asianFont : script == TextScript.Complex ? complexFont : bufferedFont;
-                await RunAsync(start == 0 && end == text.Length ? text : text[start..end], selected, script == TextScript.Asian ? asianId : bufferedStyle).ConfigureAwait(false);
+                await RunAsync(start == 0 && end == text.Length ? text : text[start..end], selected,
+                    script == TextScript.Asian ? asianId : bufferedStyle, script == TextScript.Complex).ConfigureAwait(false);
                 start = end;
             }
             int Segment(int start, out TextScript selectedScript)
@@ -631,8 +636,8 @@ internal sealed partial class WordParagraph : IDisposable
                     if (Rune.DecodeFromUtf16(text.AsSpan(end), out var rune, out var consumed) != OperationStatus.Done)
                     { context.Invalid("A text run contains an incomplete Unicode scalar."); }
                     var script = OdfTextScript.Advance(rune, textScript);
-                    var selected = script == TextScript.Asian && bufferedFont.NeedsAsianFormatting ? TextScript.Asian
-                        : script == TextScript.Complex && bufferedFont.NeedsComplexPosition ? TextScript.Complex : TextScript.Latin;
+                    var selected = script == TextScript.Asian && asian ? TextScript.Asian
+                        : script == TextScript.Complex && complex ? TextScript.Complex : TextScript.Latin;
                     if (end == start) { selectedScript = selected; }
                     else if (selected != selectedScript) { break; }
                     textScript = script; end += consumed;
@@ -642,11 +647,11 @@ internal sealed partial class WordParagraph : IDisposable
         }
         buffer.Clear();
 
-        async Task RunAsync(string text, WordRunFormat format, string? id)
+        async Task RunAsync(string text, WordRunFormat format, string? id, bool complexScript)
         {
             var precedingLine = terminalLine;
             await StartRunAsync().ConfigureAwait(false);
-            await WritePropertiesAsync(format.ForTextCase(text, context), id, 0, false, nativeCombination).ConfigureAwait(false);
+            await WritePropertiesAsync(format.ForTextCase(text, context), id, 0, false, nativeCombination, complexScript).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null ? "t" : "delText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(text).ConfigureAwait(false);
@@ -852,11 +857,14 @@ internal sealed partial class WordParagraph : IDisposable
         reservation.Dispose();
     }
     private Task WritePropertiesAsync(WordRunFormat value, string? id, int baseline, bool superscript, WordTextCombination? combination)
+        => WritePropertiesAsync(value, id, baseline, superscript, combination, false);
+
+    private Task WritePropertiesAsync(WordRunFormat value, string? id, int baseline, bool superscript, WordTextCombination? combination, bool complexScript)
     {
         value.ValidateLanguages(context);
         // Comment readers can drop runs carrying character-style references. Keep the
         // complete resolved formatting while omitting that optional native binding.
-        return DocxWriter.WriteRunPropertiesAsync(writer, value, bindStyles ? id : null, baseline, superscript, combination, context);
+        return DocxWriter.WriteRunPropertiesAsync(writer, value, bindStyles ? id : null, baseline, superscript, combination, complexScript, context);
     }
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
 }

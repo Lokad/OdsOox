@@ -341,6 +341,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         xml.Reader.MoveToElement();
         ReadHints(format.Font, aliases.Latin, ""); ReadHints(format.AsianFont, aliases.Asian, "-asian"); ReadHints(format.ComplexFont, aliases.Complex, "-complex");
         if (format.HasAsianFormatting) { styles.UseAsianFormatting(); }
+        if (format.HasComplexFormatting || aliases.Complex is not null) { styles.UseComplexFormatting(); }
         return (format, aliases, hyphenation);
 
         void ReadHints(string? family, string? alias, string suffix)

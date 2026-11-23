@@ -52,6 +52,8 @@ internal sealed record WordRunFormat
     public WordUnderline Underline { get; init; }
     public bool HasRelativeSizes => Size is { Relative: true } || AsianSize is { Relative: true } || ComplexSize is { Relative: true };
     public bool HasAsianFormatting => AsianSize is not null || AsianBold is not null || AsianItalic is not null || AsianEmphasis is not null;
+    public bool HasComplexFormatting => ComplexFont is not null || ComplexSize is not null || ComplexBold is not null
+        || ComplexItalic is not null || ComplexLanguage.Value is not null;
     private bool NeedsAsianMetrics => (AsianSize ?? Size)?.HalfPoints != Size?.HalfPoints || (AsianBold ?? Bold) != Bold || (AsianItalic ?? Italic) != Italic;
     private bool NeedsAsianEmphasis => AsianEmphasis is not (null or WordEmphasis.None) && AsianEmphasis != Emphasis;
     public bool NeedsAsianFormatting => NeedsAsianMetrics || NeedsAsianEmphasis;
@@ -267,9 +269,10 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
 
 internal sealed class TextStyles : IDisposable
 {
+    public static OdtFontSize InitialFontSize { get; } = new(24, FontSizeKind.Absolute);
     private static WordStyleFormat Initial { get; } = new(new()
     {
-        Font = "Liberation Serif", Size = new(24, FontSizeKind.Absolute), Bold = false, Italic = false, Strike = WordStrikethrough.Off,
+        Font = "Liberation Serif", Size = InitialFontSize, Bold = false, Italic = false, Strike = WordStrikethrough.Off,
         Color = "000000", Underline = WordUnderline.Off
     }, new() { Before = 0, After = 0 });
     private readonly ConversionContext context;
@@ -373,7 +376,9 @@ internal sealed class TextStyles : IDisposable
     public bool HasDoubleStrikethrough { get; private set; }
     public void UseDoubleStrikethrough() => HasDoubleStrikethrough = true;
     private bool hasTextPosition;
-    public bool NeedsScriptTracking => HasAsianFormatting || hasTextPosition;
+    private bool hasComplexFormatting;
+    public void UseComplexFormatting() => hasComplexFormatting = true;
+    public bool NeedsScriptTracking => HasAsianFormatting || hasTextPosition || hasComplexFormatting;
     public void UseTextPosition() => hasTextPosition = true;
     public bool HasContextualSpacing { get; private set; }
     public void UseContextualSpacing() => HasContextualSpacing = true;

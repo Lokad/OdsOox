@@ -245,6 +245,9 @@ Pinned Writer ignores autospace and line-break off requests and reverses
 hanging-punctuation flags.
 
 Latin, East Asian and complex-script language and font slots inherit independently.
+Complex text runs activate Word's complex-script formatting when the source
+has complex-script formatting. Runs with no inherited or direct complex size
+use the document profile's initial size of 12 pt.
 Full RFC tags override legacy language/script/country components. Country or
 script without the language needs loss permission. Numbering labels need complete
 locales. Writer's paired `none` language and country on the default graphic style

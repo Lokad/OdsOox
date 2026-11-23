@@ -145,7 +145,8 @@ public sealed class ComplexFormattingTests
     {
         var fixture = await FeatureFixtureSource.CreateAsync("complex-formatting.odt.xml");
         using var output = Copy(fixture.Output);
-        Change(output, "word/document.xml", xml => Run(xml, "Base العربية.").Element(W + "rPr")?.Element(W + name)?.SetAttributeValue(W + "val", value));
+        var scriptText = name.EndsWith("Cs", StringComparison.Ordinal) ? "العربية" : "Base";
+        Change(output, "word/document.xml", xml => Run(xml, "Base", scriptText).Element(W + "rPr")?.Element(W + name)?.SetAttributeValue(W + "val", value));
         await Inspect(output.ToArray(), path => Assert.Contains("Run formatting differs: " + property, ContentExpectations.CheckNative(path, Expectations, "complex-formatting")));
     }
 
@@ -176,7 +177,7 @@ public sealed class ComplexFormattingTests
         using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
         {
             var live = Read(zip, "word/document.xml");
-            if (mutate) { Run(live, "Base العربية.").Element(W + "rPr")?.Element(W + "szCs")?.SetAttributeValue(W + "val", "38"); }
+            if (mutate) { Run(live, "Base", "العربية").Element(W + "rPr")?.Element(W + "szCs")?.SetAttributeValue(W + "val", "38"); }
             NativeDocumentMutation.RedirectRelatedPart(zip, "", "word/document.xml", "word/active.xml", "officeDocument", live);
         }
         await Inspect(output.ToArray(), path =>
@@ -193,7 +194,7 @@ public sealed class ComplexFormattingTests
         using var output = Copy(fixture.Output);
         Change(output, "word/document.xml", xml =>
         {
-            var properties = Run(xml, "Size العربية.").Element(W + "rPr") ?? throw new InvalidDataException();
+            var properties = Run(xml, "Size", "العربية").Element(W + "rPr") ?? throw new InvalidDataException();
             properties.Element(W + "szCs")?.Remove(); properties.AddFirst(new XElement(W + "rStyle", new XAttribute(W + "val", "Metric")));
         });
         Change(output, "word/styles.xml", xml => xml.Root?.Add(new XElement(W + "style", new XAttribute(W + "type", "character"), new XAttribute(W + "styleId", "Metric"),
@@ -218,12 +219,12 @@ public sealed class ComplexFormattingTests
                 style.Add(new XElement(W + "rPr", new XElement(W + "bCs"), new XElement(W + "iCs"))); xml.Root?.Add(style);
             }
         });
-        Change(output, "word/document.xml", xml => Run(xml, "reset العربية").Element(W + "rPr")?.Element(W + "rStyle")?.SetAttributeValue(W + "val", "Child"));
+        Change(output, "word/document.xml", xml => Run(xml, "Outer", "العربية").Element(W + "rPr")?.Element(W + "rStyle")?.SetAttributeValue(W + "val", "Child"));
         await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "complex-formatting")));
         foreach (var (name, property) in new[] { ("bCs", "complexBold"), ("iCs", "complexItalic") })
         {
             using var mutated = Copy(output.ToArray());
-            Change(mutated, "word/document.xml", xml => Run(xml, "reset العربية").Element(W + "rPr")?.Element(W + name)?.Remove());
+            Change(mutated, "word/document.xml", xml => Run(xml, "Outer", "العربية").Element(W + "rPr")?.Element(W + name)?.Remove());
             await Inspect(mutated.ToArray(), path => Assert.Contains("Run formatting differs: " + property, ContentExpectations.CheckNative(path, Expectations, "complex-formatting")));
         }
     }
@@ -293,6 +294,9 @@ public sealed class ComplexFormattingTests
 
     private static MemoryStream Package(string attributes) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:text-properties " + attributes + "/></style:style></office:styles>");
     private static XElement Run(XDocument xml, string text) => xml.Descendants(W + "r").Single(run => TextDocumentConversionTests.Text(run) == text);
+    private static XElement Run(XDocument xml, string paragraphStart, string text)
+        => xml.Descendants(W + "p").Single(p => TextDocumentConversionTests.Text(p).StartsWith(paragraphStart, StringComparison.Ordinal))
+            .Descendants(W + "r").Single(r => TextDocumentConversionTests.Text(r).Contains(text, StringComparison.Ordinal));
     private static string? Property(byte[] output, string text, string name)
     { using var zip = new ZipArchive(new MemoryStream(output)); return (string?)Run(Read(zip, "word/document.xml"), text).Element(W + "rPr")?.Element(W + name)?.Attribute(W + "val"); }
     private static async Task<byte[]> Convert(Stream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)

@@ -53,6 +53,49 @@ public sealed class ScriptFontTests
         finally { File.Delete(expectations); }
     }
 
+    [Fact]
+    public async Task MixedScriptTextActivatesComplexFormattingOnlyOnItsOwnRuns()
+    {
+        using var input = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">Left نص Right</text:p>", """
+            <style:style style:name="P" style:family="paragraph"><style:text-properties
+              fo:font-family="Times New Roman" fo:font-weight="bold" fo:font-size="11pt"
+              style:font-family-complex="Arial" style:font-size-complex="18pt" style:font-style-complex="italic"
+              style:language-complex="ar" style:country-complex="SA"/></style:style>
+            """, "");
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, path =>
+        {
+            Assert.Empty(TargetValidation.Validate(path));
+            using var zip = ZipFile.OpenRead(path);
+            var runs = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "r").ToArray();
+            Assert.Equal(new[] { "Left ", "نص ", "Right" }, runs.Select(r => (string?)r.Element(W + "t")));
+            var complex = Assert.Single(runs, r => r.Element(W + "rPr")?.Element(W + "cs") is not null);
+            Assert.Same(runs[1], complex);
+            var properties = Assert.IsType<XElement>(complex.Element(W + "rPr"));
+            Assert.Equal("Arial", (string?)properties.Element(W + "rFonts")?.Attribute(W + "cs"));
+            Assert.Equal("36", (string?)properties.Element(W + "szCs")?.Attribute(W + "val"));
+            Assert.Null(properties.Element(W + "bCs"));
+            Assert.Equal("1", (string?)properties.Element(W + "iCs")?.Attribute(W + "val"));
+            Assert.Equal("ar-SA", (string?)properties.Element(W + "lang")?.Attribute(W + "bidi"));
+            Assert.Null(properties.Element(W + "rtl"));
+        });
+    }
+
+    [Fact]
+    public async Task ADeclaredComplexFaceKeepsTheIndependentDefaultSize()
+    {
+        using var input = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">A نص</text:p>", """
+            <style:style style:name="P" style:family="paragraph"><style:text-properties
+              fo:font-size="25pt" style:font-family-complex="Arial"/></style:style>
+            """, "");
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var runs = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "r").ToArray();
+        Assert.Equal(new[] { "A ", "نص" }, runs.Select(r => (string?)r.Element(W + "t")));
+        Assert.Equal("50", (string?)runs[0].Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
+        Assert.Equal("24", (string?)runs[1].Element(W + "rPr")?.Element(W + "szCs")?.Attribute(W + "val"));
+    }
+
     [Theory]
     [InlineData("font-name", "ascii")]
     [InlineData("font-name-asian", "eastAsia")]
@@ -180,7 +223,8 @@ public sealed class ScriptFontTests
         using var output = Copy(fixture.Output);
         Change(output, "word/document.xml", xml =>
         {
-            var properties = xml.Descendants(W + "r").Single(run => TextDocumentConversionTests.Text(run) == "Base 中文 العربية.").Element(W + "rPr") ?? throw new InvalidDataException();
+            var properties = xml.Descendants(W + "r").Single(run => TextDocumentConversionTests.Text(run).Contains("Base 中文", StringComparison.Ordinal))
+                .Element(W + "rPr") ?? throw new InvalidDataException();
             properties.Element(W + "rFonts")?.Attribute(W + "eastAsia")?.Remove();
             properties.AddFirst(new XElement(W + "rStyle", new XAttribute(W + "val", "ScriptControl")));
         });
