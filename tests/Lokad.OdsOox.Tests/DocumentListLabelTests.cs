@@ -34,6 +34,36 @@ public sealed class DocumentListLabelTests
         Assert.Equal(new[] { prefix + "1!", prefix + "2!" }, Labels(bytes));
     }
 
+    [Theory]
+    [InlineData("&#xA;", "\n", true)]
+    [InlineData("&#x9;", "\t", false)]
+    [InlineData("&#xD;", "\r", false)]
+    [InlineData("&#x2028;", "\u2028", false)]
+    [InlineData("&#x2029;", "\u2029", false)]
+    public async Task ListPrefixLineFeedsRequireLossPermissionAndKeepTheSeparator(string xml, string separator, bool requiresLossPermission)
+    {
+        using var input = Package(List, AffixedListStyle("One" + xml + "Two "), "");
+        var bytes = requiresLossPermission ? await ConvertWithLabelWarning(input, "drop a line feed") : await ConvertBytes(input);
+        Assert.Equal(new[] { $"One{separator}Two 1!", $"One{separator}Two 2!" }, Labels(bytes));
+    }
+
+    [Fact]
+    public async Task ALineFeedSurvivesANamedFormatOverrideWithoutRepeatingItsDiagnostic()
+    {
+        var definitions = Format("Child", One + "<number:text>&#xA;</number:text>" + Two)
+            + "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\"/>"
+            + "<text:list-level-style-number text:level=\"2\" style:num-format=\"1\" style:num-list-format-name=\"Child\"/></text:list-style>";
+        var content = "<text:list text:style-name=\"N\"><text:list-item text:start-value=\"3\"><text:p>parent</text:p><text:list>"
+            + "<text:list-item text:start-value=\"5\"><text:p>restart</text:p></text:list-item>" + Item
+            + "</text:list></text:list-item></text:list>";
+        using var input = Package(content, definitions, "");
+        var bytes = await ConvertWithLabelWarning(input, "drop a line feed");
+        Assert.Equal(new[] { "3", "3\n5", "3\n6" }, Labels(bytes));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        Assert.Contains(Read(zip, "word/numbering.xml").Descendants(W + "lvlOverride").Elements(W + "lvl"),
+            level => (string?)level.Element(W + "lvlText")?.Attribute(W + "val") == "3\n%2");
+    }
+
     [Fact]
     public async Task TenPlaceholdersRequireLossPermissionEvenInAShortLabel()
     {

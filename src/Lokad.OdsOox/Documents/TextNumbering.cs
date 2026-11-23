@@ -235,7 +235,7 @@ internal sealed class TextNumbering : IDisposable
         if (patterns.TryGetValue(pattern, out var existing)) { ResetScratch(); return existing; }
         foreach (var level in compiled)
         {
-            if (WordLabelLimit(level.Text) is not { } warning) { continue; }
+            if (WordLabelWarning(level.Text, checkLineFeed: true) is not { } warning) { continue; }
             context.Unsupported(warning);
             break;
         }
@@ -304,7 +304,8 @@ internal sealed class TextNumbering : IDisposable
                 if (value != definition.Text)
                 {
                     overrides[index] = WithLabel(definition, value) with { Start = index == level ? counter.Value : definition.Start };
-                    labelWarning ??= WordLabelLimit(value);
+                    // Binding inserts numerals and cannot introduce a line feed.
+                    labelWarning ??= WordLabelWarning(value, checkLineFeed: false);
                 }
             }
             if (labelWarning is not null) { context.Unsupported(labelWarning); }
@@ -356,13 +357,15 @@ internal sealed class TextNumbering : IDisposable
         return text == level.Text ? level : level with { Text = text };
     }
 
-    private static string? WordLabelLimit(string text)
+    private static string? WordLabelWarning(string text, bool checkLineFeed)
     {
         // Word stores each numeric placeholder in one UTF-16 position before rendering its value.
         var positions = 0;
         var placeholders = 0;
         for (var index = 0; index < text.Length; index++)
         {
+            if (checkLineFeed && text[index] == '\n')
+            { return "Word can drop a line feed in a list label. The DOCX retains the complete pattern."; }
             if (text[index] == '%' && index + 1 < text.Length && text[index + 1] is >= '1' and <= '9')
             {
                 if (++placeholders > 9)

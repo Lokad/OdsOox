@@ -339,11 +339,11 @@ repeated current-level placeholders when saving after renumbering.
 A native list instance can use bound text for unavailable ancestor counters.
 Its current counter stays live. Word can truncate patterns longer than 31 UTF-16
 positions, counting each numeric placeholder once. It can display placeholders
-after the ninth as literal text. These patterns require loss permission, and the
-DOCX retains the complete pattern.
+after the ninth as literal text and drop a line feed inside a label. These
+patterns require loss permission, and the DOCX retains the complete pattern.
 
-Affixed and supplementary-plane bullets use
-constant numbering templates. Image labels, synchronized letters (aa, ab, …),
+Affixed and supplementary-plane bullets use constant numbering templates.
+Image labels, synchronized letters (aa, ab, …),
 cross-level consecutive counters, per-item overrides, numbered paragraphs,
 non-100% relative bullets, percent affixes and unsupported legacy distances
 require loss permission. These fallbacks retain item text.
