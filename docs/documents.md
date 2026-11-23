@@ -339,7 +339,8 @@ lists, starts, restarts and discontinuous continuation. Only the first direct
 paragraph advances the counter. Sublists-only items keep implicit ancestor
 counters. Explicit continuation references take precedence over the continuation
 flag. Styles use named and automatic scopes, inherited levels and declaring-part
-font aliases.
+font aliases. Extra level definitions require loss permission and are omitted.
+Active nesting beyond nine exceeds the native limit.
 
 Labels include decimal, repeated Latin letters (a…z, aa, bb…), Roman, suppressed
 labels and Unicode bullets. Modern label alignment preserves indents, margins,

@@ -86,10 +86,11 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
                 if (outline ? xml.Is(Text, "outline-level-style") : xml.Is(Text, "list-level-style-number") || xml.Is(Text, "list-level-style-bullet"))
                 {
-                    var level = Integer(Required(xml.Reader.GetAttribute("level", Text)), 1, outline ? int.MaxValue : 9) - 1;
+                    var level = Integer(Required(xml.Reader.GetAttribute("level", Text)), 1, int.MaxValue) - 1;
                     if (level >= levels.Length)
                     {
-                        context.Unsupported("Outline numbering definitions above level nine have no native DOCX mapping and are omitted.");
+                        context.Unsupported(outline ? "Outline numbering definitions above level nine have no native DOCX mapping and are omitted."
+                            : "List numbering definitions above level nine have no native DOCX mapping and are omitted.");
                         await xml.SkipElementAsync().ConfigureAwait(false);
                         continue;
                     }

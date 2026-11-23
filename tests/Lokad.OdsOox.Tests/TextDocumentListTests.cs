@@ -14,6 +14,28 @@ public sealed class TextDocumentListTests
         """;
 
     [Theory]
+    [InlineData("<text:list-level-style-number text:level=\"10\" style:num-format=\"1\"/>")]
+    [InlineData("<text:list-level-style-bullet text:level=\"10\" text:bullet-char=\"•\"/>")]
+    public async Task ExtraDefinitionsRequireLossPermissionAndKeepNativeNumbering(string level)
+    {
+        const string body = "<text:list text:style-name=\"N\"><text:list-item><text:p>First</text:p></text:list-item><text:list-item><text:p>Second</text:p></text:list-item></text:list>";
+        using var baseline = Package(body, "", "<office:styles>" + Numbers + "</office:styles>");
+        var extended = Numbers.Replace("</text:list-style>", level + "</text:list-style>", StringComparison.Ordinal);
+        using var input = Package(body, "", "<office:styles>" + extended + "</office:styles>");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("styles.xml", strict.Diagnostic.Part);
+        Assert.Contains("definitions above level nine", strict.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        var converted = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("definitions above level nine", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(await ConvertBytes(baseline), converted);
+    }
+
+    [Theory]
     [InlineData(null, "480")]
     [InlineData("false", "480")]
     [InlineData(" &#x9;1 ", "0")]
