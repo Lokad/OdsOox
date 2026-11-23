@@ -11,6 +11,11 @@ internal sealed partial class WordEquation
             "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu",
             "nu", "xi", "omicron", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"
         ];
+        private static readonly string[] FunctionNames =
+        [
+            "arccos", "arccot", "arcosh", "arcoth", "arcsin", "arctan", "arsinh", "artanh",
+            "cos", "cosh", "cot", "coth", "exp", "ln", "log", "sin", "sinh", "tan", "tanh"
+        ];
 
         // Writer prefers the saved StarMath annotation when it differs from the
         // presentation tree. Verify the intersection whose token and grouping
@@ -148,21 +153,31 @@ internal sealed partial class WordEquation
                 // The token after the braces distinguishes a fraction numerator
                 // from an entire cell or delimited argument.
                 if (start == notation.Length || notation[start] != '{') { return Match(node, 0); }
+                var following = AfterGroup(start);
+                if (following < 0) { return false; }
+                var boundary = At(following, close) || separator is not null
+                    && (separator == "#" ? following < notation.Length && notation[following] == '#' : At(following, separator));
+                return boundary ? Group(node) : Match(node, 0);
+            }
+
+            int AfterGroup(int start)
+            {
                 var braces = 1;
+                var quoted = false;
                 while (++start < notation.Length)
                 {
                     if (start % 4096 == 0) { cancellationToken.ThrowIfCancellationRequested(); }
+                    if (notation[start] == '"') { quoted = !quoted; }
+                    if (quoted) { continue; }
                     if (notation[start] == '{') { braces++; }
                     else if (notation[start] == '}' && --braces == 0)
                     {
                         start++;
                         SkipSpace(ref start);
-                        var boundary = At(start, close) || separator is not null
-                            && (separator == "#" ? start < notation.Length && notation[start] == '#' : At(start, separator));
-                        return boundary ? Group(node) : Match(node, 0);
+                        return start;
                     }
                 }
-                return false;
+                return -1;
             }
             bool Base(Node node)
             {
@@ -170,9 +185,11 @@ internal sealed partial class WordEquation
                 if (node.Name == "mn") { return node.Style == "p" && TakeNumber(text); }
                 if (node.Name != "mi" || node.Style is not ("p" or "i")) { return false; }
                 var italic = node.Style == "i";
-                if (text.Length == 2 && text[0] == 'd' && char.IsAsciiLetter(text[1])) { return italic && TakeIdentifier(text); }
+                if (!italic && char.IsAsciiLetter(text[0])) { return Function(text); }
+                if (text.Length == 2 && text[0] == 'd' && char.IsAsciiLetter(text[1]))
+                { return italic && TakeIdentifier(text, StringComparison.Ordinal); }
                 if (text.Length != 1) { return false; }
-                if (char.IsAsciiLetter(text[0])) { return italic && TakeIdentifier(text); }
+                if (char.IsAsciiLetter(text[0])) { return italic && TakeIdentifier(text, StringComparison.Ordinal); }
                 if (text == "∞") { return !italic && (Take("infinity") || Take("infty")); }
                 var index = LowercaseGreek.IndexOf(text[0]);
                 if (index >= 0) { return TakeGreek(GreekNames[index], false, italic); }
@@ -184,6 +201,27 @@ internal sealed partial class WordEquation
                     'ϱ' => "varrho", 'ς' => "varsigma", 'φ' => "varphi", _ => null
                 };
                 return variant is not null && TakeGreek(variant, false, italic);
+            }
+
+            bool Function(string name)
+            {
+                var builtin = FunctionNames.AsSpan().Contains(name);
+                if (builtin && TakeIdentifier(name, StringComparison.OrdinalIgnoreCase)) { return true; }
+                if (!TakeIdentifier("func", StringComparison.OrdinalIgnoreCase)) { return false; }
+                SkipSpace(ref offset);
+                if (offset < notation.Length && notation[offset] == '"')
+                {
+                    var literal = notation.AsSpan(offset + 1);
+                    if (literal.Length <= name.Length || literal[name.Length] != '"'
+                        || name.AsSpan().Contains('"') || !literal[..name.Length].SequenceEqual(name)) { return false; }
+                    offset += name.Length + 2;
+                    return true;
+                }
+                // Writer folds reserved keywords even after an explicit func.
+                // A lowercase word or a single ASCII letter has unambiguous spelling.
+                if (builtin) { return TakeIdentifier(name, StringComparison.OrdinalIgnoreCase); }
+                return (name.AsSpan().IndexOfAnyExceptInRange('a', 'z') < 0 || name.Length == 1)
+                    && TakeIdentifier(name, StringComparison.Ordinal);
             }
             bool TakeGreek(string name, bool uppercase, bool italic)
             {
@@ -230,10 +268,21 @@ internal sealed partial class WordEquation
                 }
                 return !ContinuesCompactScript();
             }
-            bool ContinuesCompactScript() => offset < notation.Length && (char.IsLetterOrDigit(notation[offset])
-                || notation[offset] == '.' && IsDigitAt(notation.AsSpan(), offset + 1));
+            bool ContinuesCompactScript()
+            {
+                if (offset == notation.Length) { return false; }
+                var next = notation[offset];
+                if (!char.IsLetter(next))
+                { return char.IsDigit(next) || next == '.' && IsDigitAt(notation.AsSpan(), offset + 1); }
+                if (AtIdentifier(offset, "func", StringComparison.OrdinalIgnoreCase)) { return false; }
+                foreach (var name in FunctionNames)
+                {
+                    if (AtIdentifier(offset, name, StringComparison.OrdinalIgnoreCase)) { return false; }
+                }
+                return true;
+            }
             static bool CompactAtom(Node node) => node.Name == "mn"
-                || node.Name == "mi" && node.Text is { } text && char.IsAsciiLetter(text[0]);
+                || node is { Name: "mi", Style: "i", Text: { } text } && char.IsAsciiLetter(text[0]);
             bool Sequence(IReadOnlyList<Node> nodes, int enclosingPrecedence, Node? owner)
             {
                 if (nodes.Count == 2 && IsSign(nodes[0]))
@@ -272,14 +321,25 @@ internal sealed partial class WordEquation
                     SkipSpace(ref offset);
                     if (index != 0 && offset < notation.Length && notation[offset] is '+' or '-') { return false; }
                     var signed = term.Name == "mrow" && term.Children.Count == 2 && IsSign(term.Children[0]);
-                    var groupedSign = signed && offset < notation.Length && notation[offset] == '{';
-                    if (!(groupedSign ? Group(term) : Match(term, 0))) { return false; }
-                    if (signed || term.Name is "mrow" or "mtd" && term.Children.Count >= 3 && OperatorPrecedence(term.Children[1]) > 0)
-                    { term.PreserveGrouping = true; }
+                    var relation = term.Name is "mrow" or "mtd" && term.Children.Count >= 3
+                        && OperatorPrecedence(term.Children[1]) > 0;
+                    var groupedTerm = offset < notation.Length && notation[offset] == '{'
+                        && (signed || relation && EnclosesAdjacentRelation());
+                    if (!(groupedTerm ? Group(term) : Match(term, 0))) { return false; }
+                    if (signed || relation) { term.PreserveGrouping = true; }
                 }
                 if (grouped && !Take("}")) { return false; }
                 if (grouped && owner is not null) { owner.PreserveGrouping = true; }
                 return true;
+            }
+            bool EnclosesAdjacentRelation()
+            {
+                var following = AfterGroup(offset);
+                // An operator after the closing brace belongs to the relation
+                // or its leading operand, so that brace does not wrap the row.
+                return following >= 0 && (following == notation.Length
+                    || notation[following] is not ('+' or '-' or '=' or '^' or '_')
+                    && !At(following, "over") && !At(following, "toward"));
             }
             static bool IsJuxtaposition(IReadOnlyList<Node> terms) => terms.Count > 1 && terms[1].Name != "mo";
             static bool IsSign(Node node) => node is { Name: "mo", Style: "p", Text: "+" or "-" or "−" };
@@ -297,18 +357,18 @@ internal sealed partial class WordEquation
                 offset += token.Length;
                 return true;
             }
-            bool TakeIdentifier(string atom)
+            bool TakeIdentifier(string atom, StringComparison comparison)
             {
                 SkipSpace(ref offset);
-                var trailing = notation.AsSpan(offset);
-                if (!trailing.StartsWith(atom, StringComparison.Ordinal)) { return false; }
-                if (trailing.Length > atom.Length)
-                {
-                    var next = trailing[atom.Length];
-                    if (char.IsLetter(next)) { return false; }
-                }
+                if (!AtIdentifier(offset, atom, comparison)) { return false; }
                 offset += atom.Length;
                 return true;
+            }
+            bool AtIdentifier(int position, string atom, StringComparison comparison)
+            {
+                var trailing = notation.AsSpan(position);
+                return trailing.StartsWith(atom, comparison)
+                    && (trailing.Length == atom.Length || !char.IsLetter(trailing[atom.Length]));
             }
             bool TakeNumber(string number)
             {
