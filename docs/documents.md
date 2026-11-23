@@ -72,6 +72,7 @@ configuration group omits `ListLabelAlignmentIgnoresDirection`.
 | Former text wrapping | `UseFormerTextWrapping` is inactive without floating drawings that wrap text. Wrapped floating drawings require loss permission and use native Word wrapping. |
 | Inline drawing line height | `MsWordCompMinLineHeightByFly` is inactive without inline drawings. Element anchors take precedence over graphic styles. Possible inline drawings require loss permission and use native Word line height. |
 | Inline frame clipping | `ClipAsCharacterAnchoredWriterFlyFrames=false` is supported. Enabled clipping requires loss permission when an inline frame may be present. The fallback keeps authored widths. |
+| Floating picture clipping | `ClippedPictures` is inactive for supported still images and inline pictures. Possible floating animations and image placeholders require loss permission. Supported picture data keeps its authored dimensions. |
 | Drawing capture | `DoNotCaptureDrawObjsOnPage` is inactive for inline and page anchors. When omitted, declarations of `ConsiderTextWrapOnObjPos` and LibreOffice files without a configuration group use page capture. Other Writer configurations default to unbounded placement. Page capture after edits, unconstrained character-relative origins, flow-constrained page positions and unbounded table-cell anchors in mode 15 require loss permission. |
 | Font selection | `EmbedOnlyUsedFonts` and the three script selectors are unsupported. Editor save settings are independent of [preserved font assets](#text-styles-and-navigation). |
 

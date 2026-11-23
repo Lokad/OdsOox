@@ -3,7 +3,10 @@ using System.Buffers.Binary;
 namespace Lokad.OdsOox;
 
 internal readonly record struct ImageMetrics(uint Width, uint Height, decimal DpiX, decimal DpiY,
-    bool HasPhysicalDensity = false, bool HasExif = false);
+    bool HasPhysicalDensity, bool HasExif, bool HasAnimationControl)
+{
+    public static readonly ImageMetrics Unspecified = new(0, 0, 96, 96, false, false, false);
+}
 
 // Checks encoded containers and metadata while bytes are copied. It neither decodes pixels
 // nor certifies compressed scan data. No storage is proportional to image dimensions.
@@ -22,6 +25,7 @@ internal sealed class ImageContainer(string media, ConversionContext context)
     private decimal dpiY = 96;
     private bool hasPhysicalDensity;
     private bool hasExif;
+    private bool hasAnimationControl;
     private bool imageData;
     private bool palette;
     private byte color;
@@ -39,7 +43,7 @@ internal sealed class ImageContainer(string media, ConversionContext context)
     {
         if (!ended || !imageData) { Bad(); }
         var dimensions = Dimensions;
-        return new(dimensions.Width, dimensions.Height, dpiX, dpiY, hasPhysicalDensity, hasExif);
+        return new(dimensions.Width, dimensions.Height, dpiX, dpiY, hasPhysicalDensity, hasExif, hasAnimationControl);
     }
 
     public (uint Width, uint Height) Dimensions
@@ -103,6 +107,7 @@ internal sealed class ImageContainer(string media, ConversionContext context)
                         { dpiX = x * 0.0254m; dpiY = y * 0.0254m; hasPhysicalDensity = true; }
                     }
                     hasExif |= kind == 0x65584966; // eXIf
+                    hasAnimationControl |= kind == 0x6163544c; // acTL
                     ended = kind == 0x49454e44;
                     capturedData = 0; number = 0; state = 1;
                 }

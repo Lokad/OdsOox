@@ -5,11 +5,12 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument,
-    Func<XmlPart, XmlWriter, WordStyleFormat, Task>? writeTextBox, TextFrameBindings? bindings, bool suppressIdentities,
+    Func<XmlPart, XmlWriter, WordStyleFormat, Task>? writeTextBox, TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping,
     IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
+    public bool HasPossiblePictureClipping { get; private set; }
     public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit) => ReadAsync(xml, paragraph, pageLimit, false);
     public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), null, true);
 
@@ -22,6 +23,9 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             var name = reader.GetAttribute("name", Draw);
             var format = styles.Find(reader.GetAttribute("style-name", Draw), stylesDocument);
             var anchor = reader.GetAttribute("anchor-type", OdfPackage.Text) ?? format.Anchor ?? "paragraph";
+            // Writer can apply the graphic style's anchor over the element anchor.
+            var observePictureClipping = checkFloatingPictureClipping && !grouped
+                && (anchor != "as-char" || format.Anchor is not (null or "as-char"));
             var page = reader.GetAttribute("anchor-page-number", OdfPackage.Text);
             var physicalPage = OdtDrawingLayout.ReadPhysicalPage(page, context);
             var x = Length("x", true) ?? 0;
@@ -66,12 +70,13 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
                         if (textBox is not null) { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
                         var href = reader.GetAttribute("href", DocumentLinks.Xlink);
                         var declared = reader.GetAttribute("mime-type", Draw);
+                        PackageImage? candidate = null;
                         if (href is null)
                         { context.Unsupported("Inline binary image data has no implemented package mapping; the image is omitted."); }
                         else
                         {
                             Admit(href.Length * 8L);
-                            var candidate = images.Reference(href);
+                            candidate = images.Reference(href);
                             if (candidate is not null && declared is not null && declared != candidate.Media) { context.Invalid("An image element and its manifest disagree on media type."); }
                             if (reader.GetAttribute("type", DocumentLinks.Xlink) is not (null or "simple")
                                 || reader.GetAttribute("show", DocumentLinks.Xlink) is not (null or "embed")
@@ -79,6 +84,10 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
                             { context.Unsupported("This embedded image link behavior is omitted."); candidate = null; }
                             representations.Add(candidate);
                         }
+                        // The static renderer uses the laid-out size. Animation and image
+                        // placeholders can use the unclipped frame size instead.
+                        if (observePictureClipping && (candidate is null || candidate.Metrics.HasAnimationControl))
+                        { HasPossiblePictureClipping = true; }
                         xml.CheckAttributes((DocumentLinks.Xlink, "href"), (DocumentLinks.Xlink, "type"), (DocumentLinks.Xlink, "show"), (DocumentLinks.Xlink, "actuate"), (Draw, "mime-type"));
                         if (!reader.IsEmptyElement)
                         {

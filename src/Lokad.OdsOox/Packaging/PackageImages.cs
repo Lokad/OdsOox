@@ -5,7 +5,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record PackageImage(string Source, string Media, string Part, string Relationship)
 {
-    public ImageMetrics Metrics { get; set; } = new(0, 0, 96, 96);
+    public ImageMetrics Metrics { get; set; } = ImageMetrics.Unspecified;
     public bool IsSvg => Media == "image/svg+xml";
 }
 

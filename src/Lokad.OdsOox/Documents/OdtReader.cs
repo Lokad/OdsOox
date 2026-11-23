@@ -37,6 +37,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool checkFormerTextWrapping;
     private bool hasUnqualifiedFormerTextWrapping;
     private InlineDrawingPolicies unqualifiedInlineDrawingPolicies;
+    private bool checkFloatingPictureClipping;
+    private bool hasUnqualifiedFloatingPictureClipping;
     private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
     private PageCaptureNeeds pageCaptureNeeds;
@@ -76,6 +78,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         considerWrapOnObjectPosition = settings.ConsiderWrapOnObjectPosition;
         useFormerObjectPositioning = settings.UsesFormerObjectPositioning;
         checkFormerTextWrapping = settings.UseFormerTextWrapping.HasValue;
+        checkFloatingPictureClipping = settings.HasFloatingPictureClippingPolicy;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
@@ -1096,11 +1099,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var frames = new OdtFrameReader(images, graphics, StyleReader(), stylesDocument,
             textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
-            suppressIdentities, budget, context);
+            suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, budget, context);
         var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
         var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit).ConfigureAwait(false)
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
                 .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
+        hasUnqualifiedFloatingPictureClipping |= frames.HasPossiblePictureClipping;
         if (deletionBody is not null || drawing is not { Inline: false }) { return drawing; }
         if (checkFormerTextWrapping && drawing.Format.Wrap != "run-through") { hasUnqualifiedFormerTextWrapping = true; }
         if (noteBody is not null) { return drawing; }
@@ -1169,7 +1173,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public void FinishDrawingSettings(DocumentSettings settings, bool modernLayout)
     {
         if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
-            && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
+            && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
+            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
@@ -1185,6 +1190,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if ((unqualifiedInlineDrawingPolicies & InlineDrawingPolicies.ClipFrames) != 0)
             {
                 context.Unsupported("ClipAsCharacterAnchoredWriterFlyFrames=true can shrink an inline frame to its anchor's text area. Lossy conversion keeps the frame's authored width with native Word layout.");
+            }
+            if (hasUnqualifiedFloatingPictureClipping)
+            {
+                context.Unsupported("ClippedPictures selects cropping or scaling for eligible floating animations and image placeholders. Lossy conversion retains supported picture data and uses native Word layout.");
             }
             if (hasUnqualifiedWrapPosition)
             {
