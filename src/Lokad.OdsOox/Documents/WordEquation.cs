@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation memory) : IDisposable
+internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReservation memory) : IDisposable
 {
     private const string MathMl = "http://www.w3.org/1998/Math/MathML";
     private const string OfficeMath = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -110,6 +110,18 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
         async Task WriteNodeAsync(Node node)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
+            if (node.Fence is { } fence)
+            {
+                await Start("d").ConfigureAwait(false);
+                await Start("dPr").ConfigureAwait(false);
+                await Value("begChr", fence.Open).ConfigureAwait(false);
+                if (fence.Separator is { } separator) { await Value("sepChr", separator).ConfigureAwait(false); }
+                await Value("endChr", fence.Close).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                foreach (var argument in fence.Arguments) { await Argument("e", argument).ConfigureAwait(false); }
+                await End().ConfigureAwait(false);
+                return;
+            }
             if (node.Text is { } text)
             {
                 await Start("r").ConfigureAwait(false);
@@ -202,11 +214,16 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
         }
     }
 
-    internal sealed record Node(string Name, string? Text, string Style, IReadOnlyList<Node> Children);
+    internal sealed record Node(string Name, string? Text, string Style, IReadOnlyList<Node> Children)
+    {
+        public FenceRole Role { get; init; }
+        public Fence? Fence { get; set; }
+    }
 
-    private sealed class Parser(IMemoryReservation memory, ConversionContext context)
+    private sealed partial class Parser(IMemoryReservation memory, ConversionContext context)
     {
         private long retained = 4096;
+        private int unmatchedFenceTokens;
 
         public async Task<Node?> ReadPartAsync(XmlPart xml)
         {
@@ -217,14 +234,20 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
             return node;
         }
 
-        public Task<Node?> ReadMathAsync(XmlPart xml) => ReadNodeAsync(xml, 0);
+        public async Task<Node?> ReadMathAsync(XmlPart xml)
+        {
+            var equation = await ReadNodeAsync(xml, 0).ConfigureAwait(false);
+            if (equation is not null && unmatchedFenceTokens != 0)
+            { context.Unsupported("A MathML fence or separator outside a qualified group uses literal operator text."); }
+            return equation;
+        }
 
         private async Task<Node?> ReadNodeAsync(XmlPart xml, int nesting)
         {
             var reader = xml.Reader;
             var name = reader.LocalName;
             if (nesting == 64 || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
-                or "mi" or "mn" or "mo" or "mtext" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"))
+                or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"))
             {
                 xml.Unsupported("This MathML structure has no native mapping; the equation is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -232,12 +255,16 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
             }
             Admit(512);
             if (name is "mi" or "mn" or "mo" or "mtext") { return await ReadTokenAsync(xml, name).ConfigureAwait(false); }
+            var open = name == "mfenced" ? reader.GetAttribute("open") ?? "(" : "";
+            var close = name == "mfenced" ? reader.GetAttribute("close") ?? ")" : "";
+            var separators = name == "mfenced" ? reader.GetAttribute("separators") ?? "," : "";
             if (name == "math")
             {
                 if (reader.GetAttribute("display") is not (null or "inline"))
                 { xml.Unsupported("The equation's MathML display mode is replaced by native inline math."); }
                 xml.CheckAttributes(("", "display"));
             }
+            else if (name == "mfenced") { xml.CheckAttributes(("", "open"), ("", "close"), ("", "separators")); }
             else { xml.CheckAttributes(); }
             var children = new List<Node>();
             var available = true;
@@ -262,7 +289,7 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
                             starMathSeen = true;
                             xml.CheckAttributes(("", "encoding"));
                             var notation = await ReadLeafAsync(xml, false).ConfigureAwait(false);
-                            if (children.Count != 1 || notation is null || !MatchesStarMath(children[0], notation, context.CancellationToken))
+                            if (children.Count != 1 || notation is null || !MatchesStarMath(children[0], notation))
                             {
                                 context.Unsupported("The StarMath authoring expression cannot be verified against MathML; the editable equation is omitted.");
                                 available = false;
@@ -291,7 +318,10 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
                 context.Unsupported("An empty equation or square root has no qualified mapping; the equation is omitted.");
                 available = false;
             }
-            return available ? new Node(name, null, "", children) : null;
+            if (!available) { return null; }
+            if (name == "mfenced") { return ReadFencedGroup(open, close, separators, children); }
+            if (name == "mrow" && ReadExpandedFence(children) is { } fence) { return fence; }
+            return new Node(name, null, "", children);
         }
 
         private async Task<string?> ReadLeafAsync(XmlPart xml, bool collapseWhitespace)
@@ -335,14 +365,22 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
             var reader = xml.Reader;
             var variant = reader.GetAttribute("mathvariant");
             var stretchy = name == "mo" ? reader.GetAttribute("stretchy") : null;
+            var fence = name == "mo" ? reader.GetAttribute("fence") : null;
+            var separator = name == "mo" ? reader.GetAttribute("separator") : null;
+            var form = name == "mo" ? reader.GetAttribute("form") : null;
+            var edge = fence is (null or "true") && separator is null && stretchy is (null or "true")
+                && form is (null or "prefix" or "postfix");
+            var separatorToken = separator == "true" && fence is null && stretchy is null && form is (null or "infix");
             var style = variant switch { "normal" => "p", "italic" => "i", "bold" => "b", "bold-italic" => "bi", _ => null };
             if (variant is not null && (style is null || name == "mtext" && style != "p"))
             { xml.Unsupported("This MathML token style has no native mapping and is omitted."); }
             if (name == "mo")
             {
-                if (stretchy is not (null or "false"))
+                if (!edge && stretchy is not (null or "false"))
                 { xml.Unsupported("Stretching a MathML operator has no qualified inline mapping; the operator text is retained."); }
-                xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"));
+                if (edge || separatorToken)
+                { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "fence"), ("", "form"), ("", "separator")); }
+                else { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy")); }
             }
             else { xml.CheckAttributes(("", "mathvariant")); }
             var value = await ReadLeafAsync(xml, true).ConfigureAwait(false);
@@ -356,92 +394,32 @@ internal sealed class WordEquation(WordEquation.Node root, IMemoryReservation me
                 context.Unsupported("An empty MathML token has no qualified mapping; the equation is omitted.");
                 return null;
             }
-            if (name == "mo" && stretchy is null && value is not ("+" or "-" or "−" or "=" or "×" or "÷" or "*" or "/"
-                or "<" or ">" or "≤" or "≥" or "≠" or "±" or "∓" or "·" or "⋅"))
-            { xml.Unsupported("This operator's default MathML layout is unqualified; the operator text is retained."); }
-            return new Node(name, value, style ?? (name == "mi" && Rune.GetRuneAt(value, 0).Utf16SequenceLength == value.Length ? "i" : "p"), []);
+            var role = FenceRole.None;
+            if (name == "mo")
+            {
+                if (style is null or "p")
+                {
+                    if (separatorToken && IsSeparator(value)) { role = FenceRole.Separator; }
+                    else if (edge && IsFence(value))
+                    {
+                        role = form switch { "prefix" => FenceRole.Open, "postfix" => FenceRole.Close, _ => FenceRole.Either };
+                    }
+                }
+                if (role != FenceRole.None) { unmatchedFenceTokens++; }
+                else if (fence is not null && edge || separatorToken || form is not null && edge || edge && stretchy == "true")
+                { xml.Unsupported("This MathML operator qualifier has no native delimiter layout; the operator text is retained."); }
+                else if (stretchy is null && value is not ("+" or "-" or "−" or "=" or "×" or "÷" or "*" or "/"
+                    or "<" or ">" or "≤" or "≥" or "≠" or "±" or "∓" or "·" or "⋅"))
+                { xml.Unsupported("This operator's default MathML layout is unqualified; the operator text is retained."); }
+            }
+            return new Node(name, value, style ?? (name == "mi" && Rune.GetRuneAt(value, 0).Utf16SequenceLength == value.Length ? "i" : "p"), [])
+            { Role = role };
         }
 
         private void Admit(long bytes)
         {
             retained = checked(retained + bytes);
             context.Grow(memory, checked((retained + 4095) / 4096 * 4096));
-        }
-    }
-
-    // Writer prefers the saved StarMath annotation when it differs from the
-    // presentation tree. Verify the intersection whose token and grouping
-    // semantics are identical before using that tree.
-    private static bool MatchesStarMath(Node expression, string notation, CancellationToken cancellationToken)
-    {
-        var offset = 0;
-        return Match(expression, 0) && Complete();
-
-        bool Match(Node node, int enclosingPrecedence)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return node.Name switch
-            {
-                "mrow" => Sequence(node.Children, enclosingPrecedence),
-                "mfrac" => Group(node.Children[0]) && Take("over") && Group(node.Children[1]),
-                "msqrt" => Take("sqrt") && Take("{") && Sequence(node.Children, 0) && Take("}"),
-                "msub" => Base(node.Children[0]) && Take("_") && Script(node.Children[1]),
-                "msup" => Base(node.Children[0]) && Take("^") && Script(node.Children[1]),
-                "msubsup" => Base(node.Children[0]) && Take("_") && Script(node.Children[1])
-                    && Take("^") && Script(node.Children[2]),
-                "mi" or "mn" => Base(node),
-                "mo" when node.Style == "p" && node.Text is "+" or "=" or "−" or "-" => Take(node.Text == "−" ? "-" : node.Text),
-                _ => false
-            };
-        }
-
-        bool Base(Node node) => node.Text is { } text && (node.Name == "mi" && node.Style == "i"
-            && text.Length == 1 && char.IsAsciiLetter(text[0])
-            || node.Name == "mn" && node.Style == "p" && text.AsSpan().IndexOfAnyExceptInRange('0', '9') < 0)
-            && Take(text);
-        bool Script(Node node) => node.Name is "mi" or "mn" ? Base(node) : Group(node);
-        bool Group(Node node) => Take("{") && Match(node, 0) && Take("}");
-        bool Sequence(IReadOnlyList<Node> nodes, int enclosingPrecedence)
-        {
-            if (nodes.Count % 2 == 0) { return false; }
-            for (var index = 1; index < nodes.Count; index += 2)
-            {
-                if (OperatorPrecedence(nodes[index]) <= enclosingPrecedence) { return false; }
-            }
-            for (var index = 0; index < nodes.Count; index += 2)
-            {
-                if (nodes[index].Name == "mo") { return false; }
-                var left = index == 0 ? enclosingPrecedence : OperatorPrecedence(nodes[index - 1]);
-                var right = index + 1 == nodes.Count ? enclosingPrecedence : OperatorPrecedence(nodes[index + 1]);
-                if (!Match(nodes[index], Math.Max(left, right))) { return false; }
-                if (index + 1 < nodes.Count && !Match(nodes[index + 1], 0)) { return false; }
-            }
-            return true;
-        }
-        static int OperatorPrecedence(Node node) => node.Name != "mo" ? 0
-            : node.Text switch { "=" => 1, "+" or "-" or "−" => 2, _ => 0 };
-        bool Complete()
-        {
-            SkipSpace();
-            return offset == notation.Length;
-        }
-        bool Take(string token)
-        {
-            SkipSpace();
-            if (!notation.AsSpan(offset).StartsWith(token, StringComparison.Ordinal)) { return false; }
-            var next = offset + token.Length;
-            if (char.IsAsciiLetterOrDigit(token[^1]) && next < notation.Length && char.IsAsciiLetterOrDigit(notation[next]))
-            { return false; }
-            offset = next;
-            return true;
-        }
-        void SkipSpace()
-        {
-            while (offset < notation.Length && notation[offset] is ' ' or '\t' or '\r' or '\n')
-            {
-                if (offset % 4096 == 0) { cancellationToken.ThrowIfCancellationRequested(); }
-                offset++;
-            }
         }
     }
 }

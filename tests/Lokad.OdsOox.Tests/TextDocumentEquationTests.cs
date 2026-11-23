@@ -62,6 +62,99 @@ public sealed class TextDocumentEquationTests
     }
 
     [Theory]
+    [InlineData("[", "]", "left [ { a over b } right ]")]
+    [InlineData("{", "", "left lbrace { a over b } right none")]
+    [InlineData("(", "]", "left ( { a over b } right ]")]
+    [InlineData("|", "|", "abs { a over b }")]
+    public async Task NativeFenceRetainsEachAuthoredEdgeAndTheFraction(string opening, string closing, string notation)
+    {
+        var close = closing == "" ? "" : Operator(closing, "postfix");
+        var expression = "<mrow>" + Operator(opening, "prefix") + "<mrow>" + Fraction("a", "b") + "</mrow>" + close + "</mrow>";
+        using var source = Linked(Paragraph(LinkedObject, "as-char"), Formula(Annotated(expression, notation)), "text/xml");
+        var equation = Assert.Single(ReadParagraph(await ConvertBytes(source)).Elements(Math + "oMath"));
+        var fence = Assert.Single(equation.Elements(Math + "d"));
+        var properties = fence.Element(Math + "dPr");
+        Assert.Equal(opening, (string?)properties?.Element(Math + "begChr")?.Attribute(Math + "val"));
+        Assert.Equal(closing, (string?)properties?.Element(Math + "endChr")?.Attribute(Math + "val"));
+        var fraction = Assert.Single(Assert.Single(fence.Elements(Math + "e")).Elements(Math + "f"));
+        Assert.Equal("a", fraction.Element(Math + "num")?.Value);
+        Assert.Equal("b", fraction.Element(Math + "den")?.Value);
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("left ( { a over b } mline { c over d } right )", 2)]
+    [InlineData("left ( { a over b } mline { e over d } right )", 0)]
+    public async Task WriterMiddleBarNeedsAgreementBeforePromotingTheSeparator(string? notation, int arguments)
+    {
+        var expression = "<mrow>" + Operator("(", "prefix") + "<mrow><mrow>" + Fraction("a", "b")
+            + """<mo stretchy="false">|</mo>""" + Fraction("c", "d")
+            + "</mrow></mrow>" + Operator(")", "postfix") + "</mrow>";
+        using var source = Linked(Paragraph(LinkedObject, "as-char"), Formula(notation is null ? expression : Annotated(expression, notation)), "text/xml");
+        if (arguments == 0)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(source));
+            Assert.Equal("Local Equation/content.xml", error.Diagnostic.Part);
+            Assert.Contains("StarMath authoring expression", error.Diagnostic.Message);
+            return;
+        }
+        var fence = Assert.Single(ReadParagraph(await ConvertBytes(source)).Descendants(Math + "d"));
+        var elements = fence.Elements(Math + "e").ToArray();
+        Assert.Equal(arguments, elements.Length);
+        Assert.Equal(arguments == 2 ? ["ab", "cd"] : ["ab|cd"], elements.Select(e => e.Value));
+        Assert.Equal(arguments == 2 ? "|" : null, (string?)fence.Descendants(Math + "sepChr").SingleOrDefault()?.Attribute(Math + "val"));
+    }
+
+    [Fact]
+    public async Task FencedSyntaxMatchesExpandedSyntaxWithDefaultAndRepeatedSeparators()
+    {
+        const string arguments = "<mi>a</mi><mi>b</mi><mi>c</mi>";
+        const string comma = """<mo separator="true">,</mo>""";
+        var expanded = "<mrow>" + Operator("(", "prefix") + "<mrow><mi>a</mi>" + comma + "<mi>b</mi>" + comma + "<mi>c</mi></mrow>"
+            + Operator(")", "postfix") + "</mrow>";
+        var bytes = await Fenced("<mfenced>" + arguments + "</mfenced>");
+        Assert.Equal(bytes, await Fenced("""<mfenced separators=" , , ; ">""" + arguments + "</mfenced>"));
+        Assert.Equal(bytes, await Fenced(expanded));
+        var delimiter = Assert.Single(ReadParagraph(bytes).Descendants(Math + "d"));
+        Assert.Equal(",", (string?)delimiter.Descendants(Math + "sepChr").Single().Attribute(Math + "val"));
+        Assert.Equal(["a", "b", "c"], delimiter.Elements(Math + "e").Select(e => e.Value));
+
+        static async Task<byte[]> Fenced(string expression)
+        {
+            using var input = Package(Paragraph("<draw:object>" + Formula(expression) + "</draw:object>", "as-char"), "", "");
+            return await ConvertBytes(input);
+        }
+    }
+
+    [Fact]
+    public async Task ExplicitEmptyFenceAndSeparatorSuppressWordDefaults()
+    {
+        const string expression = """<mfenced open="" close="" separators=""><mi>a</mi><mi>b</mi></mfenced>""";
+        using var input = Package(Paragraph("<draw:object>" + Formula(expression) + "</draw:object>", "as-char"), "", "");
+        var delimiter = Assert.Single(ReadParagraph(await ConvertBytes(input)).Descendants(Math + "d"));
+        var properties = delimiter.Element(Math + "dPr");
+        Assert.Equal(["", "", ""], new[] { "begChr", "sepChr", "endChr" }
+            .Select(name => (string?)properties?.Element(Math + name)?.Attribute(Math + "val")));
+        Assert.Equal(["a", "b"], delimiter.Elements(Math + "e").Select(e => e.Value));
+    }
+
+    [Fact]
+    public async Task MixedSeparatorsRemainLiteralWithADiagnostic()
+    {
+        const string expression = """<mfenced open="[" close="]" separators=";,"><mi>a</mi><mi>b</mi><mi>c</mi><mi>d</mi></mfenced>""";
+        using var source = Package(Paragraph("<draw:object>" + Formula(expression) + "</draw:object>", "as-char"), "", "");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(source));
+        Assert.Contains("mixed separators", error.Diagnostic.Message);
+        source.Position = 0;
+        var sink = new DiagnosticSink();
+        var output = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        var delimiter = Assert.Single(ReadParagraph(output).Descendants(Math + "d"));
+        Assert.Empty(delimiter.Descendants(Math + "sepChr"));
+        Assert.Equal("a;b,c,d", Assert.Single(delimiter.Elements(Math + "e")).Value);
+    }
+
+    [Theory]
     [InlineData("body", "true", "word/document.xml")]
     [InlineData("linked", "false", "word/document.xml")]
     [InlineData("header", "true", "word/header1.xml")]
@@ -206,6 +299,11 @@ public sealed class TextDocumentEquationTests
         => $"""<text:p>Left <draw:frame text:anchor-type="{anchor}">{frame}</draw:frame> Right</text:p>""";
 
     private static string Formula(string expression) => $"""<math xmlns="{Presentation}">{expression}</math>""";
+    private static string Operator(string value, string form)
+        => $"""<mo fence="true" form="{form}" stretchy="true">{value}</mo>""";
+    private static string Fraction(string first, string second) => $"<mfrac><mi>{first}</mi><mi>{second}</mi></mfrac>";
+    private static string Annotated(string expression, string notation)
+        => $"""<semantics>{expression}<annotation encoding="StarMath 5.0">{notation}</annotation></semantics>""";
 
     private static XElement ReadParagraph(byte[] bytes)
     {
