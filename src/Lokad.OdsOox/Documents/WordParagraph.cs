@@ -188,6 +188,78 @@ internal sealed partial class WordParagraph : IDisposable
         }
     }
 
+    public async Task NoteDrawingAsync(WordDrawingFrame frame)
+    {
+        if (frame is WordShapeFrame shape)
+        {
+            using (shape)
+            {
+                context.Unsupported("Word cannot render native shapes in footnotes or endnotes reliably. The drawing is omitted and its visible label text is retained in the note.");
+                using var scratch = context.Reserve(budget, 64 * 1024);
+                var characters = new char[4096];
+                var groups = new Stack<(WordGroup Group, int Next)>();
+                var sawText = false;
+                await AppendLabelAsync(shape.Drawing).ConfigureAwait(false);
+                while (groups.TryPop(out var state))
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    if (state.Next >= state.Group.Members.Count) { continue; }
+                    groups.Push((state.Group, state.Next + 1));
+                    await AppendLabelAsync(state.Group.Members[state.Next]).ConfigureAwait(false);
+                }
+                if (sawText) { await TokenAsync("br").ConfigureAwait(false); }
+
+                async Task AppendLabelAsync(WordDrawingMember member)
+                {
+                    if (member.Content is WordGroup group)
+                    {
+                        context.Grow(scratch, 64 * 1024 + (groups.Count + 1L) * 64);
+                        groups.Push((group, 0));
+                        return;
+                    }
+                    if (member.Content is not WordPrimitive { Label: { } label }) { return; }
+                    using var stream = label.Open();
+                    using var reader = XmlReader.Create(stream, new XmlReaderSettings
+                    { Async = true, ConformanceLevel = ConformanceLevel.Fragment, DtdProcessing = DtdProcessing.Prohibit });
+                    var newLine = true;
+                    while (!reader.EOF)
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        if (reader.NodeType != XmlNodeType.Element || reader.NamespaceURI != DocxWriter.Main)
+                        { await reader.ReadAsync().ConfigureAwait(false); continue; }
+                        if (reader.LocalName is "rt" or "pPr" or "rPr" or "drawing")
+                        { await reader.SkipAsync().ConfigureAwait(false); continue; }
+                        if (reader.LocalName == "p") { newLine = true; }
+                        var token = reader.LocalName;
+                        if (token is "t" or "tab" or "br")
+                        {
+                            if (newLine) { await TokenAsync("br").ConfigureAwait(false); newLine = false; }
+                            sawText = true;
+                            if (token == "t" && !reader.IsEmptyElement)
+                            {
+                                await reader.ReadAsync().ConfigureAwait(false);
+                                int read;
+                                while (reader.NodeType is XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace
+                                    && (read = await reader.ReadValueChunkAsync(characters, 0, characters.Length).ConfigureAwait(false)) != 0)
+                                { await LiteralAsync(characters.AsMemory(0, read)).ConfigureAwait(false); }
+                            }
+                            else if (token != "t") { await TokenAsync(token).ConfigureAwait(false); }
+                        }
+                        await reader.ReadAsync().ConfigureAwait(false);
+                    }
+                }
+            }
+            return;
+        }
+        if (!frame.Inline)
+        {
+            try { context.Unsupported("Word lays out pictures in footnotes and endnotes inline. The picture is retained inline with the note text."); }
+            catch { frame.Dispose(); throw; }
+            frame.Anchor = "as-char";
+        }
+        await DrawingAsync(frame).ConfigureAwait(false);
+    }
+
     private async Task DrawAsync(WordDrawingFrame frame, WordHyperlink? hyperlink)
     {
         await EndCombinationAsync().ConfigureAwait(false);

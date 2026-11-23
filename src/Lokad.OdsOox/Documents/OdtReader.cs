@@ -874,8 +874,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (OdtShapeReader.IsDrawing(reader))
                 {
-                    var image = await ReadDrawingAsync(xml, format, null).ConfigureAwait(false);
-                    if (image is not null) { await paragraph.DrawingAsync(image).ConfigureAwait(false); }
+                    if (await ReadDrawingAsync(xml, format, null).ConfigureAwait(false) is { } drawing)
+                    {
+                        if (noteBody is not null && !textBoxStory)
+                        { await paragraph.NoteDrawingAsync(drawing).ConfigureAwait(false); }
+                        else { await paragraph.DrawingAsync(drawing).ConfigureAwait(false); }
+                    }
                 }
                 else if (reader.NodeType == XmlNodeType.Element)
                 {
@@ -1084,7 +1088,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit).ConfigureAwait(false)
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
                 .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
-        if (deletionBody is not null || drawing is not { Inline: false }) { return drawing; }
+        if (deletionBody is not null || noteBody is not null || drawing is not { Inline: false }) { return drawing; }
         if (considerWrapOnObjectPosition is { } considerWrap)
         { hasUnqualifiedWrapPosition |= !PreservesWrapPosition(drawing, considerWrap); }
         if (checkFrameOffsets)
@@ -1123,7 +1127,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         // Native cell-relative offsets retain the authored cell alignment when
         // Writer does not use wrapping to reposition a drawing or its anchor text.
         return (!wraps || !considerWrap) && format.FlowWithText == true && cellDepth == 1
-            && !stylesDocument && !textBoxStory && noteBody is null && !commentBody
+            && !stylesDocument && !textBoxStory && !commentBody
             && drawing.HorizontalRelative == "column" && drawing.VerticalRelative == "paragraph"
             && format.Horizontal is null or "from-left" && format.Vertical is null or "from-top";
     }
@@ -1139,9 +1143,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         pageCaptureNeeds |= PageCaptureNeeds.FreeAnchor;
         if (doNotCaptureDrawingsOnPage != true) { return; }
         if (drawing.HorizontalRelative == "character") { pageCaptureNeeds |= PageCaptureNeeds.CharacterOrigin; }
-        // The header/footer wrapper writes a native cell. Notes and comments
-        // reserve a depth for their outer story without writing a cell.
-        var storyDepth = !textBoxStory && (noteBody is not null || commentBody) ? 1 : 0;
+        // A comment reserves a depth for its outer story without writing a cell.
+        var storyDepth = !textBoxStory && commentBody ? 1 : 0;
         if (cellDepth <= storyDepth) { return; }
         pageCaptureNeeds |= PageCaptureNeeds.TableAnchor;
         // Writer's omitted flow constraint behaves like false in these cells.

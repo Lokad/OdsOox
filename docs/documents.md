@@ -579,6 +579,9 @@ document also has multicolumn pages, positive hyphenation zones, disabled extern
 leading or enabled page-start spacing.
 Section/chapter configuration, note masters, affixes, synchronized letters and continuation notices
 need diagnosed fallback; nested notes and notes in headers/footers are unsupported.
+Inline pictures survive in both note types. Floating pictures require loss permission and become
+inline. Note shapes, groups and text frames require loss permission. The fallback retains their
+label text as ordinary note text and omits the drawing and its formatting.
 
 Complete page-layout footnote separators retain solid/disabled paint, RGB color, thickness,
 alignment, before/after spacing and body-relative width from 0 to 100% in 0.1% increments.
