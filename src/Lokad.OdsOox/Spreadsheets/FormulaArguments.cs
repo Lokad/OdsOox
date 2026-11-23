@@ -169,7 +169,7 @@ internal sealed partial class OpenFormula
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation
-            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC",
+            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "UNICHAR" or "ROMAN" or Concatenate;
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null

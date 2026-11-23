@@ -56,7 +56,7 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private static bool IsNumeralFunction(string name) => name is "ROMAN" or "ARABIC";
+    private static bool IsNumeralFunction(string name) => name is "ROMAN" or "ARABIC" or "DECIMAL";
 
     private bool NumeralOperandsStayWithinSheets(MappedCall call)
     {

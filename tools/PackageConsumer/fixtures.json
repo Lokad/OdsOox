@@ -2196,6 +2196,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "decimal-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/decimal-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/decimal-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "roman-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/roman-formulas.ods.xml",

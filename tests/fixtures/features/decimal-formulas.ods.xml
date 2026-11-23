@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Radix">
+      <table:table-column table:number-columns-repeated="7"/>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="  0xfFh"/>
+        <table:table-cell office:value-type="float" office:value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="hexadecimal affixes"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D1];[.E1])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="101B"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="string" office:string-value="binary suffix"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D2];[.E2])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="float" office:value="110"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="string" office:string-value="numeric and logical text"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D3];[.E3])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="empty value"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D4];[.E4])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="F "/>
+        <table:table-cell office:value-type="float" office:value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="trailing space"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D5];[.E5])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="ff"/>
+        <table:table-cell office:value-type="string" office:string-value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="radix text and precision"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D6];[.E6])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="string" office:string-value="long significant stream"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D7];[.E7])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="  x1"/>
+        <table:table-cell office:value-type="string" office:string-value="11B"/>
+        <table:table-cell office:value-type="string" office:string-value="weighted rectangle"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(IFERROR(DECIMAL([.D8:.E9];{16;2});23);{1;3|2;4})" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="G"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell office:value-type="string" office:string-value="second rectangle row"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D9];[.E9])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="F"/>
+        <table:table-cell office:value-type="float" office:value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="unequal rectangle"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(IFERROR(DECIMAL([.D10:.D11];{16;2|16;2|16;2});9);{1;2|3;4|5;6})" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="1"/>
+        <table:table-cell office:value-type="float" office:value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="second unequal row"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D11];[.E11])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="error precedence"/>
+        <table:table-cell table:formula="of:=DECIMAL(1/0;NA())" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="11"/>
+        <table:table-cell office:value-type="float" office:value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="compose with roman numeral parser"/>
+        <table:table-cell table:formula='of:=DECIMAL([.D13];[.E13])+ARABIC("I")' office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="11"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="string" office:string-value="scalar area projection"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D14:.D15];[.E14])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="1e2"/>
+        <table:table-cell office:value-type="float" office:value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="case sensitive digit identity"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D15];[.E15])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell office:value-type="string" office:string-value="f"/>
+        <table:table-cell office:value-type="float" office:value="16"/>
+        <table:table-cell office:value-type="string" office:string-value="embedded control character"/>
+        <table:table-cell table:formula="of:=DECIMAL([.D16]&amp;UNICHAR(10);[.E16])" office:value-type="float" office:value="-123.25"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

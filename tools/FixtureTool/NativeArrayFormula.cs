@@ -295,6 +295,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             { return MatrixProductShape(call) is { } product ? (product.Rows, product.Columns) : (1, 1); }
             if (call.Name == "_XLFN.WRAPROWS")
             { return WrapRowsShape(call) is { } wrapped ? (wrapped.Rows, wrapped.Columns) : (1, 1); }
+            if (call.Name == "_XLFN.EXPAND")
+            { return ExpandShape(call) is { } expanded ? (expanded.Rows, expanded.Columns) : (1, 1); }
             if (call.Name is "_XLFN.VSTACK" or "_XLFN.HSTACK") { return StackExtent(call); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -345,6 +347,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var count = checked(size.Rows * size.Columns);
             var columns = (int)requested;
             return (1 + (count - 1) / columns, columns, size.Columns, count);
+        }
+
+        (int Rows, int Columns, int SourceRows, int SourceColumns)? ExpandShape(Call call)
+        {
+            if (call.Arguments is not [var operand, var height, var width, _] || Shape(operand) is not { } source
+                || !Number(Evaluate(height, 0, 0), out var rows) || rows > 1_048_576 || rows < source.Rows
+                || !Number(Evaluate(width, 0, 0), out var columns) || columns > 16_384 || columns < source.Columns)
+            { return null; }
+            return ((int)rows, (int)columns, source.Rows, source.Columns);
         }
 
         (int Rows, int Columns)? StackExtent(Call call)
@@ -525,9 +536,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (!Number(arguments[0], out var rows) || rows < 1 || rows > 1_048_576)
             { return (0, 0, 0, 0, FormulaScalar.Failure("#NUM!")); }
             if (arguments.Length == 1) { return ((int)rows, 1, 1, 1, null); }
-            if (!Number(arguments[1], out var columns) || columns < 1 || columns > 16_384 || rows != 1 && columns != 1
+            if (!Number(arguments[1], out var columns) || columns < 1 || columns > 16_384
                 || !Number(arguments[2], out var first) || !Number(arguments[3], out var step))
-            { throw new FormatException("The native sequence needs a bounded vector, start and step."); }
+            { throw new FormatException("The native sequence needs bounded dimensions, start and step."); }
             return ((int)rows, (int)columns, first, step, null);
         }
 
@@ -757,6 +768,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return offset < wrapped.Count
                     ? Evaluate(call.Arguments[0], offset / wrapped.SourceColumns, offset % wrapped.SourceColumns)
                     : FormulaScalar.Failure("#N/A");
+            }
+            if (call.Name == "_XLFN.EXPAND")
+            {
+                if (ExpandShape(call) is not { } expanded) { return FormulaScalar.Failure("#VALUE!"); }
+                var y = expanded.Rows == 1 ? 0 : row;
+                var x = expanded.Columns == 1 ? 0 : column;
+                if (y >= expanded.Rows || x >= expanded.Columns) { return FormulaScalar.Failure("#N/A"); }
+                return y < expanded.SourceRows && x < expanded.SourceColumns
+                    ? Evaluate(call.Arguments[0], y, x) : Evaluate(call.Arguments[3], 0, 0);
             }
             if (call.Name is "_XLFN.VSTACK" or "_XLFN.HSTACK")
             {
@@ -1154,15 +1174,48 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { throw new FormatException("Unsupported numeric text format in the fixture reader."); }
                 return FormulaScalar.String(number.ToString(format.Text, CultureInfo.InvariantCulture));
             }
-            if (call.Name is "LEN" or "TRIM" or "LEFT" or "MID" or "MIDB" or "FIND" or "SEARCH" or "SUBSTITUTE")
+            if (call.Name == "CHAR" && call.Arguments is [var characterCode])
+            {
+                var operand = Evaluate(characterCode, row, column);
+                if (operand.Error is not null) { return operand; }
+                return Number(operand, out var character) && character is >= 1 and < 128
+                    ? FormulaScalar.String(((char)character).ToString()) : FormulaScalar.Failure("#VALUE!");
+            }
+            if (call.Name == "_XLFN.DECIMAL" && call.Arguments is [var numeral, var radix])
+            {
+                var operand = Evaluate(numeral, row, column);
+                if (operand.Error is not null) { return operand; }
+                var basis = Evaluate(radix, row, column);
+                if (basis.Error is not null) { return basis; }
+                if (!Number(basis, out var size) || size is < 2 or > 36 || Text(operand) is not { Length: >= 1 and <= 255 } digits)
+                { return FormulaScalar.Failure("#VALUE!"); }
+                var converted = 0.0;
+                foreach (var symbol in digits)
+                {
+                    var digit = symbol switch
+                    {
+                        >= '0' and <= '9' => symbol - '0',
+                        >= 'A' and <= 'Z' => symbol - 'A' + 10,
+                        >= 'a' and <= 'z' => symbol - 'a' + 10,
+                        _ => int.MaxValue,
+                    };
+                    if (digit >= (int)size) { return FormulaScalar.Failure("#NUM!"); }
+                    converted = converted * (int)size + digit;
+                }
+                return double.IsFinite(converted) ? FormulaScalar.Numeric(converted) : FormulaScalar.Failure("#NUM!");
+            }
+            if (call.Name is "LEN" or "TRIM" or "LEFT" or "RIGHT" or "MID" or "MIDB" or "FIND" or "SEARCH" or "SUBSTITUTE")
             {
                 var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
                 foreach (var item in arguments) { if (item.Error is not null) { return item; } }
                 var text = Text(arguments[0]);
                 if (call.Name == "LEN" && arguments.Length == 1) { return FormulaScalar.Numeric(text.Length); }
                 if (call.Name == "TRIM" && arguments.Length == 1) { return FormulaScalar.String(string.Join(" ", text.Split(' ', StringSplitOptions.RemoveEmptyEntries))); }
-                if (call.Name == "LEFT" && arguments.Length == 2 && Number(arguments[1], out var take) && take >= 0)
-                { return FormulaScalar.String(text[..(int)Math.Min(Math.Truncate(take), text.Length)]); }
+                if (call.Name is "LEFT" or "RIGHT" && arguments.Length == 2 && Number(arguments[1], out var take) && take >= 0)
+                {
+                    var length = (int)Math.Min(Math.Truncate(take), text.Length);
+                    return FormulaScalar.String(call.Name == "LEFT" ? text[..length] : text[^length..]);
+                }
                 if (call.Name is "MID" or "MIDB" && arguments.Length == 3 && Number(arguments[1], out var first) && first >= 1 && Number(arguments[2], out var count) && count >= 0)
                 {
                     var start = (int)Math.Min(Math.Truncate(first) - 1, text.Length);
