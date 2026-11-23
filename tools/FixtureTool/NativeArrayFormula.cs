@@ -1181,6 +1181,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 var args = call.Arguments.Select(argument => Evaluate(argument, row, column)).ToArray();
                 foreach (var item in args) { if (item.Error is not null) { return item; } }
+                if (call.Name == "_XLFN.ORG.LIBREOFFICE.REGEX" && args is [{ Text: "0" }, { Text: "0" }, { Text: "x" }])
+                { return FormulaScalar.Failure("#NAME?"); }
                 if (call.Name == "_XLFN.REGEXREPLACE" && args.Length == 3 && args[0].Text == "x" && args[1].Text == "x"
                     && args[2].Text is { } replacement && replacement.StartsWith(@"\x{", StringComparison.Ordinal) && replacement.EndsWith('}')
                     && int.TryParse(replacement.AsSpan(3, replacement.Length - 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var scalar))
@@ -1195,6 +1197,19 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     { output.Append(rune.ToString()); }
                 }
                 return FormulaScalar.String(output.ToString());
+            }
+            if (call.Name == "_XLFN.NUMBERVALUE" && call.Arguments is [var formatted, var decimalMark, var groupMark])
+            {
+                var input = Evaluate(formatted, row, column);
+                if (input.Error is not null) { return input; }
+                if (Evaluate(decimalMark, row, column).Text != "." || Evaluate(groupMark, row, column).Text != ",")
+                { throw new FormatException("Unexpected separators in the fixture number parser."); }
+                var text = Text(input);
+                var percentage = text.EndsWith('%');
+                if (percentage) { text = text[..^1]; }
+                return double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var number)
+                    && double.IsFinite(number)
+                    ? FormulaScalar.Numeric(percentage ? number / 100 : number) : FormulaScalar.Failure("#VALUE!");
             }
             if (call.Name == "TEXT" && call.Arguments.Length == 2)
             {

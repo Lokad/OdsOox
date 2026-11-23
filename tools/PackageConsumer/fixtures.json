@@ -2210,6 +2210,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "signed-radix-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/signed-radix-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/signed-radix-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "roman-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/roman-formulas.ods.xml",

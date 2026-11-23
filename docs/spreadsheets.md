@@ -291,6 +291,7 @@ XLSX formula limits.
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICHAR, UNICODE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
+| Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
 
@@ -442,6 +443,16 @@ floating-point path, with `MAP` for wide array elements. Literal widths
 above 32,767 that would produce text require loss permission. An edited
 width above that limit returns `#VALUE!`. The reference limits for
 `ARABIC` also apply.
+
+The signed radix conversions use up to ten ASCII digits for binary,
+octal and hexadecimal inputs and preserve two's-complement signs.
+The optional width is truncated to 1–10. An empty text expression omits
+it, while a blank width cell supplies zero and returns `#VALUE!`.
+Numeric arguments use Calc rounding. `DEC2HEX` floors negative fractions.
+Worksheet ranges in the first operand use implicit intersection. Constant
+arrays can evaluate elementwise in array calculations with a scalar width.
+Recalculation requires `LET` and uses the worksheet limits of `ARABIC`.
+Excel also uses `REGEXTEST` for numeric and date text.
 
 `BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT` and `BITRSHIFT` preserve live scalar computations.
 Operands round down as in Calc. Masks and values to shift must be unsigned 48-bit integers

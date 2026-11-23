@@ -10,6 +10,7 @@ internal sealed partial class OpenFormula
     private static bool IsArithmeticBinding(LetDeclaration declaration) => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(ArabicBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(DecimalBindingPrefix, StringComparison.Ordinal)
+        || declaration.Name.StartsWith(SignedRadixBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(PermutationArrayBindingPrefix, StringComparison.Ordinal)
         || IsPermutationProductBinding(declaration);
 
@@ -33,6 +34,7 @@ internal sealed partial class OpenFormula
             && !expression.Contains(ArabicBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(DecimalBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(BaseBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(SignedRadixBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(CompactPermutationBindingPrefix, StringComparison.Ordinal)) { return false; }
         var first = expression.IndexOf(LetOpen, StringComparison.Ordinal);
         return first >= 0 && expression.AsSpan(first + LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal);

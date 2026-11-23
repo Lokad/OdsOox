@@ -1,0 +1,178 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Radix">
+        <table:table-column table:number-columns-repeated="7"/>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="1000000000"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="binary sign bit"/>
+          <table:table-cell office:value-type="float" office:value="-512" table:formula="of:=BIN2DEC([.D1])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="1111111111"/>
+          <table:table-cell office:value-type="float" office:value="2"/>
+          <table:table-cell office:value-type="string" office:string-value="valid width on negative hex output"/>
+          <table:table-cell office:value-type="string" office:string-value="FFFFFFFFFF" table:formula="of:=BIN2HEX([.D2];[.E2])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="111"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="blank width is supplied"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=BIN2OCT([.D3];[.E3])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="4000000000"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="octal sign and numeric digit coercion"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=OCT2DEC([.D4])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="7777777000"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="string" office:string-value="signed source must fit the destination"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=OCT2BIN([.D5];[.E5])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="177"/>
+          <table:table-cell office:value-type="string" office:string-value="005"/>
+          <table:table-cell office:value-type="string" office:string-value="octal to hex text width"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=OCT2HEX([.D6];[.E6])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="fF"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="case-insensitive hexadecimal digits"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=HEX2DEC([.D7])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="1FF"/>
+          <table:table-cell office:value-type="float" office:value="10.5"/>
+          <table:table-cell office:value-type="string" office:string-value="ten-place binary output"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=HEX2BIN([.D8];[.E8])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="FFE0000000"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="hex to octal negative limit"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=HEX2OCT([.D9])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="float" office:value="-1.9"/>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell office:value-type="string" office:string-value="approximate truncation of decimal input"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=DEC2BIN([.D10];[.E10])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="1900-01-02"/>
+          <table:table-cell office:value-type="float" office:value="4"/>
+          <table:table-cell office:value-type="string" office:string-value="decimal text date uses Calc serial"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=DEC2OCT([.D11];[.E11])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="float" office:value="-1.9"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="string" office:string-value="negative hexadecimal fraction floors"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=DEC2HEX([.D12];[.E12])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="float" office:value="16"/>
+          <table:table-cell office:value-type="string" office:string-value="0,004"/>
+          <table:table-cell office:value-type="string" office:string-value="grouped width requires three digits per group"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=DEC2HEX([.D13];[.E13])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="00000000000"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="leading zeros count toward ten characters"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=HEX2DEC([.D14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="101b"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="binary digits exclude suffixes"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=BIN2DEC([.D15])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="０"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="hex digits are ASCII"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=HEX2DEC([.D16])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="first eager error"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=DEC2HEX(NA();1/0)"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="eager width error beats literal source error"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=BIN2OCT(#N/A;1/0)"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="A"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="vertical range intersects current row"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=HEX2DEC([.D19:.D20])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="float" office:value="10"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="omitted optional position"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=DEC2HEX([.D20];)"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="string" office:string-value="6"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="empty text expression omits width"/>
+          <table:table-cell office:value-type="string" office:string-value="held" table:formula="of:=HEX2BIN([.D21];IF(ISBLANK([.E21]);&quot;&quot;;[.E21]))"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="2"/>
+          <table:table-cell office:value-type="string" office:string-value="constant vector retains each numeral"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=SUMPRODUCT(LEN(DEC2HEX({-1|15|16};[.E22]));{1|2|4})"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="array width produces an error"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=SUMPRODUCT(IFERROR(LEN(DEC2HEX({-1|15|16};{2}));-100)*{1|2|4})"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3"/>
+          <table:table-cell office:value-type="float" office:value="-512"/>
+          <table:table-cell office:value-type="float" office:value="3"/>
+          <table:table-cell office:value-type="string" office:string-value="live signed round trip"/>
+          <table:table-cell office:value-type="float" office:value="-432.5" table:formula="of:=HEX2DEC(DEC2HEX([.D24];[.E24]))"/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>
