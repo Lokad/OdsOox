@@ -11,15 +11,20 @@ internal sealed partial class WordEquation
         {
             var cancellationToken = context.CancellationToken;
             var offset = 0;
-            return Match(expression, 0) && Complete();
+            var unqualifiedStackAlignment = false;
+            if (!Match(expression, 0) || !Complete()) { return false; }
+            if (unqualifiedStackAlignment)
+            { context.Unsupported("A StarMath stack uses native Word array alignment instead of its authored column alignment."); }
+            return true;
 
             bool Match(Node node, int enclosingPrecedence)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (node.Fence is { } fence) { return Delimiter(node, fence); }
+                if (node.Matrix is { } matrix) { return Matrix(node, matrix); }
                 return node.Name switch
                 {
-                    "mrow" => Sequence(node.Children, enclosingPrecedence),
+                    "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence),
                     "mfrac" => FractionOperand(node.Children[0]) && Take("over") && FractionOperand(node.Children[1]),
                     "msqrt" => Take("sqrt") && Take("{") && Sequence(node.Children, 0) && Take("}"),
                     "msub" => Base(node.Children[0]) && Take("_") && Script(node.Children[1]),
@@ -44,7 +49,7 @@ internal sealed partial class WordEquation
                 for (var index = 0; index < arguments.Count; index++)
                 {
                     if (index != 0 && (separator != "|" || !Take("mline"))) { return false; }
-                    if (!MatchFenceArgument(arguments[index])) { return false; }
+                    if (!MatchArgument(arguments[index], false)) { return false; }
                 }
                 if (!Take("right") || !TakeFence(fence.Close, false)) { return false; }
                 if (pending is { } split) { node.Fence = fence with { Separator = split.Separator, Arguments = split.Arguments }; }
@@ -56,12 +61,41 @@ internal sealed partial class WordEquation
                 "‖" => opening ? "ldline" : "rdline", "⟨" => "langle", "⟩" => "rangle",
                 "⌈" => "lceil", "⌉" => "rceil", "⌊" => "lfloor", "⌋" => "rfloor", _ => value
             });
-            bool MatchFenceArgument(Node node)
+            bool Matrix(Node node, MatrixLayout matrix)
+            {
+                var stack = Take("stack");
+                if (stack ? matrix.Columns.Count != 1 : !Take("matrix")) { return false; }
+                if (!Take("{")) { return false; }
+                for (var index = 0; index < node.Children.Count; index++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (index != 0 && !Take(stack ? "#" : "##")) { return false; }
+                    var row = node.Children[index];
+                    if (row.Children.Count != matrix.Columns.Count) { return false; }
+                    for (var column = 0; column < row.Children.Count; column++)
+                    {
+                        if (column != 0 && !Take("#")) { return false; }
+                        var alignment = Take("alignl") ? ColumnAlignment.Left
+                            : Take("alignr") ? ColumnAlignment.Right : ColumnAlignment.Center;
+                        if (alignment == ColumnAlignment.Center) { _ = Take("alignc"); }
+                        if (alignment != CellAlignment(node.Alignments, row, column) || !MatchArgument(row.Children[column], true))
+                        { return false; }
+                    }
+                }
+                if (!Take("}")) { return false; }
+                if (stack)
+                {
+                    unqualifiedStackAlignment |= matrix.HasColumnAlignment;
+                    node.Matrix = matrix with { Stack = true };
+                }
+                return true;
+            }
+            bool MatchArgument(Node node, bool matrixCell)
             {
                 var start = offset;
                 SkipSpace(ref start);
-                // Braces followed by "over" belong to the fraction numerator.
-                // Braces followed by the delimiter command enclose its argument.
+                // The token after the braces distinguishes a fraction numerator
+                // from an entire cell or delimited argument.
                 if (start == notation.Length || notation[start] != '{') { return Match(node, 0); }
                 var braces = 1;
                 while (++start < notation.Length)
@@ -72,7 +106,10 @@ internal sealed partial class WordEquation
                     {
                         start++;
                         SkipSpace(ref start);
-                        return At(start, "right") || At(start, "mline") ? Group(node) : Match(node, 0);
+                        var boundary = matrixCell
+                            ? start < notation.Length && notation[start] is '#' or '}'
+                            : At(start, "right") || At(start, "mline");
+                        return boundary ? Group(node) : Match(node, 0);
                     }
                 }
                 return false;
@@ -119,7 +156,8 @@ internal sealed partial class WordEquation
             {
                 if (!notation.AsSpan(position).StartsWith(token, StringComparison.Ordinal)) { return false; }
                 var next = position + token.Length;
-                return !char.IsAsciiLetterOrDigit(token[^1]) || next == notation.Length || !char.IsAsciiLetterOrDigit(notation[next]);
+                return next == notation.Length || (token[^1] == '#' ? notation[next] != '#'
+                    : !char.IsAsciiLetterOrDigit(token[^1]) || !char.IsAsciiLetterOrDigit(notation[next]));
             }
             void SkipSpace(ref int position)
             {

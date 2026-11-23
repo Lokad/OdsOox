@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 
@@ -122,6 +123,11 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 await End().ConfigureAwait(false);
                 return;
             }
+            if (node.Matrix is { } matrix)
+            {
+                await WriteMatrixAsync(node.Children, matrix).ConfigureAwait(false);
+                return;
+            }
             if (node.Text is { } text)
             {
                 await Start("r").ConfigureAwait(false);
@@ -177,6 +183,52 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
         }
 
+        async Task WriteMatrixAsync(IReadOnlyList<Node> rows, MatrixLayout matrix)
+        {
+            await Start(matrix.Stack ? "eqArr" : "m").ConfigureAwait(false);
+            if (!matrix.Stack && matrix.HasColumnAlignment)
+            {
+                await Start("mPr").ConfigureAwait(false);
+                await Start("mcs").ConfigureAwait(false);
+                for (var start = 0; start < matrix.Columns.Count;)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    var alignment = matrix.Columns[start];
+                    var end = start + 1;
+                    while (end < matrix.Columns.Count && matrix.Columns[end] == alignment)
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        end++;
+                    }
+                    await Start("mc").ConfigureAwait(false);
+                    await Start("mcPr").ConfigureAwait(false);
+                    await Value("count", (end - start).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                    await Value("mcJc", alignment switch
+                    {
+                        ColumnAlignment.Left => "left", ColumnAlignment.Right => "right", _ => "center"
+                    }).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    start = end;
+                }
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            foreach (var row in rows)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!matrix.Stack) { await Start("mr").ConfigureAwait(false); }
+                foreach (var cell in row.Children) { await Argument("e", cell).ConfigureAwait(false); }
+                for (var column = row.Children.Count; column < matrix.Columns.Count; column++)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    await Empty("e").ConfigureAwait(false);
+                }
+                if (!matrix.Stack) { await End().ConfigureAwait(false); }
+            }
+            await End().ConfigureAwait(false);
+        }
+
         async Task WriteChildrenAsync(IReadOnlyList<Node> nodes)
         {
             foreach (var child in nodes) { await WriteNodeAsync(child).ConfigureAwait(false); }
@@ -218,6 +270,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
     {
         public FenceRole Role { get; init; }
         public Fence? Fence { get; set; }
+        public IReadOnlyList<ColumnAlignment> Alignments { get; init; } = [];
+        public MatrixLayout? Matrix { get; set; }
     }
 
     private sealed partial class Parser(IMemoryReservation memory, ConversionContext context)
@@ -236,28 +290,33 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
 
         public async Task<Node?> ReadMathAsync(XmlPart xml)
         {
-            var equation = await ReadNodeAsync(xml, 0).ConfigureAwait(false);
+            var equation = await ReadNodeAsync(xml, 0, null).ConfigureAwait(false);
             if (equation is not null && unmatchedFenceTokens != 0)
             { context.Unsupported("A MathML fence or separator outside a qualified group uses literal operator text."); }
             return equation;
         }
 
-        private async Task<Node?> ReadNodeAsync(XmlPart xml, int nesting)
+        private async Task<Node?> ReadNodeAsync(XmlPart xml, int nesting, string? parent)
         {
             var reader = xml.Reader;
             var name = reader.LocalName;
             if (nesting == 64 || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
-                or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"))
+                or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
+                or "mtable" or "mtr" or "mtd"))
             {
                 xml.Unsupported("This MathML structure has no native mapping; the equation is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
                 return null;
             }
+            if (name == "mtr" && parent != "mtable" || name == "mtd" && parent != "mtr"
+                || parent == "mtable" && name != "mtr" || parent == "mtr" && name != "mtd")
+            { context.Invalid("MathML matrix rows and cells have an invalid parent or child element."); }
             Admit(512);
             if (name is "mi" or "mn" or "mo" or "mtext") { return await ReadTokenAsync(xml, name).ConfigureAwait(false); }
             var open = name == "mfenced" ? reader.GetAttribute("open") ?? "(" : "";
             var close = name == "mfenced" ? reader.GetAttribute("close") ?? ")" : "";
             var separators = name == "mfenced" ? reader.GetAttribute("separators") ?? "," : "";
+            IReadOnlyList<ColumnAlignment> alignments = [];
             if (name == "math")
             {
                 if (reader.GetAttribute("display") is not (null or "inline"))
@@ -265,6 +324,23 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 xml.CheckAttributes(("", "display"));
             }
             else if (name == "mfenced") { xml.CheckAttributes(("", "open"), ("", "close"), ("", "separators")); }
+            else if (name is "mtable" or "mtr" or "mtd")
+            {
+                alignments = ReadColumnAlignments(reader.GetAttribute("columnalign"), name == "mtd");
+                if (name == "mtd")
+                {
+                    var singleRow = IsSingleCellSpan(reader.GetAttribute("rowspan"));
+                    var singleColumn = IsSingleCellSpan(reader.GetAttribute("columnspan"));
+                    xml.CheckAttributes(("", "columnalign"), ("", "rowspan"), ("", "columnspan"));
+                    if (!singleRow || !singleColumn)
+                    {
+                        xml.Unsupported("Spanning MathML matrix cells have no native mapping; the equation is omitted.");
+                        await xml.SkipElementAsync().ConfigureAwait(false);
+                        return null;
+                    }
+                }
+                else { xml.CheckAttributes(("", "columnalign")); }
+            }
             else { xml.CheckAttributes(); }
             var children = new List<Node>();
             var available = true;
@@ -303,7 +379,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                         continue;
                     }
                     expressions++;
-                    var node = await ReadNodeAsync(xml, nesting + 1).ConfigureAwait(false);
+                    var node = await ReadNodeAsync(xml, nesting + 1, name).ConfigureAwait(false);
                     if (node is null) { available = false; }
                     else { children.Add(node); }
                 }
@@ -321,7 +397,10 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             if (!available) { return null; }
             if (name == "mfenced") { return ReadFencedGroup(open, close, separators, children); }
             if (name == "mrow" && ReadExpandedFence(children) is { } fence) { return fence; }
-            return new Node(name, null, "", children);
+            if (name == "mtable") { return ReadMatrix(children, alignments); }
+            if (name == "mtd" && ReadExpandedFence(children) is { } cellFence)
+            { return new Node(name, null, "", [cellFence]) { Alignments = alignments }; }
+            return new Node(name, null, "", children) { Alignments = alignments };
         }
 
         private async Task<string?> ReadLeafAsync(XmlPart xml, bool collapseWhitespace)

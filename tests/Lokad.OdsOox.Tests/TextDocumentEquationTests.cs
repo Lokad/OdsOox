@@ -7,7 +7,7 @@ using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class TextDocumentEquationTests
+public sealed partial class TextDocumentEquationTests
 {
     private static readonly XNamespace Math = "http://schemas.openxmlformats.org/officeDocument/2006/math";
     private const string Presentation = "http://www.w3.org/1998/Math/MathML";
@@ -265,9 +265,12 @@ public sealed class TextDocumentEquationTests
     }
 
     [Fact]
-    public async Task EquationAdmissionRefusalRefundsTheSharedAllowance()
+    public Task EquationAdmissionRefusalRefundsTheSharedAllowance()
+        => CheckAdmissionRefusal("<mtext>" + new string('x', 16384) + "</mtext>");
+
+    private static async Task CheckAdmissionRefusal(string expression)
     {
-        using var source = Linked(Paragraph(LinkedObject, "as-char"), Formula("<mtext>" + new string('x', 16384) + "</mtext>"), "text/xml");
+        using var source = Linked(Paragraph(LinkedObject, "as-char"), Formula(expression), "text/xml");
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         using var first = new MemoryStream();
         await Convert(source, first, budget, new DiagnosticSink(), CancellationToken.None);
