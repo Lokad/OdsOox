@@ -55,6 +55,7 @@ Missing settings add no policy. Malformed or duplicate settings fail.
 | Database | Empty names and commands and command type zero use native defaults. Other values require loss permission. Database fields keep their literal caches. |
 | Master links | `SaveGlobalDocumentLinks` is inactive in ordinary ODT. Enabled `text:global` requires loss permission. Master-document packages are outside the profile. |
 | Link refresh | Writer uses the editor profile on import. The stored `LinkUpdateMode` accepts short values 0–3. Linked sections require loss permission and retain their cached text. |
+| Synchronized labels | `IsLabelDocument=false` uses ordinary document editing. `true` requires loss permission. |
 | Printer metrics | `low-resolution` retains device independence with a warning about virtual-printer resolution. `UseOldPrinterMetrics` is unsupported. |
 | Section protection | Protected body sections require `ProtectForm` enforcement. Explicitly disabling it requires loss permission. |
 | Fields | `FieldAutoUpdate` is unsupported. |

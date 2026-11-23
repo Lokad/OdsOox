@@ -32,7 +32,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.FormerLineSpacing | Property.ShrinkFirstLine | Property.LegacySmallCaps
         | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition
         | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
-        | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode)) != Property.None;
+        | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -131,6 +131,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "UpdateFromTemplate") => Property.UpdateFromTemplate,
                     (Group.Configuration, "SaveGlobalDocumentLinks") => Property.SaveGlobalDocumentLinks,
                     (Group.Configuration, "LinkUpdateMode") => Property.LinkUpdateMode,
+                    (Group.Configuration, "IsLabelDocument") => Property.LabelDocument,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
                     (Group.Configuration, "RsidRoot") => Property.RevisionRoot,
                     (Group.Configuration, "Rsid") => Property.RevisionSession,
@@ -281,6 +282,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.UpdateFromTemplate: break;
                     // This affects master documents only. The ODT reader diagnoses deprecated master mode.
                     case Property.SaveGlobalDocumentLinks: break;
+                    case Property.LabelDocument:
+                        if (value) { context.Unsupported("IsLabelDocument=true selects Writer's synchronized-label editing mode, which has no native Word mapping."); }
+                        break;
                     case Property.CollapseEmptyCells:
                         // Native tables already collapse an empty final paragraph after nested
                         // content; hideMark would also shrink ordinary empty cells.
@@ -427,5 +431,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36, LegacySmallCaps = 1UL << 37,
         TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40,
         SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
-        FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46 }
+        FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47 }
 }

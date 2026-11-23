@@ -68,6 +68,72 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("false")]
+    [InlineData(" &#x9;0 ")]
+    public async Task DisabledWriterLabelEditingMatchesOmission(string value)
+    {
+        using var baseline = Source(Group("configuration-settings", ""));
+        using var source = Source(Group("configuration-settings", Item("IsLabelDocument", "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WriterLabelEditingRetainsTheLinkedSectionFallback(bool synchronized)
+    {
+        const string body = """
+            <text:section text:name="Original"><text:p>Source label</text:p></text:section>
+            <text:section text:name="Linked">
+              <text:section-source text:section-name="Original"/>
+              <text:p>Cached label</text:p>
+            </text:section>
+            """;
+        using var baseline = TextDocumentConversionTests.Package(body, "", "");
+        using var source = TextDocumentConversionTests.Package(body, "", "");
+        AddSettings(source, Group("configuration-settings", Item("IsLabelDocument", "boolean", synchronized ? "true" : "false")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await Convert(baseline, UnsupportedContentHandling.AllowLossy, sink);
+        var sectionWarning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("content.xml", sectionWarning.Part);
+        sink.Diagnostics.Clear();
+
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        if (synchronized)
+        {
+            Assert.Equal("settings.xml", error.Diagnostic.Part);
+            Assert.Contains("IsLabelDocument=true", error.Diagnostic.Message, StringComparison.Ordinal);
+        }
+        else { Assert.Equal(sectionWarning with { Severity = ConversionDiagnosticSeverity.Error }, error.Diagnostic); }
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(expected, bytes);
+        Assert.Equal(synchronized ? [error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, sectionWarning] : [sectionWarning],
+            sink.Diagnostics);
+        using var package = new ZipArchive(new MemoryStream(bytes));
+        Assert.Equal(new[] { "Source label", "Cached label" },
+            TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "t").Select(run => run.Value));
+    }
+
+    [Theory]
+    [InlineData("string", "false", false)]
+    [InlineData("boolean", "YES", false)]
+    [InlineData("boolean", "false", true)]
+    public async Task WriterLabelEditingRequiresOneTypedBoolean(string type, string value, bool duplicate)
+    {
+        var item = Item("IsLabelDocument", type, value);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Theory]
     [InlineData("false", null)]
     [InlineData("true", null)]
     [InlineData(" 0 ", "false")]
