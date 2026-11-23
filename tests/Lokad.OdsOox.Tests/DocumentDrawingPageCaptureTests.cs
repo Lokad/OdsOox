@@ -65,6 +65,46 @@ public sealed class DocumentDrawingPageCaptureTests
         AssertOutsideCellDrawing(await ConvertBytes(source), header ? "word/header1.xml" : "word/document.xml");
     }
 
+    [Fact]
+    public async Task HistoricalConfigurationDefaultsToUnboundedTablePlacement()
+    {
+        using var source = Package(Place("paragraph", 570, 140, true), GraphicProperties(PagePlacement), "");
+        AddSettings(source, Group("configuration-settings", Item("ChartAutoUpdate", "boolean", "false")));
+        AssertOutsideCellDrawing(await ConvertBytes(source), "word/document.xml");
+    }
+
+    [Theory]
+    [InlineData(false, "content.xml")]
+    [InlineData(true, "settings.xml")]
+    public async Task WriterWithoutConfigurationUsesPageCapture(bool viewSettings, string diagnosticPart)
+    {
+        using var source = MetadataTestPackages.WithMetadata(Package(Place("paragraph", 570, 140, false), GraphicProperties(PagePlacement), ""),
+            "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        if (viewSettings)
+        {
+            AddSettings(source, Group("view-settings", Item("ViewAreaTop", "long", "0") + Item("ViewAreaLeft", "long", "0")
+                + Item("ViewAreaWidth", "long", "0") + Item("ViewAreaHeight", "long", "0")));
+        }
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(diagnosticPart, error.Diagnostic.Part);
+        Assert.Contains("inside the page, including after edits", error.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    public async Task WrappingFlagPresenceSelectsCaptureRegardlessOfItsValue(string wrap)
+    {
+        using var source = Package(Place("paragraph", 570, 140, false), GraphicProperties(PagePlacement), "");
+        AddSettings(source, Group("configuration-settings", Item("ConsiderTextWrapOnObjPos", "boolean", wrap)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Collection(sink.Diagnostics,
+            diagnostic => Assert.Contains("ConsiderTextWrapOnObjPos", diagnostic.Message, StringComparison.Ordinal),
+            diagnostic => Assert.Contains("inside the page, including after edits", diagnostic.Message, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("character", "character-relative origin")]
     [InlineData("flow", "constrained to the text flow")]
@@ -130,12 +170,13 @@ public sealed class DocumentDrawingPageCaptureTests
     }
 
     private static void AddFlag(MemoryStream source, bool unbounded)
-        => AddSettings(source, Group("configuration-settings", Item(CaptureSetting, "boolean", unbounded ? "true" : "false")));
+        => AddSettings(source, Group("configuration-settings", Item(CaptureSetting, "boolean", unbounded ? "true" : "false")
+            + Item("UseFormerObjectPositioning", "boolean", "false")));
 
-    private static string GraphicProperties(string positioning) => "<style:style style:name=\"Square\" style:family=\"graphic\">"
+    internal static string GraphicProperties(string positioning) => "<style:style style:name=\"Square\" style:family=\"graphic\">"
         + "<style:graphic-properties draw:fill=\"solid\" draw:fill-color=\"#993399\" draw:stroke=\"none\" " + positioning + "/></style:style>";
 
-    private static string Place(string anchor, int x, int y, bool inCell)
+    internal static string Place(string anchor, int x, int y, bool inCell)
     {
         var page = anchor == "page" ? " text:anchor-page-number=\"1\"" : "";
         var drawing = FormattableString.Invariant($"<draw:rect draw:name=\"Boundary\" draw:style-name=\"Square\" text:anchor-type=\"{anchor}\"{page} svg:x=\"{x}pt\" svg:y=\"{y}pt\" svg:width=\"100pt\" svg:height=\"40pt\"/>");

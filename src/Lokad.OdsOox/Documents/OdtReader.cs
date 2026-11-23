@@ -31,6 +31,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool noGapAfterNoteNumber;
     private bool retainFieldCaches;
     private bool checkFrameOffsets;
+    private bool useFormerObjectPositioning;
+    private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
     private PageCaptureNeeds pageCaptureNeeds;
     private bool hasTable;
@@ -66,7 +68,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
         noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
         checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
-        doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage;
+        useFormerObjectPositioning = settings.UsesFormerObjectPositioning;
+        doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
@@ -1092,6 +1095,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (deletionBody is null && drawing is { Anchor: "paragraph" or "char" })
         {
+            hasFormerParagraphOrigin |= useFormerObjectPositioning && drawing.VerticalRelative == "paragraph"
+                && drawing.Format.Vertical != "bottom";
             if (checkFrameOffsets || doNotCaptureDrawingsOnPage == true)
             {
                 hasNegativeWrappedParagraphOffset |= drawing.VerticalRelative == "paragraph"
@@ -1124,9 +1129,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     public void FinishDrawingSettings(DocumentSettings settings, bool modernLayout)
     {
-        if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue) { return; }
+        if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin) { return; }
         var part = context.Part;
-        context.Part = "settings.xml";
+        context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
         {
             if ((pageCaptureNeeds & PageCaptureNeeds.FlowConstraint) != 0)
@@ -1149,26 +1154,34 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             {
                 context.Unsupported("Word layout mode 15 can clamp the negative paragraph-relative offset of a wrapped drawing. Lossy conversion retains the authored position and wrapping with native Word layout.");
             }
-            if (!checkFrameOffsets) { return; }
-            var interactingDrawings = floatingDrawings > 1 && hasWrappingDrawing;
-            // Word's legacy modes shift the anchor. Mode 15 uses the unshifted origin.
-            var nativeOffsets = !modernLayout;
-            var horizontal = settings.AddFrameOffsets == true;
-            var vertical = horizontal && settings.AddVerticalFrameOffsets == true;
-            if (interactingDrawings && hasTextRelativeDrawing && horizontal != nativeOffsets)
+            if (checkFrameOffsets) { ReportFrameOffsets(settings, modernLayout); }
+            if (hasFormerParagraphOrigin)
             {
-                context.Unsupported("AddFrameOffsets can change the horizontal origin of interacting drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
-            }
-            else if (interactingDrawings && hasParagraphRelativeThroughDrawing && vertical != nativeOffsets)
-            {
-                context.Unsupported("AddVerticalFrameOffsets can change the vertical origin of interacting wrap-through drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
-            }
-            if (hasTable && hasSquareWrappedFrame)
-            {
-                context.Unsupported("AddVerticalFrameOffsets can affect the placement of tables beside square-wrapped floating frames. Lossy conversion retains the tables and frames with native Word wrapping.");
+                context.Unsupported("UseFormerObjectPositioning can exclude preceding paragraph spacing from a drawing's vertical origin, including after edits. Lossy conversion retains the editable drawing with native Word placement.");
             }
         }
         finally { context.Part = part; }
+    }
+
+    private void ReportFrameOffsets(DocumentSettings settings, bool modernLayout)
+    {
+        var interactingDrawings = floatingDrawings > 1 && hasWrappingDrawing;
+        // Word's legacy modes shift the anchor. Mode 15 uses the unshifted origin.
+        var nativeOffsets = !modernLayout;
+        var horizontal = settings.AddFrameOffsets == true;
+        var vertical = horizontal && settings.AddVerticalFrameOffsets == true;
+        if (interactingDrawings && hasTextRelativeDrawing && horizontal != nativeOffsets)
+        {
+            context.Unsupported("AddFrameOffsets can change the horizontal origin of interacting drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
+        }
+        else if (interactingDrawings && hasParagraphRelativeThroughDrawing && vertical != nativeOffsets)
+        {
+            context.Unsupported("AddVerticalFrameOffsets can change the vertical origin of interacting wrap-through drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
+        }
+        if (hasTable && hasSquareWrappedFrame)
+        {
+            context.Unsupported("AddVerticalFrameOffsets can affect the placement of tables beside square-wrapped floating frames. Lossy conversion retains the tables and frames with native Word wrapping.");
+        }
     }
 
     [Flags]

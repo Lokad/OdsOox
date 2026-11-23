@@ -124,7 +124,8 @@ public sealed class DocumentFrameOffsetTests
     private static void AddOffsets(MemoryStream source, bool? horizontal, bool? vertical)
     {
         AddSettings(source, Group("configuration-settings", Flag("AddFrameOffsets", horizontal)
-            + Flag("AddVerticalFrameOffsets", vertical)));
+            + Flag("AddVerticalFrameOffsets", vertical) + Flag("UseFormerObjectPositioning", false)
+            + Flag("DoNotCaptureDrawObjsOnPage", true)));
         static string Flag(string name, bool? enabled) => enabled is null ? "" : Item(name, "boolean", enabled == true ? "true" : "false");
     }
 }

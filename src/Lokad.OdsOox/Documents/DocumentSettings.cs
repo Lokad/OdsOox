@@ -13,6 +13,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? showChanges, protectForm;
     private bool? embedFonts, embedSystemFonts;
     private bool? listLabelAlignmentIgnoresDirection;
+    private bool? formerObjectPositioning, doNotCaptureDrawingsOnPage;
+    private bool considerWrapPositionDeclared;
     private bool configuration;
     private bool recommendReadOnly;
     private string? characterCompression;
@@ -31,7 +33,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? FieldAutoUpdate { get; private set; }
     public bool? AddFrameOffsets { get; private set; }
     public bool? AddVerticalFrameOffsets { get; private set; }
-    public bool? DoNotCaptureDrawingsOnPage { get; private set; }
+    public bool UsesFormerObjectPositioning => formerObjectPositioning ?? configuration;
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
     public bool ApplyParagraphMarkFormatToNumbering { get; private set; }
@@ -44,6 +46,14 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
 
     public bool ListLabelAlignmentIgnoresDirection(string? generator)
         => listLabelAlignmentIgnoresDirection ?? (configuration && UsesHistoricalListAlignment(generator.AsSpan()));
+
+    public bool? DoNotCaptureDrawingsOnPage(string? generator)
+    {
+        if (doNotCaptureDrawingsOnPage is { } declared) { return declared; }
+        // The presence of the wrapping flag distinguishes newer Writer configurations.
+        if (configuration) { return !considerWrapPositionDeclared; }
+        return generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true ? false : null;
+    }
 
     private static bool UsesHistoricalListAlignment(ReadOnlySpan<char> generator)
     {
@@ -178,6 +188,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "ChartAutoUpdate") => Property.ChartAutoUpdate,
                     (Group.Configuration, "AddFrameOffsets") => Property.FrameOffsets,
                     (Group.Configuration, "AddVerticalFrameOffsets") => Property.VerticalFrameOffsets,
+                    (Group.Configuration, "UseFormerObjectPositioning") => Property.FormerObjectPositioning,
                     (Group.Configuration, "DoNotCaptureDrawObjsOnPage") => Property.DoNotCaptureDrawingsOnPage,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
@@ -364,7 +375,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ChartAutoUpdate: break;
                     case Property.FrameOffsets: AddFrameOffsets = value; break;
                     case Property.VerticalFrameOffsets: AddVerticalFrameOffsets = value; break;
-                    case Property.DoNotCaptureDrawingsOnPage: DoNotCaptureDrawingsOnPage = value; break;
+                    case Property.FormerObjectPositioning: formerObjectPositioning = value; break;
+                    case Property.DoNotCaptureDrawingsOnPage: doNotCaptureDrawingsOnPage = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
@@ -399,7 +411,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
-        if (configuration && !seen[(int)Property.IgnoreNumberedFirstLineIndent] && !seen[(int)Property.ConsiderWrapPosition])
+        considerWrapPositionDeclared = seen[(int)Property.ConsiderWrapPosition];
+        if (configuration && !seen[(int)Property.IgnoreNumberedFirstLineIndent] && !considerWrapPositionDeclared)
         { IgnoreNumberedFirstLineIndent = true; }
         // Writer's complete zero rectangle is the default empty view area.
         if (viewCoordinates != 0 && (viewCoordinates != 4 || nonzeroViewArea))
@@ -534,7 +547,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
         ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, FrameOffsets, VerticalFrameOffsets,
-        DoNotCaptureDrawingsOnPage,
+        DoNotCaptureDrawingsOnPage, FormerObjectPositioning,
         Count
     }
 }
