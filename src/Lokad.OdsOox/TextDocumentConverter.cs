@@ -81,7 +81,7 @@ public static class TextDocumentConverter
             await writer.WriteNotesAsync(reader).ConfigureAwait(false);
             await writer.WriteCommentsAsync(reader).ConfigureAwait(false);
             reader.Revisions.Finish();
-            await writer.FinishPartsAsync(reader.HasNativeTextCombinations).ConfigureAwait(false);
+            await writer.FinishPartsAsync(reader).ConfigureAwait(false);
             await archive.FinishAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
         }

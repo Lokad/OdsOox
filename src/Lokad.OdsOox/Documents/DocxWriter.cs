@@ -61,8 +61,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         links.SelectPart("document");
     }
 
-    public async Task FinishPartsAsync(bool hasNativeTextCombinations)
+    public async Task FinishPartsAsync(OdtReader source)
     {
+        var hasNativeTextCombinations = source.HasNativeTextCombinations;
         var modernFootnotes = pageWideFootnotes;
         if (modernFootnotes && (styles.HyphenationZone is > 0 || settings.RequiresLegacyLeading || settings.KeepsPageStartSpacing))
         {
@@ -75,6 +76,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await images.WriteReferencedThumbnailAsync(archive, "word").ConfigureAwait(false);
         boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
         var modernLayout = modernFootnotes || boundaryHyphenation is { Allow: false };
+        source.FinishFrameOffsets(settings, modernLayout);
         if (modernLayout && numbering.LaterListTabPart is { } listTabPart)
         {
             var part = context.Part; context.Part = listTabPart;

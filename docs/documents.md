@@ -65,6 +65,7 @@ configuration group omits `ListLabelAlignmentIgnoresDirection`.
 | Retired Writer flags | Writer ignores the Boolean values of `UseOldPrinterMetrics` and `OutlineLevelYieldsNumbering`. |
 | Section protection | Protected body sections require `ProtectForm` enforcement. Explicitly disabling it requires loss permission. |
 | Fields | `FieldAutoUpdate` is inactive without refresh-dependent fields. Explicit manual refresh preserves editable caches for body text bookmark references, simple variables, sequences and sequence-value references. Automatic editing refresh, other stories and manual refresh mixed with live pagination or metadata fields require loss permission. |
+| Floating frames | Interacting drawings use native Word anchor offsets when the authored flags agree with the document's layout mode. Legacy modes shift the origin and mode 15 uses the unshifted origin. Offset mismatches, negative paragraph-relative placement of wrapped drawings in mode 15, and vertical offsets beside wrapped frames and tables require loss permission. |
 | Font selection | `EmbedOnlyUsedFonts` and the three script selectors are unsupported. Editor save settings are independent of [preserved font assets](#text-styles-and-navigation). |
 
 Form protection, read-only advice, and change recording and visibility are independent.

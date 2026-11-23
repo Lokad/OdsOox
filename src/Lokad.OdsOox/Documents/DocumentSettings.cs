@@ -29,6 +29,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool NoGapAfterNoteNumber { get; private set; }
     public bool? UnbreakableNumberings { get; private set; }
     public bool? FieldAutoUpdate { get; private set; }
+    public bool? AddFrameOffsets { get; private set; }
+    public bool? AddVerticalFrameOffsets { get; private set; }
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
     public bool ApplyParagraphMarkFormatToNumbering { get; private set; }
@@ -49,7 +51,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics | Property.ApplyParagraphMarkFormatToNumbering
         | Property.ListLabelAlignmentIgnoresDirection | Property.TabAtListIndent | Property.TerminalBreakFont | Property.TerminalMarkFont
         | Property.HiddenMarkPerLineProperties | Property.NoGapAfterNoteNumber | Property.UnbreakableNumberings
-        | Property.FieldAutoUpdate)) != Property.None;
+        | Property.FieldAutoUpdate | Property.FrameOffsets | Property.VerticalFrameOffsets)) != Property.None;
 
     public bool ListLabelAlignmentIgnoresDirection(string? generator)
         => listLabelAlignmentIgnoresDirection ?? (configuration && UsesHistoricalListAlignment(generator.AsSpan()));
@@ -182,6 +184,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "NoGapAfterNoteNumber") => Property.NoGapAfterNoteNumber,
                     (Group.Configuration, "UnbreakableNumberings") => Property.UnbreakableNumberings,
                     (Group.Configuration, "FieldAutoUpdate") => Property.FieldAutoUpdate,
+                    (Group.Configuration, "AddFrameOffsets") => Property.FrameOffsets,
+                    (Group.Configuration, "AddVerticalFrameOffsets") => Property.VerticalFrameOffsets,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
@@ -357,6 +361,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.NoGapAfterNoteNumber: NoGapAfterNoteNumber = value; break;
                     case Property.UnbreakableNumberings: UnbreakableNumberings = value; break;
                     case Property.FieldAutoUpdate: FieldAutoUpdate = value; break;
+                    case Property.FrameOffsets: AddFrameOffsets = value; break;
+                    case Property.VerticalFrameOffsets: AddVerticalFrameOffsets = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
@@ -530,5 +536,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52, ApplyParagraphMarkFormatToNumbering = 1UL << 53,
         ListLabelAlignmentIgnoresDirection = 1UL << 54, TabAtListIndent = 1UL << 55,
         TerminalBreakFont = 1UL << 56, TerminalMarkFont = 1UL << 57, HiddenMarkPerLineProperties = 1UL << 58,
-        NoGapAfterNoteNumber = 1UL << 59, UnbreakableNumberings = 1UL << 60, FieldAutoUpdate = 1UL << 61 }
+        NoGapAfterNoteNumber = 1UL << 59, UnbreakableNumberings = 1UL << 60, FieldAutoUpdate = 1UL << 61,
+        FrameOffsets = 1UL << 62, VerticalFrameOffsets = 1UL << 63 }
 }

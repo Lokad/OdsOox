@@ -30,6 +30,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool hiddenMarkPerLineProperties;
     private bool noGapAfterNoteNumber;
     private bool retainFieldCaches;
+    private bool checkFrameOffsets;
+    private bool hasTable;
+    private byte floatingDrawings;
+    private bool hasWrappingDrawing;
+    private bool hasTextRelativeDrawing;
+    private bool hasParagraphRelativeThroughDrawing;
+    private bool hasSquareWrappedFrame;
+    private bool hasNegativeWrappedParagraphOffset;
     private HiddenMarkJoin? pendingHiddenMark;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
@@ -55,6 +63,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         useMarkFontForTerminalLine = settings.UseMarkFontForTerminalLine;
         hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
         noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
+        checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
@@ -413,6 +422,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
+        if (checkFrameOffsets && deletionBody is null) { hasTable = true; }
         pendingHiddenMark = null;
         var end = cellDepth == 0 && !textBoxStory ? layouts.EndAt(xml.Position, true) : null;
         if (cellDepth != 0 || stylesDocument || textBoxStory)
@@ -1061,10 +1071,57 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
             suppressIdentities, budget, context);
-        if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
-        { return await frames.ReadAsync(xml, format, pageLimit).ConfigureAwait(false); }
-        return await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
-            .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
+        var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
+        var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit).ConfigureAwait(false)
+            : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
+                .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
+        if (checkFrameOffsets && deletionBody is null && drawing is { Inline: false })
+        {
+            if (floatingDrawings < 2) { floatingDrawings++; }
+            hasWrappingDrawing |= drawing.Format.Wrap != "run-through";
+            if (drawing.Anchor is "paragraph" or "char")
+            {
+                hasTextRelativeDrawing |= drawing.HorizontalRelative is "column" or "character"
+                    || drawing.Format.HorizontalRelative is null;
+                hasParagraphRelativeThroughDrawing |= drawing.VerticalRelative == "paragraph" && drawing.Format.Wrap == "run-through";
+                hasSquareWrappedFrame |= isFrame && drawing.Format.Wrap is null or "parallel";
+                hasNegativeWrappedParagraphOffset |= drawing.VerticalRelative == "paragraph"
+                    && drawing.Format.Vertical is null or "from-top" && drawing.Format.Wrap != "run-through" && drawing.Y < 0;
+            }
+        }
+        return drawing;
+    }
+
+    public void FinishFrameOffsets(DocumentSettings settings, bool modernLayout)
+    {
+        if (!checkFrameOffsets) { return; }
+        var interactingDrawings = floatingDrawings > 1 && hasWrappingDrawing;
+        // Word's legacy modes shift the anchor. Mode 15 uses the unshifted origin.
+        var nativeOffsets = !modernLayout;
+        var horizontal = settings.AddFrameOffsets == true;
+        var vertical = horizontal && settings.AddVerticalFrameOffsets == true;
+        var part = context.Part;
+        context.Part = "settings.xml";
+        try
+        {
+            if (modernLayout && hasNegativeWrappedParagraphOffset)
+            {
+                context.Unsupported("Word layout mode 15 can clamp the negative paragraph-relative offset of a wrapped drawing. Lossy conversion retains the authored position and wrapping with native Word layout.");
+            }
+            if (interactingDrawings && hasTextRelativeDrawing && horizontal != nativeOffsets)
+            {
+                context.Unsupported("AddFrameOffsets can change the horizontal origin of interacting drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
+            }
+            else if (interactingDrawings && hasParagraphRelativeThroughDrawing && vertical != nativeOffsets)
+            {
+                context.Unsupported("AddVerticalFrameOffsets can change the vertical origin of interacting wrap-through drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
+            }
+            if (hasTable && hasSquareWrappedFrame)
+            {
+                context.Unsupported("AddVerticalFrameOffsets can affect the placement of tables beside square-wrapped floating frames. Lossy conversion retains the tables and frames with native Word wrapping.");
+            }
+        }
+        finally { context.Part = part; }
     }
 
     private async Task WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle)
