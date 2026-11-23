@@ -39,6 +39,7 @@ Optional `settings.xml` maps the following settings to native DOCX policies.
 | `AlignTabStopPosition` | `true` uses native Word tab layout in centered and right-aligned paragraphs. `false` requires loss permission. |
 | `IgnoreFirstLineIndentInNumbering` | `true` ignores the paragraph first-line offset on numbered lines. A Writer configuration group with neither this flag nor `ConsiderTextWrapOnObjPos` uses the same policy. |
 | `ApplyParagraphMarkFormatToNumbering` | `true` lets the paragraph mark supply label formatting. With `false` or omission, conflicting mark properties require loss permission. |
+| `ListLabelAlignmentIgnoresDirection` | `false` mirrors modern list alignment with paragraph direction. `true` keeps physical alignment. A mixed-direction level requires loss permission and keeps one editable list with relative alignment. |
 | `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
 | `CharacterCompressionType` | 0 disables compression, 1 compresses punctuation, and 2 also compresses Japanese kana. |
 | `CollapseEmptyCellPara` | `true` uses native collapsing of empty trailing cell paragraphs immediately after nested content. `false` requires loss permission. |
@@ -48,6 +49,8 @@ Flags use Boolean values. `PrinterIndependentLayout` takes a string,
 `CharacterCompressionType` takes a short, and revision IDs use signed
 32-bit storage with unsigned ordering. XML whitespace is accepted.
 Missing settings add no policy. Malformed or duplicate settings fail.
+Recognized older producers select physical list alignment when their Writer
+configuration group omits `ListLabelAlignmentIgnoresDirection`.
 
 | Other settings | Accepted policy or fallback |
 | --- | --- |

@@ -246,13 +246,13 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             (Text, "min-label-distance"), (Style, "font-name"), (Fo, "text-align"));
         var left = (long)before + width;
         if (left is < int.MinValue or > int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The list indentation exceeds native Word units."); }
-        var layout = new ListLevelLayout((int)left, -width, null, "nothing", alignment) { LegacyPositioning = true };
+        var layout = new ListLevelLayout((int)left, -width, null, "nothing", alignment) { Positioning = ListLevelPositioning.WidthAndPosition };
         if (mode == "label-width-and-position" && distance != 0)
         {
             context.Unsupported("The legacy minimum label distance is replaced by a native space after the label.");
             layout = layout with { Suffix = "space" };
         }
-        if (mode == "label-alignment") { layout = new(0, 0, null, "tab", alignment); }
+        if (mode == "label-alignment") { layout = new(0, 0, null, "tab", alignment) { Positioning = ListLevelPositioning.LabelAlignment }; }
         var depth = xml.Reader.Depth;
         var seen = false;
         if (!xml.Reader.IsEmptyElement)
@@ -272,7 +272,8 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                     var suffix = followed switch { "listtab" => "tab", "space" => "space", "nothing" => "nothing", _ => "invalid" };
                     if (suffix == "invalid") { context.Invalid("The list label separator is invalid."); }
                     xml.CheckAttributes((Fo, "margin-left"), (Fo, "text-indent"), (Text, "list-tab-stop-position"), (Text, "label-followed-by"));
-                    if (mode == "label-alignment") { layout = new(margin, indent, followed == "listtab" ? position : null, suffix, alignment); }
+                    if (mode == "label-alignment")
+                    { layout = new(margin, indent, followed == "listtab" ? position : null, suffix, alignment) { Positioning = ListLevelPositioning.LabelAlignment }; }
                     await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)

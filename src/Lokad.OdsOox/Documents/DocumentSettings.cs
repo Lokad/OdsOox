@@ -12,6 +12,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? punctuationKerning;
     private bool? showChanges, protectForm;
     private bool? embedFonts, embedSystemFonts;
+    private bool? listLabelAlignmentIgnoresDirection;
+    private bool configuration;
     private bool recommendReadOnly;
     private string? characterCompression;
     private uint? revisionRoot, revisionSession;
@@ -37,7 +39,47 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
         | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument
         | Property.OldNumbering | Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition
-        | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics | Property.ApplyParagraphMarkFormatToNumbering)) != Property.None;
+        | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics | Property.ApplyParagraphMarkFormatToNumbering
+        | Property.ListLabelAlignmentIgnoresDirection)) != Property.None;
+
+    public bool ListLabelAlignmentIgnoresDirection(string? generator)
+        => listLabelAlignmentIgnoresDirection ?? (configuration && UsesHistoricalListAlignment(generator.AsSpan()));
+
+    private static bool UsesHistoricalListAlignment(ReadOnlySpan<char> generator)
+    {
+        // Writer only uses the historical default for generators its importer recognizes.
+        if (generator.Contains("LibreOffice_project/", StringComparison.Ordinal))
+        {
+            var slash = generator.IndexOf('/');
+            var version = generator[(slash + 1)..];
+            var dot = version.IndexOf('.');
+            if (dot < 0 || !int.TryParse(version[..dot], NumberStyles.None, CultureInfo.InvariantCulture, out var major)) { return false; }
+            var tail = version[(dot + 1)..];
+            var end = tail.IndexOfAnyExceptInRange('0', '9');
+            if (end >= 0) { tail = tail[..end]; }
+            if (!int.TryParse(tail, NumberStyles.None, CultureInfo.InvariantCulture, out var minor)) { return false; }
+            return dot == 1 ? major is 3 or 5 or 6 or 7 || major == 4 && minor <= 4
+                : (major, minor) is (24 or 25, 2 or 8) or (26, 2);
+        }
+        if (generator.StartsWith("StarOffice 6", StringComparison.Ordinal) || generator.StartsWith("StarOffice 7", StringComparison.Ordinal)
+            || generator.StartsWith("StarSuite 6", StringComparison.Ordinal) || generator.StartsWith("StarSuite 7", StringComparison.Ordinal)
+            || generator.StartsWith("OpenOffice.org 1", StringComparison.Ordinal) || generator.StartsWith("NeoOffice/2", StringComparison.Ordinal))
+        { return true; }
+        var secondProduct = generator.IndexOf(' ');
+        if (secondProduct < 0) { return false; }
+        var build = generator[secondProduct..];
+        var buildSlash = build.IndexOf('/');
+        if (buildSlash < 0) { return false; }
+        build = build[(buildSlash + 1)..];
+        var milestone = build.IndexOf('m');
+        if (milestone < 0 || !int.TryParse(build[..milestone], NumberStyles.None, CultureInfo.InvariantCulture, out var update)) { return false; }
+        const string buildMarker = "$Build-";
+        var buildIndex = build[milestone..].IndexOf(buildMarker, StringComparison.Ordinal);
+        if (buildIndex < 0 || !int.TryParse(build[(milestone + buildIndex + buildMarker.Length)..], NumberStyles.None,
+            CultureInfo.InvariantCulture, out var number)) { return false; }
+        return update is >= 640 and <= 645 or 680 or 310 or 320 or 330 or 340 or 400 or 401
+            || update == 300 && number <= 9379;
+    }
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -45,7 +87,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         await using var stream = await package.OpenPartAsync("settings.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
         var groups = new Group[3];
-        var root = false; var settings = false; var view = false; var configuration = false;
+        var root = false; var settings = false; var view = false;
         var nonzeroViewArea = false;
         var seenPrintSettings = OdfSettings.PrintSetting.None;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -142,6 +184,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "IsLabelDocument") => Property.LabelDocument,
                     (Group.Configuration, "UseOldNumbering") => Property.OldNumbering,
                     (Group.Configuration, "OutlineLevelYieldsNumbering") => Property.LegacyOutlineNumbering,
+                    (Group.Configuration, "ListLabelAlignmentIgnoresDirection") => Property.ListLabelAlignmentIgnoresDirection,
                     (Group.Configuration, "ApplyParagraphMarkFormatToNumbering") => Property.ApplyParagraphMarkFormatToNumbering,
                     (Group.Configuration, "IgnoreFirstLineIndentInNumbering") => Property.IgnoreNumberedFirstLineIndent,
                     (Group.Configuration, "ConsiderTextWrapOnObjPos") => Property.ConsiderWrapPosition,
@@ -294,6 +337,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
+                    case Property.ListLabelAlignmentIgnoresDirection: listLabelAlignmentIgnoresDirection = value; break;
                     // Writer accepts both typed Booleans and ignores their values.
                     case Property.LegacyOutlineNumbering:
                     case Property.LegacyPrinterMetrics: break;
@@ -460,5 +504,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
         FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47,
         OldNumbering = 1UL << 48, IgnoreNumberedFirstLineIndent = 1UL << 49, ConsiderWrapPosition = 1UL << 50,
-        LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52, ApplyParagraphMarkFormatToNumbering = 1UL << 53 }
+        LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52, ApplyParagraphMarkFormatToNumbering = 1UL << 53,
+        ListLabelAlignmentIgnoresDirection = 1UL << 54 }
 }

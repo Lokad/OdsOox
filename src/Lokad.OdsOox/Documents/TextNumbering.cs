@@ -3,9 +3,12 @@ using System.Text;
 
 namespace Lokad.OdsOox;
 
+internal enum ListLevelPositioning { Unspecified, WidthAndPosition, LabelAlignment }
+
 internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string Suffix, string Alignment)
 {
-    public bool LegacyPositioning { get; init; }
+    public ListLevelPositioning Positioning { get; init; }
+    public bool LegacyPositioning => Positioning == ListLevelPositioning.WidthAndPosition;
 }
 internal enum ListLabelKind { Legacy, Named, Inline }
 internal sealed record ListLevelSpec(string Format, string Prefix, string Suffix, int DisplayLevels, int Start,
@@ -50,6 +53,7 @@ internal sealed class WordListPattern(string name, WordListLevel[] levels) : IEq
 
 internal sealed class WordNumberingInstance(int id, int abstractId, WordListPattern pattern, int[] starts, int?[] ancestors, WordListLevel?[] overrides)
 {
+    private int leftToRightLevels, rightToLeftLevels;
     public int Id { get; } = id;
     public int AbstractId { get; } = abstractId;
     public WordListPattern Pattern { get; } = pattern;
@@ -57,6 +61,26 @@ internal sealed class WordNumberingInstance(int id, int abstractId, WordListPatt
     public IReadOnlyList<int?> Ancestors { get; } = ancestors;
     public IReadOnlyList<WordListLevel?> Overrides { get; } = overrides;
     public int?[] Values { get; } = new int?[9];
+
+    public WordListLevel Level(int index) => Overrides[index] ?? Pattern.Levels[index];
+
+    public bool ObserveLabelDirection(int index, bool rightToLeft)
+    {
+        var bit = 1 << index;
+        var wasMixed = (leftToRightLevels & rightToLeftLevels & bit) != 0;
+        if (rightToLeft) { rightToLeftLevels |= bit; }
+        else { leftToRightLevels |= bit; }
+        return !wasMixed && (leftToRightLevels & rightToLeftLevels & bit) != 0;
+    }
+
+    public WordListLevel? OutputOverride(int index)
+    {
+        var bit = 1 << index;
+        if (((rightToLeftLevels & ~leftToRightLevels) & bit) == 0) { return Overrides[index]; }
+        var level = Level(index);
+        return level with { Start = Starts[index], Layout = level.Layout with
+        { Alignment = level.Layout.Alignment == "left" ? "right" : "left" } };
+    }
 }
 
 internal sealed class ListCounter(int value, ListCounterDomain domain)
@@ -88,6 +112,7 @@ internal sealed class TextNumbering : IDisposable
     private readonly Dictionary<string, SourceListState> identities = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, TextStyleReference> hints = [];
     private long retained;
+    private bool labelAlignmentIgnoresDirection;
     public bool ShowsEmptyListSuffix { get; private set; }
     public bool UseOldNumbering { get; private set; }
     public bool UsesExplicitListTabs { get; private set; }
@@ -99,9 +124,20 @@ internal sealed class TextNumbering : IDisposable
     public WordListLevel? VisibleLevel(WordListParagraph? paragraph)
     {
         if (paragraph?.NumberingId is not { } id) { return null; }
-        var instance = instances[id - 1];
-        var level = instance.Overrides[paragraph.Level] ?? instance.Pattern.Levels[paragraph.Level];
+        var level = instances[id - 1].Level(paragraph.Level);
         return level.Text.Length == 0 ? null : level;
+    }
+
+    public void ObserveLabelDirection(WordListParagraph paragraph, ParagraphDirection? direction)
+    {
+        if (!labelAlignmentIgnoresDirection || paragraph.NumberingId is not { } id || paragraph.Layout.Positioning != ListLevelPositioning.LabelAlignment
+            || paragraph.Layout.Alignment == "center") { return; }
+        var instance = instances[id - 1];
+        if (instance.Level(paragraph.Level).Text.Length == 0) { return; }
+        if (instance.ObserveLabelDirection(paragraph.Level, direction == ParagraphDirection.RightToLeft))
+        {
+            context.Unsupported("A list level with physical label alignment uses both paragraph directions. The editable list keeps Word's direction-relative alignment.");
+        }
     }
     public ListStyleDefinition? Outline { get; private set; }
 
@@ -149,10 +185,11 @@ internal sealed class TextNumbering : IDisposable
         return null;
     }
 
-    public void Prepare(bool showsEmptyListSuffix, bool useOldNumbering)
+    public void Prepare(bool showsEmptyListSuffix, bool useOldNumbering, bool ignoreLabelDirection)
     {
         ShowsEmptyListSuffix = showsEmptyListSuffix;
         UseOldNumbering = useOldNumbering;
+        labelAlignmentIgnoresDirection = ignoreLabelDirection;
         var part = context.Part;
         foreach (var definition in definitions.Values)
         {
@@ -340,7 +377,7 @@ internal sealed class TextNumbering : IDisposable
         }
         instance.Values[level] = counter.Value;
         for (var index = level + 1; index < 9; index++) { instance.Values[index] = null; }
-        var effective = instance.Overrides[level] ?? pattern.Levels[level];
+        var effective = instance.Level(level);
         var layout = effective.Layout;
         return new(instance.Id, level, layout)
         {

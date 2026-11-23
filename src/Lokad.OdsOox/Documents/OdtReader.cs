@@ -54,7 +54,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         styles.Prepare(settings.TabsRelativeToIndent);
         pages.LineNumbering?.Prepare(styles, context);
         Notes.Prepare(styles);
-        numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering);
+        numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering, settings.ListLabelAlignmentIgnoresDirection(properties.Generator));
         tables.Prepare();
         graphics.Prepare();
         pages.Prepare(contentNeeds.PageSequence);
@@ -604,6 +604,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (list is not null)
         {
+            numbering.ObserveLabelDirection(list, format.Paragraph.Direction);
             if (list.NumberingId is not null && list.Layout.LegacyPositioning)
             {
                 var paragraph = format.Paragraph;

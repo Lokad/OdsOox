@@ -37,7 +37,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
                 await Start(writer, "lvlOverride").ConfigureAwait(false);
                 await Attribute(writer, "ilvl", Invariant(level)).ConfigureAwait(false);
                 await Value(writer, "startOverride", Invariant(instance.Starts[level])).ConfigureAwait(false);
-                if (instance.Overrides[level] is { } definition)
+                if (instance.OutputOverride(level) is { } definition)
                 {
                     fonts ??= new(instance.Starts.Count);
                     await WriteLevelAsync(writer, level, definition, fonts).ConfigureAwait(false);
