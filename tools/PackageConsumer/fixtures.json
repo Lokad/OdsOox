@@ -1796,6 +1796,16 @@
     ]
   },
   {
+    "name": "value-type",
+    "family": "ods",
+    "source": "tests/fixtures/features/value-type.ods.xml",
+    "expectations": "tests/fixtures/features/value-type-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "networkdays",
     "family": "ods",
     "source": "tests/fixtures/features/networkdays.ods.xml",

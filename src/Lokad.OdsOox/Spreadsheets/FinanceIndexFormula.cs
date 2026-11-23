@@ -177,7 +177,7 @@ internal sealed partial class OpenFormula
         {
             var (first, _) = Unwrap(call.Arguments[0]);
             var (localRow, localColumn, misses) =
-                BindFinanceIntersection(scope, range, height, width, row, column, tokens[first].Area?.First.Sheet is not null, named);
+                BindWorksheetIntersection(scope, range, height, width, row, column, tokens[first].Area?.First.Sheet is not null, named);
             if (ordinary) { return OrdinaryReference(localRow, localColumn, misses); }
             var selectedRow = $"IF(ISERROR({selector}),{selector},IF({failure},{row},IF({misses},#VALUE!,{localRow})))";
             var selectedColumn = $"IFERROR(IF({failure},{column},{localColumn}),1)";
@@ -305,7 +305,7 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private static (string Row, string Column, string Misses) BindFinanceIntersection(LetScope scope,
+    private static (string Row, string Column, string Misses) BindWorksheetIntersection(LetScope scope,
         string range, string height, string width, string row, string column, bool qualified, bool named)
     {
         var corner = $"INDEX({range},1,1)";
@@ -323,7 +323,7 @@ internal sealed partial class OpenFormula
         var range = scope.Bind("area", token.Text);
         var height = scope.Bind("height", $"ROWS({range})");
         var width = scope.Bind("width", $"COLUMNS({range})");
-        var (row, column, misses) = BindFinanceIntersection(scope, range, height, width, "0", "0", token.Area?.First.Sheet is not null, false);
+        var (row, column, misses) = BindWorksheetIntersection(scope, range, height, width, "0", "0", token.Area?.First.Sheet is not null, false);
         var selectedRow = scope.Bind("intersectionRow", $"IF({misses},#VALUE!,{row})");
         var reference = $"INDEX({token.Text},{selectedRow},{column})";
         return (scope.Bind("intersectionValue", reference), reference);

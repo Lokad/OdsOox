@@ -66,6 +66,7 @@ Names below use the suffix `.ods.xml`.
 | yearfrac | Five editable day-count bases, leap years, February month ends, and original caches |
 | calendar-differences | Signed week, month and year intervals, calendar boundaries, editable modes, and original caches |
 | calc-calendar-sizes | Month and year lengths, 53-week years, numeric leap-year flags, editable dates, and original caches |
+| value-type | Evaluated scalar types, literal and computed arrays, range intersections, edited operands, and original caches |
 | networkdays | Inclusive workday counts, live holiday and workweek ranges, the 1900 boundary, operand edits and independent caches |
 | workday | Signed workday offsets, fractional inputs, editable calendars, both directions across the 1900 boundary and independent caches |
 | business-day-intl | Calc's business-day aliases, live weekend codes and masks, quoted holiday arrays, rounding and independent caches |

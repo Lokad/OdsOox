@@ -164,11 +164,12 @@ internal sealed partial class OpenFormula
             && IsFinanceIndexSelection(call);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
-        var referenceTest = mayReturnReference && InCalendarDifference() ? CalendarConditionalReference(call) : null;
+        var referenceTest = mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer
+            ? ConditionalReferenceTest(call, selectionConsumer.Name == "TYPE") : null;
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation
-            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "FVSCHEDULE",
+            || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "NUMBERVALUE" or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "UNICHAR" or Concatenate;
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null

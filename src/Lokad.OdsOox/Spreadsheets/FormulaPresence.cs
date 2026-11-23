@@ -9,6 +9,44 @@ internal sealed partial class OpenFormula
     private const int FormulaPresenceNotAvailable = 4;
     private sealed record FormulaPresenceStatus(LetProgram Program, bool ArrayFormula);
 
+    private MappedCall? ReferenceSelectionConsumer()
+        => frames.FindLast(static frame => frame.Mapped is { } call && (IsCalendarDifference(call.Name) || call.Name == "TYPE")).Mapped;
+
+    private string? ConditionalReferenceTest(MappedCall call, bool includeAreas)
+    {
+        if (call.Name is "IFERROR" or "IFNA" && call.Arguments.Count == 2)
+        {
+            // Excel reads IFERROR as a value even when a selected branch is a cell.
+            var first = call.Arguments[0];
+            if (first.Start == first.End) { return "FALSE()"; }
+            var isError = call.Name == "IFNA" ? "ISNA" : "ISERROR";
+            return $"IF({isError}({Argument(first)}),{Test(call.Arguments[1])},{Test(first)})";
+        }
+        if (call.Name == "IF" && call.Arguments.Count is 2 or 3)
+        {
+            var otherwise = call.Arguments.Count == 3 ? Test(call.Arguments[2]) : "FALSE()";
+            return $"IF({Argument(call.Arguments[0])},{Test(call.Arguments[1])},{otherwise})";
+        }
+        if (call.Name == "CHOOSE" && call.Arguments.Count >= 2)
+        {
+            var choices = string.Join(',', call.Arguments.Skip(1).Select(Test));
+            return $"CHOOSE({Argument(call.Arguments[0])},{choices})";
+        }
+        return null;
+
+        string Test((int Start, int End) argument) => ReferenceSelectionTest(argument, includeAreas);
+    }
+
+    private string ReferenceSelectionTest((int Start, int End) argument, bool includeAreas)
+    {
+        var (first, last) = Unwrap(argument);
+        if (first == last) { return "FALSE()"; }
+        var token = tokens[first];
+        if (last == first + 1 && (token.ScalarCell || includeAreas && token.Area is not null)) { return "TRUE()"; }
+        if (!token.MayReturnReference) { return "FALSE()"; }
+        return last == first + 1 && token.ReferenceTest is { } test ? test : $"ISREF({Argument(argument)})";
+    }
+
     private bool InFormulaPresenceBranch()
     {
         for (var index = frames.Count - 1; index >= 0; index--)

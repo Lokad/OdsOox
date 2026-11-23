@@ -1,0 +1,75 @@
+{
+  "license": "MIT. Authored value types, array boundaries and edited operands.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Value types",
+      "cells": {
+        "A1": {"type": "string", "value": "numeric text"},
+        "B1": {"type": "string", "value": "42"},
+        "C1": {"type": "number", "value": "-987.125"},
+        "A2": {"type": "string", "value": "blank input"},
+        "B2": {"type": "blank", "value": ""},
+        "C2": {"type": "number", "value": "-987.125"},
+        "A3": {"type": "string", "value": "logical formula"},
+        "B3": {"type": "boolean", "value": "1"},
+        "C3": {"type": "number", "value": "-987.125"},
+        "A4": {"type": "string", "value": "empty text formula"},
+        "B4": {"type": "string", "value": ""},
+        "C4": {"type": "number", "value": "-987.125"},
+        "A5": {"type": "string", "value": "evaluated error"},
+        "B5": {"type": "number", "value": "0"},
+        "C5": {"type": "number", "value": "-987.125"},
+        "A6": {"type": "string", "value": "typed array"},
+        "B6": {"type": "blank", "value": ""},
+        "C6": {"type": "number", "value": "-987.125"},
+        "A7": {"type": "string", "value": "singleton array"},
+        "B7": {"type": "blank", "value": ""},
+        "C7": {"type": "number", "value": "-987.125"},
+        "A8": {"type": "string", "value": "array arithmetic"},
+        "B8": {"type": "blank", "value": ""},
+        "C8": {"type": "number", "value": "-987.125"},
+        "A9": {"type": "string", "value": "aligned column"},
+        "B9": {"type": "string", "value": "selected"},
+        "C9": {"type": "number", "value": "-987.125"},
+        "A10": {"type": "string", "value": "missed intersection"},
+        "B10": {"type": "number", "value": "22"},
+        "C10": {"type": "number", "value": "-987.125"},
+        "A11": {"type": "string", "value": "conditional selection"},
+        "B11": {"type": "boolean", "value": "1"},
+        "C11": {"type": "number", "value": "-987.125"},
+        "A12": {"type": "string", "value": "live INDEX selection"},
+        "B12": {"type": "string", "value": "chosen"},
+        "C12": {"type": "number", "value": "-987.125"},
+        "A13": {"type": "string", "value": "array classification in reduction"},
+        "B13": {"type": "number", "value": "1"},
+        "C13": {"type": "number", "value": "-987.125"},
+        "A14": {"type": "string", "value": "compiled leap-year value"},
+        "B14": {"type": "number", "value": "36526"},
+        "C14": {"type": "number", "value": "-987.125"}
+      }
+    },
+    "calculations": {
+      "sheet": "Value types",
+      "calculations": {
+        "maxUlps": 0,
+        "data": [{"sheet": "Value types", "bounds": [1, 2, 14, 2]}],
+        "cases": [
+          {"cell": "C1", "type": "number", "value": "2", "ranges": [{"sheet": "Value types", "bounds": [1, 2, 1, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B1", "type": "number", "value": "42"}], "type": "number", "value": "1"}, {"changes": [{"sheet": "Value types", "cell": "B1", "type": "boolean", "value": "false"}], "type": "number", "value": "4"}, {"changes": [{"sheet": "Value types", "cell": "B1", "type": "string", "value": ""}], "type": "number", "value": "2"}]},
+          {"cell": "C2", "type": "number", "value": "1", "ranges": [{"sheet": "Value types", "bounds": [2, 2, 2, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B2", "type": "string", "value": "filled"}], "type": "number", "value": "2"}]},
+          {"cell": "C3", "type": "number", "value": "4", "ranges": [{"sheet": "Value types", "bounds": [3, 2, 3, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B3", "type": "number", "value": "5"}], "type": "number", "value": "1"}]},
+          {"cell": "C4", "type": "number", "value": "2", "ranges": [{"sheet": "Value types", "bounds": [4, 2, 4, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B4", "type": "number", "value": "0"}], "type": "number", "value": "1"}]},
+          {"cell": "C5", "type": "number", "value": "16", "ranges": [{"sheet": "Value types", "bounds": [5, 2, 5, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B5", "type": "number", "value": "2"}], "type": "number", "value": "1"}]},
+          {"cell": "C6", "type": "number", "value": "64", "ranges": [], "probes": []},
+          {"cell": "C7", "type": "number", "value": "64", "ranges": [], "probes": []},
+          {"cell": "C8", "type": "number", "value": "64", "ranges": [], "probes": []},
+          {"cell": "C9", "type": "number", "value": "2", "ranges": [{"sheet": "Value types", "bounds": [9, 2, 10, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B9", "type": "boolean", "value": "false"}], "type": "number", "value": "4"}]},
+          {"cell": "C10", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Value types", "bounds": [8, 2, 9, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B9", "type": "number", "value": "18"}], "type": "error", "value": "#VALUE!"}]},
+          {"cell": "C11", "type": "number", "value": "2", "ranges": [{"sheet": "Value types", "bounds": [11, 2, 11, 2]}, {"sheet": "Value types", "bounds": [12, 2, 12, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B11", "type": "boolean", "value": "false"}], "type": "number", "value": "4"}]},
+          {"cell": "C12", "type": "number", "value": "4", "ranges": [{"sheet": "Value types", "bounds": [11, 2, 12, 2]}, {"sheet": "Value types", "bounds": [13, 2, 13, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B13", "type": "number", "value": "2"}], "type": "number", "value": "2"}]},
+          {"cell": "C13", "type": "number", "value": "64", "ranges": [{"sheet": "Value types", "bounds": [13, 2, 14, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B13", "type": "number", "value": "2"}], "type": "number", "value": "64"}]},
+          {"cell": "C14", "type": "number", "value": "1", "ranges": [{"sheet": "Value types", "bounds": [14, 2, 14, 2]}], "probes": [{"changes": [{"sheet": "Value types", "cell": "B14", "type": "string", "value": "2000-01-01"}], "type": "number", "value": "1"}]}
+        ]
+      }
+    }
+  }
+}

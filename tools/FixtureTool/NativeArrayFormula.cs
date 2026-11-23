@@ -268,7 +268,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "PRODUCT" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "ROWS" or "COLUMNS" or "ISREF"
-                or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" or "_XLFN.SHEET"
+                or "T" or "TYPE" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" or "_XLFN.SHEET"
                 || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "IF" && call.Arguments is [var test, var whenTrue, var whenFalse] && Shape(test) == (1, 1))
@@ -351,13 +351,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         {
             Reference direct => direct.Bounds,
             Variable variable => Resolve(variable.Name).ReferenceAddress,
-            Call index when IndexInput(index) is Reference table => IndexedArea(index, table, out _),
+            Call index when IndexInput(index) is { } input && ReferenceAddress(input) is { } table => IndexedArea(index, table, out _),
+            Call { Name: "IF", Arguments: [var condition, var whenTrue, var whenFalse] }
+                when Number(Evaluate(condition, 0, 0), out var flag) => ReferenceAddress(flag == 0 ? whenFalse : whenTrue),
             _ => null
         };
 
-        Area? IndexedArea(Call call, Reference table, out FormulaScalar failure)
+        Area? IndexedArea(Call call, Area area, out FormulaScalar failure)
         {
-            var area = table.Bounds;
             var size = (area.Bottom - area.Top + 1, area.Right - area.Left + 1);
             if (IndexSelection(call, size, out failure) is not { } selected) { return null; }
             var top = area.Top + selected.Row;
@@ -382,7 +383,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
         FormulaScalar EvaluateIndex(Call call, Reference table, int row, int column, bool preserveBlank)
         {
-            if (IndexedArea(call, table, out var failure) is not { } address) { return failure; }
+            if (IndexedArea(call, table.Bounds, out var failure) is not { } address) { return failure; }
             var selected = ReadReference(address, row, column);
             return !preserveBlank && selected.Blank ? FormulaScalar.Numeric(0) : selected;
         }
@@ -642,6 +643,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "ISREF" && call.Arguments.Length == 1)
             { return FormulaScalar.Boolean(IsReferenceValue(call.Arguments[0])); }
+            if (call.Name == "TYPE" && call.Arguments is [var typed])
+            {
+                if (typed is Matrix || !IsReferenceValue(typed) && Shape(typed) is { } size && size != (1, 1))
+                { return FormulaScalar.Numeric(64); }
+                var typedValue = Evaluate(typed, row, column);
+                return FormulaScalar.Numeric(typedValue.Error is not null ? 16 : typedValue.Logical is not null ? 4 : typedValue.Text is not null ? 2 : 1);
+            }
             if (call.Name == "ERROR.TYPE" && call.Arguments.Length == 1)
             {
                 return Evaluate(call.Arguments[0], row, column).Error switch
