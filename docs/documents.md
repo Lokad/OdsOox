@@ -526,6 +526,12 @@ Explicit fixed hats, dots and tildes, stretched vector arrows, and spanning over
 and underlines stay editable. Stretched hats and fixed-width vector arrows require
 loss permission. Word limits the width of the hat and stretches the vector arrow.
 
+Grouped sums, products and integrals retain their editable operands and bounds.
+Word uses n-ary operators for side bounds and editable limit elements for bounds
+above and below an inline operator. The named limit `lim` keeps its lower bound
+and grouped operand. Writer's `from` and `to` bounds retain their vertical placement.
+Mixed side and vertical StarMath bounds require loss permission.
+
 Fixed dimensions, custom offsets, floating placement, other stretching, and formula-specific formatting
 without a native mapping require loss permission. Supported expressions then use Word's
 inline layout. Unverified StarMath source and unsupported MathML structures omit the

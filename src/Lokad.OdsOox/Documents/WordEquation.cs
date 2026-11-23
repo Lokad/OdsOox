@@ -138,6 +138,11 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 await End().ConfigureAwait(false);
                 return;
             }
+            if (node.Application is { } application)
+            {
+                await WriteOperatorAsync(application).ConfigureAwait(false);
+                return;
+            }
             if (node.Text is { } text)
             {
                 await Start("r").ConfigureAwait(false);
@@ -191,6 +196,58 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     break;
                 default: await WriteChildrenAsync(node.Children).ConfigureAwait(false); break;
             }
+        }
+
+        async Task WriteOperatorAsync(OperatorApplication application)
+        {
+            var (head, symbol, lower, upper, operand, _, centered) = application;
+            if (centered)
+            {
+                if (operand is not null)
+                {
+                    await Start("func").ConfigureAwait(false);
+                    await Start("fName").ConfigureAwait(false);
+                }
+                // Word moves n-ary limits to the side in inline equations. Limit
+                // elements retain vertical placement and an editable base.
+                if (upper is not null) { await StartLimitAsync("limUpp").ConfigureAwait(false); }
+                if (lower is not null) { await StartLimitAsync("limLow").ConfigureAwait(false); }
+                await WriteNodeAsync(head).ConfigureAwait(false);
+                if (lower is not null) { await EndLimitAsync(lower).ConfigureAwait(false); }
+                if (upper is not null) { await EndLimitAsync(upper).ConfigureAwait(false); }
+                if (operand is not null)
+                {
+                    await End().ConfigureAwait(false);
+                    await Argument("e", operand).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+                return;
+            }
+            await Start("nary").ConfigureAwait(false);
+            await Start("naryPr").ConfigureAwait(false);
+            await Value("chr", symbol.Glyph).ConfigureAwait(false);
+            await Value("limLoc", "subSup").ConfigureAwait(false);
+            await Value("grow", "0").ConfigureAwait(false);
+            if (lower is null) { await Value("subHide", "1").ConfigureAwait(false); }
+            if (upper is null) { await Value("supHide", "1").ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+            await OptionalArgumentAsync("sub", lower).ConfigureAwait(false);
+            await OptionalArgumentAsync("sup", upper).ConfigureAwait(false);
+            await OptionalArgumentAsync("e", operand).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+
+            async Task StartLimitAsync(string limit)
+            {
+                await Start(limit).ConfigureAwait(false);
+                await Start("e").ConfigureAwait(false);
+            }
+            async Task EndLimitAsync(Node bound)
+            {
+                await End().ConfigureAwait(false);
+                await Argument("lim", bound).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            Task OptionalArgumentAsync(string name, Node? child) => child is null ? Empty(name) : Argument(name, child);
         }
 
         async Task WriteMatrixAsync(IReadOnlyList<Node> rows, MatrixLayout matrix)
@@ -283,12 +340,15 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         public IReadOnlyList<ColumnAlignment> Alignments { get; init; } = [];
         public MatrixLayout? Matrix { get; set; }
         public Accent? Accent { get; init; }
+        public OperatorSymbol? Symbol { get; init; }
+        public OperatorApplication? Application { get; set; }
     }
 
     private sealed partial class Parser(IMemoryReservation memory, ConversionContext context)
     {
         private long retained = 4096;
         private int unmatchedFenceTokens;
+        private bool displayMath;
 
         public async Task<Node?> ReadPartAsync(XmlPart xml)
         {
@@ -314,7 +374,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var name = reader.LocalName;
             if (nesting == 64 || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
                 or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
-                or "mtable" or "mtr" or "mtd" or "mover" or "munder"))
+                or "mtable" or "mtr" or "mtd" or "mover" or "munder" or "munderover"))
             {
                 xml.Unsupported("This MathML structure has no native mapping; the equation is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -328,23 +388,30 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var open = name == "mfenced" ? reader.GetAttribute("open") ?? "(" : "";
             var close = name == "mfenced" ? reader.GetAttribute("close") ?? ")" : "";
             var separators = name == "mfenced" ? reader.GetAttribute("separators") ?? "," : "";
-            var accented = name is "mover" or "munder";
+            var limits = name is "mover" or "munder" or "munderover";
+            var accented = false;
             Accent? accent = null;
             IReadOnlyList<ColumnAlignment> alignments = [];
             if (name == "math")
             {
-                if (reader.GetAttribute("display") is not (null or "inline"))
+                var display = reader.GetAttribute("display");
+                displayMath = display == "block";
+                if (display is not (null or "inline"))
                 { xml.Unsupported("The equation's MathML display mode is replaced by native inline math."); }
                 xml.CheckAttributes(("", "display"));
             }
             else if (name == "mfenced") { xml.CheckAttributes(("", "open"), ("", "close"), ("", "separators")); }
-            else if (accented)
+            else if (limits)
             {
-                var attribute = name == "mover" ? "accent" : "accentunder";
-                xml.CheckAttributes(("", attribute), ("", "align"));
-                if (reader.GetAttribute(attribute) != "true" || reader.GetAttribute("align") is not (null or "center"))
+                var over = name == "munder" ? null : reader.GetAttribute("accent");
+                var under = name == "mover" ? null : reader.GetAttribute("accentunder");
+                if (name == "munderover") { xml.CheckAttributes(("", "accent"), ("", "accentunder"), ("", "align")); }
+                else { xml.CheckAttributes(("", name == "mover" ? "accent" : "accentunder"), ("", "align")); }
+                accented = over == "true" || under == "true";
+                if (reader.GetAttribute("align") is not (null or "center") || accented && name == "munderover"
+                    || over is not (null or "true" or "false") || under is not (null or "true" or "false"))
                 {
-                    xml.Unsupported("This MathML over- or underscript has no qualified accent mapping; the equation is omitted.");
+                    xml.Unsupported(UnsupportedOverOrUnder);
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     return null;
                 }
@@ -410,6 +477,12 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                         available &= accent is not null;
                         continue;
                     }
+                    if (limits && !accented && expressions > 1
+                        && (children.Count == 0 || GetLimitSymbol(children[0], name) is null))
+                    {
+                        await xml.SkipElementAsync().ConfigureAwait(false);
+                        continue;
+                    }
                     var node = await ReadNodeAsync(xml, nesting + 1, name).ConfigureAwait(false);
                     if (node is null) { available = false; }
                     else { children.Add(node); }
@@ -418,7 +491,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var required = name switch
             {
                 "semantics" => 1, "mfrac" or "mroot" or "msub" or "msup" or "mover" or "munder" => 2,
-                "msubsup" => 3, _ => expressions
+                "msubsup" or "munderover" => 3, _ => expressions
             };
             if (expressions != required) { context.Invalid("A MathML structure has the wrong number of expressions."); }
             if (expressions == 0 && name is "math" or "msqrt")
@@ -432,7 +505,26 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             if (name == "mtable") { return ReadMatrix(children, alignments); }
             if (name == "mtd" && ReadExpandedFence(children) is { } cellFence)
             { return new Node(name, null, "", [cellFence]) { Alignments = alignments }; }
-            return new Node(name, null, "", children) { Alignments = alignments, Accent = accent };
+            OperatorApplication? application = null;
+            if (limits && !accented)
+            {
+                if (GetLimitSymbol(children[0], name) is not { } symbol)
+                {
+                    xml.Unsupported(UnsupportedOverOrUnder);
+                    return null;
+                }
+                application = BindOperator(children[0], symbol, children, name);
+                if (IsOperatorBound(application.Lower) || IsOperatorBound(application.Upper))
+                {
+                    xml.Unsupported("This MathML bound uses an unqualified operator or accent; the equation is omitted.");
+                    return null;
+                }
+            }
+            else if (name is "math" or "mrow" or "mtd" && children.Count == 2 && children[1].Name != "mo")
+            {
+                application = ApplyOperator(children[0], children[1]);
+            }
+            return new Node(name, null, "", children) { Alignments = alignments, Accent = accent, Application = application };
         }
 
         private async Task<string?> ReadLeafAsync(XmlPart xml, bool collapseWhitespace)
@@ -479,6 +571,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var fence = name == "mo" ? reader.GetAttribute("fence") : null;
             var separator = name == "mo" ? reader.GetAttribute("separator") : null;
             var form = name == "mo" ? reader.GetAttribute("form") : null;
+            var movableLimits = name == "mo" ? reader.GetAttribute("movablelimits") : null;
             var edge = fence is (null or "true") && separator is null && stretchy is (null or "true")
                 && form is (null or "prefix" or "postfix");
             var separatorToken = separator == "true" && fence is null && stretchy is null && form is (null or "infix");
@@ -487,11 +580,12 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             { xml.Unsupported("This MathML token style has no native mapping and is omitted."); }
             if (name == "mo")
             {
+                if (movableLimits is not (null or "true" or "false")) { context.Invalid("The MathML movablelimits value is invalid."); }
                 if (!edge && stretchy is not (null or "false"))
                 { xml.Unsupported("Stretching a MathML operator has no qualified inline mapping; the operator text is retained."); }
                 if (edge || separatorToken)
-                { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "fence"), ("", "form"), ("", "separator")); }
-                else { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy")); }
+                { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "fence"), ("", "form"), ("", "separator"), ("", "movablelimits")); }
+                else { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "movablelimits")); }
             }
             else { xml.CheckAttributes(("", "mathvariant")); }
             var value = await ReadLeafAsync(xml, true).ConfigureAwait(false);
@@ -506,8 +600,13 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 return null;
             }
             var role = FenceRole.None;
+            OperatorSymbol? symbol = null;
             if (name == "mo")
             {
+                if (style is (null or "p") && stretchy is (null or "false") && fence is null && separator is null && form is (null or "prefix"))
+                { symbol = ReadOperatorSymbol(value, movableLimits); }
+                if (movableLimits is not null && symbol is null)
+                { xml.Unsupported("Movable limits on this MathML operator are unqualified; the operator text is retained."); }
                 if (style is null or "p")
                 {
                     if (separatorToken && IsSeparator(value)) { role = FenceRole.Separator; }
@@ -517,14 +616,19 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     }
                 }
                 if (role != FenceRole.None) { unmatchedFenceTokens++; }
-                else if (fence is not null && edge || separatorToken || form is not null && edge || edge && stretchy == "true")
-                { xml.Unsupported("This MathML operator qualifier has no native delimiter layout; the operator text is retained."); }
-                else if (stretchy is null && value is not ("+" or "-" or "−" or "=" or "×" or "÷" or "*" or "/"
-                    or "<" or ">" or "≤" or "≥" or "≠" or "±" or "∓" or "·" or "⋅"))
-                { xml.Unsupported("This operator's default MathML layout is unqualified; the operator text is retained."); }
+                else if (symbol is null)
+                {
+                    if (fence is not null && edge || separatorToken || form is not null && edge || edge && stretchy == "true")
+                    { xml.Unsupported("This MathML operator qualifier has no native delimiter layout; the operator text is retained."); }
+                    else if (stretchy is null && value is not ("+" or "-" or "−" or "=" or "×" or "÷" or "*" or "/"
+                        or "<" or ">" or "≤" or "≥" or "≠" or "±" or "∓" or "·" or "⋅"))
+                    { xml.Unsupported("This operator's default MathML layout is unqualified; the operator text is retained."); }
+                }
             }
+            else if (name == "mi" && value == "lim" && style is (null or "p"))
+            { symbol = new OperatorSymbol(value, "lim", null, true); }
             return new Node(name, value, style ?? (name == "mi" && Rune.GetRuneAt(value, 0).Utf16SequenceLength == value.Length ? "i" : "p"), [])
-            { Role = role };
+            { Role = role, Symbol = symbol };
         }
 
         private void Admit(long bytes)

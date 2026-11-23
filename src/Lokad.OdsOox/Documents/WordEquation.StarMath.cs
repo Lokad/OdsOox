@@ -23,6 +23,7 @@ internal sealed partial class WordEquation
                 if (node.Fence is { } fence) { return Delimiter(node, fence); }
                 if (node.Matrix is { } matrix) { return Matrix(node, matrix); }
                 if (node.Accent is { } accent) { return Take(accent.Command) && GroupedOrAtomic(node.Children[0]); }
+                if (node.Application is { } application) { return Operator(node, application); }
                 return node.Name switch
                 {
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence),
@@ -34,8 +35,31 @@ internal sealed partial class WordEquation
                         && Take("^") && Script(node.Children[2]),
                     "mi" or "mn" => Base(node),
                     "mo" when node.Style == "p" && node.Text is "+" or "=" or "−" or "-" => Take(node.Text == "−" ? "-" : node.Text),
+                    "mo" when node.Style == "p" && node.Text == "→" => Take("toward"),
                     _ => false
                 };
+            }
+
+            bool Operator(Node node, OperatorApplication application)
+            {
+                var (_, symbol, lower, upper, operand, vertical, _) = application;
+                if (vertical && !application.Centered && symbol.ExplicitMovableLimits == true) { return false; }
+                if (!Take(symbol.Command)) { return false; }
+                if (lower is not null && TakeLower())
+                {
+                    if (!BoundOrOperand(lower)) { return false; }
+                    lower = null;
+                }
+                if (upper is not null && (!(vertical ? Take("to") || Take("csup") : Take("rsup") || Take("^"))
+                    || !BoundOrOperand(upper))) { return false; }
+                if (lower is not null && (!TakeLower() || !BoundOrOperand(lower))) { return false; }
+                if (operand is not null && !BoundOrOperand(operand)) { return false; }
+                if (vertical && !application.Centered) { node.Application = application with { Centered = true }; }
+                return true;
+
+                bool TakeLower() => vertical ? Take("from") || Take("csub") : Take("rsub") || Take("_");
+                bool BoundOrOperand(Node argument) => Take("{") ? Match(argument, 0) && Take("}")
+                    : argument.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" && Match(argument, 0);
             }
 
             bool Delimiter(Node node, Fence fence)
@@ -140,7 +164,7 @@ internal sealed partial class WordEquation
                 return true;
             }
             static int OperatorPrecedence(Node node) => node.Name != "mo" ? 0
-                : node.Text switch { "=" => 1, "+" or "-" or "−" => 2, _ => 0 };
+                : node.Text switch { "=" or "→" => 1, "+" or "-" or "−" => 2, _ => 0 };
             bool Complete()
             {
                 SkipSpace(ref offset);
