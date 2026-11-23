@@ -14,6 +14,30 @@ public sealed class DocumentSettingsTests
     private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/settings-expectations.json");
 
     [Theory]
+    [InlineData("true")]
+    [InlineData("0")]
+    public async Task ChartRefreshWithoutAChartLeavesThePackageUnchanged(string value)
+    {
+        using var baseline = TextDocumentConversionTests.Package("<text:p>keep 世界</text:p>", "", "");
+        using var source = Source(Group("configuration-settings", Item("ChartAutoUpdate", "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("short", "1", false)]
+    [InlineData("boolean", "yes", false)]
+    [InlineData("boolean", "true", true)]
+    public async Task ChartRefreshRequiresOneTypedBoolean(string type, string value, bool duplicate)
+    {
+        var item = Item("ChartAutoUpdate", type, value);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Theory]
     [InlineData("0")]
     [InlineData("1")]
     [InlineData("2")]

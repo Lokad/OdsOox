@@ -174,6 +174,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "NoGapAfterNoteNumber") => Property.NoGapAfterNoteNumber,
                     (Group.Configuration, "UnbreakableNumberings") => Property.UnbreakableNumberings,
                     (Group.Configuration, "FieldAutoUpdate") => Property.FieldAutoUpdate,
+                    (Group.Configuration, "ChartAutoUpdate") => Property.ChartAutoUpdate,
                     (Group.Configuration, "AddFrameOffsets") => Property.FrameOffsets,
                     (Group.Configuration, "AddVerticalFrameOffsets") => Property.VerticalFrameOffsets,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
@@ -357,6 +358,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.NoGapAfterNoteNumber: NoGapAfterNoteNumber = value; break;
                     case Property.UnbreakableNumberings: UnbreakableNumberings = value; break;
                     case Property.FieldAutoUpdate: FieldAutoUpdate = value; break;
+                    // Embedded Writer charts and their refresh behavior have their own loss diagnostic.
+                    case Property.ChartAutoUpdate: break;
                     case Property.FrameOffsets: AddFrameOffsets = value; break;
                     case Property.VerticalFrameOffsets: AddVerticalFrameOffsets = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
@@ -527,7 +530,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         FootnotesAtPageEnd, EmptyListSuffix, LinkUpdateMode, LabelDocument, OldNumbering,
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
         ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
-        NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, FrameOffsets, VerticalFrameOffsets,
+        NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, FrameOffsets, VerticalFrameOffsets,
         Count
     }
 }

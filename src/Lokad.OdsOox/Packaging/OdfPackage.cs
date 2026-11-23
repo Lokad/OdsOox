@@ -210,13 +210,20 @@ internal sealed class OdfPackage
                     packageSeen = true;
                     if (media != mime) { context.Invalid("The manifest document media type disagrees with the mimetype."); }
                 }
-                else if (mime == SpreadsheetMime && media == ChartMime && name.EndsWith('/') && IsCanonicalPath(name))
+                else if (media == ChartMime && name.EndsWith('/') && IsCanonicalPath(name))
                 {
                     var content = name + "content.xml";
                     if (!identities.TryGetValue(content, out var chart))
                     { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The embedded chart content part is missing."); }
-                    identities[content] = chart with { Media = ChartMime };
-                    unreadCharts++;
+                    if (mime == SpreadsheetMime)
+                    {
+                        identities[content] = chart with { Media = ChartMime };
+                        unreadCharts++;
+                    }
+                    else
+                    {
+                        context.Unsupported("The editable Writer chart and its refresh behavior have no native mapping. Lossy conversion retains any supported preview.");
+                    }
                 }
                 else if (identities.TryGetValue(name, out var identity))
                 {

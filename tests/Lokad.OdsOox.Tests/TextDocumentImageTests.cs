@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
@@ -14,6 +15,44 @@ public sealed class TextDocumentImageTests
     internal static byte[] Png => File.ReadAllBytes(Path.Combine(Fixtures, "features", "images.odt.parts", "Pictures", "tile with space.png"));
     internal static byte[] Jpeg => File.ReadAllBytes(Path.Combine(Fixtures, "features", "images.odt.parts", "Pictures", "photo.jpg"));
     internal static string Frame(string attributes) => "<draw:frame draw:name=\"test\" draw:style-name=\"I\" text:anchor-type=\"as-char\" " + attributes + "><draw:image xlink:href=\"Pictures/image.png\" xlink:type=\"simple\"/></draw:frame>";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnEmbeddedWriterChartRequiresLossPermissionAndRetainsItsPreview(bool automatic)
+    {
+        using var source = ChartPackage(true);
+        DocumentSettingsTests.AddSettings(source, DocumentSettingsTests.Group("configuration-settings",
+            DocumentSettingsTests.Item("ChartAutoUpdate", "boolean", automatic ? "true" : "false")));
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("META-INF/manifest.xml", strict.Diagnostic.Part);
+        Assert.Contains("editable Writer chart", strict.Diagnostic.Message, StringComparison.Ordinal);
+
+        source.Position = 0;
+        var sink = new DiagnosticSink();
+        var output = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains(sink.Diagnostics, item => item.Part == "META-INF/manifest.xml"
+            && item.Message.Contains("editable Writer chart", StringComparison.Ordinal));
+        await Inspect(output, path =>
+        {
+            var pictures = DocumentPictures.Read(path);
+            Assert.Empty(pictures.Errors);
+            var preview = Assert.Single(pictures.Placements);
+            Assert.True(preview.Inline);
+            Assert.Equal(System.Convert.ToHexString(SHA256.HashData(Png)), preview.Sha256, ignoreCase: true);
+        });
+    }
+
+    [Fact]
+    public async Task MissingWriterChartContentIsInvalidEvenWithLossPermission()
+    {
+        using var source = ChartPackage(false);
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, new DiagnosticSink()));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("META-INF/manifest.xml", error.Diagnostic.Part);
+    }
 
     [Fact]
     public async Task AuthoredImagesMeetSchemaPayloadGeometryMetadataAndNavigationIntent()
@@ -261,6 +300,37 @@ public sealed class TextDocumentImageTests
             using (var stream = zip.CreateEntry("META-INF/manifest.xml").Open()) { manifest.Save(stream); }
             using var image = zip.CreateEntry("Pictures/image.png", CompressionLevel.NoCompression).Open();
             image.Write(payload);
+        }
+        output.Position = 0;
+        return output;
+    }
+
+    private static MemoryStream ChartPackage(bool content)
+    {
+        var frame = Frame("svg:width=\"30pt\" svg:height=\"20pt\"")
+            .Replace("<draw:image", "<draw:object xlink:href=\"./Chart\" xlink:type=\"simple\"/><draw:image", StringComparison.Ordinal);
+        var output = ImagePackage("<text:p>Chart: " + frame + "</text:p>", InlineStyle, "", Png, "image/png");
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
+        {
+            const string manifestPart = "META-INF/manifest.xml";
+            const string chartPart = "Chart/content.xml";
+            var manifest = Read(zip, manifestPart);
+            XNamespace ns = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+            manifest.Root?.Add(new XElement(ns + "file-entry", new XAttribute(ns + "full-path", "Chart/"),
+                new XAttribute(ns + "media-type", "application/vnd.oasis.opendocument.chart")));
+            if (content)
+            {
+                manifest.Root?.Add(new XElement(ns + "file-entry", new XAttribute(ns + "full-path", chartPart), new XAttribute(ns + "media-type", "text/xml")));
+                using var part = zip.CreateEntry(chartPart).Open();
+                part.Write("""
+                    <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" office:version="1.3">
+                      <office:body><office:chart><chart:chart chart:class="chart:bar"><chart:plot-area/></chart:chart></office:chart></office:body>
+                    </office:document-content>
+                    """u8);
+            }
+            (zip.GetEntry(manifestPart) ?? throw new InvalidDataException()).Delete();
+            using var stream = zip.CreateEntry(manifestPart).Open();
+            manifest.Save(stream);
         }
         output.Position = 0;
         return output;
