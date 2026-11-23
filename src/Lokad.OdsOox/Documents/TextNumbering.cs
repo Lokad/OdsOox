@@ -3,7 +3,10 @@ using System.Text;
 
 namespace Lokad.OdsOox;
 
-internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string Suffix, string Alignment);
+internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string Suffix, string Alignment)
+{
+    public bool LegacyPositioning { get; init; }
+}
 internal enum ListLabelKind { Legacy, Named, Inline }
 internal sealed record ListLevelSpec(string Format, string Prefix, string Suffix, int DisplayLevels, int Start,
     ListLevelLayout Layout, WordRunFormat Font, TextFontAliases FontAliases, TextStyleReference? CharacterStyle, bool StylesDocument)
@@ -67,6 +70,8 @@ internal sealed record SourceListState(ListStyleDefinition? Style, ListCounter C
 internal sealed record WordListParagraph(int? NumberingId, int Level, ListLevelLayout Layout)
 {
     public int? IndentTab { get; init; }
+    public int? SourceTabIndent { get; init; }
+    public bool PadLegacyLabel { get; init; }
 }
 
 internal sealed class TextNumbering : IDisposable
@@ -327,7 +332,12 @@ internal sealed class TextNumbering : IDisposable
         }
         instance.Values[level] = counter.Value;
         for (var index = level + 1; index < 9; index++) { instance.Values[index] = null; }
-        return new(instance.Id, level, (instance.Overrides[level] ?? pattern.Levels[level]).Layout);
+        var effective = instance.Overrides[level] ?? pattern.Levels[level];
+        var layout = effective.Layout;
+        return new(instance.Id, level, layout)
+        {
+            PadLegacyLabel = layout.LegacyPositioning && layout.FirstLine < 0 && layout.Suffix == "nothing" && effective.Text.Length != 0
+        };
 
         int? AncestorValue(int index)
         {

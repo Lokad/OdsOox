@@ -13,6 +13,93 @@ public sealed class TextDocumentListTests
         <text:list-level-style-number text:level="2" style:num-format="a" style:num-suffix=")" text:display-levels="2"/></text:list-style>
         """;
 
+    [Theory]
+    [InlineData(null, "480", false)]
+    [InlineData("false", "480", false)]
+    [InlineData(" &#x9;1 ", "0", false)]
+    [InlineData("omitted", "0", false)]
+    [InlineData("wrap", "480", true)]
+    public async Task WriterFirstLinePolicyAppliesOnlyToNumberedParagraphs(string? mode, string indent, bool warn)
+    {
+        const string list = """
+            <text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1">
+            <style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+            <style:list-level-label-alignment fo:margin-left="24pt" fo:text-indent="-18pt" text:label-followed-by="space"/>
+            </style:list-level-properties></text:list-level-style-number></text:list-style>
+            """;
+        const string style = """
+            <style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:text-indent="24pt"/></style:style>
+            """;
+        using var input = Package("""
+            <text:p text:style-name="P">plain</text:p><text:list text:style-name="N"><text:list-item>
+            <text:p text:style-name="P">numbered</text:p><text:p text:style-name="P">continuation</text:p>
+            </text:list-item></text:list>
+            """, list + style, "");
+        if (mode is not null)
+        {
+            var setting = mode switch
+            {
+                "omitted" => DocumentSettingsTests.Item("SaveGlobalDocumentLinks", "boolean", "false"),
+                "wrap" => DocumentSettingsTests.Item("ConsiderTextWrapOnObjPos", "boolean", "false"),
+                _ => DocumentSettingsTests.Item("IgnoreFirstLineIndentInNumbering", "boolean", mode)
+            };
+            DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", setting));
+        }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, warn ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict, sink);
+        if (warn)
+        {
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal("settings.xml", diagnostic.Part);
+            Assert.Contains("ConsiderTextWrapOnObjPos", diagnostic.Message, StringComparison.Ordinal);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+
+        using var package = new ZipArchive(new MemoryStream(bytes));
+        var document = Read(package, "word/document.xml");
+        Assert.Equal(new[] { "480", indent, "480" }, document.Descendants(W + "ind").Select(p => (string?)p.Attribute(W + "firstLine")));
+    }
+
+    [Theory]
+    [InlineData("true", "hanging", "360")]
+    [InlineData("false", "firstLine", "120")]
+    public async Task LegacyLabelPaddingKeepsTheContinuationIndent(string mode, string lineProperty, string lineValue)
+    {
+        const string list = """
+            <text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1">
+            <style:list-level-properties text:space-before="6pt" text:min-label-width="18pt"/>
+            </text:list-level-style-number></text:list-style>
+            <style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-left="30pt" fo:text-indent="24pt"/></style:style>
+            """;
+        using var input = Package("""
+            <text:list text:style-name="N"><text:list-item><text:p text:style-name="P">first<text:line-break/>next</text:p></text:list-item></text:list>
+            """, list, "");
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+            DocumentSettingsTests.Item("IgnoreFirstLineIndentInNumbering", "boolean", mode)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (mode == "false")
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal("content.xml", error.Diagnostic.Part);
+            Assert.Contains("body-position mapping", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            input.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        var bytes = await DocumentSettingsTests.Convert(input, mode == "true" ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink);
+        using var package = new ZipArchive(new MemoryStream(bytes));
+        var paragraph = Assert.Single(Read(package, "word/document.xml").Descendants(W + "p"));
+        var ind = Assert.Single(paragraph.Descendants(W + "ind"));
+        Assert.Equal("1080", (string?)ind.Attribute(W + "left"));
+        Assert.Equal(lineValue, (string?)ind.Attribute(W + lineProperty));
+        var tab = Assert.Single(paragraph.Descendants(W + "ptab"));
+        Assert.Equal("indent", (string?)tab.Attribute(W + "relativeTo"));
+        Assert.Equal(new[] { "first", "next" }, paragraph.Descendants(W + "t").Select(run => run.Value));
+        Assert.Single(paragraph.Descendants(W + "br"));
+        Assert.Empty(paragraph.Descendants(W + "tab"));
+        Assert.Equal(mode == "true" ? 0 : 1, sink.Diagnostics.Count);
+    }
+
     [Fact]
     public async Task FeatureSourcePreservesNativeListLabelsTextOrderFormattingAndRelationships()
     {

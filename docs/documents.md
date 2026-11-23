@@ -37,6 +37,7 @@ Optional `settings.xml` maps the following settings to native DOCX policies.
 | `PrinterIndependentLayout` | `disabled` uses printer metrics. `high-resolution` uses device-independent layout. |
 | `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
 | `AlignTabStopPosition` | `true` uses native Word tab layout in centered and right-aligned paragraphs. `false` requires loss permission. |
+| `IgnoreFirstLineIndentInNumbering` | `true` ignores the paragraph first-line offset on numbered lines. A Writer configuration group with neither this flag nor `ConsiderTextWrapOnObjPos` uses the same policy. |
 | `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
 | `CharacterCompressionType` | 0 disables compression, 1 compresses punctuation, and 2 also compresses Japanese kana. |
 | `CollapseEmptyCellPara` | `true` uses native collapsing of empty trailing cell paragraphs immediately after nested content. `false` requires loss permission. |
@@ -314,8 +315,11 @@ font aliases.
 
 Labels include decimal, repeated Latin letters (a…z, aa, bb…), Roman, suppressed
 labels and Unicode bullets. Modern label alignment preserves indents, margins,
-tabs, separators and fonts. Legacy positioning requires zero minimum label
-distance. Counter or nesting overflow fails.
+tabs, separators and fonts. Legacy positioning uses a positional tab for minimum
+label width. Combining a positive width with a nonzero paragraph first-line
+offset requires loss permission. The fallback retains label and continuation
+indents. A nonzero minimum label distance also requires loss permission.
+Counter or nesting overflow fails.
 
 An empty label omits the separator and tab unless `NoNumberingShowFollowBy` is
 enabled. Visible custom labels keep their separators. Tabbed levels use the

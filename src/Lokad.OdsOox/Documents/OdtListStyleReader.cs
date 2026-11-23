@@ -246,7 +246,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             (Text, "min-label-distance"), (Style, "font-name"), (Fo, "text-align"));
         var left = (long)before + width;
         if (left is < int.MinValue or > int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The list indentation exceeds native Word units."); }
-        var layout = new ListLevelLayout((int)left, -width, null, "nothing", alignment);
+        var layout = new ListLevelLayout((int)left, -width, null, "nothing", alignment) { LegacyPositioning = true };
         if (mode == "label-width-and-position" && distance != 0)
         {
             context.Unsupported("The legacy minimum label distance is replaced by a native space after the label.");

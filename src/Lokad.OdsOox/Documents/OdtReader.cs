@@ -23,6 +23,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private int sectionDepth;
     private bool stylesDocument;
     private bool formModeDeclared;
+    private bool ignoreNumberedFirstLineIndent;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
     public DocumentRevisions Revisions { get; } = new(budget, context);
@@ -41,6 +42,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public async Task ReadStylesAsync(DocumentSettings settings)
     {
         formModeDeclared = settings.HasFormProtectionMode;
+        ignoreNumberedFirstLineIndent = settings.IgnoreNumberedFirstLineIndent;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         var stylePart = context.Part;
@@ -474,15 +476,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             continuation = current;
         }
         styles.ObserveHyphenation(continuation.Format.Paragraph);
-        await continuation.StartAsync(writer, revision, true, context).ConfigureAwait(false);
-        if (columnBreak)
-        {
-            await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-            await DocxWriter.Start(writer, "br").ConfigureAwait(false);
-            await DocxWriter.Attribute(writer, "type", "column").ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
+        await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
         if (!textBoxStory)
         {
@@ -490,7 +484,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         }
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
-        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list), continuation, false).ConfigureAwait(false);
+        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, list?.SourceTabIndent ?? format.Paragraph.LeadingIndent(list), continuation, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -538,17 +532,41 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (list is not null)
         {
+            if (list.NumberingId is not null && list.Layout.LegacyPositioning)
+            {
+                var paragraph = format.Paragraph;
+                var sourceLeft = paragraph.Left.GetValueOrDefault();
+                var offset = ignoreNumberedFirstLineIndent ? 0 : paragraph.FirstLine.GetValueOrDefault();
+                if (list.PadLegacyLabel && offset != 0)
+                {
+                    context.Unsupported("A legacy label width combined with a first-line offset has no qualified body-position mapping. The label and continuation indent are retained.");
+                }
+                format = format with { Paragraph = paragraph with
+                {
+                    Left = ListIndent((long)list.Layout.Left + sourceLeft),
+                    FirstLine = ListIndent((long)list.Layout.FirstLine + offset)
+                } };
+                return (format, list with { SourceTabIndent = sourceLeft });
+            }
             // List alignment precedes paragraph defaults; explicit paragraph style properties
             // override the matching list properties independently (ODF 17.20).
             var explicitProperties = definition is null ? WordStyleFormat.Empty.Paragraph : styles.Format(definition).Paragraph;
             format = format with { Paragraph = format.Paragraph with
             {
                 Left = explicitProperties.Left ?? (list.NumberingId is null ? list.Layout.Left : null),
-                FirstLine = explicitProperties.FirstLine ?? (list.NumberingId is null ? 0 : null)
+                FirstLine = ignoreNumberedFirstLineIndent && list.NumberingId is not null && explicitProperties.FirstLine is not null
+                    ? 0 : explicitProperties.FirstLine ?? (list.NumberingId is null ? 0 : null)
             } };
             list = numbering.ApplyIndentTab(list, format.Paragraph, styles.RelativeTabs);
         }
         return (format, list);
+
+        int ListIndent(long value)
+        {
+            if (value is < int.MinValue or > int.MaxValue)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The combined list indentation exceeds native Word units."); }
+            return (int)value;
+        }
     }
 
     private Task WriteParagraphContentAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format, int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel)
@@ -796,13 +814,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         { context.Unsupported("Historical paragraph formatting across this deletion has no qualified revision mapping; current formatting is retained."); }
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
-                    await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, current.Format.Paragraph.LeadingIndent(current.List), null, false).ConfigureAwait(false);
+                    var leading = current.List?.SourceTabIndent ?? current.Format.Paragraph.LeadingIndent(current.List);
+                    await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;
                     if (index != body.Count)
                     {
                         await history.NextDeletedParagraphAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
                         var mark = index < body.Count - 1 ? Revisions.Next(source) : Revisions.ContinuationMark(position, current.Position);
-                        await current.StartAsync(writer, mark, false, context).ConfigureAwait(false);
+                        await current.StartAsync(writer, mark, first: false, columnBreak: false, context).ConfigureAwait(false);
                     }
                 }
             }
@@ -815,11 +834,30 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         WordParagraphFormat NativeBase, (int? Before, int? After) Margins, bool RelativeTabs, WordRunFormat? MarkFont, bool PageBreak,
         Func<XmlWriter, Task>? Ending, bool Heading)
     {
-        public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, ConversionContext context)
+        public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, Format.Paragraph, List, NativeBase, RelativeTabs, MarkFont,
                 first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, context).ConfigureAwait(false);
+            if (columnBreak)
+            {
+                await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+                await DocxWriter.Start(writer, "br").ConfigureAwait(false);
+                await DocxWriter.Attribute(writer, "type", "column").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (List?.PadLegacyLabel == true)
+            {
+                await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+                await DocxWriter.Start(writer, "ptab").ConfigureAwait(false);
+                // Word applies these positions in the paragraph's reading direction.
+                await DocxWriter.Attribute(writer, "alignment", "left").ConfigureAwait(false);
+                await DocxWriter.Attribute(writer, "relativeTo", "indent").ConfigureAwait(false);
+                await DocxWriter.Attribute(writer, "leader", "none").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
         }
     }
     private readonly record struct DeletedParagraphEnd(ParagraphContinuation? Properties, WordRevision? Revision);

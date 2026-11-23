@@ -21,6 +21,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool FootnotesAtPageEnd { get; private set; }
     public bool ShowsEmptyListSuffix { get; private set; }
     public bool UseOldNumbering { get; private set; }
+    public bool IgnoreNumberedFirstLineIndent { get; private set; }
     public bool HasFormProtectionMode => protectForm is not null;
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
@@ -34,7 +35,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition
         | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
         | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument
-        | Property.OldNumbering)) != Property.None;
+        | Property.OldNumbering | Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -137,6 +138,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "LinkUpdateMode") => Property.LinkUpdateMode,
                     (Group.Configuration, "IsLabelDocument") => Property.LabelDocument,
                     (Group.Configuration, "UseOldNumbering") => Property.OldNumbering,
+                    (Group.Configuration, "IgnoreFirstLineIndentInNumbering") => Property.IgnoreNumberedFirstLineIndent,
+                    (Group.Configuration, "ConsiderTextWrapOnObjPos") => Property.ConsiderWrapPosition,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
                     (Group.Configuration, "RsidRoot") => Property.RevisionRoot,
                     (Group.Configuration, "Rsid") => Property.RevisionSession,
@@ -165,6 +168,12 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 if (reader.GetAttribute("type", Config) != type)
                 { context.Invalid("A document setting has the wrong scalar type."); }
                 xml.CheckAttributes((Config, "name"), (Config, "type"));
+                if (property == Property.ConsiderWrapPosition)
+                {
+                    // Its presence selects Writer's newer indentation defaults. Its
+                    // effect on the positioning of wrapped objects remains unsupported.
+                    xml.Unsupported("This text-document setting has no preservation mapping and is omitted.");
+                }
                 if (databaseName)
                 {
                     if (await OdfSettings.HasScalarTextAsync(xml, context).ConfigureAwait(false)) { OmitDatabaseSetting(name); }
@@ -278,6 +287,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.FootnotesAtPageEnd: FootnotesAtPageEnd = value; break;
                     case Property.EmptyListSuffix: ShowsEmptyListSuffix = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
+                    case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
@@ -305,6 +315,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
+        if (configuration && (seen & (Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition)) == 0)
+        { IgnoreNumberedFirstLineIndent = true; }
         // Writer's complete zero rectangle is the default empty view area.
         var area = seen & Property.ViewArea;
         if (area != Property.None && (area != Property.ViewArea || nonzeroViewArea))
@@ -438,5 +450,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40,
         SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
         FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47,
-        OldNumbering = 1UL << 48 }
+        OldNumbering = 1UL << 48, IgnoreNumberedFirstLineIndent = 1UL << 49, ConsiderWrapPosition = 1UL << 50 }
 }
