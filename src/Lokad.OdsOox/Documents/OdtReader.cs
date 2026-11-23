@@ -31,6 +31,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool noGapAfterNoteNumber;
     private bool retainFieldCaches;
     private bool checkFrameOffsets;
+    private bool? doNotCaptureDrawingsOnPage;
+    private PageCaptureNeeds pageCaptureNeeds;
     private bool hasTable;
     private byte floatingDrawings;
     private bool hasWrappingDrawing;
@@ -64,6 +66,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
         noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
         checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
+        doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage;
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
@@ -1085,29 +1088,73 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     || drawing.Format.HorizontalRelative is null;
                 hasParagraphRelativeThroughDrawing |= drawing.VerticalRelative == "paragraph" && drawing.Format.Wrap == "run-through";
                 hasSquareWrappedFrame |= isFrame && drawing.Format.Wrap is null or "parallel";
+            }
+        }
+        if (deletionBody is null && drawing is { Anchor: "paragraph" or "char" })
+        {
+            if (checkFrameOffsets || doNotCaptureDrawingsOnPage == true)
+            {
                 hasNegativeWrappedParagraphOffset |= drawing.VerticalRelative == "paragraph"
                     && drawing.Format.Vertical is null or "from-top" && drawing.Format.Wrap != "run-through" && drawing.Y < 0;
             }
+            if (doNotCaptureDrawingsOnPage.HasValue) { ObservePageCapture(drawing); }
         }
         return drawing;
     }
 
-    public void FinishFrameOffsets(DocumentSettings settings, bool modernLayout)
+    private void ObservePageCapture(WordDrawingFrame drawing)
     {
-        if (!checkFrameOffsets) { return; }
-        var interactingDrawings = floatingDrawings > 1 && hasWrappingDrawing;
-        // Word's legacy modes shift the anchor. Mode 15 uses the unshifted origin.
-        var nativeOffsets = !modernLayout;
-        var horizontal = settings.AddFrameOffsets == true;
-        var vertical = horizontal && settings.AddVerticalFrameOffsets == true;
+        if (drawing.Format.FlowWithText == true)
+        {
+            if (drawing.HorizontalRelative is "page" or "margin" || drawing.VerticalRelative is "page" or "margin")
+            { pageCaptureNeeds |= PageCaptureNeeds.FlowConstraint; }
+            return;
+        }
+        pageCaptureNeeds |= PageCaptureNeeds.FreeAnchor;
+        if (doNotCaptureDrawingsOnPage != true) { return; }
+        if (drawing.HorizontalRelative == "character") { pageCaptureNeeds |= PageCaptureNeeds.CharacterOrigin; }
+        // The header/footer wrapper writes a native cell. Notes and comments
+        // reserve a depth for their outer story without writing a cell.
+        var storyDepth = !textBoxStory && (noteBody is not null || commentBody) ? 1 : 0;
+        if (cellDepth <= storyDepth) { return; }
+        pageCaptureNeeds |= PageCaptureNeeds.TableAnchor;
+        // Writer's omitted flow constraint behaves like false in these cells.
+        drawing.PositionOutsideCell = true;
+    }
+
+    public void FinishDrawingSettings(DocumentSettings settings, bool modernLayout)
+    {
+        if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue) { return; }
         var part = context.Part;
         context.Part = "settings.xml";
         try
         {
+            if ((pageCaptureNeeds & PageCaptureNeeds.FlowConstraint) != 0)
+            {
+                context.Unsupported("DoNotCaptureDrawObjsOnPage cannot preserve Writer's page-relative placement of a drawing constrained to the text flow. Lossy conversion retains the native Word drawing.");
+            }
+            if (doNotCaptureDrawingsOnPage == false && (pageCaptureNeeds & PageCaptureNeeds.FreeAnchor) != 0)
+            {
+                context.Unsupported("DoNotCaptureDrawObjsOnPage=false keeps eligible drawings inside the page, including after edits. Lossy conversion retains editable drawings at their authored coordinates with native Word placement.");
+            }
+            if ((pageCaptureNeeds & PageCaptureNeeds.CharacterOrigin) != 0)
+            {
+                context.Unsupported("DoNotCaptureDrawObjsOnPage=true has no qualified mapping for the unconstrained character-relative origin. Lossy conversion retains the native Word anchor and offset.");
+            }
+            if (modernLayout && (pageCaptureNeeds & PageCaptureNeeds.TableAnchor) != 0)
+            {
+                context.Unsupported("DoNotCaptureDrawObjsOnPage=true cannot preserve unconstrained drawings anchored in table cells in Word layout mode 15. Lossy conversion retains the drawing and its native anchor.");
+            }
             if (modernLayout && hasNegativeWrappedParagraphOffset)
             {
                 context.Unsupported("Word layout mode 15 can clamp the negative paragraph-relative offset of a wrapped drawing. Lossy conversion retains the authored position and wrapping with native Word layout.");
             }
+            if (!checkFrameOffsets) { return; }
+            var interactingDrawings = floatingDrawings > 1 && hasWrappingDrawing;
+            // Word's legacy modes shift the anchor. Mode 15 uses the unshifted origin.
+            var nativeOffsets = !modernLayout;
+            var horizontal = settings.AddFrameOffsets == true;
+            var vertical = horizontal && settings.AddVerticalFrameOffsets == true;
             if (interactingDrawings && hasTextRelativeDrawing && horizontal != nativeOffsets)
             {
                 context.Unsupported("AddFrameOffsets can change the horizontal origin of interacting drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
@@ -1123,6 +1170,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         finally { context.Part = part; }
     }
+
+    [Flags]
+    private enum PageCaptureNeeds { None = 0, FreeAnchor = 1, FlowConstraint = 2, CharacterOrigin = 4, TableAnchor = 8 }
 
     private async Task WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle)
     {

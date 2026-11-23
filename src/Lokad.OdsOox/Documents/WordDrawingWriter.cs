@@ -34,7 +34,7 @@ internal static class WordDrawingWriter
             await TextAttr("relativeHeight", frame.ZOrder.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
             await TextAttr("behindDoc", format.Wrap == "run-through" && format.Behind == true ? "1" : "0").ConfigureAwait(false);
             await TextAttr("locked", "0").ConfigureAwait(false);
-            await TextAttr("layoutInCell", format.FlowWithText == false ? "0" : "1").ConfigureAwait(false);
+            await TextAttr("layoutInCell", format.FlowWithText == false || frame.PositionOutsideCell ? "0" : "1").ConfigureAwait(false);
             await TextAttr("allowOverlap", "1").ConfigureAwait(false);
             await Start("wp", "simplePos", Wp).ConfigureAwait(false);
             await Attr("x", 0).ConfigureAwait(false); await Attr("y", 0).ConfigureAwait(false); await End().ConfigureAwait(false);

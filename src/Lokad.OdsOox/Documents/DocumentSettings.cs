@@ -31,6 +31,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? FieldAutoUpdate { get; private set; }
     public bool? AddFrameOffsets { get; private set; }
     public bool? AddVerticalFrameOffsets { get; private set; }
+    public bool? DoNotCaptureDrawingsOnPage { get; private set; }
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
     public bool ApplyParagraphMarkFormatToNumbering { get; private set; }
@@ -177,6 +178,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "ChartAutoUpdate") => Property.ChartAutoUpdate,
                     (Group.Configuration, "AddFrameOffsets") => Property.FrameOffsets,
                     (Group.Configuration, "AddVerticalFrameOffsets") => Property.VerticalFrameOffsets,
+                    (Group.Configuration, "DoNotCaptureDrawObjsOnPage") => Property.DoNotCaptureDrawingsOnPage,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
@@ -362,6 +364,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ChartAutoUpdate: break;
                     case Property.FrameOffsets: AddFrameOffsets = value; break;
                     case Property.VerticalFrameOffsets: AddVerticalFrameOffsets = value; break;
+                    case Property.DoNotCaptureDrawingsOnPage: DoNotCaptureDrawingsOnPage = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
@@ -531,6 +534,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
         ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, FrameOffsets, VerticalFrameOffsets,
+        DoNotCaptureDrawingsOnPage,
         Count
     }
 }

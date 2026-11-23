@@ -18,6 +18,7 @@ internal abstract class WordDrawingFrame(IMemoryReservation memory) : IDisposabl
     public required uint ZOrder { get; init; }
     public string? Title { get; init; }
     public string? Description { get; init; }
+    public bool PositionOutsideCell { get; set; }
     public bool Inline => Anchor == "as-char";
     public virtual void Dispose() => memory.Dispose();
 }
