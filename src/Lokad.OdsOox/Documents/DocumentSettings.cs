@@ -33,6 +33,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? AddFrameOffsets { get; private set; }
     public bool? AddVerticalFrameOffsets { get; private set; }
     public bool? ConsiderWrapOnObjectPosition { get; private set; }
+    public bool? UseFormerTextWrapping { get; private set; }
     public bool UsesFormerObjectPositioning => formerObjectPositioning ?? configuration;
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
@@ -189,6 +190,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "AddFrameOffsets") => Property.FrameOffsets,
                     (Group.Configuration, "AddVerticalFrameOffsets") => Property.VerticalFrameOffsets,
                     (Group.Configuration, "UseFormerObjectPositioning") => Property.FormerObjectPositioning,
+                    (Group.Configuration, "UseFormerTextWrapping") => Property.FormerTextWrapping,
                     (Group.Configuration, "DoNotCaptureDrawObjsOnPage") => Property.DoNotCaptureDrawingsOnPage,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
@@ -370,6 +372,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.FrameOffsets: AddFrameOffsets = value; break;
                     case Property.VerticalFrameOffsets: AddVerticalFrameOffsets = value; break;
                     case Property.FormerObjectPositioning: formerObjectPositioning = value; break;
+                    case Property.FormerTextWrapping: UseFormerTextWrapping = value; break;
                     case Property.ConsiderWrapPosition: ConsiderWrapOnObjectPosition = value; break;
                     case Property.DoNotCaptureDrawingsOnPage: doNotCaptureDrawingsOnPage = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
@@ -541,7 +544,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
         ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, FrameOffsets, VerticalFrameOffsets,
-        DoNotCaptureDrawingsOnPage, FormerObjectPositioning,
+        DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping,
         Count
     }
 }

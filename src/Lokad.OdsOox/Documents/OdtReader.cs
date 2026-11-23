@@ -34,6 +34,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool? considerWrapOnObjectPosition;
     private bool hasUnqualifiedWrapPosition;
     private bool useFormerObjectPositioning;
+    private bool checkFormerTextWrapping;
+    private bool hasUnqualifiedFormerTextWrapping;
     private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
     private PageCaptureNeeds pageCaptureNeeds;
@@ -72,6 +74,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
         considerWrapOnObjectPosition = settings.ConsiderWrapOnObjectPosition;
         useFormerObjectPositioning = settings.UsesFormerObjectPositioning;
+        checkFormerTextWrapping = settings.UseFormerTextWrapping.HasValue;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
@@ -1088,7 +1091,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit).ConfigureAwait(false)
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
                 .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
-        if (deletionBody is not null || noteBody is not null || drawing is not { Inline: false }) { return drawing; }
+        if (deletionBody is not null || drawing is not { Inline: false }) { return drawing; }
+        if (checkFormerTextWrapping && drawing.Format.Wrap != "run-through") { hasUnqualifiedFormerTextWrapping = true; }
+        if (noteBody is not null) { return drawing; }
         if (considerWrapOnObjectPosition is { } considerWrap)
         { hasUnqualifiedWrapPosition |= !PreservesWrapPosition(drawing, considerWrap); }
         if (checkFrameOffsets)
@@ -1153,11 +1158,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     public void FinishDrawingSettings(DocumentSettings settings, bool modernLayout)
     {
-        if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin && !hasUnqualifiedWrapPosition) { return; }
+        if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
+            && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
         {
+            if (hasUnqualifiedFormerTextWrapping)
+            {
+                context.Unsupported("UseFormerTextWrapping can change how text wraps around floating drawings. Lossy conversion uses native Word wrapping.");
+            }
             if (hasUnqualifiedWrapPosition)
             {
                 context.Unsupported("ConsiderTextWrapOnObjPos has no qualified equivalent for the drawing's wrapping and anchor. Lossy conversion retains the drawing and text with native Word layout.");
