@@ -14,6 +14,7 @@ internal sealed class OdfPackage
     public const string Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     public const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     public const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    public const string LibreOfficeExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private const string Manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
     private readonly Stream input;
     private readonly Dictionary<string, EntryIdentity> identities;

@@ -95,6 +95,14 @@ internal sealed class TextNumbering : IDisposable
     public IEnumerable<WordListPattern> Patterns => patterns.Values;
     public IReadOnlyList<WordNumberingInstance> Instances => instances;
     public bool HasParts => patterns.Count != 0;
+
+    public WordListLevel? VisibleLevel(WordListParagraph? paragraph)
+    {
+        if (paragraph?.NumberingId is not { } id) { return null; }
+        var instance = instances[id - 1];
+        var level = instance.Overrides[paragraph.Level] ?? instance.Pattern.Levels[paragraph.Level];
+        return level.Text.Length == 0 ? null : level;
+    }
     public ListStyleDefinition? Outline { get; private set; }
 
     public TextNumbering(TextStyles styles, IMemoryBudget budget, ConversionContext context)

@@ -24,6 +24,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool stylesDocument;
     private bool formModeDeclared;
     private bool ignoreNumberedFirstLineIndent;
+    private bool applyParagraphMarkFormatToNumbering;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
     public DocumentRevisions Revisions { get; } = new(budget, context);
@@ -43,6 +44,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     {
         formModeDeclared = settings.HasFormProtectionMode;
         ignoreNumberedFirstLineIndent = settings.IgnoreNumberedFirstLineIndent;
+        applyParagraphMarkFormatToNumbering = settings.ApplyParagraphMarkFormatToNumbering;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         var stylePart = context.Part;
@@ -462,22 +464,24 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var margins = DirectMargins(format.Paragraph, nativeStyle is not null, nativeBase, definition, nativeDefinition);
         format.ValidateTabDelimiters(context);
         var directMark = inherited != WordStyleFormat.Empty || contextual && definition?.Key.Scope is TextStyleScope.ContentAutomatic or TextStyleScope.StylesAutomatic;
+        var paragraphFont = styles.ParagraphSourceFont(definition, inherited.Run);
+        WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
+        if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, styles.RelativeTabs,
-            directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
-            pageBreak,
+            markFont, pageBreak,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context),
             xml.Is(OdfPackage.Text, "h"));
         var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody || textBoxStory ? null : Revisions.ParagraphMark(continuation.Position);
         if (historicalEnd?.Properties is { } current)
         {
             if (continuation.Format != current.Format || continuation.Style != current.Style || continuation.Margins != current.Margins
-                || current.List is not null || continuation.Heading != current.Heading)
+                || current.List is not null || current.MarkFont is { Authored: true } || continuation.Heading != current.Heading)
             { context.Unsupported("Historical formatting at this terminal deletion has no qualified native mapping; current paragraph properties are retained."); }
             continuation = current;
         }
         styles.ObserveHyphenation(continuation.Format.Paragraph);
         await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
+        using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
         if (!textBoxStory)
         {
             if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
@@ -491,6 +495,74 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         lastBlockIsParagraph = true;
         if (deletionBody is null && !stylesDocument && !commentBody && !textBoxStory)
         { previousParagraph = Revisions.NeedsTerminalProperties(continuation.Position) ? continuation : null; }
+    }
+
+    private WordParagraphMark? ReadParagraphMark(XmlPart xml, WordListParagraph? list, WordRunFormat paragraphFont, WordParagraphMark? inheritedMark)
+    {
+        var name = xml.Reader.GetAttribute("marker-style-name", OdfPackage.LibreOfficeExtension);
+        if (styles.Find(false, name, stylesDocument) is not { } definition) { return inheritedMark; }
+        var source = styles.Format(definition).Run;
+        if (source.HasAsianFormatting)
+        {
+            source = source with
+            {
+                AsianSize = source.AsianSize == source.Size ? null : source.AsianSize,
+                AsianBold = source.AsianBold == source.Bold ? null : source.AsianBold,
+                AsianItalic = source.AsianItalic == source.Italic ? null : source.AsianItalic
+            };
+        }
+        var label = numbering.VisibleLevel(list);
+        if (label is not null && !applyParagraphMarkFormatToNumbering)
+        {
+            // Word applies direct mark properties wherever the list level leaves them open.
+            var levelDefinesColor = label.Font.Color is not null || label.Font.AutomaticColor is not null;
+            var protectedMark = new WordRunFormat
+            {
+                Underline = source.Underline, SmallCaps = source.SmallCaps,
+                Bold = label.Font.Bold is not null ? source.Bold : null,
+                Color = levelDefinesColor ? source.Color : null,
+                AutomaticColor = levelDefinesColor ? source.AutomaticColor : null
+            };
+            if (source != protectedMark)
+            {
+                context.Unsupported("Word applies paragraph-mark formatting to numbering even when the Writer flag is off. Conflicting mark properties are omitted and the label is retained.");
+            }
+            return Combine(protectedMark);
+        }
+        var native = new WordRunFormat
+        {
+            Font = source.Font, AsianFont = source.AsianFont, ComplexFont = source.ComplexFont,
+            Size = source.Size, ComplexSize = source.ComplexSize,
+            Bold = source.Bold, ComplexBold = source.ComplexBold, Italic = source.Italic, ComplexItalic = source.ComplexItalic,
+            Color = source.Color, AutomaticColor = source.AutomaticColor, CharacterSpacing = source.CharacterSpacing,
+            Underline = source.Underline, SmallCaps = source.SmallCaps, Strike = source.Strike,
+            Background = label is null ? source.Background : null, Position = label is null ? source.Position : null,
+            TextTransform = source.TextTransform is OdtTextTransform.Uppercase ? source.TextTransform : null,
+            LatinLanguage = source.LatinLanguage, AsianLanguage = source.AsianLanguage, ComplexLanguage = source.ComplexLanguage
+        };
+        // An explicit no-op needs no native switch when the mark has no inherited transform.
+        if (source.TextTransform == OdtTextTransform.None) { source = source with { TextTransform = null }; }
+        if (source != native)
+        { context.Unsupported("Some paragraph-mark text properties have no qualified native mapping. The supported properties are retained."); }
+        if (label is { Format: "bullet", Text.Length: 1 }
+            && (native.Bold == true && label.Font.Bold is null || native.Italic == true && label.Font.Italic is null
+                || native.ComplexBold == true && label.Font.ComplexBold is null || native.ComplexItalic == true && label.Font.ComplexItalic is null))
+        { context.Unsupported("Word ignores paragraph-mark weight and posture on native bullets. The mark formatting is retained for editing."); }
+        var strike = native.Strike;
+        if (label?.Layout.Suffix == "tab" && label.Font.Strike == default && strike is not { Pattern: OdfLinePattern.None } and not { Type: OdfLineType.None }
+            && (strike.Pattern is not null || strike.Type is not null))
+        { context.Unsupported("Word does not strike the automatic numbering tab. The paragraph mark retains strikethrough on the label."); }
+        return Combine(label is null ? native : native.ForTextCase(label.Text, context));
+
+        WordParagraphMark? Combine(WordRunFormat mark)
+        {
+            if (mark == WordStyleFormat.Empty.Run) { return inheritedMark; }
+            mark.ValidateLanguages(context);
+            var font = inheritedMark?.Font.Overlay(mark) ?? mark;
+            if (font.Position is { NeedsFont: true } && font.Size is null)
+            { font = font with { Size = paragraphFont.Size, ComplexSize = font.ComplexSize ?? paragraphFont.ComplexSize }; }
+            return new(font, true);
+        }
     }
 
     private (int? Before, int? After) DirectMargins(WordParagraphFormat effective, bool hasStyle, WordParagraphFormat nativeBase,
@@ -521,14 +593,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             var heading = headings.Read(xml, format.ListStyle, list, new OdtListStyleReader(StyleReader(), numbering, context));
             list = heading.Numbering;
             format = format with { Paragraph = format.Paragraph with { OutlineLevel = heading.Level } };
-            xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
+            xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"), (OdfPackage.LibreOfficeExtension, "marker-style-name"));
         }
         else
         {
             // A style's default outline level governs a future style-assignment action,
             // not the meaning of an existing text:p that happens to use that style.
             if (format.DefaultOutline is not null) { format = format with { Paragraph = format.Paragraph with { OutlineLevel = 9 } }; }
-            xml.CheckAttributes((OdfPackage.Text, "style-name"));
+            xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.LibreOfficeExtension, "marker-style-name"));
         }
         if (list is not null)
         {
@@ -831,7 +903,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private readonly record struct ParagraphContinuation(XmlSourcePosition Position, WordStyleFormat Format, string? Style, WordListParagraph? List,
-        WordParagraphFormat NativeBase, (int? Before, int? After) Margins, bool RelativeTabs, WordRunFormat? MarkFont, bool PageBreak,
+        WordParagraphFormat NativeBase, (int? Before, int? After) Margins, bool RelativeTabs, WordParagraphMark? MarkFont, bool PageBreak,
         Func<XmlWriter, Task>? Ending, bool Heading)
     {
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)

@@ -445,11 +445,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, null, context).ConfigureAwait(false);
 
     public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, ConversionContext context)
-        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, false, null, null,
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs,
+            markFont is null ? null : new WordParagraphMark(markFont.WithoutGlyphEffects(), false), false, null, null,
             (format.Before, format.After), context).ConfigureAwait(false);
 
     public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list,
-        WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending,
+        WordParagraphFormat? nativeBase, bool relativeTabs, WordParagraphMark? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending,
         WordRevision? revision, (int? Before, int? After) margins, ConversionContext context)
     {
         await Start(writer, "pPr").ConfigureAwait(false);
@@ -508,7 +509,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "jc", alignment).ConfigureAwait(false);
         }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
-        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont.WithoutGlyphEffects(), null, 0, false, revision, null, true, context).ConfigureAwait(false); }
+        if (markFont is { } paragraphMark) { await WriteRunPropertiesAsync(writer, paragraphMark.Font, null, 0, false, revision, null, !paragraphMark.Authored, context).ConfigureAwait(false); }
         else if (revision is { } mark)
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }

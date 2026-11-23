@@ -38,6 +38,7 @@ Optional `settings.xml` maps the following settings to native DOCX policies.
 | `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
 | `AlignTabStopPosition` | `true` uses native Word tab layout in centered and right-aligned paragraphs. `false` requires loss permission. |
 | `IgnoreFirstLineIndentInNumbering` | `true` ignores the paragraph first-line offset on numbered lines. A Writer configuration group with neither this flag nor `ConsiderTextWrapOnObjPos` uses the same policy. |
+| `ApplyParagraphMarkFormatToNumbering` | `true` lets the paragraph mark supply label formatting. With `false` or omission, conflicting mark properties require loss permission. |
 | `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
 | `CharacterCompressionType` | 0 disables compression, 1 compresses punctuation, and 2 also compresses Japanese kana. |
 | `CollapseEmptyCellPara` | `true` uses native collapsing of empty trailing cell paragraphs immediately after nested content. `false` requires loss permission. |
@@ -75,6 +76,11 @@ See [editor save settings](properties.md#editor-save-settings) for attribution a
 
 Paragraphs preserve order, authored empties, Unicode and nested spans.
 ODF XML whitespace collapses, and explicit spaces, tabs and breaks stay significant.
+Writer's `loext:marker-style-name` maps supported character properties to the native
+paragraph mark independently of the body text. Explicit list-level formatting takes
+precedence. Numbered marker positions, unmatched bullet weight or posture, and
+striking an automatic list tab require loss permission. The fallback retains text
+and supported properties.
 
 | Feature | Editable mapping and limits |
 | --- | --- |

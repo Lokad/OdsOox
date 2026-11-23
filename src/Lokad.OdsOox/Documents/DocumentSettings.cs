@@ -22,6 +22,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool ShowsEmptyListSuffix { get; private set; }
     public bool UseOldNumbering { get; private set; }
     public bool IgnoreNumberedFirstLineIndent { get; private set; }
+    public bool ApplyParagraphMarkFormatToNumbering { get; private set; }
     public bool HasFormProtectionMode => protectForm is not null;
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
@@ -36,7 +37,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.SingleColumnBreakAsPageBreak | Property.UpdateFromTemplate | Property.SaveGlobalDocumentLinks
         | Property.FootnotesAtPageEnd | Property.EmptyListSuffix | Property.LinkUpdateMode | Property.LabelDocument
         | Property.OldNumbering | Property.IgnoreNumberedFirstLineIndent | Property.ConsiderWrapPosition
-        | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics)) != Property.None;
+        | Property.LegacyOutlineNumbering | Property.LegacyPrinterMetrics | Property.ApplyParagraphMarkFormatToNumbering)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -141,6 +142,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "IsLabelDocument") => Property.LabelDocument,
                     (Group.Configuration, "UseOldNumbering") => Property.OldNumbering,
                     (Group.Configuration, "OutlineLevelYieldsNumbering") => Property.LegacyOutlineNumbering,
+                    (Group.Configuration, "ApplyParagraphMarkFormatToNumbering") => Property.ApplyParagraphMarkFormatToNumbering,
                     (Group.Configuration, "IgnoreFirstLineIndentInNumbering") => Property.IgnoreNumberedFirstLineIndent,
                     (Group.Configuration, "ConsiderTextWrapOnObjPos") => Property.ConsiderWrapPosition,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
@@ -291,6 +293,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.EmptyListSuffix: ShowsEmptyListSuffix = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
+                    case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
                     // Writer accepts both typed Booleans and ignores their values.
                     case Property.LegacyOutlineNumbering:
                     case Property.LegacyPrinterMetrics: break;
@@ -457,5 +460,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         SingleColumnBreakAsPageBreak = 1UL << 41, UpdateFromTemplate = 1UL << 42, SaveGlobalDocumentLinks = 1UL << 43,
         FootnotesAtPageEnd = 1UL << 44, EmptyListSuffix = 1UL << 45, LinkUpdateMode = 1UL << 46, LabelDocument = 1UL << 47,
         OldNumbering = 1UL << 48, IgnoreNumberedFirstLineIndent = 1UL << 49, ConsiderWrapPosition = 1UL << 50,
-        LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52 }
+        LegacyOutlineNumbering = 1UL << 51, LegacyPrinterMetrics = 1UL << 52, ApplyParagraphMarkFormatToNumbering = 1UL << 53 }
 }

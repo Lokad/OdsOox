@@ -494,6 +494,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("UseOldPrinterMetrics", "boolean", "on")]
     [InlineData("OutlineLevelYieldsNumbering", "string", "false")]
     [InlineData("OutlineLevelYieldsNumbering", "boolean", "on")]
+    [InlineData("ApplyParagraphMarkFormatToNumbering", "string", "true")]
+    [InlineData("ApplyParagraphMarkFormatToNumbering", "boolean", "on")]
     public async Task KnownPropertiesRequireTheirOwnScalarType(string name, string type, string value)
     { using var input = Source(name, type, value); await Invalid(input); }
 
@@ -512,6 +514,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("PrinterIndependentLayout", "string", "disabled")]
     [InlineData("UseOldPrinterMetrics", "boolean", "false")]
     [InlineData("OutlineLevelYieldsNumbering", "boolean", "true")]
+    [InlineData("ApplyParagraphMarkFormatToNumbering", "boolean", "false")]
     public async Task DuplicateKnownPropertiesCannotOverrideEarlierValues(string name, string type, string value)
     {
         using var input = TextDocumentConversionTests.Package("<text:p>keep</text:p>", "", "");

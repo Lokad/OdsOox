@@ -4,6 +4,7 @@ namespace Lokad.OdsOox;
 
 // A present value with no color explicitly clears inherited shading.
 internal readonly record struct WordBackground(string? Color);
+internal readonly record struct WordParagraphMark(WordRunFormat Font, bool Authored);
 internal enum WordFontRelief { None, Embossed, Engraved }
 [Flags]
 internal enum WordLabelScripts { None = 0, Latin = 1, Asian = 2, Complex = 4 }
