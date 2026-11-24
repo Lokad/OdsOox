@@ -188,7 +188,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         {
             "AutoCalculate" or "ShowPageBreaks" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders"
                 or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" or "SaveVersionOnClose"
-                or "EmbedFonts" or "IsDocumentShared" or "UpdateFromTemplate" => "boolean",
+                or "EmbedFonts" or "EmbedOnlyUsedFonts" or "EmbedLatinScriptFonts" or "EmbedAsianScriptFonts"
+                or "EmbedComplexScriptFonts" or "IsDocumentShared" or "UpdateFromTemplate" => "boolean",
             "GridColor" or "ModifyPasswordHash" or "ImagePreferredDPI" => "int",
             "LinkUpdateMode" => "short",
             _ => null
@@ -257,6 +258,16 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (name == "EmbedFonts")
         {
             if (value) { context.Unsupported("EmbedFonts=true requests spreadsheet font embedding on save; that policy has no XLSX mapping and is omitted."); }
+            return;
+        }
+        if (name == "EmbedOnlyUsedFonts")
+        {
+            if (value) { context.Unsupported("EmbedOnlyUsedFonts=true restricts future font embedding to used fonts. XLSX retains the unrestricted default."); }
+            return;
+        }
+        if (name is "EmbedLatinScriptFonts" or "EmbedAsianScriptFonts" or "EmbedComplexScriptFonts")
+        {
+            if (!value) { context.Unsupported(name + "=false excludes a script from future font embedding. XLSX retains the unrestricted default."); }
             return;
         }
         if (name == "IsDocumentShared")

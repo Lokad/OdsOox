@@ -190,6 +190,14 @@ public sealed class SpreadsheetConfigurationTests
     [InlineData("IsDocumentShared", "0", false)]
     [InlineData("EmbedFonts", "1", true)]
     [InlineData("IsDocumentShared", "true", true)]
+    [InlineData("EmbedOnlyUsedFonts", " 0 ", false)]
+    [InlineData("EmbedLatinScriptFonts", "true", false)]
+    [InlineData("EmbedAsianScriptFonts", " 1 ", false)]
+    [InlineData("EmbedComplexScriptFonts", "true", false)]
+    [InlineData("EmbedOnlyUsedFonts", "true", true)]
+    [InlineData("EmbedLatinScriptFonts", "false", true)]
+    [InlineData("EmbedAsianScriptFonts", " 0 ", true)]
+    [InlineData("EmbedComplexScriptFonts", "false", true)]
     public async Task SaveAndSharingFlagsUseNativeDefaultsOrDiagnoseAnActivePolicy(string name, string value, bool active)
     {
         using var baseline = Source(Configuration(Item("AutoCalculate", "boolean", "false")), true);
@@ -208,7 +216,8 @@ public sealed class SpreadsheetConfigurationTests
             output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Equal("settings.xml", error.Diagnostic.Part);
-        Assert.Contains(name + "=true", error.Diagnostic.Message, StringComparison.Ordinal);
+        var authored = value.Trim() is "0" or "false" ? "false" : "true";
+        Assert.Contains(name + "=" + authored, error.Diagnostic.Message, StringComparison.Ordinal);
         Assert.Equal(0, budget.Current);
 
         input.Position = 0;
@@ -228,6 +237,9 @@ public sealed class SpreadsheetConfigurationTests
     [InlineData("<c:config-item c:name=\"IsDocumentShared\" c:type=\"int\">0</c:config-item>")]
     [InlineData("<c:config-item c:name=\"EmbedFonts\" c:type=\"boolean\">off</c:config-item>")]
     [InlineData("<c:config-item c:name=\"IsDocumentShared\" c:type=\"boolean\">off</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"EmbedAsianScriptFonts\" c:type=\"int\">1</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"EmbedOnlyUsedFonts\" c:type=\"boolean\">off</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"EmbedComplexScriptFonts\" c:type=\"boolean\">true</c:config-item><c:config-item c:name=\"EmbedComplexScriptFonts\" c:type=\"boolean\">false</c:config-item>")]
     [InlineData("<c:config-item c:name=\"EmbedFonts\" c:type=\"boolean\">false</c:config-item><c:config-item c:name=\"EmbedFonts\" c:type=\"boolean\">false</c:config-item>")]
     [InlineData("<c:config-item c:name=\"IsDocumentShared\" c:type=\"boolean\">false</c:config-item><c:config-item c:name=\"IsDocumentShared\" c:type=\"boolean\">false</c:config-item>")]
     public async Task MappedConfigurationRequiresTypedUniqueScalarValuesEvenWithLossPermission(string properties)

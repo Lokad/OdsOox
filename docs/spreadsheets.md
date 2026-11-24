@@ -1152,8 +1152,9 @@ See [editor save settings](properties.md#editor-save-settings) for user attribut
 preferred picture resolution in Calc's document properties and requires loss permission.
 
 `EmbedFonts=false` and `IsDocumentShared=false` use the native defaults for workbook saves
-and legacy sharing. Enabled values, font selection settings and embedded spreadsheet font
-assets require loss permission.
+and legacy sharing. Calc's unrestricted font selectors also match the defaults when
+`EmbedOnlyUsedFonts=false` and all three script selectors are `true`. Other values for these
+settings and embedded spreadsheet font assets require loss permission.
 
 `LoadReadonly` maps the workbook's read-only recommendation. `ModifyPasswordHash` preserves a
 nonzero legacy 16-bit password-to-modify verifier; zero means no verifier. The two settings are
