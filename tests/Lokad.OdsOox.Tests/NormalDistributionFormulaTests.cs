@@ -46,6 +46,10 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("GAUSS(IF([.B2]>3;[.F2];[.A2]))", "F2", false)]
     [InlineData("SUMPRODUCT(PHI([.A2:.E2]))", "_xlfn.NORM.S.DIST(", true)]
     [InlineData("SUMPRODUCT(GAUSS([.A2:.E2]))", "_xlfn.ERF.PRECISE(", true)]
+    [InlineData("POISSON([.A2];[.B2])", "_xlfn.CHISQ.DIST.RT(", false)]
+    [InlineData("COM.MICROSOFT.POISSON.DIST([.A2];1E16;FALSE())", "GAMMALN(", false)]
+    [InlineData("POISSON(1000000000000;1000000000000;TRUE())", "_xlfn.ERFC.PRECISE(", false)]
+    [InlineData("SUMPRODUCT(POISSON([.A2:.E2];[.A3:.C3];FALSE()))", "_xlfn.SEQUENCE(", true)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -71,6 +75,8 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("CONFIDENCE.T(0.05;1;25)", ConversionFailure.UnsupportedContent)]
     [InlineData("PHI()", ConversionFailure.InvalidInput)]
     [InlineData("GAUSS(0;1)", ConversionFailure.InvalidInput)]
+    [InlineData("POISSON(0)", ConversionFailure.InvalidInput)]
+    [InlineData("COM.MICROSOFT.POISSON.DIST(0;1)", ConversionFailure.InvalidInput)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");

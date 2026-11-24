@@ -4,13 +4,14 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private static bool IsNormalDistributionFunction(string name) => name is "STANDARDIZE" or "NORMDIST" or "NORMINV"
+    private static bool IsDistributionFunction(string name) => name is "STANDARDIZE" or "NORMDIST" or "NORMINV"
         or "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.NORM.INV"
         or "COM.MICROSOFT.NORM.S.DIST" or "COM.MICROSOFT.NORM.S.INV"
         or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV"
-        or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS";
+        or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
+        or "POISSON" or "COM.MICROSOFT.POISSON.DIST";
 
-    private string? CompileNormalDistribution(MappedCall call)
+    private string? CompileDistribution(MappedCall call)
     {
         var standard = call.Name.StartsWith("LEGACY.", StringComparison.Ordinal)
             || call.Name.StartsWith("COM.MICROSOFT.NORM.S.", StringComparison.Ordinal);
@@ -26,6 +27,7 @@ internal sealed partial class OpenFormula
             "NORMDIST" => (3, 4),
             "LOGNORMDIST" => (1, 4),
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
+            "POISSON" => (2, 3),
             _ => (3, 3)
         };
         if (count < minimum || count > maximum
@@ -45,6 +47,8 @@ internal sealed partial class OpenFormula
             "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T"
                 => CompileConfidenceMargin(scope, value, Read(1, "s"), Read(2, "n"), call.Name == "COM.MICROSOFT.CONFIDENCE.T", pointwise),
             "PHI" => $"IF(ABS({value})>64,0,_xlfn.NORM.S.DIST({value},FALSE()))",
+            "POISSON" or "COM.MICROSOFT.POISSON.DIST"
+                => CompilePoisson(scope, value, Read(1, "mean"), count == 2 ? "1" : Read(2, "c"), pointwise),
             // The error function preserves the centered probability near zero.
             "GAUSS" => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)",
             _ => Distribution()
