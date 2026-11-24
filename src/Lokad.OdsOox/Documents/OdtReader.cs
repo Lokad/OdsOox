@@ -31,6 +31,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool noGapAfterNoteNumber;
     private bool keepPageStorySpacing;
     private bool expandTextFramesForMultipleParagraphs;
+    private bool checkDrawingLayoutForJustification;
     private int? pageStoryWidth;
     private int textBoxBlockCount;
     private bool textBoxHasTable;
@@ -79,6 +80,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool hasParagraphRelativeThroughDrawing;
     private bool hasSquareWrappedFrame;
     private bool hasNegativeWrappedParagraphOffset;
+    private bool hasInlineDrawingWithVariableLineHeight;
     private HiddenMarkJoin? pendingHiddenMark;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
@@ -107,6 +109,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
         keepPageStorySpacing = settings.HeaderSpacingBelowLastParagraph;
         expandTextFramesForMultipleParagraphs = settings.FrameAutowidthWithMoreParagraphs;
+        checkDrawingLayoutForJustification = settings.ShrinkJustifiedLines == true;
         checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
         considerWrapOnObjectPosition = settings.ConsiderWrapOnObjectPosition;
         forceTopAlignmentInCell = settings.ForceTopAlignmentInCellWithFloatingAnchor && considerWrapOnObjectPosition == true;
@@ -675,6 +678,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         ObserveParagraphShading(continuation.Format.Paragraph);
         ObserveFirstTableParagraph(continuation.Format.Paragraph);
         styles.ObserveHyphenation(continuation.Format.Paragraph);
+        styles.ObserveJustification(continuation.Format.Paragraph);
         if (tabPlacement != TabPlacementPolicy.None)
         {
             // A retained custom stop can become active when an editor inserts a tab.
@@ -1297,6 +1301,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
                 .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
         hasUnqualifiedFloatingPictureClipping |= frames.HasPossiblePictureClipping;
+        if (checkDrawingLayoutForJustification && drawing is { Inline: true } && format.LineSpacing?.Rule != WordLineSpacingRule.Exact)
+        { hasInlineDrawingWithVariableLineHeight = true; }
         if (deletionBody is not null || drawing is not { Inline: false }) { return drawing; }
         if (checkFormerTextWrapping && drawing.Format.Wrap != "run-through") { hasUnqualifiedFormerTextWrapping = true; }
         if (noteBody is not null) { return drawing; }
@@ -1321,7 +1327,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             hasFormerParagraphOrigin |= useFormerObjectPositioning && drawing.VerticalRelative == "paragraph"
                 && drawing.Format.Vertical != "bottom";
-            if (checkFrameOffsets || doNotCaptureDrawingsOnPage == true)
+            if (checkFrameOffsets || doNotCaptureDrawingsOnPage == true || checkDrawingLayoutForJustification)
             {
                 hasNegativeWrappedParagraphOffset |= drawing.VerticalRelative == "paragraph"
                     && drawing.Format.Vertical is null or "from-top" && drawing.Format.Wrap != "run-through" && drawing.Y < 0;
@@ -1412,10 +1418,20 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         drawing.PositionOutsideCell = true;
     }
 
+    private bool CanAlignFloatingCellsAtTop => !hasUnqualifiedNativeCellAnchor
+        && (needsTopAlignmentForThroughDrawing || needsTopAlignmentForWrappedDrawing);
+
+    private bool HasInteractingDrawings => floatingDrawings > 1 && hasWrappingDrawing;
+
+    public bool RequiresLegacyDrawingLayout(DocumentSettings settings)
+        => CanAlignFloatingCellsAtTop || hasInlineDrawingWithVariableLineHeight || hasNegativeWrappedParagraphOffset
+            || (pageCaptureNeeds & PageCaptureNeeds.TableAnchor) != 0
+            || HasInteractingDrawings && settings.AddFrameOffsets == true
+                && (hasTextRelativeDrawing || hasParagraphRelativeThroughDrawing && settings.AddVerticalFrameOffsets == true);
+
     public bool FinishLayoutSettings(DocumentSettings settings, bool modernLayout)
     {
-        var alignFloatingCellsAtTop = !modernLayout && !hasUnqualifiedNativeCellAnchor
-            && (needsTopAlignmentForThroughDrawing || needsTopAlignmentForWrappedDrawing);
+        var alignFloatingCellsAtTop = !modernLayout && CanAlignFloatingCellsAtTop;
         var cellAlignmentMayDiffer = forceTopAlignmentInCell && hasUnboundedThroughDrawing && hasVerticallyAlignedCell
             || needsTopAlignmentForThroughDrawing && !alignFloatingCellsAtTop;
         hasUnqualifiedWrapPosition |= needsTopAlignmentForWrappedDrawing && !alignFloatingCellsAtTop;
@@ -1528,16 +1544,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private void ReportFrameOffsets(DocumentSettings settings, bool modernLayout)
     {
-        var interactingDrawings = floatingDrawings > 1 && hasWrappingDrawing;
         // Word's legacy modes shift the anchor. Mode 15 uses the unshifted origin.
         var nativeOffsets = !modernLayout;
         var horizontal = settings.AddFrameOffsets == true;
         var vertical = horizontal && settings.AddVerticalFrameOffsets == true;
-        if (interactingDrawings && hasTextRelativeDrawing && horizontal != nativeOffsets)
+        if (HasInteractingDrawings && hasTextRelativeDrawing && horizontal != nativeOffsets)
         {
             context.Unsupported("AddFrameOffsets can change the horizontal origin of interacting drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
         }
-        else if (interactingDrawings && hasParagraphRelativeThroughDrawing && vertical != nativeOffsets)
+        else if (HasInteractingDrawings && hasParagraphRelativeThroughDrawing && vertical != nativeOffsets)
         {
             context.Unsupported("AddVerticalFrameOffsets can change the vertical origin of interacting wrap-through drawings. Lossy conversion retains the geometry and wrapping in the Word layout mode selected for the document.");
         }
@@ -1595,6 +1610,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         xml.CheckAttributes((OdfPackage.Text, "style-name"));
         var definition = styles.Find(true, sourceStyle, stylesDocument);
         var format = styles.ParagraphFormat(definition, inheritedLabel);
+        styles.ObserveJustification(format.Paragraph);
         var paragraphFont = styles.ParagraphSourceFont(definition, inheritedLabel.Run);
         if (format.ControlsLayout || format.ListStyle is not null)
         { context.Unsupported("A drawing label paragraph has layout or numbering that has no qualified native mapping."); }

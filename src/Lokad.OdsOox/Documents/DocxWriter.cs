@@ -65,7 +65,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     {
         var hasNativeTextCombinations = source.HasNativeTextCombinations;
         var modernFootnotes = pageWideFootnotes;
-        if (modernFootnotes && (styles.HyphenationZone is > 0 || settings.RequiresLegacyLeading || settings.KeepsPageStartSpacing))
+        var legacyParagraphLayout = styles.HyphenationZone is > 0 || settings.RequiresLegacyLeading || settings.KeepsPageStartSpacing;
+        if (modernFootnotes && legacyParagraphLayout)
         {
             // Only the completed paragraph and story scan knows whether a positive zone is in use.
             var part = context.Part; context.Part = "settings.xml";
@@ -76,6 +77,24 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await images.WriteReferencedThumbnailAsync(archive, "word").ConfigureAwait(false);
         boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
         var modernLayout = modernFootnotes || boundaryHyphenation is { Allow: false };
+        if (settings.ShrinkJustifiedLines is { } shrink && styles.HasJustifiedParagraphs && shrink != modernLayout)
+        {
+            if (shrink && !legacyParagraphLayout && numbering.LaterListTabPart is null && !source.RequiresLegacyDrawingLayout(settings))
+            {
+                modernLayout = true;
+            }
+            else
+            {
+                var part = context.Part; context.Part = "settings.xml";
+                try
+                {
+                    context.Unsupported(shrink
+                        ? "JustifyLinesWithShrinking=true requires Word mode 15, which conflicts with an existing layout policy. Lossy conversion keeps the authored paragraph alignment in the existing layout mode."
+                        : "JustifyLinesWithShrinking=false conflicts with the Word mode 15 required by page-wide footnotes or boundary hyphenation. Lossy conversion keeps the authored paragraph alignment and allows native line shrinking.");
+                }
+                finally { context.Part = part; }
+            }
+        }
         var alignFloatingCellsAtTop = source.FinishLayoutSettings(settings, modernLayout);
         if (modernLayout && numbering.LaterListTabPart is { } listTabPart)
         {
@@ -228,7 +247,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
         }
-        var hasSettings = HasSettings || hasNativeTextCombinations || alignFloatingCellsAtTop;
+        var hasSettings = HasSettings || hasNativeTextCombinations || alignFloatingCellsAtTop || modernLayout;
         if (hasSettings)
         {
             await WritePartAsync("word/settings.xml", async writer =>

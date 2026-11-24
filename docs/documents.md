@@ -27,6 +27,7 @@ Optional `settings.xml` maps the following settings to native DOCX policies.
 | `MsWordUlTrailSpace` | Underline trailing spaces |
 | `MsWordCompTrailingBlanks` | `true` uses native Word trailing-space alignment and underlining. `false` requires loss permission. |
 | `DoNotJustifyLinesWithManualBreak` | Suppress justification of lines ending in a manual break |
+| `JustifyLinesWithShrinking` | Enables Word mode 15 for justified paragraphs and reusable paragraph styles. `false` uses legacy justification. A conflicting layout mode requires loss permission and keeps the authored alignment. |
 | `UseVariableWidthNBSP` | `false` uses Word's native fixed-width nonbreaking spaces. `true` requires loss permission and keeps the original characters. |
 | `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |

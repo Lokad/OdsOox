@@ -302,6 +302,11 @@ internal sealed class TextStyles : IDisposable
     public int? ConsecutiveHyphenLimit => hyphenLimit.Value;
     public bool? DoNotHyphenateCaps => hyphenCaps.Value;
     public int? HyphenationZone => hyphenZone.UniformValue;
+    public bool HasJustifiedParagraphs { get; private set; }
+
+    public void ObserveJustification(WordParagraphFormat paragraph)
+        => HasJustifiedParagraphs |= paragraph.Alignment == "both";
+
     public void ObserveHyphenation(WordParagraphFormat paragraph)
     {
         var policy = paragraph.Hyphenation;
@@ -433,6 +438,7 @@ internal sealed class TextStyles : IDisposable
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
         AutomaticHyphenation |= patch.Paragraph.Hyphenation.Enabled == true;
+        if (key.Paragraph && (isDefault || key.Scope == TextStyleScope.Named)) { ObserveJustification(patch.Paragraph); }
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
         if (isDefault)
