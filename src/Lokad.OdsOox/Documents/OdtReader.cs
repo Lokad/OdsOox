@@ -52,7 +52,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool useFormerObjectPositioning;
     private bool checkFormerTextWrapping;
     private bool hasUnqualifiedFormerTextWrapping;
-    private InlineDrawingPolicies unqualifiedInlineDrawingPolicies;
+    private DrawingPolicies unqualifiedDrawingPolicies;
     private bool checkFloatingPictureClipping;
     private bool noClippingWithWrapPolygon;
     private bool hasDrawingBehindText;
@@ -131,13 +131,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         disableOffPagePositioning = settings.DisableOffPagePositioning;
         emptyDatabaseFieldsHideParagraphs = settings.EmptyDatabaseFieldsHideParagraphs;
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
-        using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
-            ? new DocumentInlineDrawings(settings.InlineDrawingPolicies, graphics, budget, context) : null;
+        using var drawingPolicies = settings.DrawingPolicies != DrawingPolicies.None
+            ? new DocumentDrawingPolicies(settings.DrawingPolicies, graphics, budget, context) : null;
         var checkInlineMath = settings.HasMathBaselineAlignment && !package.HasEquationParts;
         var styleReader = StyleReader();
         if (package.Contains("styles.xml"))
-        { await ReadStylePartAsync("styles.xml", true, styleReader, inlineDrawings, checkInlineMath).ConfigureAwait(false); }
-        await ReadStylePartAsync("content.xml", false, styleReader, inlineDrawings, checkInlineMath).ConfigureAwait(false);
+        { await ReadStylePartAsync("styles.xml", true, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false); }
+        await ReadStylePartAsync("content.xml", false, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         if (settings.HasUrlHyphenationPolicy && styles.AutomaticHyphenation)
         {
             var part = context.Part; context.Part = "settings.xml";
@@ -169,7 +169,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             settings.UnbreakableNumberings == false);
         tables.Prepare();
         graphics.Prepare();
-        unqualifiedInlineDrawingPolicies = inlineDrawings?.ApplicablePolicies() ?? InlineDrawingPolicies.None;
+        unqualifiedDrawingPolicies = drawingPolicies?.ApplicablePolicies() ?? DrawingPolicies.None;
         pages.Prepare(contentNeeds.PageSequence);
         links.Prepare();
         if (contentNeeds.PageSequence) { await PlanLayoutsAsync().ConfigureAwait(false); }
@@ -275,7 +275,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { context.Part = part; }
     }
 
-    private async Task ReadStylePartAsync(string part, bool document, OdtStyleReader styleReader, DocumentInlineDrawings? inlineDrawings, bool checkInlineMath)
+    private async Task ReadStylePartAsync(string part, bool document, OdtStyleReader styleReader, DocumentDrawingPolicies? drawingPolicies, bool checkInlineMath)
     {
         await using var stream = await package.OpenPartAsync(part).ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
@@ -329,7 +329,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         void Observe(XmlPart source, bool bodyStory, bool groupMember)
         {
             (document ? storyNeeds : contentNeeds).Observe(source, bodyStory);
-            inlineDrawings?.Observe(source, document, groupMember);
+            drawingPolicies?.Observe(source, document, bodyStory, groupMember);
             if (checkInlineMath && !hasInlineEquation) { hasInlineEquation = WordEquation.IsMathRoot(source); }
         }
     }
@@ -1496,7 +1496,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
             && !hasUnqualifiedTableRowKeep && !hasUnqualifiedRowHeightPolicy && !hasUnqualifiedWhitespaceLineHeight && !hasUnqualifiedHiddenTextLineHeight
             && unqualifiedTabPlacement == TabPlacementPolicy.None
-            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None && !paintOrderMayDiffer && !headerFooterMayBeCovered
+            && unqualifiedDrawingPolicies == DrawingPolicies.None && !paintOrderMayDiffer && !headerFooterMayBeCovered
             && !cellAlignmentMayDiffer) { return alignFloatingCellsAtTop; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
@@ -1538,13 +1538,17 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             {
                 context.Unsupported("UseFormerTextWrapping can change how text wraps around floating drawings. Lossy conversion uses native Word wrapping.");
             }
-            if ((unqualifiedInlineDrawingPolicies & InlineDrawingPolicies.MinimumHeight) != 0)
+            if ((unqualifiedDrawingPolicies & DrawingPolicies.MinimumHeight) != 0)
             {
                 context.Unsupported("MsWordCompMinLineHeightByFly can change the height of lines with inline drawings. Lossy conversion uses native Word line height.");
             }
-            if ((unqualifiedInlineDrawingPolicies & InlineDrawingPolicies.ClipFrames) != 0)
+            if ((unqualifiedDrawingPolicies & DrawingPolicies.ClipFrames) != 0)
             {
                 context.Unsupported("ClipAsCharacterAnchoredWriterFlyFrames=true can shrink an inline frame to its anchor's text area. Lossy conversion keeps the frame's authored width with native Word layout.");
+            }
+            if ((unqualifiedDrawingPolicies & DrawingPolicies.FramePaint) != 0)
+            {
+                context.Unsupported("SubtractFlysAnchoredAtFlys can change how Writer clips backgrounds and borders around frames. Lossy conversion retains supported frames with Word's paint order.");
             }
             if (hasUnqualifiedFloatingPictureClipping)
             {

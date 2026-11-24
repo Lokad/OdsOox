@@ -49,7 +49,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? ConsiderWrapOnObjectPosition { get; private set; }
     public bool ForceTopAlignmentInCellWithFloatingAnchor { get; private set; }
     public bool? UseFormerTextWrapping { get; private set; }
-    public InlineDrawingPolicies InlineDrawingPolicies { get; private set; }
+    public DrawingPolicies DrawingPolicies { get; private set; }
     public bool HasFloatingPictureClippingPolicy { get; private set; }
     public bool NoClippingWithWrapPolygon { get; private set; }
     public bool BackgroundParaOverDrawings { get; private set; }
@@ -234,6 +234,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "ClippedPictures") => Property.ClippedPictures,
                     (Group.Configuration, "NoClippingWithWrapPolygon") => Property.NoClippingWithWrapPolygon,
                     (Group.Configuration, "BackgroundParaOverDrawings") => Property.BackgroundParaOverDrawings,
+                    (Group.Configuration, "SubtractFlysAnchoredAtFlys") => Property.FramePaintSubtraction,
                     (Group.Configuration, "PaintHellOverHeaderFooter") => Property.PaintHellOverHeaderFooter,
                     (Group.Configuration, "HeaderSpacingBelowLastPara") => Property.HeaderSpacingBelowLastParagraph,
                     (Group.Configuration, "FrameAutowidthWithMorePara") => Property.FrameAutowidthWithMoreParagraphs,
@@ -460,13 +461,14 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.FormerTextWrapping: UseFormerTextWrapping = value; break;
                     // The threshold only affects dynamic wrapping, which the drawing reader already diagnoses.
                     case Property.SmallDynamicWrap: break;
-                    case Property.InlineDrawingMinimumHeight: InlineDrawingPolicies |= InlineDrawingPolicies.MinimumHeight; break;
+                    case Property.InlineDrawingMinimumHeight: DrawingPolicies |= DrawingPolicies.MinimumHeight; break;
                     case Property.InlineFrameClipping:
-                        if (value) { InlineDrawingPolicies |= InlineDrawingPolicies.ClipFrames; }
+                        if (value) { DrawingPolicies |= DrawingPolicies.ClipFrames; }
                         break;
                     case Property.ClippedPictures: HasFloatingPictureClippingPolicy = true; break;
                     case Property.NoClippingWithWrapPolygon: NoClippingWithWrapPolygon = value; break;
                     case Property.BackgroundParaOverDrawings: BackgroundParaOverDrawings = value; break;
+                    case Property.FramePaintSubtraction: DrawingPolicies |= DrawingPolicies.FramePaint; break;
                     // The drawing reader checks interaction with live header/footer content for either value.
                     case Property.PaintHellOverHeaderFooter: break;
                     case Property.HeaderSpacingBelowLastParagraph: HeaderSpacingBelowLastParagraph = value; break;
@@ -672,6 +674,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
         VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, PreferredImageDpi,
         AutomaticIndentIgnoresLineSpacing, DropCapPunctuation, EmptyDatabaseFieldsHideParagraphs, WordGridMetrics,
-        EmbedLatinScriptFonts, EmbedAsianScriptFonts, EmbedComplexScriptFonts, Count
+        EmbedLatinScriptFonts, EmbedAsianScriptFonts, EmbedComplexScriptFonts, FramePaintSubtraction, Count
     }
 }
