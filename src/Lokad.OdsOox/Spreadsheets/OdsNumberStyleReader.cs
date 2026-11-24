@@ -152,10 +152,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             }
                             code += suffix;
                             xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "min-exponent-digits"), (Number, "forced-exponent-sign"), (Number, "exponent-interval"));
+                            await EmptyAsync(xml).ConfigureAwait(false);
                         }
-                        else { xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor")); }
+                        else
+                        {
+                            xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"));
+                            code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
+                        }
                         Add(code, '\0');
-                        await EmptyAsync(xml).ConfigureAwait(false);
                     }
                     else if (element is "year" or "era" or "month" or "day" or "day-of-week" or "hours" or "minutes" or "seconds" or "am-pm")
                     {
@@ -328,17 +332,65 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         void Literal(string text)
         {
-            if (text.Length == 0) { return; }
-            var literal = new StringBuilder("\"");
-            foreach (var character in text)
-            {
-                if (character < ' ') { context.Unsupported("Control characters in number-format literals are replaced by spaces."); literal.Append(' '); }
-                else if (character is '"' or '\\') { literal.Append('"').Append('\\').Append(character).Append('"'); }
-                else { literal.Append(character); }
-            }
-            literal.Append('"');
-            Add(literal.ToString(), '\0');
+            if (text.Length != 0) { Add(LiteralCode(text), '\0'); }
         }
+    }
+
+    private string LiteralCode(string text)
+    {
+        var literal = new StringBuilder("\"");
+        foreach (var character in text)
+        {
+            if (character < ' ') { context.Unsupported("Control characters in number-format literals are replaced by spaces."); literal.Append(' '); }
+            else if (character is '"' or '\\') { literal.Append('"').Append('\\').Append(character).Append('"'); }
+            else { literal.Append(character); }
+        }
+        return literal.Append('"').ToString();
+    }
+
+    private async Task<string> ReadEmbeddedTextAsync(XmlPart xml, string picture, int decimals, int minimumIntegers, bool grouping)
+    {
+        if (xml.Reader.IsEmptyElement) { return picture; }
+        SortedDictionary<int, StringBuilder>? literals = null;
+        var length = 0;
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+            if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a number-format field."); }
+            if (xml.Reader.NodeType != XmlNodeType.Element) { continue; }
+            if (xml.Reader.NamespaceURI != Number || xml.Reader.LocalName != "embedded-text")
+            {
+                context.Unsupported("Embedded number-format fields have no preservation mapping.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+                continue;
+            }
+            if (!int.TryParse(xml.Reader.GetAttribute("position", Number), NumberStyles.Integer, CultureInfo.InvariantCulture, out var position))
+            { context.Invalid("An embedded number-format literal requires an integer position."); }
+            xml.CheckAttributes((Number, "position"));
+            var text = await ReadTextAsync(xml).ConfigureAwait(false);
+            if (text.Length == 0) { continue; }
+            if (position is < 1 or > 30 || decimals < 0 || grouping)
+            {
+                context.Unsupported("Embedded number-format literals require explicit decimal places, no grouping and a position from 1 to 30. The literal is omitted.");
+                continue;
+            }
+            length += text.Length;
+            if (length > 255) { Limit(); }
+            literals ??= new();
+            if (!literals.TryGetValue(position, out var literal)) { literals.Add(position, literal = new()); }
+            literal.Append(text);
+        }
+        if (literals is null) { return picture; }
+
+        // Include a slot to the left of every literal so larger numbers can grow past it.
+        var width = Math.Max(minimumIntegers, literals.Last().Key + 1);
+        var result = new StringBuilder().Append('#', width - minimumIntegers).Append('0', minimumIntegers);
+        foreach (var (position, literal) in literals)
+        { result.Insert(width - position, LiteralCode(literal.ToString())); }
+        var decimalIndex = picture.IndexOf('.');
+        if (decimalIndex >= 0) { result.Append(picture.AsSpan(decimalIndex)); }
+        return result.ToString();
     }
 
     private int DisplayScaleExponent(string? source)

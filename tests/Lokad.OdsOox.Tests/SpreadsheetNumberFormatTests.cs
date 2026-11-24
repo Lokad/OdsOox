@@ -90,6 +90,12 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("number-style", "<number:scientific-number number:decimal-places=\"0\" number:exponent-interval=\"2\" number:min-integer-digits=\"4\"/>", "\"00\"00E+0")]
     [InlineData("number-style", "<number:scientific-number number:decimal-places=\"2\" number:exponent-interval=\"4\" number:grouping=\"true\" number:forced-exponent-sign=\"false\"/>", "[<>0]#,##0.00E-0;0.00E-0")]
     [InlineData("number-style", "<number:text>unit; </number:text><number:scientific-number number:decimal-places=\"2\" number:exponent-interval=\"3\" number:min-integer-digits=\"0\"/>", "[<>0]\"unit; \"###.00E+0;\"unit; \"0.00E+0")]
+    [InlineData("number-style", """<number:number number:decimal-places="0" number:min-integer-digits="7"><number:embedded-text number:position="4">-</number:embedded-text></number:number>""", """000"-"0000""")]
+    [InlineData("number-style", """<number:number number:decimal-places="2" number:min-integer-digits="2"><number:embedded-text number:position="2">A;</number:embedded-text><number:embedded-text number:position="4">B</number:embedded-text><number:embedded-text number:position="2"> C</number:embedded-text></number:number>""", """#"B"##"A; C"00.00""")]
+    [InlineData("number-style", """<number:number number:decimal-places="0" number:min-integer-digits="0"><number:embedded-text number:position="1">-</number:embedded-text></number:number>""", """#"-"#""")]
+    [InlineData("number-style", """<number:number number:decimal-places="0"><number:embedded-text number:position="30"/></number:number>""", "0")]
+    [InlineData("currency-style", """<number:currency-symbol>$</number:currency-symbol><number:number number:decimal-places="2" number:display-factor="1000"><number:embedded-text number:position="2">/</number:embedded-text></number:number>""", "\"$\"#\"/\"#0.00,")]
+    [InlineData("percentage-style", """<number:number number:decimal-places="2" number:min-integer-digits="3"><number:embedded-text number:position="2">:</number:embedded-text></number:number><number:text>%</number:text>""", """0":"00.00%""")]
     public async Task NumberFormatTokensCompileWithoutChangingCachedValues(string family, string fields, string expected)
     {
         var definitions = "<office:automatic-styles><number:" + family + " style:name=\"N\">" + fields + "</number:" + family
@@ -130,6 +136,17 @@ public sealed class SpreadsheetNumberFormatTests
             + places + " number:display-factor=\"" + factor + "\"/></number:number-style></office:automatic-styles>";
         using var input = SpreadsheetStyleTests.Package("", definitions, Table(""));
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" number:position=\"1.5\"")]
+    public async Task EmbeddedNumberLiteralsRequireAnIntegerPosition(string attribute)
+    {
+        var definitions = "<office:automatic-styles><number:number-style style:name=\"N\"><number:number number:decimal-places=\"0\"><number:embedded-text"
+            + attribute + ">unit</number:embedded-text></number:number></number:number-style></office:automatic-styles>";
+        using var input = SpreadsheetStyleTests.Package("", definitions, Table(""));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
     }
 
     [Fact]
