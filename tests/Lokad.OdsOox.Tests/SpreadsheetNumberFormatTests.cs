@@ -82,6 +82,10 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("percentage-style", "<number:number number:decimal-places=\"1\"/><number:text> %%</number:text>", "0.0\" \"%\"%\"")]
     [InlineData("time-style", "<number:hours number:style=\"long\"/><number:text>:</number:text><number:minutes number:style=\"long\"/><number:text>:</number:text><number:seconds number:style=\"long\" number:decimal-places=\"3\"/>", "hh\":\"mm\":\"ss.000")]
     [InlineData("text-style", "<number:text>pre;</number:text><number:text-content/><number:text>%post</number:text>", "\"pre;\"@\"%post\"")]
+    [InlineData("number-style", "<number:number number:decimal-places=\"0\" number:display-factor=\"1000\"/>", "0,")]
+    [InlineData("number-style", "<number:number number:decimal-places=\"4\" number:min-decimal-places=\"2\" number:display-factor=\" +1.000e6 \" number:grouping=\"true\"/><number:text> M</number:text>", "#,##0.00##,,\" M\"")]
+    [InlineData("currency-style", "<number:currency-symbol>$</number:currency-symbol><number:number number:decimal-places=\"2\" number:display-factor=\"1000\"/>", "\"$\"0.00,")]
+    [InlineData("percentage-style", "<number:number number:decimal-places=\"2\" number:display-factor=\"1000\"/><number:text>%</number:text>", "0.00,%")]
     public async Task NumberFormatTokensCompileWithoutChangingCachedValues(string family, string fields, string expected)
     {
         var definitions = "<office:automatic-styles><number:" + family + " style:name=\"N\">" + fields + "</number:" + family
@@ -94,6 +98,34 @@ public sealed class SpreadsheetNumberFormatTests
             Assert.Equal(expected, Code(zip, result));
             if (family != "text-style") { Assert.Equal("1234.567890123456789", result.Element(Main + "v")?.Value); }
         });
+    }
+
+    [Theory]
+    [InlineData(0, "1e126", 42, false)]
+    [InlineData(2, "1e129", 43, false)]
+    [InlineData(2, "1e132", 44, true)]
+    [InlineData(30, "1e156", 52, false)]
+    public async Task ScalingLimitsUseThePicturePrecision(int decimals, string factor, int count, bool percentage)
+    {
+        var family = percentage ? "percentage-style" : "number-style";
+        var fields = $"<number:number number:decimal-places=\"{decimals}\" number:display-factor=\"{factor}\"/>";
+        if (percentage) { fields += "<number:text>%</number:text>"; }
+        var expected = "0" + (decimals == 0 ? "" : "." + new string('0', decimals))
+            + new string(',', count) + (percentage ? "%" : "");
+        await NumberFormatTokensCompileWithoutChangingCachedValues(family, fields, expected);
+    }
+
+    [Theory]
+    [InlineData("", "1e3")]
+    [InlineData(" number:decimal-places=\"0\"", "1e129")]
+    [InlineData(" number:decimal-places=\"2\"", "1e132")]
+    [InlineData(" number:decimal-places=\"2\"", "10")]
+    public async Task UnsupportedDisplayFactorsRequireLossPermission(string places, string factor)
+    {
+        var definitions = "<office:automatic-styles><number:number-style style:name=\"N\"><number:number"
+            + places + " number:display-factor=\"" + factor + "\"/></number:number-style></office:automatic-styles>";
+        using var input = SpreadsheetStyleTests.Package("", definitions, Table(""));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
     }
 
     [Fact]

@@ -48,6 +48,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var characters = 0;
         var percent = false;
         var numericFields = 0;
+        (int Index, int Decimals, int Exponent)? displayScale = null;
         var omittedFields = false;
         var buddhistField = false;
         var buddhistYear = false;
@@ -101,10 +102,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var minimumDecimals = Integer(xml.Reader.GetAttribute("min-decimal-places", Number), decimals, 30);
                         var minimumIntegers = Integer(xml.Reader.GetAttribute("min-integer-digits", Number), 1, 30);
                         var grouping = Boolean(xml.Reader.GetAttribute("grouping", Number), false);
-                        var factor = xml.Reader.GetAttribute("display-factor", Number);
-                        if (factor is not null && (!decimal.TryParse(factor, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedFactor) || parsedFactor != 1))
+                        if (element == "number")
                         {
-                            context.Unsupported("Numeric display scaling other than one is not implemented.");
+                            var scaleExponent = DisplayScaleExponent(xml.Reader.GetAttribute("display-factor", Number));
+                            if (scaleExponent != 0) { displayScale = (tokens.Count, decimals, scaleExponent); }
                         }
                         string code;
                         if (decimals < 0)
@@ -205,6 +206,20 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a number-format field."); }
             }
         }
+        if (displayScale is { } scale)
+        {
+            // Excel drops scaling commas beyond this exponent for the picture's precision.
+            var maximumExponent = 128 + scale.Decimals + (percent ? 2 : 0);
+            if (scale.Decimals < 0 || scale.Exponent > maximumExponent)
+            {
+                context.Unsupported("The display factor needs explicit decimal places and a scale within the native picture limit. The unscaled format is retained.");
+            }
+            else
+            {
+                var token = tokens[scale.Index];
+                tokens[scale.Index] = (token.Code + new string(',', scale.Exponent / 3), token.Field);
+            }
+        }
         if (kind == NumberFormatKind.Percentage && numericFields != 0 && !percent) { context.Unsupported("A percentage style must contain a percent symbol to preserve numeric scaling in XLSX."); }
         var elapsed = !truncate && kind == NumberFormatKind.Time
             ? tokens.Any(t => t.Field == 'h') ? 'h' : tokens.Any(t => t.Field == 'm') ? 'm' : 's' : '\0';
@@ -287,6 +302,24 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             literal.Append('"');
             Add(literal.ToString(), '\0');
         }
+    }
+
+    private int DisplayScaleExponent(string? source)
+    {
+        if (source is null) { return 0; }
+        if (OdfLexical.TryDouble(source.AsSpan().Trim(" \t\r\n"), out var divisor))
+        {
+            if (divisor == 1) { return 0; }
+            if (divisor > 1 && double.IsFinite(divisor))
+            {
+                var exponent = (int)Math.Round(Math.Log10(divisor));
+                if (exponent is >= 3 and <= 306 && exponent % 3 == 0
+                    && divisor == double.Parse("1e" + exponent.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture))
+                { return exponent; }
+            }
+        }
+        context.Unsupported("The display factor has no native scaling picture. The unscaled format is retained.");
+        return 0;
     }
 
     private enum DigitSystem { Western, Thai, ArabicIndic, Burmese }
