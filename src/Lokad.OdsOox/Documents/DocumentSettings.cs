@@ -179,6 +179,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "AddExternalLeading") => Property.ExternalLeading,
                     (Group.Configuration, "MsWordUlTrailSpace") => Property.UnderlineTrailingSpace,
                     (Group.Configuration, "DoNotJustifyLinesWithManualBreak") => Property.ManualBreak,
+                    (Group.Configuration, "UseVariableWidthNBSP") => Property.VariableWidthNonbreakingSpace,
                     (Group.Configuration, "AdjustTableLineHeightsToGridHeight") => Property.TableGridHeight,
                     (Group.Configuration, "BalanceSpacesAndIdeographicSpaces") => Property.BalanceSpaces,
                     (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
@@ -363,6 +364,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ExternalLeading: externalLeading = value; break;
                     case Property.UnderlineTrailingSpace: underlineTrailingSpace = value; break;
                     case Property.ManualBreak: manualBreak = value; break;
+                    case Property.VariableWidthNonbreakingSpace:
+                        if (value) { context.Unsupported("UseVariableWidthNBSP=true expands nonbreaking spaces in justified lines. Lossy conversion keeps the original characters and uses Word's native spacing."); }
+                        break;
                     case Property.TableGridHeight: tableGridHeight = value; break;
                     case Property.BalanceSpaces: balanceSpaces = value; break;
                     case Property.ParagraphSpacing: paragraphSpacing = value; break;
@@ -619,6 +623,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
-        Count
+        VariableWidthNonbreakingSpace, Count
     }
 }

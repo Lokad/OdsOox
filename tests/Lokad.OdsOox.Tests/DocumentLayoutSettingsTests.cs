@@ -22,6 +22,51 @@ public sealed class DocumentLayoutSettingsTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NonbreakingSpaceWidthUsesNativeSpacingAndRetainsTheCharacters(bool expands)
+    {
+        const string body = "<text:p text:style-name=\"Justified\">Able&#xA0;Baker and Charlie&#x202F;Delta</text:p>";
+        const string styles = "<style:style style:name=\"Justified\" style:family=\"paragraph\">"
+            + "<style:paragraph-properties fo:text-align=\"justify\"/></style:style>";
+        using var baseline = TextDocumentConversionTests.Package(body, styles, "");
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        const string setting = "UseVariableWidthNBSP";
+        DocumentSettingsTests.AddSettings(baseline, Group(""));
+        DocumentSettingsTests.AddSettings(input, Group(Item(setting, "boolean", expands ? "true" : "false")));
+        ConversionDiagnostic? strictDiagnostic = null;
+        if (expands)
+        {
+            var strict = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(input));
+            Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+            Assert.Equal("settings.xml", strict.Diagnostic.Part);
+            Assert.Contains(setting + "=true", strict.Diagnostic.Message);
+            strictDiagnostic = strict.Diagnostic;
+        }
+
+        input.Position = 0;
+        var warnings = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(input,
+            expands ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict, warnings);
+        if (strictDiagnostic is { } diagnostic)
+        {
+            var warning = Assert.Single(warnings.Diagnostics);
+            Assert.Equal(diagnostic.Part, warning.Part);
+            Assert.Equal(diagnostic.Code, warning.Code);
+            Assert.Equal(diagnostic.Message, warning.Message);
+        }
+        else { Assert.Empty(warnings.Diagnostics); }
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), result);
+        await Inspect(result, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var w = TextDocumentConversionTests.W;
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            Assert.Equal("Able\u00A0Baker and Charlie\u202FDelta", string.Concat(document.Descendants(w + "t").Select(node => node.Value)));
+        });
+    }
+
+    [Theory]
     [InlineData("true", false)]
     [InlineData(" 1 ", true)]
     public async Task EnabledPageStartSpacingUsesExistingWordLayout(string value, bool opacity)
@@ -482,6 +527,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AlignTabStopPosition", "string", "true")]
     [InlineData("AlignTabStopPosition", "boolean", "on")]
     [InlineData("UseFormerLineSpacing", "string", "false")]
+    [InlineData("UseVariableWidthNBSP", "string", "false")]
+    [InlineData("UseVariableWidthNBSP", "boolean", "on")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "on")]
     [InlineData("AddParaSpacingToTableCells", "short", "1")]
     [InlineData("AddParaLineSpacingToTableCells", "boolean", "on")]
@@ -512,6 +559,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AlignTabStopPosition", "boolean", "true")]
     [InlineData("TreatSingleColumnBreakAsPageBreak", "boolean", "true")]
     [InlineData("UseFormerLineSpacing", "boolean", "false")]
+    [InlineData("UseVariableWidthNBSP", "boolean", "false")]
     [InlineData("SmallCapsPercentage66", "boolean", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "true")]
     [InlineData("AddParaSpacingToTableCells", "boolean", "true")]
