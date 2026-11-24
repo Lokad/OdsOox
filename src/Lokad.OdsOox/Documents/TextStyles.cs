@@ -186,6 +186,7 @@ internal sealed record WordParagraphFormat
     public int? Left { get; init; }
     public int? Right { get; init; }
     public int? FirstLine { get; init; }
+    public bool? AutomaticFirstLineIndent { get; init; }
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
         Background = child.Background ?? Background,
@@ -201,6 +202,7 @@ internal sealed record WordParagraphFormat
         SuppressLineNumbers = child.SuppressLineNumbers ?? SuppressLineNumbers,
         Alignment = child.Alignment ?? Alignment, Before = child.Before ?? Before, After = child.After ?? After,
         Left = child.Left ?? Left, Right = child.Right ?? Right, FirstLine = child.FirstLine ?? FirstLine,
+        AutomaticFirstLineIndent = child.AutomaticFirstLineIndent ?? AutomaticFirstLineIndent,
         OutlineLevel = child.OutlineLevel ?? OutlineLevel, KeepNext = child.KeepNext ?? KeepNext, KeepLines = child.KeepLines ?? KeepLines,
         BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter, PageNumber = child.PageNumber ?? PageNumber
     };
@@ -303,6 +305,18 @@ internal sealed class TextStyles : IDisposable
     public bool? DoNotHyphenateCaps => hyphenCaps.Value;
     public int? HyphenationZone => hyphenZone.UniformValue;
     public bool HasJustifiedParagraphs { get; private set; }
+    public bool AutomaticIndentIgnoresLineSpacing { get; set; }
+
+    public int? AutomaticIndentCharacters(WordStyleFormat format)
+        => AutomaticIndentIgnoresLineSpacing && format.Paragraph.AutomaticFirstLineIndent == true
+            ? format.Run.AsianLanguage.AutomaticIndentCharacters : null;
+
+    public static int? AutomaticIndentOverride(int? characters, int? inherited, bool explicitlyEnabled)
+    {
+        if (characters is { } indent) { return explicitlyEnabled || indent != inherited ? indent : null; }
+        // Zero cancels an inherited native character indent before the length is considered.
+        return inherited is not null ? 0 : null;
+    }
 
     public void ObserveJustification(WordParagraphFormat paragraph)
         => HasJustifiedParagraphs |= paragraph.Alignment == "both";

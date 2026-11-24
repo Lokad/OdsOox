@@ -208,6 +208,15 @@ the text and solid line count.
 
 ### Text flow
 
+With `AutoFirstLineIndentDisregardLineSpace=true`, `style:auto-text-indent`
+uses editable first-line indents in character units. Japanese and Korean
+use one character. Other supported language settings use two. A reset
+restores the inherited or explicit length. Without a Writer configuration group,
+automatic indentation also uses font metrics. With the flag off or omitted in
+a configuration group, it follows line spacing and requires loss permission.
+Independently styled runs, opaque leading content, numbered starts,
+and drawing labels also require loss permission.
+
 Automatic hyphenation inherits by paragraph and story. Explicit resets and
 unselected paragraphs stay disabled. These document-wide policies require agreement
 across enabled paragraphs:

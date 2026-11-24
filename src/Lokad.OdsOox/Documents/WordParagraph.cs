@@ -43,6 +43,8 @@ internal sealed partial class WordParagraph : IDisposable
     private bool combinedTrailingSpace;
     private bool rubyText;
     private bool pendingNoteNumberGap;
+    private bool pendingAutomaticIndent;
+    private bool checkAutomaticIndent;
     private TerminalLine? terminalLine = new TerminalLine(null);
 
     public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentRevisions? revisions, RevisionSource? deletion, DocumentLinks links, TextCombinationIds combinationIds, IMemoryBudget budget, ConversionContext context)
@@ -182,6 +184,7 @@ internal sealed partial class WordParagraph : IDisposable
             whitespaceLineHeight.ObserveInlineMetrics();
             try
             {
+                CheckOpaqueAutomaticIndentLeader();
                 await FlushSpaceAsync().ConfigureAwait(false);
                 await DrawAsync(frame, link).ConfigureAwait(false);
                 content = true;
@@ -211,6 +214,7 @@ internal sealed partial class WordParagraph : IDisposable
             return;
         }
         whitespaceLineHeight.ObserveInlineMetrics();
+        CheckOpaqueAutomaticIndentLeader();
         hiddenTextLineHeight.ObserveOpaqueContent(false);
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
@@ -355,6 +359,8 @@ internal sealed partial class WordParagraph : IDisposable
 
     public async Task TokenAsync(string token, bool authored)
     {
+        if (token == "br") { pendingAutomaticIndent = false; }
+        else { CheckOpaqueAutomaticIndentLeader(); }
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
@@ -378,6 +384,7 @@ internal sealed partial class WordParagraph : IDisposable
     public async Task RubyAsync(string? alignment, string guide, WordRunFormat guidePatch, string? guideStyle,
         Func<WordParagraph, Task> writeBase)
     {
+        CheckOpaqueAutomaticIndentLeader();
         whitespaceLineHeight.ObserveOpaqueContent();
         var continued = content && pendingSpace is null;
         await FlushSpaceAsync().ConfigureAwait(false);
@@ -490,6 +497,7 @@ internal sealed partial class WordParagraph : IDisposable
 
     public async Task BeginFieldAsync(WordField? field)
     {
+        CheckOpaqueAutomaticIndentLeader();
         whitespaceLineHeight.ObserveOpaqueContent();
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
@@ -557,6 +565,7 @@ internal sealed partial class WordParagraph : IDisposable
 
     private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink)
     {
+        if (checkAutomaticIndent) { CheckAutomaticIndentText(value, id is not null || hyperlink is not null); }
         var combination = value.Combination.Active;
         if (activeCombination != combination)
         {
@@ -583,6 +592,36 @@ internal sealed partial class WordParagraph : IDisposable
         }
         if (nativeCombination is not null && combinedLatinLetters >= 0) { ObserveCombinationText(text.Span); }
         if (!text.IsEmpty) { await AppendRunAsync(text, value, id, hyperlink).ConfigureAwait(false); }
+    }
+
+    public void TrackAutomaticIndent()
+    {
+        checkAutomaticIndent = true;
+        pendingAutomaticIndent = true;
+    }
+
+    private void CheckOpaqueAutomaticIndentLeader()
+    {
+        if (!pendingAutomaticIndent) { return; }
+        pendingAutomaticIndent = false;
+        checkAutomaticIndent = false;
+        context.Unsupported("Automatic first-line indentation has no qualified native mapping for this leading content. Lossy conversion retains the paragraph's native character indent.");
+    }
+
+    private void CheckAutomaticIndentText(WordRunFormat run, bool independentlyStyled)
+    {
+        if (pendingAutomaticIndent && (run.Hidden == true || run.Combination.Active.Mode is not null))
+        {
+            CheckOpaqueAutomaticIndentLeader();
+            return;
+        }
+        pendingAutomaticIndent = false;
+        // Writer can keep the paragraph font through edits of separate runs. Word uses the leading run.
+        if (independentlyStyled || run.Hidden == true || run.Combination.Active.Mode is not null)
+        {
+            checkAutomaticIndent = false;
+            context.Unsupported("Independently styled text can change automatic first-line indentation in Word after edits. Lossy conversion retains the paragraph's native character indent.");
+        }
     }
 
     private async Task AppendRunAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink)

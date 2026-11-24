@@ -17,6 +17,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? embedFonts, embedSystemFonts;
     private bool? listLabelAlignmentIgnoresDirection;
     private bool? formerObjectPositioning, doNotCaptureDrawingsOnPage;
+    private bool? automaticIndentIgnoresLineSpacing;
     private bool configuration;
     private bool recommendReadOnly;
     private string? characterCompression;
@@ -37,6 +38,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool FrameAutowidthWithMoreParagraphs { get; private set; }
     public bool? ShrinkJustifiedLines { get; private set; }
     public bool HasUrlHyphenationPolicy { get; private set; }
+    public bool AutomaticIndentIgnoresLineSpacing => automaticIndentIgnoresLineSpacing ?? !configuration;
     public bool? UnbreakableNumberings { get; private set; }
     public bool? FieldAutoUpdate { get; private set; }
     public bool HasMathBaselineAlignment { get; private set; }
@@ -186,6 +188,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "UseVariableWidthNBSP") => Property.VariableWidthNonbreakingSpace,
                     (Group.Configuration, "JustifyLinesWithShrinking") => Property.ShrinkJustifiedLines,
                     (Group.Configuration, "HyphenateURLs") => Property.UrlHyphenation,
+                    (Group.Configuration, "AutoFirstLineIndentDisregardLineSpace") => Property.AutomaticIndentIgnoresLineSpacing,
                     (Group.Configuration, "AdjustTableLineHeightsToGridHeight") => Property.TableGridHeight,
                     (Group.Configuration, "BalanceSpacesAndIdeographicSpaces") => Property.BalanceSpaces,
                     (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
@@ -386,6 +389,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         break;
                     case Property.ShrinkJustifiedLines: ShrinkJustifiedLines = value; break;
                     case Property.UrlHyphenation: HasUrlHyphenationPolicy = true; break;
+                    case Property.AutomaticIndentIgnoresLineSpacing: automaticIndentIgnoresLineSpacing = value; break;
                     case Property.TableGridHeight: tableGridHeight = value; break;
                     case Property.BalanceSpaces: balanceSpaces = value; break;
                     case Property.ParagraphSpacing: paragraphSpacing = value; break;
@@ -644,6 +648,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
-        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, PreferredImageDpi, Count
+        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, PreferredImageDpi,
+        AutomaticIndentIgnoresLineSpacing, Count
     }
 }

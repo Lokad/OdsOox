@@ -103,6 +103,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private ParagraphContinuation? previousParagraph;
     public async Task ReadStylesAsync(DocumentSettings settings)
     {
+        styles.AutomaticIndentIgnoresLineSpacing = settings.AutomaticIndentIgnoresLineSpacing;
         formModeDeclared = settings.HasFormProtectionMode;
         ignoreNumberedFirstLineIndent = settings.IgnoreNumberedFirstLineIndent;
         applyParagraphMarkFormatToNumbering = settings.ApplyParagraphMarkFormatToNumbering;
@@ -627,7 +628,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null,
-            styles.Default.Paragraph, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
+            styles.Default.Paragraph, styles.RelativeTabs, format.Run, null, context).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -666,7 +667,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var contextual = format.Paragraph.ContextualSpacing == true;
         var nativeDefinition = contextual ? styles.CommonParagraphStyle(definition) : definition;
         var nativeStyle = contextual ? DocxWriter.ContextualStyleId(nativeDefinition?.Id) : nativeDefinition?.Id;
-        var nativeBase = nativeDefinition is null ? styles.Default.Paragraph : styles.ParagraphFormat(nativeDefinition).Paragraph;
+        var nativeFormat = nativeDefinition is null ? styles.Default : styles.ParagraphFormat(nativeDefinition);
+        var nativeBase = nativeFormat.Paragraph;
+        var automaticIndent = styles.AutomaticIndentCharacters(format);
+        if (automaticIndent is not null && (list is not null || noteMarkerPending))
+        {
+            context.Unsupported("Automatic first-line indentation combined with list or note numbering has no qualified native mapping. Lossy conversion retains the numbered layout.");
+            automaticIndent = null;
+        }
+        var firstLineCharacters = TextStyles.AutomaticIndentOverride(automaticIndent, styles.AutomaticIndentCharacters(nativeFormat), false);
         var margins = DirectMargins(format.Paragraph, nativeStyle is not null, nativeBase, definition, nativeDefinition);
         format.ValidateTabDelimiters(context);
         var directMark = inherited != WordStyleFormat.Empty || contextual && definition?.Key.Scope is TextStyleScope.ContentAutomatic or TextStyleScope.StylesAutomatic;
@@ -675,7 +684,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
-        var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, styles.RelativeTabs,
+        var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context),
             xml.Is(OdfPackage.Text, "h"));
@@ -724,6 +733,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         }
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
+        if (automaticIndent is not null) { paragraph.TrackAutomaticIndent(); }
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, list?.SourceTabIndent ?? format.Paragraph.LeadingIndent(list), continuation, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         paragraph.CheckTerminalLine(continuation.Format.Paragraph.LineSpacing, paragraphFont, continuation.MarkFont?.Font,
@@ -1230,7 +1240,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private readonly record struct ParagraphContinuation(XmlSourcePosition Position, WordStyleFormat Format, string? Style, WordListParagraph? List,
-        WordParagraphFormat NativeBase, (int? Before, int? After) Margins, bool RelativeTabs, WordParagraphMark? MarkFont, bool PageBreak,
+        WordParagraphFormat NativeBase, (int? Before, int? After) Margins, int? FirstLineCharacters, bool RelativeTabs, WordParagraphMark? MarkFont, bool PageBreak,
         Func<XmlWriter, Task>? Ending, bool Heading)
     {
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
@@ -1239,7 +1249,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, Format.Paragraph, List, NativeBase, RelativeTabs, MarkFont,
-                first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, context).ConfigureAwait(false);
+                first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, FirstLineCharacters, context).ConfigureAwait(false);
             if (columnBreak)
             {
                 await DocxWriter.Start(writer, "r").ConfigureAwait(false);
@@ -1407,7 +1417,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         const long EmusPerTwip = 635;
         var width = cellLayout.Width - Math.Max(0, paragraph.Left ?? 0) - Math.Max(0, paragraph.Right ?? 0) - Math.Max(0, paragraph.FirstLine ?? 0);
         var height = cellLayout.Height - Math.Max(0, paragraph.Before ?? 0);
-        var fits = IsCellRelativeDrawing(drawing) && drawing is not (ImageFrame { Rotation: not 0 }
+        var fits = !(styles.AutomaticIndentIgnoresLineSpacing && paragraph.AutomaticFirstLineIndent == true)
+            && IsCellRelativeDrawing(drawing) && drawing is not (ImageFrame { Rotation: not 0 }
                 or WordShapeFrame { Drawing.Content: WordGroup or WordPrimitive { TextBoxSizing: not (null or WordTextBoxSizing.Fixed) } })
             && paragraph.Direction is not ParagraphDirection.RightToLeft && paragraph.Left is null or >= 0 && paragraph.FirstLine is null or >= 0
             && drawing.X >= 0 && drawing.Y >= 0 && drawing.Width > 0 && drawing.Height > 0
@@ -1656,9 +1667,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var paragraphFont = styles.ParagraphSourceFont(definition, inheritedLabel.Run);
         if (format.ControlsLayout || format.ListStyle is not null)
         { context.Unsupported("A drawing label paragraph has layout or numbering that has no qualified native mapping."); }
+        if (styles.AutomaticIndentCharacters(format) is not null)
+        { context.Unsupported("Automatic first-line indentation in a drawing label has no qualified native mapping. Lossy conversion retains explicit offsets."); }
+        var baseFormat = definition is null ? styles.Default : styles.ParagraphFormat(definition);
+        var resetIndent = TextStyles.AutomaticIndentOverride(null, styles.AutomaticIndentCharacters(baseFormat), false);
         format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, null, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, null, styles.RelativeTabs, format.Run,
+            resetIndent, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run,
             styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, combinationIds, budget, context);
         TrackLineHeightSettings(paragraph, format.Run, null, false);

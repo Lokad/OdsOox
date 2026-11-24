@@ -7,6 +7,16 @@ internal readonly record struct TextLanguage(string? Code, string? Script, strin
 {
     public string? Value { get; } = Tag ?? (Code is null ? null : Code + (Script is null ? "" : "-" + Script) + (Country is null ? "" : "-" + Country));
     public long Characters => (long)(Code?.Length ?? 0) + (Script?.Length ?? 0) + (Country?.Length ?? 0) + (Tag?.Length ?? 0);
+    public int AutomaticIndentCharacters
+    {
+        get
+        {
+            var code = Value.AsSpan();
+            var separator = code.IndexOf('-');
+            if (separator >= 0) { code = code[..separator]; }
+            return code.Equals("ja", StringComparison.OrdinalIgnoreCase) || code.Equals("ko", StringComparison.OrdinalIgnoreCase) ? 100 : 200;
+        }
+    }
     public TextLanguage Overlay(TextLanguage child)
     {
         var code = child.Code ?? Code; var script = child.Script ?? Script;

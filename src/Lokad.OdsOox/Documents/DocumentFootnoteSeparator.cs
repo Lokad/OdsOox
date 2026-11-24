@@ -58,7 +58,7 @@ internal sealed record DocumentFootnoteSeparator(int Thickness, decimal Percenta
         }
     }
 
-    public async Task WriteAsync(XmlWriter writer, bool continuation, ConversionContext context)
+    public async Task WriteAsync(XmlWriter writer, bool continuation, int? firstLineCharacters, ConversionContext context)
     {
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         var font = new WordRunFormat
@@ -72,7 +72,7 @@ internal sealed record DocumentFootnoteSeparator(int Thickness, decimal Percenta
             Before = Before, After = After, Left = 0, Right = 0, FirstLine = 0, KeepNext = true, KeepLines = true,
             ContextualSpacing = false, Direction = ParagraphDirection.LeftToRight, LineSpacing = new(1, WordLineSpacingRule.Exact),
             Background = new(null), Alignment = "left"
-        }, null, null, false, font, context).ConfigureAwait(false);
+        }, null, null, false, font, firstLineCharacters, context).ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
         // Word's horizontal rule has a 2.5pt baseline inset. Lower the rule itself
         // so the surrounding paragraph spacing applies to its visible boundary.

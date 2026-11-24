@@ -472,6 +472,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (mode is not ("none" or "ideograph-alpha")) { context.Invalid("The paragraph text-autospace mode is invalid."); }
                 format = format with { AutoSpace = mode is "ideograph-alpha" };
             }
+            else if (reader.NamespaceURI == Style && name == "auto-text-indent")
+            {
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var automatic))
+                { context.Invalid("Automatic first-line indentation requires a Boolean value."); }
+                if (automatic && !styles.AutomaticIndentIgnoresLineSpacing)
+                { xml.Unsupported("Writer's spacing-dependent automatic first-line indent has no qualified native mapping. Lossy conversion retains explicit offsets."); }
+                format = format with { AutomaticFirstLineIndent = automatic };
+            }
             else if (reader.NamespaceURI == Fo && name == "hyphenation-ladder-count")
             { format = format with { Hyphenation = format.Hyphenation with { ConsecutiveLineLimit = ReadHyphenationInteger(value, "ladder count", ushort.MaxValue) } }; }
             else if (reader.NamespaceURI == Fo && name == "hyphenation-keep")
