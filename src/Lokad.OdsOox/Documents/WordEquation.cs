@@ -137,6 +137,11 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 await WriteOperatorAsync(application).ConfigureAwait(false);
                 return;
             }
+            if (node.Scripts is { } scripts)
+            {
+                await WriteScriptsAsync(scripts).ConfigureAwait(false);
+                return;
+            }
             if (node.Text is { } text)
             {
                 await Start("r").ConfigureAwait(false);
@@ -191,14 +196,48 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 case "msubsup":
                     var sub = node.Name != "msup";
                     var sup = node.Name != "msub";
-                    await Start(sub && sup ? "sSubSup" : sub ? "sSub" : "sSup").ConfigureAwait(false);
-                    await Argument("e", node.Children[0]).ConfigureAwait(false);
-                    if (sub) { await Argument("sub", node.Children[1]).ConfigureAwait(false); }
-                    if (sup) { await Argument("sup", node.Children[^1]).ConfigureAwait(false); }
-                    await End().ConfigureAwait(false);
+                    await StartBoundAsync(RightScriptElement(sub, sup)).ConfigureAwait(false);
+                    await WriteNodeAsync(node.Children[0]).ConfigureAwait(false);
+                    await EndRightScriptsAsync(sub ? node.Children[1] : null, sup ? node.Children[^1] : null).ConfigureAwait(false);
                     break;
                 default: await WriteChildrenAsync(node.Children).ConfigureAwait(false); break;
             }
+        }
+
+        async Task WriteScriptsAsync(PlacedScripts scripts)
+        {
+            var (rightLower, rightUpper, leftLower, leftUpper, centerLower, centerUpper) = scripts.Slots;
+            var hasRight = rightLower is not null || rightUpper is not null;
+            var hasLeft = leftLower is not null || leftUpper is not null;
+            if (hasRight) { await StartBoundAsync(RightScriptElement(rightLower is not null, rightUpper is not null)).ConfigureAwait(false); }
+            if (hasLeft)
+            {
+                await Start("sPre").ConfigureAwait(false);
+                await OptionalArgumentAsync("sub", leftLower).ConfigureAwait(false);
+                await OptionalArgumentAsync("sup", leftUpper).ConfigureAwait(false);
+                await Start("e").ConfigureAwait(false);
+            }
+            if (centerLower is not null) { await StartBoundAsync("limLow").ConfigureAwait(false); }
+            if (centerUpper is not null) { await StartBoundAsync("limUpp").ConfigureAwait(false); }
+            await WriteNodeAsync(scripts.Basis).ConfigureAwait(false);
+            if (centerUpper is not null) { await EndBoundAsync("lim", centerUpper).ConfigureAwait(false); }
+            if (centerLower is not null) { await EndBoundAsync("lim", centerLower).ConfigureAwait(false); }
+            if (hasLeft)
+            {
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            if (hasRight) { await EndRightScriptsAsync(rightLower, rightUpper).ConfigureAwait(false); }
+        }
+
+        static string RightScriptElement(bool lower, bool upper) => lower && upper ? "sSubSup" : lower ? "sSub" : "sSup";
+
+        async Task EndRightScriptsAsync(Node? lower, Node? upper)
+        {
+            await End().ConfigureAwait(false);
+            if (lower is not null) { await Argument("sub", lower).ConfigureAwait(false); }
+            if (upper is not null) { await Argument("sup", upper).ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
         }
 
         async Task WriteFenceAsync(Fence fence)
@@ -277,19 +316,20 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             await OptionalArgumentAsync("e", operand).ConfigureAwait(false);
             await End().ConfigureAwait(false);
 
-            async Task StartBoundAsync(string element)
-            {
-                await Start(element).ConfigureAwait(false);
-                await Start("e").ConfigureAwait(false);
-            }
-            async Task EndBoundAsync(string name, Node bound)
-            {
-                await End().ConfigureAwait(false);
-                await Argument(name, bound).ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-            }
-            Task OptionalArgumentAsync(string name, Node? child) => child is null ? Empty(name) : Argument(name, child);
         }
+
+        async Task StartBoundAsync(string element)
+        {
+            await Start(element).ConfigureAwait(false);
+            await Start("e").ConfigureAwait(false);
+        }
+        async Task EndBoundAsync(string name, Node bound)
+        {
+            await End().ConfigureAwait(false);
+            await Argument(name, bound).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
+        Task OptionalArgumentAsync(string name, Node? child) => child is null ? Empty(name) : Argument(name, child);
 
         async Task WriteMatrixAsync(IReadOnlyList<Node> rows, MatrixLayout matrix)
         {
@@ -384,6 +424,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         public Accent? Accent { get; init; }
         public OperatorSymbol? Symbol { get; init; }
         public OperatorApplication? Application { get; set; }
+        public PlacedScripts? Scripts { get; init; }
         public bool PreserveGrouping { get; set; }
     }
 
@@ -417,7 +458,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var name = reader.LocalName;
             if (nesting == 64 || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
                 or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
-                or "mtable" or "mtr" or "mtd" or "mover" or "munder" or "munderover"))
+                or "mtable" or "mtr" or "mtd" or "mover" or "munder" or "munderover" or "mmultiscripts" or "mprescripts" or "none"))
             {
                 xml.Unsupported("This MathML structure has no native mapping; the equation is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -428,6 +469,14 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             { context.Invalid("MathML matrix rows and cells have an invalid parent or child element."); }
             Admit(512);
             if (name is "mi" or "mn" or "mo" or "mtext") { return await ReadTokenAsync(xml, name).ConfigureAwait(false); }
+            if (name is "mprescripts" or "none")
+            {
+                if (parent != "mmultiscripts") { context.Invalid("A MathML script marker must occur inside multiscripts."); }
+                xml.CheckAttributes();
+                if (await ReadLeafAsync(xml, true).ConfigureAwait(false) != "")
+                { context.Invalid("A MathML script marker must be empty."); }
+                return new Node(name, null, "", []);
+            }
             var open = name == "mfenced" ? reader.GetAttribute("open") ?? "(" : "";
             var close = name == "mfenced" ? reader.GetAttribute("close") ?? ")" : "";
             var separators = name == "mfenced" ? reader.GetAttribute("separators") ?? "," : "";
@@ -480,6 +529,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var children = new List<Node>();
             var available = true;
             var starMathSeen = false;
+            var unsupportedOrdinaryBound = false;
             var expressions = 0;
             var depth = reader.Depth;
             if (!reader.IsEmptyElement)
@@ -521,8 +571,9 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                         continue;
                     }
                     if (limits && !accented && expressions > 1
-                        && (children.Count == 0 || GetLimitSymbol(children[0], name) is null))
+                        && (children.Count == 0 || GetLimitSymbol(children[0], name) is null && xml.Is(MathMl, "mo")))
                     {
+                        unsupportedOrdinaryBound = true;
                         await xml.SkipElementAsync().ConfigureAwait(false);
                         continue;
                     }
@@ -543,6 +594,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 available = false;
             }
             if (!available) { return null; }
+            if (name == "mmultiscripts") { return ReadMultiscripts(children); }
             if (name == "mfenced") { return ReadFencedGroup(open, close, separators, children); }
             if (name == "mrow" && ReadExpandedFence(children) is { } fence) { return fence; }
             if (name == "mtable") { return ReadMatrix(children, alignments); }
@@ -553,8 +605,15 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             {
                 if (GetLimitSymbol(children[0], name) is not { } symbol)
                 {
-                    xml.Unsupported(UnsupportedOverOrUnder);
-                    return null;
+                    if (unsupportedOrdinaryBound || IsOperatorBound(children[1]) || IsOperatorBound(children[^1]))
+                    {
+                        xml.Unsupported(UnsupportedOverOrUnder);
+                        return null;
+                    }
+                    var lower = name == "mover" ? null : children[1];
+                    var upper = name == "munder" ? null : children[^1];
+                    return new Node(name, null, "", children)
+                    { Scripts = new(children[0], new(null, null, null, null, lower, upper)) };
                 }
                 application = BindOperator(children[0], symbol, children, name);
                 if (IsOperatorBound(application.Lower?.Expression) || IsOperatorBound(application.Upper?.Expression))

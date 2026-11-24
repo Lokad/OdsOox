@@ -47,7 +47,7 @@ internal sealed partial class WordEquation
         // accent property. These bounds need an ordinary expression.
         private static bool IsOperatorBound(Node? bound)
         {
-            while (bound is not null && (bound.Name is "msub" or "msup" or "msubsup" or "munder" or "mover" or "munderover"
+            while (bound is not null && (bound.Name is "msub" or "msup" or "msubsup" or "munder" or "mover" or "munderover" or "mmultiscripts"
                 || bound.Name == "mrow" && bound.Children.Count == 1))
             { bound = bound.Children[0]; }
             return bound?.Name == "mo";

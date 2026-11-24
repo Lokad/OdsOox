@@ -37,6 +37,7 @@ internal sealed partial class WordEquation
                 if (node.Matrix is { } matrix) { return Matrix(node, matrix); }
                 if (node.Accent is { } accent) { return Take(accent.Command) && GroupedOrAtomic(node.Children[0]); }
                 if (node.Application is { } application) { return Operator(node, application); }
+                if (node.Scripts is { } placement) { return MatchScripts(placement.Basis, placement.Slots); }
                 return node.Name switch
                 {
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence, node),
@@ -54,37 +55,97 @@ internal sealed partial class WordEquation
 
             bool RightScripts(Node node)
             {
-                if (!GroupedOrAtomic(node.Children[0])) { return false; }
-                if (node.Name != "msubsup") { return MatchRightScript(node.Children[1], node.Name == "msup"); }
-                var lower = node.Children[1];
-                var upper = node.Children[2];
-                // The presentation tree orders the slots by position. StarMath permits either order.
-                return TakeRightScript(false) ? ScriptArgument(lower) && MatchRightScript(upper, true)
-                    : MatchRightScript(upper, true) && MatchRightScript(lower, false);
+                var lower = node.Name == "msup" ? null : node.Children[1];
+                var upper = node.Name == "msub" ? null : node.Children[^1];
+                return MatchScripts(node.Children[0], new(lower, upper, null, null, null, null));
             }
 
-            bool MatchRightScript(Node argument, bool upper) => TakeRightScript(upper) && ScriptArgument(argument);
+            bool MatchScripts(Node basis, ScriptSlots slots)
+            {
+                if (slots is not { CenterLower: null, CenterUpper: null }
+                    || basis.Scripts is not { Slots: { RightLower: null, RightUpper: null, LeftLower: null, LeftUpper: null } } centered)
+                { return GroupedOrAtomic(basis) && MatchScriptSlots(slots); }
 
-            bool TakeRightScript(bool upper)
+                // Writer wraps the centered scripts before it adds left or right scripts in MathML.
+                // In StarMath those slots can share one base or be separated by a braced base.
+                var combined = slots with { CenterLower = centered.Slots.CenterLower, CenterUpper = centered.Slots.CenterUpper };
+                if (!Take("{")) { return GroupedOrAtomic(centered.Basis) && MatchScriptSlots(combined); }
+                var groupedBasis = Take("{");
+                if (!Match(centered.Basis, 0) || groupedBasis && !Take("}")) { return false; }
+                if (Take("}")) { return MatchScriptSlots(combined); }
+                return (groupedBasis || centered.Basis.Fence is not null || centered.Basis.Name is "mi" or "mn")
+                    && MatchScriptSlots(centered.Slots) && Take("}") && MatchScriptSlots(slots);
+            }
+
+            bool MatchScriptSlots(ScriptSlots slots)
+            {
+                var (rightLower, rightUpper, leftLower, leftUpper, centerLower, centerUpper) = slots;
+                SkipSpace(ref offset);
+                while (ScriptToken(offset, out var slot) is { } token)
+                {
+                    offset += token.Length;
+                    if (!(slot switch
+                    {
+                        ScriptSlot.RightLower => Consume(ref rightLower),
+                        ScriptSlot.RightUpper => Consume(ref rightUpper),
+                        ScriptSlot.LeftLower => Consume(ref leftLower),
+                        ScriptSlot.LeftUpper => Consume(ref leftUpper),
+                        ScriptSlot.CenterLower => Consume(ref centerLower),
+                        ScriptSlot.CenterUpper => Consume(ref centerUpper),
+                        _ => false
+                    })) { return false; }
+                    SkipSpace(ref offset);
+                }
+                return rightLower is null && rightUpper is null && leftLower is null && leftUpper is null
+                    && centerLower is null && centerUpper is null;
+
+                bool Consume(ref Node? argument)
+                {
+                    if (argument is null || !ScriptArgument(argument)) { return false; }
+                    argument = null;
+                    return true;
+                }
+            }
+
+            bool TakeScript(ScriptSlot slot)
             {
                 SkipSpace(ref offset);
-                var token = RightScriptToken(offset, out var actualUpper);
-                if (token is null || actualUpper != upper) { return false; }
+                var token = ScriptToken(offset, out var actual);
+                if (token is null || slot != actual) { return false; }
                 offset += token.Length;
                 return true;
             }
 
-            string? RightScriptToken(int position, out bool upper)
+            string? ScriptToken(int position, out ScriptSlot slot)
             {
-                upper = false;
+                slot = ScriptSlot.RightLower;
                 if (position == notation.Length) { return null; }
-                if (notation[position] == '_') { return "_"; }
-                if (notation[position] == '^') { upper = true; return "^"; }
-                if (AtIdentifier(position, "rsub", StringComparison.OrdinalIgnoreCase)) { return "rsub"; }
-                if (AtIdentifier(position, "sub", StringComparison.OrdinalIgnoreCase)) { return "sub"; }
-                upper = true;
-                if (AtIdentifier(position, "rsup", StringComparison.OrdinalIgnoreCase)) { return "rsup"; }
-                return AtIdentifier(position, "sup", StringComparison.OrdinalIgnoreCase) ? "sup" : null;
+                switch (char.ToLowerInvariant(notation[position]))
+                {
+                    case '_': return "_";
+                    case '^': slot = ScriptSlot.RightUpper; return "^";
+                    case 'r':
+                        if (IsMarker("rsub")) { return "rsub"; }
+                        slot = ScriptSlot.RightUpper;
+                        return IsMarker("rsup") ? "rsup" : null;
+                    case 's':
+                        if (IsMarker("sub")) { return "sub"; }
+                        slot = ScriptSlot.RightUpper;
+                        return IsMarker("sup") ? "sup" : null;
+                    case 'l':
+                        slot = ScriptSlot.LeftLower;
+                        if (IsMarker("lsub")) { return "lsub"; }
+                        slot = ScriptSlot.LeftUpper;
+                        return IsMarker("lsup") ? "lsup" : null;
+                    case 'c':
+                        slot = ScriptSlot.CenterLower;
+                        if (IsMarker("csub")) { return "csub"; }
+                        slot = ScriptSlot.CenterUpper;
+                        return IsMarker("csup") ? "csup" : null;
+                    default: return null;
+                }
+
+                bool IsMarker(string token) => AtIdentifier(position, token, StringComparison.OrdinalIgnoreCase);
             }
 
             bool SquareRoot(IReadOnlyList<Node> children)
@@ -102,14 +163,14 @@ internal sealed partial class WordEquation
                     var following = AfterGroup(offset);
                     if (following < 0) { return false; }
                     // A script immediately after the group applies to its contents.
-                    if (RightScriptToken(following, out _) is null) { return Group(node); }
+                    if (ScriptToken(following, out _) is null) { return Group(node); }
                 }
-                if (!(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null
+                if (!(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null || node.Scripts is not null
                     || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot" || IsSignedRow(node))
                     || !Match(node, 0)) { return false; }
                 var end = offset;
                 SkipSpace(ref end);
-                return RightScriptToken(end, out _) is null;
+                return ScriptToken(end, out _) is null;
             }
 
             bool Operator(Node node, OperatorApplication application)
@@ -134,8 +195,8 @@ internal sealed partial class WordEquation
                 bool TakeBound(bool aboveOrBelow, bool upperBound, out bool relation)
                 {
                     relation = aboveOrBelow && Take(upperBound ? "to" : "from");
-                    return relation || (aboveOrBelow ? Take(upperBound ? "csup" : "csub")
-                    : TakeRightScript(upperBound));
+                    return relation || TakeScript(aboveOrBelow ? (upperBound ? ScriptSlot.CenterUpper : ScriptSlot.CenterLower)
+                        : (upperBound ? ScriptSlot.RightUpper : ScriptSlot.RightLower));
                 }
                 bool MatchBound(Node argument, bool relation) => relation ? GroupedOrScriptedAtom(argument) : ScriptArgument(argument);
             }
@@ -333,7 +394,7 @@ internal sealed partial class WordEquation
                 var next = notation[offset];
                 if (!char.IsLetter(next))
                 { return char.IsDigit(next) || next == '.' && IsDigitAt(notation.AsSpan(), offset + 1); }
-                if (RightScriptToken(offset, out _) is not null || AtIdentifier(offset, "func", StringComparison.OrdinalIgnoreCase)
+                if (ScriptToken(offset, out _) is not null || AtIdentifier(offset, "func", StringComparison.OrdinalIgnoreCase)
                     || AtIdentifier(offset, "sqrt", StringComparison.OrdinalIgnoreCase)
                     || AtIdentifier(offset, "nroot", StringComparison.OrdinalIgnoreCase)) { return false; }
                 foreach (var name in FunctionNames)
@@ -399,7 +460,7 @@ internal sealed partial class WordEquation
                 // An operator after the closing brace belongs to the relation
                 // or its leading operand, so that brace does not wrap the row.
                 return following >= 0 && (following == notation.Length
-                    || notation[following] is not ('+' or '-' or '=') && RightScriptToken(following, out _) is null
+                    || notation[following] is not ('+' or '-' or '=') && ScriptToken(following, out _) is null
                     && !At(following, "over") && !At(following, "toward"));
             }
             static bool IsJuxtaposition(IReadOnlyList<Node> terms) => terms.Count > 1 && terms[1].Name != "mo";

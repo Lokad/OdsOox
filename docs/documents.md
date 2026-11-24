@@ -517,6 +517,9 @@ unary signs, square and indexed roots, Latin trigonometric, exponential and loga
 keywords, and explicit `func` names with verified spelling. Juxtaposed operands retain their grouping,
 including a function term followed by a differential.
 Right-side scripts accept either source order and the `rsub`/`rsup` and `sub`/`sup` aliases.
+One script pair per side and ordinary centered scripts remain editable, including
+mixed placements and a missing slot on either side. Operator limits keep their
+existing placement rules.
 `mfenced` and expanded operator rows support paired or one-sided fences and uniform
 separators, including verified StarMath `mline`. Mixed separators remain editable
 literal tokens with a diagnostic.
