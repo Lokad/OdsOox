@@ -46,7 +46,7 @@ internal sealed record OdtPictureContour(string Data, long X, long Y, long Width
         if (IsPath)
         {
             parser = new("contour-path", Data, memory, retainedBytes, context);
-            if (!parser.VisitClosedOutline(X, Y, Project)) { return null; }
+            if (!parser.VisitLinearContour(X, Y, Project)) { return null; }
         }
         else
         {

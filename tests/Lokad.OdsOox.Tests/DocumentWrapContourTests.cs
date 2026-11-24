@@ -133,8 +133,21 @@ public sealed class DocumentWrapContourTests
     }
 
     [Theory]
-    [InlineData("M0 0L65 25 0 50zM90 50L160 72 90 96z")]
     [InlineData("M0 0L160 48 0 96")]
+    [InlineData("m0 0h160v96l-80-48 -80 48")]
+    public async Task ImplicitlyClosedContourPathMatchesExplicitClose(string path)
+    {
+        const string style = "style:wrap-contour=\"true\" style:wrap-contour-mode=\"full\"";
+        using var explicitClose = Picture(PathContour(path + "z"), style, "paragraph", "80pt", "45pt", false);
+        using var implicitClose = Picture(PathContour(path), style, "paragraph", "80pt", "45pt", false);
+        Assert.Equal(await ConvertBytes(explicitClose), await ConvertBytes(implicitClose));
+    }
+
+    [Theory]
+    [InlineData("M0 0L65 25 0 50zM90 50L160 72 90 96z")]
+    [InlineData("M0 0L65 25 0 50M90 50L160 72 90 96")]
+    [InlineData("M0 0L160 48 80 24")]
+    [InlineData("M0 0L160 48")]
     [InlineData("M0 0L160 48 0 96zl160 48 0 48z")]
     [InlineData("M0 0A80 48 0 0 1 160 48L0 96z")]
     public async Task UnqualifiedContourPathRetainsOneLossDiagnosticAndSquareWrap(string path)

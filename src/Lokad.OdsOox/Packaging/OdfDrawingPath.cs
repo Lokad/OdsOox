@@ -38,14 +38,14 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
     private bool IsContour => source == "contour-path";
     public long ScratchBytes => commands.Capacity * 16L + points.Capacity * 64L;
 
-    public bool VisitClosedOutline(long x, long y, Action<decimal, decimal> visit)
+    public bool VisitLinearContour(long x, long y, Action<decimal, decimal> visit)
     {
         originX = x; originY = y;
         if (!Curve(out _, out _) || points.Count < 3) { return false; }
-        var closed = commands[^1].Command == DrawingPathCommand.Close;
-        if (!closed && points[^1] != points[0]) { return false; }
+        // A wrap contour bounds an area. Its final edge can be implicit.
+        var end = commands[^1].Command == DrawingPathCommand.Close ? commands.Count - 1 : commands.Count;
         // A second move requires another ring. Connecting it would add wrap geometry.
-        for (var index = 1; index < commands.Count - (closed ? 1 : 0); index++)
+        for (var index = 1; index < end; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (commands[index].Command != DrawingPathCommand.Line) { return false; }
