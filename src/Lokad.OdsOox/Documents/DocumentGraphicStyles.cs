@@ -25,9 +25,12 @@ internal sealed record GraphicFormat
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
     public WordStyleFormat LabelStyle { get; init; } = WordStyleFormat.Empty;
     public string? Background { get; init; }
-    public FrameBorders Borders { get; init; }
-    public bool? LeftPaddingKnown { get; init; }
-    public bool? TopPaddingKnown { get; init; }
+    public FrameSides<FrameBorder> Borders { get; init; }
+    public bool HasVisibleBorder => Borders.Left?.Color is not null || Borders.Right?.Color is not null
+        || Borders.Top?.Color is not null || Borders.Bottom?.Color is not null;
+    // An absent declaration leaves the inherited geometry in place.
+    public FrameSides<bool> PaddingKnown { get; init; }
+    public FrameSides<bool> MarginKnown { get; init; }
 
     public GraphicFormat PreserveWordTextWidth(XmlPart xml, string message)
     {
@@ -49,18 +52,17 @@ internal sealed record GraphicFormat
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         CenterLabel = child.CenterLabel ?? CenterLabel, Shape = Shape.Overlay(child.Shape), LabelStyle = LabelStyle.Overlay(child.LabelStyle),
         Background = child.Background ?? Background, Borders = Borders.Overlay(child.Borders),
-        LeftPaddingKnown = child.LeftPaddingKnown ?? LeftPaddingKnown,
-        TopPaddingKnown = child.TopPaddingKnown ?? TopPaddingKnown
+        PaddingKnown = PaddingKnown.Overlay(child.PaddingKnown), MarginKnown = MarginKnown.Overlay(child.MarginKnown)
     };
+}
+
+internal readonly record struct FrameSides<T>(T? Left, T? Right, T? Top, T? Bottom) where T : struct
+{
+    public FrameSides<T> Overlay(FrameSides<T> child) => new(child.Left ?? Left, child.Right ?? Right, child.Top ?? Top, child.Bottom ?? Bottom);
 }
 
 // A declared border can have an unsupported width. An explicit "none" has zero width.
 internal readonly record struct FrameBorder(long? Width, string? Color);
-internal readonly record struct FrameBorders(FrameBorder? Left, FrameBorder? Right, FrameBorder? Top, FrameBorder? Bottom)
-{
-    public FrameBorders Overlay(FrameBorders child) => new(child.Left ?? Left, child.Right ?? Right, child.Top ?? Top, child.Bottom ?? Bottom);
-    public bool Visible => Left?.Color is not null || Right?.Color is not null || Top?.Color is not null || Bottom?.Color is not null;
-}
 
 internal sealed class DocumentGraphicStyles : IDisposable
 {

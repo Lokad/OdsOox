@@ -167,22 +167,26 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                 else
                 {
                     var shape = value.Shape;
+                    var known = value.PaddingKnown;
                     value = name switch
                     {
-                        "padding-left" => value with { Shape = shape with { Left = length }, LeftPaddingKnown = length.HasValue },
-                        "padding-right" => value with { Shape = shape with { Right = length } },
-                        "padding-top" => value with { Shape = shape with { Top = length }, TopPaddingKnown = length.HasValue },
-                        _ => value with { Shape = shape with { Bottom = length } }
+                        "padding-left" => value with { Shape = shape with { Left = length }, PaddingKnown = known with { Left = length.HasValue } },
+                        "padding-right" => value with { Shape = shape with { Right = length }, PaddingKnown = known with { Right = length.HasValue } },
+                        "padding-top" => value with { Shape = shape with { Top = length }, PaddingKnown = known with { Top = length.HasValue } },
+                        _ => value with { Shape = shape with { Bottom = length }, PaddingKnown = known with { Bottom = length.HasValue } }
                     };
                 }
             }
             else if (ns == Fo && name is "margin-left" or "margin-right" or "margin-top" or "margin-bottom")
             {
                 var length = properties.Length(text, 12700, false);
+                var known = value.MarginKnown;
                 value = name switch
                 {
-                    "margin-left" => value with { Left = length }, "margin-right" => value with { Right = length },
-                    "margin-top" => value with { Top = length }, _ => value with { Bottom = length }
+                    "margin-left" => value with { Left = length, MarginKnown = known with { Left = length.HasValue } },
+                    "margin-right" => value with { Right = length, MarginKnown = known with { Right = length.HasValue } },
+                    "margin-top" => value with { Top = length, MarginKnown = known with { Top = length.HasValue } },
+                    _ => value with { Bottom = length, MarginKnown = known with { Bottom = length.HasValue } }
                 };
             }
             else if (ns == Fo && name == "background-color")
@@ -215,15 +219,9 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             value = value with { Shape = shape with { Left = shape.Left ?? size, Right = shape.Right ?? size, Top = shape.Top ?? size, Bottom = shape.Bottom ?? size } };
         }
         if (uniformBorder is { } borderDefault)
-        { value = value with { Borders = new FrameBorders(borderDefault, borderDefault, borderDefault, borderDefault).Overlay(value.Borders) }; }
-        if (paddingKnown.HasValue)
-        {
-            value = value with
-            {
-                LeftPaddingKnown = value.LeftPaddingKnown ?? paddingKnown,
-                TopPaddingKnown = value.TopPaddingKnown ?? paddingKnown
-            };
-        }
+        { value = value with { Borders = new FrameSides<FrameBorder>(borderDefault, borderDefault, borderDefault, borderDefault).Overlay(value.Borders) }; }
+        if (paddingKnown is { } uniformKnown)
+        { value = value with { PaddingKnown = new FrameSides<bool>(uniformKnown, uniformKnown, uniformKnown, uniformKnown).Overlay(value.PaddingKnown) }; }
         return value;
         FrameBorder ReadBorder(string text)
         {

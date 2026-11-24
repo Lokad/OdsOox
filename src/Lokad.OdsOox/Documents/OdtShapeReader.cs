@@ -131,7 +131,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         {
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Text, "anchor-type"), (Text, "anchor-page-number"));
             if (header.Format.Shape != styles.Find(null, stylesDocument).Shape || header.Format.Shadow.Resolve(context) is not null
-                || header.Format.Borders.Visible || header.Format.Background is not (null or "transparent") || header.Format.ImageCrop is { IsEmpty: false })
+                || header.Format.HasVisibleBorder || header.Format.Background is not (null or "transparent") || header.Format.ImageCrop is { IsEmpty: false })
             { xml.Unsupported("Unmapped style effects on the drawing group are omitted."); }
             return new(header, r.Depth, startBytes);
         }
@@ -202,7 +202,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             xml.CheckAttributes(attributes.ToArray());
 
             var format = shape.Format;
-            if (format.Borders.Visible || format.Background is not (null or "transparent"))
+            if (format.HasVisibleBorder || format.Background is not (null or "transparent"))
             { xml.Unsupported("Frame borders or backgrounds on drawing primitives have no qualified mapping and are omitted."); }
             var paint = format.Shape;
             if ((!line && paint.Fill is not ("solid" or "none")) || paint.Stroke is not ("solid" or "none")

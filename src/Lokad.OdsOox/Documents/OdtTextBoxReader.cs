@@ -102,9 +102,13 @@ internal static class OdtTextBoxReader
             && initialHeight > 0 && format.Wrap == "run-through" && format.Behind != true && link is null && !repeated
             && reader.GetAttribute("chain-next-name", Draw) is null)
         {
-            var contentLeft = ContentInset(format.Shape.Left, format.LeftPaddingKnown, format.Borders.Left);
-            var contentTop = ContentInset(format.Shape.Top, format.TopPaddingKnown, format.Borders.Top);
-            pictures = new(resolvedWidth, initialHeight, contentLeft, contentTop,
+            var known = format.PaddingKnown;
+            var shape = format.Shape;
+            var borders = format.Borders;
+            var insets = new FrameSides<long>(
+                ContentInset(shape.Left, known.Left, borders.Left), ContentInset(shape.Right, known.Right, borders.Right),
+                ContentInset(shape.Top, known.Top, borders.Top), ContentInset(shape.Bottom, known.Bottom, borders.Bottom));
+            pictures = new(resolvedWidth, initialHeight, insets,
                 bytes => admit(checked(32768L + label.Capacity * 2L + bytes)));
         }
         try
@@ -200,7 +204,7 @@ internal static class OdtTextBoxReader
         if (paint.Fill is null && format.Background is { } background and not "transparent")
         { paint = paint with { Fill = "solid", FillColor = background }; }
         var borders = format.Borders;
-        if (borders.Visible)
+        if (format.HasVisibleBorder)
         {
             if (borders.Left is { Color: not null } uniform && uniform == borders.Right && uniform == borders.Top && uniform == borders.Bottom)
             {

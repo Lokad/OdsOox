@@ -50,9 +50,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             var groupPosition = textBoxBlock && anchor == "frame" && format.Anchor is null or "frame" or "paragraph"
                 && page is null && transformText is null && format.Shadow.Visible != true
                 && format.Wrap == "run-through" && format.Behind != true
-                && format.Horizontal == "from-left" && format.Vertical == "from-top"
-                && left.HasValue && top.HasValue
-                ? frameRelativePictures?.Locate(format, left.Value, top.Value, width, height) : null;
+                ? frameRelativePictures?.Locate(format, left, top, width, height) : null;
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Draw, "transform"),
                 (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number"), (Svg, "width"), (Svg, "height"), (Svg, "x"), (Svg, "y"));
             var supported = true;
@@ -247,7 +245,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 context.Unsupported("Word lays out pictures inside text frames inline. Lossy conversion retains the picture in the frame's text flow.");
             }
             if (format.Shape.Stroke is not (null or "none") || format.Shape.Fill is not (null or "none") || format.Shape.FillOpacity is not (null or 100000)
-                || format.Background is not (null or "transparent") || format.Borders.Visible
+                || format.Background is not (null or "transparent") || format.HasVisibleBorder
                 || (format.Shape.Left ?? 0) != 0 || (format.Shape.Right ?? 0) != 0 || (format.Shape.Top ?? 0) != 0 || (format.Shape.Bottom ?? 0) != 0)
             { context.Unsupported("Unmapped image frame paint or padding is omitted."); }
             var metrics = image.Metrics;

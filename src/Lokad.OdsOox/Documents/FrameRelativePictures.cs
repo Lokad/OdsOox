@@ -1,26 +1,43 @@
 namespace Lokad.OdsOox;
 
-internal sealed class FrameRelativePictures(int width, int height, long? contentLeft, long? contentTop, Action<long> admit) : IDisposable
+internal sealed class FrameRelativePictures(int width, int height, FrameSides<long> insets, Action<long> admit) : IDisposable
 {
     private readonly List<ImageFrame> pictures = [];
     public IReadOnlyList<ImageFrame> Items => pictures;
     public long Bytes => pictures.Count * 1024L;
 
-    public (int X, int Y)? Locate(GraphicFormat picture, int x, int y, int? pictureWidth, int? pictureHeight)
+    public (int X, int Y)? Locate(GraphicFormat picture, int? x, int? y, int? pictureWidth, int? pictureHeight)
     {
-        var left = Position(picture.HorizontalRelative, x, contentLeft);
-        var top = Position(picture.VerticalRelative, y, contentTop);
-        if (left is >= 0 && top is >= 0 && pictureWidth is > 0 && pictureHeight is > 0
-            && left.Value + pictureWidth.Value <= width && top.Value + pictureHeight.Value <= height)
+        if (pictureWidth is not > 0 || pictureHeight is not > 0) { return null; }
+        var known = picture.MarginKnown;
+        var left = Position(picture.HorizontalRelative, picture.Horizontal, x, width, pictureWidth.Value,
+            (insets.Left, insets.Right), (Margin(picture.Left, known.Left), Margin(picture.Right, known.Right)));
+        var top = Position(picture.VerticalRelative, picture.Vertical, y, height, pictureHeight.Value,
+            (insets.Top, insets.Bottom), (Margin(picture.Top, known.Top), Margin(picture.Bottom, known.Bottom)));
+        if (left is >= 0 && top is >= 0 && left.Value + pictureWidth.Value <= width && top.Value + pictureHeight.Value <= height)
         { return ((int)left.Value, (int)top.Value); }
         return null;
 
-        static long? Position(string? relation, int offset, long? inset) => relation switch
+        static int? Margin(int? value, bool? known) => known == false ? null : value ?? 0;
+
+        static long? Position(string? relation, string? alignment, int? offset, int frameSize, int pictureSize,
+            (long? Start, long? End) insets, (int? Start, int? End) margins)
         {
-            "frame" => offset,
-            "frame-content" => offset + inset,
-            _ => null
-        };
+            (long? start, long? end) = relation switch
+            {
+                "frame" => (0, frameSize),
+                "frame-content" => (insets.Start, frameSize - insets.End),
+                _ => (null, null)
+            };
+            return alignment switch
+            {
+                "from-left" or "from-top" => start + offset,
+                "left" or "top" => start + margins.Start,
+                "right" or "bottom" => end - pictureSize - margins.End,
+                "center" or "middle" when start <= end => (start + end - pictureSize) / 2,
+                _ => null
+            };
+        }
     }
 
     public void Add(ImageFrame picture)
