@@ -7,6 +7,7 @@ internal readonly record struct DocumentTableStyleKey(DocumentTableFamily Family
 internal sealed record WordTableBorder(string Style, int Size, string? Color)
 {
     public OdtBorderWidth? SourceWidth { get; init; }
+    public bool Visible => Size > 0 && Style is not ("nil" or "none");
 }
 
 internal readonly record struct WordRowHeight(int? DeclaredSize, bool DeclaredExact, int? MinimumSize, bool? UseOptimalSize)
@@ -86,7 +87,7 @@ internal sealed class DocumentTableStyles : IDisposable
     public void Add(DocumentTableStyleKey key, string? parent, WordTablePatch patch, TextFontAliases aliases, bool document, bool isDefault)
     {
         Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + aliases.Characters + patch.Text.Run.Characters + (patch.Text.MasterPage?.Length ?? 0)) * 8);
-        HasVisibleBorders |= Visible(patch.Top) || Visible(patch.Left) || Visible(patch.Bottom) || Visible(patch.Right);
+        HasVisibleBorders |= patch.Top?.Visible == true || patch.Left?.Visible == true || patch.Bottom?.Visible == true || patch.Right?.Visible == true;
         HasLayoutControls |= key.Family == DocumentTableFamily.Table && patch.Text.ControlsLayout;
         var definition = new Definition(key, parent, patch, aliases, document, context.Part);
         if (isDefault)
@@ -94,7 +95,6 @@ internal sealed class DocumentTableStyles : IDisposable
             if (!defaults.TryAdd(key.Family, definition)) { context.Invalid("A default document table style is duplicated."); }
         }
         else if (!definitions.TryAdd(key, definition)) { context.Invalid("A document table style identity is duplicated."); }
-        static bool Visible(WordTableBorder? border) => border is { Size: > 0 } && border.Style is not ("nil" or "none");
     }
 
     public void Prepare()

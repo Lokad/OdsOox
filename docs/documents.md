@@ -29,6 +29,7 @@ Optional `settings.xml` maps the following settings to native DOCX policies.
 | `DoNotJustifyLinesWithManualBreak` | Suppress justification of lines ending in a manual break |
 | `JustifyLinesWithShrinking` | Enables Word mode 15 for justified paragraphs and reusable paragraph styles. `false` uses legacy justification. A conflicting layout mode requires loss permission and keeps the authored alignment. |
 | `UseVariableWidthNBSP` | `false` uses Word's native fixed-width nonbreaking spaces. `true` requires loss permission and keeps the original characters. |
+| `MinRowHeightInclBorder` | `true` uses Word's native row sizing for supported border layouts. With `false`, affected fixed or minimum rows require loss permission. Automatic rows ignore the flag. Unqualified adjacent borders require loss permission and retain the authored heights, cell padding and borders. |
 | `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
 | `AddParaTableSpacing` | Word adds adjoining paragraph margins with `true` and takes the larger margin with `false` or when omitted. |

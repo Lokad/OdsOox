@@ -5,7 +5,8 @@ namespace Lokad.OdsOox;
 
 internal readonly record struct TableCellLayout(bool VerticallyAligned, long Width, long Height);
 
-internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, int availableWidth, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, int availableWidth, bool? rowHeightIncludesBorders,
+    IMemoryBudget budget, ConversionContext context)
 {
     private const string Table = OdfPackage.Table;
     private readonly List<WordTableColumn> columns = [];
@@ -14,6 +15,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
     private long rowNumber;
     public bool HasCellShading { get; private set; }
     public bool HasTableOrRowFillInCells { get; private set; }
+    public bool HasUnqualifiedRowHeightPolicy { get; private set; }
 
     public async Task WriteAsync(XmlPart xml, XmlWriter writer,
         Func<XmlPart, XmlWriter, WordStyleFormat, TableCellLayout, bool, bool, Task> cellContent,
@@ -22,6 +24,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         using var memory = context.Reserve(budget, 64 * 1024);
         var name = xml.Reader.GetAttribute("name", Table);
         var format = styles.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", Table), stylesDocument);
+        var precedingBorders = rowHeightIncludesBorders.HasValue && styles.HasVisibleBorders ? new WordTableBorder?[63] : null;
         using var borderRows = format.CollapsingBorders == true && styles.HasVisibleBorders ? new WordTableBorderRows(writer, format, budget, context) : null;
         xml.CheckAttributes((Table, "name"), (Table, "style-name"));
         var depth = xml.Reader.Depth;
@@ -228,6 +231,29 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
 
             Task StartCellAsync(WordTablePatch cellFormat, int span, string? merge, int? width)
             {
+                if (rowHeightIncludesBorders.HasValue && !HasUnqualifiedRowHeightPolicy)
+                {
+                    var top = cellFormat.Top ?? (rowNumber == 0 ? format.Top : null);
+                    if (rowHeightIncludesBorders == false && rowHeight is { } size)
+                    {
+                        HasUnqualifiedRowHeightPolicy = cellFormat.PaddingBottom is > 0
+                            || !size.Exact && (cellFormat.PaddingTop is > 0 || top?.Visible == true);
+                    }
+                    if (precedingBorders is not null)
+                    {
+                        // Word's native row metrics can use the winning edge from the previous row.
+                        var usesSharedEdge = rowHeight is { } height && (!height.Exact || format.CollapsingBorders != true);
+                        var bottom = cellFormat.Bottom?.Visible == true ? cellFormat.Bottom : null;
+                        for (var index = column; index < column + span; index++)
+                        {
+                            var preceding = precedingBorders[index];
+                            precedingBorders[index] = bottom;
+                            if (usesSharedEdge && preceding is not null
+                                && (top?.Visible != true || preceding.Style != top.Style || preceding.Size > top.Size))
+                            { HasUnqualifiedRowHeightPolicy = true; }
+                        }
+                    }
+                }
                 captured?.Cells.Add(new(column, cellFormat, span, merge, width));
                 return WordTableWriter.CellAsync(target, cellFormat, span, merge, width);
             }

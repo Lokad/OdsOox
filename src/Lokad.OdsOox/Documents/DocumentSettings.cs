@@ -49,6 +49,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool NoClippingWithWrapPolygon { get; private set; }
     public bool BackgroundParaOverDrawings { get; private set; }
     public bool? TableRowKeep { get; private set; }
+    public bool? RowHeightIncludesBorders { get; private set; }
     public bool HasWhitespaceLineHeightPolicy { get; private set; }
     public bool? IgnoreHiddenCharsForLineCalculation { get; private set; }
     public bool UsesFormerObjectPositioning => formerObjectPositioning ?? configuration;
@@ -227,6 +228,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "HeaderSpacingBelowLastPara") => Property.HeaderSpacingBelowLastParagraph,
                     (Group.Configuration, "FrameAutowidthWithMorePara") => Property.FrameAutowidthWithMoreParagraphs,
                     (Group.Configuration, "TableRowKeep") => Property.TableRowKeep,
+                    (Group.Configuration, "MinRowHeightInclBorder") => Property.RowHeightIncludesBorders,
                     (Group.Configuration, "IgnoreTabsAndBlanksForLineCalculation") => Property.WhitespaceLineHeight,
                     (Group.Configuration, "IgnoreHiddenCharsForLineCalculation") => Property.HiddenTextLineHeight,
                     (Group.Configuration, "DoNotCaptureDrawObjsOnPage") => Property.DoNotCaptureDrawingsOnPage,
@@ -437,6 +439,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.FrameAutowidthWithMoreParagraphs: FrameAutowidthWithMoreParagraphs = value; break;
                     case Property.FloatingCellAlignment: ForceTopAlignmentInCellWithFloatingAnchor = value; break;
                     case Property.TableRowKeep: TableRowKeep = value; break;
+                    case Property.RowHeightIncludesBorders: RowHeightIncludesBorders = value; break;
                     case Property.WhitespaceLineHeight: HasWhitespaceLineHeightPolicy = true; break;
                     case Property.HiddenTextLineHeight: IgnoreHiddenCharsForLineCalculation = value; break;
                     case Property.ConsiderWrapPosition: ConsiderWrapOnObjectPosition = value; break;
@@ -626,6 +629,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
-        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, Count
+        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, Count
     }
 }

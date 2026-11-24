@@ -63,6 +63,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool hasUnqualifiedFloatingPictureClipping;
     private bool? tableRowKeep;
     private bool hasUnqualifiedTableRowKeep;
+    private bool? rowHeightIncludesBorders;
+    private bool hasUnqualifiedRowHeightPolicy;
     private bool checkWhitespaceLineHeight;
     private bool hasUnqualifiedWhitespaceLineHeight;
     private bool? ignoreHiddenTextLineHeight;
@@ -118,6 +120,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         checkFloatingPictureClipping = settings.HasFloatingPictureClippingPolicy;
         noClippingWithWrapPolygon = settings.NoClippingWithWrapPolygon;
         tableRowKeep = settings.TableRowKeep;
+        rowHeightIncludesBorders = settings.RowHeightIncludesBorders;
         checkWhitespaceLineHeight = settings.HasWhitespaceLineHeightPolicy;
         ignoreHiddenTextLineHeight = settings.IgnoreHiddenCharsForLineCalculation;
         tabPlacement = settings.TabPlacement;
@@ -533,8 +536,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && noteBody is null && !layouts.MultipleColumns;
         var width = bodyCellGeometry || !textBoxStory && (contentNeeds.TextBoxes || storyNeeds.TextBoxes) && !layouts.MultipleColumns
             ? ContainerWidth() : 0;
-        var table = new OdtTableReader(tables, stylesDocument, width, budget, context);
+        var table = new OdtTableReader(tables, stylesDocument, width,
+            hasUnqualifiedRowHeightPolicy ? null : rowHeightIncludesBorders, budget, context);
         await table.WriteAsync(xml, writer, WriteCellAsync, WriteEmptyTableCellAsync, suppressIdentities).ConfigureAwait(false);
+        hasUnqualifiedRowHeightPolicy |= table.HasUnqualifiedRowHeightPolicy;
         if (!textBoxStory && !commentBody && deletionBody is null)
         {
             hasParagraphOrCellShading |= table.HasCellShading;
@@ -1446,7 +1451,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
             && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
-            && !hasUnqualifiedTableRowKeep && !hasUnqualifiedWhitespaceLineHeight && !hasUnqualifiedHiddenTextLineHeight
+            && !hasUnqualifiedTableRowKeep && !hasUnqualifiedRowHeightPolicy && !hasUnqualifiedWhitespaceLineHeight && !hasUnqualifiedHiddenTextLineHeight
             && unqualifiedTabPlacement == TabPlacementPolicy.None
             && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None && !paintOrderMayDiffer && !headerFooterMayBeCovered
             && !cellAlignmentMayDiffer) { return alignFloatingCellsAtTop; }
@@ -1479,6 +1484,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 context.Unsupported(tableRowKeep == false
                     ? "TableRowKeep=false disables row keeps based on paragraph formatting in Writer. Lossy conversion retains the paragraph keeps and native Word pagination."
                     : "TableRowKeep=true has no qualified row-keep mapping for this table structure. Lossy conversion retains the paragraph keeps and native Word pagination.");
+            }
+            if (hasUnqualifiedRowHeightPolicy)
+            {
+                context.Unsupported(rowHeightIncludesBorders == false
+                    ? "MinRowHeightInclBorder=false has no qualified mapping for row heights affected by cell padding or borders. Lossy conversion retains the authored heights, padding and borders with Word's native layout."
+                    : "MinRowHeightInclBorder=true has no qualified row-height mapping for these adjacent borders. Lossy conversion retains the authored heights and borders with Word's native layout.");
             }
             if (hasUnqualifiedFormerTextWrapping)
             {
