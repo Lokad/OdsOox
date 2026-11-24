@@ -189,7 +189,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             "AutoCalculate" or "ShowPageBreaks" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders"
                 or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" or "SaveVersionOnClose"
                 or "EmbedFonts" or "IsDocumentShared" or "UpdateFromTemplate" => "boolean",
-            "GridColor" or "ModifyPasswordHash" => "int",
+            "GridColor" or "ModifyPasswordHash" or "ImagePreferredDPI" => "int",
             "LinkUpdateMode" => "short",
             _ => null
         };
@@ -212,6 +212,12 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         { context.Invalid("A spreadsheet configuration property has the wrong scalar type."); }
         xml.CheckAttributes((Config, "name"), (Config, "type"));
         using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
+        if (name == "ImagePreferredDPI")
+        {
+            if (OdfSettings.IsPreferredImageDpiEnabled(text.Value, context))
+            { context.Unsupported("ImagePreferredDPI enables Calc's preferred picture resolution setting. The workbook preference has no native XLSX mapping and is omitted."); }
+            return;
+        }
         var scalar = text.Value.AsSpan().Trim(" \t\r\n");
         if (name == "LinkUpdateMode")
         {

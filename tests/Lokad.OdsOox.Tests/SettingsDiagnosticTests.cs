@@ -194,6 +194,54 @@ public sealed class SettingsDiagnosticTests
     }
 
     [Theory]
+    [InlineData(" 0 ", false)]
+    [InlineData("-1", false)]
+    [InlineData("144", true)]
+    public async Task CalcPreferredImageDpiAdmitsDisabledValuesAndDiagnosesAnEnabledPreference(string value, bool enabled)
+    {
+        using var baseline = Source(false, Group(""));
+        using var source = Source(false, Group(Item("ImagePreferredDPI", "int", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await Convert(false, baseline, UnsupportedContentHandling.Strict, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        if (!enabled)
+        {
+            Assert.Equal(expected, await Convert(false, source, UnsupportedContentHandling.Strict, sink, CancellationToken.None));
+            Assert.Empty(sink.Diagnostics);
+            return;
+        }
+
+        var error = await Assert.ThrowsAsync<ConversionException>(
+            () => Convert(false, source, UnsupportedContentHandling.Strict, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains("ImagePreferredDPI", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        Assert.Equal(expected, await Convert(false, source, UnsupportedContentHandling.AllowLossy, sink, CancellationToken.None));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
+    [Theory]
+    [InlineData("string", "0", false)]
+    [InlineData("int", "2147483648", false)]
+    [InlineData("int", "0", true)]
+    public async Task CalcPreferredImageDpiRequiresOneSignedInteger(string type, string value, bool duplicate)
+    {
+        var item = Item("ImagePreferredDPI", type, value);
+        using var source = Source(false, Group(duplicate ? item + item : item));
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            source.Position = 0;
+            var failure = await Assert.ThrowsAsync<ConversionException>(
+                () => Convert(false, source, policy, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, failure.Failure);
+            Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        }
+    }
+
+    [Theory]
     [InlineData(false, "false")]
     [InlineData(false, "true")]
     [InlineData(true, " 0 ")]

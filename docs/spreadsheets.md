@@ -1120,6 +1120,9 @@ state for every saved mode.
 
 See [editor save settings](properties.md#editor-save-settings) for user attribution and versions.
 
+`ImagePreferredDPI` accepts zero and negative integers as disabled. A positive value stores a
+preferred picture resolution in Calc's document properties and requires loss permission.
+
 `EmbedFonts=false` and `IsDocumentShared=false` use the native defaults for workbook saves
 and legacy sharing. Enabled values, font selection settings and embedded spreadsheet font
 assets require loss permission.

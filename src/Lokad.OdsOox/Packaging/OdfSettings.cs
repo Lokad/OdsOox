@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Globalization;
 using System.Text;
 using System.Xml;
 
@@ -43,6 +44,13 @@ internal static class OdfSettings
     {
         if (enabled)
         { context.Unsupported("SaveVersionOnClose=true requests an automatic in-file version on close; that policy has no native mapping and is omitted."); }
+    }
+
+    public static bool IsPreferredImageDpiEnabled(ReadOnlySpan<char> scalar, ConversionContext context)
+    {
+        if (!int.TryParse(scalar.Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var dpi))
+        { context.Invalid("ImagePreferredDPI is invalid for its int scalar type."); }
+        return dpi > 0;
     }
 
     public static async Task ReadPrintSettingAsync(XmlPart xml, IMemoryBudget budget, ConversionContext context, PrintSetting setting)

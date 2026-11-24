@@ -329,9 +329,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 }
                 if (property == Property.PreferredImageDpi)
                 {
-                    if (!int.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var dpi))
-                    { context.Invalid("ImagePreferredDPI is invalid for its int scalar type."); }
-                    if (dpi > 0)
+                    if (OdfSettings.IsPreferredImageDpiEnabled(scalar.Value, context))
                     { context.Unsupported("ImagePreferredDPI sets the physical size of newly inserted pictures in Writer. Lossy conversion keeps existing pictures and uses Word's default insertion size."); }
                     continue;
                 }
