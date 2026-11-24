@@ -98,9 +98,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
             ? new DocumentInlineDrawings(settings.InlineDrawingPolicies, graphics, budget, context) : null;
         var checkInlineMath = settings.HasMathBaselineAlignment && !package.HasEquationParts;
+        var styleReader = StyleReader();
         if (package.Contains("styles.xml"))
-        { await ReadStylePartAsync("styles.xml", true, inlineDrawings, checkInlineMath).ConfigureAwait(false); }
-        await ReadStylePartAsync("content.xml", false, inlineDrawings, checkInlineMath).ConfigureAwait(false);
+        { await ReadStylePartAsync("styles.xml", true, styleReader, inlineDrawings, checkInlineMath).ConfigureAwait(false); }
+        await ReadStylePartAsync("content.xml", false, styleReader, inlineDrawings, checkInlineMath).ConfigureAwait(false);
+        if (settings.HasInvertBorderSpacing && styleReader.HasParagraphBorderSpacing)
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("InvertBorderSpacing can change the text inset of paragraphs with borders, padding or shadows. Lossy conversion omits the unmapped paragraph layout."); }
+            finally { context.Part = part; }
+        }
         if (settings.HasMathBaselineAlignment && (package.HasEquationParts || hasInlineEquation))
         {
             var part = context.Part; context.Part = "settings.xml";
@@ -226,14 +233,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { context.Part = part; }
     }
 
-    private async Task ReadStylePartAsync(string part, bool document, DocumentInlineDrawings? inlineDrawings, bool checkInlineMath)
+    private async Task ReadStylePartAsync(string part, bool document, OdtStyleReader styleReader, DocumentInlineDrawings? inlineDrawings, bool checkInlineMath)
     {
         await using var stream = await package.OpenPartAsync(part).ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
         var root = false;
         var body = false;
         var containers = new HashSet<string>(StringComparer.Ordinal);
-        var styleReader = new OdtStyleReader(styles, numbering, tables, graphics, pages, context);
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;

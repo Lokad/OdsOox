@@ -11,6 +11,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
+    public bool HasParagraphBorderSpacing { get; private set; }
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
     public void UseTextOpacity() => styles.UseTextOpacity();
     public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => styles.ResolveFonts(run, aliases, document);
@@ -578,11 +579,26 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (keep is not ("auto" or "always")) { context.Invalid("A paragraph keep property is invalid."); }
                 format = name == "keep-with-next" ? format with { KeepNext = keep == "always" } : format with { KeepLines = keep == "always" };
             }
-            else { xml.Unsupported("This paragraph property has no preservation mapping."); }
+            else
+            {
+                HasParagraphBorderSpacing = HasParagraphBorderSpacing || AffectsBorderSpacing(reader.NamespaceURI, name, value.AsSpan().Trim(" \t\r\n"));
+                xml.Unsupported("This paragraph property has no preservation mapping.");
+            }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
         return format;
+
+        bool AffectsBorderSpacing(string ns, string name, ReadOnlySpan<char> value)
+        {
+            if (ns == Style && name == "shadow" || ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom")
+            { return !value.SequenceEqual("none"); }
+            if (ns != Fo || name is not ("padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom")) { return false; }
+            // Test for an exact zero before converting to native units.
+            return OdfLexical.LengthUnit(value) == OdfLengthUnit.Unknown
+                || value[..^2].TrimStart('+').IndexOfAnyExcept("0.") >= 0
+                || OdfLexical.SignedDecimal(value[..^2], context.CancellationToken) != DecimalSyntax.Valid;
+        }
     }
 
     private int ReadHyphenationInteger(string value, string property, int maximum)

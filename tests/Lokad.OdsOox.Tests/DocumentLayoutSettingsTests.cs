@@ -601,6 +601,80 @@ public sealed class DocumentLayoutSettingsTests
         }
     }
 
+    [Theory]
+    [InlineData("false")]
+    [InlineData(" &#x9;1 ")]
+    public async Task InvertBorderSpacingIsInactiveWithOnlyCellBorders(string value)
+    {
+        const string body = """
+            <text:p>Before</text:p><table:table table:name="T"><table:table-column/><table:table-row>
+            <table:table-cell table:style-name="Cell"><text:p>Keep</text:p></table:table-cell></table:table-row></table:table>
+            """;
+        const string automatic = """
+            <style:style style:name="Cell" style:family="table-cell">
+            <style:table-cell-properties fo:border="1pt solid #123456" fo:padding="3pt"/></style:style>
+            """;
+        using var baseline = TextDocumentConversionTests.Package(body, automatic, "");
+        using var input = TextDocumentConversionTests.Package(body, automatic, "");
+        DocumentSettingsTests.AddSettings(baseline, Group(""));
+        DocumentSettingsTests.AddSettings(input, Group(Item("InvertBorderSpacing", "boolean", value)));
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await TextDocumentConversionTests.ConvertBytes(input));
+    }
+
+    [Theory]
+    [InlineData("fo:border-left=\"1pt solid #123456\"", true, true)]
+    [InlineData("fo:padding-right=\"0.001pt\"", false, true)]
+    [InlineData("style:shadow=\"#000000 2pt 3pt\"", false, true)]
+    [InlineData("fo:border=\"none\" fo:padding=\"0.00in\" style:shadow=\"none\"", true, false)]
+    public async Task InvertBorderSpacingReportsApplicableParagraphLayout(string attributes, bool named, bool applicable)
+    {
+        const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
+        var style = "<style:style style:name=\"Frame\" style:family=\"paragraph\"><style:paragraph-properties "
+            + attributes + "/></style:style>";
+        using var baseline = Package();
+        using var input = Package();
+        DocumentSettingsTests.AddSettings(baseline, Group(""));
+        DocumentSettingsTests.AddSettings(input, Group(Item("InvertBorderSpacing", "boolean", named ? "false" : "true")));
+
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal(named ? "styles.xml" : "content.xml", strict.Diagnostic.Part);
+        Assert.Contains("paragraph property", strict.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var baselineSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await DocumentSettingsTests.Convert(baseline, UnsupportedContentHandling.AllowLossy, baselineSink),
+            await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        if (applicable)
+        {
+            var warning = Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Part == "settings.xml");
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+            Assert.Contains("InvertBorderSpacing can change the text inset", warning.Message, StringComparison.Ordinal);
+        }
+        Assert.Equal(baselineSink.Diagnostics, sink.Diagnostics.Where(diagnostic => diagnostic.Part != "settings.xml"));
+        Assert.Equal(baselineSink.Diagnostics.Count + (applicable ? 1 : 0), sink.Diagnostics.Count);
+
+        MemoryStream Package() => TextDocumentConversionTests.Package(body, named ? "" : style, named ? "<office:styles>" + style + "</office:styles>" : "");
+    }
+
+    [Theory]
+    [InlineData("boolean", "2")]
+    [InlineData("string", "true")]
+    public async Task InvertBorderSpacingRequiresAnOdfBoolean(string type, string value)
+    {
+        using var input = Source("InvertBorderSpacing", type, value);
+        await Invalid(input);
+    }
+
+    [Fact]
+    public async Task InvertBorderSpacingRejectsDuplicateDeclarations()
+    {
+        using var input = TextDocumentConversionTests.Package("<text:p>Keep</text:p>", "", "");
+        DocumentSettingsTests.AddSettings(input, Group(Item("InvertBorderSpacing", "boolean", "false") + Item("InvertBorderSpacing", "boolean", "true")));
+        await Invalid(input);
+    }
+
     [Fact]
     public async Task WhitespaceAndBooleanAliasesProduceIdenticalNativeBytes()
     {
