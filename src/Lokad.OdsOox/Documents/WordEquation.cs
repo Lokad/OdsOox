@@ -4,7 +4,8 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReservation memory, bool hasTransparency) : IDisposable
+internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReservation memory, bool hasTransparency,
+    WordEquation.MathSourceSizes sourceSizes, bool writerSizing) : IDisposable
 {
     private const string MathMl = "http://www.w3.org/1998/Math/MathML";
     private const int MaximumMathDepth = 64;
@@ -93,11 +94,19 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var reservation = context.Reserve(budget, 4096);
             try
             {
-                var parser = new Parser(reservation, context);
+                Func<Task<MathSourceSizes>>? sizes = null;
+                if (part is not null)
+                {
+                    var settings = part[..(part.LastIndexOf('/') + 1)] + "settings.xml";
+                    if (package.IsDeclaredXml(settings))
+                    { sizes = () => package.ReadNestedPartAsync(settings, xmlPart => ReadSourceSizesAsync(xmlPart, budget, context)); }
+                }
+                var parser = new Parser(reservation, context, sizes);
                 var node = part is not null
                     ? await package.ReadNestedPartAsync(part, parser.ReadPartAsync).ConfigureAwait(false)
                     : await parser.ReadMathAsync(xml).ConfigureAwait(false);
-                if (node is not null) { return new WordEquation(node, reservation, parser.HasTransparency); }
+                if (node is not null)
+                { return new WordEquation(node, reservation, parser.HasTransparency, parser.SourceSizes, parser.WriterSizing); }
             }
             catch { reservation.Dispose(); throw; }
             reservation.Dispose();
@@ -105,24 +114,45 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         }
     }
 
-    public async Task WriteAsync(XmlWriter writer, ConversionContext context)
+    public async Task WriteAsync(XmlWriter writer, ConversionContext context, decimal inheritedHalfPoints)
     {
         MathStyleChange appearance = default;
         var authoredAppearance = false;
         MathPaint? paint = null;
+        OdtFontSize? size = writerSizing && sourceSizes.Base != inheritedHalfPoints
+            ? OdtFontSize.Absolute(sourceSizes.Base, context) : null;
+        var authoredSize = size is not null;
+        var reduced = false;
         await Start("oMath").ConfigureAwait(false);
         await WriteNodeAsync(root).ConfigureAwait(false);
         await End().ConfigureAwait(false);
 
-        Task WriteNodeAsync(Node node) => node.Paint is { } color ? WriteColoredNodeAsync(node, color) : WriteNodeBodyAsync(node);
+        Task WriteNodeAsync(Node node) => node.Paint is not null || node.Size is not null ? WriteScopedNodeAsync(node) : WriteNodeBodyAsync(node);
 
-        async Task WriteColoredNodeAsync(Node node, MathPaint color)
+        async Task WriteScopedNodeAsync(Node node)
         {
-            var inherited = paint;
-            paint = color;
-            try { await WriteNodeBodyAsync(node).ConfigureAwait(false); }
-            finally { paint = inherited; }
+            var outer = (paint, size, authoredSize);
+            paint = node.Paint ?? paint;
+            var lift = false;
+            if (node.Size is { } scoped && ResolveSize(scoped) is { } resolved)
+            {
+                size = resolved;
+                authoredSize = node.WriterSize || scoped.Relative && authoredSize;
+                lift = reduced && (authoredSize || !scoped.Relative);
+            }
+            try
+            {
+                if (lift) { await StartFullSizeBoxAsync().ConfigureAwait(false); }
+                try { await WriteNodeBodyAsync(node).ConfigureAwait(false); }
+                finally { if (lift) { reduced = true; } }
+                if (lift) { await EndBoxAsync().ConfigureAwait(false); }
+            }
+            finally { (paint, size, authoredSize) = outer; }
         }
+
+        OdtFontSize? ResolveSize(OdtFontSize change) => change.Relative
+            ? change.Resolve(size ?? new(inheritedHalfPoints, FontSizeKind.Absolute), context)
+            : OdtFontSize.Absolute(change.Value, context);
 
         async Task WriteNodeBodyAsync(Node node)
         {
@@ -149,7 +179,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     await Value("pos", below ? "bot" : "top").ConfigureAwait(false);
                     await Value("vertJc", below ? "top" : "bot").ConfigureAwait(false);
                 }
-                await WriteControlPaintAsync(accent.Paint ?? paint).ConfigureAwait(false);
+                await WriteControlFormattingAsync(accent.Paint ?? paint, size).ConfigureAwait(false);
                 await End().ConfigureAwait(false);
                 await Argument("e", node.Children[0]).ConfigureAwait(false);
                 await End().ConfigureAwait(false);
@@ -177,7 +207,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 else { await Value("sty", style is { } scoped ? NativeMathStyle(scoped) : node.Style).ConfigureAwait(false); }
                 await End().ConfigureAwait(false);
                 var textStyle = normalText ? style : null;
-                if (textStyle is not null || paint is not null)
+                if (textStyle is not null || paint is not null || size is not null)
                 {
                     await DocxWriter.Start(writer, "rPr").ConfigureAwait(false);
                     if (textStyle is { } textVariant)
@@ -185,7 +215,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                         await DocxWriter.Value(writer, "b", (textVariant & MathTextStyle.Bold) != 0 ? "1" : "0").ConfigureAwait(false);
                         await DocxWriter.Value(writer, "i", (textVariant & MathTextStyle.Italic) != 0 ? "1" : "0").ConfigureAwait(false);
                     }
-                    if (paint is { } ink) { await WritePaintAsync(ink).ConfigureAwait(false); }
+                    await WriteRunFormattingAsync(paint, size).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                 }
                 await Start("t").ConfigureAwait(false);
@@ -243,7 +273,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     break;
                 case "mfrac":
                     await Start("f").ConfigureAwait(false);
-                    if (node.Fraction != FractionLayout.Bar || paint is not null)
+                    if (node.Fraction != FractionLayout.Bar || paint is not null || size is not null)
                     {
                         await Start("fPr").ConfigureAwait(false);
                         if (node.Fraction != FractionLayout.Bar)
@@ -251,22 +281,28 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                             await Value("type", node.Fraction switch
                             { FractionLayout.NoBar => "noBar", FractionLayout.Linear => "lin", _ => "skw" }).ConfigureAwait(false);
                         }
-                        await WriteControlPaintAsync(paint).ConfigureAwait(false);
+                        await WriteControlFormattingAsync(paint, size).ConfigureAwait(false);
                         await End().ConfigureAwait(false);
                     }
-                    await Argument("num", node.Children[0]).ConfigureAwait(false);
-                    await Argument("den", node.Children[1]).ConfigureAwait(false);
+                    var fractionSize = node.Fraction switch
+                    {
+                        FractionLayout.Linear => MathArgumentRole.None,
+                        FractionLayout.Skewed => MathArgumentRole.Diagonal,
+                        _ => MathArgumentRole.Fraction
+                    };
+                    await ArgumentCore("num", node.Children[0], fractionSize).ConfigureAwait(false);
+                    await ArgumentCore("den", node.Children[1], fractionSize).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                     break;
                 case "msqrt":
                 case "mroot":
                     var indexed = node.Name == "mroot";
                     await Start("rad").ConfigureAwait(false);
-                    if (!indexed || paint is not null)
+                    if (!indexed || paint is not null || size is not null)
                     {
                         await Start("radPr").ConfigureAwait(false);
                         if (!indexed) { await Value("degHide", "1").ConfigureAwait(false); }
-                        await WriteControlPaintAsync(paint).ConfigureAwait(false);
+                        await WriteControlFormattingAsync(paint, size).ConfigureAwait(false);
                         await End().ConfigureAwait(false);
                     }
                     if (indexed) { await Argument("deg", node.Children[1]).ConfigureAwait(false); }
@@ -290,25 +326,28 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
         }
 
-        Task WriteControlPaintAsync(MathPaint? color) => color is { } value ? WriteMathControlAsync(value) : Task.CompletedTask;
+        Task WriteControlFormattingAsync(MathPaint? color, OdtFontSize? fontSize)
+            => color is not null || fontSize is not null ? WriteMathControlAsync(color, fontSize) : Task.CompletedTask;
 
-        async Task WriteMathControlAsync(MathPaint color)
+        async Task WriteMathControlAsync(MathPaint? color, OdtFontSize? fontSize)
         {
             await Start("ctrlPr").ConfigureAwait(false);
             await DocxWriter.Start(writer, "rPr").ConfigureAwait(false);
-            await WritePaintAsync(color).ConfigureAwait(false);
+            await WriteRunFormattingAsync(color, fontSize).ConfigureAwait(false);
             await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
 
-        async Task WritePaintAsync(MathPaint paintColor)
+        async Task WriteRunFormattingAsync(MathPaint? color, OdtFontSize? fontSize)
         {
-            var color = paintColor.NativeColor;
-            await DocxWriter.Value(writer, "color", color).ConfigureAwait(false);
-            if (paintColor.Transparency != 0)
+            var rgb = color?.NativeColor;
+            if (rgb is not null) { await DocxWriter.Value(writer, "color", rgb).ConfigureAwait(false); }
+            if (fontSize is { } measurement)
+            { await DocxWriter.Value(writer, "sz", measurement.HalfPoints.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+            if (color is { Transparency: > 0 } paintColor && rgb is not null)
             {
                 var transparency = (paintColor.Transparency * 100000 + 127) / 255;
-                await DocxWriter.WriteTextPaintAsync(writer, color, transparency, false, false).ConfigureAwait(false);
+                await DocxWriter.WriteTextPaintAsync(writer, rgb, transparency, false, false).ConfigureAwait(false);
             }
         }
 
@@ -349,8 +388,9 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             if (centerLower is not null) { await StartBoundAsync("limLow").ConfigureAwait(false); }
             if (centerUpper is not null) { await StartBoundAsync("limUpp").ConfigureAwait(false); }
             await WriteNodeAsync(scripts.Basis).ConfigureAwait(false);
-            if (centerUpper is not null) { await EndBoundAsync("lim", centerUpper).ConfigureAwait(false); }
-            if (centerLower is not null) { await EndBoundAsync("lim", centerLower).ConfigureAwait(false); }
+            var centerSize = scripts.Basis.Accent?.Kind == AccentKind.GroupingBrace ? MathArgumentRole.Brace : MathArgumentRole.Limit;
+            if (centerUpper is not null) { await EndBoundAsync("lim", centerUpper, centerSize).ConfigureAwait(false); }
+            if (centerLower is not null) { await EndBoundAsync("lim", centerLower, centerSize).ConfigureAwait(false); }
             if (hasLeft)
             {
                 await End().ConfigureAwait(false);
@@ -399,7 +439,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 if (between is not null) { await Value("sepChr", between).ConfigureAwait(false); }
                 await Value("endChr", end).ConfigureAwait(false);
                 if (!grow) { await Value("grow", "0").ConfigureAwait(false); }
-                await WriteControlPaintAsync(fence.Paint ?? paint).ConfigureAwait(false);
+                await WriteControlFormattingAsync(fence.Paint ?? paint, size).ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
         }
@@ -422,9 +462,9 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 if (upper is { Vertical: true }) { await StartBoundAsync("limUpp").ConfigureAwait(false); }
                 if (lower is { Vertical: true }) { await StartBoundAsync("limLow").ConfigureAwait(false); }
                 await WriteNodeAsync(head).ConfigureAwait(false);
-                if (lower is { Vertical: true } under) { await EndBoundAsync("lim", under.Expression).ConfigureAwait(false); }
-                if (upper is { Vertical: true } over) { await EndBoundAsync("lim", over.Expression).ConfigureAwait(false); }
-                if (script is { } side) { await EndBoundAsync(subscript ? "sub" : "sup", side.Expression).ConfigureAwait(false); }
+                if (lower is { Vertical: true } under) { await EndBoundAsync("lim", under.Expression, MathArgumentRole.Limit).ConfigureAwait(false); }
+                if (upper is { Vertical: true } over) { await EndBoundAsync("lim", over.Expression, MathArgumentRole.Limit).ConfigureAwait(false); }
+                if (script is { } side) { await EndBoundAsync(subscript ? "sub" : "sup", side.Expression, MathArgumentRole.Index).ConfigureAwait(false); }
                 if (operand is not null)
                 {
                     await End().ConfigureAwait(false);
@@ -440,7 +480,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             await Value("grow", "0").ConfigureAwait(false);
             if (lower is null) { await Value("subHide", "1").ConfigureAwait(false); }
             if (upper is null) { await Value("supHide", "1").ConfigureAwait(false); }
-            await WriteControlPaintAsync(head.Paint ?? paint).ConfigureAwait(false);
+            await WriteControlFormattingAsync(head.Paint ?? paint, head.Size is { } headSize ? ResolveSize(headSize) ?? size : size).ConfigureAwait(false);
             await End().ConfigureAwait(false);
             await OptionalArgumentAsync("sub", lower?.Expression).ConfigureAwait(false);
             await OptionalArgumentAsync("sup", upper?.Expression).ConfigureAwait(false);
@@ -454,10 +494,10 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             await Start(element).ConfigureAwait(false);
             await Start("e").ConfigureAwait(false);
         }
-        async Task EndBoundAsync(string name, Node bound)
+        async Task EndBoundAsync(string name, Node bound, MathArgumentRole sizeRole)
         {
             await End().ConfigureAwait(false);
-            await Argument(name, bound).ConfigureAwait(false);
+            await ArgumentCore(name, bound, sizeRole).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
         Task OptionalArgumentAsync(string name, Node? child) => child is null ? Empty(name) : Argument(name, child);
@@ -521,10 +561,56 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         {
             foreach (var child in nodes) { await WriteNodeAsync(child).ConfigureAwait(false); }
         }
-        async Task Argument(string name, Node child)
+        Task Argument(string name, Node child) => ArgumentCore(name, child, ArgumentRole(name));
+
+        static MathArgumentRole ArgumentRole(string name) => name switch
+        {
+            "sub" or "sup" => MathArgumentRole.Index,
+            "lim" => MathArgumentRole.Limit,
+            "deg" => MathArgumentRole.Degree,
+            _ => MathArgumentRole.None
+        };
+
+        async Task ArgumentCore(string name, Node child, MathArgumentRole sizeRole)
         {
             await Start(name).ConfigureAwait(false);
-            await WriteNodeAsync(child).ConfigureAwait(false);
+            var outer = (reduced, size);
+            var nativeReduced = sizeRole != MathArgumentRole.None;
+            reduced |= nativeReduced;
+            try
+            {
+                // A box resets Word's implicit reduction while leaving its containing argument editable.
+                if (nativeReduced && authoredSize && size is { } basis && child.Size is null)
+                {
+                    var points = sourceSizes.Apply(basis.Value, sizeRole);
+                    if (OdtFontSize.Absolute(points, context) is { } preserved)
+                    {
+                        size = preserved;
+                        await StartFullSizeBoxAsync().ConfigureAwait(false);
+                        await WriteNodeAsync(child).ConfigureAwait(false);
+                        await EndBoxAsync().ConfigureAwait(false);
+                    }
+                    else { await WriteNodeAsync(child).ConfigureAwait(false); }
+                }
+                else { await WriteNodeAsync(child).ConfigureAwait(false); }
+            }
+            finally { (reduced, size) = outer; }
+            await End().ConfigureAwait(false);
+        }
+
+        async Task StartFullSizeBoxAsync()
+        {
+            await Start("box").ConfigureAwait(false);
+            await Start("e").ConfigureAwait(false);
+            await Start("argPr").ConfigureAwait(false);
+            await Value("argSz", "1").ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            reduced = false;
+        }
+
+        async Task EndBoxAsync()
+        {
+            await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
         async Task Value(string name, string value)
@@ -562,6 +648,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         public MathTextStyle? ScopedVariant { get; init; }
         public MathStyleChange? AuthoredStyle { get; set; }
         public MathPaint? Paint { get; set; }
+        public OdtFontSize? Size { get; set; }
+        public bool WriterSize { get; set; }
         public FenceRole Role { get; init; }
         public bool FixedFence { get; init; }
         public Fence? Fence { get; set; }
@@ -576,7 +664,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         public bool PreserveGrouping { get; set; }
     }
 
-    private sealed partial class Parser(IMemoryReservation memory, ConversionContext context)
+    private sealed partial class Parser(IMemoryReservation memory, ConversionContext context, Func<Task<MathSourceSizes>>? readSizes)
     {
         private long retained = 4096;
         private int unmatchedFenceTokens;
@@ -608,7 +696,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             if (nesting == MaximumMathDepth || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
                 or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "mphantom" or "mstyle" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
                 or "mtable" or "mtr" or "mtd" or "mover" or "munder" or "munderover" or "mmultiscripts" or "mprescripts" or "none")
-                || name == "mstyle" && scopedVariant is null && reader.GetAttribute("mathcolor") is null)
+                || name == "mstyle" && scopedVariant is null && reader.GetAttribute("mathcolor") is null && reader.GetAttribute("mathsize") is null)
             {
                 xml.Unsupported("This MathML structure has no native mapping; the equation is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -628,6 +716,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 return new Node(name, null, "", []);
             }
             var paint = ReadMathColor(xml);
+            var size = name == "mstyle" ? ReadMathSize(xml) : null;
             var open = name == "mfenced" ? reader.GetAttribute("open") ?? "(" : "";
             var close = name == "mfenced" ? reader.GetAttribute("close") ?? ")" : "";
             var separators = name == "mfenced" ? reader.GetAttribute("separators") ?? "," : "";
@@ -650,7 +739,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             {
                 if (scopedVariant is null && reader.GetAttribute("mathvariant") is not null)
                 { xml.Unsupported("This MathML style variant has no native mapping; inherited typography is retained."); }
-                xml.CheckAttributes(("", "mathvariant"), ("", "mathcolor"));
+                xml.CheckAttributes(("", "mathvariant"), ("", "mathcolor"), ("", "mathsize"));
             }
             else if (name == "mfrac") { fraction = ReadFractionLayout(xml); }
             else if (limits)
@@ -711,6 +800,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                             starMathSeen = true;
                             xml.CheckAttributes(("", "encoding"));
                             var notation = await ReadLeafAsync(xml, false).ConfigureAwait(false);
+                            if (children.Count == 1 && notation is not null) { await ReadWriterSizesAsync().ConfigureAwait(false); }
                             if (children.Count == 1 && notation is not null && VerifyStarMath(children[0], notation) is { } verified)
                             { children[0] = verified; }
                             else
@@ -773,7 +863,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     { Application = ApplyInlineOperator(children) };
                     children = [argument];
                 }
-                return new Node(name, null, "", children) { ScopedVariant = scopedVariant, Paint = paint };
+                return new Node(name, null, "", children) { ScopedVariant = scopedVariant, Paint = paint, Size = size };
             }
             if (name == "mrow" && ReadExpandedFence(children, paint) is { } fence) { return Colored(fence); }
             if (name == "mtable") { return Colored(ReadMatrix(children, alignments)); }
@@ -898,6 +988,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         {
             var reader = xml.Reader;
             var paint = ReadMathColor(xml);
+            var size = ReadMathSize(xml);
             var variant = reader.GetAttribute("mathvariant");
             var stretchy = name == "mo" ? reader.GetAttribute("stretchy") : null;
             var fence = name == "mo" ? reader.GetAttribute("fence") : null;
@@ -917,10 +1008,10 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 if (!edge && stretchy is not (null or "false"))
                 { xml.Unsupported("Stretching a MathML operator has no qualified inline mapping; the operator text is retained."); }
                 if (edge || separatorToken)
-                { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "fence"), ("", "form"), ("", "separator"), ("", "movablelimits"), ("", "mathcolor")); }
-                else { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "movablelimits"), ("", "mathcolor")); }
+                { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "fence"), ("", "form"), ("", "separator"), ("", "movablelimits"), ("", "mathcolor"), ("", "mathsize")); }
+                else { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "movablelimits"), ("", "mathcolor"), ("", "mathsize")); }
             }
-            else { xml.CheckAttributes(("", "mathvariant"), ("", "mathcolor")); }
+            else { xml.CheckAttributes(("", "mathvariant"), ("", "mathcolor"), ("", "mathsize")); }
             var value = await ReadLeafAsync(xml, true).ConfigureAwait(false);
             if (value is null)
             {
@@ -960,7 +1051,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             else if (name == "mi" && style is (null or "p")) { symbol = ReadNamedLimit(value); }
             return new Node(name, value, style ?? (name == "mi" && Rune.GetRuneAt(value, 0).Utf16SequenceLength == value.Length ? "i" : "p"), [])
-            { Role = role, FixedFence = fixedFence, Symbol = symbol, ExplicitVariant = style is not null, Paint = paint };
+            { Role = role, FixedFence = fixedFence, Symbol = symbol, ExplicitVariant = style is not null, Paint = paint, Size = size };
         }
 
         private void Admit(long bytes)

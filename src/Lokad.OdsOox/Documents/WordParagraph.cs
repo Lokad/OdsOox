@@ -218,7 +218,7 @@ internal sealed partial class WordParagraph : IDisposable
         if (pendingNoteNumberGap) { ReportNoteNumberGap(); }
         terminalLine = null;
         await StartRevisionScopeAsync().ConfigureAwait(false);
-        await equation.WriteAsync(writer, context).ConfigureAwait(false);
+        await equation.WriteAsync(writer, context, EffectiveFont.Size?.Value ?? TextStyles.InitialFontSize.Value).ConfigureAwait(false);
         await EndRevisionScopeAsync().ConfigureAwait(false);
         content = fragmentWritten = true;
     }

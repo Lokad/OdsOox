@@ -76,6 +76,11 @@ internal sealed partial class WordEquation
                 _ => FenceGrowth.Growing
             };
             unmatchedFenceTokens -= children.Count - length;
+            if (hasOpen && first.Size is not null || hasClose && last.Size is not null)
+            {
+                context.Unsupported("An individually sized MathML delimiter mark uses a literal operator to preserve its size.");
+                return Row(children);
+            }
             var inner = Slice(children, start, length);
             var split = SplitArguments(inner, false);
             var paint = (hasOpen ? first.Paint : last.Paint) ?? inherited;
@@ -118,7 +123,7 @@ internal sealed partial class WordEquation
                     : item.Role == FenceRole.Separator;
                 if (!splits || item.Text is not { } value) { continue; }
                 var markerPaint = item.Paint ?? scope;
-                if (index == start || index == children.Count - 1 || starMath && markerPaint is not null
+                if (index == start || index == children.Count - 1 || item.Size is not null || starMath && markerPaint is not null
                     || arguments is not null && (separator != value || paint != markerPaint)) { return null; }
                 separator = value;
                 paint = markerPaint;

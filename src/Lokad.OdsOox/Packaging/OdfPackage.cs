@@ -49,6 +49,7 @@ internal sealed class OdfPackage
     public bool Contains(string part) => identities.ContainsKey(part);
     public bool IsChartPart(string part) => identities.TryGetValue(part, out var entry) && entry.Media == ChartMime;
     public bool IsEquationPart(string part) => identities.TryGetValue(part, out var entry) && entry.Media == FormulaMime;
+    public bool IsDeclaredXml(string part) => identities.TryGetValue(part, out var entry) && entry.XmlDeclaration;
     public bool HasEquationParts { get; private set; }
     public long PartLength(string part) => identities[part].Length;
     public PackageRdf Rdf { get; } = new();
@@ -268,7 +269,8 @@ internal sealed class OdfPackage
                     {
                         identities[name] = identity with { XmlDeclaration = media == "text/xml" };
                     }
-                    else if (mime == TextMime && name.EndsWith("/content.xml", StringComparison.Ordinal))
+                    else if (mime == TextMime && (name.EndsWith("/content.xml", StringComparison.Ordinal)
+                        || name.EndsWith("/settings.xml", StringComparison.Ordinal)))
                     {
                         // The declaration can precede or follow the formula directory.
                         identities[name] = identity with { XmlDeclaration = media == "text/xml" };

@@ -37,6 +37,9 @@ internal sealed partial class WordEquation
             var productNesting = 0;
             MathStyleChange scopedStyle = default;
             var scopedColor = false;
+            var sizedNotation = false;
+            var sizeScoped = false;
+            var halfPoints = SourceSizes.Base;
             var mayHaveLines = expression.Matrix is not null
                 ? notation.AsSpan().Contains("newline", StringComparison.OrdinalIgnoreCase)
                 : notation.AsSpan().TrimEnd(" \t\r\n").EndsWith("newline", StringComparison.OrdinalIgnoreCase);
@@ -52,12 +55,13 @@ internal sealed partial class WordEquation
             { context.Unsupported("A StarMath stack uses native Word array alignment instead of its authored column alignment."); }
             if (fixedReverseSlash)
             { context.Unsupported("A StarMath wide reverse slash uses a fixed reverse slash; both operands remain editable."); }
+            WriterSizing |= sizedNotation;
             return matched;
 
             bool Match(Node node, int enclosingPrecedence)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (node.Paint is not null && node.Name != "mstyle") { return false; }
+                if ((node.Paint is not null || node.Size is not null) && node.Name != "mstyle") { return false; }
                 if (node.Fence is { } fence) { return fence.Paint is null && Delimiter(node, fence); }
                 if (node.Matrix is { } matrix) { return Matrix(node, matrix); }
                 if (node.Accent is { } accent)
@@ -67,7 +71,7 @@ internal sealed partial class WordEquation
                 {
                     var label = node.Children[1];
                     return ProductLeft(node.Children[0].Children[0]) && TakeIdentifier(brace.Command, StringComparison.OrdinalIgnoreCase)
-                        && (label is { Name: "mrow", Children.Count: 0 } ? Take("{") && Take("}") : Power(label));
+                        && (label is { Name: "mrow", Children.Count: 0 } ? Take("{") && Take("}") : AtScriptSize(label, MathArgumentRole.Brace, Power));
                 }
                 if (node.Scripts is { } placement) { return MatchScripts(placement.Basis, placement.Slots); }
                 return node.Name switch
@@ -78,7 +82,7 @@ internal sealed partial class WordEquation
                     "mstyle" => Styled(node),
                     "msqrt" => SquareRoot(node.Children),
                     "mroot" => TakeIdentifier("nroot", StringComparison.OrdinalIgnoreCase)
-                        && Power(node.Children[1]) && Power(node.Children[0]),
+                        && AtScriptSize(node.Children[1], MathArgumentRole.Degree, Power) && Power(node.Children[0]),
                     "msub" or "msup" or "msubsup" => RightScripts(node),
                     "mi" or "mn" or "mtext" => Base(node),
                     "mo" when node.Style == "p" && node.Text is "+" or "=" or "−" or "-" => Take(node.Text == "−" ? "-" : node.Text),
@@ -96,9 +100,10 @@ internal sealed partial class WordEquation
                 if (node.Fraction == FractionLayout.NoBar) { return false; }
                 var (numerator, denominator) = (node.Children[0], node.Children[1]);
                 if (node.Fraction == FractionLayout.Bar && TakeIdentifier("frac", StringComparison.OrdinalIgnoreCase))
-                { return SumArgument(numerator) && SumArgument(denominator); }
-                return ProductLeft(numerator) && (node.Fraction == FractionLayout.Bar ? Take("over")
-                    : TakeIdentifier("wideslash", StringComparison.OrdinalIgnoreCase)) && Power(denominator);
+                { return AtScriptSize(numerator, MathArgumentRole.Fraction, SumArgument) && AtScriptSize(denominator, MathArgumentRole.Fraction, SumArgument); }
+                if (node.Fraction == FractionLayout.Bar)
+                { return AtScriptSize(numerator, MathArgumentRole.Fraction, ProductLeft) && Take("over") && AtScriptSize(denominator, MathArgumentRole.Fraction, Power); }
+                return ProductLeft(numerator) && TakeIdentifier("wideslash", StringComparison.OrdinalIgnoreCase) && Power(denominator);
             }
 
             bool SumArgument(Node node)
@@ -164,12 +169,12 @@ internal sealed partial class WordEquation
                     offset += token.Length;
                     if (!(slot switch
                     {
-                        ScriptSlot.RightLower => Consume(ref rightLower),
-                        ScriptSlot.RightUpper => Consume(ref rightUpper),
-                        ScriptSlot.LeftLower => Consume(ref leftLower),
-                        ScriptSlot.LeftUpper => Consume(ref leftUpper),
-                        ScriptSlot.CenterLower => Consume(ref centerLower),
-                        ScriptSlot.CenterUpper => Consume(ref centerUpper),
+                        ScriptSlot.RightLower => Consume(ref rightLower, MathArgumentRole.Index),
+                        ScriptSlot.RightUpper => Consume(ref rightUpper, MathArgumentRole.Index),
+                        ScriptSlot.LeftLower => Consume(ref leftLower, MathArgumentRole.Index),
+                        ScriptSlot.LeftUpper => Consume(ref leftUpper, MathArgumentRole.Index),
+                        ScriptSlot.CenterLower => Consume(ref centerLower, MathArgumentRole.Limit),
+                        ScriptSlot.CenterUpper => Consume(ref centerUpper, MathArgumentRole.Limit),
                         _ => false
                     })) { return false; }
                     SkipSpace(ref offset);
@@ -177,9 +182,9 @@ internal sealed partial class WordEquation
                 return rightLower is null && rightUpper is null && leftLower is null && leftUpper is null
                     && centerLower is null && centerUpper is null;
 
-                bool Consume(ref Node? argument)
+                bool Consume(ref Node? argument, MathArgumentRole role)
                 {
-                    if (argument is null || !ScriptArgument(argument)) { return false; }
+                    if (argument is null || !AtScriptSize(argument, role, ScriptArgument)) { return false; }
                     argument = null;
                     return true;
                 }
@@ -239,6 +244,23 @@ internal sealed partial class WordEquation
 
             bool Styled(Node node)
             {
+                if (node.Size is { } size)
+                {
+                    if (node.Paint is not null || node.ScopedVariant is not null || !ReadStarMathSize(size, out var resolved)) { return false; }
+                    var outerSize = halfPoints;
+                    var outerScope = sizeScoped;
+                    halfPoints = resolved;
+                    sizeScoped = true;
+                    try
+                    {
+                        if (!PrefixArgument(node.Children[0])) { return false; }
+                        node.Size = new(resolved, FontSizeKind.Absolute);
+                        node.WriterSize = true;
+                        sizedNotation = true;
+                        return true;
+                    }
+                    finally { (halfPoints, sizeScoped) = (outerSize, outerScope); }
+                }
                 if (node.Paint is { } color)
                 {
                     if (node.ScopedVariant is not null || !TakeIdentifier("color", StringComparison.OrdinalIgnoreCase)
@@ -281,6 +303,47 @@ internal sealed partial class WordEquation
                     return true;
                 }
                 finally { scopedStyle = outerStyle; }
+            }
+
+            bool ReadStarMathSize(OdtFontSize presentation, out decimal resolved)
+            {
+                resolved = 0;
+                if (!TakeIdentifier("size", StringComparison.OrdinalIgnoreCase)) { return false; }
+                SkipSpace(ref offset);
+                var operation = offset < notation.Length && notation[offset] is '+' or '-' or '*' or '/' ? notation[offset++] : '\0';
+                SkipSpace(ref offset);
+                var start = offset;
+                while (offset < notation.Length && (char.IsAsciiDigit(notation[offset]) || notation[offset] == '.'))
+                {
+                    if (offset % 4096 == 0) { cancellationToken.ThrowIfCancellationRequested(); }
+                    offset++;
+                }
+                if (!TryPositiveDecimal(notation.AsSpan(start, offset - start), out var amount)) { return false; }
+                if (operation is '*' or '/')
+                {
+                    if (presentation.Kind != FontSizeKind.Percentage || halfPoints <= 0
+                        || (operation == '*' ? amount > 3276m / halfPoints : amount < halfPoints / 3276m)) { return false; }
+                    // Writer exports both operations as factor * 100. Also accept the reciprocal spelling for division.
+                    if (presentation.Value / 100 != amount
+                        && (operation != '/' || presentation.Value != 100m / amount)) { return false; }
+                    resolved = operation == '*' ? halfPoints * amount : halfPoints / amount;
+                }
+                else
+                {
+                    if (presentation.Kind != FontSizeKind.Absolute || amount > 1638) { return false; }
+                    resolved = operation switch { '+' => halfPoints + amount * 2, '-' => halfPoints - amount * 2, _ => amount * 2 };
+                    var exported = operation == '\0' ? resolved : decimal.Round(resolved / 2, 1, MidpointRounding.AwayFromZero) * 2;
+                    if (exported != presentation.Value) { return false; }
+                }
+                return resolved is >= 2 and <= 3276;
+            }
+
+            bool AtScriptSize(Node node, MathArgumentRole role, Func<Node, bool> match)
+            {
+                var outer = halfPoints;
+                halfPoints = SourceSizes.Apply(halfPoints, role);
+                try { return match(node); }
+                finally { halfPoints = outer; }
             }
 
             MathPaint? ReadStarMathColor()
@@ -344,20 +407,20 @@ internal sealed partial class WordEquation
 
             bool Operator(Node node, OperatorApplication application)
             {
-                if (application.Head.Paint is not null) { return false; }
+                if (application.Head.Paint is not null || application.Head.Size is not null) { return false; }
                 var (_, symbol, lower, upper, operand, _) = application;
                 var vertical = application.HasVerticalBounds;
                 if (vertical && !application.Centered && symbol.ExplicitMovableLimits == true) { return false; }
                 if (!Take(symbol.Command)) { return false; }
                 if (lower is { } first && TakeBound(first.Vertical, false, out var firstRelation))
                 {
-                    if (!MatchBound(first.Expression, firstRelation)) { return false; }
+                    if (!MatchBound(first.Expression, firstRelation, first.Vertical)) { return false; }
                     lower = null;
                 }
                 if (upper is { } high && (!TakeBound(high.Vertical, true, out var upperRelation)
-                    || !MatchBound(high.Expression, upperRelation))) { return false; }
+                    || !MatchBound(high.Expression, upperRelation, high.Vertical))) { return false; }
                 if (lower is { } last && (!TakeBound(last.Vertical, false, out var lastRelation)
-                    || !MatchBound(last.Expression, lastRelation))) { return false; }
+                    || !MatchBound(last.Expression, lastRelation, last.Vertical))) { return false; }
                 if (operand is not null && !GroupedOrScriptedAtom(operand)) { return false; }
                 if (vertical && !application.Centered) { node.Application = application with { Centered = true }; }
                 return true;
@@ -368,7 +431,8 @@ internal sealed partial class WordEquation
                     return relation || TakeScript(aboveOrBelow ? (upperBound ? ScriptSlot.CenterUpper : ScriptSlot.CenterLower)
                         : (upperBound ? ScriptSlot.RightUpper : ScriptSlot.RightLower));
                 }
-                bool MatchBound(Node argument, bool relation) => relation ? GroupedOrScriptedAtom(argument) : ScriptArgument(argument);
+                bool MatchBound(Node argument, bool relation, bool isVertical)
+                    => AtScriptSize(argument, isVertical ? MathArgumentRole.Limit : MathArgumentRole.Index, relation ? GroupedOrScriptedAtom : ScriptArgument);
             }
 
             bool Delimiter(Node node, Fence fence)
@@ -572,7 +636,7 @@ internal sealed partial class WordEquation
             }
             bool Base(Node node)
             {
-                if (node.Paint is not null) { return false; }
+                if (node.Paint is not null || node.Size is not null) { return false; }
                 if (node.Text is not { } text) { return false; }
                 if (node.Name == "mn") { return node.Style == "p" && TakeNumber(text); }
                 if (node.Name == "mtext") { return HasStyledArgument() && TakeQuoted(text); }
@@ -610,7 +674,7 @@ internal sealed partial class WordEquation
                     || slantSpecified && TakeGreek(name, uppercase, !italic);
             }
 
-            bool HasStyledArgument() => scopedColor || scopedStyle.Axes != MathTextStyle.Plain;
+            bool HasStyledArgument() => scopedColor || sizeScoped || scopedStyle.Axes != MathTextStyle.Plain;
 
             bool Function(string name)
             {
@@ -821,7 +885,7 @@ internal sealed partial class WordEquation
                 => node.Name is ("mrow" or "mtd") && node.Children.Count >= 3 && IsProductOperator(node.Children[1]);
 
             static bool IsProductOperator(Node node)
-                => node is { Name: "mo", Style: "p", Role: FenceRole.None, Paint: null, Text: "/" or "×" or "⋅" or "∗" or "÷" or "∖" };
+                => node is { Name: "mo", Style: "p", Role: FenceRole.None, Paint: null, Size: null, Text: "/" or "×" or "⋅" or "∗" or "÷" or "∖" };
 
             bool TakeProductOperator(Node node)
             {
