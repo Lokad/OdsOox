@@ -1,10 +1,13 @@
 namespace Lokad.OdsOox;
 
-internal sealed class FrameRelativePictures(int width, int height, FrameSides<long> insets, Action<long> admit) : IDisposable
+internal sealed class FrameRelativePictures(int width, int height, FrameSides<long> insets, FramePictureAnchor? backgroundAnchor, Action<long> admit) : IDisposable
 {
-    private readonly List<ImageFrame> pictures = [];
-    public IReadOnlyList<ImageFrame> Items => pictures;
-    public long Bytes => pictures.Count * 1024L;
+    private readonly List<ImageFrame> foreground = [];
+    private readonly List<ImageFrame> background = [];
+    public IReadOnlyList<ImageFrame> Foreground => foreground;
+    public IReadOnlyList<ImageFrame> Background => background;
+    public FramePictureAnchor? BackgroundAnchor => backgroundAnchor;
+    public long Bytes => (foreground.Count + (long)background.Count) * 1024L;
 
     public (int X, int Y)? Locate(GraphicFormat picture, int? x, int? y, int? pictureWidth, int? pictureHeight)
     {
@@ -14,9 +17,14 @@ internal sealed class FrameRelativePictures(int width, int height, FrameSides<lo
             (insets.Left, insets.Right), (Margin(picture.Left, known.Left), Margin(picture.Right, known.Right)));
         var top = Position(picture.VerticalRelative, picture.Vertical, y, height, pictureHeight.Value,
             (insets.Top, insets.Bottom), (Margin(picture.Top, known.Top), Margin(picture.Bottom, known.Bottom)));
-        if (left is >= 0 && top is >= 0 && left.Value + pictureWidth.Value <= width && top.Value + pictureHeight.Value <= height)
-        { return ((int)left.Value, (int)top.Value); }
-        return null;
+        if (left is not >= 0 || top is not >= 0 || left.Value + pictureWidth.Value > width || top.Value + pictureHeight.Value > height)
+        { return null; }
+        if (picture.Behind != true) { return ((int)left.Value, (int)top.Value); }
+        if (backgroundAnchor is not { } anchor) { return null; }
+        var anchoredX = left.Value + anchor.X;
+        var anchoredY = top.Value + anchor.Y;
+        return (anchoredX, anchoredY) is (>= int.MinValue and <= int.MaxValue, >= int.MinValue and <= int.MaxValue)
+            ? ((int)anchoredX, (int)anchoredY) : null;
 
         static int? Margin(int? value, bool? known) => known == false ? null : value ?? 0;
 
@@ -45,24 +53,24 @@ internal sealed class FrameRelativePictures(int width, int height, FrameSides<lo
         try
         {
             admit(checked(Bytes + 1024));
-            pictures.Add(picture);
+            (picture.BehindText ? background : foreground).Add(picture);
         }
         catch { picture.Dispose(); throw; }
     }
 
     public WordGroup BuildGroup(WordDrawingMember frame, ConversionContext context)
     {
-        pictures.Sort(static (left, right) =>
+        foreground.Sort(static (left, right) =>
         {
             var order = left.ZOrder.CompareTo(right.ZOrder);
             return order != 0 ? order : left.Id.CompareTo(right.Id);
         });
-        var members = new WordDrawingMember[checked(pictures.Count + 1)];
+        var members = new WordDrawingMember[checked(foreground.Count + 1)];
         members[0] = frame;
-        for (var i = 0; i < pictures.Count; i++)
+        for (var i = 0; i < foreground.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            var picture = pictures[i];
+            var picture = foreground[i];
             members[i + 1] = new(picture.Id, picture.Name, picture.Title, picture.Description,
                 new(picture.X, picture.Y, picture.Width, picture.Height), new WordPicture(picture));
         }
@@ -71,6 +79,7 @@ internal sealed class FrameRelativePictures(int width, int height, FrameSides<lo
 
     public void Dispose()
     {
-        foreach (var picture in pictures) { picture.Dispose(); }
+        foreach (var picture in foreground) { picture.Dispose(); }
+        foreach (var picture in background) { picture.Dispose(); }
     }
 }

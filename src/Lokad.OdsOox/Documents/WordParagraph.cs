@@ -318,6 +318,18 @@ internal sealed partial class WordParagraph : IDisposable
         }
         await WordDrawingWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink, context).ConfigureAwait(false);
         await EndRunAsync().ConfigureAwait(false);
+        if (frame is WordShapeFrame textFrame)
+        {
+            foreach (var background in textFrame.BackgroundPictures)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                links.UseImage(background.Image);
+                await StartRunAsync().ConfigureAwait(false);
+                await WritePropertiesAsync(format, style, background.Baseline, false, null).ConfigureAwait(false);
+                await WordDrawingWriter.WriteAsync(writer, background, null, null, context).ConfigureAwait(false);
+                await EndRunAsync().ConfigureAwait(false);
+            }
+        }
     }
 
     public async Task CharactersAsync(string text)

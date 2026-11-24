@@ -543,8 +543,10 @@ and links. Authored inline pictures stay editable. With loss permission, a fixed
 run-through frame can preserve the offsets of directly attached foreground pictures in an
 editable Word group. Offsets, edge alignment and centering can use the frame or its
 content area when the required insets are known. Word resizes and stacks the pictures with the
-group. Other floating pictures inside text frames require loss permission and become
-inline. A standalone picture occupies its own paragraph.
+group. With loss permission, background pictures in fixed paragraph-anchored frames with
+explicit offsets can use separate behind-text anchors. Moving the frame leaves those pictures
+in place. Other floating pictures require loss permission and become inline. A standalone
+picture occupies its own paragraph.
 Solid backgrounds, uniform borders and padding survive. Fixed frames can join groups.
 Keeping an authored fixed width with nonwrapping text requires loss permission and uses wrapping.
 Width bounds, tables or manual line breaks in automatic-width frames, and Writer's `FrameAutowidthWithMorePara`

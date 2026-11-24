@@ -11,7 +11,8 @@ internal static class OdtTextBoxReader
 {
     public static async Task<TextBoxContent?> ReadAsync(XmlPart xml, GraphicFormat format, int? width, int? height,
         TextBoxWidth widthPolicy, bool grouped, bool inline, WordTextBoxLink? link, bool repeated,
-        bool canGroupPictures, Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, Task<TextBoxBlocks>> writeStory,
+        bool canPlacePictures, FramePictureAnchor? backgroundAnchor,
+        Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, Task<TextBoxBlocks>> writeStory,
         Action<long> admit, ConversionContext context)
     {
         const string Fo = OdtStyleReader.Fo;
@@ -98,7 +99,7 @@ internal static class OdtTextBoxReader
         var label = new XmlSnapshotBuffer(context, capacity => admit(checked(32768L + capacity * 2L + (pictures?.Bytes ?? 0))),
             "An editable text frame story exceeds managed buffer capacity.");
         admit(32768);
-        if (canGroupPictures && !grouped && !inline && !variableWidth && sizing == WordTextBoxSizing.Fixed
+        if (canPlacePictures && !grouped && !inline && !variableWidth && sizing == WordTextBoxSizing.Fixed
             && initialHeight > 0 && format.Wrap == "run-through" && format.Behind != true && link is null && !repeated
             && reader.GetAttribute("chain-next-name", Draw) is null)
         {
@@ -108,7 +109,7 @@ internal static class OdtTextBoxReader
             var insets = new FrameSides<long>(
                 ContentInset(shape.Left, known.Left, borders.Left), ContentInset(shape.Right, known.Right, borders.Right),
                 ContentInset(shape.Top, known.Top, borders.Top), ContentInset(shape.Bottom, known.Bottom, borders.Bottom));
-            pictures = new(resolvedWidth, initialHeight, insets,
+            pictures = new(resolvedWidth, initialHeight, insets, backgroundAnchor,
                 bytes => admit(checked(32768L + label.Capacity * 2L + bytes)));
         }
         try
@@ -143,7 +144,7 @@ internal static class OdtTextBoxReader
                 await writer.FlushAsync().ConfigureAwait(false);
             }
             catch { label.Abort(); throw; }
-            return Frame(label, pictures is { Items.Count: > 0 } ? pictures : null);
+            return Frame(label, pictures is { Bytes: > 0 } ? pictures : null);
         }
         catch { pictures?.Dispose(); throw; }
 

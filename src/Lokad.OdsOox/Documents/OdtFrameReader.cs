@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, bool insideTextBox,
     Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
-    bool canGroupTextBoxPictures, FrameRelativePictures? frameRelativePictures,
+    bool canPlaceTextBoxPictures, FrameRelativePictures? frameRelativePictures,
     TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping, bool noClippingWithWrapPolygon,
     IMemoryBudget budget, ConversionContext context)
 {
@@ -47,9 +47,9 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The drawing order exceeds the native unsigned integer range."); }
             var transformText = reader.GetAttribute("transform", Draw);
             // Writer's default Graphics style can supply a paragraph anchor for a direct frame-anchored picture.
-            var groupPosition = textBoxBlock && anchor == "frame" && format.Anchor is null or "frame" or "paragraph"
+            var picturePosition = textBoxBlock && anchor == "frame" && format.Anchor is null or "frame" or "paragraph"
                 && page is null && transformText is null && format.Shadow.Visible != true
-                && format.Wrap == "run-through" && format.Behind != true
+                && format.Wrap == "run-through"
                 ? frameRelativePictures?.Locate(format, left, top, width, height) : null;
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Draw, "transform"),
                 (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number"), (Svg, "width"), (Svg, "height"), (Svg, "x"), (Svg, "y"));
@@ -151,8 +151,10 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                             var repeated = binding is not null && suppressIdentities;
                             if (repeated)
                             { xml.Unsupported("A repeated linked text frame retains its chain binding only on the first expanded copy."); }
+                            var backgroundAnchor = canPlaceTextBoxPictures
+                                ? OdtDrawingLayout.BackgroundPictureAnchor(anchor, format, paragraph, left, top) : null;
                             textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, boxWidth, grouped, anchor == "as-char",
-                                repeated ? null : binding, repeated, canGroupTextBoxPictures, writeTextBox, Admit, context).ConfigureAwait(false);
+                                repeated ? null : binding, repeated, canPlaceTextBoxPictures, backgroundAnchor, writeTextBox, Admit, context).ConfigureAwait(false);
                             if (textBox?.Shape.Label is { } buffer)
                             { owned = checked(owned + buffer.Capacity + (textBox.Pictures?.Bytes ?? 0)); }
                         }
@@ -213,19 +215,23 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 var textLayout = grouped ? new OdtDrawingLayout(text.Shape.Format, "margin", "paragraph", 0)
                     : OdtDrawingLayout.Resolve(anchor, text.Shape.Format, paragraph, text.Height, y, "text frame", context);
                 var member = new WordDrawingMember(id, textName, title, description, new(x, y, text.Width, text.Height), text.Shape);
-                if (text.Pictures is { } pictures)
+                if (text.Pictures is { Background.Count: > 0 })
+                {
+                    context.Unsupported("Fixed background pictures use separate behind-text anchors in Word. Lossy conversion preserves their initial positions. Moving the text frame leaves the pictures in place.");
+                }
+                if (text.Pictures is { Foreground.Count: > 0 } pictures)
                 {
                     context.Unsupported("Fixed frame-relative pictures use an editable group in Word. Lossy conversion retains their offsets within the frame and uses Word's group resizing and stacking.");
                     var box = new WordDrawingBox(0, 0, text.Width, text.Height);
                     member = new(images.NextDrawingId(), textName, title, description, box,
                         pictures.BuildGroup(member with { Box = box }, context));
                 }
-                var frame = new WordShapeFrame(memory, member, text.Pictures?.Items ?? [])
+                var frame = new WordShapeFrame(memory, member, text.Pictures?.Foreground ?? [])
                 {
                     Id = member.Id, Name = textName, Title = title, Description = description, Anchor = anchor, PhysicalPage = physicalPage,
                     Width = text.Width, Height = text.Height, X = x, Y = y, Format = textLayout.Format,
                     Shadow = text.Shape.Shadow, HorizontalRelative = textLayout.Horizontal, VerticalRelative = textLayout.Vertical,
-                    Baseline = textLayout.Baseline, ZOrder = zOrder
+                    Baseline = textLayout.Baseline, ZOrder = zOrder, BackgroundPictures = text.Pictures?.Background ?? []
                 };
                 textBox = null;
                 return frame;
@@ -236,11 +242,11 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 if (supported && !sawTextBox && !sawEquation) { context.Unsupported("The frame has no supported image payload and is omitted."); }
                 memory.Dispose(); return null;
             }
-            if (textBoxBlock && groupPosition is null)
+            if (textBoxBlock && picturePosition is null)
             {
                 context.Unsupported("A standalone picture inside a text frame requires its own inline paragraph in Word. Lossy conversion retains the picture in that paragraph.");
             }
-            else if (inlineFallback && groupPosition is null)
+            else if (inlineFallback && picturePosition is null)
             {
                 context.Unsupported("Word lays out pictures inside text frames inline. Lossy conversion retains the picture in the frame's text flow.");
             }
@@ -263,6 +269,8 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             var resolvedHeight = height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY);
             var layout = grouped || inlineFallback ? new OdtDrawingLayout(format, "margin", "paragraph", 0)
                 : OdtDrawingLayout.Resolve(anchor, format, paragraph, resolvedHeight, y, "image", context);
+            if (picturePosition is not null && format.Behind == true && frameRelativePictures?.BackgroundAnchor is { } origin)
+            { layout = new(format with { Horizontal = "from-left", Vertical = "from-top" }, origin.Horizontal, origin.Vertical, 0); }
             var rotation = 0;
             if (transformText is not null)
             {
@@ -283,8 +291,8 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             {
                 Image = image, Crop = crop, Rotation = rotation, WrapPolygon = polygon, ClipToWrapPolygon = !noClippingWithWrapPolygon,
                 Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
-                Format = layout.Format, Anchor = inlineFallback && groupPosition is null ? "as-char" : anchor, PhysicalPage = physicalPage,
-                Width = resolvedWidth, Height = resolvedHeight, X = groupPosition?.X ?? x, Y = groupPosition?.Y ?? y,
+                Format = layout.Format, Anchor = inlineFallback && picturePosition is null ? "as-char" : anchor, PhysicalPage = physicalPage,
+                Width = resolvedWidth, Height = resolvedHeight, X = picturePosition?.X ?? x, Y = picturePosition?.Y ?? y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder
             };

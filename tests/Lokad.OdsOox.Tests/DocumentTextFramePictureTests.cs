@@ -110,7 +110,6 @@ public sealed class DocumentTextFramePictureTests
     }
 
     [Theory]
-    [InlineData("run-through", "background", "frame", 12)]
     [InlineData("parallel", "foreground", "frame", 12)]
     [InlineData("run-through", "foreground", "page", 12)]
     [InlineData("run-through", "foreground", "frame", 81)]
@@ -123,6 +122,70 @@ public sealed class DocumentTextFramePictureTests
         var doc = Read(zip, "word/document.xml");
         Assert.Empty(doc.Descendants(Group + "wgp"));
         AssertPicture(zip, Assert.Single(doc.Descendants(W + "txbxContent")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BackgroundPicturesUseSeparateAnchorsWithoutChangingForegroundGroups(bool foreground)
+    {
+        using var input = BackgroundPictureSource("from-left", "15pt", 10, foreground);
+        var sink = new DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("Moving the text frame leaves the pictures in place", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Single(sink.Diagnostics);
+
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        Assert.Equal(foreground ? 2 : 1, sink.Diagnostics.Count);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, sink.Diagnostics[0]);
+        var doc = Read(zip, "word/document.xml");
+        var (background, parent) = (Assert.Single(doc.Descendants(Wp + "anchor"), e => (string?)e.Attribute("behindDoc") == "1"),
+            Assert.Single(doc.Descendants(Wp + "anchor"), e => (string?)e.Attribute("behindDoc") == "0"));
+        Assert.Same(background.Ancestors(W + "p").First(), parent.Ancestors(W + "p").First());
+        Assert.Equal("4", (string?)background.Attribute("relativeHeight"));
+        Assert.Equal("Background picture", (string?)Assert.Single(background.Elements(Wp + "docPr")).Attribute("descr"));
+        AssertPosition("positionH", "column", 53);
+        AssertPosition("positionV", "paragraph", 82);
+        AssertImage(zip, background);
+        Assert.Equal("Inside text", Assert.Single(parent.Descendants(W + "txbxContent").Descendants(W + "t")).Value);
+        Assert.Empty(parent.Descendants(Wp + "inline"));
+        Assert.Equal(foreground ? 1 : 0, parent.Descendants(Group + "wgp").Count());
+        if (foreground) { AssertImage(zip, parent); }
+
+        void AssertPosition(string kind, string relative, int points)
+        {
+            var position = Assert.Single(background.Elements(Wp + kind));
+            Assert.Equal(relative, (string?)position.Attribute("relativeFrom"));
+            Assert.Equal(points * 12700, (int?)Assert.Single(position.Elements(Wp + "posOffset")));
+        }
+    }
+
+    [Theory]
+    [InlineData("center", "15pt", 10)]
+    [InlineData("from-left", "15pt", 175)]
+    [InlineData("from-left", "169090pt", 10)]
+    public async Task BackgroundPicturesRemainInlineWhenTheDetachedOffsetCannotBeRepresented(string horizontal, string parentX, int offset)
+    {
+        using var input = BackgroundPictureSource(horizontal, parentX, offset, false);
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        Assert.Contains("its own inline paragraph", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        var doc = Read(zip, "word/document.xml");
+        Assert.Equal("0", (string?)Assert.Single(doc.Descendants(Wp + "anchor")).Attribute("behindDoc"));
+        AssertPicture(zip, Assert.Single(doc.Descendants(W + "txbxContent")), "Background picture");
+    }
+
+    [Fact]
+    public async Task DetachedBackgroundPicturesRefundMemoryOnRefusalAndCancellation()
+    {
+        using var input = BackgroundPictureSource("from-left", "15pt", 10, true);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(),
+            (source, output, budget, sink, cancellationToken) => TextDocumentConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.AllowLossy), budget, sink, cancellationToken),
+            32 * 1024 * 1024);
     }
 
     [Theory]
@@ -245,14 +308,16 @@ public sealed class DocumentTextFramePictureTests
         Assert.Equal("inside after", string.Concat(runs.Skip(position + 1).SelectMany(run => run.Elements(W + "t")).Select(t => t.Value)).Trim());
     }
 
-    private static void AssertPicture(ZipArchive zip, XElement container)
+    private static void AssertPicture(ZipArchive zip, XElement container) => AssertPicture(zip, container, "Nested picture");
+
+    private static void AssertPicture(ZipArchive zip, XElement container, string description)
     {
         Assert.Empty(container.Descendants(Wp + "anchor"));
         var inline = Assert.Single(container.Descendants(Wp + "inline"));
         var extent = Assert.Single(inline.Elements(Wp + "extent"));
         Assert.Equal(30 * 12700, (int?)extent.Attribute("cx"));
         Assert.Equal(20 * 12700, (int?)extent.Attribute("cy"));
-        Assert.Equal("Nested picture", (string?)Assert.Single(inline.Elements(Wp + "docPr")).Attribute("descr"));
+        Assert.Equal(description, (string?)Assert.Single(inline.Elements(Wp + "docPr")).Attribute("descr"));
         AssertImage(zip, inline);
     }
 
@@ -304,6 +369,28 @@ public sealed class DocumentTextFramePictureTests
                 .Replace("draw:name=\"test\"", $"draw:name=\"{name}\"", StringComparison.Ordinal)
                 .Replace("text:anchor-type=\"as-char\"", "text:anchor-type=\"frame\"", StringComparison.Ordinal)
                 .Replace("</draw:frame>", "<svg:desc>Nested picture</svg:desc></draw:frame>", StringComparison.Ordinal);
+    }
+
+    private static MemoryStream BackgroundPictureSource(string horizontal, string parentX, int offset, bool foreground)
+    {
+        var picture = Frame($"svg:x=\"{offset}pt\" svg:width=\"30pt\" svg:height=\"20pt\" draw:z-index=\"4\"")
+            .Replace("text:anchor-type=\"as-char\"", "text:anchor-type=\"frame\"", StringComparison.Ordinal)
+            .Replace("</draw:frame>", "<svg:desc>Background picture</svg:desc></draw:frame>", StringComparison.Ordinal);
+        var additional = foreground ? picture.Replace("draw:style-name=\"I\"", "draw:style-name=\"Foreground\"", StringComparison.Ordinal)
+            .Replace("draw:name=\"test\"", "draw:name=\"Foreground\"", StringComparison.Ordinal) : "";
+        var parentStyle = PicturePosition("run-through", "foreground", horizontal, "from-top", "paragraph", "paragraph");
+        var pictureStyle = PicturePosition("run-through", "background", "from-left", "bottom", "frame-content", "frame-content");
+        return ImagePackage($"""
+            <text:p>Body text
+              <draw:frame draw:name="Parent" draw:style-name="Parent" text:anchor-type="paragraph" svg:x="{parentX}" svg:y="20pt" svg:width="200pt" svg:height="100pt">
+                <draw:text-box>{picture}{additional}<text:p>Inside text</text:p></draw:text-box>
+              </draw:frame>
+            </text:p>
+            """, $"""
+            <style:style style:name="Parent" style:family="graphic"><style:graphic-properties {parentStyle} {AsymmetricInsets}/></style:style>
+            <style:style style:name="I" style:family="graphic"><style:graphic-properties {pictureStyle} fo:margin-bottom="3pt"/></style:style>
+            <style:style style:name="Foreground" style:family="graphic"><style:graphic-properties {pictureStyle.Replace("style:run-through=\"background\"", "style:run-through=\"foreground\"", StringComparison.Ordinal)} fo:margin-bottom="3pt"/></style:style>
+            """, "", Png, "image/png");
     }
 
     private static MemoryStream Source(string anchor, bool fromStyle, bool nested)

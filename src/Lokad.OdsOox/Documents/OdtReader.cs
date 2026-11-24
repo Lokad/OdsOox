@@ -1342,11 +1342,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 !stylesDocument && !commentBody && noteBody is null && cellDepth == 0 && !layouts.MultipleColumns && pageLimit is null,
                 expandTextFramesForMultipleParagraphs);
         }
-        var canGroupTextBoxPictures = !textBoxStory && !stylesDocument && !commentBody && noteBody is null
+        var canPlaceTextBoxPictures = !textBoxStory && !stylesDocument && !commentBody && noteBody is null
             && deletionBody is null && cellDepth == 0 && pageLimit is null;
         var frames = new OdtFrameReader(package, images, graphics, StyleReader(), stylesDocument, textBoxStory,
             textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync, boxWidth,
-            canGroupTextBoxPictures, pictures,
+            canPlaceTextBoxPictures, pictures,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
             suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, noClippingWithWrapPolygon, budget, context);
         var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
@@ -1365,14 +1365,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (offPageOverride) { pageCaptureNeeds |= PageCaptureNeeds.OffPageOverride; }
             return drawing;
         }
-        if (!textBoxStory && !commentBody && drawing.BehindText)
+        var hasDetachedBackground = drawing is WordShapeFrame { BackgroundPictures.Count: > 0 };
+        if (!textBoxStory && !commentBody && (drawing.BehindText || hasDetachedBackground))
         {
             hasDrawingBehindText = true;
             hasBodyDrawingBehindText |= !stylesDocument;
         }
         if (checkFrameOffsets)
         {
-            if (floatingDrawings < 2) { floatingDrawings++; }
+            if (hasDetachedBackground) { floatingDrawings = 2; }
+            else if (floatingDrawings < 2) { floatingDrawings++; }
             hasWrappingDrawing |= drawing.Format.Wrap != "run-through";
             if (drawing.Anchor is "paragraph" or "char")
             {

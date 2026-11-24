@@ -2,6 +2,8 @@ using System.Globalization;
 
 namespace Lokad.OdsOox;
 
+internal readonly record struct FramePictureAnchor(int X, int Y, string Horizontal, string Vertical);
+
 internal readonly record struct OdtDrawingLayout(GraphicFormat Format, string Horizontal, string Vertical, int Baseline)
 {
     public static bool UsesContour(string anchor, GraphicFormat format)
@@ -15,6 +17,15 @@ internal readonly record struct OdtDrawingLayout(GraphicFormat Format, string Ho
         if (digits.IsEmpty || digits.IndexOfAnyExcept("0123456789") >= 0 || digits.IndexOfAnyExcept('0') < 0)
         { context.Invalid("The physical anchor page must be a positive integer."); }
         return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var page) ? page : null;
+    }
+
+    public static FramePictureAnchor? BackgroundPictureAnchor(string anchor, GraphicFormat format, WordParagraphFormat paragraph, int? x, int? y)
+    {
+        if (anchor != "paragraph" || format.Horizontal != "from-left" || format.Vertical != "from-top"
+            || x is not { } left || y is not { } top) { return null; }
+        var horizontal = HorizontalReference(anchor, format, paragraph);
+        var vertical = VerticalReference(anchor, format);
+        return horizontal is not null && vertical is not null ? new(left, top, horizontal, vertical) : null;
     }
 
     public static OdtDrawingLayout Resolve(string anchor, GraphicFormat format, WordParagraphFormat paragraph, int height, int y, string subject, ConversionContext context)
@@ -39,18 +50,8 @@ internal readonly record struct OdtDrawingLayout(GraphicFormat Format, string Ho
         }
         else
         {
-            horizontalRelative = format.HorizontalRelative switch
-            {
-                null => anchor == "page" ? "page" : anchor == "char" ? "character" : "margin",
-                "page" => "page", "page-content" => "margin", "paragraph" => "column", "char" => "character",
-                "paragraph-content" when (paragraph.Left ?? 0) == 0 && (paragraph.Right ?? 0) == 0 => "column",
-                _ => UnsupportedReference("horizontal", "margin")
-            };
-            verticalRelative = format.VerticalRelative switch
-            {
-                null => anchor == "page" ? "page" : "paragraph", "page" => "page", "page-content" => "margin",
-                "paragraph" => "paragraph", _ => UnsupportedReference("vertical", "paragraph")
-            };
+            horizontalRelative = HorizontalReference(anchor, format, paragraph) ?? UnsupportedReference("horizontal", "margin");
+            verticalRelative = VerticalReference(anchor, format) ?? UnsupportedReference("vertical", "paragraph");
             if (format.Horizontal is not (null or "from-left" or "left" or "right" or "center" or "inside" or "outside"))
             { context.Unsupported($"This horizontal {subject} alignment uses its physical offset in lossy mode."); format = format with { Horizontal = "from-left" }; }
             if (format.Vertical is not (null or "from-top" or "top" or "bottom" or "middle"))
@@ -63,4 +64,18 @@ internal readonly record struct OdtDrawingLayout(GraphicFormat Format, string Ho
         long UnsupportedShift() { context.Unsupported($"This inline {subject} vertical alignment uses the baseline in lossy mode."); return 0; }
         string UnsupportedReference(string axis, string fallback) { context.Unsupported($"This {subject} {axis} reference area has no qualified mapping; a native default is used."); return fallback; }
     }
+
+    private static string? HorizontalReference(string anchor, GraphicFormat format, WordParagraphFormat paragraph) => format.HorizontalRelative switch
+    {
+        null => anchor == "page" ? "page" : anchor == "char" ? "character" : "margin",
+        "page" => "page", "page-content" => "margin", "paragraph" => "column", "char" => "character",
+        "paragraph-content" when (paragraph.Left ?? 0) == 0 && (paragraph.Right ?? 0) == 0 => "column",
+        _ => null
+    };
+
+    private static string? VerticalReference(string anchor, GraphicFormat format) => format.VerticalRelative switch
+    {
+        null => anchor == "page" ? "page" : "paragraph", "page" => "page", "page-content" => "margin",
+        "paragraph" => "paragraph", _ => null
+    };
 }
