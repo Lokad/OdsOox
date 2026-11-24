@@ -632,6 +632,14 @@ even for the same master, and an assignment on the first block takes precedence.
 inside cells are ignored as ODF requires. Restarts occur only at page starts. Inherited auto clears
 break/restart controls. Ordinary paragraph page breaks keep the current section. Master assignments,
 geometry changes, page-number resets and table boundaries retain section handling.
+Horizontal Writer line-only grids with Word-compatible metrics and explicit base and
+zero ruby heights become editable section grids. Paragraph snap settings inherit and
+can be reset. Centered grids, reserved ruby baselines, and visible or printed rules
+require loss permission. On snapped body paragraphs, exact spacing, proportional
+spacing other than 100%, and minimum spacing above the grid pitch also require it.
+Lossy conversion retains the physical margins, authored spacing and any representable
+pitch. An explicit `MsWordCompGridMetrics=false` also requires loss permission because
+it changes CJK line metrics outside the grid.
 With Writer's `TreatSingleColumnBreakAsPageBreak=true`, a column break before a later
 single-column body paragraph starts a page and stays editable as a column break. Dormant
 initial and break-after controls require loss permission. With `false`, loss permission

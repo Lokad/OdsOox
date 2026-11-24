@@ -107,6 +107,11 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             var firstPage = master is { Length: > 0 } ? !hasBlock || master != activeMaster : !hasBlock && activeMaster is not null;
             var nextPage = master is { Length: > 0 } ? pages.Master(master) : page;
             pages.SelectPage(nextPage);
+            if (!table && nextPage.LinePitch is { } pitch && format.Paragraph.SnapToGrid != false
+                && format.Paragraph.LineSpacing is { } spacing
+                && (spacing.Rule == WordLineSpacingRule.Exact || spacing is { Rule: WordLineSpacingRule.Auto, Value: not 240 }
+                    || spacing.Rule == WordLineSpacingRule.AtLeast && spacing.Value > pitch))
+            { context.Unsupported("The authored paragraph line spacing uses different metrics with a snapped line grid in Word. Lossy conversion retains the spacing and grid pitch."); }
             var columns = region ?? nextPage.Columns;
             MultipleColumns |= columns.Count > 1;
             HasMultiColumnPages |= nextPage.Columns.Count > 1;

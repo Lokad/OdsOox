@@ -462,6 +462,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (reader.NamespaceURI == Fo && name == "line-height"
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
             if (reader.NamespaceURI == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
+            else if (reader.NamespaceURI == Style && name == "snap-to-layout-grid")
+            {
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var snap))
+                { context.Invalid("Paragraph grid snapping requires a Boolean value."); }
+                format = format with { SnapToGrid = snap };
+            }
             else if (reader.NamespaceURI == Style && name == "font-independent-line-spacing")
             {
                 if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var independent))

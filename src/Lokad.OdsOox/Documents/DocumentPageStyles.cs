@@ -17,6 +17,7 @@ internal sealed record PagePatch
     public int? Top { get; init; }
     public int? Bottom { get; init; }
     public int? Gutter { get; init; }
+    public int? LinePitch { get; init; }
     public bool? RightGutter { get; init; }
     public bool? Landscape { get; init; }
     public bool? Mirrored { get; init; }
@@ -30,6 +31,7 @@ internal sealed record PagePatch
     {
         Width = child.Width ?? Width, Height = child.Height ?? Height, Left = child.Left ?? Left, Right = child.Right ?? Right,
         Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom, Gutter = child.Gutter ?? Gutter,
+        LinePitch = child.LinePitch ?? LinePitch,
         RightGutter = child.RightGutter ?? RightGutter, Landscape = child.Landscape ?? Landscape, Mirrored = child.Mirrored ?? Mirrored,
         NumberFormat = child.NumberFormat ?? NumberFormat, Vertical = child.Vertical ?? Vertical, Columns = child.Columns ?? Columns,
         Header = child.Header is null ? Header : Header?.Overlay(child.Header) ?? child.Header,
@@ -41,6 +43,7 @@ internal sealed record PagePatch
 internal sealed record PageGeometry(int Width, int Height, int Left, int Right, int Top, int Bottom, bool Landscape, string? NumberFormat, string? Vertical, DocumentColumns Columns)
 {
     public int Gutter { get; init; }
+    public int? LinePitch { get; init; }
     public bool GutterAtTop { get; init; }
     public bool RightGutter { get; init; }
     public bool Mirrored { get; init; }
@@ -74,15 +77,17 @@ internal sealed class DocumentPageStyles : IDisposable
     private bool mixedSeparators;
     public DocumentFootnoteSeparator? FootnoteSeparator { get; private set; }
     public bool MirrorMargins => selectedMirroring == true;
+    public bool UsesWordGridMetrics { get; }
     public int? MinimumBodyWidth { get; private set; }
     public bool HasPageSettings => standard is not null || InitialMaster is not null || Stories.Any || LineNumbering?.Enabled == true;
     public string? InitialMaster { get; private set; }
     public DocumentStories Stories { get; }
     public DocumentLineNumbering? LineNumbering { get; private set; }
 
-    public DocumentPageStyles(bool gutterAtTop, IMemoryBudget budget, ConversionContext context)
+    public DocumentPageStyles(DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
     {
-        this.gutterAtTop = gutterAtTop;
+        gutterAtTop = settings.GutterAtTop;
+        UsesWordGridMetrics = settings.UsesWordGridMetrics;
         this.context = context;
         Stories = new(budget, context);
         memory = context.Reserve(budget, 0);
@@ -202,6 +207,7 @@ internal sealed class DocumentPageStyles : IDisposable
         var page = new PageGeometry(effective.Width ?? 12240, effective.Height ?? 15840, effective.Left ?? 1440, effective.Right ?? 1440,
             effective.Top ?? 1440, effective.Bottom ?? 1440, effective.Landscape ?? false, effective.NumberFormat ?? "decimal", effective.Vertical, effective.Columns ?? DocumentColumns.Single)
         { HeaderLayout = effective.Header?.Resolve(), FooterLayout = effective.Footer?.Resolve(),
+            LinePitch = effective.LinePitch is > 0 ? effective.LinePitch : null,
             Gutter = effective.Gutter ?? 0, GutterAtTop = gutterAtTop, RightGutter = effective.RightGutter == true, Mirrored = effective.Mirrored == true,
             FootnoteSeparator = effective.FootnoteSeparator };
         if (page.Width is < 1 or > 31680 || page.Height is < 1 or > 31680)

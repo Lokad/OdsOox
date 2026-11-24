@@ -39,6 +39,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? ShrinkJustifiedLines { get; private set; }
     public bool HasUrlHyphenationPolicy { get; private set; }
     public bool AutomaticIndentIgnoresLineSpacing => automaticIndentIgnoresLineSpacing ?? !configuration;
+    public bool UsesWordGridMetrics { get; private set; }
     public bool? UnbreakableNumberings { get; private set; }
     public bool? FieldAutoUpdate { get; private set; }
     public bool EmptyDatabaseFieldsHideParagraphs { get; private set; }
@@ -192,6 +193,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "AutoFirstLineIndentDisregardLineSpace") => Property.AutomaticIndentIgnoresLineSpacing,
                     (Group.Configuration, "DropCapPunctuation") => Property.DropCapPunctuation,
                     (Group.Configuration, "AdjustTableLineHeightsToGridHeight") => Property.TableGridHeight,
+                    (Group.Configuration, "MsWordCompGridMetrics") => Property.WordGridMetrics,
                     (Group.Configuration, "BalanceSpacesAndIdeographicSpaces") => Property.BalanceSpaces,
                     (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
                     (Group.Configuration, "AddParaTableSpacingAtStart") => Property.PageStartSpacing,
@@ -396,6 +398,11 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     // This only changes drop-cap sizing, which the paragraph property reader already diagnoses.
                     case Property.DropCapPunctuation: break;
                     case Property.TableGridHeight: tableGridHeight = value; break;
+                    case Property.WordGridMetrics:
+                        UsesWordGridMetrics = value;
+                        if (!value)
+                        { context.Unsupported("MsWordCompGridMetrics=false selects Writer's CJK line metrics. Lossy conversion retains native Word line metrics."); }
+                        break;
                     case Property.BalanceSpaces: balanceSpaces = value; break;
                     case Property.ParagraphSpacing: paragraphSpacing = value; break;
                     case Property.PageStartSpacing:
@@ -655,6 +662,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
         VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, PreferredImageDpi,
-        AutomaticIndentIgnoresLineSpacing, DropCapPunctuation, EmptyDatabaseFieldsHideParagraphs, Count
+        AutomaticIndentIgnoresLineSpacing, DropCapPunctuation, EmptyDatabaseFieldsHideParagraphs, WordGridMetrics, Count
     }
 }

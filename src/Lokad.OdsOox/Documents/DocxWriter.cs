@@ -511,6 +511,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         // Containing layouts in this profile are LTR; keep that source reset
         // distinct from explicit LTR throughout style inheritance.
         if (format.Direction is { } direction) { await Value(writer, "bidi", direction == ParagraphDirection.RightToLeft ? "1" : "0").ConfigureAwait(false); }
+        if (format.SnapToGrid is { } snap) { await Value(writer, "snapToGrid", snap ? "1" : "0").ConfigureAwait(false); }
         if (margins.Before is not null || margins.After is not null || format.LineSpacing is not null)
         {
             await Start(writer, "spacing").ConfigureAwait(false);

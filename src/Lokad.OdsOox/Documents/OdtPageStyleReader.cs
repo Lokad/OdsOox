@@ -125,7 +125,10 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
 
     private PagePatch ReadPageProperties(XmlPart xml)
     {
-        var patch = new PagePatch();
+        var mode = xml.Reader.GetAttribute("layout-grid-mode", Style)?.Trim();
+        if (mode is not (null or "none" or "line" or "both"))
+        { context.Invalid("The page layout grid mode is invalid."); }
+        var patch = new PagePatch { LinePitch = mode switch { null => null, "line" => ReadLineGrid(xml), _ => 0 } };
         int? all = null;
         int? gutter = null, legacyGutter = null;
         bool? writingRight = null;
@@ -134,6 +137,9 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         {
             var r = xml.Reader; var name = r.LocalName; var value = r.Value.Trim(); var ns = r.NamespaceURI;
             if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
+            if (mode == "line" && ns == Style && name is "layout-grid-mode" or "layout-grid-base-height" or "layout-grid-ruby-height"
+                or "layout-grid-lines" or "layout-grid-color" or "layout-grid-display" or "layout-grid-print"
+                or "layout-grid-ruby-below" or "layout-grid-base-width" or "layout-grid-snap-to") { continue; }
             if (ns == Fo && name is "page-width" or "page-height")
             { var size = properties.Length(value, 20, false); patch = name == "page-width" ? patch with { Width = size } : patch with { Height = size }; }
             else if (ns == Fo && name is "margin" or "margin-left" or "margin-right" or "margin-top" or "margin-bottom")
@@ -194,6 +200,52 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         { context.Unsupported("Conflicting standard and legacy page gutter widths use the standard value."); }
         return new PagePatch { Left = all, Right = all, Top = all, Bottom = all }.Overlay(patch) with
         { Gutter = gutter ?? legacyGutter, RightGutter = writingRight };
+    }
+
+    private int ReadLineGrid(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        var baseHeight = Length("layout-grid-base-height");
+        var rubyHeight = Length("layout-grid-ruby-height");
+        _ = Length("layout-grid-base-width");
+        _ = Flag("layout-grid-snap-to");
+        _ = Flag("layout-grid-ruby-below");
+        var display = Flag("layout-grid-display");
+        var print = Flag("layout-grid-print");
+        if (reader.GetAttribute("layout-grid-color", Style) is { } color && !OdfLexical.TryRgbColor(color.AsSpan().Trim(), out _))
+        { context.Invalid("The layout grid color is invalid."); }
+        if (reader.GetAttribute("layout-grid-lines", Style) is { } lines)
+        {
+            var digits = lines.AsSpan().Trim();
+            if (digits.StartsWith("+", StringComparison.Ordinal)) { digits = digits[1..]; }
+            if (digits.IndexOfAnyExcept("0123456789") >= 0 || digits.IndexOfAnyInRange('1', '9') < 0)
+            { context.Invalid("The layout grid line count must be a positive integer."); }
+        }
+        if (baseHeight is not { } body || rubyHeight is not { } ruby)
+        {
+            xml.Unsupported("A line grid requires explicit base and ruby heights for native preservation. Lossy conversion omits the grid.");
+            return 0;
+        }
+        var pitch = decimal.Round(body, 0, MidpointRounding.AwayFromZero) + decimal.Round(ruby, 0, MidpointRounding.AwayFromZero);
+        if (pitch is < 1 or > 31680)
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The line grid pitch is outside Word's positive page range."); }
+        if (!pages.UsesWordGridMetrics)
+        { xml.Unsupported("The centered Writer line grid has no qualified native origin and row cap. Lossy conversion preserves the pitch at the top of the page body."); }
+        if (ruby > 0)
+        { xml.Unsupported("The line grid's ruby reservation has no native baseline mapping. Lossy conversion preserves the total pitch."); }
+        if (display || print)
+        { xml.Unsupported("Visible or printed line grid rules have no native mapping. Lossy conversion preserves the line pitch without the rules."); }
+        return (int)pitch;
+
+        decimal? Length(string name) => reader.GetAttribute(name, Style) is { } value
+            ? properties.UnroundedLength(value.Trim(), 20, false, out _) : null;
+        bool Flag(string name)
+        {
+            if (reader.GetAttribute(name, Style) is not { } value) { return false; }
+            if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var flag))
+            { context.Invalid("A layout grid flag is invalid."); }
+            return flag;
+        }
     }
 
     private void ReadSectionProperties(XmlPart xml)

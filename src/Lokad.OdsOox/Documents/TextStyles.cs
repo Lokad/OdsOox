@@ -170,6 +170,7 @@ internal sealed record WordParagraphFormat
     public WordHyphenation Hyphenation { get; init; }
     public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
+    public bool? SnapToGrid { get; init; }
     public bool? ContextualSpacing { get; init; }
     public byte? Orphans { get; init; }
     public byte? Widows { get; init; }
@@ -197,6 +198,7 @@ internal sealed record WordParagraphFormat
         Hyphenation = Hyphenation.Overlay(child.Hyphenation),
         Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
+        SnapToGrid = child.SnapToGrid ?? SnapToGrid,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
         Orphans = child.Orphans ?? Orphans, Widows = child.Widows ?? Widows,
         SuppressLineNumbers = child.SuppressLineNumbers ?? SuppressLineNumbers,

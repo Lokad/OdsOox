@@ -105,6 +105,18 @@ internal static class WordSectionWriter
         if (page.Vertical is { } vertical) { await DocxWriter.Value(writer, "vAlign", vertical).ConfigureAwait(false); }
         if (bindings is not null && section.Start != "continuous") { await DocxWriter.Value(writer, "titlePg", firstPage ? "1" : "0").ConfigureAwait(false); }
         if (page.RightGutter) { await DocxWriter.Value(writer, "rtlGutter", "1").ConfigureAwait(false); }
+        if (page.LinePitch is { } pitch)
+        {
+            if (pitch > page.Height - top - bottom)
+            { context.Unsupported("The line grid exceeds the native body height. Lossy conversion omits the grid."); }
+            else
+            {
+                await DocxWriter.Start(writer, "docGrid").ConfigureAwait(false);
+                await DocxWriter.Attribute(writer, "type", "lines").ConfigureAwait(false);
+                await Attribute("linePitch", pitch).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+        }
         if (pageWideFootnotes)
         {
             // A page can span several continuous sections. Each must declare the same note width.
