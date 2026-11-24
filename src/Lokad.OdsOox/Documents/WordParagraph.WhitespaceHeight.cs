@@ -29,37 +29,47 @@ internal sealed partial class WordParagraph
 
     // Writer can skip whitespace portions on mixed lines. If all runs use the
     // same line metrics, taking their maximum is independent of that choice.
-    // Compare with the paragraph's metrics over the whole paragraph because a
-    // soft wrap can move the whitespace or change the preceding script.
+    // Compare through each sequence separated by ordinary authored breaks.
+    // A soft wrap can move whitespace or change the preceding script.
     private struct WhitespaceLineHeight(WordRunFormat baseline, bool otherMetrics)
     {
         private const string Blanks = " \t\u2002\u2003\u2005\u3000";
         private static readonly SearchValues<char> AffectedCharacters = SearchValues.Create(Blanks);
 
         private readonly WordRunFormat? font = baseline;
+        private readonly bool paragraphHasOtherMetrics = otherMetrics;
         private bool hasWhitespace;
+        private bool hasParagraphWhitespace;
+        private bool hasInlineMetrics;
         private bool hasOtherMetrics = otherMetrics;
-        public readonly bool Unqualified => hasWhitespace && hasOtherMetrics;
+        public readonly bool Unqualified => hasWhitespace && hasOtherMetrics || hasParagraphWhitespace && hasInlineMetrics;
 
         public void ObserveText(ReadOnlySpan<char> text, WordRunFormat format)
         {
             if (font is null || Unqualified) { return; }
-            hasWhitespace = hasWhitespace || text.ContainsAny(AffectedCharacters);
+            if (text.ContainsAny(AffectedCharacters)) { ObserveWhitespace(); }
             if (hasOtherMetrics) { return; }
             ObserveFont(format);
             hasOtherMetrics = hasOtherMetrics || !IsLatinLineText(text);
         }
 
-        public void ObserveToken(WordRunFormat format, bool tab)
+        public void ObserveToken(WordRunFormat format, bool tab, bool authoredBreak)
         {
             if (font is null || Unqualified) { return; }
-            hasWhitespace |= tab;
-            ObserveFont(format);
+            if (tab) { ObserveWhitespace(); }
+            var differentMetrics = DifferentMetrics(font, format);
+            hasOtherMetrics |= differentMetrics;
+            if (authoredBreak && !differentMetrics && !Unqualified)
+            {
+                hasWhitespace = false;
+                hasOtherMetrics = paragraphHasOtherMetrics;
+            }
         }
 
-        public void ObserveOtherMetrics()
+        public void ObserveInlineMetrics()
         {
-            if (font is not null) { hasOtherMetrics = true; }
+            // Inline objects can change the measured line floor under this policy.
+            if (font is not null) { hasInlineMetrics = true; }
         }
 
         public void ObserveOpaqueContent()
@@ -72,10 +82,13 @@ internal sealed partial class WordParagraph
         private void ObserveFont(WordRunFormat format)
         {
             if (!hasOtherMetrics && font is not null)
-            {
-                hasOtherMetrics = format.Hidden == true || format.Position is not null || format.SmallCaps == true
-                    || format.Emphasis is not (null or WordEmphasis.None) || !SameMetrics(font, format);
-            }
+            { hasOtherMetrics = DifferentMetrics(font, format); }
         }
+
+        private void ObserveWhitespace() { hasWhitespace = hasParagraphWhitespace = true; }
+
+        private static bool DifferentMetrics(WordRunFormat baseline, WordRunFormat format) =>
+            format.Hidden == true || format.Position is not null || format.SmallCaps == true
+                || format.Emphasis is not (null or WordEmphasis.None) || !SameMetrics(baseline, format);
     }
 }

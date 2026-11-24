@@ -7,6 +7,9 @@ namespace Lokad.OdsOox.Tests;
 public sealed class DocumentWhitespaceLineHeightTests
 {
     private const string Setting = "IgnoreTabsAndBlanksForLineCalculation";
+    private const string InlineEquation = """
+        <draw:frame text:anchor-type="as-char"><draw:object><math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math></draw:object></draw:frame>
+        """;
     private const string Styles = """
         <style:style style:name="Tall" style:family="text"><style:text-properties fo:font-size="40pt"/></style:style>
         <style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#0000ff"/></style:style>
@@ -26,6 +29,18 @@ public sealed class DocumentWhitespaceLineHeightTests
     [InlineData("x<text:span text:style-name=\"Tall\"><text:tab/></text:span>y", true)]
     [InlineData("start<text:line-break/><text:span text:style-name=\"Tall\"><text:s/></text:span><text:line-break/>end", true)]
     [InlineData("Latin &#x4E16;&#x754C;", true)]
+    [InlineData("ordinary spaces<text:line-break/>" + InlineEquation, true)]
+    [InlineData(InlineEquation + "<text:line-break/>ordinary spaces", true)]
+    [InlineData("before it<text:line-break/>" + InlineEquation + "<text:line-break/>after it", true)]
+    [InlineData("ordinary spaces<text:line-break/><text:span text:style-name=\"Tall\">TallWord</text:span>", false)]
+    [InlineData("<text:span text:style-name=\"Tall\">TallWord</text:span><text:line-break/>ordinary spaces", false)]
+    [InlineData("ordinary spaces<text:line-break/><text:span text:style-name=\"Tall\">TallWord</text:span><text:line-break/>ordinary spaces", false)]
+    [InlineData("ordinary spaces<text:line-break/>&#x4E16;&#x754C;", false)]
+    [InlineData("ordinary spaces<text:span text:style-name=\"Tall\"><text:line-break/></text:span>TallWord", true)]
+    [InlineData("before it " + InlineEquation + "<text:line-break/>after it", true)]
+    [InlineData("before it<text:line-break/>" + InlineEquation + " after it", true)]
+    [InlineData("ordinary spaces<text:span text:style-name=\"Tall\"><text:line-break/></text:span>" + InlineEquation, true)]
+    [InlineData("ordinary spaces<text:line-break/>" + InlineEquation + "<text:tab/>right", true)]
     public async Task ExplicitFlagsDistinguishInactiveAndLayoutSensitiveParagraphs(string text, bool diagnose)
     {
         using var baseline = Source(text, "");

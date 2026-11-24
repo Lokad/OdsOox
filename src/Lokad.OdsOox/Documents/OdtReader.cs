@@ -959,7 +959,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         checkedTabGrid = true;
                     }
                     xml.CheckAttributes();
-                    await paragraph.TokenAsync(token).ConfigureAwait(false);
+                    await paragraph.TokenAsync(token, true).ConfigureAwait(false);
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (OdtShapeReader.IsDrawing(reader))

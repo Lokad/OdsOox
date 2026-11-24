@@ -168,7 +168,7 @@ internal sealed partial class WordParagraph : IDisposable
     {
         if (frame.Inline)
         {
-            whitespaceLineHeight.ObserveOtherMetrics();
+            whitespaceLineHeight.ObserveInlineMetrics();
             try
             {
                 await FlushSpaceAsync().ConfigureAwait(false);
@@ -199,7 +199,7 @@ internal sealed partial class WordParagraph : IDisposable
             context.Unsupported("An equation in hidden text has no qualified native visibility mapping and is omitted.");
             return;
         }
-        whitespaceLineHeight.ObserveOtherMetrics();
+        whitespaceLineHeight.ObserveInlineMetrics();
         hiddenTextLineHeight.ObserveOpaqueContent(false);
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
@@ -231,7 +231,7 @@ internal sealed partial class WordParagraph : IDisposable
                     groups.Push((state.Group, state.Next + 1));
                     await AppendLabelAsync(state.Group.Members[state.Next]).ConfigureAwait(false);
                 }
-                if (sawText) { await TokenAsync("br").ConfigureAwait(false); }
+                if (sawText) { await TokenAsync("br", false).ConfigureAwait(false); }
 
                 async Task AppendLabelAsync(WordDrawingMember member)
                 {
@@ -257,7 +257,7 @@ internal sealed partial class WordParagraph : IDisposable
                         var token = reader.LocalName;
                         if (token is "t" or "tab" or "br")
                         {
-                            if (newLine) { await TokenAsync("br").ConfigureAwait(false); newLine = false; }
+                            if (newLine) { await TokenAsync("br", false).ConfigureAwait(false); newLine = false; }
                             sawText = true;
                             if (token == "t" && !reader.IsEmptyElement)
                             {
@@ -267,7 +267,7 @@ internal sealed partial class WordParagraph : IDisposable
                                     && (read = await reader.ReadValueChunkAsync(characters, 0, characters.Length).ConfigureAwait(false)) != 0)
                                 { await LiteralAsync(characters.AsMemory(0, read)).ConfigureAwait(false); }
                             }
-                            else if (token != "t") { await TokenAsync(token).ConfigureAwait(false); }
+                            else if (token != "t") { await TokenAsync(token, false).ConfigureAwait(false); }
                         }
                         await reader.ReadAsync().ConfigureAwait(false);
                     }
@@ -342,14 +342,14 @@ internal sealed partial class WordParagraph : IDisposable
         content = true;
     }
 
-    public async Task TokenAsync(string token)
+    public async Task TokenAsync(string token, bool authored)
     {
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
         var precedingLine = terminalLine;
         var effective = EffectiveFont;
-        whitespaceLineHeight.ObserveToken(effective, token == "tab");
+        whitespaceLineHeight.ObserveToken(effective, token == "tab", authored && token == "br");
         hiddenTextLineHeight.ObserveToken(effective, token == "br");
         // A leading break ends the marker-only first line of a start-aligned note.
         if (token == "br") { pendingNoteNumberGap = false; }
@@ -430,7 +430,7 @@ internal sealed partial class WordParagraph : IDisposable
 
     public async Task NoteAsync(DocumentNote note, WordRunFormat patch, string? citationStyle, bool body)
     {
-        if (note.Mark is null) { whitespaceLineHeight.ObserveOtherMetrics(); }
+        if (note.Mark is null) { whitespaceLineHeight.ObserveInlineMetrics(); }
         else { whitespaceLineHeight.ObserveOpaqueContent(); }
         await FlushSpaceAsync().ConfigureAwait(false);
         await EndCombinationAsync().ConfigureAwait(false);
