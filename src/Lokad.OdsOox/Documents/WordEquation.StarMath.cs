@@ -69,6 +69,7 @@ internal sealed partial class WordEquation
                 {
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence, node),
                     "mfrac" => Fraction(node),
+                    "mphantom" => Phantom(node.Children[0]),
                     "msqrt" => SquareRoot(node.Children),
                     "mroot" => TakeIdentifier("nroot", StringComparison.OrdinalIgnoreCase)
                         && Power(node.Children[1]) && Power(node.Children[0]),
@@ -226,6 +227,10 @@ internal sealed partial class WordEquation
                     : Take("{") && Sequence(children, 0, null) && Take("}");
             }
 
+            bool Phantom(Node argument)
+                => TakeIdentifier("phantom", StringComparison.OrdinalIgnoreCase)
+                    && (argument is { Name: "mrow", Children.Count: 0 } ? Take("{") && Take("}") : Power(argument));
+
             bool Power(Node node)
             {
                 SkipSpace(ref offset);
@@ -239,7 +244,7 @@ internal sealed partial class WordEquation
                 if (BraceAnnotation(node) is not null
                     || !(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null || node.Scripts is not null
                     || node.Name == "mfrac" && node.Fraction == FractionLayout.Bar && AtIdentifier(offset, "frac", StringComparison.OrdinalIgnoreCase)
-                    || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot" || IsSignedRow(node))
+                    || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot" or "mphantom" || IsSignedRow(node))
                     || !Match(node, 0)) { return false; }
                 var end = offset;
                 SkipSpace(ref end);
@@ -543,13 +548,13 @@ internal sealed partial class WordEquation
             }
             bool Group(Node node) => Take("{") && Match(node, 0) && Take("}");
             bool GroupedOrAtomic(Node node) => Take("{") ? Match(node, 0) && Take("}")
-                : node.Fence is not null ? Match(node, 0) : Base(node);
+                : node.Fence is not null || node.Name == "mphantom" ? Match(node, 0) : Base(node);
             bool GroupedOrScriptedAtom(Node node) => Take("{") ? Match(node, 0) && Take("}")
-                : (node.Fence is not null || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup") && Match(node, 0);
+                : (node.Fence is not null || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "mphantom") && Match(node, 0);
             bool ScriptArgument(Node node)
             {
                 if (Take("{")) { return Match(node, 0) && Take("}"); }
-                if (node.Fence is not null || node.Name is "msqrt" or "mroot" || IsSignedRow(node)) { return Match(node, 0); }
+                if (node.Fence is not null || node.Name is "msqrt" or "mroot" or "mphantom" || IsSignedRow(node)) { return Match(node, 0); }
                 if (node.Name != "mrow" || node.Children.Count < 2)
                 { return Base(node) && (!CompactAtom(node) || !ContinuesCompactScript()); }
 

@@ -181,6 +181,21 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             switch (node.Name)
             {
+                case "mphantom":
+                    await Start("phant").ConfigureAwait(false);
+                    await Start("phantPr").ConfigureAwait(false);
+                    await Value("show", "0").ConfigureAwait(false);
+                    // Word otherwise allocates space for an empty argument's editing placeholder.
+                    if (IsEmptyPhantomArgument(node.Children[0]))
+                    {
+                        await Value("zeroWid", "1").ConfigureAwait(false);
+                        await Value("zeroAsc", "1").ConfigureAwait(false);
+                        await Value("zeroDesc", "1").ConfigureAwait(false);
+                    }
+                    await End().ConfigureAwait(false);
+                    await Argument("e", node.Children[0]).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    break;
                 case "mfrac":
                     await Start("f").ConfigureAwait(false);
                     if (node.Fraction != FractionLayout.Bar)
@@ -223,6 +238,17 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     break;
                 default: await WriteChildrenAsync(node.Children).ConfigureAwait(false); break;
             }
+        }
+
+        bool IsEmptyPhantomArgument(Node node)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (node.Name is not ("mrow" or "semantics" or "mphantom")) { return false; }
+            foreach (var child in node.Children)
+            {
+                if (!IsEmptyPhantomArgument(child)) { return false; }
+            }
+            return true;
         }
 
         async Task WriteScriptsAsync(PlacedScripts scripts)
@@ -488,7 +514,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var reader = xml.Reader;
             var name = reader.LocalName;
             if (nesting == MaximumMathDepth || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
-                or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
+                or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "mphantom" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
                 or "mtable" or "mtr" or "mtd" or "mover" or "munder" or "munderover" or "mmultiscripts" or "mprescripts" or "none"))
             {
                 xml.Unsupported("This MathML structure has no native mapping; the equation is omitted.");
@@ -638,6 +664,14 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             if (!available) { return null; }
             if (name == "mmultiscripts") { return ReadMultiscripts(children); }
             if (name == "mfenced") { return ReadFencedGroup(open, close, separators, children); }
+            if (name == "mphantom")
+            {
+                if (children.Count == 1) { return new Node(name, null, "", children); }
+                Admit(512);
+                var argument = ReadExpandedFence(children) ?? new Node("mrow", null, "", children)
+                { Application = ApplyInlineOperator(children) };
+                return new Node(name, null, "", [argument]);
+            }
             if (name == "mrow" && ReadExpandedFence(children) is { } fence) { return fence; }
             if (name == "mtable") { return ReadMatrix(children, alignments); }
             if (name == "mtd" && ReadExpandedFence(children) is { } cellFence)
@@ -668,13 +702,16 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             {
                 application = BindMixedBounds(name, children[0], children[1]);
             }
-            else if (name is "math" or "mrow" or "mtd" && children.Count == 2 && children[1].Name != "mo")
+            else if (name is "math" or "mrow" or "mtd")
             {
-                application = ApplyOperator(children[0], children[1]);
+                application = ApplyInlineOperator(children);
             }
             return new Node(name, null, "", children)
             { Alignments = alignments, Fraction = fraction, Accent = accent, Application = application };
         }
+
+        private OperatorApplication? ApplyInlineOperator(List<Node> children)
+            => children.Count == 2 && children[1].Name != "mo" ? ApplyOperator(children[0], children[1]) : null;
 
         private FractionLayout ReadFractionLayout(XmlPart xml)
         {

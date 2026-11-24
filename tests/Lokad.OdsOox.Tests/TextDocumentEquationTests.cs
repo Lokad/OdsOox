@@ -199,7 +199,7 @@ public sealed partial class TextDocumentEquationTests
     [InlineData(false, "MathML structure", false)]
     public async Task LayoutAndExpressionLossHaveDistinctDiagnoses(bool placement, string message, bool keepsEquation)
     {
-        var formula = Formula(placement ? "<mi>x</mi>" : "<mphantom><mi>x</mi></mphantom>");
+        var formula = Formula(placement ? "<mi>x</mi>" : "<merror><mi>x</mi></merror>");
         using var source = Linked(Paragraph(LinkedObject, placement ? "paragraph" : "as-char"), formula, "text/xml");
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         using var failed = new MemoryStream();
