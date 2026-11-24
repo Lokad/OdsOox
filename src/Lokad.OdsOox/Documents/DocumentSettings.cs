@@ -42,6 +42,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? UseFormerTextWrapping { get; private set; }
     public InlineDrawingPolicies InlineDrawingPolicies { get; private set; }
     public bool HasFloatingPictureClippingPolicy { get; private set; }
+    public bool NoClippingWithWrapPolygon { get; private set; }
     public bool? TableRowKeep { get; private set; }
     public bool HasWhitespaceLineHeightPolicy { get; private set; }
     public bool? IgnoreHiddenCharsForLineCalculation { get; private set; }
@@ -213,6 +214,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "MsWordCompMinLineHeightByFly") => Property.InlineDrawingMinimumHeight,
                     (Group.Configuration, "ClipAsCharacterAnchoredWriterFlyFrames") => Property.InlineFrameClipping,
                     (Group.Configuration, "ClippedPictures") => Property.ClippedPictures,
+                    (Group.Configuration, "NoClippingWithWrapPolygon") => Property.NoClippingWithWrapPolygon,
                     (Group.Configuration, "TableRowKeep") => Property.TableRowKeep,
                     (Group.Configuration, "IgnoreTabsAndBlanksForLineCalculation") => Property.WhitespaceLineHeight,
                     (Group.Configuration, "IgnoreHiddenCharsForLineCalculation") => Property.HiddenTextLineHeight,
@@ -411,6 +413,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         if (value) { InlineDrawingPolicies |= InlineDrawingPolicies.ClipFrames; }
                         break;
                     case Property.ClippedPictures: HasFloatingPictureClippingPolicy = true; break;
+                    case Property.NoClippingWithWrapPolygon: NoClippingWithWrapPolygon = value; break;
                     case Property.TableRowKeep: TableRowKeep = value; break;
                     case Property.WhitespaceLineHeight: HasWhitespaceLineHeightPolicy = true; break;
                     case Property.HiddenTextLineHeight: IgnoreHiddenCharsForLineCalculation = value; break;
@@ -597,7 +600,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, MathBaselineAlignment, FrameOffsets, VerticalFrameOffsets,
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
-        TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap,
+        TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon,
         Count
     }
 }

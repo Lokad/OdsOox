@@ -5,7 +5,7 @@ namespace Lokad.OdsOox;
 internal sealed record OdtPictureContour(string Data, long X, long Y, long Width, long Height,
     decimal ContourWidth, decimal ContourHeight, bool PixelWidth, bool PixelHeight, bool Recreate, bool IsPath)
 {
-    private const int WordGrid = 21600;
+    private const int WordGrid = WordWrapPoint.GridSize;
     private const decimal GridUpperBound = (WordGrid + 0.5m) / WordGrid;
     private const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;

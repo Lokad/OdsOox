@@ -144,7 +144,14 @@ internal static class WordDrawingWriter
         if (format.FlipVertical is { } vertical) { await TextAttr("flipV", vertical ? "1" : "0").ConfigureAwait(false); }
         await Start("a", "off", A).ConfigureAwait(false); await Attr("x", x).ConfigureAwait(false); await Attr("y", y).ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("a", "ext", A).ConfigureAwait(false); await Attr("cx", frame.Width).ConfigureAwait(false); await Attr("cy", frame.Height).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-        await Start("a", "prstGeom", A).ConfigureAwait(false); await TextAttr("prst", "rect").ConfigureAwait(false); await Start("a", "avLst", A).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        if (frame.ClipToWrapPolygon && frame.WrapPolygon is { } contour)
+        {
+            await WriteContourClipAsync(contour).ConfigureAwait(false);
+        }
+        else
+        {
+            await DrawingShapeWriter.WritePresetAsync(writer, "rect").ConfigureAwait(false);
+        }
         await DrawingShadowWriter.WriteAsync(writer, frame.Shadow, context).ConfigureAwait(false);
         await End().ConfigureAwait(false); await End().ConfigureAwait(false);
 
@@ -152,6 +159,30 @@ internal static class WordDrawingWriter
         Task End() => writer.WriteEndElementAsync();
         Task Attr(string name, long value) => TextAttr(name, value.ToString(CultureInfo.InvariantCulture));
         Task TextAttr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
+
+        async Task WriteContourClipAsync(IReadOnlyList<WordWrapPoint> polygon)
+        {
+            await Start("a", "custGeom", A).ConfigureAwait(false);
+            await Start("a", "pathLst", A).ConfigureAwait(false);
+            await Start("a", "path", A).ConfigureAwait(false);
+            await Attr("w", WordWrapPoint.GridSize).ConfigureAwait(false);
+            await Attr("h", WordWrapPoint.GridSize).ConfigureAwait(false);
+            await TextAttr("stroke", "false").ConfigureAwait(false);
+            await TextAttr("extrusionOk", "false").ConfigureAwait(false);
+            // The wrap polygon repeats the first vertex at the end. DrawingML closes the path explicitly.
+            for (var index = 0; index < polygon.Count - 1; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var point = polygon[index];
+                await DrawingShapeWriter.WritePointAsync(writer, index == 0 ? "moveTo" : "lnTo",
+                    point.X.ToString(CultureInfo.InvariantCulture), point.Y.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            }
+            await Start("a", "close", A).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
     }
 
     private static async Task WriteShapesAsync(XmlWriter writer, WordDrawingMember root, ConversionContext context)

@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument,
     Func<XmlPart, XmlWriter, WordStyleFormat, Task>? writeTextBox, TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping,
-    IMemoryBudget budget, ConversionContext context)
+    bool noClippingWithWrapPolygon, IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
@@ -253,7 +253,8 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             }
             return new ImageFrame(memory)
             {
-                Image = image, Crop = crop, Rotation = rotation, WrapPolygon = polygon, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
+                Image = image, Crop = crop, Rotation = rotation, WrapPolygon = polygon, ClipToWrapPolygon = !noClippingWithWrapPolygon,
+                Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
                 Format = layout.Format, Anchor = anchor, PhysicalPage = physicalPage, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder

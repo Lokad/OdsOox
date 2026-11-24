@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
+using static Lokad.OdsOox.Tests.DocumentSettingsTests;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 using DiagnosticSink = Lokad.OdsOox.Tests.SpreadsheetConversionTests.DiagnosticSink;
 
@@ -10,7 +11,10 @@ namespace Lokad.OdsOox.Tests;
 public sealed class DocumentWrapContourTests
 {
     private static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+    private static readonly XNamespace Pic = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private const string Triangle = "0,0 100,50 0,100";
+    private const string PaintSetting = "NoClippingWithWrapPolygon";
 
     [Theory]
     [InlineData("parallel", "outside", "wrapTight", "bothSides")]
@@ -34,6 +38,7 @@ public sealed class DocumentWrapContourTests
             Assert.All(polygon.Elements().Skip(1), node => Assert.Equal(Wp + "lineTo", node.Name));
             Assert.Equal(new[] { (0, 0), (21600, 0), (21600, 21600), (10800, 10800), (0, 21600), (0, 0) },
                 polygon.Elements().Select(Point));
+            AssertPaintPath(anchor, polygon);
             var view = DocumentPictures.Read(path);
             Assert.Empty(view.Errors);
             var picture = Assert.Single(view.Placements);
@@ -53,6 +58,57 @@ public sealed class DocumentWrapContourTests
         var document = Read(zip, "word/document.xml");
         var wrap = Assert.Single(document.Descendants(Wp + "wrapPolygon"));
         Assert.Equal(new[] { (0, 0), (10800, 10800), (0, 21600), (0, 0) }, wrap.Elements().Select(Point));
+        AssertPaintPath(Assert.Single(document.Descendants(Wp + "anchor")), wrap);
+    }
+
+    [Theory]
+    [InlineData("0", true)]
+    [InlineData("true", false)]
+    public async Task WriterPaintSettingSelectsClipWithoutChangingTextWrap(string value, bool clip)
+    {
+        const string style = "style:wrap-contour=\"true\" style:wrap-contour-mode=\"full\"";
+        const string path = "M0 0L160 48 0 96";
+        using var source = Picture(PathContour(path), style, "paragraph", "80pt", "45pt", false);
+        AddSettings(source, PaintSettings(Item(PaintSetting, "boolean", value)));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)), ZipArchiveMode.Read);
+        var anchor = Assert.Single(Read(zip, "word/document.xml").Descendants(Wp + "anchor"));
+        var polygon = Assert.Single(Assert.Single(anchor.Elements(Wp + "wrapThrough")).Elements(Wp + "wrapPolygon"));
+        Assert.Equal(new[] { (0, 0), (21600, 10800), (0, 21600), (0, 0) }, polygon.Elements().Select(Point));
+        if (clip)
+        {
+            AssertPaintPath(anchor, polygon);
+        }
+        else
+        {
+            var properties = Assert.Single(anchor.Descendants(Pic + "spPr"));
+            Assert.Null(properties.Element(A + "custGeom"));
+            Assert.Equal("rect", (string?)Assert.Single(properties.Elements(A + "prstGeom")).Attribute("prst"));
+        }
+    }
+
+    [Fact]
+    public async Task ClipSettingHasNoEffectWithoutAPictureContour()
+    {
+        using var baseline = Picture("", "", "paragraph", "80pt", "45pt", false);
+        using var input = Picture("", "", "paragraph", "80pt", "45pt", false);
+        AddSettings(baseline, PaintSettings(""));
+        AddSettings(input, PaintSettings(Item(PaintSetting, "boolean", "true")));
+        Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(input));
+    }
+
+    [Theory]
+    [InlineData("string", "false", false)]
+    [InlineData("boolean", "off", false)]
+    [InlineData("boolean", "false", true)]
+    public async Task ClipSettingRequiresOneTypedBoolean(string type, string value, bool duplicate)
+    {
+        using var input = Picture("", "", "paragraph", "80pt", "45pt", false);
+        var setting = Item(PaintSetting, type, value);
+        AddSettings(input, Group("configuration-settings", duplicate ? setting + Item(PaintSetting, "boolean", "true") : setting));
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            Convert(input, UnsupportedContentHandling.AllowLossy, new DiagnosticSink()));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
     }
 
     [Theory]
@@ -188,6 +244,23 @@ public sealed class DocumentWrapContourTests
         + box + "\" svg:d=\"" + path + "\"/>";
 
     private static (int X, int Y) Point(XElement element) => ((int?)element.Attribute("x") ?? -1, (int?)element.Attribute("y") ?? -1);
+
+    private static string PaintSettings(string flag) => Group("configuration-settings",
+        Item("UseFormerObjectPositioning", "boolean", "false") + Item("DoNotCaptureDrawObjsOnPage", "boolean", "true") + flag);
+
+    private static void AssertPaintPath(XElement anchor, XElement wrap)
+    {
+        var properties = Assert.Single(anchor.Descendants(Pic + "spPr"));
+        Assert.Null(properties.Element(A + "prstGeom"));
+        var geometry = Assert.Single(properties.Elements(A + "custGeom"));
+        var path = Assert.Single(Assert.Single(geometry.Elements(A + "pathLst")).Elements(A + "path"));
+        Assert.Equal(21600, (int?)path.Attribute("w"));
+        Assert.Equal(21600, (int?)path.Attribute("h"));
+        Assert.Equal(A + "moveTo", path.Elements().First().Name);
+        Assert.All(path.Elements().Skip(1).SkipLast(1), point => Assert.Equal(A + "lnTo", point.Name));
+        Assert.Equal(A + "close", path.Elements().Last().Name);
+        Assert.Equal(wrap.Elements().SkipLast(1).Select(Point), path.Descendants(A + "pt").Select(Point));
+    }
 
     private static string Contour(string points, string viewBox, string width, string height, bool recreate = false)
         => "<draw:contour-polygon draw:points=\"" + points + "\" svg:viewBox=\"" + viewBox + "\" svg:width=\"" + width

@@ -29,9 +29,13 @@ internal sealed class ImageFrame(IMemoryReservation memory) : WordDrawingFrame(m
     public ImageCrop? Crop { get; init; }
     public int Rotation { get; init; }
     public IReadOnlyList<WordWrapPoint>? WrapPolygon { get; init; }
+    public bool ClipToWrapPolygon { get; init; }
 }
 
-internal readonly record struct WordWrapPoint(int X, int Y);
+internal readonly record struct WordWrapPoint(int X, int Y)
+{
+    public const int GridSize = 21600;
+}
 internal readonly record struct WordDrawingBox(int X, int Y, int Width, int Height);
 internal sealed record WordDrawingMember(uint Id, string Name, string? Title, string? Description, WordDrawingBox Box, WordDrawingContent Content);
 internal abstract record WordDrawingContent;

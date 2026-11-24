@@ -480,6 +480,7 @@ Office 2019+ can display SVG without a matching raster fallback.
 | Transform | Ordered translation and rotation for fixed-size, run-through, page-offset pictures. Other anchors, group members, scale and shear require loss permission. |
 | Shadow | Inherited `draw:shadow` visibility, RGB, opacity and signed offsets. Visible shadows require color and both offsets. Inline flow reserves geometric extents at nonzero image and shadow opacity. Blur and `style:shadow` are unsupported. |
 | Wrap contour | Floating fixed-size raster pictures retain one polygon or straight-edged path within the original image, with outside or full wrapping and the authored wrap side. A path can close implicitly. Pixel coordinates follow the original bitmap. Physical values require encoded density. Crop, mirrors, contour recreation, curves, multiple rings and unsupported placements require loss permission. |
+| Contour paint | The same outline clips image paint by default. Writer’s `NoClippingWithWrapPolygon=true` keeps the full bitmap visible. Word stores the paint outline and wrap points separately. |
 
 External, base64 and other media, picture text, frame objects, conditional
 mirrors and dynamic wrap require loss permission. Missing frame dimensions

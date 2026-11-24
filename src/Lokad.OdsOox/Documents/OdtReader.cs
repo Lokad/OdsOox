@@ -38,6 +38,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool hasUnqualifiedFormerTextWrapping;
     private InlineDrawingPolicies unqualifiedInlineDrawingPolicies;
     private bool checkFloatingPictureClipping;
+    private bool noClippingWithWrapPolygon;
     private bool hasUnqualifiedFloatingPictureClipping;
     private bool? tableRowKeep;
     private bool hasUnqualifiedTableRowKeep;
@@ -89,6 +90,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         useFormerObjectPositioning = settings.UsesFormerObjectPositioning;
         checkFormerTextWrapping = settings.UseFormerTextWrapping.HasValue;
         checkFloatingPictureClipping = settings.HasFloatingPictureClippingPolicy;
+        noClippingWithWrapPolygon = settings.NoClippingWithWrapPolygon;
         tableRowKeep = settings.TableRowKeep;
         checkWhitespaceLineHeight = settings.HasWhitespaceLineHeightPolicy;
         ignoreHiddenTextLineHeight = settings.IgnoreHiddenCharsForLineCalculation;
@@ -1204,7 +1206,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var frames = new OdtFrameReader(package, images, graphics, StyleReader(), stylesDocument,
             textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
-            suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, budget, context);
+            suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, noClippingWithWrapPolygon, budget, context);
         var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
         var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit, equationParagraph).ConfigureAwait(false)
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
