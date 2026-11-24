@@ -189,6 +189,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "JustifyLinesWithShrinking") => Property.ShrinkJustifiedLines,
                     (Group.Configuration, "HyphenateURLs") => Property.UrlHyphenation,
                     (Group.Configuration, "AutoFirstLineIndentDisregardLineSpace") => Property.AutomaticIndentIgnoresLineSpacing,
+                    (Group.Configuration, "DropCapPunctuation") => Property.DropCapPunctuation,
                     (Group.Configuration, "AdjustTableLineHeightsToGridHeight") => Property.TableGridHeight,
                     (Group.Configuration, "BalanceSpacesAndIdeographicSpaces") => Property.BalanceSpaces,
                     (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
@@ -390,6 +391,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ShrinkJustifiedLines: ShrinkJustifiedLines = value; break;
                     case Property.UrlHyphenation: HasUrlHyphenationPolicy = true; break;
                     case Property.AutomaticIndentIgnoresLineSpacing: automaticIndentIgnoresLineSpacing = value; break;
+                    // This only changes drop-cap sizing, which the paragraph property reader already diagnoses.
+                    case Property.DropCapPunctuation: break;
                     case Property.TableGridHeight: tableGridHeight = value; break;
                     case Property.BalanceSpaces: balanceSpaces = value; break;
                     case Property.ParagraphSpacing: paragraphSpacing = value; break;
@@ -649,6 +652,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
         VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, PreferredImageDpi,
-        AutomaticIndentIgnoresLineSpacing, Count
+        AutomaticIndentIgnoresLineSpacing, DropCapPunctuation, Count
     }
 }

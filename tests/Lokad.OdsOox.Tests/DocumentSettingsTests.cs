@@ -38,6 +38,68 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("true")]
+    [InlineData(" &#x9;0 ")]
+    public async Task DropCapPunctuationWithoutDropCapsMatchesOmission(string value)
+    {
+        var chartRefresh = Item("ChartAutoUpdate", "boolean", "false");
+        using var baseline = Source(Group("configuration-settings", chartRefresh));
+        using var source = Source(Group("configuration-settings", chartRefresh + Item("DropCapPunctuation", "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline),
+            await Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("string", "true", false)]
+    [InlineData("boolean", "yes", false)]
+    [InlineData("boolean", "false", true)]
+    public async Task DropCapPunctuationRequiresOneTypedBoolean(string type, string value, bool duplicate)
+    {
+        var item = Item("DropCapPunctuation", type, value);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public async Task DropCapPunctuationRetainsTheDropCapDiagnostic(string value)
+    {
+        const string body = """<text:p text:style-name="Cap">“Alpha keeps its complete text.</text:p>""";
+        const string style = """
+            <office:styles>
+              <style:style style:name="Cap" style:family="paragraph">
+                <style:paragraph-properties><style:drop-cap style:lines="3" style:length="1"/></style:paragraph-properties>
+              </style:style>
+            </office:styles>
+            """;
+        using var baseline = TextDocumentConversionTests.Package(body, "", style);
+        using var source = TextDocumentConversionTests.Package(body, "", style);
+        AddSettings(source, Group("configuration-settings", Item("DropCapPunctuation", "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains("drop-cap", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        var baselineSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var converted = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.AllowLossy, baselineSink),
+            converted);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(Assert.Single(baselineSink.Diagnostics), warning);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, warning);
+        using var package = new ZipArchive(new MemoryStream(converted));
+        Assert.Equal("“Alpha keeps its complete text.",
+            TextDocumentConversionTests.Text(TextDocumentConversionTests.Read(package, "word/document.xml").Root!));
+    }
+
+    [Theory]
     [InlineData(" &#x9;+000 ")]
     [InlineData("-2147483648")]
     public async Task NonpositivePreferredImageDpiUsesTheDefaultInsertionPolicy(string value)
