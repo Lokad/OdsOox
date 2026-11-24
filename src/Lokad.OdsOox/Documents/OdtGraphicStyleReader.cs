@@ -86,6 +86,15 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             { value = value with { Anchor = Choice(text, "page", "frame", "paragraph", "char", "as-char") }; }
             else if (ns == Style && name == "wrap")
             { value = value with { Wrap = Choice(text, "none", "left", "right", "parallel", "dynamic", "run-through", "biggest") }; }
+            else if (ns == Style && name == "wrap-dynamic-threshold")
+            {
+                var token = reader.Value.AsSpan().Trim(" \t\r\n");
+                if (token.Length < 3 || token[0] is '+' or '-'
+                    || OdfLexical.LengthUnit(token) == OdfLengthUnit.Unknown && !token.EndsWith("px", StringComparison.Ordinal)
+                    || OdfLexical.SignedDecimal(token[..^2], context.CancellationToken) != DecimalSyntax.Valid)
+                { context.Invalid("The dynamic wrap threshold is not a non-negative length."); }
+                // Live floating dynamic wrap already requires loss permission in the drawing layout reader.
+            }
             else if (ns == Style && name == "run-through")
             {
                 if (text is not ("background" or "foreground")) { context.Invalid("The graphic run-through value is invalid."); }

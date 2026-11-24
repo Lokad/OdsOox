@@ -64,6 +64,85 @@ public sealed class DocumentDynamicWrappingSettingsTests
         Assert.Equal("settings.xml", error.Diagnostic.Part);
     }
 
+    [Theory]
+    [InlineData("parallel", ".25cm", true)]
+    [InlineData("biggest", "2px", false)]
+    [InlineData(null, "1234567890123456789012345678901234567890in", false)]
+    public async Task InactiveWrapThresholdLengthLeavesThePackageByteIdentical(string? wrap, string length, bool thresholdFirst)
+    {
+        var body = Place("paragraph", 116, 10, false);
+        var wrapAttribute = wrap is null ? "" : "style:wrap=\"" + wrap + "\"";
+        var threshold = "style:wrap-dynamic-threshold=\"" + length + "\"";
+        var attributes = thresholdFirst ? threshold + " " + wrapAttribute : wrapAttribute + " " + threshold;
+        using var baseline = Package(body, GraphicProperties(wrapAttribute), "");
+        using var input = Package(body, GraphicProperties(attributes), "");
+        Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(input));
+    }
+
+    [Fact]
+    public async Task FixedChildWrapSupersedesAParentDynamicThreshold()
+    {
+        const string child = """
+            <style:style style:name="Square" style:parent-style-name="Parent" style:family="graphic">
+              <style:graphic-properties style:wrap="right"/>
+            </style:style>
+            """;
+        const string parent = """
+            <office:styles><style:style style:name="Parent" style:family="graphic">
+              <style:graphic-properties draw:fill="solid" draw:fill-color="#993399" draw:stroke="none" style:wrap="dynamic" THRESHOLD/>
+            </style:style></office:styles>
+            """;
+        var content = Place("paragraph", 116, 10, false);
+        using var baseline = Package(content, child, parent.Replace("THRESHOLD", "", StringComparison.Ordinal));
+        using var input = Package(content, child, parent.Replace("THRESHOLD", "style:wrap-dynamic-threshold=\"12pt\"", StringComparison.Ordinal));
+        Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(input));
+    }
+
+    [Theory]
+    [InlineData("as-char", false)]
+    [InlineData("paragraph", true)]
+    public async Task DynamicWrapThresholdLengthUsesTheExistingDrawingLossBoundary(string anchor, bool wraps)
+    {
+        var body = Place(anchor, 0, 0, false);
+        const string dynamicWrap = "style:wrap=\"dynamic\"";
+        using var baseline = Package(body, GraphicProperties(dynamicWrap), "");
+        using var input = Package(body, GraphicProperties(dynamicWrap + " style:wrap-dynamic-threshold=\"100pt\""), "");
+        if (!wraps)
+        {
+            Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(input));
+            return;
+        }
+
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("wrapping behavior uses square wrapping", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var expected = new DiagnosticSink();
+        var actual = new DiagnosticSink();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.AllowLossy, expected),
+            await Convert(input, UnsupportedContentHandling.AllowLossy, actual));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(actual.Diagnostics));
+        Assert.Equal(expected.Diagnostics, actual.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("+1pt")]
+    [InlineData("-1pt")]
+    [InlineData("1em")]
+    [InlineData("1e2pt")]
+    public async Task InactiveWrapThresholdLengthStillRequiresSchemaSyntax(string value)
+    {
+        using var input = Package("<text:p>Text</text:p>", GraphicProperties(
+            "style:wrap=\"parallel\" style:wrap-dynamic-threshold=\"" + value + "\""), "");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.AllowLossy, new DiagnosticSink()));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("non-negative length", error.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
     private static MemoryStream Source(string body, string wrap, string setting, bool image)
     {
         var properties = "style:wrap=\"" + wrap + "\"";
