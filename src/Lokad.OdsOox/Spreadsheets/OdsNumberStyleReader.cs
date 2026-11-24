@@ -49,6 +49,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var percent = false;
         var numericFields = 0;
         (int Index, int Decimals, int Exponent)? displayScale = null;
+        (int Index, string Code)? scientificZero = null;
         var omittedFields = false;
         var buddhistField = false;
         var buddhistYear = false;
@@ -129,9 +130,27 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var exponent = Integer(xml.Reader.GetAttribute("min-exponent-digits", Number), 1, 30);
                             if (exponent == 0) { context.Invalid("A scientific exponent requires at least one digit."); }
                             var interval = Integer(xml.Reader.GetAttribute("exponent-interval", Number), 1, 30);
-                            if (interval != 1) { context.Unsupported("Engineering exponent intervals are not implemented."); }
+                            if (interval == 0) { context.Invalid("A scientific exponent interval must be positive."); }
                             var sign = Boolean(xml.Reader.GetAttribute("forced-exponent-sign", Number), true);
-                            code += (sign ? "E+" : "E-") + new string('0', exponent);
+                            var suffix = (sign ? "E+" : "E-") + new string('0', exponent);
+                            if (interval > 1 && grouping && minimumIntegers > interval)
+                            {
+                                context.Unsupported("Grouped mantissa padding wider than the exponent interval has no native picture. The existing mantissa width is retained.");
+                            }
+                            else if (interval > 1)
+                            {
+                                var decimalIndex = code.IndexOf('.');
+                                var fraction = decimalIndex < 0 ? "" : code[decimalIndex..];
+                                var prefix = EngineeringMantissa(interval, minimumIntegers, grouping);
+                                code = prefix + fraction;
+                                if (minimumIntegers < interval)
+                                {
+                                    // Excel fills every engineering slot for zero. Keep only the authored minimum.
+                                    var zeroDigits = Math.Max(1, minimumIntegers);
+                                    scientificZero = (tokens.Count, EngineeringMantissa(zeroDigits, zeroDigits, grouping) + fraction + suffix);
+                                }
+                            }
+                            code += suffix;
                             xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "min-exponent-digits"), (Number, "forced-exponent-sign"), (Number, "exponent-interval"));
                         }
                         else { xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor")); }
@@ -276,6 +295,24 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (token.Field != '\0') { previous = token.Field; }
         }
         if (result.Length > 255) { Limit(); }
+        if (scientificZero is { } zero)
+        {
+            var zeroPicture = new StringBuilder();
+            if (locale is not null) { zeroPicture.Append("[$-").Append(locale).Append(']'); }
+            for (var index = 0; index < tokens.Count; index++)
+            { zeroPicture.Append(index == zero.Index ? zero.Code : tokens[index].Code); }
+
+            // The condition applies to both signs in Excel and Calc.
+            const string nonzero = "[<>0]";
+            if (nonzero.Length + result.Length + 1 + zeroPicture.Length > 255)
+            {
+                context.Unsupported("The engineering picture has no room for a separate zero section. Zero uses the full mantissa width.");
+            }
+            else
+            {
+                result.Insert(0, nonzero).Append(';').Append(zeroPicture);
+            }
+        }
         var outputKind = kind.Value;
         if (kind == NumberFormatKind.Date && !hasDateField) { outputKind = NumberFormatKind.Time; }
         if (elapsed != '\0') { outputKind = NumberFormatKind.ElapsedTime; }
@@ -421,6 +458,22 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             result.Append('0');
         }
         return result.ToString();
+    }
+
+    private static string EngineeringMantissa(int interval, int minimum, bool grouping)
+    {
+        var digits = new StringBuilder();
+        if (minimum > interval)
+        {
+            // Quoted padding does not change the number of slots that select the exponent.
+            digits.Append('"').Append('0', minimum - interval).Append('"');
+        }
+        for (var index = 0; index < interval; index++)
+        {
+            if (grouping && index > 0 && (interval - index) % 3 == 0) { digits.Append(','); }
+            digits.Append(index < interval - minimum ? '#' : '0');
+        }
+        return digits.ToString();
     }
 
     private string? ReadLocale(XmlReader reader)

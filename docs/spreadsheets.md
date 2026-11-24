@@ -77,11 +77,14 @@ defaults. Explicit styles precede typed fallbacks: ISO date/clock, elapsed hours
 two-place percentages, or two-place amounts with literal currency code. Formatting never replaces
 the stored number with a rounded display value.
 
-Supported pictures include digit padding/grouping, optional decimals, ordinary scientific notation,
+Supported pictures include digit padding/grouping, optional decimals, scientific notation,
 quoted literals, Gregorian fields, localized month/day names, clock/elapsed fields, AM/PM,
 percentage scaling and text placeholders. Explicit decimal pictures scale by powers of 1,000
 without changing the stored value. The maximum base-10 divisor exponent is 128 plus the decimal slots,
 with two more for percentages. Other display factors require loss permission.
+Engineering exponent intervals from 2 to 30 preserve mantissa padding, including at zero.
+Grouped mantissa padding wider than the interval and zero sections beyond the
+native format length require loss permission.
 Native locale tags support be-BY, bg-BG, cs-CZ, da-DK,
 de-AT, de-CH, de-DE, de-LI, de-LU, el-GR,
 et-EE, fi-FI, fo-FO, fr-029, fr-BE, fr-CA, fr-CD, fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA,

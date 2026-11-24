@@ -114,7 +114,7 @@ public sealed class SpreadsheetNumberAdmissionTests
     [Theory]
     [InlineData("<number:fraction number:min-numerator-digits=\"1\" number:min-denominator-digits=\"1\"/>")]
     [InlineData("<number:number number:decimal-places=\"2\" number:display-factor=\"2\"/>")]
-    [InlineData("<number:scientific-number number:decimal-places=\"2\" number:exponent-interval=\"3\"/>")]
+    [InlineData("<number:scientific-number number:decimal-places=\"2\" number:exponent-interval=\"3\" number:grouping=\"true\" number:min-integer-digits=\"4\"/>")]
     [InlineData("<number:number number:decimal-places=\"2\"/><style:map style:condition=\"value()&gt;0\" style:apply-style-name=\"Other\"/>")]
     public async Task UnmappedFormatsFailStrictlyAndKeepTheirCacheWithExplicitLossWarnings(string fields)
     {

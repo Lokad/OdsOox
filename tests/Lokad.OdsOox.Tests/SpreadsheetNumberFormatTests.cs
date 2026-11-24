@@ -86,6 +86,10 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("number-style", "<number:number number:decimal-places=\"4\" number:min-decimal-places=\"2\" number:display-factor=\" +1.000e6 \" number:grouping=\"true\"/><number:text> M</number:text>", "#,##0.00##,,\" M\"")]
     [InlineData("currency-style", "<number:currency-symbol>$</number:currency-symbol><number:number number:decimal-places=\"2\" number:display-factor=\"1000\"/>", "\"$\"0.00,")]
     [InlineData("percentage-style", "<number:number number:decimal-places=\"2\" number:display-factor=\"1000\"/><number:text>%</number:text>", "0.00,%")]
+    [InlineData("number-style", "<number:scientific-number number:decimal-places=\"2\" number:exponent-interval=\"3\"/>", "[<>0]##0.00E+0;0.00E+0")]
+    [InlineData("number-style", "<number:scientific-number number:decimal-places=\"0\" number:exponent-interval=\"2\" number:min-integer-digits=\"4\"/>", "\"00\"00E+0")]
+    [InlineData("number-style", "<number:scientific-number number:decimal-places=\"2\" number:exponent-interval=\"4\" number:grouping=\"true\" number:forced-exponent-sign=\"false\"/>", "[<>0]#,##0.00E-0;0.00E-0")]
+    [InlineData("number-style", "<number:text>unit; </number:text><number:scientific-number number:decimal-places=\"2\" number:exponent-interval=\"3\" number:min-integer-digits=\"0\"/>", "[<>0]\"unit; \"###.00E+0;\"unit; \"0.00E+0")]
     public async Task NumberFormatTokensCompileWithoutChangingCachedValues(string family, string fields, string expected)
     {
         var definitions = "<office:automatic-styles><number:" + family + " style:name=\"N\">" + fields + "</number:" + family
@@ -124,6 +128,26 @@ public sealed class SpreadsheetNumberFormatTests
     {
         var definitions = "<office:automatic-styles><number:number-style style:name=\"N\"><number:number"
             + places + " number:display-factor=\"" + factor + "\"/></number:number-style></office:automatic-styles>";
+        using var input = SpreadsheetStyleTests.Package("", definitions, Table(""));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
+    public async Task AZeroExponentIntervalIsInvalid()
+    {
+        using var input = SpreadsheetStyleTests.Package("", """
+            <office:automatic-styles><number:number-style style:name="N"><number:scientific-number number:decimal-places="2" number:exponent-interval="0"/></number:number-style></office:automatic-styles>
+            """, Table(""));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
+    public async Task LongEngineeringPicturesDiagnoseAnUnrepresentableZeroSection()
+    {
+        var definitions = "<office:automatic-styles><number:number-style style:name=\"N\"><number:text>"
+            + new string('x', 140) + """
+            </number:text><number:scientific-number number:decimal-places="2" number:exponent-interval="3"/></number:number-style></office:automatic-styles>
+            """;
         using var input = SpreadsheetStyleTests.Package("", definitions, Table(""));
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
     }
