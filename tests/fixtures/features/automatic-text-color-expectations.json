@@ -6,10 +6,10 @@
       "runFormatting": [
         {"text": "Automatic light", "color": "auto"}, {"text": "Automatic dark", "color": "auto"},
         {"text": "Fixed red", "color": "AA0000"}, {"text": "Fixed green", "color": "00FF00"},
-        {"text": "Still automatic", "color": "auto"}, {"text": "Outer auto", "color": "auto"},
+        {"text": "Still automatic", "color": "006600"}, {"text": "Outer auto", "color": "auto"},
         {"text": "Fixed first", "color": "AA0000"}, {"text": "Auto again", "color": "auto"},
         {"text": "Fixed again", "color": "AA0000"}, {"text": "Outer again", "color": "auto"},
-        {"text": "Auto over green", "color": "auto"}, {"text": "Saved green", "color": "006600"},
+        {"text": "Auto over green", "color": "006600"}, {"text": "Saved green", "color": "006600"},
         {"text": "Automatic cell", "color": "auto"}
       ],
       "paragraphFormatting": [

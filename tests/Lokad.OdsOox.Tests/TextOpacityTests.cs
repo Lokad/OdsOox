@@ -30,6 +30,32 @@ public sealed class TextOpacityTests
         { Assert.Empty(RunFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(new[] { new { text = "keep", color = "auto", opacity = expected } }))); });
     }
 
+    [Fact]
+    public async Task LocalRgbSelectsTheFixedFillInsideAnAutomaticParagraph()
+    {
+        const string text = """
+            <text:p>before <text:span text:style-name="Fixed">scarlet <text:span text:style-name="Auto">automatic</text:span> crimson</text:span> after</text:p>
+            """;
+        var styles = $"""
+            <style:style style:name="Fixed" style:family="text"><style:text-properties xmlns:loext="{Loext}" fo:color="#A00040" loext:opacity="50%"/></style:style>
+            <style:style style:name="Auto" style:family="text"><style:text-properties style:use-window-font-color="true"/></style:style>
+            """;
+        const string defaults = """
+            <office:styles><style:default-style style:family="paragraph"><style:text-properties style:use-window-font-color="true"/></style:default-style></office:styles>
+            """;
+        using var input = TextDocumentConversionTests.Package(text, styles, defaults);
+        var intent = JsonSerializer.SerializeToElement(new[]
+        {
+            new { text = "before", color = "auto", opacity = 100000 },
+            new { text = "scarlet", color = "A00040", opacity = 50000 },
+            new { text = "automatic", color = "auto", opacity = 50000 },
+            new { text = "crimson", color = "A00040", opacity = 50000 },
+            new { text = "after", color = "auto", opacity = 100000 }
+        });
+        await DocumentOutputAssertions.Inspect(await TextDocumentConversionTests.ConvertBytes(input), path =>
+            Assert.Empty(RunFormattingExpectations.Check(path, intent)));
+    }
+
     [Theory]
     [InlineData("-1%", ConversionFailure.InvalidInput)] [InlineData("101%", ConversionFailure.InvalidInput)]
     [InlineData("+50%", ConversionFailure.InvalidInput)] [InlineData("NaN%", ConversionFailure.InvalidInput)]

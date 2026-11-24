@@ -135,7 +135,7 @@ internal sealed record WordRunFormat
         AsianEmphasis = child.AsianEmphasis ?? AsianEmphasis, Emphasis = child.Emphasis ?? Emphasis,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Position = child.Position ?? Position, Combination = Combination.Overlay(child.Combination),
-        Color = child.Color ?? Color, AutomaticColor = child.AutomaticColor ?? AutomaticColor,
+        Color = child.Color ?? Color, AutomaticColor = child.AutomaticColor ?? (child.Color is null ? AutomaticColor : false),
         Opacity = child.Opacity ?? Opacity,
         Background = child.Background ?? Background, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage),

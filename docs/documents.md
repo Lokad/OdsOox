@@ -289,9 +289,9 @@ Relative placement binds at use sites. Unbound definitions and incompatible mixe
 or unbound numbering labels cannot retain it. Defaults are Liberation Serif
 12 pt, black, ordinary text and zero paragraph spacing.
 
-`style:use-window-font-color` selects automatic color. Explicit false restores
-the inherited RGB or black default. Changing RGB alone preserves an inherited
-automatic selector. The reader chooses the actual automatic foreground.
+`style:use-window-font-color` selects automatic color. A local RGB overrides
+inherited automatic color. An explicit selector in the same style takes
+precedence. Explicit false restores the bound RGB or the black default.
 
 Horizontal LTR and RTL modes inherit and reset. `page` selects the supported
 layout's LTR direction. Physical alignment stays physical and logical alignment
