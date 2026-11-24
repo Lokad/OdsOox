@@ -7,7 +7,7 @@ internal sealed partial class OpenFormula
     private readonly record struct ArithmeticReference(string Raw, string Address, (string Rows, string Columns)? Shape,
         string? Failure, string? Matrix);
 
-    private int DepreciationArithmeticAreaCount((int Start, int End) argument, bool pointwise)
+    private int ExplicitArithmeticAreaCount((int Start, int End) argument, bool pointwise)
     {
         var (start, end) = Unwrap(argument);
         if (end - start < 2) { return 0; }
@@ -62,7 +62,7 @@ internal sealed partial class OpenFormula
                 continue;
             }
             if (token.Area is not { } area) { continue; }
-            var (value, address) = !pointwise && !IsSingleCell(area) ? BindDepreciationIntersection(scope, token)
+            var (value, address) = !pointwise && !IsSingleCell(area) ? BindWorksheetCellIntersection(scope, "", token)
                 : (scope.Bind("reference", token.Text), token.Text);
             references.Add(token.Text, new(value, address, step.Matrix
                 ? (BindOperandExtent(scope, "rows", "ROWS", value, null), BindOperandExtent(scope, "columns", "COLUMNS", value, null))

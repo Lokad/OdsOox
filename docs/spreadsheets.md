@@ -284,7 +284,7 @@ reference and editor requirements follow below.
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
 | Finance | CUMIPMT, CUMPRINC, DB, DDB, EFFECT, FV, FVSCHEDULE, IPMT, IRR, ISPMT, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, SLN, SYD, VDB, XIRR, XNPV |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
-| Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
+| Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP |
@@ -449,6 +449,11 @@ and validation formulas require loss permission.
 | Signed radix conversions | Use up to ten ASCII digits for binary, octal and hexadecimal input and preserve two's-complement signs. A width truncates to 1–10. Empty text omits it. A blank width cell supplies zero and yields `#VALUE!`. Calc rounding applies, with `DEC2HEX` flooring negative fractions. Worksheets intersect first-operand ranges. Constant arrays can calculate elementwise with a scalar width. Excel uses `REGEXTEST` for numeric and date text. |
 
 #### Type and reference tests
+
+`XOR` returns true for an odd number of nonzero numbers or true logicals.
+Ranges, names and separate union members skip text and blanks. Direct text,
+arrays with text and calls with no usable values yield `#VALUE!`. An omitted
+position contributes false. Ordinary argument arithmetic uses scalar intersection.
 
 `ERROR.TYPE` classifies the seven standard errors and returns `#N/A` for other
 values. Direct multi-cell areas, unions and `ORG.OPENOFFICE.ERRORTYPE` require loss

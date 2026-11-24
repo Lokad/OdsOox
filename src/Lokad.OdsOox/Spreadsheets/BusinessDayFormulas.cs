@@ -245,10 +245,11 @@ internal sealed partial class OpenFormula
 
             var element = source.AsSpan(first, position - first - 1).Trim(whitespace);
             if (element.IsEmpty) { Invalid(); }
+            var standardLogical = function is "MODE" or "XOR";
             var isTrue = element.Equals("TRUE()", StringComparison.OrdinalIgnoreCase)
-                || function == "MODE" && element.Equals("TRUE", StringComparison.OrdinalIgnoreCase);
+                || standardLogical && element.Equals("TRUE", StringComparison.OrdinalIgnoreCase);
             var isFalse = element.Equals("FALSE()", StringComparison.OrdinalIgnoreCase)
-                || function == "MODE" && element.Equals("FALSE", StringComparison.OrdinalIgnoreCase);
+                || standardLogical && element.Equals("FALSE", StringComparison.OrdinalIgnoreCase);
             var numeric = TryFiniteNumber(element, out var number);
             if (function is "GCD" or "LCM" && (!numeric || number != Math.Truncate(number)))
             { return UnsupportedReference(function + " has a mapping for integer constant arrays. Other constant arrays require loss permission."); }

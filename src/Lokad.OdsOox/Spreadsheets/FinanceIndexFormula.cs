@@ -317,15 +317,15 @@ internal sealed partial class OpenFormula
         return (localRow, localColumn, misses);
     }
 
-    private static (string Value, string Reference) BindDepreciationIntersection(LetScope scope, Token token)
+    private static (string Value, string Reference) BindWorksheetCellIntersection(LetScope scope, string stem, Token token)
     {
-        var range = scope.Bind("area", token.Text);
-        var height = scope.Bind("height", $"ROWS({range})");
-        var width = scope.Bind("width", $"COLUMNS({range})");
-        var (row, column, misses) = BindWorksheetIntersection(scope, "", range, height, width, "0", "0", token.Area?.First.Sheet is not null, false);
-        var selectedRow = scope.Bind("intersectionRow", $"IF({misses},#VALUE!,{row})");
+        var range = scope.Bind(stem + "area", token.Text);
+        var height = scope.Bind(stem + "height", $"ROWS({range})");
+        var width = scope.Bind(stem + "width", $"COLUMNS({range})");
+        var (row, column, misses) = BindWorksheetIntersection(scope, stem, range, height, width, "0", "0", token.Area?.First.Sheet is not null, false);
+        var selectedRow = scope.Bind(stem + "intersectionRow", $"IF({misses},#VALUE!,{row})");
         var reference = $"INDEX({token.Text},{selectedRow},{column})";
-        return (scope.Bind("intersectionValue", reference), reference);
+        return (scope.Bind(stem + "intersectionValue", reference), reference);
     }
 
     private MappedCall? DepreciationArrayConsumer(MappedCall depreciation)

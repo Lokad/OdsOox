@@ -24,7 +24,7 @@ internal sealed partial class OpenFormula
     private string? CompileArrayDepreciation(MappedCall call)
     {
         var references = call.Arguments.Select(ArrayReference).ToArray();
-        var arithmetic = call.Arguments.Select(argument => DepreciationArithmeticAreaCount(argument, pointwise: true)).ToArray();
+        var arithmetic = call.Arguments.Select(argument => ExplicitArithmeticAreaCount(argument, pointwise: true)).ToArray();
         if (references.Count(reference => reference is not null) + arithmetic.Sum() != call.FinanceArrayOperandCount)
         { return UnsupportedReference("Array depreciation requires each live INDEX slice or direct area as a complete operand or input to supported arithmetic."); }
 

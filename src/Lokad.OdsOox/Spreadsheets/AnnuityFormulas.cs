@@ -158,7 +158,7 @@ internal sealed partial class OpenFormula
                 requiresSingleCellArray = true;
                 if (end == start + 1)
                 {
-                    var (selected, projection) = BindDepreciationIntersection(scope, tokens[start]);
+                    var (selected, projection) = BindWorksheetCellIntersection(scope, "", tokens[start]);
                     var coerced = BindCalcNumberWithBlankCells(scope, stem, selected, projection);
                     supplied.Add((argument, selected, coerced, false, null));
                     return coerced;
@@ -179,7 +179,7 @@ internal sealed partial class OpenFormula
         {
             var (start, end) = Unwrap(argument);
             return end == start + 1 && tokens[start].Area is { } area && IsDepreciationArea(area, pointwise: false)
-                ? 1 : DepreciationArithmeticAreaCount(argument, pointwise: false);
+                ? 1 : ExplicitArithmeticAreaCount(argument, pointwise: false);
         }
     }
 
