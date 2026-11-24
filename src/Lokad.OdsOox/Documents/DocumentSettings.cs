@@ -209,6 +209,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "AddVerticalFrameOffsets") => Property.VerticalFrameOffsets,
                     (Group.Configuration, "UseFormerObjectPositioning") => Property.FormerObjectPositioning,
                     (Group.Configuration, "UseFormerTextWrapping") => Property.FormerTextWrapping,
+                    (Group.Configuration, "SurroundTextWrapSmall") => Property.SmallDynamicWrap,
                     (Group.Configuration, "MsWordCompMinLineHeightByFly") => Property.InlineDrawingMinimumHeight,
                     (Group.Configuration, "ClipAsCharacterAnchoredWriterFlyFrames") => Property.InlineFrameClipping,
                     (Group.Configuration, "ClippedPictures") => Property.ClippedPictures,
@@ -403,6 +404,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.VerticalFrameOffsets: AddVerticalFrameOffsets = value; break;
                     case Property.FormerObjectPositioning: formerObjectPositioning = value; break;
                     case Property.FormerTextWrapping: UseFormerTextWrapping = value; break;
+                    // The threshold only affects dynamic wrapping, which the drawing reader already diagnoses.
+                    case Property.SmallDynamicWrap: break;
                     case Property.InlineDrawingMinimumHeight: InlineDrawingPolicies |= InlineDrawingPolicies.MinimumHeight; break;
                     case Property.InlineFrameClipping:
                         if (value) { InlineDrawingPolicies |= InlineDrawingPolicies.ClipFrames; }
@@ -594,7 +597,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, MathBaselineAlignment, FrameOffsets, VerticalFrameOffsets,
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
-        TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing,
+        TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap,
         Count
     }
 }
