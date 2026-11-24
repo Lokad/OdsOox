@@ -32,6 +32,14 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.LOGNORM.INV([.A2])", "_xlfn.NORM.S.INV(", false)]
     [InlineData("COM.MICROSOFT.LOGNORM.DIST(0;0;1;TRUE())", "_xlfn.NORM.S.DIST(", false)]
     [InlineData("SUMPRODUCT(LOGNORMDIST([.A2:.E2];[.A3:.C3];1))", "_xlfn.SEQUENCE(", true)]
+    [InlineData("CONFIDENCE([.A2];2;25)", "A2", false)]
+    [InlineData("COM.MICROSOFT.CONFIDENCE.NORM(1E-300;2;25)", "_xlfn.NORM.S.INV(", false)]
+    [InlineData("CONFIDENCE(2^-1022;1;1)", "LN(", false)]
+    [InlineData("CONFIDENCE(0.05;1E308;100)", "SQRT(", false)]
+    [InlineData("COM.MICROSOFT.CONFIDENCE.T(1-2^-53;1;2)", "TAN(", false)]
+    [InlineData("COM.MICROSOFT.CONFIDENCE.T([.A2];1;25)", "_xlfn.T.INV.2T(", false)]
+    [InlineData("SUMPRODUCT(CONFIDENCE([.A2:.E2]/10;[.A3:.C3];25))", "_xlfn.SEQUENCE(", true)]
+    [InlineData("SUMPRODUCT(COM.MICROSOFT.CONFIDENCE.T([.A2:.E2]/10;2;25))", "_xlfn.T.INV.2T(", true)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -52,6 +60,9 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("LOGNORMDIST()", ConversionFailure.InvalidInput)]
     [InlineData("LOGINV(0.5;0;1;TRUE())", ConversionFailure.InvalidInput)]
     [InlineData("COM.MICROSOFT.LOGNORM.DIST(1;0;1)", ConversionFailure.InvalidInput)]
+    [InlineData("CONFIDENCE(0.05;1)", ConversionFailure.InvalidInput)]
+    [InlineData("COM.MICROSOFT.CONFIDENCE.T(0.05;1;25;TRUE())", ConversionFailure.InvalidInput)]
+    [InlineData("CONFIDENCE.T(0.05;1;25)", ConversionFailure.UnsupportedContent)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");

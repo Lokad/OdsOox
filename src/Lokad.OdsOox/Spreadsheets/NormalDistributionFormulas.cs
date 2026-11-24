@@ -7,7 +7,8 @@ internal sealed partial class OpenFormula
     private static bool IsNormalDistributionFunction(string name) => name is "STANDARDIZE" or "NORMDIST" or "NORMINV"
         or "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.NORM.INV"
         or "COM.MICROSOFT.NORM.S.DIST" or "COM.MICROSOFT.NORM.S.INV"
-        or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV";
+        or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV"
+        or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T";
 
     private string? CompileNormalDistribution(MappedCall call)
     {
@@ -39,65 +40,10 @@ internal sealed partial class OpenFormula
         List<(string Value, (int Rows, int Columns)? Extent)> arrays = [];
         string? literalError = null;
         var value = Read(0, "x");
-        var mean = standard || count < 2 ? "0" : Read(1, "m");
-        var deviation = standard || count < 3 ? "1" : Read(2, "s");
-        var cumulative = call.Name == "COM.MICROSOFT.NORM.S.DIST" ? Read(1, "c") : count == 4 ? Read(3, "c") : "1";
-
-        string result;
-        if (inverse)
-        {
-            // Excel's ordinary comparisons can equate an adjacent binary64 value to one.
-            var upper = scope.Bind("upper", $"SIGN(STANDARDIZE({value},1,1))");
-            var z = scope.Bind("q", $"_xlfn.NORM.S.INV({value})");
-            var quantile = standard ? z : $"IFERROR({mean}+{deviation}*{z},({mean}/{deviation}+{z})*{deviation})";
-            if (lognormal)
-            {
-                var exponent = scope.Bind("exponent", quantile);
-                // An overflowing negative log quantile still gives a rounded result of zero.
-                var exp = $"IF(ISNA({exponent}),{exponent},IF(ISERROR({exponent}),IF(SIGN({z})<0,0,#NUM!),{Exp(exponent)}))";
-                result = $"IF((SIGN({deviation})<=0)+(SIGN({value})<=0)+({upper}>=0),#NUM!,{exp})";
-            }
-            else
-            {
-                result = $"IF((SIGN({deviation})<=0)+(SIGN({value})<0)+({upper}>0),#NUM!,IF((SIGN({value})=0)+({upper}=0),#VALUE!,{quantile}))";
-            }
-        }
-        else
-        {
-            // Compute the difference before scaling unless that subtraction overflows.
-            var input = lognormal ? scope.Bind("logx", $"LN({value})") : value;
-            var difference = standard ? value : scope.Bind("d", $"STANDARDIZE({input},{mean},1)");
-            var z = standard ? value : scope.Bind("z", $"IFERROR({difference}/{deviation},{input}/{deviation}-{mean}/{deviation})");
-            if (standardize)
-            {
-                result = $"IF(SIGN({deviation})<0,#NUM!,IF(SIGN({deviation})=0,#DIV/0!,{z}))";
-            }
-            else
-            {
-                var cdf = $"IF({z}<-40,0,IF({z}>40,1,_xlfn.NORM.S.DIST({z},TRUE())))";
-                var density = $"_xlfn.NORM.S.DIST({z},FALSE())/{deviation}";
-                if (lognormal)
-                {
-                    // Evaluate both denominator factors in the log domain to retain finite tails.
-                    var logDensity = $"-({z}/2)*{z}-LN({deviation})-{input}-LN(2*PI())/2";
-                    var exponent = scope.Bind("exponent", $"IF(ABS({z})>80,-2048,{logDensity})");
-                    density = Exp(exponent);
-                }
-                else if (!standard)
-                {
-                    // In the far tail the standard density can underflow before division by a small deviation.
-                    var tail = $"EXP(-({z}/2)*{z}-LN({deviation})-LN(2*PI())/2)";
-                    density = $"IF((ABS({z})>37)*({deviation}<1),{tail},{density})";
-                }
-                if (!lognormal) { density = $"IF(ABS({z})>64,0,{density})"; }
-                var distribution = $"IF({cumulative}<>0,{cdf},{density})";
-                // A standardized value beyond binary64 still determines the rounded tail.
-                var positive = $"--(IFERROR(SIGN({difference}),SIGN({input}))>0)";
-                var calculated = $"IF(ISNA({z}),{z},IF(ISERROR({z}),IF({cumulative}<>0,{positive},0),{distribution}))";
-                if (lognormal) { calculated = $"IF(SIGN({value})<=0,IF({cumulative}<>0,0,#NUM!),{calculated})"; }
-                result = $"IF(SIGN({deviation})<=0,#NUM!,{calculated})";
-            }
-        }
+        var confidence = call.Name is "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T";
+        var result = confidence
+            ? CompileConfidenceMargin(scope, value, Read(1, "s"), Read(2, "n"), call.Name == "COM.MICROSOFT.CONFIDENCE.T", pointwise)
+            : Distribution();
 
         coercionErrors.Reverse();
         if (literalError is not null) { eagerErrors.Add(literalError); }
@@ -120,6 +66,70 @@ internal sealed partial class OpenFormula
         var expression = scope.Count == 0 ? result : scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
+
+        string Distribution()
+        {
+            var mean = standard || count < 2 ? "0" : Read(1, "m");
+            var deviation = standard || count < 3 ? "1" : Read(2, "s");
+            var cumulative = call.Name == "COM.MICROSOFT.NORM.S.DIST" ? Read(1, "c") : count == 4 ? Read(3, "c") : "1";
+
+            string result;
+            if (inverse)
+            {
+                // Excel's ordinary comparisons can equate an adjacent binary64 value to one.
+                var upper = scope.Bind("upper", $"SIGN(STANDARDIZE({value},1,1))");
+                var z = scope.Bind("q", $"_xlfn.NORM.S.INV({value})");
+                var quantile = standard ? z : $"IFERROR({mean}+{deviation}*{z},({mean}/{deviation}+{z})*{deviation})";
+                if (lognormal)
+                {
+                    var exponent = scope.Bind("exponent", quantile);
+                    // An overflowing negative log quantile still gives a rounded result of zero.
+                    var exp = $"IF(ISNA({exponent}),{exponent},IF(ISERROR({exponent}),IF(SIGN({z})<0,0,#NUM!),{Exp(exponent)}))";
+                    result = $"IF((SIGN({deviation})<=0)+(SIGN({value})<=0)+({upper}>=0),#NUM!,{exp})";
+                }
+                else
+                {
+                    result = $"IF((SIGN({deviation})<=0)+(SIGN({value})<0)+({upper}>0),#NUM!,IF((SIGN({value})=0)+({upper}=0),#VALUE!,{quantile}))";
+                }
+            }
+            else
+            {
+                // Compute the difference before scaling unless that subtraction overflows.
+                var input = lognormal ? scope.Bind("logx", $"LN({value})") : value;
+                var difference = standard ? value : scope.Bind("d", $"STANDARDIZE({input},{mean},1)");
+                var z = standard ? value : scope.Bind("z", $"IFERROR({difference}/{deviation},{input}/{deviation}-{mean}/{deviation})");
+                if (standardize)
+                {
+                    result = $"IF(SIGN({deviation})<0,#NUM!,IF(SIGN({deviation})=0,#DIV/0!,{z}))";
+                }
+                else
+                {
+                    var cdf = $"IF({z}<-40,0,IF({z}>40,1,_xlfn.NORM.S.DIST({z},TRUE())))";
+                    var density = $"_xlfn.NORM.S.DIST({z},FALSE())/{deviation}";
+                    if (lognormal)
+                    {
+                        // Evaluate both denominator factors in the log domain to retain finite tails.
+                        var logDensity = $"-({z}/2)*{z}-LN({deviation})-{input}-LN(2*PI())/2";
+                        var exponent = scope.Bind("exponent", $"IF(ABS({z})>80,-2048,{logDensity})");
+                        density = Exp(exponent);
+                    }
+                    else if (!standard)
+                    {
+                        // In the far tail the standard density can underflow before division by a small deviation.
+                        var tail = $"EXP(-({z}/2)*{z}-LN({deviation})-LN(2*PI())/2)";
+                        density = $"IF((ABS({z})>37)*({deviation}<1),{tail},{density})";
+                    }
+                    if (!lognormal) { density = $"IF(ABS({z})>64,0,{density})"; }
+                    var distribution = $"IF({cumulative}<>0,{cdf},{density})";
+                    // A standardized value beyond binary64 still determines the rounded tail.
+                    var positive = $"--(IFERROR(SIGN({difference}),SIGN({input}))>0)";
+                    var calculated = $"IF(ISNA({z}),{z},IF(ISERROR({z}),IF({cumulative}<>0,{positive},0),{distribution}))";
+                    if (lognormal) { calculated = $"IF(SIGN({value})<=0,IF({cumulative}<>0,0,#NUM!),{calculated})"; }
+                    result = $"IF(SIGN({deviation})<=0,#NUM!,{calculated})";
+                }
+            }
+            return result;
+        }
 
         string Read(int index, string stem)
         {
