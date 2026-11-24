@@ -525,6 +525,9 @@ existing placement rules.
 separators, including verified StarMath `mline`. Mixed separators remain editable
 literal tokens with a diagnostic.
 Fixed and growing edges keep their sizes independently, including nested pairs.
+Fractions keep their bar, zero thickness or bevel. Custom thickness or argument alignment
+requires loss permission. Verified StarMath `over`, `frac` and `wideslash` keep their
+operand grouping, and `binom` keeps its two editable stacked rows.
 
 MathML tables become editable matrices. Short rows pad with empty cells. Matrix
 columns preserve consistent alignment from table, row and cell declarations.

@@ -176,6 +176,12 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             {
                 case "mfrac":
                     await Start("f").ConfigureAwait(false);
+                    if (node.Fraction != FractionLayout.Bar)
+                    {
+                        await Start("fPr").ConfigureAwait(false);
+                        await Value("type", node.Fraction == FractionLayout.NoBar ? "noBar" : "skw").ConfigureAwait(false);
+                        await End().ConfigureAwait(false);
+                    }
                     await Argument("num", node.Children[0]).ConfigureAwait(false);
                     await Argument("den", node.Children[1]).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
@@ -421,6 +427,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         }
     }
 
+    internal enum FractionLayout { Bar, NoBar, Skewed }
+
     internal sealed record Node(string Name, string? Text, string Style, IReadOnlyList<Node> Children)
     {
         public FenceRole Role { get; init; }
@@ -428,6 +436,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         public Fence? Fence { get; set; }
         public IReadOnlyList<ColumnAlignment> Alignments { get; init; } = [];
         public MatrixLayout? Matrix { get; set; }
+        public FractionLayout Fraction { get; init; }
         public Accent? Accent { get; init; }
         public OperatorSymbol? Symbol { get; init; }
         public OperatorApplication? Application { get; set; }
@@ -492,6 +501,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var defaultAccent = false;
             Accent? accent = null;
             IReadOnlyList<ColumnAlignment> alignments = [];
+            var fraction = FractionLayout.Bar;
             if (name == "math")
             {
                 var display = reader.GetAttribute("display");
@@ -501,6 +511,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 xml.CheckAttributes(("", "display"));
             }
             else if (name == "mfenced") { xml.CheckAttributes(("", "open"), ("", "close"), ("", "separators")); }
+            else if (name == "mfrac") { fraction = ReadFractionLayout(xml); }
             else if (limits)
             {
                 var over = name == "munder" ? null : reader.GetAttribute("accent");
@@ -644,7 +655,44 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             {
                 application = ApplyOperator(children[0], children[1]);
             }
-            return new Node(name, null, "", children) { Alignments = alignments, Accent = accent, Application = application };
+            return new Node(name, null, "", children)
+            { Alignments = alignments, Fraction = fraction, Accent = accent, Application = application };
+        }
+
+        private FractionLayout ReadFractionLayout(XmlPart xml)
+        {
+            var bevelled = xml.Reader.GetAttribute("bevelled");
+            var thickness = xml.Reader.GetAttribute("linethickness");
+            var numerator = xml.Reader.GetAttribute("numalign");
+            var denominator = xml.Reader.GetAttribute("denomalign");
+            if (bevelled is not (null or "false" or "true")) { context.Invalid("A MathML fraction's bevelled value is invalid."); }
+            if (InvalidAlignment(numerator) || InvalidAlignment(denominator))
+            { context.Invalid("The MathML fraction argument alignment is invalid."); }
+            xml.CheckAttributes(("", "bevelled"), ("", "linethickness"), ("", "numalign"), ("", "denomalign"));
+            if (numerator is "left" or "right" || denominator is "left" or "right")
+            { xml.Unsupported("Custom MathML fraction argument alignment uses the native alignment."); }
+            var hiddenBar = thickness is not null && IsZeroLength(thickness.AsSpan());
+            if (thickness is not (null or "medium") && (!hiddenBar || bevelled == "true"))
+            { xml.Unsupported("Custom MathML fraction rule thickness uses the native thickness."); }
+            return bevelled == "true" ? FractionLayout.Skewed : hiddenBar ? FractionLayout.NoBar : FractionLayout.Bar;
+
+            static bool InvalidAlignment(string? value) => value is not (null or "left" or "center" or "right");
+
+            static bool IsZeroLength(ReadOnlySpan<char> value)
+            {
+                value = value.Trim(" \t\r\n");
+                if (!value.IsEmpty && value[0] == '-') { value = value[1..]; }
+                var index = 0;
+                var digit = false;
+                var point = false;
+                for (; index < value.Length; index++)
+                {
+                    if (value[index] == '0') { digit = true; }
+                    else if (value[index] == '.' && !point) { point = true; }
+                    else { break; }
+                }
+                return digit && value[index..] is "" or "em" or "ex" or "px" or "in" or "cm" or "mm" or "pt" or "pc" or "%";
+            }
         }
 
         private async Task<string?> ReadLeafAsync(XmlPart xml, bool collapseWhitespace)

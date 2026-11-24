@@ -48,7 +48,7 @@ internal sealed partial class WordEquation
                 return node.Name switch
                 {
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence, node),
-                    "mfrac" => ProductLeft(node.Children[0]) && Take("over") && Power(node.Children[1]),
+                    "mfrac" => Fraction(node),
                     "msqrt" => SquareRoot(node.Children),
                     "mroot" => TakeIdentifier("nroot", StringComparison.OrdinalIgnoreCase)
                         && Power(node.Children[1]) && Power(node.Children[0]),
@@ -63,6 +63,35 @@ internal sealed partial class WordEquation
             static Accent? BraceAnnotation(Node node)
                 => node is { Name: "mover" or "munder", Scripts: not null } && node.Children[0].Name == node.Name
                     && node.Children[0].Accent is { Kind: AccentKind.GroupingBrace } brace ? brace : null;
+
+            bool Fraction(Node node)
+            {
+                if (node.Fraction == FractionLayout.NoBar) { return false; }
+                var (numerator, denominator) = (node.Children[0], node.Children[1]);
+                if (node.Fraction == FractionLayout.Bar && TakeIdentifier("frac", StringComparison.OrdinalIgnoreCase))
+                { return SumArgument(numerator) && SumArgument(denominator); }
+                return ProductLeft(numerator) && (node.Fraction == FractionLayout.Bar ? Take("over")
+                    : TakeIdentifier("wideslash", StringComparison.OrdinalIgnoreCase)) && Power(denominator);
+            }
+
+            bool SumArgument(Node node)
+            {
+                SkipSpace(ref offset);
+                var afterGroup = offset < notation.Length && notation[offset] == '{' ? AfterGroup(offset) : -1;
+                var wholeGroup = afterGroup >= 0 && !ContinuesSum(afterGroup);
+                // A prefix fraction or binomial consumes a sum for each operand.
+                // An ungrouped relation or juxtaposition would extend past that operand.
+                if (!(wholeGroup ? Group(node) : Match(node, 1))) { return false; }
+                SkipSpace(ref offset);
+                return !ContinuesSum(offset);
+            }
+
+            bool ContinuesSum(int position)
+                => position < notation.Length && (notation[position] is '+' or '-' or '*' or '/' or '&'
+                    || ScriptToken(position, out _) is not null || At(position, "over")
+                    || AtIdentifier(position, "wideslash", StringComparison.OrdinalIgnoreCase)
+                    || AtIdentifier(position, "overbrace", StringComparison.OrdinalIgnoreCase)
+                    || AtIdentifier(position, "underbrace", StringComparison.OrdinalIgnoreCase));
 
             bool ProductLeft(Node node)
             {
@@ -188,6 +217,7 @@ internal sealed partial class WordEquation
                 }
                 if (BraceAnnotation(node) is not null
                     || !(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null || node.Scripts is not null
+                    || node.Name == "mfrac" && node.Fraction == FractionLayout.Bar && AtIdentifier(offset, "frac", StringComparison.OrdinalIgnoreCase)
                     || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot" || IsSignedRow(node))
                     || !Match(node, 0)) { return false; }
                 var end = offset;
@@ -261,6 +291,15 @@ internal sealed partial class WordEquation
             };
             bool Matrix(Node node, MatrixLayout matrix)
             {
+                if (TakeIdentifier("binom", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (matrix.Columns.Count != 1 || node.Children is not [ { Children: [var upper] } first, { Children: [var lower] } second ]
+                        || CellAlignment(node.Alignments, first, 0) != ColumnAlignment.Center
+                        || CellAlignment(node.Alignments, second, 0) != ColumnAlignment.Center
+                        || !SumArgument(upper) || !SumArgument(lower)) { return false; }
+                    node.Matrix = matrix with { Stack = true };
+                    return true;
+                }
                 var stack = Take("stack");
                 if (stack ? matrix.Columns.Count != 1 : !Take("matrix")) { return false; }
                 if (!Take("{")) { return false; }
@@ -482,8 +521,7 @@ internal sealed partial class WordEquation
                 // An operator after the closing brace belongs to the relation
                 // or its leading operand, so that brace does not wrap the row.
                 return following >= 0 && (following == notation.Length
-                    || notation[following] is not ('+' or '-' or '=') && ScriptToken(following, out _) is null
-                    && !At(following, "over") && !At(following, "toward"));
+                    || notation[following] != '=' && !ContinuesSum(following) && !At(following, "toward"));
             }
             static bool IsJuxtaposition(IReadOnlyList<Node> terms) => terms.Count > 1 && terms[1].Name != "mo";
             static bool IsSignedRow(Node node) => node.Name == "mrow" && node.Children.Count == 2 && IsSign(node.Children[0]);
