@@ -24,7 +24,7 @@ internal sealed partial class OpenFormula
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
         && (call.Name is "DATE" or "DATEDIF" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate
             || IsBusinessDayFunction(call.Name) || IsCalcCalendarAddIn(call.Name)
-            || call.Name is "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
+            || call.Name is "MODE" or "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
             || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)

@@ -337,7 +337,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (c == '{' && InnermostMappedCall() is { } statistic
-                && (statistic.Name is "TYPE" or "SUMPRODUCT" || IsNumeralFunction(statistic.Name) && InArrayCalculation()
+                && (statistic.Name is "TYPE" or "SUMPRODUCT" or "MODE" || IsNumeralFunction(statistic.Name) && InArrayCalculation()
                     || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                     && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
                     || statistic.Name is "MULTINOMIAL" or "GCD" or "LCM" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
@@ -928,7 +928,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
-        or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT" || IsMean(name) || IncludesTextAndLogicals(name);
+        or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT" or "MODE" || IsMean(name) || IncludesTextAndLogicals(name);
     private static bool IncludesTextAndLogicals(string name) => name is "AVERAGEA" or "MINA" or "MAXA" or "STDEVA" or "STDEVPA" or "VARA" or "VARPA";
     private static bool IsMean(string name) => name is "GEOMEAN" or "HARMEAN";
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE" or "TRIMMEAN" || IsQuantile(name);

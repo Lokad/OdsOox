@@ -5,7 +5,7 @@ internal sealed partial class OpenFormula
     private bool InArrayCalculation() => arrayFormula || InAuthoredArrayCalculation();
 
     private bool InAuthoredArrayCalculation() => frames.Exists(static frame => frame.Mapped is { } parent
-        && (parent.Name == "SUMPRODUCT" || IsPairedStatistic(parent.Name)
+        && (parent.Name is "SUMPRODUCT" or "MODE" || IsPairedStatistic(parent.Name)
             || parent is { Name: "XNPV", Arguments.Count: > 0 } or { Name: "XIRR", Arguments.Count: < 2 }));
 
     private (int Rows, int Columns)? StaticOperandExtent((int Start, int End) argument)
@@ -50,10 +50,10 @@ internal sealed partial class OpenFormula
         return scope.Bind(stem, operand.Result);
     }
 
-    private static string BindFirstColumnError(LetScope scope, string value, string rows, string columns, string scan, string fallback)
+    private static string BindFirstColumnError(LetScope scope, string value, string rows, string columns, string scan, string fallback, string stem = "")
     {
-        var size = scope.Bind("size", $"{rows}*{columns}");
-        var ordinal = scope.Bind("err", $"IF({scan},MIN(IF(ISERROR({value}),{ColumnMajorPositions(rows, columns)},{size})),{size})");
+        var size = scope.Bind(stem + "size", $"{rows}*{columns}");
+        var ordinal = scope.Bind(stem + "err", $"IF({scan},MIN(IF(ISERROR({value}),{ColumnMajorPositions(rows, columns)},{size})),{size})");
         var coordinates = CashFlowCoordinates(ordinal, rows, columns, columnOrder: true, vector: false);
         return $"IF({ordinal}<{size},INDEX({value},{coordinates}),{fallback})";
     }

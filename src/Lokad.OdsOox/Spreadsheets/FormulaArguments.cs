@@ -223,6 +223,7 @@ internal sealed partial class OpenFormula
         if (IsPairedStatistic(call.Name)) { return CompilePairedStatistic(call); }
         if (IsRank(call.Name)) { return CompileRank(call); }
         if (IsPercentRank(call.Name)) { return CompilePercentRank(call); }
+        if (call.Name == "MODE") { return CompileMode(call); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (IsMean(call.Name)) { return CompileMean(call); }
         if (call.Name == "SUMPRODUCT") { return CompileSumProduct(call); }

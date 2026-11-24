@@ -276,7 +276,7 @@ reference and editor requirements follow below.
 | Group | Names |
 | --- | --- |
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
-| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
+| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, MODE, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
@@ -558,6 +558,7 @@ Scalar selectors require loss permission for direct areas or unions.
 | Formulas | Sample and selector rules |
 | --- | --- |
 | `MEDIAN` | At least one nonempty argument. Takes the middle value or averages the middle pair. Empty numeric samples yield `#NUM!`. |
+| `MODE` | Chooses the smallest tied mode with `MODE.MULT` and returns `#N/A` when no number repeats. Counts logicals as 1/0 and omitted arguments as zero. Ranges, names, arrays and separate reference unions skip text and blanks. Direct text yields `#VALUE!`. Live samples use `LET` and may use `SEQUENCE`. Three-dimensional samples and embedded unions require loss permission. |
 | `SMALL`, `LARGE` | Two nonempty arguments. Scalar rank can use a reduction such as `SUM(area)`. `SMALL` floors rank and `LARGE` rounds it away from zero. Invalid ranks and empty numeric samples yield `#NUM!`. |
 | `PERCENTILE`, `QUARTILE` | Ranges, unions and rectangular constants, including the prefixed inclusive and exclusive variants. Scalar selectors. Quartile indices round down before validation. |
 | `RANK`, `RANK.EQ`, `RANK.AVG` | Ranges, unions and rectangular constants. Scalar value and order. Omitted or zero order is descending. Other orders are ascending. `RANK.AVG` averages ties. The others use the first tied rank. Direct sample text stays text. |
