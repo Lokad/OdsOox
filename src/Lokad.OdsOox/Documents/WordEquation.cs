@@ -123,9 +123,16 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             if (node.Accent is { } accent)
             {
-                await Start(accent.Bar ? "bar" : "acc").ConfigureAwait(false);
-                await Start(accent.Bar ? "barPr" : "accPr").ConfigureAwait(false);
-                await Value(accent.Bar ? "pos" : "chr", accent.Value).ConfigureAwait(false);
+                var element = accent.Kind switch { AccentKind.Bar => "bar", AccentKind.GroupingBrace => "groupChr", _ => "acc" };
+                await Start(element).ConfigureAwait(false);
+                await Start(element + "Pr").ConfigureAwait(false);
+                await Value(accent.Kind == AccentKind.Bar ? "pos" : "chr", accent.Value).ConfigureAwait(false);
+                if (accent.Kind == AccentKind.GroupingBrace)
+                {
+                    var below = node.Name == "munder";
+                    await Value("pos", below ? "bot" : "top").ConfigureAwait(false);
+                    await Value("vertJc", below ? "top" : "bot").ConfigureAwait(false);
+                }
                 await End().ConfigureAwait(false);
                 await Argument("e", node.Children[0]).ConfigureAwait(false);
                 await End().ConfigureAwait(false);
@@ -482,6 +489,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var separators = name == "mfenced" ? reader.GetAttribute("separators") ?? "," : "";
             var limits = name is "mover" or "munder" or "munderover";
             var accented = false;
+            var defaultAccent = false;
             Accent? accent = null;
             IReadOnlyList<ColumnAlignment> alignments = [];
             if (name == "math")
@@ -500,6 +508,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 if (name == "munderover") { xml.CheckAttributes(("", "accent"), ("", "accentunder"), ("", "align")); }
                 else { xml.CheckAttributes(("", name == "mover" ? "accent" : "accentunder"), ("", "align")); }
                 accented = over == "true" || under == "true";
+                defaultAccent = over is null && under is null;
                 if (reader.GetAttribute("align") is not (null or "center") || accented && name == "munderover"
                     || over is not (null or "true" or "false") || under is not (null or "true" or "false"))
                 {
@@ -573,8 +582,13 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     if (limits && !accented && expressions > 1
                         && (children.Count == 0 || GetLimitSymbol(children[0], name) is null && xml.Is(MathMl, "mo")))
                     {
-                        unsupportedOrdinaryBound = true;
-                        await xml.SkipElementAsync().ConfigureAwait(false);
+                        if (defaultAccent && name != "munderover" && expressions == 2 && children.Count == 1 && nesting + 1 < 64)
+                        {
+                            accent = await ReadDefaultGroupingBraceAsync(xml, name == "munder").ConfigureAwait(false);
+                            accented = accent is not null;
+                        }
+                        else { await xml.SkipElementAsync().ConfigureAwait(false); }
+                        unsupportedOrdinaryBound |= !accented;
                         continue;
                     }
                     var node = await ReadNodeAsync(xml, nesting + 1, name).ConfigureAwait(false);

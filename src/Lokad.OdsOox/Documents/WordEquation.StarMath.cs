@@ -35,13 +35,20 @@ internal sealed partial class WordEquation
                 cancellationToken.ThrowIfCancellationRequested();
                 if (node.Fence is { } fence) { return Delimiter(node, fence); }
                 if (node.Matrix is { } matrix) { return Matrix(node, matrix); }
-                if (node.Accent is { } accent) { return Take(accent.Command) && GroupedOrAtomic(node.Children[0]); }
+                if (node.Accent is { } accent)
+                { return accent.Kind != AccentKind.GroupingBrace && Take(accent.Command) && GroupedOrAtomic(node.Children[0]); }
                 if (node.Application is { } application) { return Operator(node, application); }
+                if (BraceAnnotation(node) is { } brace)
+                {
+                    var label = node.Children[1];
+                    return ProductLeft(node.Children[0].Children[0]) && TakeIdentifier(brace.Command, StringComparison.OrdinalIgnoreCase)
+                        && (label is { Name: "mrow", Children.Count: 0 } ? Take("{") && Take("}") : Power(label));
+                }
                 if (node.Scripts is { } placement) { return MatchScripts(placement.Basis, placement.Slots); }
                 return node.Name switch
                 {
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence, node),
-                    "mfrac" => Power(node.Children[0]) && Take("over") && Power(node.Children[1]),
+                    "mfrac" => ProductLeft(node.Children[0]) && Take("over") && Power(node.Children[1]),
                     "msqrt" => SquareRoot(node.Children),
                     "mroot" => TakeIdentifier("nroot", StringComparison.OrdinalIgnoreCase)
                         && Power(node.Children[1]) && Power(node.Children[0]),
@@ -51,6 +58,19 @@ internal sealed partial class WordEquation
                     "mo" when node.Style == "p" && node.Text == "→" => Take("toward"),
                     _ => false
                 };
+            }
+
+            static Accent? BraceAnnotation(Node node)
+                => node is { Name: "mover" or "munder", Scripts: not null } && node.Children[0].Name == node.Name
+                    && node.Children[0].Accent is { Kind: AccentKind.GroupingBrace } brace ? brace : null;
+
+            bool ProductLeft(Node node)
+            {
+                // Writer folds these product operators from the left. The
+                // right operand is still one power or an explicit group.
+                SkipSpace(ref offset);
+                return (node.Name == "mfrac" || BraceAnnotation(node) is not null)
+                    && offset < notation.Length && notation[offset] != '{' ? Match(node, 0) : Power(node);
             }
 
             bool RightScripts(Node node)
@@ -63,6 +83,7 @@ internal sealed partial class WordEquation
             bool MatchScripts(Node basis, ScriptSlots slots)
             {
                 if (slots is not { CenterLower: null, CenterUpper: null }
+                    || BraceAnnotation(basis) is not null
                     || basis.Scripts is not { Slots: { RightLower: null, RightUpper: null, LeftLower: null, LeftUpper: null } } centered)
                 { return GroupedOrAtomic(basis) && MatchScriptSlots(slots); }
 
@@ -165,7 +186,8 @@ internal sealed partial class WordEquation
                     // A script immediately after the group applies to its contents.
                     if (ScriptToken(following, out _) is null) { return Group(node); }
                 }
-                if (!(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null || node.Scripts is not null
+                if (BraceAnnotation(node) is not null
+                    || !(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null || node.Scripts is not null
                     || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot" || IsSignedRow(node))
                     || !Match(node, 0)) { return false; }
                 var end = offset;

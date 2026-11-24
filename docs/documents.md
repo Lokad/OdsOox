@@ -534,6 +534,9 @@ as do spanning cells and labeled rows.
 Explicit fixed hats, dots and tildes, stretched vector arrows, and spanning overlines
 and underlines stay editable. Stretched hats and fixed-width vector arrows require
 loss permission. Word limits the width of the hat and stretches the vector arrow.
+Stretching overbraces and underbraces use native Word grouping characters.
+Their annotations use editable upper and lower limits. The StarMath verifier
+checks the brace direction and the scope of both operands.
 
 Grouped sums, products and integrals retain their editable operands and bounds.
 Word uses n-ary operators for side bounds and editable limit elements for bounds
