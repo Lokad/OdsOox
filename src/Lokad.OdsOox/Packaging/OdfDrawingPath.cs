@@ -1,11 +1,24 @@
-using System.Globalization;
 using System.Numerics;
 
 namespace Lokad.OdsOox;
 
-// Decimal coordinates stay exact until a common integer lattice is selected for DrawingML.
-// The caller owns the scratch reservation and transfers the final command array to its sheet.
-internal sealed class OdsDrawingPath(string source, string data, IMemoryReservation memory, long retainedBytes, ConversionContext context)
+internal readonly record struct DrawingPathPoint(long X, long Y);
+internal enum DrawingPathCommand { Move, Line, Quadratic, Cubic, Close }
+internal readonly record struct DrawingPathSegment(DrawingPathCommand Command, int PointStart)
+{
+    public int PointCount => CountPoints(Command);
+    public static int CountPoints(DrawingPathCommand command) => command switch
+    {
+        DrawingPathCommand.Close => 0, DrawingPathCommand.Quadratic => 2, DrawingPathCommand.Cubic => 3,
+        DrawingPathCommand.Move or DrawingPathCommand.Line => 1, _ => throw new InvalidOperationException("Unexpected drawing path command.")
+    };
+}
+internal sealed record DrawingPathGeometry(long Width, long Height, bool Fill, bool MixedClosure,
+    IReadOnlyList<DrawingPathSegment> Commands, IReadOnlyList<DrawingPathPoint> Points);
+
+// Decimal coordinates stay exact through source parsing and relative moves.
+// The caller owns the scratch reservation through consumption of the parsed geometry.
+internal sealed class OdfDrawingPath(string source, string data, IMemoryReservation memory, long retainedBytes, ConversionContext context)
 {
     private const long Maximum = 27273042316900, Minimum = -27273042329600;
     private const int ViewportMaximum = int.MaxValue;
@@ -22,8 +35,30 @@ internal sealed class OdsDrawingPath(string source, string data, IMemoryReservat
     private long lattice = 1;
     private long originX, originY;
     private bool separator;
+    private bool IsContour => source == "contour-path";
+    public long ScratchBytes => commands.Capacity * 16L + points.Capacity * 64L;
 
-    public SpreadsheetShapePath? Read(string box)
+    public bool VisitClosedOutline(long x, long y, Action<decimal, decimal> visit)
+    {
+        originX = x; originY = y;
+        if (!Curve(out _, out _) || points.Count < 3) { return false; }
+        var closed = commands[^1].Command == DrawingPathCommand.Close;
+        if (!closed && points[^1] != points[0]) { return false; }
+        // A second move requires another ring. Connecting it would add wrap geometry.
+        for (var index = 1; index < commands.Count - (closed ? 1 : 0); index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (commands[index].Command != DrawingPathCommand.Line) { return false; }
+        }
+        foreach (var point in points)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            visit((decimal)point.X.Value / point.X.Denominator, (decimal)point.Y.Value / point.Y.Denominator);
+        }
+        return true;
+    }
+
+    public DrawingPathGeometry? Read(string box)
     {
         Span<long> bounds = stackalloc long[4]; var remaining = box.AsSpan().Trim(Whitespace);
         for (var index = 0; index < bounds.Length; index++) { bounds[index] = Integer(OdfDrawingCoordinates.Take(ref remaining)); }
@@ -94,6 +129,8 @@ internal sealed class OdsDrawingPath(string source, string data, IMemoryReservat
             }
             else if (command == '\0') { Invalid(); }
             var relative = command is >= 'a' and <= 'z'; var kind = char.ToUpperInvariant(command);
+            if (IsContour && kind is 'A' or 'C' or 'S' or 'Q' or 'T')
+            { fill = mixed = false; return false; }
             if (kind == 'A')
             {
                 context.Unsupported("Elliptical path arcs have no qualified native mapping; the whole shape is omitted.");
@@ -145,7 +182,8 @@ internal sealed class OdsDrawingPath(string source, string data, IMemoryReservat
         if (active) { anyOpen = true; }
         fill = !anyOpen && anyClosed; mixed = anyOpen && anyClosed;
         if (commands.Count != 0) { return true; }
-        context.Unsupported("An empty drawing path has no qualified native mapping; the whole shape is omitted."); return false;
+        if (!IsContour) { context.Unsupported("An empty drawing path has no qualified native mapping; the whole shape is omitted."); }
+        return false;
     }
 
     private Point Pair(bool relative, Point current)
@@ -156,8 +194,10 @@ internal sealed class OdsDrawingPath(string source, string data, IMemoryReservat
     private Point Local(Point point)
     {
         var x = Sum(point.X, new(-(Int128)originX, 1)); var y = Sum(point.Y, new(-(Int128)originY, 1));
-        if (x.Value < (Int128)Minimum * x.Denominator || x.Value > (Int128)Maximum * x.Denominator
-            || y.Value < (Int128)Minimum * y.Denominator || y.Value > (Int128)Maximum * y.Denominator) { Limit(); }
+        var minimum = IsContour ? long.MinValue : Minimum;
+        var maximum = IsContour ? long.MaxValue : Maximum;
+        if (x.Value < (Int128)minimum * x.Denominator || x.Value > (Int128)maximum * x.Denominator
+            || y.Value < (Int128)minimum * y.Denominator || y.Value > (Int128)maximum * y.Denominator) { Limit(); }
         return new(x, y);
     }
     private Point Reflect(Point current, Point control) => new(Sum(Sum(current.X, current.X), new(-control.X.Value, control.X.Denominator)), Sum(Sum(current.Y, current.Y), new(-control.Y.Value, control.Y.Denominator)));
@@ -246,7 +286,8 @@ internal sealed class OdsDrawingPath(string source, string data, IMemoryReservat
         for (var index = 0; index < count; index++)
         {
             var point = index == 0 ? first : index == 1 ? second : third;
-            Include(point.X.Denominator); Include(point.Y.Denominator); points.Add(point);
+            if (!IsContour) { Include(point.X.Denominator); Include(point.Y.Denominator); }
+            points.Add(point);
         }
         void Include(long denominator)
         {

@@ -147,7 +147,7 @@ internal static class XlsxShapeWriter
             await Start(A, "close").ConfigureAwait(false); await End().ConfigureAwait(false);
             await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         }
-        async Task Path(SpreadsheetShapePath path)
+        async Task Path(DrawingPathGeometry path)
         {
             await Start(A, "custGeom").ConfigureAwait(false);
             foreach (var name in new[] { "avLst", "gdLst", "ahLst", "cxnLst" })

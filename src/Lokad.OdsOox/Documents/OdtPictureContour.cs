@@ -2,8 +2,8 @@ using System.Globalization;
 
 namespace Lokad.OdsOox;
 
-internal sealed record OdtPictureContour(string Points, long X, long Y, long Width, long Height,
-    decimal ContourWidth, decimal ContourHeight, bool PixelWidth, bool PixelHeight, bool Recreate)
+internal sealed record OdtPictureContour(string Data, long X, long Y, long Width, long Height,
+    decimal ContourWidth, decimal ContourHeight, bool PixelWidth, bool PixelHeight, bool Recreate, bool IsPath)
 {
     private const int WordGrid = 21600;
     private const decimal GridUpperBound = (WordGrid + 0.5m) / WordGrid;
@@ -11,11 +11,12 @@ internal sealed record OdtPictureContour(string Points, long X, long Y, long Wid
     private const string Svg = OdtGraphicStyleReader.Svg;
     private const string Whitespace = " \t\r\n";
 
-    public static OdtPictureContour Read(XmlPart xml, ConversionContext context)
+    public static OdtPictureContour Read(XmlPart xml, bool path, ConversionContext context)
     {
         var reader = xml.Reader;
-        var points = reader.GetAttribute("points", Draw);
-        if (points is null) { context.Invalid("A picture contour requires polygon points."); }
+        var attribute = path ? (Svg, "d") : (Draw, "points");
+        var data = reader.GetAttribute(attribute.Item2, attribute.Item1);
+        if (data is null) { context.Invalid("A picture contour requires a coordinate sequence."); }
         var view = reader.GetAttribute("viewBox", Svg).AsSpan().Trim(Whitespace);
         var x = Integer(OdfDrawingCoordinates.Take(ref view), context);
         var y = Integer(OdfDrawingCoordinates.Take(ref view), context);
@@ -27,11 +28,11 @@ internal sealed record OdtPictureContour(string Points, long X, long Y, long Wid
         var recreate = false;
         if (reader.GetAttribute("recreate-on-edit", Draw) is { } value && !OdfLexical.TryBoolean(value.AsSpan().Trim(Whitespace), out recreate))
         { context.Invalid("A picture contour recreation flag is invalid."); }
-        xml.CheckAttributes((Draw, "points"), (Draw, "recreate-on-edit"), (Svg, "viewBox"), (Svg, "width"), (Svg, "height"));
-        return new(points, x, y, width, height, contourWidth, contourHeight, pixelWidth, pixelHeight, recreate);
+        xml.CheckAttributes(attribute, (Draw, "recreate-on-edit"), (Svg, "viewBox"), (Svg, "width"), (Svg, "height"));
+        return new(data, x, y, width, height, contourWidth, contourHeight, pixelWidth, pixelHeight, recreate, path);
     }
 
-    public IReadOnlyList<WordWrapPoint>? Resolve(ImageMetrics metrics, bool eligible, Action<long> admit, ConversionContext context)
+    public IReadOnlyList<WordWrapPoint>? Resolve(ImageMetrics metrics, bool eligible, IMemoryReservation memory, long retainedBytes, ConversionContext context)
     {
         var supported = eligible && !Recreate && PixelWidth == PixelHeight && (PixelWidth || metrics.HasPhysicalDensity);
         var imageWidth = supported ? PixelWidth ? metrics.Width : PhysicalCanvas(metrics.Width, metrics.DpiX) : 0;
@@ -39,45 +40,57 @@ internal sealed record OdtPictureContour(string Points, long X, long Y, long Wid
         supported &= imageWidth > 0 && imageHeight > 0;
         var horizontal = supported ? ContourWidth / imageWidth : 0;
         var vertical = supported ? ContourHeight / imageHeight : 0;
-        var coordinates = Points.AsSpan().Trim(Whitespace);
         var polygon = new List<WordWrapPoint>();
-        var count = 0;
         long area = 0;
-        while (!coordinates.IsEmpty)
+        OdfDrawingPath? parser = null;
+        if (IsPath)
         {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            var item = OdfDrawingCoordinates.Take(ref coordinates);
-            var comma = item.IndexOf(',');
-            if (comma < 0) { context.Invalid("A contour point requires comma-separated coordinates."); }
-            var x = Integer(item[..comma], context);
-            var y = Integer(item[(comma + 1)..], context);
-            count++;
-            if (!supported) { continue; }
-            var dx = (decimal)x - X;
-            var dy = (decimal)y - Y;
+            parser = new("contour-path", Data, memory, retainedBytes, context);
+            if (!parser.VisitClosedOutline(X, Y, Project)) { return null; }
+        }
+        else
+        {
+            var coordinates = Data.AsSpan().Trim(Whitespace);
+            var count = 0;
+            while (!coordinates.IsEmpty)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var item = OdfDrawingCoordinates.Take(ref coordinates);
+                var comma = item.IndexOf(',');
+                if (comma < 0) { context.Invalid("A contour point requires comma-separated coordinates."); }
+                var x = Integer(item[..comma], context);
+                var y = Integer(item[(comma + 1)..], context);
+                Project((decimal)x - X, (decimal)y - Y);
+                count++;
+            }
+            if (count < 3) { context.Invalid("A picture contour requires at least three points."); }
+        }
+        if (!supported || polygon.Count < 3) { return null; }
+        if (polygon[^1] != polygon[0]) { Append(polygon[0]); }
+        return polygon.Count >= 4 && area != 0 ? polygon : null;
+
+        void Project(decimal dx, decimal dy)
+        {
+            if (!supported) { return; }
             if (dx < 0 || dx > Width || dy < 0 || dy > Height)
-            { supported = false; continue; }
+            { supported = false; return; }
             var fx = dx / Width * horizontal;
             var fy = dy / Height * vertical;
             // Only points representable within the original bitmap are mapped.
             if (fx >= GridUpperBound || fy >= GridUpperBound)
-            { supported = false; continue; }
+            { supported = false; return; }
             var point = new WordWrapPoint(Round(fx), Round(fy));
             if (polygon.Count > 0 && polygon[^1] == point)
-            { supported = false; continue; }
+            { supported = false; return; }
             Append(point);
         }
-        if (count < 3) { context.Invalid("A picture contour requires at least three points."); }
-        if (!supported || polygon.Count < 3) { return null; }
-        if (polygon[^1] != polygon[0]) { Append(polygon[0]); }
-        return polygon.Count >= 4 && area != 0 ? polygon : null;
 
         void Append(WordWrapPoint point)
         {
             if (polygon.Count == polygon.Capacity)
             {
                 var capacity = Math.Max(4, checked(polygon.Capacity * 2));
-                admit(capacity * 16L);
+                context.Grow(memory, checked(65536 + retainedBytes + (parser?.ScratchBytes ?? 0) + capacity * 16L));
                 polygon.Capacity = capacity;
             }
             if (polygon.Count > 0)

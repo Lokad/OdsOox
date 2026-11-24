@@ -6,7 +6,7 @@ internal static class OdsRegularPolygon
 {
     private const long Grid = 1L << 30;
 
-    public static SpreadsheetShapePath? Read(string? corners, string? concave, string? sharpness,
+    public static DrawingPathGeometry? Read(string? corners, string? concave, string? sharpness,
         IMemoryReservation memory, long retainedBytes, ConversionContext context)
     {
         var countText = corners.AsSpan().Trim(" \t\r\n");

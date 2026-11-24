@@ -110,14 +110,69 @@ public sealed class DocumentWrapContourTests
     [Fact]
     public async Task ContourPathWarningCoversItsPictureFallback()
     {
-        const string path = "<draw:contour-path svg:width=\"160px\" svg:height=\"96px\" svg:viewBox=\"0 0 160 96\" svg:d=\"M0 0 L160 48 L0 96 Z\"/>";
-        using var source = Picture(path, "style:wrap-contour=\"true\"", "paragraph", "80pt", "45pt", false);
+        using var source = Picture(PathContour("M0 0 Q160 0 160 48 L0 96 Z"), "style:wrap-contour=\"true\"", "paragraph", "80pt", "45pt", false);
         var sink = new DiagnosticSink();
         var bytes = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
         Assert.Contains("frame contour path", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
         using var baseline = Picture("", "", "paragraph", "80pt", "45pt", false);
         Assert.Equal(await ConvertBytes(baseline), bytes);
     }
+
+    [Theory]
+    [InlineData("M0 0 L160 48 L0 96 Z", "0 0 160 96", "0,0 160,48 0,96")]
+    [InlineData("m-10,-20 160,48-160,48z", "-10 -20 160 96", "0,0 160,48 0,96")]
+    [InlineData("M0 0L1.6e2 48H80V72L0 96z", "0 0 160 96", "0,0 160,48 80,48 80,72 0,96")]
+    [InlineData("M0 0L160 48 0 96 0 0", "0 0 160 96", "0,0 160,48 0,96")]
+    [InlineData("M0 .000000000931322574615478515625 L160 48.000000001 L0 96 Z", "0 0 160 96", "0,0 160,48 0,96")]
+    public async Task ClosedContourPathProducesTheEquivalentNativePolygon(string path, string box, string points)
+    {
+        const string style = "style:wrap-contour=\"true\" style:wrap-contour-mode=\"outside\"";
+        using var baseline = Picture(Contour(points, "0 0 160 96", "160px", "96px"), style, "paragraph", "80pt", "45pt", false);
+        using var input = Picture(PathContour(path, box), style, "paragraph", "80pt", "45pt", false);
+        Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(input));
+    }
+
+    [Theory]
+    [InlineData("M0 0L65 25 0 50zM90 50L160 72 90 96z")]
+    [InlineData("M0 0L160 48 0 96")]
+    [InlineData("M0 0L160 48 0 96zl160 48 0 48z")]
+    [InlineData("M0 0A80 48 0 0 1 160 48L0 96z")]
+    public async Task UnqualifiedContourPathRetainsOneLossDiagnosticAndSquareWrap(string path)
+    {
+        using var source = Picture(PathContour(path), "style:wrap-contour=\"true\"", "paragraph", "80pt", "45pt", false);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("frame contour path", error.Diagnostic.Message, StringComparison.Ordinal);
+        source.Position = 0;
+        var sink = new DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var baseline = Picture("", "", "paragraph", "80pt", "45pt", false);
+        Assert.Equal(await ConvertBytes(baseline), bytes);
+    }
+
+    [Fact]
+    public async Task MalformedContourPathFailsUnderLossPermission()
+    {
+        using var source = Picture(PathContour("M0 0 L160 Z"), "style:wrap-contour=\"true\"", "paragraph", "80pt", "45pt", false);
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, new DiagnosticSink()));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+    }
+
+    [Fact]
+    public async Task ContourPathParserAndProjectionAdmissionAndCancellationRefund()
+    {
+        using var source = Picture(PathContour("M0 0 L160 48 0 96 Z"), "style:wrap-contour=\"true\"", "paragraph", "80pt", "45pt", false);
+        await ConversionAdmissionAssertions.SweepAsync(source.ToArray(), Convert, 32 * 1024 * 1024);
+    }
+
+    private static string PathContour(string path) => PathContour(path, "0 0 160 96");
+
+    private static string PathContour(string path, string box) => "<draw:contour-path svg:width=\"160px\" svg:height=\"96px\" svg:viewBox=\""
+        + box + "\" svg:d=\"" + path + "\"/>";
 
     private static (int X, int Y) Point(XElement element) => ((int?)element.Attribute("x") ?? -1, (int?)element.Attribute("y") ?? -1);
 

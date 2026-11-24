@@ -61,7 +61,6 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             TextBoxContent? textBox = null;
             var sawTextBox = false;
             var sawEquation = false;
-            var sawContour = false;
             OdtPictureContour? contour = null;
             string? title = null;
             string? description = null;
@@ -149,20 +148,11 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                     }
                     else if (xml.Is(Draw, "contour-polygon") || xml.Is(Draw, "contour-path"))
                     {
-                        if (sawContour) { context.Invalid("A frame contour is duplicated."); }
-                        sawContour = true;
-                        if (xml.Is(Draw, "contour-polygon"))
-                        {
-                            contour = OdtPictureContour.Read(xml, context);
-                            owned = checked(owned + contour.Points.Length * 8L + 128);
-                            Admit(0);
-                            await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
-                        }
-                        else
-                        {
-                            xml.Unsupported("A frame contour path has no qualified native polygon mapping and is omitted.");
-                            await xml.SkipElementAsync().ConfigureAwait(false);
-                        }
+                        if (contour is not null) { context.Invalid("A frame contour is duplicated."); }
+                        contour = OdtPictureContour.Read(xml, xml.Is(Draw, "contour-path"), context);
+                        owned = checked(owned + contour.Data.Length * 8L + 128);
+                        Admit(0);
+                        await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                     }
                     else if (xml.Is(Svg, "title") || xml.Is(Svg, "desc"))
                     {
@@ -182,9 +172,13 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 && selected is { Primary: { IsSvg: false, Metrics: { HasExif: false, HasAnimationControl: false } } }
                 && width is > 0 && height is > 0 && transformText is null && format.Wrap != "dynamic"
                 && format.ImageCrop is not { IsEmpty: false } && format.FlipHorizontal != true && format.FlipVertical != true;
-            var polygon = contour?.Resolve(selected?.Metrics ?? ImageMetrics.Unspecified, canWritePolygon, Admit, context);
-            if ((contour is not null || !sawContour && usesContour) && polygon is null)
-            { context.Unsupported("This frame contour has no qualified native picture-wrap mapping. Lossy conversion omits the contour."); }
+            var polygon = contour?.Resolve(selected?.Metrics ?? ImageMetrics.Unspecified, canWritePolygon, memory, owned, context);
+            if ((contour is not null || usesContour) && polygon is null)
+            {
+                context.Unsupported(contour is { IsPath: true }
+                    ? "This frame contour path has no qualified native picture-wrap mapping. Lossy conversion omits the contour."
+                    : "This frame contour has no qualified native picture-wrap mapping. Lossy conversion omits the contour.");
+            }
             if (equation is not null && equationParagraph is not null)
             {
                 if (anchor != "as-char" || format.Anchor is not (null or "as-char") || !supported

@@ -582,9 +582,9 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             owned = checked(owned + text.Length * 8L);
             if (isTitle) { title = text; } else { description = text; }
         }
-        SpreadsheetShapePath? ReadPath()
+        DrawingPathGeometry? ReadPath()
         {
-            SpreadsheetShapePath? result;
+            DrawingPathGeometry? result;
             if (source == "regular-polygon")
             {
                 result = OdsRegularPolygon.Read(r.GetAttribute("corners", Draw), r.GetAttribute("concave", Draw), r.GetAttribute("sharpness", Draw), memory, owned, context);
@@ -594,7 +594,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 var box = r.GetAttribute("viewBox", Svg);
                 var data = source == "path" ? r.GetAttribute("d", Svg) : r.GetAttribute("points", Draw);
                 if (box is null || data is null) { context.Invalid("A drawing path requires a view box and coordinate sequence."); }
-                result = new OdsDrawingPath(source, data, memory, owned, context).Read(box);
+                result = new OdfDrawingPath(source, data, memory, owned, context).Read(box);
             }
             if (result is not null) { owned = checked(owned + 128L + result.Commands.Count * 8L + result.Points.Count * 16L); context.Grow(memory, checked(65536 + owned)); }
             return result;
