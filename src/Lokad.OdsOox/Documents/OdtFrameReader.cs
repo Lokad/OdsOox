@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument,
+internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, bool insideTextBox,
     Func<XmlPart, XmlWriter, WordStyleFormat, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
     TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping, bool noClippingWithWrapPolygon,
     IMemoryBudget budget, ConversionContext context)
@@ -12,12 +12,12 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
     public bool HasPossiblePictureClipping { get; private set; }
-    public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit, WordParagraph? equationParagraph)
-        => ReadAsync(xml, paragraph, pageLimit, false, equationParagraph);
-    public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), null, true, null);
+    public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit, WordParagraph? equationParagraph, bool textBoxBlock)
+        => ReadAsync(xml, paragraph, pageLimit, false, equationParagraph, textBoxBlock);
+    public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), null, true, null, false);
 
     private async Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit, bool grouped,
-        WordParagraph? equationParagraph)
+        WordParagraph? equationParagraph, bool textBoxBlock)
     {
         var memory = context.Reserve(budget, 64 * 1024);
         WordEquation? equation = null;
@@ -27,6 +27,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             var name = reader.GetAttribute("name", Draw);
             var format = styles.Find(reader.GetAttribute("style-name", Draw), stylesDocument);
             var anchor = reader.GetAttribute("anchor-type", OdfPackage.Text) ?? format.Anchor ?? "paragraph";
+            var inlineFallback = insideTextBox && !grouped && anchor is "char" or "paragraph" or "page" or "frame";
             // Writer can apply the graphic style's anchor over the element anchor.
             var observePictureClipping = checkFloatingPictureClipping && !grouped
                 && (anchor != "as-char" || format.Anchor is not (null or "as-char"));
@@ -44,7 +45,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Draw, "transform"),
                 (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number"), (Svg, "width"), (Svg, "height"), (Svg, "x"), (Svg, "y"));
             var supported = true;
-            if (anchor is not ("as-char" or "char" or "paragraph" or "page"))
+            if (!inlineFallback && anchor is not ("as-char" or "char" or "paragraph" or "page"))
             { context.Unsupported("This image anchor has no native mapping; its frame is omitted."); supported = false; }
             if (pageLimit is { } lastPage && (anchor != "page" || physicalPage is null || physicalPage > lastPage))
             {
@@ -53,7 +54,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                     : "A standalone frame requires a physical page anchor in the supported page range; the frame is omitted.");
                 supported = false;
             }
-            if (pageLimit is null && page is not null)
+            if (pageLimit is null && page is not null && !(inlineFallback && anchor == "page"))
             { context.Unsupported("An explicit physical page number inside a paragraph has no mapping; the frame is omitted."); supported = false; }
             if (pageLimit is not null) { format = format with { FlowWithText = false }; }
             long owned = (name?.Length ?? 0) * 8L + (transformText?.Length ?? 0) * 8L;
@@ -217,6 +218,14 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 if (supported && !sawTextBox && !sawEquation) { context.Unsupported("The frame has no supported image payload and is omitted."); }
                 memory.Dispose(); return null;
             }
+            if (textBoxBlock)
+            {
+                context.Unsupported("A standalone picture inside a text frame requires its own inline paragraph in Word. Lossy conversion retains the picture in that paragraph.");
+            }
+            else if (inlineFallback)
+            {
+                context.Unsupported("Word lays out pictures inside text frames inline. Lossy conversion retains the picture in the frame's text flow.");
+            }
             if (format.Shape.Stroke is not (null or "none") || format.Shape.Fill is not (null or "none") || format.Shape.FillOpacity is not (null or 100000)
                 || format.Background is not (null or "transparent") || format.Borders.Visible
                 || (format.Shape.Left ?? 0) != 0 || (format.Shape.Right ?? 0) != 0 || (format.Shape.Top ?? 0) != 0 || (format.Shape.Bottom ?? 0) != 0)
@@ -234,13 +243,13 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             var crop = format.ImageCrop?.Resolve(image, ref intrinsicX, ref intrinsicY, context);
             var resolvedWidth = width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX);
             var resolvedHeight = height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY);
-            var layout = grouped ? new OdtDrawingLayout(format, "margin", "paragraph", 0)
+            var layout = grouped || inlineFallback ? new OdtDrawingLayout(format, "margin", "paragraph", 0)
                 : OdtDrawingLayout.Resolve(anchor, format, paragraph, resolvedHeight, y, "image", context);
             var rotation = 0;
             if (transformText is not null)
             {
                 if (grouped || anchor == "as-char" || width is not > 0 || height is not > 0
-                    || layout.Horizontal != "page" || layout.Vertical != "page"
+                    || (format.HorizontalRelative ?? anchor) != "page" || (format.VerticalRelative ?? anchor) != "page"
                     || format.Horizontal is not (null or "from-left") || format.Vertical is not (null or "from-top")
                     || format.Wrap != "run-through")
                 { RejectTransform(); }
@@ -256,7 +265,8 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             {
                 Image = image, Crop = crop, Rotation = rotation, WrapPolygon = polygon, ClipToWrapPolygon = !noClippingWithWrapPolygon,
                 Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
-                Format = layout.Format, Anchor = anchor, PhysicalPage = physicalPage, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
+                Format = layout.Format, Anchor = inlineFallback ? "as-char" : anchor, PhysicalPage = physicalPage,
+                Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder
             };
