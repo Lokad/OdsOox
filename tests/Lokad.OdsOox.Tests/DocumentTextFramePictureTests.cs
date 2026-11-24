@@ -284,11 +284,54 @@ public sealed class DocumentTextFramePictureTests
         var sink = new DiagnosticSink();
         using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
         Assert.Contains("group resizing and stacking", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        var group = Assert.Single(Read(zip, "word/document.xml").Descendants(Group + "wgp"));
-        var picture = Assert.Single(group.Elements(Picture + "pic"));
-        var position = Assert.Single(picture.Descendants(Drawing + "off"));
-        Assert.Equal((int)(x * 12700), (int?)position.Attribute("x"));
-        Assert.Equal((int)(y * 12700), (int?)position.Attribute("y"));
+        AssertGroupedPicturePosition(Read(zip, "word/document.xml"), x, y);
+    }
+
+    [Theory]
+    [InlineData("frame-start-margin", "left", 3)]
+    [InlineData("frame-start-margin", "center", 9)]
+    [InlineData("frame-start-margin", "right", 11)]
+    [InlineData("frame-start-margin", "from-left", 10)]
+    [InlineData("frame-end-margin", "left", 141)]
+    [InlineData("frame-end-margin", "center", 154)]
+    [InlineData("frame-end-margin", "right", 163)]
+    [InlineData("frame-end-margin", "from-left", 148)]
+    public async Task HorizontalFrameMarginsDefineTheirOwnAlignmentRegions(string origin, string alignment, int x)
+    {
+        var style = PicturePosition("run-through", "foreground", alignment, "from-top", origin, "frame-content");
+        var paint = Border + " fo:padding-left=\"44pt\" fo:padding-right=\"58pt\" fo:padding-top=\"18pt\"";
+        using var input = FloatingFrame(style + " " + PictureMargins, 12, paint, false);
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        Assert.Contains("group resizing and stacking", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        AssertGroupedPicturePosition(Read(zip, "word/document.xml"), x, 34);
+    }
+
+    [Theory]
+    [InlineData("frame-start-margin", "from-left", "fo:padding-left=\"7px\"", 10)]
+    [InlineData("frame-start-margin", "center", "fo:padding-left=\"7px\"", null)]
+    [InlineData("frame-end-margin", "right", "fo:padding-right=\"7px\"", 170)]
+    [InlineData("frame-end-margin", "from-left", "fo:padding-right=\"7px\"", null)]
+    [InlineData("frame-end-margin", "from-left", "fo:padding-right=\"8pt\"", null)]
+    [InlineData("frame-end-margin", "from-inside", "fo:padding-right=\"58pt\"", null)]
+    public async Task FrameMarginAlignmentRequiresItsBoundsAndAPictureInsideTheFrame(string origin, string alignment, string paint, int? x)
+    {
+        var style = PicturePosition("run-through", "foreground", alignment, "from-top", origin, "frame");
+        using var input = FloatingFrame(style, 12, paint, false);
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        var doc = Read(zip, "word/document.xml");
+        if (x is { } position)
+        {
+            Assert.Contains(sink.Diagnostics, d => d.Message.Contains("group resizing and stacking", StringComparison.Ordinal));
+            AssertGroupedPicturePosition(doc, position, 12);
+        }
+        else
+        {
+            Assert.Contains(sink.Diagnostics, d => d.Message.Contains("its own inline paragraph", StringComparison.Ordinal));
+            Assert.Empty(doc.Descendants(Group + "wgp"));
+            AssertPicture(zip, Assert.Single(doc.Descendants(W + "txbxContent")));
+        }
     }
 
     [Theory]
@@ -423,6 +466,15 @@ public sealed class DocumentTextFramePictureTests
         var position = Assert.Single(anchor.Elements(Wp + kind));
         Assert.Equal(relative, (string?)position.Attribute("relativeFrom"));
         Assert.Equal(points * 12700, (int?)Assert.Single(position.Elements(Wp + "posOffset")));
+    }
+
+    private static void AssertGroupedPicturePosition(XDocument document, double x, double y)
+    {
+        var group = Assert.Single(document.Descendants(Group + "wgp"));
+        var picture = Assert.Single(group.Elements(Picture + "pic"));
+        var position = Assert.Single(picture.Descendants(Drawing + "off"));
+        Assert.Equal((int)(x * 12700), (int?)position.Attribute("x"));
+        Assert.Equal((int)(y * 12700), (int?)position.Attribute("y"));
     }
 
     private static MemoryStream LayeredPictureSource(string horizontal, string parentX, int offset, string parentLayer, string pictures)

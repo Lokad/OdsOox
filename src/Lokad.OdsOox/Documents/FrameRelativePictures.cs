@@ -35,6 +35,8 @@ internal sealed class FrameRelativePictures(int width, int height, FrameSides<lo
             {
                 "frame" => (0, frameSize),
                 "frame-content" => (insets.Start, frameSize - insets.End),
+                "frame-start-margin" => (0, insets.Start),
+                "frame-end-margin" => (frameSize - insets.End, frameSize),
                 _ => (null, null)
             };
             return alignment switch

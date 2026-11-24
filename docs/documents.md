@@ -540,9 +540,9 @@ Editable text frames support fixed width, fixed or content-sized height, and inl
 placement. Word can also fit unbounded, nonwrapping body text frames to their text width. The result uses
 Word's available width and font metrics. Frame stories keep supported paragraphs, lists, tables
 and links. Authored inline pictures stay editable. With loss permission, directly attached
-pictures in a fixed run-through frame can retain their offsets. Alignment can use the frame
-or its content edges when the required insets are known. A frame and picture on the same
-side of body text use an editable group with Word's resizing and stacking behavior.
+pictures in a fixed run-through frame can retain their offsets. Alignment can use the frame,
+its content area or its horizontal margins when the required insets are known. A frame and
+picture on the same side of body text use an editable group with Word's resizing and stacking behavior.
 Different layers use separate anchors when the paragraph-anchored frame has explicit
 offsets. Moving the frame leaves those pictures in place. Other floating pictures require
 loss permission and become inline. A standalone picture occupies its own paragraph.
