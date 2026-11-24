@@ -59,7 +59,8 @@ internal sealed partial class WordEquation
             bool Match(Node node, int enclosingPrecedence)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if ((node.Paint is not null || node.Size is not null) && node.Name != "mstyle") { return false; }
+                if (node.TokenFamily != MathFamily.Roman || (node.Paint is not null || node.Size is not null) && node.Name != "mstyle")
+                { return false; }
                 if (node.Fence is { } fence) { return fence.Paint is null && Delimiter(node, fence); }
                 if (node.Matrix is { } matrix) { return Matrix(node, matrix); }
                 if (node.Accent is { } accent)
@@ -280,9 +281,14 @@ internal sealed partial class WordEquation
                     else if (TakeIdentifier("italic", comparison) || TakeIdentifier("ital", comparison))
                     { change = change.Then(new(MathTextStyle.Italic, MathTextStyle.Italic)); }
                     else if (TakeIdentifier("nitalic", comparison)) { change = change.Then(new(MathTextStyle.Italic, MathTextStyle.Plain)); }
-                    else { break; }
+                    else
+                    {
+                        var family = TakeWriterFont(notation, ref offset);
+                        if (family == MathFamily.Roman) { break; }
+                        change = change with { Family = family };
+                    }
                 }
-                if (change.Axes == MathTextStyle.Plain || node.ScopedVariant != change.Value) { return false; }
+                if (change == default || node.ScopedVariant != change.WriterVariant) { return false; }
 
                 var outerStyle = scopedStyle;
                 scopedStyle = outerStyle.Then(change);
@@ -397,7 +403,8 @@ internal sealed partial class WordEquation
 
             bool Operator(Node node, OperatorApplication application)
             {
-                if (application.Head.Paint is not null || application.Head.Size is not null) { return false; }
+                if (application.Head.Paint is not null || application.Head.Size is not null || application.Head.TokenFamily != MathFamily.Roman)
+                { return false; }
                 var (_, symbol, lower, upper, operand, _) = application;
                 var vertical = application.HasVerticalBounds;
                 if (vertical && !application.Centered && symbol.ExplicitMovableLimits == true) { return false; }
@@ -507,7 +514,7 @@ internal sealed partial class WordEquation
                     var character = notation[position];
                     if (character == '"')
                     {
-                        var following = AfterQuoted(position, null);
+                        var following = AfterQuoted(notation, position, null);
                         if (following < 0) { return default; }
                         position = following - 1;
                         functionName = false;
@@ -618,7 +625,7 @@ internal sealed partial class WordEquation
                     if (start % 4096 == 0) { cancellationToken.ThrowIfCancellationRequested(); }
                     if (notation[start] == '"')
                     {
-                        var following = AfterQuoted(start, null);
+                        var following = AfterQuoted(notation, start, null);
                         if (following < 0) { return -1; }
                         start = following - 1;
                         continue;
@@ -635,7 +642,7 @@ internal sealed partial class WordEquation
             }
             bool Base(Node node)
             {
-                if (node.Paint is not null || node.Size is not null) { return false; }
+                if (node.Paint is not null || node.Size is not null || node.TokenFamily != MathFamily.Roman) { return false; }
                 if (node.Text is not { } text) { return false; }
                 if (node.Name == "mn") { return node.Style == "p" && TakeNumber(text); }
                 if (node.Name == "mtext")
@@ -698,34 +705,12 @@ internal sealed partial class WordEquation
             {
                 SkipSpace(ref offset);
                 if (offset == notation.Length || notation[offset] != '"') { return false; }
-                var following = AfterQuoted(offset, text);
+                var following = AfterQuoted(notation, offset, text);
                 if (following < 0) { return false; }
                 offset = following;
                 return true;
             }
 
-            int AfterQuoted(int start, string? expected)
-            {
-                var matched = 0;
-                var checkAt = start + 1;
-                for (var position = start + 1; position < notation.Length; position++)
-                {
-                    if (position >= checkAt)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        checkAt = position + 4096;
-                    }
-                    var character = notation[position];
-                    if (character == '"') { return expected is null || matched == expected.Length ? position + 1 : -1; }
-                    if (character == '\\' && position + 1 < notation.Length && notation[position + 1] == '"')
-                    {
-                        position++;
-                        character = '"';
-                    }
-                    if (expected is not null && (matched == expected.Length || expected[matched++] != character)) { return -1; }
-                }
-                return -1;
-            }
             bool TakeGreek(string name, bool uppercase, bool italic)
             {
                 SkipSpace(ref offset);
@@ -1002,11 +987,7 @@ internal sealed partial class WordEquation
                 return true;
             }
             bool AtIdentifier(int position, string atom, StringComparison comparison)
-            {
-                var trailing = notation.AsSpan(position);
-                return trailing.StartsWith(atom, comparison)
-                    && (trailing.Length == atom.Length || !char.IsLetter(trailing[atom.Length]));
-            }
+                => IsWriterIdentifier(notation, position, atom, comparison);
             bool TakeNumber(string number)
             {
                 SkipSpace(ref offset);
@@ -1050,14 +1031,87 @@ internal sealed partial class WordEquation
                 return next == notation.Length || (token[^1] == '#' ? notation[next] != '#'
                     : !char.IsAsciiLetterOrDigit(token[^1]) || !char.IsAsciiLetterOrDigit(notation[next]));
             }
-            void SkipSpace(ref int position)
+            void SkipSpace(ref int position) => SkipWriterSpace(notation, ref position);
+        }
+
+        private MathSettings WriterFontSettings(string notation)
+        {
+            if (!notation.AsSpan().Contains("font", StringComparison.OrdinalIgnoreCase)) { return MathSettings.None; }
+            var settings = MathSettings.None;
+            for (var position = 0; position < notation.Length; position++)
             {
-                while (position < notation.Length && notation[position] is ' ' or '\t' or '\r' or '\n')
+                if (position % 4096 == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
+                if (notation[position] == '"')
                 {
-                    if (position % 4096 == 0) { cancellationToken.ThrowIfCancellationRequested(); }
-                    position++;
+                    var after = AfterQuoted(notation, position, null);
+                    if (after < 0) { break; }
+                    position = after - 1;
+                    continue;
                 }
+                if (notation[position] is not ('f' or 'F') || position != 0 && (char.IsLetter(notation[position - 1]) || notation[position - 1] == '%'))
+                { continue; }
+                var end = position;
+                var family = TakeWriterFont(notation, ref end);
+                settings |= family switch
+                {
+                    MathFamily.Serif => MathSettings.Serif,
+                    MathFamily.SansSerif => MathSettings.SansSerif,
+                    MathFamily.Monospace => MathSettings.Monospace,
+                    _ => MathSettings.None
+                };
+                if (end != position) { position = end - 1; }
             }
+            return settings;
+        }
+
+        private MathFamily TakeWriterFont(string notation, ref int offset)
+        {
+            const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+            if (!IsWriterIdentifier(notation, offset, "font", comparison)) { return MathFamily.Roman; }
+            var start = offset + "font".Length;
+            SkipWriterSpace(notation, ref start);
+            if (IsWriterIdentifier(notation, start, "sans", comparison)) { offset = start + "sans".Length; return MathFamily.SansSerif; }
+            if (IsWriterIdentifier(notation, start, "serif", comparison)) { offset = start + "serif".Length; return MathFamily.Serif; }
+            if (IsWriterIdentifier(notation, start, "fixed", comparison)) { offset = start + "fixed".Length; return MathFamily.Monospace; }
+            return MathFamily.Roman;
+        }
+
+        private static bool IsWriterIdentifier(string notation, int position, string atom, StringComparison comparison)
+        {
+            var trailing = notation.AsSpan(position);
+            return trailing.StartsWith(atom, comparison) && (trailing.Length == atom.Length || !char.IsLetter(trailing[atom.Length]));
+        }
+
+        private void SkipWriterSpace(string notation, ref int position)
+        {
+            while (position < notation.Length && notation[position] is ' ' or '\t' or '\r' or '\n')
+            {
+                if (position % 4096 == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
+                position++;
+            }
+        }
+
+        private int AfterQuoted(string notation, int start, string? expected)
+        {
+            var matched = 0;
+            var checkAt = start + 1;
+            for (var position = start + 1; position < notation.Length; position++)
+            {
+                if (position >= checkAt)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    checkAt = position + 4096;
+                }
+                var character = notation[position];
+                if (character == '"') { return expected is null || matched == expected.Length ? position + 1 : -1; }
+                if (character == '\\' && position + 1 < notation.Length && notation[position + 1] == '"')
+                {
+                    position++;
+                    character = '"';
+                }
+                if (expected is not null && (matched == expected.Length || expected[matched++] != character)) { return -1; }
+            }
+            return -1;
         }
     }
 }

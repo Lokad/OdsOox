@@ -76,6 +76,20 @@ public sealed partial class TextDocumentEquationTests
             : """<mrow><mstyle mathsize="200%"><msup><mi>a</mi><mn>2</mn></msup></mstyle><mo>+</mo><mi>b</mi></mrow>""";
         var notation = textMode ? "size * 2 {a over b} + c" : "size * 2 a^2 + b";
         using var input = Linked(Paragraph(LinkedObject, "as-char"), Formula(Annotated(shape, notation)), "text/xml");
+        AddFormulaSettings(input, $"""
+            <config:config-item config:name="BaseFontHeight" config:type="short">20</config:config-item>
+            <config:config-item config:name="RelativeFontHeightIndices" config:type="short">75</config:config-item>
+            <config:config-item config:name="IsTextMode" config:type="boolean">{(textMode ? "true" : "false")}</config:config-item>
+            """);
+        var sink = new DiagnosticSink();
+        var equation = ReadParagraph(await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal("Local Equation/settings.xml", Assert.Single(sink.Diagnostics).Part);
+        Assert.Equal(textMode ? [("a", "60"), ("b", "60"), ("+", "40"), ("c", "40")]
+            : [("a", "80"), ("2", "60"), ("+", "40"), ("b", "40")], MathSizes(equation));
+    }
+
+    private static void AddFormulaSettings(MemoryStream input, string items)
+    {
         using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
         {
             var manifest = Read(zip, "META-INF/manifest.xml");
@@ -92,19 +106,12 @@ public sealed partial class TextDocumentEquationTests
                 <office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
                     xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings>
                     <config:config-item-set config:name="ooo:configuration-settings">
-                        <config:config-item config:name="BaseFontHeight" config:type="short">20</config:config-item>
-                        <config:config-item config:name="RelativeFontHeightIndices" config:type="short">75</config:config-item>
-                        <config:config-item config:name="IsTextMode" config:type="boolean">{(textMode ? "true" : "false")}</config:config-item>
+                        {items}
                     </config:config-item-set>
                 </office:settings></office:document-settings>
                 """));
         }
         input.Position = 0;
-        var sink = new DiagnosticSink();
-        var equation = ReadParagraph(await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
-        Assert.Equal("Local Equation/settings.xml", Assert.Single(sink.Diagnostics).Part);
-        Assert.Equal(textMode ? [("a", "60"), ("b", "60"), ("+", "40"), ("c", "40")]
-            : [("a", "80"), ("2", "60"), ("+", "40"), ("b", "40")], MathSizes(equation));
     }
 
     [Theory]

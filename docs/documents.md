@@ -515,6 +515,13 @@ styles are normal, italic, bold and bold italic. Writer's StarMath annotation is
 when the supported authoring notation agrees with the presentation expression.
 MathML `mstyle` scopes these variants. Verified StarMath `bold`, `nbold`, `italic`
 and `nitalic` change the authored weight or slant independently within their operands.
+Sans-serif and monospace MathML variants use native math alphabets or editable text runs
+where the alphabet lacks the requested form. Verified StarMath `font serif`, `font sans`
+and `font fixed` scope the family of identifiers, numbers, function names and quoted text.
+Greek symbols and operators retain native math styling. Formula settings supply configured
+font names when available. The standard Liberation families use Times New Roman, Arial and
+Courier New respectively. Other configured names are retained, subject to font availability
+in the editor.
 MathML foreground color and verified StarMath color commands apply to editable tokens
 and native marks such as fraction rules, radicals and delimiters. StarMath RGBA retains
 the authored transparency. Independently colored delimiter marks require loss permission
