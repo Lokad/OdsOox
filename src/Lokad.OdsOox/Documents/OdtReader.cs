@@ -450,7 +450,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
     }
 
-    private async Task WriteTextAsync(XmlPart xml, XmlWriter writer)
+    private Task WriteTextAsync(XmlPart xml, XmlWriter writer) => WriteTextAsync(xml, writer, null);
+
+    private async Task WriteTextAsync(XmlPart xml, XmlWriter writer, FrameRelativePictures? pictures)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
@@ -459,8 +461,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
             if (textBoxStory && xml.Is(OdtGraphicStyleReader.Draw, "frame"))
             {
-                if (await ReadDrawingAsync(xml, styles.Default.Paragraph, null, null, true).ConfigureAwait(false) is { } picture)
+                if (await ReadDrawingAsync(xml, styles.Default.Paragraph, null, null, true, pictures).ConfigureAwait(false) is { } picture)
                 {
+                    if (pictures is not null && picture is ImageFrame { Anchor: "frame" } member)
+                    {
+                        pictures.Add(member);
+                        continue;
+                    }
                     await WriteCarrierAsync(writer, null, null, null, picture).ConfigureAwait(false);
                     if (cellDepth == 0)
                     {
@@ -1323,7 +1330,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { hasParagraphOrCellShading = true; }
     }
 
-    private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, int? pageLimit, WordParagraph? equationParagraph, bool textBoxBlock)
+    private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, int? pageLimit,
+        WordParagraph? equationParagraph, bool textBoxBlock, FrameRelativePictures? pictures = null)
     {
         var boxWidth = default(TextBoxWidth);
         if (!textBoxStory && deletionBody is null && (contentNeeds.TextBoxes || storyNeeds.TextBoxes))
@@ -1334,8 +1342,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 !stylesDocument && !commentBody && noteBody is null && cellDepth == 0 && !layouts.MultipleColumns && pageLimit is null,
                 expandTextFramesForMultipleParagraphs);
         }
+        var canGroupTextBoxPictures = !textBoxStory && !stylesDocument && !commentBody && noteBody is null
+            && deletionBody is null && cellDepth == 0 && pageLimit is null;
         var frames = new OdtFrameReader(package, images, graphics, StyleReader(), stylesDocument, textBoxStory,
             textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync, boxWidth,
+            canGroupTextBoxPictures, pictures,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
             suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, noClippingWithWrapPolygon, budget, context);
         var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
@@ -1343,6 +1354,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
                 .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
         hasUnqualifiedFloatingPictureClipping |= frames.HasPossiblePictureClipping;
+        if (pictures is not null && drawing is ImageFrame { Anchor: "frame" }) { return drawing; }
         if (checkDrawingLayoutForJustification && drawing is { Inline: true } && format.LineSpacing?.Rule != WordLineSpacingRule.Exact)
         { hasInlineDrawingWithVariableLineHeight = true; }
         if (deletionBody is not null || drawing is not { Inline: false }) { return drawing; }
@@ -1641,7 +1653,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     [Flags]
     private enum PageCaptureNeeds { None = 0, PageBounds = 1, FlowConstraint = 2, CharacterOrigin = 4, TableAnchor = 8, OffPageOverride = 16 }
 
-    private async Task<TextBoxBlocks> WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle)
+    private async Task<TextBoxBlocks> WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle, FrameRelativePictures? pictures)
     {
         var previousLists = lists;
         var previousHeadings = headings;
@@ -1663,7 +1675,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             lastBlockIsParagraph = false;
             bodyBlockSeen = false;
             pendingHiddenMark = null;
-            await WriteTextAsync(xml, writer).ConfigureAwait(false);
+            await WriteTextAsync(xml, writer, pictures).ConfigureAwait(false);
             if (!bodyBlockSeen) { await WriteEmptyParagraphAsync(writer, styles.Default.Overlay(textStyle)).ConfigureAwait(false); }
             return new(textBoxBlockCount > 1, textBoxHasTable, textBoxHasLineBreak);
         }

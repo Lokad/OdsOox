@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed record TextBoxContent(int Width, int Height, WordPrimitive Shape);
+internal sealed record TextBoxContent(int Width, int Height, WordPrimitive Shape, FrameRelativePictures? Pictures);
 internal readonly record struct TextBoxBlocks(bool Multiple, bool HasTable, bool HasLineBreak);
 internal readonly record struct TextBoxWidth(int Available, bool CanFitText, bool ExpandForMultipleParagraphs);
 
@@ -11,7 +11,7 @@ internal static class OdtTextBoxReader
 {
     public static async Task<TextBoxContent?> ReadAsync(XmlPart xml, GraphicFormat format, int? width, int? height,
         TextBoxWidth widthPolicy, bool grouped, bool inline, WordTextBoxLink? link, bool repeated,
-        Func<XmlPart, XmlWriter, WordStyleFormat, Task<TextBoxBlocks>> writeStory,
+        bool canGroupPictures, Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, Task<TextBoxBlocks>> writeStory,
         Action<long> admit, ConversionContext context)
     {
         const string Fo = OdtStyleReader.Fo;
@@ -91,45 +91,56 @@ internal static class OdtTextBoxReader
         if (link is { Sequence: > 0 })
         {
             await xml.SkipElementAsync().ConfigureAwait(false);
-            return Frame(null);
+            return Frame(null, null);
         }
-        var label = new XmlSnapshotBuffer(context, (capacity) => admit(checked(32768L + capacity * 2L)),
+        FrameRelativePictures? pictures = null;
+        var label = new XmlSnapshotBuffer(context, capacity => admit(checked(32768L + capacity * 2L + (pictures?.Bytes ?? 0))),
             "An editable text frame story exceeds managed buffer capacity.");
         admit(32768);
-        await using var writer = XmlWriter.Create(label, new XmlWriterSettings
+        if (canGroupPictures && !grouped && !inline && !variableWidth && sizing == WordTextBoxSizing.Fixed
+            && initialHeight > 0 && format.Wrap == "run-through" && format.Behind != true && link is null && !repeated
+            && reader.GetAttribute("chain-next-name", Draw) is null)
         {
-            Async = true, Encoding = new UTF8Encoding(false), CloseOutput = false, ConformanceLevel = ConformanceLevel.Fragment,
-            NewLineHandling = NewLineHandling.Entitize, OmitXmlDeclaration = true
-        });
+            pictures = new(resolvedWidth, initialHeight, bytes => admit(checked(32768L + label.Capacity * 2L + bytes)));
+        }
         try
         {
-            var blocks = await writeStory(xml, writer, format.LabelStyle).ConfigureAwait(false);
-            if (fitWidth)
+            await using var writer = XmlWriter.Create(label, new XmlWriterSettings
             {
-                var expand = widthPolicy.ExpandForMultipleParagraphs && blocks.Multiple;
-                if (blocks.HasTable)
-                { xml.Unsupported("A table inside an automatic-width text frame has no qualified native sizing. Lossy conversion preserves the table in an editable frame at a fixed width."); }
-                else if (blocks.HasLineBreak && !expand)
-                { xml.Unsupported("Word can widen an automatic-width text frame containing a line break to the available width. Lossy conversion keeps the authored break in a fixed-width wrapping frame."); }
-                else if (widthPolicy.ExpandForMultipleParagraphs)
-                { xml.Unsupported("FrameAutowidthWithMorePara changes width as the paragraph count changes. Lossy conversion keeps the frame editable and sizes it for its current content."); }
-                if (blocks.HasTable || blocks.HasLineBreak || expand)
+                Async = true, Encoding = new UTF8Encoding(false), CloseOutput = false, ConformanceLevel = ConformanceLevel.Fragment,
+                NewLineHandling = NewLineHandling.Entitize, OmitXmlDeclaration = true
+            });
+            try
+            {
+                var blocks = await writeStory(xml, writer, format.LabelStyle, pictures).ConfigureAwait(false);
+                if (fitWidth)
                 {
-                    resolvedWidth = (int)Math.Clamp(widthPolicy.Available + padding, 1, int.MaxValue);
-                    SetWrap(true);
+                    var expand = widthPolicy.ExpandForMultipleParagraphs && blocks.Multiple;
+                    if (blocks.HasTable)
+                    { xml.Unsupported("A table inside an automatic-width text frame has no qualified native sizing. Lossy conversion preserves the table in an editable frame at a fixed width."); }
+                    else if (blocks.HasLineBreak && !expand)
+                    { xml.Unsupported("Word can widen an automatic-width text frame containing a line break to the available width. Lossy conversion keeps the authored break in a fixed-width wrapping frame."); }
+                    else if (widthPolicy.ExpandForMultipleParagraphs)
+                    { xml.Unsupported("FrameAutowidthWithMorePara changes width as the paragraph count changes. Lossy conversion keeps the frame editable and sizes it for its current content."); }
+                    if (blocks.HasTable || blocks.HasLineBreak || expand)
+                    {
+                        resolvedWidth = (int)Math.Clamp(widthPolicy.Available + padding, 1, int.MaxValue);
+                        SetWrap(true);
+                    }
+                    else
+                    {
+                        sizing = sizing == WordTextBoxSizing.FitHeight ? WordTextBoxSizing.FitText : WordTextBoxSizing.FitWidth;
+                    }
                 }
-                else
-                {
-                    sizing = sizing == WordTextBoxSizing.FitHeight ? WordTextBoxSizing.FitText : WordTextBoxSizing.FitWidth;
-                }
+                await writer.FlushAsync().ConfigureAwait(false);
             }
-            await writer.FlushAsync().ConfigureAwait(false);
+            catch { label.Abort(); throw; }
+            return Frame(label, pictures is { Items.Count: > 0 } ? pictures : null);
         }
-        catch { label.Abort(); throw; }
-        return Frame(label);
+        catch { pictures?.Dispose(); throw; }
 
-        TextBoxContent Frame(XmlSnapshotBuffer? content) => new(resolvedWidth, initialHeight,
-            new WordPrimitive("rect", radius, format, shadow, false, false, content) { TextBoxSizing = sizing, TextBoxLink = link });
+        TextBoxContent Frame(XmlSnapshotBuffer? content, FrameRelativePictures? members) => new(resolvedWidth, initialHeight,
+            new WordPrimitive("rect", radius, format, shadow, false, false, content) { TextBoxSizing = sizing, TextBoxLink = link }, members);
 
         int SeedHeight() => SeedExtent(initialHeight, (format.Shape.Top ?? DefaultVerticalInset) + (format.Shape.Bottom ?? DefaultVerticalInset));
 

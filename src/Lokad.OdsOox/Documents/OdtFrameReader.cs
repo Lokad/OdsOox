@@ -5,7 +5,8 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, bool insideTextBox,
-    Func<XmlPart, XmlWriter, WordStyleFormat, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
+    Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
+    bool canGroupTextBoxPictures, FrameRelativePictures? frameRelativePictures,
     TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping, bool noClippingWithWrapPolygon,
     IMemoryBudget budget, ConversionContext context)
 {
@@ -21,6 +22,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
     {
         var memory = context.Reserve(budget, 64 * 1024);
         WordEquation? equation = null;
+        TextBoxContent? textBox = null;
         try
         {
             var reader = xml.Reader;
@@ -42,6 +44,13 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             if (z is not null && !uint.TryParse(z.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out zOrder))
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The drawing order exceeds the native unsigned integer range."); }
             var transformText = reader.GetAttribute("transform", Draw);
+            // Writer's default Graphics style can supply a paragraph anchor for a direct frame-anchored picture.
+            var groupPicture = textBoxBlock && anchor == "frame" && format.Anchor is null or "frame" or "paragraph"
+                && page is null && transformText is null && format.Shadow.Visible != true
+                && format.Wrap == "run-through" && format.Behind != true
+                && format.HorizontalRelative == "frame" && format.VerticalRelative == "frame"
+                && format.Horizontal == "from-left" && format.Vertical == "from-top"
+                && frameRelativePictures?.Contains(x, y, width, height) == true;
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Draw, "transform"),
                 (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number"), (Svg, "width"), (Svg, "height"), (Svg, "x"), (Svg, "y"));
             var supported = true;
@@ -60,7 +69,6 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             long owned = (name?.Length ?? 0) * 8L + (transformText?.Length ?? 0) * 8L;
             Admit(0);
             var representations = new ImageRepresentations();
-            TextBoxContent? textBox = null;
             var sawTextBox = false;
             var sawEquation = false;
             OdtPictureContour? contour = null;
@@ -144,8 +152,9 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                             if (repeated)
                             { xml.Unsupported("A repeated linked text frame retains its chain binding only on the first expanded copy."); }
                             textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, boxWidth, grouped, anchor == "as-char",
-                                repeated ? null : binding, repeated, writeTextBox, Admit, context).ConfigureAwait(false);
-                            if (textBox?.Shape.Label is { } buffer) { owned = checked(owned + buffer.Capacity); }
+                                repeated ? null : binding, repeated, canGroupTextBoxPictures, writeTextBox, Admit, context).ConfigureAwait(false);
+                            if (textBox?.Shape.Label is { } buffer)
+                            { owned = checked(owned + buffer.Capacity + (textBox.Pictures?.Bytes ?? 0)); }
                         }
                     }
                     else if (xml.Is(Draw, "contour-polygon") || xml.Is(Draw, "contour-path"))
@@ -204,13 +213,22 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 var textLayout = grouped ? new OdtDrawingLayout(text.Shape.Format, "margin", "paragraph", 0)
                     : OdtDrawingLayout.Resolve(anchor, text.Shape.Format, paragraph, text.Height, y, "text frame", context);
                 var member = new WordDrawingMember(id, textName, title, description, new(x, y, text.Width, text.Height), text.Shape);
-                return new WordShapeFrame(memory, member, [])
+                if (text.Pictures is { } pictures)
                 {
-                    Id = id, Name = textName, Title = title, Description = description, Anchor = anchor, PhysicalPage = physicalPage,
+                    context.Unsupported("Fixed frame-relative pictures use an editable group in Word. Lossy conversion retains their offsets within the frame and uses Word's group resizing and stacking.");
+                    var box = new WordDrawingBox(0, 0, text.Width, text.Height);
+                    member = new(images.NextDrawingId(), textName, title, description, box,
+                        pictures.BuildGroup(member with { Box = box }, context));
+                }
+                var frame = new WordShapeFrame(memory, member, text.Pictures?.Items ?? [])
+                {
+                    Id = member.Id, Name = textName, Title = title, Description = description, Anchor = anchor, PhysicalPage = physicalPage,
                     Width = text.Width, Height = text.Height, X = x, Y = y, Format = textLayout.Format,
                     Shadow = text.Shape.Shadow, HorizontalRelative = textLayout.Horizontal, VerticalRelative = textLayout.Vertical,
                     Baseline = textLayout.Baseline, ZOrder = zOrder
                 };
+                textBox = null;
+                return frame;
             }
             if (!supported || selected is not { } image)
             {
@@ -218,11 +236,11 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 if (supported && !sawTextBox && !sawEquation) { context.Unsupported("The frame has no supported image payload and is omitted."); }
                 memory.Dispose(); return null;
             }
-            if (textBoxBlock)
+            if (textBoxBlock && !groupPicture)
             {
                 context.Unsupported("A standalone picture inside a text frame requires its own inline paragraph in Word. Lossy conversion retains the picture in that paragraph.");
             }
-            else if (inlineFallback)
+            else if (inlineFallback && !groupPicture)
             {
                 context.Unsupported("Word lays out pictures inside text frames inline. Lossy conversion retains the picture in the frame's text flow.");
             }
@@ -265,7 +283,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             {
                 Image = image, Crop = crop, Rotation = rotation, WrapPolygon = polygon, ClipToWrapPolygon = !noClippingWithWrapPolygon,
                 Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
-                Format = layout.Format, Anchor = inlineFallback ? "as-char" : anchor, PhysicalPage = physicalPage,
+                Format = layout.Format, Anchor = inlineFallback && !groupPicture ? "as-char" : anchor, PhysicalPage = physicalPage,
                 Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder
@@ -308,6 +326,10 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             }
         }
         catch { memory.Dispose(); throw; }
-        finally { equation?.Dispose(); }
+        finally
+        {
+            equation?.Dispose();
+            textBox?.Pictures?.Dispose();
+        }
     }
 }

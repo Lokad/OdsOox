@@ -12,6 +12,9 @@ public sealed class DocumentTextFramePictureTests
     private static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
     private static readonly XNamespace Drawing = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace Group = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
+    private static readonly XNamespace Shape = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+    private static readonly XNamespace Picture = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 
     [Theory]
     [InlineData("paragraph", false)]
@@ -67,6 +70,68 @@ public sealed class DocumentTextFramePictureTests
     }
 
     [Fact]
+    public async Task FixedForegroundPicturesKeepTheirOffsetsAndLayerOrderWithLossPermission()
+    {
+        using var input = FloatingFrame("run-through", "foreground", "frame", 12, multiple: true);
+        var sink = new DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("group resizing and stacking", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        var anchor = Assert.Single(Read(zip, "word/document.xml").Descendants(Wp + "anchor"));
+        var group = Assert.Single(anchor.Descendants(Group + "wgp"));
+        var box = Assert.Single(group.Elements(Shape + "wsp"));
+        Assert.Empty(box.ElementsBeforeSelf(Picture + "pic"));
+        Assert.Equal("Inside text", Assert.Single(box.Descendants(W + "t")).Value);
+        Assert.Empty(box.Descendants(W + "drawing"));
+        Assert.Collection(group.Elements(Picture + "pic"),
+            picture => AssertMember(picture, "Back", 15),
+            picture => AssertMember(picture, "Front", 12),
+            picture => AssertMember(picture, "Last", 18));
+
+        void AssertMember(XElement picture, string name, int y)
+        {
+            var info = Assert.Single(picture.Descendants(Picture + "cNvPr"));
+            Assert.Equal(name, (string?)info.Attribute("name"));
+            Assert.Equal("Nested picture", (string?)info.Attribute("descr"));
+            var position = Assert.Single(picture.Descendants(Drawing + "off"));
+            Assert.Equal(10 * 12700, (int?)position.Attribute("x"));
+            Assert.Equal(y * 12700, (int?)position.Attribute("y"));
+            AssertImage(zip, picture);
+        }
+    }
+
+    [Theory]
+    [InlineData("run-through", "background", "frame", 12)]
+    [InlineData("parallel", "foreground", "frame", 12)]
+    [InlineData("run-through", "foreground", "frame-content", 12)]
+    [InlineData("run-through", "foreground", "frame", 81)]
+    public async Task IneligibleFrameRelativePicturesKeepTheInlineFallback(string wrap, string layer, string origin, int offset)
+    {
+        using var input = FloatingFrame(wrap, layer, origin, offset);
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        Assert.Contains("its own inline paragraph", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        var doc = Read(zip, "word/document.xml");
+        Assert.Empty(doc.Descendants(Group + "wgp"));
+        AssertPicture(zip, Assert.Single(doc.Descendants(W + "txbxContent")));
+    }
+
+    [Fact]
+    public async Task GroupedFramePicturesRefundMemoryOnRefusalAndCancellation()
+    {
+        using var input = FloatingFrame("run-through", "foreground", "frame", 12, multiple: true);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(),
+            (source, output, budget, sink, cancellationToken) => TextDocumentConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.AllowLossy), budget, sink, cancellationToken),
+            32 * 1024 * 1024);
+    }
+
+    [Fact]
     public async Task AFrameAnchorWithoutAnEnclosingFrameHasNoFallback()
     {
         using var input = Source("frame", false, false);
@@ -98,7 +163,12 @@ public sealed class DocumentTextFramePictureTests
         Assert.Equal(30 * 12700, (int?)extent.Attribute("cx"));
         Assert.Equal(20 * 12700, (int?)extent.Attribute("cy"));
         Assert.Equal("Nested picture", (string?)Assert.Single(inline.Elements(Wp + "docPr")).Attribute("descr"));
-        var image = (string?)Assert.Single(inline.Descendants(Drawing + "blip")).Attribute(Relationships + "embed");
+        AssertImage(zip, inline);
+    }
+
+    private static void AssertImage(ZipArchive zip, XElement picture)
+    {
+        var image = (string?)Assert.Single(picture.Descendants(Drawing + "blip")).Attribute(Relationships + "embed");
         var rels = Read(zip, "word/_rels/document.xml.rels");
         var rel = Assert.Single(rels.Descendants(), e => (string?)e.Attribute("Id") == image && (string?)e.Attribute("Target") is not null);
         var target = "word/" + (string?)rel.Attribute("Target");
@@ -106,6 +176,34 @@ public sealed class DocumentTextFramePictureTests
         using var bytes = new MemoryStream();
         media.CopyTo(bytes);
         Assert.Equal(Png, bytes.ToArray());
+    }
+
+    private static MemoryStream FloatingFrame(string wrap, string layer, string origin, int offset, bool multiple = false)
+    {
+        var pictures = Member("Front", offset, 7);
+        if (multiple) { pictures += Member("Back", 15, 2) + Member("Last", 18, 7); }
+        var frame = $"""
+            <text:p>Body text
+              <draw:frame draw:name="Parent" draw:style-name="Parent" text:anchor-type="paragraph" svg:x="15pt" svg:y="20pt" svg:width="200pt" svg:height="100pt">
+                <draw:text-box>{pictures}<text:p>Inside text</text:p></draw:text-box>
+              </draw:frame>
+            </text:p>
+            """;
+        var styles = $"""
+            <style:style style:name="Parent" style:family="graphic">
+              <style:graphic-properties style:wrap="run-through" style:run-through="foreground" style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page"/>
+            </style:style>
+            <style:style style:name="I" style:family="graphic">
+              <style:graphic-properties style:wrap="{wrap}" style:run-through="{layer}" style:horizontal-pos="from-left" style:horizontal-rel="{origin}" style:vertical-pos="from-top" style:vertical-rel="{origin}"/>
+            </style:style>
+            """;
+        return ImagePackage(frame, styles, "", Png, "image/png");
+
+        static string Member(string name, int y, int z)
+            => Frame($"svg:x=\"10pt\" svg:y=\"{y}pt\" svg:width=\"30pt\" svg:height=\"20pt\" draw:z-index=\"{z}\"")
+                .Replace("draw:name=\"test\"", $"draw:name=\"{name}\"", StringComparison.Ordinal)
+                .Replace("text:anchor-type=\"as-char\"", "text:anchor-type=\"frame\"", StringComparison.Ordinal)
+                .Replace("</draw:frame>", "<svg:desc>Nested picture</svg:desc></draw:frame>", StringComparison.Ordinal);
     }
 
     private static MemoryStream Source(string anchor, bool fromStyle, bool nested)
