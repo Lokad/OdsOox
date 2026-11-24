@@ -134,6 +134,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsBitwiseOperation(call.Name) => CompileBitwiseOperation(call),
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
                         _ when IsElementaryMath(call.Name) => CompileElementaryMath(call),
+                        _ when IsNormalDistributionFunction(call.Name) => CompileNormalDistribution(call),
                         "MOD" => CompileModulo(call),
                         "POWER" => CompilePower(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
@@ -463,6 +464,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
                     or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
                     || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
+                    || IsNormalDistributionFunction(function)
                     || IsNumeralFunction(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)

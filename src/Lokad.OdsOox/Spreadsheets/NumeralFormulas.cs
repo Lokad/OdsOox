@@ -8,7 +8,7 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count is < 1 or > 2 || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
         var pointwise = InArrayCalculation();
-        if (!NumeralOperandsStayWithinSheets(call)) { return null; }
+        if (!ScalarOperandsStayWithinSheets(call)) { return null; }
 
         usesGeneratedText = true;
         var scope = new LetScope(CalendarPrefix(call, RomanBindingPrefix, nested: true), nested: true);
@@ -48,7 +48,7 @@ internal sealed partial class OpenFormula
                 var integer = Dimension((int)literal);
                 return (integer, integer, integer);
             }
-            var (raw, reference) = BindNumeralOperand(scope, stem, argument, pointwise);
+            var (raw, reference) = BindWorksheetScalarOperand(scope, stem, argument, pointwise);
             var coerced = BindNumeralNumber(scope, stem, raw, reference, pointwise);
             return (raw, coerced, BindApproximateNonnegativeFloor(scope, stem, coerced, limit, pointwise));
         }
@@ -69,7 +69,7 @@ internal sealed partial class OpenFormula
         return scope.Bind(name, $"_xlfn.EXPAND(IF({positions}>0,{input},{input}),{rows},{columns},0)");
     }
 
-    private bool NumeralOperandsStayWithinSheets(MappedCall call)
+    private bool ScalarOperandsStayWithinSheets(MappedCall call)
     {
         foreach (var argument in call.Arguments)
         {
@@ -81,14 +81,15 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private (string Value, string? Reference) BindNumeralOperand(LetScope scope, string stem, (int Start, int End) argument, bool pointwise)
+    private (string Value, string? Reference) BindWorksheetScalarOperand(LetScope scope, string stem, (int Start, int End) argument, bool pointwise)
     {
         var (first, last) = Unwrap(argument);
         var token = tokens[first];
         var area = last == first + 1 ? token.Area : null;
         var raw = BindCalcScalarOperand(scope, stem, argument);
         var reference = area is not null ? token.Text : null;
-        if (pointwise || !(area is not null && !IsSingleCell(area) || last == first + 1 && token.MayReturnReference))
+        if (pointwise || last == first + 1 && token.ComputedExtent == (1, 1) && token.ReferenceTest is not null
+            || !(area is not null && !IsSingleCell(area) || last == first + 1 && token.MayReturnReference))
         { return (raw, reference); }
 
         // Calc can read a conditional reference from its original

@@ -20,7 +20,7 @@ internal sealed partial class OpenFormula
         var acceptsWidth = targetRadix != 10;
         if (call.Arguments.Count < 1 || call.Arguments.Count > (acceptsWidth ? 2 : 1)
             || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
-        if (!NumeralOperandsStayWithinSheets(call)) { return null; }
+        if (!ScalarOperandsStayWithinSheets(call)) { return null; }
         if (namedDefinition || validationScalar || validationRange)
         { return UnsupportedReference(call.Name + " requires a worksheet formula to preserve array evaluation."); }
 
@@ -59,9 +59,9 @@ internal sealed partial class OpenFormula
         {
             // Calc's add-ins intersect worksheet references at the call site.
             // They can also apply pointwise to a constant matrix, which has no address.
-            if (end == start + 1) { return BindNumeralOperand(scope, "v.", input, pointwise: false); }
+            if (end == start + 1) { return BindWorksheetScalarOperand(scope, "v.", input, pointwise: false); }
             if (tokens.FindIndex(start, end - start, static token => token.Text.EndsWith('(')) >= 0)
-            { return BindNumeralOperand(scope, "v.", input, pointwise); }
+            { return BindWorksheetScalarOperand(scope, "v.", input, pointwise); }
             StringBuilder? arguments = null;
             var next = start;
             for (var index = start; index < end; index++)
@@ -71,10 +71,10 @@ internal sealed partial class OpenFormula
                 if (token.Area is not { } area || IsSingleCell(area)) { continue; }
                 arguments ??= new();
                 arguments.Append(TokenText((next, index)));
-                arguments.Append(BindNumeralOperand(scope, "v" + Dimension(index - start) + ".", (index, index + 1), pointwise: false).Value);
+                arguments.Append(BindWorksheetScalarOperand(scope, "v" + Dimension(index - start) + ".", (index, index + 1), pointwise: false).Value);
                 next = index + 1;
             }
-            if (arguments is null) { return BindNumeralOperand(scope, "v.", input, pointwise); }
+            if (arguments is null) { return BindWorksheetScalarOperand(scope, "v.", input, pointwise); }
             arguments.Append(TokenText((next, end)));
             return (scope.Bind("input", arguments.ToString()), null);
         }

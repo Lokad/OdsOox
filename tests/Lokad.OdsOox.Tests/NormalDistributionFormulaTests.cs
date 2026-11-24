@@ -1,0 +1,49 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using static Lokad.OdsOox.Tests.SpreadsheetFormulaTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class NormalDistributionFormulaTests
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    [Theory]
+    [InlineData("NORMDIST([.A2];0;1)", "A2", false)]
+    [InlineData("NORMDIST(1;0;1;)", "_xlfn.NORM.S.DIST(", false)]
+    [InlineData("NORMDIST(1E308;-1E308;1E308)", "IFERROR(", false)]
+    [InlineData("NORMDIST(4E-299;0;1E-300;FALSE())", "EXP(", false)]
+    [InlineData("NORMINV([.A2];1E308;3E307)", "_xlfn.NORM.S.INV(", false)]
+    [InlineData("LEGACY.NORMSDIST(-8)", "_xlfn.NORM.S.DIST(", false)]
+    [InlineData("LEGACY.NORMSINV(0.025)", "_xlfn.NORM.S.INV(", false)]
+    [InlineData("COM.MICROSOFT.NORM.DIST(2;1;2;TRUE())", "_xlfn.NORM.S.DIST(", false)]
+    [InlineData("COM.MICROSOFT.NORM.INV(0.95;1;2)", "_xlfn.NORM.S.INV(", false)]
+    [InlineData("COM.MICROSOFT.NORM.S.DIST(0;FALSE())", "_xlfn.NORM.S.DIST(", false)]
+    [InlineData("COM.MICROSOFT.NORM.S.INV(0.025)", "_xlfn.NORM.S.INV(", false)]
+    [InlineData("STANDARDIZE(3;1;2)", "STANDARDIZE(", false)]
+    [InlineData("NORMDIST([.A2:.D2];0;1)", "INDEX(", false)]
+    [InlineData("NORMDIST(IF([.B2]>3;[.F2];[.A2]);0;1)", "F2", false)]
+    [InlineData("SUMPRODUCT(NORMDIST([.A2:.E2];[.A3:.C3];1))", "_xlfn.SEQUENCE(", true)]
+    public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "123"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("123", cell.Element(S + "v")?.Value);
+        Assert.Equal(array ? "array" : null, (string?)formula.Attribute("t"));
+        Assert.Contains(expected, formula.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("NORMDIST(1;0)", ConversionFailure.InvalidInput)]
+    [InlineData("COM.MICROSOFT.NORM.DIST(1;0;1)", ConversionFailure.InvalidInput)]
+    [InlineData("LEGACY.NORMSDIST()", ConversionFailure.InvalidInput)]
+    [InlineData("NORMSDIST(1)", ConversionFailure.UnsupportedContent)]
+    public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "123"), "");
+        await SpreadsheetPrintTests.Reject(input, failure);
+    }
+}

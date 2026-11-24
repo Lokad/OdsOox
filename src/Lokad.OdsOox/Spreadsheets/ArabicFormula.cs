@@ -7,14 +7,14 @@ internal sealed partial class OpenFormula
     private string? CompileArabic(MappedCall call)
     {
         RequireArguments(call, 1);
-        if (!NumeralOperandsStayWithinSheets(call)) { return null; }
+        if (!ScalarOperandsStayWithinSheets(call)) { return null; }
         if (namedDefinition || validationScalar || validationRange)
         { return UnsupportedReference("ARABIC requires a worksheet formula to preserve array evaluation."); }
 
         var argument = call.Arguments[0];
         var pointwise = InArrayCalculation();
         var scope = new LetScope(CalendarPrefix(call, ArabicBindingPrefix, nested: true), nested: true);
-        var (raw, _) = BindNumeralOperand(scope, "", argument, pointwise);
+        var (raw, _) = BindWorksheetScalarOperand(scope, "", argument, pointwise);
         var unpacked = $"IF(ISBLANK({raw}),\"\",{raw})";
         var input = scope.Bind("input", pointwise ? $"_xlfn.TOCOL({unpacked})" : unpacked);
         var text = scope.Bind("text", $"IF(ISTEXT({input}),{input},\"\")");

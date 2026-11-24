@@ -11,7 +11,8 @@ internal sealed partial class OpenFormula
 
     private MappedCall? ReferenceSelectionConsumer()
         => frames.FindLast(static frame => frame.Mapped is { } call
-            && (IsCalendarDifference(call.Name) || call.Name == "TYPE" || IsNumeralFunction(call.Name))).Mapped;
+            && (IsCalendarDifference(call.Name) || call.Name == "TYPE" || IsNumeralFunction(call.Name)
+                || IsNormalDistributionFunction(call.Name))).Mapped;
 
     private string? ConditionalReferenceTest(MappedCall call, bool includeAreas)
     {

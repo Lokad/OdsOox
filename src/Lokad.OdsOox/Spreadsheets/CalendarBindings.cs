@@ -29,7 +29,8 @@ internal sealed partial class OpenFormula
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
-            || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || ComposesNativeArguments(call.Name)
+            || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || IsNormalDistributionFunction(call.Name)
+            || ComposesNativeArguments(call.Name)
             || ComposesNumeralArguments(call.Name) || IsNumeralFunction(call.Name)
             || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT"));
 

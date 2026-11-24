@@ -105,6 +105,10 @@ internal sealed partial class OpenFormula
 
     private static string KeepMissingArrayPositions(LetScope scope, string left, string right, string result,
         (int Rows, int Columns)? leftExtent, (int Rows, int Columns)? rightExtent)
+        => KeepMissingArrayPositions(scope, "", left, right, result, leftExtent, rightExtent);
+
+    private static string KeepMissingArrayPositions(LetScope scope, string prefix, string left, string right, string result,
+        (int Rows, int Columns)? leftExtent, (int Rows, int Columns)? rightExtent)
     {
         // Some array functions retain the outer rectangle and supply #VALUE!
         // where a non-singleton operand ends before the other one.
@@ -125,8 +129,8 @@ internal sealed partial class OpenFormula
                 return $"_xlfn.SEQUENCE({size})<={shorter}";
             }
 
-            var leftSize = BindOperandExtent(scope, stem + "1", dimension, left, a);
-            var rightSize = BindOperandExtent(scope, stem + "2", dimension, right, b);
+            var leftSize = BindOperandExtent(scope, prefix + stem + "1", dimension, left, a);
+            var rightSize = BindOperandExtent(scope, prefix + stem + "2", dimension, right, b);
             var maximum = $"MAX({leftSize},{rightSize})";
             var extent = dimension == "ROWS" ? maximum + ",1" : "1," + maximum;
             return $"_xlfn.SEQUENCE({extent},1,1)<={BroadcastOverlap(leftSize, rightSize, a, b)}";

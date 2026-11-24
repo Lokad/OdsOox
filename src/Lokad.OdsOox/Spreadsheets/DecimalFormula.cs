@@ -7,14 +7,14 @@ internal sealed partial class OpenFormula
     private string? CompileDecimal(MappedCall call)
     {
         RequireArguments(call, 2);
-        if (!NumeralOperandsStayWithinSheets(call)) { return null; }
+        if (!ScalarOperandsStayWithinSheets(call)) { return null; }
         if (namedDefinition || validationScalar || validationRange)
         { return UnsupportedReference("DECIMAL requires a worksheet formula to preserve array evaluation."); }
 
         var pointwise = InArrayCalculation();
         var scope = new LetScope(CalendarPrefix(call, DecimalBindingPrefix, nested: true), nested: true);
-        var (value, _) = BindNumeralOperand(scope, "v.", call.Arguments[0], pointwise);
-        var (radix, reference) = BindNumeralOperand(scope, "r.", call.Arguments[1], pointwise);
+        var (value, _) = BindWorksheetScalarOperand(scope, "v.", call.Arguments[0], pointwise);
+        var (radix, reference) = BindWorksheetScalarOperand(scope, "r.", call.Arguments[1], pointwise);
         string? columns = null, present = null;
         if (pointwise)
         {

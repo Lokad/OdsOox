@@ -11,7 +11,7 @@ internal sealed partial class OpenFormula
     private string? CompileValue(MappedCall call)
     {
         RequireArguments(call, 1);
-        if (!NumeralOperandsStayWithinSheets(call)) { return null; }
+        if (!ScalarOperandsStayWithinSheets(call)) { return null; }
         var argument = call.Arguments[0];
         if (IsNumericOperand(argument)) { return Argument(argument); }
         if (!DateCalendarSupported)
@@ -39,7 +39,7 @@ internal sealed partial class OpenFormula
         else
         {
             var scope = new LetScope(ValueBindingPrefix, nested: true, Allocate);
-            var (raw, reference) = BindNumeralOperand(scope, "v", argument, pointwise: false);
+            var (raw, reference) = BindWorksheetScalarOperand(scope, "v", argument, pointwise: false);
             expression = scope.Finish(call, Parse(scope, raw, reference, calcPath: true));
         }
         requiresSingleCellArray = true;

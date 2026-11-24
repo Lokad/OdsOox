@@ -10,7 +10,7 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count is < 2 or > 3 || call.Arguments[0].Start == call.Arguments[0].End
             || call.Arguments[1].Start == call.Arguments[1].End) { Invalid(); }
-        if (!NumeralOperandsStayWithinSheets(call)) { return null; }
+        if (!ScalarOperandsStayWithinSheets(call)) { return null; }
         if (namedDefinition || validationScalar || validationRange)
         { return UnsupportedReference("BASE requires a worksheet formula to preserve array evaluation."); }
         if (call.Arguments.Count == 3 && TrySignedNumericLiteral(call.Arguments[2], out var authoredWidth)
@@ -107,7 +107,7 @@ internal sealed partial class OpenFormula
             var argument = call.Arguments[index];
             if (TrySignedNumericLiteral(argument, out var literal) && literal is >= 0 and <= 65535 && literal == Math.Truncate(literal))
             { return Dimension((int)literal); }
-            var (raw, reference) = BindNumeralOperand(scope, stem, argument, pointwise);
+            var (raw, reference) = BindWorksheetScalarOperand(scope, stem, argument, pointwise);
             var empty = reference is not null ? $"NOT(_xlfn.ISFORMULA({reference}))"
                 : $"IF(ISREF({raw}),NOT(_xlfn.ISFORMULA({raw})),FALSE())";
             return scope.Bind(stem + "v", $"IF({raw}=\"\",IF({empty},0,{raw}),{raw})");

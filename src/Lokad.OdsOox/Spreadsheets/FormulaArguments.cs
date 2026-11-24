@@ -164,14 +164,19 @@ internal sealed partial class OpenFormula
             && IsFinanceIndexSelection(call);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
-        var referenceTest = mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer
-            ? ConditionalReferenceTest(call, selectionConsumer.Name == "TYPE" || IsNumeralFunction(selectionConsumer.Name)) : null;
+        string? referenceTest = null;
+        if (mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer)
+        {
+            var probability = IsNormalDistributionFunction(selectionConsumer.Name);
+            referenceTest = ConditionalReferenceTest(call, selectionConsumer.Name == "TYPE" || IsNumeralFunction(selectionConsumer.Name) || probability);
+            if (probability && referenceTest is not null && call.Arguments.All(IsScalarTest)) { extent = (1, 1); }
+        }
         var numericRadixFallback = call.Name == "IFERROR" && (expression.Contains(BaseBindingPrefix, StringComparison.Ordinal)
             || expression.Contains(SignedRadixBindingPrefix, StringComparison.Ordinal)
             || expression.Contains(ValueBindingPrefix, StringComparison.Ordinal))
             && call.Arguments.All(IsNumericOperand);
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
-            || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
+            || IsNormalDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation || numericRadixFallback || IsSignedRadixFunction(call.Name) && call.Name.EndsWith("DEC", StringComparison.Ordinal)
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"
                 or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE",
