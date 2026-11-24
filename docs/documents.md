@@ -223,6 +223,10 @@ paragraphs do not select policies. Character, table and list-label policies,
 character-count limits and other controls require loss permission. Break positions
 depend on the reader's dictionaries.
 
+`HyphenateURLs` is inactive without automatic hyphenation. When paragraph styles
+enable it, either flag value requires loss permission. The fallback keeps text,
+links and native Word hyphenation.
+
 `fo:hyphenation-keep` supports `auto` or `page` for single-column pages.
 `loext:hyphenation-keep-type="column"` covers columns. Keeping moves the word
 unless `loext:hyphenation-keep-line="false"` moves one whole line. Used policies

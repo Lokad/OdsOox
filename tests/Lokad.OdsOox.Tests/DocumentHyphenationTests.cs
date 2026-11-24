@@ -7,6 +7,10 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class DocumentHyphenationTests
 {
+    private const string UrlParagraph = """
+        <text:p text:style-name="Url">Read <text:a xlink:type="simple" xlink:href="https://example.com/">https://example.com/internationalization</text:a>.</text:p>
+        """;
+
     [Fact]
     public async Task InheritedEnablingAndExplicitResetsLeaveUnselectedParagraphsDisabled()
     {
@@ -30,6 +34,39 @@ public sealed class DocumentHyphenationTests
     {
         using var input = Package("<text:p>keep disabled</text:p>", Style("Unused", null, "true"), "");
         await Inspect(input, path => { var found = DocumentHyphenation.Read(path); Assert.Empty(found.Errors); Assert.True(found.Automatic); Assert.False(Assert.Single(found.Paragraphs)); });
+    }
+
+    [Theory]
+    [InlineData("false", "false")]
+    [InlineData("true", null)]
+    public async Task UrlHyphenationIsInactiveWithoutAutomaticHyphenation(string flag, string? hyphenate)
+    {
+        var style = Style("Url", null, hyphenate);
+        using var baseline = Package(UrlParagraph, style, "");
+        using var input = Package(UrlParagraph, style, "");
+        AddUrlHyphenationSetting(input, flag);
+        Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(input));
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    public async Task UrlHyphenationWithAutomaticHyphenationRequiresLossPermission(string flag)
+    {
+        var style = Style("Url", "Editable", null);
+        var named = "<office:styles>" + Style("Editable", null, "true") + "</office:styles>";
+        using var input = Package(UrlParagraph, style, named);
+        AddUrlHyphenationSetting(input, flag);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains("HyphenateURLs", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var baseline = Package(UrlParagraph, style, named);
+        Assert.Equal(await ConvertBytes(baseline), await Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
     }
 
     [Theory]
@@ -118,6 +155,9 @@ public sealed class DocumentHyphenationTests
     [Fact]
     public async Task HyphenationStylesAndSettingsRefundRefusalAndCancellation()
     { var fixture = await FeatureFixtureSource.CreateAsync("hyphenation.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+
+    private static void AddUrlHyphenationSetting(MemoryStream input, string flag)
+        => DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", DocumentSettingsTests.Item("HyphenateURLs", "boolean", flag)));
 
     private static string Style(string name, string? parent, string? hyphenate)
         => "<style:style style:name=\"" + name + "\" style:family=\"paragraph\"" + (parent is null ? "" : " style:parent-style-name=\"" + parent + "\"") + ">"

@@ -135,6 +135,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (package.Contains("styles.xml"))
         { await ReadStylePartAsync("styles.xml", true, styleReader, inlineDrawings, checkInlineMath).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false, styleReader, inlineDrawings, checkInlineMath).ConfigureAwait(false);
+        if (settings.HasUrlHyphenationPolicy && styles.AutomaticHyphenation)
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("HyphenateURLs can change URL breaks when paragraph styles enable automatic hyphenation. Lossy conversion retains the text, links and native Word hyphenation."); }
+            finally { context.Part = part; }
+        }
         if (settings.HasInvertBorderSpacing && styleReader.HasParagraphBorderSpacing)
         {
             var part = context.Part; context.Part = "settings.xml";

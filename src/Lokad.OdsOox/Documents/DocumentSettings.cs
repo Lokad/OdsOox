@@ -36,6 +36,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool HeaderSpacingBelowLastParagraph { get; private set; }
     public bool FrameAutowidthWithMoreParagraphs { get; private set; }
     public bool? ShrinkJustifiedLines { get; private set; }
+    public bool HasUrlHyphenationPolicy { get; private set; }
     public bool? UnbreakableNumberings { get; private set; }
     public bool? FieldAutoUpdate { get; private set; }
     public bool HasMathBaselineAlignment { get; private set; }
@@ -184,6 +185,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "DoNotJustifyLinesWithManualBreak") => Property.ManualBreak,
                     (Group.Configuration, "UseVariableWidthNBSP") => Property.VariableWidthNonbreakingSpace,
                     (Group.Configuration, "JustifyLinesWithShrinking") => Property.ShrinkJustifiedLines,
+                    (Group.Configuration, "HyphenateURLs") => Property.UrlHyphenation,
                     (Group.Configuration, "AdjustTableLineHeightsToGridHeight") => Property.TableGridHeight,
                     (Group.Configuration, "BalanceSpacesAndIdeographicSpaces") => Property.BalanceSpaces,
                     (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
@@ -374,6 +376,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         if (value) { context.Unsupported("UseVariableWidthNBSP=true expands nonbreaking spaces in justified lines. Lossy conversion keeps the original characters and uses Word's native spacing."); }
                         break;
                     case Property.ShrinkJustifiedLines: ShrinkJustifiedLines = value; break;
+                    case Property.UrlHyphenation: HasUrlHyphenationPolicy = true; break;
                     case Property.TableGridHeight: tableGridHeight = value; break;
                     case Property.BalanceSpaces: balanceSpaces = value; break;
                     case Property.ParagraphSpacing: paragraphSpacing = value; break;
@@ -632,6 +635,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
-        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, Count
+        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, Count
     }
 }
