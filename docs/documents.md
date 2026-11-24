@@ -260,6 +260,9 @@ positions default to the leading indent. ODF 1.4 paragraph-default
 over a conflicting legacy setting with a warning. Paragraph-default
 `style:tab-stop-distance` sets the global interval. ODF ignores these attributes
 on ordinary styles. A cell-family default interval requires loss permission.
+Writer's zero `loext:tab-stop-distance` in the default graphic style uses
+the document interval for drawing labels. Other placements and positive
+extension values require loss permission.
 Writer's `TabOverflow` is inactive with automatic stops alone. `TabOverMargin`
 and `TabOverSpacing` also affect automatic tabs. Applicable policies require loss
 permission, including custom stops on live paragraphs that an edit can activate.

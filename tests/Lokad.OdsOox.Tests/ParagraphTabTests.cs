@@ -9,6 +9,17 @@ public sealed class ParagraphTabTests
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
     internal const string Defaults = "<style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/><style:text-properties fo:language=\"en\" fo:country=\"US\"/></style:default-style>";
+    private const string GraphicTabStyle = """
+        <style:style style:name="LabelBox" style:family="graphic">
+          <style:graphic-properties draw:fill="none" draw:stroke="none" fo:padding="0pt"/>
+        </style:style>
+        """;
+    private const string GraphicTabBody = """
+        <text:p>A<text:tab/>Body marker</text:p>
+        <text:p><draw:rect text:anchor-type="as-char" draw:style-name="LabelBox" svg:width="252pt" svg:height="72pt">
+          <text:p>A<text:tab/>Shape marker</text:p>
+        </draw:rect></text:p>
+        """;
 
     private const string LateStop = """
         <style:style style:name="Late" style:family="paragraph"><style:paragraph-properties>
@@ -288,6 +299,61 @@ public sealed class ParagraphTabTests
         var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Equal(0, budget.Current);
     }
+
+    [Theory]
+    [InlineData("0in")]
+    [InlineData(" &#x9;+0.000cm ")]
+    [InlineData("-0pt")]
+    public async Task ZeroGraphicDefaultUsesTheDocumentInterval(string distance)
+    {
+        using var baseline = Package(Defaults + GraphicTabDefault(null), GraphicTabStyle, GraphicTabBody);
+        using var input = Package(Defaults + GraphicTabDefault(distance), GraphicTabStyle, GraphicTabBody);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), bytes);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+        Assert.Equal("720", (string?)Assert.Single(settings.Descendants(W + "defaultTabStop")).Attribute(W + "val"));
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        Assert.Equal("A\tBody marker", TextDocumentConversionTests.Text(document.Descendants(W + "p").First()));
+        var label = document.Descendants(W + "txbxContent").First().Element(W + "p") ?? throw new InvalidDataException();
+        Assert.Equal("A\tShape marker", TextDocumentConversionTests.Text(label));
+    }
+
+    [Theory]
+    [InlineData("48pt", true)]
+    [InlineData("0.0001pt", true)]
+    [InlineData("0in", false)]
+    public async Task OtherGraphicTabIntervalsRetainTheirDiagnostic(string distance, bool defaults)
+    {
+        var style = defaults ? GraphicTabDefault(distance)
+            : "<style:style style:name=\"G\" style:family=\"graphic\">" + GraphicTabProperties(distance) + "</style:style>";
+        using var input = Package(Defaults + style, GraphicTabStyle, GraphicTabBody);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains("tab-stop-distance", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+    }
+
+    [Theory]
+    [InlineData("-1pt")]
+    [InlineData("0%")]
+    [InlineData("in")]
+    public async Task GraphicDefaultTabIntervalRequiresANonnegativeLength(string distance)
+    {
+        using var input = Package(Defaults + GraphicTabDefault(distance), GraphicTabStyle, GraphicTabBody);
+        await Failure(input, ConversionFailure.InvalidInput);
+    }
+
+    private static string GraphicTabDefault(string? distance) => "<style:default-style style:family=\"graphic\">"
+        + (distance is null ? "" : GraphicTabProperties(distance)) + "</style:default-style>";
+
+    private static string GraphicTabProperties(string distance) => $"""
+        <style:paragraph-properties xmlns:l="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" l:tab-stop-distance="{distance}"/>
+        """;
 
     [Fact]
     public async Task CustomAndAdditionalListStopsSurviveAndExtraLiveNumberingStopsFailIntent()

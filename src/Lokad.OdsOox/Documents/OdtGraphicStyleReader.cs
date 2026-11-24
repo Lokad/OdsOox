@@ -40,7 +40,8 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                 {
                     if (paragraphSeen) { context.Invalid("Graphic paragraph properties are duplicated."); }
                     paragraphSeen = true;
-                    label = label with { Paragraph = await properties.ReadParagraphAsync(xml, ParagraphPropertyScope.Style).ConfigureAwait(false) };
+                    var paragraphScope = isDefault ? ParagraphPropertyScope.DefaultGraphic : ParagraphPropertyScope.Style;
+                    label = label with { Paragraph = await properties.ReadParagraphAsync(xml, paragraphScope).ConfigureAwait(false) };
                 }
                 else if (xml.Is(Style, "text-properties"))
                 {

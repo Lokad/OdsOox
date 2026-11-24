@@ -456,6 +456,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             if (reader.NamespaceURI == Style && name == "tab-stop-distance"
                 || reader.NamespaceURI == OdfPackage.Text && name == "relative-tab-stop-position") { continue; }
+            // Writer's default graphic style uses zero for the ordinary document interval.
+            if (scope == ParagraphPropertyScope.DefaultGraphic && reader.NamespaceURI == Loext && name == "tab-stop-distance"
+                && tabs.IsZeroDistance(value)) { continue; }
             if (reader.NamespaceURI == Fo && name == "line-height"
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
             if (reader.NamespaceURI == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }

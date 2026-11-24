@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal enum ParagraphPropertyScope { Style, DefaultParagraph, DefaultCell }
+internal enum ParagraphPropertyScope { Style, DefaultParagraph, DefaultCell, DefaultGraphic }
 
 internal sealed class OdtParagraphTabsReader(TextStyles styles, ConversionContext context)
 {
@@ -13,11 +13,7 @@ internal sealed class OdtParagraphTabsReader(TextStyles styles, ConversionContex
     {
         if (xml.Reader.GetAttribute("tab-stop-distance", Style) is { } distance)
         {
-            var token = distance.AsSpan().Trim(" \t\r\n");
-            if (token.Length < 3 || OdfLexical.LengthUnit(token) == OdfLengthUnit.Unknown && !token.EndsWith("px", StringComparison.Ordinal)
-                || OdfLexical.SignedDecimal(token[..^2], context.CancellationToken) != DecimalSyntax.Valid
-                || token[0] == '-' && token[..^2].IndexOfAnyExcept("-0.") >= 0)
-            { context.Invalid("The default tab-stop distance is not a non-negative physical length."); }
+            var token = ReadDistance(distance);
             // ODF evaluates this property only in a default style.
             if (scope == ParagraphPropertyScope.DefaultParagraph)
             {
@@ -38,6 +34,18 @@ internal sealed class OdtParagraphTabsReader(TextStyles styles, ConversionContex
             // Unlike the interval, this attribute is evaluated only for paragraph defaults.
             if (scope == ParagraphPropertyScope.DefaultParagraph) { styles.SetRelativeTabs(token is "true"); }
         }
+    }
+
+    public bool IsZeroDistance(string distance) => ReadDistance(distance)[..^2].IndexOfAnyExcept("-+0.") < 0;
+
+    private ReadOnlySpan<char> ReadDistance(string distance)
+    {
+        var token = distance.AsSpan().Trim(" \t\r\n");
+        if (token.Length < 3 || OdfLexical.LengthUnit(token) == OdfLengthUnit.Unknown && !token.EndsWith("px", StringComparison.Ordinal)
+            || OdfLexical.SignedDecimal(token[..^2], context.CancellationToken) != DecimalSyntax.Valid
+            || token[0] == '-' && token[..^2].IndexOfAnyExcept("-0.") >= 0)
+        { context.Invalid("The default tab-stop distance is not a non-negative physical length."); }
+        return token;
     }
 
     public async Task<IReadOnlyList<WordTabStop>> ReadAsync(XmlPart xml, OdtStyleReader properties)
