@@ -8,6 +8,8 @@ internal sealed partial class OpenFormula
     private readonly record struct StatisticSample(string Expression, bool IsReferenceOrArray)
     {
         public FormulaArea? Area { get; init; }
+        public bool IsScalarCell { get; init; }
+        public bool MayReturnReference { get; init; }
     }
 
     private sealed class StatisticFormula(OpenFormula compiler, MappedCall call)
@@ -86,7 +88,12 @@ internal sealed partial class OpenFormula
             }
             var singleArea = end == start + 1 ? tokens[start].Area : null;
             var isReferenceOrArray = singleArea is not null || end == start + 1 && tokens[start].ConstantArray;
-            samples.Add(new(member.ToString(), isReferenceOrArray) { Area = singleArea });
+            samples.Add(new(member.ToString(), isReferenceOrArray)
+            {
+                Area = singleArea,
+                IsScalarCell = end == start + 1 && tokens[start] is { ScalarCell: true, ExplicitRange: false },
+                MayReturnReference = end == start + 1 && tokens[start].MayReturnReference
+            });
         }
         if (samples.Count == 1) { samples[0] = samples[0] with { Expression = StatisticData(argument, coerceText: false) }; }
         return samples;

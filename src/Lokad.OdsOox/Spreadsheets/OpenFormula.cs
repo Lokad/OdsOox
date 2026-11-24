@@ -149,6 +149,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                             InnermostMappedCall(), preciseOrdinals: reuseIndexProjection && call.WorksheetIndex == WorksheetIndexUse.Scalar),
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "MULTINOMIAL" => CompileMultinomial(call),
+                        "GCD" or "LCM" => CompileIntegerReduction(call),
                         "IRR" => CompileIrr(call),
                         "MIRR" => CompileMirr(call),
                         "XIRR" => CompileXirr(call),
@@ -339,7 +340,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 && (statistic.Name is "TYPE" or "SUMPRODUCT" || IsNumeralFunction(statistic.Name) && InArrayCalculation()
                     || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                     && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
-                    || statistic.Name == "MULTINOMIAL" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
+                    || statistic.Name is "MULTINOMIAL" or "GCD" or "LCM" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
                     || statistic is { Name: "IRR" or "MIRR", Arguments.Count: 0 } or { Name: "XIRR", Arguments.Count: < 2 }
                     || statistic is { Name: "FVSCHEDULE", Arguments.Count: 1 }
                     || InCashFlowIndexSource(statistic)))
@@ -417,7 +418,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (reference is null) { return null; }
                 Add(reference, area, numeric: false);
                 if (scalarCell) { tokens[^1] = tokens[^1] with { ScalarCell = true }; }
-                if (explicitRange && InnermostMappedCall()?.Name is "MULTINOMIAL" or "IRR" or "MIRR" or "FVSCHEDULE")
+                if (explicitRange && InnermostMappedCall()?.Name is "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE")
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
                 operand = false; continue;
             }
@@ -459,7 +460,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var financeIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
-                    or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
+                    or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
+                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
                     || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsNumeralFunction(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
@@ -814,7 +816,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
-                && call.Name is not ("IF" or "CHOOSE" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "NPV"
+                && call.Name is not ("IF" or "CHOOSE" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));

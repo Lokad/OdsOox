@@ -248,6 +248,8 @@ internal sealed partial class OpenFormula
             var isTrue = element.Equals("TRUE()", StringComparison.OrdinalIgnoreCase);
             var isFalse = element.Equals("FALSE()", StringComparison.OrdinalIgnoreCase);
             var numeric = TryFiniteNumber(element, out var number);
+            if (function is "GCD" or "LCM" && (!numeric || number != Math.Truncate(number)))
+            { return UnsupportedReference(function + " has a mapping for integer constant arrays. Other constant arrays require loss permission."); }
             if (weekend)
             {
                 if (count >= flags.Length || !numeric && !isTrue && !isFalse)
