@@ -479,6 +479,7 @@ Office 2019+ can display SVG without a matching raster fallback.
 | Crop | Signed physical insets on PNG/JPEG with density and without EXIF. Native values round to 0.001% of image size. `auto` resets. No visible area fails. SVG, missing density or EXIF require crop omission with loss permission. |
 | Transform | Ordered translation and rotation for fixed-size, run-through, page-offset pictures. Other anchors, group members, scale and shear require loss permission. |
 | Shadow | Inherited `draw:shadow` visibility, RGB, opacity and signed offsets. Visible shadows require color and both offsets. Inline flow reserves geometric extents at nonzero image and shadow opacity. Blur and `style:shadow` are unsupported. |
+| Wrap contour | Floating fixed-size raster pictures retain one explicit polygon within the original image, with outside or full wrapping and the authored wrap side. Pixel coordinates use the raster dimensions. Physical values require encoded density. Crop, mirrors, re-created contours, contour paths and unsupported placements require loss permission. |
 
 External, base64 and other media, picture text, frame objects, conditional
 mirrors and dynamic wrap require loss permission. Missing frame dimensions

@@ -8,6 +8,8 @@ internal sealed record GraphicFormat
     public string? Vertical { get; init; }
     public string? VerticalRelative { get; init; }
     public string? Wrap { get; init; }
+    public bool? WrapContour { get; init; }
+    public bool? WrapContourOutside { get; init; }
     public bool? Behind { get; init; }
     public bool? FlowWithText { get; init; }
     public bool? FlipHorizontal { get; init; }
@@ -37,6 +39,7 @@ internal sealed record GraphicFormat
     {
         Anchor = child.Anchor ?? Anchor, Horizontal = child.Horizontal ?? Horizontal, HorizontalRelative = child.HorizontalRelative ?? HorizontalRelative,
         Vertical = child.Vertical ?? Vertical, VerticalRelative = child.VerticalRelative ?? VerticalRelative, Wrap = child.Wrap ?? Wrap,
+        WrapContour = child.WrapContour ?? WrapContour, WrapContourOutside = child.WrapContourOutside ?? WrapContourOutside,
         Behind = child.Behind ?? Behind, FlowWithText = child.FlowWithText ?? FlowWithText,
         FlipHorizontal = child.FlipHorizontal ?? FlipHorizontal, FlipVertical = child.FlipVertical ?? FlipVertical,
         ImageOpacity = child.ImageOpacity ?? ImageOpacity, ImageCrop = child.ImageCrop ?? ImageCrop,

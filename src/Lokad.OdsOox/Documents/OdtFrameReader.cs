@@ -61,6 +61,8 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             TextBoxContent? textBox = null;
             var sawTextBox = false;
             var sawEquation = false;
+            var sawContour = false;
+            OdtPictureContour? contour = null;
             string? title = null;
             string? description = null;
             var depth = reader.Depth;
@@ -145,6 +147,23 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                             if (textBox?.Shape.Label is { } buffer) { owned = checked(owned + buffer.Capacity); }
                         }
                     }
+                    else if (xml.Is(Draw, "contour-polygon") || xml.Is(Draw, "contour-path"))
+                    {
+                        if (sawContour) { context.Invalid("A frame contour is duplicated."); }
+                        sawContour = true;
+                        if (xml.Is(Draw, "contour-polygon"))
+                        {
+                            contour = OdtPictureContour.Read(xml, context);
+                            owned = checked(owned + contour.Points.Length * 8L + 128);
+                            Admit(0);
+                            await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            xml.Unsupported("A frame contour path has no qualified native polygon mapping and is omitted.");
+                            await xml.SkipElementAsync().ConfigureAwait(false);
+                        }
+                    }
                     else if (xml.Is(Svg, "title") || xml.Is(Svg, "desc"))
                     {
                         var isTitle = reader.LocalName == "title";
@@ -157,10 +176,19 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                     else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("An image frame contains unexpected character data."); }
                 }
             }
+            var selected = representations.Selected;
+            var usesContour = !grouped && OdtDrawingLayout.UsesContour(anchor, format);
+            var canWritePolygon = usesContour && supported && equation is null && textBox is null
+                && selected is { Primary: { IsSvg: false, Metrics: { HasExif: false, HasAnimationControl: false } } }
+                && width is > 0 && height is > 0 && transformText is null && format.Wrap != "dynamic"
+                && format.ImageCrop is not { IsEmpty: false } && format.FlipHorizontal != true && format.FlipVertical != true;
+            var polygon = contour?.Resolve(selected?.Metrics ?? ImageMetrics.Unspecified, canWritePolygon, Admit, context);
+            if ((contour is not null || !sawContour && usesContour) && polygon is null)
+            { context.Unsupported("This frame contour has no qualified native picture-wrap mapping. Lossy conversion omits the contour."); }
             if (equation is not null && equationParagraph is not null)
             {
                 if (anchor != "as-char" || format.Anchor is not (null or "as-char") || !supported
-                    || format != new GraphicFormat { Anchor = format.Anchor }
+                    || format with { WrapContour = null, WrapContourOutside = null } != new GraphicFormat { Anchor = format.Anchor }
                     || width.HasValue || height.HasValue || x != 0 || y != 0 || transformText is not null)
                 { context.Unsupported("The equation's frame placement or formatting has no native mapping; the equation is kept inline using Word math layout."); }
                 if (name is not null || title is not null || description is not null)
@@ -188,7 +216,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                     Baseline = textLayout.Baseline, ZOrder = zOrder
                 };
             }
-            if (!supported || representations.Selected is not { } image)
+            if (!supported || selected is not { } image)
             {
                 if (!sawTextBox) { RejectTransform(); }
                 if (supported && !sawTextBox && !sawEquation) { context.Unsupported("The frame has no supported image payload and is omitted."); }
@@ -231,7 +259,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             }
             return new ImageFrame(memory)
             {
-                Image = image, Crop = crop, Rotation = rotation, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
+                Image = image, Crop = crop, Rotation = rotation, WrapPolygon = polygon, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
                 Format = layout.Format, Anchor = anchor, PhysicalPage = physicalPage, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder

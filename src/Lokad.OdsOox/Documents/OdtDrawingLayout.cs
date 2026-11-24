@@ -4,6 +4,9 @@ namespace Lokad.OdsOox;
 
 internal readonly record struct OdtDrawingLayout(GraphicFormat Format, string Horizontal, string Vertical, int Baseline)
 {
+    public static bool UsesContour(string anchor, GraphicFormat format)
+        => anchor != "as-char" && format.WrapContour == true && format.Wrap is not ("none" or "run-through");
+
     public static int? ReadPhysicalPage(string? value, ConversionContext context)
     {
         if (value is null) { return null; }

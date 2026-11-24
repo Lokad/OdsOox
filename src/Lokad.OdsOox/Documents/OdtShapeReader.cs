@@ -38,6 +38,8 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             if (root is null) { return null; }
             var box = root.Box;
             var format = pageLimit is not null ? header.Format with { FlowWithText = false } : header.Format;
+            if (OdtDrawingLayout.UsesContour(anchor, format))
+            { context.Unsupported("Contour wrapping on document shapes has no qualified native mapping. Lossy conversion uses square wrapping."); }
             var layout = OdtDrawingLayout.Resolve(anchor, format, paragraph, box.Height, box.Y, "shape", context);
             var frame = new WordShapeFrame(memory, root, ownedFrames)
             {

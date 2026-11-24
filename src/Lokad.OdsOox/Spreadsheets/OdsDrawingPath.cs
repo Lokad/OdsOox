@@ -26,7 +26,7 @@ internal sealed class OdsDrawingPath(string source, string data, IMemoryReservat
     public SpreadsheetShapePath? Read(string box)
     {
         Span<long> bounds = stackalloc long[4]; var remaining = box.AsSpan().Trim(Whitespace);
-        for (var index = 0; index < bounds.Length; index++) { bounds[index] = Integer(Take(ref remaining)); }
+        for (var index = 0; index < bounds.Length; index++) { bounds[index] = Integer(OdfDrawingCoordinates.Take(ref remaining)); }
         if (!remaining.IsEmpty || bounds[2] < 0 || bounds[3] < 0)
         { context.Invalid("A drawing path view box requires four integers and nonnegative dimensions."); }
         originX = bounds[0]; originY = bounds[1];
@@ -70,7 +70,7 @@ internal sealed class OdsDrawingPath(string source, string data, IMemoryReservat
         var remaining = data.AsSpan().Trim(Whitespace);
         while (!remaining.IsEmpty)
         {
-            context.CancellationToken.ThrowIfCancellationRequested(); var pair = Take(ref remaining); var comma = pair.IndexOf(',');
+            context.CancellationToken.ThrowIfCancellationRequested(); var pair = OdfDrawingCoordinates.Take(ref remaining); var comma = pair.IndexOf(',');
             if (comma < 0) { context.Invalid("A drawing path point requires two comma-separated integer coordinates."); }
             var point = Local(new(new(Integer(pair[..comma]), 1), new(Integer(pair[(comma + 1)..]), 1)));
             Add(commands.Count == 0 ? DrawingPathCommand.Move : DrawingPathCommand.Line, point, default, default);
@@ -257,29 +257,12 @@ internal sealed class OdsDrawingPath(string source, string data, IMemoryReservat
     }
     private void Admit(int commandCapacity, int pointCapacity, long overlap)
         => context.Grow(memory, checked(65536 + retainedBytes + commandCapacity * 16L + pointCapacity * 64L + overlap));
-    private long Integer(ReadOnlySpan<char> text)
-    {
-        var digits = text.Length > 0 && text[0] is '+' or '-' ? text[1..] : text;
-        if (digits.IsEmpty) { context.Invalid("A drawing path integer is malformed."); }
-        for (var index = 0; index < digits.Length;)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested(); var count = Math.Min(4096, digits.Length - index);
-            if (digits.Slice(index, count).IndexOfAnyExceptInRange('0', '9') >= 0) { context.Invalid("A drawing path integer is malformed."); }
-            index += count;
-        }
-        if (!long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)) { Limit(); }
-        return value;
-    }
+    private long Integer(ReadOnlySpan<char> text) => OdfDrawingCoordinates.Integer(text, "A drawing path integer is malformed.",
+        "A drawing path coordinate or decimal precision exceeds the native range.", context);
     private void Space()
     {
         while (position < data.Length && Whitespace.Contains(data[position]))
         { if ((position & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); } position++; }
-    }
-    private static ReadOnlySpan<char> Take(ref ReadOnlySpan<char> text)
-    {
-        var end = text.IndexOfAny(Whitespace);
-        if (end < 0) { var result = text; text = []; return result; }
-        var token = text[..end]; text = text[end..].TrimStart(Whitespace); return token;
     }
     private static Int128 Gcd(Int128 left, Int128 right)
     { if (right < 0) { right = -right; } while (right != 0) { (left, right) = (right, left % right); } return left; }

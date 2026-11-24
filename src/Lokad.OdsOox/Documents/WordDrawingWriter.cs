@@ -53,9 +53,31 @@ internal static class WordDrawingWriter
         if (!frame.Inline)
         {
             var wrap = format.Wrap ?? "parallel";
-            await Start("wp", wrap == "none" ? "wrapTopAndBottom" : wrap == "run-through" ? "wrapNone" : "wrapSquare", Wp).ConfigureAwait(false);
+            var polygon = (frame as ImageFrame)?.WrapPolygon;
+            var kind = wrap switch
+            {
+                "none" => "wrapTopAndBottom",
+                "run-through" => "wrapNone",
+                _ when polygon is null => "wrapSquare",
+                _ => format.WrapContourOutside == true ? "wrapTight" : "wrapThrough"
+            };
+            await Start("wp", kind, Wp).ConfigureAwait(false);
             if (wrap is not ("none" or "run-through"))
             { await TextAttr("wrapText", wrap == "biggest" ? "largest" : wrap is "left" or "right" ? wrap : "bothSides").ConfigureAwait(false); }
+            if (polygon is not null)
+            {
+                await Start("wp", "wrapPolygon", Wp).ConfigureAwait(false);
+                await TextAttr("edited", "1").ConfigureAwait(false);
+                for (var index = 0; index < polygon.Count; index++)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    await Start("wp", index == 0 ? "start" : "lineTo", Wp).ConfigureAwait(false);
+                    await Attr("x", polygon[index].X).ConfigureAwait(false);
+                    await Attr("y", polygon[index].Y).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+                await End().ConfigureAwait(false);
+            }
             await End().ConfigureAwait(false);
         }
         await Start("wp", "docPr", Wp).ConfigureAwait(false);
