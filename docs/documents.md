@@ -91,7 +91,7 @@ configuration group omits `ListLabelAlignmentIgnoresDirection`.
 | Off-page positioning | `DisableOffPagePositioning=true` keeps authored offsets for free, wrap-through body drawings even with page capture enabled. Other wrapping keeps its capture policy. Unqualified story anchors, text-flow constraints and the existing character-origin and mode 15 cell limits require loss permission. |
 | Background drawing paint | `BackgroundParaOverDrawings=true` matches Word’s paragraph and cell shading order for drawings behind text. False or absent values require loss permission when both features occur. Table or row fills supplied to cells also require loss permission with drawings behind text. |
 | Header and footer paint | A body drawing behind text and a populated header or footer in use can overlap when Word lays out the document. This combination requires loss permission for either `PaintHellOverHeaderFooter` value and when the setting is absent. Lossy conversion keeps both editable and uses Word’s paint order. |
-| Font selection | `EmbedOnlyUsedFonts` and the three script selectors are unsupported. Editor save settings are independent of [preserved font assets](#text-styles-and-navigation). |
+| Font selection | `EmbedLatinScriptFonts`, `EmbedAsianScriptFonts` and `EmbedComplexScriptFonts` accept `true`, Writer's unrestricted defaults. Explicit script exclusions and `EmbedOnlyUsedFonts` require loss permission. Editor save settings are independent of [preserved font assets](#text-styles-and-navigation). |
 
 Form protection, read-only advice, and change recording and visibility are independent.
 Punctuation kerning requires active run kerning. Character compression works independently

@@ -118,6 +118,8 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
     [InlineData("EmbedSystemFonts", "string", "true")]
     [InlineData("EmbedFonts", "boolean", "yes")]
     [InlineData("EmbedSystemFonts", "boolean", "TRUE")]
+    [InlineData("EmbedLatinScriptFonts", "short", "1")]
+    [InlineData("EmbedComplexScriptFonts", "boolean", "yes")]
     public async Task MalformedFlagsFailUnderBothLossPolicies(string name, string type, string value)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -131,6 +133,7 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
     [Theory]
     [InlineData("EmbedFonts")]
     [InlineData("EmbedSystemFonts")]
+    [InlineData("EmbedAsianScriptFonts")]
     public async Task DuplicatesFailWithoutLastValueWins(string name)
     {
         using var input = Input(Item(name, "boolean", "true") + Item(name, "boolean", "false"));
@@ -144,12 +147,32 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
     [InlineData("EmbedComplexScriptFonts")]
     public async Task FontSelectionPoliciesAreNotMisrepresentedAsGlyphSubsetting(string name)
     {
-        using var input = Input(Item("EmbedFonts", "boolean", "false") + Item(name, "boolean", "true"));
+        var embedding = Item("EmbedFonts", "boolean", "false");
+        using var baseline = Input(embedding);
+        using var input = Input(embedding + Item(name, "boolean", name == "EmbedOnlyUsedFonts" ? "true" : "false"));
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains("\"" + name + "\"", error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
         using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        Assert.Contains("config:name \"" + name + "\"", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); Assert.Equal(0, budget.Current);
-        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var xml = TextDocumentConversionTests.Read(zip, "word/settings.xml");
-        Assert.Empty(xml.Descendants(W + "saveSubsetFonts")); Assert.Equal("0", Assert.Single(xml.Descendants(W + "embedTrueTypeFonts")).Attribute(W + "val")?.Value);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(await Convert(baseline), output.ToArray());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("false")]
+    [InlineData("true")]
+    public async Task DefaultScriptSelectorsPreserveTheEmbeddingPolicy(string embed)
+    {
+        var policy = embed.Length == 0 ? "" : Item("EmbedFonts", "boolean", embed);
+        using var baseline = Input(policy);
+        using var input = Input(Item("EmbedLatinScriptFonts", "boolean", "true")
+            + Item("EmbedAsianScriptFonts", "boolean", " 1 ") + policy + Item("EmbedComplexScriptFonts", "boolean", "true"));
+        Assert.Equal(await Convert(baseline), await Convert(input));
     }
 
     [Fact]

@@ -248,6 +248,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
                     (Group.Configuration, "EmbedSystemFonts") => Property.EmbedSystemFonts,
+                    (Group.Configuration, "EmbedLatinScriptFonts") => Property.EmbedLatinScriptFonts,
+                    (Group.Configuration, "EmbedAsianScriptFonts") => Property.EmbedAsianScriptFonts,
+                    (Group.Configuration, "EmbedComplexScriptFonts") => Property.EmbedComplexScriptFonts,
                     (Group.Configuration, "CollapseEmptyCellPara") => Property.CollapseEmptyCells,
                     (Group.Configuration, "MsWordCompTrailingBlanks") => Property.WordTrailingBlanks,
                     (Group.Configuration, "EmbeddedDatabaseName") => Property.EmbeddedDatabaseName,
@@ -492,6 +495,12 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
                     case Property.EmbedSystemFonts: embedSystemFonts = value; break;
+                    case Property.EmbedLatinScriptFonts:
+                    case Property.EmbedAsianScriptFonts:
+                    case Property.EmbedComplexScriptFonts:
+                        if (!value)
+                        { context.Unsupported("The font selection setting \"" + name + "\" excludes a script from Writer's used-font embedding. Lossy conversion retains the native embedding policy."); }
+                        break;
                     case Property.ApplyUserData: OdfSettings.CheckApplyUserData(value, context); break;
                     case Property.SaveVersionOnClose: OdfSettings.CheckSaveVersionOnClose(value, context); break;
                     // DocumentProperties diagnoses any template association, including its update policy.
@@ -662,6 +671,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
         VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, PreferredImageDpi,
-        AutomaticIndentIgnoresLineSpacing, DropCapPunctuation, EmptyDatabaseFieldsHideParagraphs, WordGridMetrics, Count
+        AutomaticIndentIgnoresLineSpacing, DropCapPunctuation, EmptyDatabaseFieldsHideParagraphs, WordGridMetrics,
+        EmbedLatinScriptFonts, EmbedAsianScriptFonts, EmbedComplexScriptFonts, Count
     }
 }
