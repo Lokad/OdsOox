@@ -70,6 +70,32 @@ public sealed class TextDocumentTableCascadeTests
     }
 
     [Fact]
+    public async Task SolidTableShadingFillsInheritedCellsAndKeepsRowAndCellOverrides()
+    {
+        const string styles = """
+            <style:style style:name="Table" style:family="table"><style:table-properties fo:background-color="#aa2200"/></style:style>
+            <style:style style:name="Row" style:family="table-row"><style:table-row-properties fo:background-color="#22cc55"/></style:style>
+            <style:style style:name="Own" style:family="table-cell"><style:table-cell-properties fo:background-color="#1122bb"/></style:style>
+            <style:style style:name="Clear" style:family="table-cell"><style:table-cell-properties fo:background-color="transparent"/></style:style>
+            """;
+        const string body = """
+            <table:table table:style-name="Table"><table:table-column table:number-columns-repeated="3"/>
+              <table:table-row table:style-name="Row">
+                <table:table-cell table:style-name="Own"/><table:table-cell table:style-name="Clear"/>
+              </table:table-row>
+              <table:table-row>
+                <table:table-cell table:style-name="Own"/><table:table-cell table:style-name="Clear"/>
+              </table:table-row>
+            </table:table>
+            """;
+        using var source = Package(body, styles, "");
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var doc = Read(zip, "word/document.xml");
+        var shading = doc.Descendants(W + "tcPr").Elements(W + "shd").Select(node => (string?)node.Attribute(W + "fill"));
+        Assert.Equal(["1122BB", "22CC55", "22CC55", "1122BB", "AA2200", "AA2200"], shading);
+    }
+
+    [Fact]
     public async Task ReusedPropertyCombinationsDoNotRetainProcessedRows()
     {
         var peaks = new List<long>();

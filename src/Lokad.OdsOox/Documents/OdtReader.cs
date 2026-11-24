@@ -39,6 +39,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private InlineDrawingPolicies unqualifiedInlineDrawingPolicies;
     private bool checkFloatingPictureClipping;
     private bool noClippingWithWrapPolygon;
+    private bool hasDrawingBehindText;
+    private bool hasParagraphOrCellShading;
+    private string? tableOrRowFillPart;
     private bool hasUnqualifiedFloatingPictureClipping;
     private bool? tableRowKeep;
     private bool hasUnqualifiedTableRowKeep;
@@ -494,7 +497,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         // Source tables can nest arbitrarily. Break synchronous continuation chains at
         // this structural boundary; memory admission, rather than a depth quota, governs it.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-        await new OdtTableReader(tables, stylesDocument, budget, context).WriteAsync(xml, writer, WriteCellAsync, WriteEmptyTableCellAsync, suppressIdentities).ConfigureAwait(false);
+        var table = new OdtTableReader(tables, stylesDocument, budget, context);
+        await table.WriteAsync(xml, writer, WriteCellAsync, WriteEmptyTableCellAsync, suppressIdentities).ConfigureAwait(false);
+        if (!textBoxStory && !commentBody && deletionBody is null)
+        {
+            hasParagraphOrCellShading |= table.HasCellShading;
+            if (table.HasTableOrRowFillInCells) { tableOrRowFillPart ??= context.Part; }
+        }
         lastBlockIsParagraph = false;
         if (end is not null) { await WriteCarrierAsync(writer, end).ConfigureAwait(false); }
     }
@@ -561,6 +570,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteEmptyParagraphAsync(XmlWriter writer, WordStyleFormat format)
     {
+        ObserveParagraphShading(format.Paragraph);
         format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null,
@@ -621,6 +631,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             continuation = current;
         }
         if (deletionBody is null) { ObserveHiddenMarkJoin(continuation); }
+        ObserveParagraphShading(continuation.Format.Paragraph);
         ObserveFirstTableParagraph(continuation.Format.Paragraph);
         styles.ObserveHyphenation(continuation.Format.Paragraph);
         if (tabPlacement != TabPlacementPolicy.None)
@@ -1201,6 +1212,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, pages, context);
+
+    private void ObserveParagraphShading(WordParagraphFormat format)
+    {
+        if (!textBoxStory && !commentBody && deletionBody is null && format.Background is { Color: not null })
+        { hasParagraphOrCellShading = true; }
+    }
+
     private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, int? pageLimit, WordParagraph? equationParagraph)
     {
         var frames = new OdtFrameReader(package, images, graphics, StyleReader(), stylesDocument,
@@ -1215,6 +1233,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (deletionBody is not null || drawing is not { Inline: false }) { return drawing; }
         if (checkFormerTextWrapping && drawing.Format.Wrap != "run-through") { hasUnqualifiedFormerTextWrapping = true; }
         if (noteBody is not null) { return drawing; }
+        if (!textBoxStory && !commentBody && drawing.BehindText) { hasDrawingBehindText = true; }
         if (considerWrapOnObjectPosition is { } considerWrap)
         { hasUnqualifiedWrapPosition |= !PreservesWrapPosition(drawing, considerWrap); }
         if (checkFrameOffsets)
@@ -1279,11 +1298,19 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     public void FinishLayoutSettings(DocumentSettings settings, bool modernLayout)
     {
+        var paintOrderMayDiffer = !settings.BackgroundParaOverDrawings && hasParagraphOrCellShading && hasDrawingBehindText;
+        if (hasDrawingBehindText && tableOrRowFillPart is { } tablePart)
+        {
+            var sourcePart = context.Part;
+            context.Part = tablePart;
+            try { context.Unsupported("Word uses cell shading to display table or row fills, which can cover a drawing placed behind text. Lossy conversion retains the drawing and the fill with Word's paint order."); }
+            finally { context.Part = sourcePart; }
+        }
         if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
             && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
             && !hasUnqualifiedTableRowKeep && !hasUnqualifiedWhitespaceLineHeight && !hasUnqualifiedHiddenTextLineHeight
             && unqualifiedTabPlacement == TabPlacementPolicy.None
-            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
+            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None && !paintOrderMayDiffer) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
@@ -1329,6 +1356,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (hasUnqualifiedFloatingPictureClipping)
             {
                 context.Unsupported("ClippedPictures selects cropping or scaling for eligible floating animations and image placeholders. Lossy conversion retains supported picture data and uses native Word layout.");
+            }
+            if (paintOrderMayDiffer)
+            {
+                context.Unsupported("BackgroundParaOverDrawings=false keeps background drawings visible above overlapping paragraph or cell shading. Lossy conversion retains the drawings and shading with Word's paint order.");
             }
             if (hasUnqualifiedWrapPosition)
             {

@@ -10,6 +10,8 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
     private readonly Merge?[] merges = new Merge?[63];
     private IReadOnlyList<int?> widths = [];
     private long rowNumber;
+    public bool HasCellShading { get; private set; }
+    public bool HasTableOrRowFillInCells { get; private set; }
 
     public async Task WriteAsync(XmlPart xml, XmlWriter writer,
         Func<XmlPart, XmlWriter, WordStyleFormat, bool, bool, Task> cellContent,
@@ -194,8 +196,16 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
             WordTablePatch CellFormat(int position, string? own)
             {
                 var patch = styles.CellFormat(styles.Explicit(DocumentTableFamily.Cell, own, stylesDocument), rowCellStyle, columns[position].CellStyle);
-                if (patch.Fill is null or "auto" && rowFormat.Fill is not null) { patch = patch with { Fill = rowFormat.Fill }; }
-                return patch;
+                if (patch.Fill is not (null or "auto"))
+                {
+                    HasCellShading = true;
+                    return patch;
+                }
+                // Word may display no fill from table properties alone.
+                var inheritedFill = rowFormat.Fill is null or "auto" ? format.Fill : rowFormat.Fill;
+                if (inheritedFill is not (null or "auto")) { HasTableOrRowFillInCells = true; }
+                else { inheritedFill = rowFormat.Fill ?? patch.Fill; }
+                return inheritedFill == patch.Fill ? patch : patch with { Fill = inheritedFill };
             }
 
             Task StartCellAsync(WordTablePatch cellFormat, int span, string? merge, int? width)

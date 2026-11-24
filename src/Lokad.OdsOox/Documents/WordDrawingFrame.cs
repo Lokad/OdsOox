@@ -20,6 +20,7 @@ internal abstract class WordDrawingFrame(IMemoryReservation memory) : IDisposabl
     public string? Description { get; init; }
     public bool PositionOutsideCell { get; set; }
     public bool Inline => Anchor == "as-char";
+    public bool BehindText => !Inline && Format.Wrap == "run-through" && Format.Behind == true;
     public virtual void Dispose() => memory.Dispose();
 }
 
