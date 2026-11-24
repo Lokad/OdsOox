@@ -44,15 +44,47 @@ internal sealed partial class WordEquation
                     "msqrt" => SquareRoot(node.Children),
                     "mroot" => TakeIdentifier("nroot", StringComparison.OrdinalIgnoreCase)
                         && Power(node.Children[1]) && Power(node.Children[0]),
-                    "msub" => GroupedOrAtomic(node.Children[0]) && Take("_") && ScriptArgument(node.Children[1]),
-                    "msup" => GroupedOrAtomic(node.Children[0]) && Take("^") && ScriptArgument(node.Children[1]),
-                    "msubsup" => GroupedOrAtomic(node.Children[0]) && Take("_") && ScriptArgument(node.Children[1])
-                        && Take("^") && ScriptArgument(node.Children[2]),
+                    "msub" or "msup" or "msubsup" => RightScripts(node),
                     "mi" or "mn" => Base(node),
                     "mo" when node.Style == "p" && node.Text is "+" or "=" or "−" or "-" => Take(node.Text == "−" ? "-" : node.Text),
                     "mo" when node.Style == "p" && node.Text == "→" => Take("toward"),
                     _ => false
                 };
+            }
+
+            bool RightScripts(Node node)
+            {
+                if (!GroupedOrAtomic(node.Children[0])) { return false; }
+                if (node.Name != "msubsup") { return MatchRightScript(node.Children[1], node.Name == "msup"); }
+                var lower = node.Children[1];
+                var upper = node.Children[2];
+                // The presentation tree orders the slots by position. StarMath permits either order.
+                return TakeRightScript(false) ? ScriptArgument(lower) && MatchRightScript(upper, true)
+                    : MatchRightScript(upper, true) && MatchRightScript(lower, false);
+            }
+
+            bool MatchRightScript(Node argument, bool upper) => TakeRightScript(upper) && ScriptArgument(argument);
+
+            bool TakeRightScript(bool upper)
+            {
+                SkipSpace(ref offset);
+                var token = RightScriptToken(offset, out var actualUpper);
+                if (token is null || actualUpper != upper) { return false; }
+                offset += token.Length;
+                return true;
+            }
+
+            string? RightScriptToken(int position, out bool upper)
+            {
+                upper = false;
+                if (position == notation.Length) { return null; }
+                if (notation[position] == '_') { return "_"; }
+                if (notation[position] == '^') { upper = true; return "^"; }
+                if (AtIdentifier(position, "rsub", StringComparison.OrdinalIgnoreCase)) { return "rsub"; }
+                if (AtIdentifier(position, "sub", StringComparison.OrdinalIgnoreCase)) { return "sub"; }
+                upper = true;
+                if (AtIdentifier(position, "rsup", StringComparison.OrdinalIgnoreCase)) { return "rsup"; }
+                return AtIdentifier(position, "sup", StringComparison.OrdinalIgnoreCase) ? "sup" : null;
             }
 
             bool SquareRoot(IReadOnlyList<Node> children)
@@ -70,11 +102,14 @@ internal sealed partial class WordEquation
                     var following = AfterGroup(offset);
                     if (following < 0) { return false; }
                     // A script immediately after the group applies to its contents.
-                    if (following == notation.Length || notation[following] is not ('_' or '^')) { return Group(node); }
+                    if (RightScriptToken(following, out _) is null) { return Group(node); }
                 }
-                return (node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null
+                if (!(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null
                     || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot" || IsSignedRow(node))
-                    && Match(node, 0);
+                    || !Match(node, 0)) { return false; }
+                var end = offset;
+                SkipSpace(ref end);
+                return RightScriptToken(end, out _) is null;
             }
 
             bool Operator(Node node, OperatorApplication application)
@@ -100,7 +135,7 @@ internal sealed partial class WordEquation
                 {
                     relation = aboveOrBelow && Take(upperBound ? "to" : "from");
                     return relation || (aboveOrBelow ? Take(upperBound ? "csup" : "csub")
-                        : Take(upperBound ? "rsup" : "rsub") || Take(upperBound ? "^" : "_"));
+                    : TakeRightScript(upperBound));
                 }
                 bool MatchBound(Node argument, bool relation) => relation ? GroupedOrScriptedAtom(argument) : ScriptArgument(argument);
             }
@@ -279,7 +314,7 @@ internal sealed partial class WordEquation
             bool ScriptArgument(Node node)
             {
                 if (Take("{")) { return Match(node, 0) && Take("}"); }
-                if (node.Fence is not null) { return Match(node, 0); }
+                if (node.Fence is not null || node.Name is "msqrt" or "mroot" || IsSignedRow(node)) { return Match(node, 0); }
                 if (node.Name != "mrow" || node.Children.Count < 2)
                 { return Base(node) && (!CompactAtom(node) || !ContinuesCompactScript()); }
 
@@ -298,7 +333,7 @@ internal sealed partial class WordEquation
                 var next = notation[offset];
                 if (!char.IsLetter(next))
                 { return char.IsDigit(next) || next == '.' && IsDigitAt(notation.AsSpan(), offset + 1); }
-                if (AtIdentifier(offset, "func", StringComparison.OrdinalIgnoreCase)
+                if (RightScriptToken(offset, out _) is not null || AtIdentifier(offset, "func", StringComparison.OrdinalIgnoreCase)
                     || AtIdentifier(offset, "sqrt", StringComparison.OrdinalIgnoreCase)
                     || AtIdentifier(offset, "nroot", StringComparison.OrdinalIgnoreCase)) { return false; }
                 foreach (var name in FunctionNames)
@@ -364,7 +399,7 @@ internal sealed partial class WordEquation
                 // An operator after the closing brace belongs to the relation
                 // or its leading operand, so that brace does not wrap the row.
                 return following >= 0 && (following == notation.Length
-                    || notation[following] is not ('+' or '-' or '=' or '^' or '_')
+                    || notation[following] is not ('+' or '-' or '=') && RightScriptToken(following, out _) is null
                     && !At(following, "over") && !At(following, "toward"));
             }
             static bool IsJuxtaposition(IReadOnlyList<Node> terms) => terms.Count > 1 && terms[1].Name != "mo";
