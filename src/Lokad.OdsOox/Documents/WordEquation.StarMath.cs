@@ -40,8 +40,10 @@ internal sealed partial class WordEquation
                 return node.Name switch
                 {
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence, node),
-                    "mfrac" => GroupedOrAtomic(node.Children[0]) && Take("over") && GroupedOrAtomic(node.Children[1]),
-                    "msqrt" => Take("sqrt") && Take("{") && Sequence(node.Children, 0, null) && Take("}"),
+                    "mfrac" => Power(node.Children[0]) && Take("over") && Power(node.Children[1]),
+                    "msqrt" => SquareRoot(node.Children),
+                    "mroot" => TakeIdentifier("nroot", StringComparison.OrdinalIgnoreCase)
+                        && Power(node.Children[1]) && Power(node.Children[0]),
                     "msub" => GroupedOrAtomic(node.Children[0]) && Take("_") && ScriptArgument(node.Children[1]),
                     "msup" => GroupedOrAtomic(node.Children[0]) && Take("^") && ScriptArgument(node.Children[1]),
                     "msubsup" => GroupedOrAtomic(node.Children[0]) && Take("_") && ScriptArgument(node.Children[1])
@@ -51,6 +53,28 @@ internal sealed partial class WordEquation
                     "mo" when node.Style == "p" && node.Text == "→" => Take("toward"),
                     _ => false
                 };
+            }
+
+            bool SquareRoot(IReadOnlyList<Node> children)
+            {
+                if (!TakeIdentifier("sqrt", StringComparison.OrdinalIgnoreCase)) { return false; }
+                return children.Count == 1 ? Power(children[0])
+                    : Take("{") && Sequence(children, 0, null) && Take("}");
+            }
+
+            bool Power(Node node)
+            {
+                SkipSpace(ref offset);
+                if (offset < notation.Length && notation[offset] == '{')
+                {
+                    var following = AfterGroup(offset);
+                    if (following < 0) { return false; }
+                    // A script immediately after the group applies to its contents.
+                    if (following == notation.Length || notation[following] is not ('_' or '^')) { return Group(node); }
+                }
+                return (node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null
+                    || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot" || IsSignedRow(node))
+                    && Match(node, 0);
             }
 
             bool Operator(Node node, OperatorApplication application)
@@ -274,7 +298,9 @@ internal sealed partial class WordEquation
                 var next = notation[offset];
                 if (!char.IsLetter(next))
                 { return char.IsDigit(next) || next == '.' && IsDigitAt(notation.AsSpan(), offset + 1); }
-                if (AtIdentifier(offset, "func", StringComparison.OrdinalIgnoreCase)) { return false; }
+                if (AtIdentifier(offset, "func", StringComparison.OrdinalIgnoreCase)
+                    || AtIdentifier(offset, "sqrt", StringComparison.OrdinalIgnoreCase)
+                    || AtIdentifier(offset, "nroot", StringComparison.OrdinalIgnoreCase)) { return false; }
                 foreach (var name in FunctionNames)
                 {
                     if (AtIdentifier(offset, name, StringComparison.OrdinalIgnoreCase)) { return false; }
@@ -288,7 +314,7 @@ internal sealed partial class WordEquation
                 if (nodes.Count == 2 && IsSign(nodes[0]))
                 {
                     var operand = nodes[1];
-                    if (!Match(nodes[0], 0) || !GroupedOrScriptedAtom(operand)) { return false; }
+                    if (!Match(nodes[0], 0) || !Power(operand)) { return false; }
                     if (operand.Name == "mrow" && IsJuxtaposition(operand.Children)) { operand.PreserveGrouping = true; }
                     return true;
                 }
@@ -320,7 +346,7 @@ internal sealed partial class WordEquation
                     if (term.Name == "mo") { return false; }
                     SkipSpace(ref offset);
                     if (index != 0 && offset < notation.Length && notation[offset] is '+' or '-') { return false; }
-                    var signed = term.Name == "mrow" && term.Children.Count == 2 && IsSign(term.Children[0]);
+                    var signed = IsSignedRow(term);
                     var relation = term.Name is "mrow" or "mtd" && term.Children.Count >= 3
                         && OperatorPrecedence(term.Children[1]) > 0;
                     var groupedTerm = offset < notation.Length && notation[offset] == '{'
@@ -342,6 +368,7 @@ internal sealed partial class WordEquation
                     && !At(following, "over") && !At(following, "toward"));
             }
             static bool IsJuxtaposition(IReadOnlyList<Node> terms) => terms.Count > 1 && terms[1].Name != "mo";
+            static bool IsSignedRow(Node node) => node.Name == "mrow" && node.Children.Count == 2 && IsSign(node.Children[0]);
             static bool IsSign(Node node) => node is { Name: "mo", Style: "p", Text: "+" or "-" or "−" };
             static int OperatorPrecedence(Node node) => node.Name != "mo" ? 0
                 : node.Text switch { "=" or "→" => 1, "+" or "-" or "−" => 2, _ => 0 };
