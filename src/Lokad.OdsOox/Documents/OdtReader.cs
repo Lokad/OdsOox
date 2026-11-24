@@ -410,7 +410,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             {
                 if (stylesDocument || commentBody || noteBody is not null)
                 { context.Unsupported("Tracked-change declarations in this secondary story have no qualified mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
-                else { await Revisions.ReadDefinitionsAsync(xml).ConfigureAwait(false); }
+                else { await Revisions.ReadDefinitionsAsync(xml, styles).ConfigureAwait(false); }
             }
             else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, null, null).ConfigureAwait(false); }
             else if (depth == 2 && !stylesDocument && !textBoxStory && !commentBody && noteBody is null
@@ -1037,7 +1037,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position)).ConfigureAwait(false);
                 }
             }
-            else if (source.Kind == "insertion" && paragraph is not null) { await paragraph.RevisionAsync(source, xml.Reader.LocalName == "change-end").ConfigureAwait(false); }
+            else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
+            { await paragraph.RevisionAsync(source, xml.Reader.LocalName == "change-end").ConfigureAwait(false); }
         }
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;

@@ -1,0 +1,136 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using static Lokad.OdsOox.Tests.DocumentInsertionTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class DocumentFormattingHistoryTests
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+    private const string Prior = """
+        <style:style style:name="Prior" style:family="text"><style:text-properties fo:color="#000090" fo:font-weight="bold"/></style:style>
+        """;
+    private const string Current = """
+        <style:style style:name="Current" style:family="text"><style:text-properties fo:color="#A00040" fo:font-weight="bold"/></style:style>
+        """;
+    private const string Marked = """
+        <text:span text:style-name="Current">tracked</text:span>
+        """;
+
+    [Fact]
+    public async Task HistoricalRunKeepsItsFullPropertiesAndExactTextBoundary()
+    {
+        using var input = Package("<text:p>Before " + Start("f") + "<text:bookmark text:name=\"kept\"/>"
+            + Marked + End("f") + " after</text:p>", Definition(), Prior);
+        var xml = Document(await Read(input, UnsupportedContentHandling.Strict));
+        Assert.Equal("Before tracked after", string.Concat(xml.Descendants(W + "t").Select(node => node.Value)));
+        var change = Assert.Single(xml.Descendants(W + "rPrChange"));
+        Assert.Equal("Ada", (string?)change.Attribute(W + "author"));
+        Assert.Equal("2026-11-16T12:00:00Z", (string?)change.Attribute(W + "date"));
+        Assert.Equal("tracked", change.Parent?.Parent?.Element(W + "t")?.Value);
+        Assert.Equal("A00040", Color(change.Parent));
+        Assert.Equal("000090", Color(change.Element(W + "rPr")));
+        Assert.Equal("1", (string?)change.Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val"));
+        Assert.Empty(xml.Descendants(W + "ins"));
+        Assert.Single(xml.Descendants(W + "bookmarkStart"));
+    }
+
+    [Fact]
+    public async Task AuthoredTabAndBreakCanCarryPriorCharacterProperties()
+    {
+        using var input = Package("<text:p>" + Start("f") + "a<text:tab/>b<text:line-break/>c" + End("f") + "</text:p>",
+            Definition(), Prior);
+        var xml = Document(await Read(input, UnsupportedContentHandling.Strict));
+        foreach (var token in new[] { "tab", "br" })
+        {
+            var run = Assert.Single(xml.Descendants(W + token)).Parent;
+            var previous = run?.Element(W + "rPr")?.Element(W + "rPrChange")?.Element(W + "rPr");
+            Assert.Equal("000090", Color(previous));
+        }
+    }
+
+    [Fact]
+    public async Task AHistoricalAsianOverrideSplitsTheRunWithoutChangingCurrentWeight()
+    {
+        var prior = Prior.Replace("fo:font-weight=\"bold\"", "fo:font-weight=\"normal\" style:font-weight-asian=\"bold\"", StringComparison.Ordinal);
+        using var input = Package("<text:p>" + Start("f") + "a東z" + End("f") + "</text:p>", Definition(), prior);
+        var xml = Document(await Read(input, UnsupportedContentHandling.Strict));
+        var runs = xml.Descendants(W + "r").Where(run => run.Element(W + "t") is not null).ToArray();
+        Assert.Equal(["a", "東", "z"], runs.Select(run => run.Element(W + "t")?.Value));
+        Assert.Equal(["0", "1", "0"], runs.Select(run => Bold(run.Element(W + "rPr")?.Element(W + "rPrChange")?.Element(W + "rPr"))));
+        Assert.All(runs, run => Assert.Equal("0", Bold(run.Element(W + "rPr"))));
+    }
+
+    [Fact]
+    public async Task RepeatedCellsUseFreshNativeFormattingIdentities()
+    {
+        var row = "<table:table-row table:number-rows-repeated=\"2\"><table:table-cell><text:p>"
+            + Start("f") + Marked + End("f") + "</text:p></table:table-cell></table:table-row>";
+        using var input = Package("<table:table><table:table-column/>" + row + "</table:table>", Definition(), Prior);
+        var xml = Document(await Read(input, UnsupportedContentHandling.Strict));
+        var changes = xml.Descendants(W + "rPrChange").ToArray();
+        Assert.Equal(2, changes.Length);
+        Assert.Equal(2, changes.Select(change => (string?)change.Attribute(W + "id")).Distinct().Count());
+        Assert.All(changes, change => Assert.Equal("tracked", change.Parent?.Parent?.Element(W + "t")?.Value));
+    }
+
+    [Theory]
+    [InlineData("point")]
+    [InlineData("cross-paragraph")]
+    [InlineData("insertion-overlap")]
+    [InlineData("note")]
+    public async Task UnsupportedBoundariesOmitTheWholeFormattingChangeWithADiagnostic(string boundary)
+    {
+        var before = Start("f");
+        var inside = Marked;
+        var after = End("f");
+        var definition = Definition();
+        switch (boundary)
+        {
+            case "point": before = "<text:change text:change-id=\"f\"/>"; after = ""; break;
+            case "cross-paragraph": inside += "</text:p><text:p>tail"; break;
+            case "insertion-overlap":
+                definition += DocumentInsertionTests.Definition("i", "Bob", "2026-11-16T12:00:00Z");
+                inside = Start("i") + inside + End("i");
+                break;
+            case "note": inside += TextDocumentNoteTests.Note("footnote", "1", "<text:p>note body</text:p>", ""); break;
+        }
+        using var input = Package("<text:p>" + before + inside + after + "</text:p>", definition, Prior);
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Read(input, UnsupportedContentHandling.Strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        input.Position = 0;
+        var xml = Document(await Read(input, UnsupportedContentHandling.AllowLossy));
+        Assert.Empty(xml.Descendants(W + "rPrChange"));
+        Assert.Contains("tracked", string.Concat(xml.Descendants(W + "t").Select(node => node.Value)));
+        if (boundary == "insertion-overlap") { Assert.Single(xml.Descendants(W + "ins")); }
+    }
+
+    [Fact]
+    public async Task AReferencedPriorCharacterStyleMustExist()
+    {
+        using var input = Package("<text:p>" + Start("f") + Marked + End("f") + "</text:p>", Definition(), "");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Read(input, UnsupportedContentHandling.AllowLossy));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+    }
+
+    private static string Definition()
+        => DocumentInsertionTests.Definition("f", "Ada", "2026-11-16T12:00:00Z")
+            .Replace("<text:insertion>", "<text:format-change xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" loext:style-name=\"Prior\">", StringComparison.Ordinal)
+            .Replace("</text:insertion>", "</text:format-change>", StringComparison.Ordinal);
+
+    private static MemoryStream Package(string body, string changes, string prior)
+        => TextDocumentConversionTests.Package("<text:tracked-changes>" + changes + "</text:tracked-changes>" + body, prior + Current, "");
+
+    private static Task<byte[]> Read(Stream input, UnsupportedContentHandling handling)
+        => DocumentInsertionBoundaryTests.Convert(input, handling, new SpreadsheetConversionTests.DiagnosticSink());
+
+    private static XDocument Document(byte[] data)
+    {
+        using var zip = new ZipArchive(new MemoryStream(data));
+        return TextDocumentConversionTests.Read(zip, "word/document.xml");
+    }
+
+    private static string? Color(XElement? properties) => (string?)properties?.Element(W + "color")?.Attribute(W + "val");
+    private static string? Bold(XElement? properties) => (string?)properties?.Element(W + "b")?.Attribute(W + "val");
+}

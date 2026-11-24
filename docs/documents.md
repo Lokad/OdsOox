@@ -695,11 +695,13 @@ conversion rejects the key. Lossy conversion keeps recording enabled and warns t
 `ShowRedlineChanges` leaves text and attribution available for accept/reject operations and
 controls only revision markup. The default is shown.
 
-Formatting history, comments on changes, tracking in comments/header/footer scopes, nested or
-overlapping insertion/deletion history, structural table/list/section history, heading/layout history
-and distinct historical paragraph formats require diagnosed fallback. Deleted bookmark, note and
-variable bindings require omission. Ranges must balance within an independent story; ranges crossing
-repeats, overlapping paragraph-mark attributions and empty/unattached definitions require fallback.
+Writer character-format changes with a prior text style use native run-property revisions.
+Word can accept the current formatting or restore the complete prior run properties.
+Each retained range stays within one ordinary paragraph. Unsupported formatting history, comments on
+changes, tracking in comments/header/footer scopes, mixed or overlapping histories and
+structural changes require diagnosed fallback. Deleted bookmark, note and variable bindings
+require omission. Ranges must balance within an independent story. Ranges crossing repeats,
+overlapping paragraph-mark attributions and empty or unattached definitions require fallback.
 
 ## Fields, properties and indexes
 
@@ -753,8 +755,8 @@ Known character-only author, sender, file, template, sheet, chapter, page-contin
 database fields retain literal cached text and formatting with a warning. Their fixed flags
 and character-only content still need to be valid.
 
-Formatting history, other embedded objects, live user-context and database fields,
-and general computed dataflow remain unsupported.
+Other embedded objects, live user-context and database fields, and general
+computed dataflow remain unsupported.
 
 The shared [memory contract](memory.md#what-the-library-admits) describes admitted working sets,
 streaming paragraphs/stories and repeated-table storage.

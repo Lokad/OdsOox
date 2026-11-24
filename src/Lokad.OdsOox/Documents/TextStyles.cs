@@ -504,12 +504,23 @@ internal sealed class TextStyles : IDisposable
     private TextStyleDefinition? Find(TextStyleFamily family, string? name, bool stylesDocument)
     {
         if (name is null) { return null; }
-        if (definitions.TryGetValue(new(family, stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var value)
-            || definitions.TryGetValue(new(family, TextStyleScope.Named, name), out value)) { return value; }
+        if (FindDefined(family, name, stylesDocument) is { } value) { return value; }
         context.Invalid("A referenced text style is missing or belongs to another family.");
         return null;
     }
 
+    public TextStyleDefinition? FindRevisionStyle(string name)
+    {
+        if (FindDefined(TextStyleFamily.Character, name, false) is { } character) { return character; }
+        if (FindDefined(TextStyleFamily.Paragraph, name, false) is not null)
+        { context.Unsupported("Tracked paragraph formatting has no qualified native mapping; the current formatting is retained."); }
+        else { context.Invalid("A formatting change references a missing prior text style."); }
+        return null;
+    }
+
+    private TextStyleDefinition? FindDefined(TextStyleFamily family, string name, bool stylesDocument)
+        => definitions.GetValueOrDefault(new(family, stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name))
+            ?? definitions.GetValueOrDefault(new(family, TextStyleScope.Named, name));
     private WordStyleFormat Resolve(TextStyleDefinition value)
     {
         if (value.Resolved is { } known) { return known; }

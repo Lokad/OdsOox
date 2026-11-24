@@ -118,6 +118,7 @@ internal sealed class DocumentLinks : IDisposable
                 var sourceStory = kind is Grammar.Note or Grammar.Comment ? ++nextStory : frames[^1].Story;
                 if (!story)
                 {
+                    if (sourceStory != frames[^1].Story) { revisions.ObserveFormattingBoundary(frames[^1].Story); }
                     revisions.Observe(xml, sourceStory, xml.Is(OdfPackage.Text, "tracked-changes") && reader.Depth == depth + 2,
                         kind == Grammar.Paragraph, parent is Grammar.Paragraph or Grammar.Inline or Grammar.Block or Grammar.Cell);
                     if (xml.Is(OdfPackage.Table, "table") || xml.Is(OdfPackage.Text, "section")) { revisions.ObserveStructure(sourceStory); }

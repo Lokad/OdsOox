@@ -511,7 +511,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "jc", alignment).ConfigureAwait(false);
         }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
-        if (markFont is { } paragraphMark) { await WriteRunPropertiesAsync(writer, paragraphMark.Font, null, 0, false, revision, null, !paragraphMark.Authored, false, context).ConfigureAwait(false); }
+        if (markFont is { } paragraphMark) { await WriteRunPropertiesAsync(writer, paragraphMark.Font, null, 0, false, revision, null, !paragraphMark.Authored, false, null, context).ConfigureAwait(false); }
         else if (revision is { } mark)
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
@@ -534,15 +534,19 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         // A single strike cannot clear an inherited double strike without writing both
         // native switches. When the source uses double strikes, resolve both on runs.
         if (styles.HasDoubleStrikethrough) { format = format with { Strike = default }; }
-        return WriteRunPropertiesAsync(writer, format.WithoutGlyphEffects(), null, 0, false, null, null, true, false, context);
+        return WriteRunPropertiesAsync(writer, format.WithoutGlyphEffects(), null, 0, false, null, null, true, false, null, context);
     }
 
     public static Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript,
         WordTextCombination? combination, bool complexScript, ConversionContext context)
-        => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, false, complexScript, context);
+        => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, false, complexScript, null, context);
+
+    public static Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript,
+        WordTextCombination? combination, bool complexScript, WordRunHistory? history, ConversionContext context)
+        => WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, combination, false, complexScript, history, context);
 
     private static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript,
-        WordRevision? revision, WordTextCombination? combination, bool styleDefinition, bool complexScript, ConversionContext context)
+        WordRevision? revision, WordTextCombination? combination, bool styleDefinition, bool complexScript, WordRunHistory? history, ConversionContext context)
     {
         var opacity = format.Opacity;
         if (format.HasUnboundOpacity)
@@ -684,6 +688,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (shadow is { } effect) { await WriteTextShadowAsync(writer, effect).ConfigureAwait(false); }
         if (opacity is not null || modernOutline)
         { await WriteTextPaintAsync(writer, format, opacity ?? 100000, modernOutline).ConfigureAwait(false); }
+        if (history is { } prior)
+        {
+            await prior.Revision.StartAsync(writer, "rPrChange").ConfigureAwait(false);
+            await WriteRunPropertiesAsync(writer, prior.Font, prior.Style, 0, false, null, prior.ComplexScript, context).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
