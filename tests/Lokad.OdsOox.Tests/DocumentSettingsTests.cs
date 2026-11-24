@@ -616,6 +616,19 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("true")]
+    [InlineData(" &#x9;0 ")]
+    public async Task EmptyDatabaseFieldPolicyWithoutFieldsMatchesOmission(string value)
+    {
+        using var baseline = Source(Group("configuration-settings", UnboundDatabaseSettings));
+        using var input = Source(Group("configuration-settings", UnboundDatabaseSettings + Item("EmptyDbFieldHidesPara", "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
     [InlineData("EmbeddedDatabaseName", "string", "Fixture storage")]
     [InlineData("CurrentDatabaseDataSource", "string", "Fixture source")]
     [InlineData("CurrentDatabaseCommand", "string", "<![CDATA[ ]]>")]
@@ -642,6 +655,9 @@ public sealed class DocumentSettingsTests
     [InlineData("CurrentDatabaseDataSource", "string", "<c:config-item/>", false)]
     [InlineData("CurrentDatabaseCommand", "string", "", true)]
     [InlineData("CurrentDatabaseCommandType", "int", "2147483648", false)]
+    [InlineData("EmptyDbFieldHidesPara", "string", "true", false)]
+    [InlineData("EmptyDbFieldHidesPara", "boolean", "yes", false)]
+    [InlineData("EmptyDbFieldHidesPara", "boolean", "false", true)]
     public async Task DatabaseSettingsRequireUniqueTypedScalars(string name, string type, string value, bool duplicate)
     {
         var item = Item(name, type, value);
@@ -666,6 +682,35 @@ public sealed class DocumentSettingsTests
         using var zip = new ZipArchive(new MemoryStream(bytes));
         var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
         Assert.Equal("cached field", Assert.Single(document.Descendants(W + "t")).Value);
+        Assert.Empty(document.Descendants(W + "instrText"));
+    }
+
+    [Theory]
+    [InlineData("true", "")]
+    [InlineData("true", "cached display")]
+    [InlineData("false", "")]
+    [InlineData("false", "cached display")]
+    public async Task DatabaseFieldFallbackKeepsCacheAndParagraph(string policy, string cache)
+    {
+        const string field = """<text:database-display text:database-name="People" text:table-name="Contacts" text:column-name="Name">""";
+        var body = "<text:p>Before</text:p><text:p>Visible:" + field + cache + "</text:database-display></text:p><text:p>After</text:p>";
+        using var input = TextDocumentConversionTests.Package(body, "", "");
+        AddSettings(input, Group("configuration-settings", Item("EmptyDbFieldHidesPara", "boolean", policy)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("database-display", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(policy == "true", error.Diagnostic.Message.Contains("EmptyDbFieldHidesPara", StringComparison.Ordinal));
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        Assert.Equal(new[] { "Before", "Visible:" + cache, "After" }, document.Descendants(W + "p").Select(TextDocumentConversionTests.Text));
         Assert.Empty(document.Descendants(W + "instrText"));
     }
 

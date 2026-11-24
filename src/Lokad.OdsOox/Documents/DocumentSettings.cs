@@ -41,6 +41,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool AutomaticIndentIgnoresLineSpacing => automaticIndentIgnoresLineSpacing ?? !configuration;
     public bool? UnbreakableNumberings { get; private set; }
     public bool? FieldAutoUpdate { get; private set; }
+    public bool EmptyDatabaseFieldsHideParagraphs { get; private set; }
     public bool HasMathBaselineAlignment { get; private set; }
     public bool? AddFrameOffsets { get; private set; }
     public bool? AddVerticalFrameOffsets { get; private set; }
@@ -251,6 +252,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "CurrentDatabaseDataSource") => Property.DatabaseDataSource,
                     (Group.Configuration, "CurrentDatabaseCommand") => Property.DatabaseCommand,
                     (Group.Configuration, "CurrentDatabaseCommandType") => Property.DatabaseCommandType,
+                    (Group.Configuration, "EmptyDbFieldHidesPara") => Property.EmptyDatabaseFieldsHideParagraphs,
                     (Group.Configuration, "ApplyUserData") => Property.ApplyUserData,
                     (Group.Configuration, "SaveVersionOnClose") => Property.SaveVersionOnClose,
                     (Group.Configuration, "UpdateFromTemplate") => Property.UpdateFromTemplate,
@@ -438,6 +440,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.NoGapAfterNoteNumber: NoGapAfterNoteNumber = value; break;
                     case Property.UnbreakableNumberings: UnbreakableNumberings = value; break;
                     case Property.FieldAutoUpdate: FieldAutoUpdate = value; break;
+                    case Property.EmptyDatabaseFieldsHideParagraphs: EmptyDatabaseFieldsHideParagraphs = value; break;
                     // Embedded Writer charts and their refresh behavior have their own loss diagnostic.
                     case Property.ChartAutoUpdate: break;
                     case Property.MathBaselineAlignment: HasMathBaselineAlignment = true; break;
@@ -652,6 +655,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
         VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, PreferredImageDpi,
-        AutomaticIndentIgnoresLineSpacing, DropCapPunctuation, Count
+        AutomaticIndentIgnoresLineSpacing, DropCapPunctuation, EmptyDatabaseFieldsHideParagraphs, Count
     }
 }

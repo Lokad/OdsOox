@@ -38,6 +38,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool textBoxHasLineBreak;
     private XmlSourcePosition? finalPageStoryParagraph;
     private bool retainFieldCaches;
+    private bool emptyDatabaseFieldsHideParagraphs;
     private bool checkFrameOffsets;
     private bool? considerWrapOnObjectPosition;
     private bool hasUnqualifiedWrapPosition;
@@ -128,6 +129,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         tabPlacement = settings.TabPlacement;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         disableOffPagePositioning = settings.DisableOffPagePositioning;
+        emptyDatabaseFieldsHideParagraphs = settings.EmptyDatabaseFieldsHideParagraphs;
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
             ? new DocumentInlineDrawings(settings.InlineDrawingPolicies, graphics, budget, context) : null;
@@ -1071,7 +1073,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     if (deletionBody is not null) { context.Unsupported("Deleted variable bindings have no qualified history mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                     else { await new OdtVariableFieldReader(Variables, links, budget, context).WriteAsync(xml, paragraph, stylesDocument || noteBody is not null || commentBody, suppressIdentities, retainFieldCaches).ConfigureAwait(false); }
                 }
-                else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, temporal, properties, stylesDocument, context).WriteAsync(xml, paragraph, retainFieldCaches).ConfigureAwait(false); }
+                else if (OdtFieldReader.IsField(xml))
+                {
+                    await new OdtFieldReader(links, temporal, properties, stylesDocument, emptyDatabaseFieldsHideParagraphs, context)
+                        .WriteAsync(xml, paragraph, retainFieldCaches).ConfigureAwait(false);
+                }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     textBoxHasLineBreak |= textBoxStory && xml.Reader.LocalName == "line-break";

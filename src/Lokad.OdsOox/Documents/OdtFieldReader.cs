@@ -8,7 +8,8 @@ internal sealed record WordField(string Instruction, bool Locked)
     public WordRunFormat Run { get; init; } = WordStyleFormat.Empty.Run;
 }
 
-internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles temporal, DocumentProperties properties, bool stylesDocument, ConversionContext context)
+internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles temporal, DocumentProperties properties,
+    bool stylesDocument, bool emptyDatabaseFieldsHideParagraphs, ConversionContext context)
 {
     public static bool IsField(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text
         && (xml.Reader.LocalName is "page-number" or "page-count" or "bookmark-ref" or "note-ref" or "date" or "time"
@@ -58,7 +59,10 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
         if (IsCachedTextField(reader.LocalName))
         {
             if (reader.GetAttribute("fixed", OdfPackage.Text) is { } cachedFixedValue) { _ = Boolean(cachedFixedValue); }
-            context.Unsupported("This " + reader.LocalName + " field has no live preservation mapping; its literal cached display is retained.");
+            var message = "This " + reader.LocalName + " field has no live preservation mapping; its literal cached display is retained.";
+            if (reader.LocalName == "database-display" && emptyDatabaseFieldsHideParagraphs)
+            { message += " Lossy conversion also retains the paragraph when EmptyDbFieldHidesPara would hide it."; }
+            context.Unsupported(message);
             return null;
         }
         if (OdtMetadataFieldReader.IsField(reader.LocalName)) { return new OdtMetadataFieldReader(properties, temporal, stylesDocument, context).Read(xml); }

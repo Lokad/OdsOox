@@ -63,7 +63,7 @@ configuration group omits `ListLabelAlignmentIgnoresDirection`.
 | Revision sessions | Zero IDs, sessions preceding the root, and Writer-specific run or paragraph markers require loss permission. |
 | View area | Four signed 64-bit coordinates set to zero use the native default. Nonzero or incomplete rectangles require loss permission. |
 | Printing | Empty `PrinterName`, `PrinterSetup` and `PrintFaxName` use native defaults. The defaults enable `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages` and `PrintRightPages` and disable `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect` and `PrintProspectRTL`. Other values require loss permission. |
-| Database | Empty names and commands and command type zero use native defaults. Other values require loss permission. Database fields keep their literal caches. |
+| Database | Empty names and commands and command type zero use native defaults. Other values require loss permission. `EmptyDbFieldHidesPara` is inactive without database display fields. Lossy conversion keeps database caches and their paragraphs. |
 | Master links | `SaveGlobalDocumentLinks` is inactive in ordinary ODT. Enabled `text:global` requires loss permission. Master-document packages are outside the profile. |
 | Link refresh | Writer uses the editor profile on import. The stored `LinkUpdateMode` accepts short values 0–3. Linked sections require loss permission and retain their cached text. |
 | Synchronized labels | `IsLabelDocument=false` uses ordinary document editing. `true` requires loss permission. |
