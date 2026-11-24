@@ -9,7 +9,8 @@ internal sealed partial class OpenFormula
         or "COM.MICROSOFT.NORM.S.DIST" or "COM.MICROSOFT.NORM.S.INV"
         or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV"
         or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
-        or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST";
+        or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
+        or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST";
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -27,7 +28,7 @@ internal sealed partial class OpenFormula
             "NORMDIST" => (3, 4),
             "LOGNORMDIST" => (1, 4),
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
-            "POISSON" => (2, 3),
+            "POISSON" or "EXPONDIST" => (2, 3),
             _ => (3, 3)
         };
         if (count < minimum || count > maximum
@@ -51,6 +52,8 @@ internal sealed partial class OpenFormula
                 => CompilePoisson(scope, value, Read(1, "mean"), count == 2 ? "1" : Read(2, "c"), pointwise),
             "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 => CompileWeibull(scope, value, Read(1, "shape"), Read(2, "scale"), Read(3, "c")),
+            "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST"
+                => CompileExponential(scope, value, Read(1, "rate"), count == 2 ? "1" : Read(2, "c")),
             // The error function preserves the centered probability near zero.
             "GAUSS" => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)",
             _ => Distribution()
@@ -189,9 +192,7 @@ internal sealed partial class OpenFormula
             + $"IF({ratio}<2^-1022,LN({value})-LN({scale}),LN({ratio})))");
         var exponent = scope.Bind("exponent", $"IFERROR({shape}*{logarithm},SIGN({logarithm})*1E100)");
         var power = scope.Bind("power", $"EXP(IF({exponent}>8,8,{exponent}))");
-        // Expand 1 - exp(-power) to avoid cancellation in small cumulative probabilities.
-        var small = $"{power}*(1-{power}*(0.5-{power}*(1/6-{power}*(1/24-{power}/120))))";
-        var probability = $"IF({exponent}>4,1,IF({power}<0.001,{small},1-EXP(-{power})))";
+        var probability = $"IF({exponent}>4,1,{ComplementaryExponential(power)})";
         var logDensity = scope.Bind("density", $"LN({shape})-LN({value})+{exponent}-{power}");
         // Outside these bounds the density rounds to zero for finite binary64 inputs.
         var density = $"IF(({exponent}<-4096)+({exponent}>8),0,IFERROR(EXP({logDensity}),IF(SIGN({logDensity})<0,0,#NUM!)))";
@@ -199,5 +200,21 @@ internal sealed partial class OpenFormula
         var atZero = $"IF({cumulative}<>0,0,IF({unitShape}=0,1/{scale},IF({unitShape}<0,#NUM!,0)))";
         return $"IF((SIGN({value})<0)+(SIGN({shape})<=0)+(SIGN({scale})<=0),#NUM!,"
             + $"IF(SIGN({value})=0,{atZero},IF({cumulative}<>0,{probability},{density})))";
+    }
+
+    private static string CompileExponential(LetScope scope, string value, string rate, string cumulative)
+    {
+        var power = scope.Bind("power", $"IFERROR({rate}*{value},1E100)");
+        var probability = $"IF({power}>40,1,{ComplementaryExponential(power)})";
+        // Scale the far-tail density before exponentiating so the unscaled exponential cannot underflow first.
+        var density = $"IF({power}<700,{rate}*EXP(-{power}),EXP(LN({rate})-{power}))";
+        return $"IF(SIGN({rate})<=0,#NUM!,IF(SIGN({value})<0,0,IF({cumulative}<>0,{probability},{density})))";
+    }
+
+    private static string ComplementaryExponential(string power)
+    {
+        // Expand 1 - exp(-power) to avoid cancellation in small cumulative probabilities.
+        var small = $"{power}*(1-{power}*(0.5-{power}*(1/6-{power}*(1/24-{power}/120))))";
+        return $"IF({power}<0.001,{small},1-EXP(-{power}))";
     }
 }

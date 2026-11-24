@@ -54,6 +54,10 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.WEIBULL.DIST(1E300;0.0001;1E-300;TRUE())", "LN(", false)]
     [InlineData("WEIBULL(0;1-2^-53;3;FALSE())", "STANDARDIZE(", false)]
     [InlineData("SUMPRODUCT(WEIBULL([.A2:.E2];[.A3:.C3];4;FALSE()))", "_xlfn.SEQUENCE(", true)]
+    [InlineData("EXPONDIST([.A2];[.B2])", "B2", false)]
+    [InlineData("COM.MICROSOFT.EXPON.DIST(-1;3;[.C2])", "C2", false)]
+    [InlineData("EXPONDIST(7.6E-298;1E300;FALSE())", "LN(", false)]
+    [InlineData("SUMPRODUCT(EXPONDIST([.A2:.E2];[.A3:.C3]))", "_xlfn.SEQUENCE(", true)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -83,6 +87,8 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.POISSON.DIST(0;1)", ConversionFailure.InvalidInput)]
     [InlineData("WEIBULL(1;2;3)", ConversionFailure.InvalidInput)]
     [InlineData("COM.MICROSOFT.WEIBULL.DIST(1;2;3;TRUE();4)", ConversionFailure.InvalidInput)]
+    [InlineData("EXPONDIST(1)", ConversionFailure.InvalidInput)]
+    [InlineData("COM.MICROSOFT.EXPON.DIST(1;2)", ConversionFailure.InvalidInput)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
