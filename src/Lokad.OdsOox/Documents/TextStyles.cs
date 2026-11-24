@@ -144,7 +144,11 @@ internal sealed record WordRunFormat
 }
 
 internal enum WordLineSpacingRule { Auto, Exact, AtLeast }
-internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule Rule);
+internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule Rule)
+{
+    // Writer rounds a proportional source line height to a whole percent for trailing spacing.
+    public int RoundedPercent { get; init; }
+}
 internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
 internal readonly record struct WordTabStop(int Position, string Alignment, string Leader, string? Delimiter);
 internal readonly record struct WordHyphenationBoundary(bool Allow, bool MoveLine);

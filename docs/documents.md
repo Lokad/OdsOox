@@ -30,6 +30,7 @@ Optional `settings.xml` maps the following settings to native DOCX policies.
 | `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
 | `AddParaTableSpacing` | Word adds adjoining paragraph margins with `true` and takes the larger margin with `false` or when omitted. |
+| `HeaderSpacingBelowLastPara` | Applies to the last paragraph in each active header or footer, outside tables. False or absence suppresses its after-spacing. True keeps its margin and adds proportional leading above 100%. Unresolved or unrepresentable leading requires loss permission. Named styles keep their margins. A direct override moves with its paragraph in Word. |
 | `AddParaTableSpacingAtStart` | `true` uses Word’s default before-spacing behavior at supported page, column, and story starts. `false` requires loss permission. |
 | `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | `true` uses native paragraph and line spacing at the bottom of table cells. `false` requires loss permission. |
 | `UseFormerLineSpacing` | `false` uses native proportional spacing between paragraphs. `true` requires loss permission. |

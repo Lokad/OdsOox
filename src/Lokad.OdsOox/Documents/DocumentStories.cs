@@ -21,6 +21,7 @@ internal sealed record HeaderFooterPatch
 internal sealed record DocumentStory(string Master, string Kind, bool Display, XmlSourcePosition Position, string Part, string Relationship)
 {
     public bool Referenced { get; set; } // Set when a section activates the story.
+    public XmlSourcePosition? FinalParagraph { get; set; }
     public bool Footer => Kind.StartsWith("footer", StringComparison.Ordinal);
     public string Type => Kind.EndsWith("-first", StringComparison.Ordinal) ? "first" : Kind.EndsWith("-left", StringComparison.Ordinal) ? "even" : "default";
 }
@@ -41,7 +42,7 @@ internal sealed class DocumentStories(IMemoryBudget budget, ConversionContext co
     public bool Even { get; private set; }
     public DocumentStory? At(XmlSourcePosition position) => positions.GetValueOrDefault(position);
 
-    public void Add(string master, string kind, bool display, XmlSourcePosition position)
+    public DocumentStory Add(string master, string kind, bool display, XmlSourcePosition position)
     {
         retained = checked(retained + 8192 + master.Length * 8L);
         context.Grow(memory, checked((retained + 65535) / 65536 * 65536));
@@ -50,6 +51,7 @@ internal sealed class DocumentStories(IMemoryBudget budget, ConversionContext co
         if (!definitions.TryAdd((master, kind), story)) { context.Invalid("A header/footer variant is duplicated on its master page."); }
         positions.Add(position, story);
         Even |= kind.EndsWith("-left", StringComparison.Ordinal);
+        return story;
     }
 
     public HeaderFooterBindings Bind(string master)

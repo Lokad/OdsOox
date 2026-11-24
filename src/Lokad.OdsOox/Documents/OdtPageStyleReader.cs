@@ -55,7 +55,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         pages.AddLayout(scope, name, patch with { SourcePart = context.Part });
     }
 
-    public async Task ReadMastersAsync(XmlPart xml, Func<XmlPart, Task> readStory)
+    public async Task ReadMastersAsync(XmlPart xml, Func<XmlPart, DocumentStory, Task> readStory)
     {
         xml.CheckAttributes();
         var depth = xml.Reader.Depth;
@@ -81,8 +81,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                         {
                             var display = xml.Reader.GetAttribute("display", Style) is not { } flag || values.Boolean(flag);
                             xml.CheckAttributes((Style, "display"));
-                            pages.Stories.Add(name, xml.Reader.LocalName, display, xml.Position);
-                            await readStory(xml).ConfigureAwait(false);
+                            var story = pages.Stories.Add(name, xml.Reader.LocalName, display, xml.Position);
+                            await readStory(xml, story).ConfigureAwait(false);
                         }
                         else if (xml.Reader.NodeType == XmlNodeType.Element)
                         { context.Unsupported("Master-page header/footer content and its layout have no implemented mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }

@@ -29,6 +29,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool useMarkFontForTerminalLine;
     private bool hiddenMarkPerLineProperties;
     private bool noGapAfterNoteNumber;
+    private bool keepPageStorySpacing;
+    private XmlSourcePosition? finalPageStoryParagraph;
     private bool retainFieldCaches;
     private bool checkFrameOffsets;
     private bool? considerWrapOnObjectPosition;
@@ -91,6 +93,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         useMarkFontForTerminalLine = settings.UseMarkFontForTerminalLine;
         hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
         noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
+        keepPageStorySpacing = settings.HeaderSpacingBelowLastParagraph;
         checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
         considerWrapOnObjectPosition = settings.ConsiderWrapOnObjectPosition;
         useFormerObjectPositioning = settings.UsesFormerObjectPositioning;
@@ -269,7 +272,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
                     if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
-                    await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true, Observe, _ => { }, Comments, Revisions)).ConfigureAwait(false);
+                    await styleReader.Pages().ReadMastersAsync(xml, (source, story) => links.ReadBookmarksAsync(source, story, Observe, _ => { }, Comments, Revisions)).ConfigureAwait(false);
                 }
                 else if (!document && xml.Is(OdfPackage.Office, "scripts"))
                 {
@@ -280,7 +283,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (body) { context.Invalid("The text document body is duplicated."); }
                     body = true;
-                    await links.ReadBookmarksAsync(xml, false, Observe, Notes.Observe, Comments, Revisions).ConfigureAwait(false);
+                    await links.ReadBookmarksAsync(xml, null, Observe, Notes.Observe, Comments, Revisions).ConfigureAwait(false);
                 }
                 else
                 {
@@ -380,6 +383,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             stylesDocument = true;
             readingReferencedPageStory = story.Referenced;
+            finalPageStoryParagraph = story.Referenced ? story.FinalParagraph : null;
             frameBindings = linkedFrames?.At(story.Part);
             lists = storyLists;
             headings = storyHeadings;
@@ -403,6 +407,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             lists = previousLists;
             stylesDocument = previousStylesDocument;
             readingReferencedPageStory = false;
+            finalPageStoryParagraph = null;
             frameBindings = previousFrameBindings;
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;
@@ -623,6 +628,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         format.ValidateTabDelimiters(context);
         var directMark = inherited != WordStyleFormat.Empty || contextual && definition?.Key.Scope is TextStyleScope.ContentAutomatic or TextStyleScope.StylesAutomatic;
         var paragraphFont = styles.ParagraphSourceFont(definition, inherited.Run);
+        if (finalPageStoryParagraph == xml.ParagraphPosition)
+        { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, styles.RelativeTabs,
@@ -806,6 +813,22 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private readonly record struct HiddenMarkJoin(WordParagraphFormat Format, string? Style, WordListParagraph? List, bool SectionBoundary);
+
+    private int? PageStorySpacingAfter(WordParagraphFormat format, OdtFontSize? fontSize, int? directAfter)
+    {
+        if (!keepPageStorySpacing) { return format.After is null or 0 ? directAfter : 0; }
+        if (format.LineSpacing is not { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } line) { return directAfter; }
+        // This is the authored paragraph font, independent of run overrides and the final line's glyphs.
+        if (fontSize is { Relative: false } size && line.RoundedPercent <= short.MaxValue)
+        {
+            var twips = decimal.Round(size.Value * 10m, 0, MidpointRounding.AwayFromZero);
+            var extra = decimal.Truncate(twips * (line.RoundedPercent - 100) * 0.0115m);
+            if (extra <= ushort.MaxValue && (format.After ?? 0) + extra <= int.MaxValue)
+            { return extra == 0 ? directAfter : (format.After ?? 0) + (int)extra; }
+        }
+        context.Unsupported("HeaderSpacingBelowLastPara cannot preserve proportional trailing space without a resolved paragraph font size and representable spacing. Lossy conversion keeps the paragraph margin and line height.");
+        return directAfter;
+    }
 
     private (int? Before, int? After) DirectMargins(WordParagraphFormat effective, bool hasStyle, WordParagraphFormat nativeBase,
         TextStyleDefinition? definition, TextStyleDefinition? nativeDefinition)

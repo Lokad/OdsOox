@@ -634,7 +634,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (!decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
                     || percent <= 0 || percent > int.MaxValue / 2.4m)
                 { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The line-height percentage is outside positive native line units."); }
-                return Positive(decimal.Round(percent * 2.4m, 0, MidpointRounding.AwayFromZero), WordLineSpacingRule.Auto);
+                return Positive(decimal.Round(percent * 2.4m, 0, MidpointRounding.AwayFromZero), WordLineSpacingRule.Auto) with
+                { RoundedPercent = percent < 100.5m ? 0 : (int)decimal.Round(percent, 0, MidpointRounding.AwayFromZero) };
             }
             return Physical(token, WordLineSpacingRule.Exact);
         }

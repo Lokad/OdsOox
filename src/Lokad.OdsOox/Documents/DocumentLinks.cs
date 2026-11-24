@@ -70,14 +70,15 @@ internal sealed class DocumentLinks : IDisposable
 
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
-    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart, bool, bool> observe, Action<XmlPart> observeNote, DocumentComments comments, DocumentRevisions revisions)
+    public async Task ReadBookmarksAsync(XmlPart xml, DocumentStory? pageStory, Action<XmlPart, bool, bool> observe, Action<XmlPart> observeNote, DocumentComments comments, DocumentRevisions revisions)
     {
         if (xml.Reader.IsEmptyElement) { return; }
+        var story = pageStory is not null;
         var first = ordered.Count;
         using var memory = context.Reserve(budget, 64 * 1024);
         var rootStory = ++nextStory;
-        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup)>
-            { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false) };
+        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup, bool PageStoryFlow)>
+            { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false, pageStory?.Display == true) };
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -102,6 +103,10 @@ internal sealed class DocumentLinks : IDisposable
                 observe(xml, bodyInline, groupMember);
                 comments.Observe(xml, frames[^1].Story, bodyInline);
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
+                // Only the outer flow counts. A last table ends it without selecting a paragraph in a cell.
+                var pageStoryFlow = frames[^1].PageStoryFlow;
+                if (pageStoryFlow && pageStory is not null && kind is Grammar.Paragraph or Grammar.Table or Grammar.Index)
+                { pageStory.FinalParagraph = kind == Grammar.Paragraph ? xml.ParagraphPosition : null; }
                 if (kind == Grammar.Index) { HasIndexes = true; }
                 if (kind == Grammar.Note && (story || frames[^1].Story != rootStory)) { kind = Grammar.Omitted; }
                 if (kind == Grammar.Note) { observeNote(xml); }
@@ -165,7 +170,8 @@ internal sealed class DocumentLinks : IDisposable
                         frames.Capacity = capacity;
                     }
                     var drawingGroup = reader.NamespaceURI == OdtGraphicStyleReader.Draw && (reader.LocalName == "g" || groupMember && reader.LocalName == "a");
-                    frames.Add((reader.Depth, kind, section, sourceStory, drawingGroup));
+                    frames.Add((reader.Depth, kind, section, sourceStory, drawingGroup,
+                        pageStoryFlow && kind is Grammar.Block or Grammar.Index or Grammar.List or Grammar.Item));
                 }
             }
         }

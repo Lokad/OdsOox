@@ -33,6 +33,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool UseMarkFontForTerminalLine { get; private set; }
     public bool HiddenParagraphMarkPerLineProperties { get; private set; }
     public bool NoGapAfterNoteNumber { get; private set; }
+    public bool HeaderSpacingBelowLastParagraph { get; private set; }
     public bool? UnbreakableNumberings { get; private set; }
     public bool? FieldAutoUpdate { get; private set; }
     public bool HasMathBaselineAlignment { get; private set; }
@@ -218,6 +219,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "NoClippingWithWrapPolygon") => Property.NoClippingWithWrapPolygon,
                     (Group.Configuration, "BackgroundParaOverDrawings") => Property.BackgroundParaOverDrawings,
                     (Group.Configuration, "PaintHellOverHeaderFooter") => Property.PaintHellOverHeaderFooter,
+                    (Group.Configuration, "HeaderSpacingBelowLastPara") => Property.HeaderSpacingBelowLastParagraph,
                     (Group.Configuration, "TableRowKeep") => Property.TableRowKeep,
                     (Group.Configuration, "IgnoreTabsAndBlanksForLineCalculation") => Property.WhitespaceLineHeight,
                     (Group.Configuration, "IgnoreHiddenCharsForLineCalculation") => Property.HiddenTextLineHeight,
@@ -420,6 +422,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.BackgroundParaOverDrawings: BackgroundParaOverDrawings = value; break;
                     // The drawing reader checks interaction with live header/footer content for either value.
                     case Property.PaintHellOverHeaderFooter: break;
+                    case Property.HeaderSpacingBelowLastParagraph: HeaderSpacingBelowLastParagraph = value; break;
                     case Property.TableRowKeep: TableRowKeep = value; break;
                     case Property.WhitespaceLineHeight: HasWhitespaceLineHeightPolicy = true; break;
                     case Property.HiddenTextLineHeight: IgnoreHiddenCharsForLineCalculation = value; break;
@@ -607,7 +610,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
-        PaintHellOverHeaderFooter,
+        PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph,
         Count
     }
 }
