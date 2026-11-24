@@ -10,7 +10,7 @@ internal sealed partial class OpenFormula
         or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV"
         or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
         or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
-        or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST";
+        or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE";
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -22,7 +22,8 @@ internal sealed partial class OpenFormula
         var count = call.Arguments.Count;
         var (minimum, maximum) = call.Name switch
         {
-            "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS" => (1, 1),
+            "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
+                or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE" => (1, 1),
             "COM.MICROSOFT.NORM.S.DIST" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST" => (4, 4),
             "NORMDIST" => (3, 4),
@@ -54,6 +55,8 @@ internal sealed partial class OpenFormula
                 => CompileWeibull(scope, value, Read(1, "shape"), Read(2, "scale"), Read(3, "c")),
             "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST"
                 => CompileExponential(scope, value, Read(1, "rate"), count == 2 ? "1" : Read(2, "c")),
+            "GAMMA" => CompileGamma(scope, value),
+            "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE" => CompileLogGamma(scope, value),
             // The error function preserves the centered probability near zero.
             "GAUSS" => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)",
             _ => Distribution()
@@ -216,5 +219,31 @@ internal sealed partial class OpenFormula
         // Expand 1 - exp(-power) to avoid cancellation in small cumulative probabilities.
         var small = $"{power}*(1-{power}*(0.5-{power}*(1/6-{power}*(1/24-{power}/120))))";
         return $"IF({power}<0.001,{small},1-EXP(-{power}))";
+    }
+
+    private static string CompileGamma(LetScope scope, string value)
+    {
+        var integer = scope.Bind("integer", $"ROUND({value},0)");
+        // Reduce sin(pi*x) around the nearest integer so adjacent values retain the pole distance.
+        var difference = scope.Bind("delta", $"STANDARDIZE({value},{integer},1)");
+        var sine = $"SIN(PI()*{difference})";
+        var logarithm = $"LN(PI())-LN(ABS({sine}))-_xlfn.GAMMALN.PRECISE(1-{value})";
+        var reflection = $"(1-2*MOD({integer},2))*SIGN({difference})*EXP({logarithm})";
+        // Below -256 even the closest binary64 nonintegers to a pole give an underflowing result.
+        return $"IF(SIGN({value})>0,_xlfn.GAMMA({value}),IF(SIGN({difference})=0,#NUM!,IF({value}<-256,0,{reflection})))";
+    }
+
+    private static string CompileLogGamma(LetScope scope, string value)
+    {
+        // Expand log gamma near its roots at one and two to avoid subtracting nearly equal terms.
+        var one = scope.Bind("nearone", $"STANDARDIZE({value},1,1)");
+        var two = scope.Bind("neartwo", $"STANDARDIZE({value},2,1)");
+        var seriesOne = $"{one}*(-0.5772156649015329+{one}*(0.8224670334241132"
+            + $"+{one}*(-0.4006856343865314+{one}*(0.2705808084277845-0.207385551028674*{one}))))";
+        var seriesTwo = $"{two}*(0.4227843350984671+{two}*(0.3224670334241132"
+            + $"+{two}*(-0.0673523010531981+{two}*(0.0205808084277845-0.007385551028674*{two}))))";
+        var large = $"{value}*(LN({value})-1)";
+        return $"IF(SIGN({value})<=0,#NUM!,IF(ABS({one})<0.001,{seriesOne},IF(ABS({two})<0.001,{seriesTwo},"
+            + $"IF({value}>=1E15,{large},_xlfn.GAMMALN.PRECISE({value})))))";
     }
 }

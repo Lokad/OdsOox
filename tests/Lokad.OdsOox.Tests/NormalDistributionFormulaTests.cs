@@ -58,6 +58,10 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.EXPON.DIST(-1;3;[.C2])", "C2", false)]
     [InlineData("EXPONDIST(7.6E-298;1E300;FALSE())", "LN(", false)]
     [InlineData("SUMPRODUCT(EXPONDIST([.A2:.E2];[.A3:.C3]))", "_xlfn.SEQUENCE(", true)]
+    [InlineData("GAMMA([.A2])", "_xlfn.GAMMA(", false)]
+    [InlineData("GAMMA(-3+2^-51)", "STANDARDIZE(", false)]
+    [InlineData("GAMMALN(2-2^-52)", "_xlfn.GAMMALN.PRECISE(", false)]
+    [InlineData("SUMPRODUCT(COM.MICROSOFT.GAMMALN.PRECISE([.A2:.E2]))", "_xlfn.GAMMALN.PRECISE(", true)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -89,6 +93,8 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.WEIBULL.DIST(1;2;3;TRUE();4)", ConversionFailure.InvalidInput)]
     [InlineData("EXPONDIST(1)", ConversionFailure.InvalidInput)]
     [InlineData("COM.MICROSOFT.EXPON.DIST(1;2)", ConversionFailure.InvalidInput)]
+    [InlineData("GAMMA()", ConversionFailure.InvalidInput)]
+    [InlineData("GAMMALN(1;2)", ConversionFailure.InvalidInput)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
