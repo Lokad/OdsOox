@@ -96,6 +96,10 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("number-style", """<number:number number:decimal-places="0"><number:embedded-text number:position="30"/></number:number>""", "0")]
     [InlineData("currency-style", """<number:currency-symbol>$</number:currency-symbol><number:number number:decimal-places="2" number:display-factor="1000"><number:embedded-text number:position="2">/</number:embedded-text></number:number>""", "\"$\"#\"/\"#0.00,")]
     [InlineData("percentage-style", """<number:number number:decimal-places="2" number:min-integer-digits="3"><number:embedded-text number:position="2">:</number:embedded-text></number:number><number:text>%</number:text>""", """0":"00.00%""")]
+    [InlineData("number-style", """<number:number number:decimal-places="3" number:decimal-replacement=" "/>""", "0.???")]
+    [InlineData("number-style", """<number:number number:decimal-places="3" number:min-decimal-places="1" number:decimal-replacement=" "/>""", "0.0??")]
+    [InlineData("number-style", """<number:number number:decimal-places="3" number:min-decimal-places="1" number:decimal-replacement=""/>""", "0.0##")]
+    [InlineData("number-style", """<number:number number:decimal-places="0" number:decimal-replacement="-"/>""", "0")]
     public async Task NumberFormatTokensCompileWithoutChangingCachedValues(string family, string fields, string expected)
     {
         var definitions = "<office:automatic-styles><number:" + family + " style:name=\"N\">" + fields + "</number:" + family

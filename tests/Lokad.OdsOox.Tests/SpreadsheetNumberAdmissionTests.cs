@@ -118,6 +118,9 @@ public sealed class SpreadsheetNumberAdmissionTests
     [InlineData("""<number:number number:decimal-places="2" number:grouping="true"><number:embedded-text number:position="2">/</number:embedded-text></number:number>""")]
     [InlineData("""<number:number number:decimal-places="0"><number:embedded-text number:position="31">/</number:embedded-text></number:number>""")]
     [InlineData("""<number:number><number:embedded-text number:position="1">/</number:embedded-text></number:number>""")]
+    [InlineData("""<number:number number:decimal-places="3" number:decimal-replacement=""/>""")]
+    [InlineData("""<number:number number:decimal-places="2" number:decimal-replacement="-"/>""")]
+    [InlineData("""<number:number number:decimal-replacement=" "/>""")]
     [InlineData("<number:number number:decimal-places=\"2\"/><style:map style:condition=\"value()&gt;0\" style:apply-style-name=\"Other\"/>")]
     public async Task UnmappedFormatsFailStrictlyAndKeepTheirCacheWithExplicitLossWarnings(string fields)
     {

@@ -100,7 +100,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             continue;
                         }
                         var decimals = Integer(xml.Reader.GetAttribute("decimal-places", Number), -1, 30);
-                        var minimumDecimals = Integer(xml.Reader.GetAttribute("min-decimal-places", Number), decimals, 30);
+                        var replacement = element == "number" ? xml.Reader.GetAttribute("decimal-replacement", Number) : null;
+                        var defaultMinimum = decimals >= 0 && replacement is ("" or " ") ? 0 : decimals;
+                        var minimumDecimals = Integer(xml.Reader.GetAttribute("min-decimal-places", Number), defaultMinimum, 30);
                         var minimumIntegers = Integer(xml.Reader.GetAttribute("min-integer-digits", Number), 1, 30);
                         var grouping = Boolean(xml.Reader.GetAttribute("grouping", Number), false);
                         if (element == "number")
@@ -111,6 +113,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         string code;
                         if (decimals < 0)
                         {
+                            if (replacement is not null) { context.Unsupported("A decimal replacement requires explicit decimal places. The default precision is retained."); }
                             if (grouping || minimumIntegers != 1 || minimumDecimals >= 0) { context.Unsupported("A default-decimal format combined with other digit constraints is not implemented."); }
                             code = "General";
                             if (kind is NumberFormatKind.Currency or NumberFormatKind.Percentage || element == "scientific-number")
@@ -123,7 +126,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             if (minimumDecimals > decimals) { context.Invalid("Minimum decimal places exceed the displayed decimal places."); }
                             code = Digits(minimumIntegers, grouping);
-                            if (decimals != 0) { code += "." + new string('0', minimumDecimals) + new string('#', decimals - minimumDecimals); }
+                            if (decimals != 0)
+                            {
+                                if (replacement == "" && minimumDecimals == 0)
+                                { context.Unsupported("An empty decimal replacement leaves a decimal point in Excel on whole numbers. Optional decimal digits are retained."); }
+                                else if (replacement is not (null or "" or " "))
+                                { context.Unsupported("This decimal replacement has no native picture. Ordinary decimal digits are retained."); }
+                                code += "." + new string('0', minimumDecimals) + new string(replacement == " " ? '?' : '#', decimals - minimumDecimals);
+                            }
                         }
                         if (element == "scientific-number")
                         {
@@ -156,7 +166,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         else
                         {
-                            xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"));
+                            xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
                             code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
                         }
                         Add(code, '\0');

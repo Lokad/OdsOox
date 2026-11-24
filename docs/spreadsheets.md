@@ -88,6 +88,9 @@ native format length require loss permission.
 `number:embedded-text` inserts literal text before integer digit positions 1 to 30, counted
 from the right, in explicit ungrouped decimal pictures. For shorter numbers, the text
 appears before the first digit.
+A single-space decimal replacement aligns optional digits in explicit decimal pictures.
+An empty replacement with only optional digits requires loss permission because Excel keeps
+the decimal point on whole values. Other replacement text requires loss permission when used.
 Native locale tags support be-BY, bg-BG, cs-CZ, da-DK,
 de-AT, de-CH, de-DE, de-LI, de-LU, el-GR,
 et-EE, fi-FI, fo-FO, fr-029, fr-BE, fr-CA, fr-CD, fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA,
