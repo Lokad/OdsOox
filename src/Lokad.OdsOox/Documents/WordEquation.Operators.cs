@@ -62,9 +62,10 @@ internal sealed partial class WordEquation
             return new(head, symbol, lower, upper, null, vertical && (displayMath || !symbol.MovableLimits));
         }
 
-        private static OperatorApplication? BindMixedBounds(string element, Node basis, Node script)
+        private OperatorApplication? BindMixedBounds(string element, Node basis, Node script)
         {
             if (basis.Application is not { Symbol.Named: false, Operand: null } vertical) { return null; }
+            vertical = PreserveOperatorPaint(vertical, basis.Paint);
             return element switch
             {
                 "msup" when vertical is { Lower.Vertical: true, Upper: null } => vertical with { Upper = new(script, false) },
@@ -75,11 +76,33 @@ internal sealed partial class WordEquation
 
         private OperatorApplication? ApplyOperator(Node head, Node operand)
         {
-            if (head.Application is { Operand: null } limits) { return limits with { Operand = operand }; }
+            if (head.Application is { Operand: null } limits)
+            { return PreserveOperatorPaint(limits, head.Paint) with { Operand = operand }; }
             if (head.Symbol is { Named: false } bare) { return new(head, bare, null, null, operand, false); }
             if (head.Name is "msub" or "msup" or "msubsup" && head.Children[0].Symbol is { Named: false } symbol)
-            { return BindOperator(head.Children[0], symbol, head.Children, head.Name) with { Operand = operand }; }
+            { return PreserveOperatorPaint(BindOperator(head.Children[0], symbol, head.Children, head.Name), head.Paint) with { Operand = operand }; }
             return null;
+        }
+
+        private OperatorApplication PreserveOperatorPaint(OperatorApplication application, MathPaint? inherited)
+        {
+            if (inherited is null) { return application; }
+            return application with
+            {
+                Head = Paint(application.Head),
+                Lower = Bound(application.Lower),
+                Upper = Bound(application.Upper)
+            };
+
+            Node Paint(Node node)
+            {
+                if (node.Paint is not null) { return node; }
+                Admit(512);
+                return node with { Paint = inherited };
+            }
+
+            OperatorBound? Bound(OperatorBound? bound)
+                => bound is { } value ? value with { Expression = Paint(value.Expression) } : null;
         }
     }
 }

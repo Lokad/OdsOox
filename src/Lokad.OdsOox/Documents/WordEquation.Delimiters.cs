@@ -5,7 +5,10 @@ internal sealed partial class WordEquation
     internal enum FenceRole { None, Open, Close, Either, Separator }
     internal enum FenceGrowth { Fixed, Growing, OpenOnly, CloseOnly }
 
-    internal sealed record Fence(string Open, string Close, string? Separator, IReadOnlyList<Node> Arguments, FenceGrowth Growth);
+    internal sealed record Fence(string Open, string Close, string? Separator, IReadOnlyList<Node> Arguments, FenceGrowth Growth)
+    {
+        public MathPaint? Paint { get; init; }
+    }
 
     private static bool IsFence(string value)
         => value is "(" or ")" or "[" or "]" or "{" or "}" or "|" or "‖" or "⟨" or "⟩" or "⌈" or "⌉" or "⌊" or "⌋";
@@ -51,7 +54,7 @@ internal sealed partial class WordEquation
             return nativeEdges ? Delimited(open, close, null, [Row(literal)], FenceGrowth.Growing) : Row(literal);
         }
 
-        private Node? ReadExpandedFence(List<Node> children)
+        private Node? ReadExpandedFence(List<Node> children, MathPaint? inherited)
         {
             if (children.Count == 0) { return null; }
             var first = children[0];
@@ -74,28 +77,39 @@ internal sealed partial class WordEquation
             };
             unmatchedFenceTokens -= children.Count - length;
             var inner = Slice(children, start, length);
-            if (SplitArguments(inner, false) is { } split)
+            var split = SplitArguments(inner, false);
+            var paint = (hasOpen ? first.Paint : last.Paint) ?? inherited;
+            if (split is { } separated) { unmatchedFenceTokens -= separated.Arguments.Count - 1; }
+            if (hasOpen && hasClose && paint != (last.Paint ?? inherited)
+                || split is { } controls && paint != (controls.Paint ?? inherited))
             {
-                unmatchedFenceTokens -= split.Arguments.Count - 1;
-                if (growth != FenceGrowth.Growing && split.Separator is "|" or "‖")
-                { context.Unsupported("A bar separator in a MathML group with fixed fences uses Word's fixed delimiter height."); }
-                return Delimited(open, close, split.Separator, split.Arguments, growth);
+                context.Unsupported("Independently colored MathML delimiter marks use literal operators to preserve their colors.");
+                return Row(children);
             }
-            return Delimited(open, close, null, [inner], growth);
+            if (split is { } uniform)
+            {
+                if (growth != FenceGrowth.Growing && uniform.Separator is "|" or "‖")
+                { context.Unsupported("A bar separator in a MathML group with fixed fences uses Word's fixed delimiter height."); }
+                return Delimited(open, close, uniform.Separator, uniform.Arguments, growth, paint);
+            }
+            return Delimited(open, close, null, [inner], growth, paint);
         }
 
         // Only a verified StarMath mline command promotes the producer's plain
         // bar to a separator. A literal bar in presentation-only MathML stays put.
-        private (string Separator, List<Node> Arguments)? SplitArguments(Node expression, bool starMath)
+        private (string Separator, List<Node> Arguments, MathPaint? Paint)? SplitArguments(Node expression, bool starMath)
         {
             var node = expression;
+            MathPaint? scope = null;
             while (node.Name == "mrow" && node.Fence is null && node.Children.Count == 1)
-            { node = node.Children[0]; }
+            { scope = node.Paint ?? scope; node = node.Children[0]; }
             if (node.Name != "mrow" || node.Fence is not null) { return null; }
+            scope = node.Paint ?? scope;
             var children = node.Children;
             List<Node>? arguments = null;
             var start = 0;
             var separator = "";
+            MathPaint? paint = null;
             for (var index = 0; index < children.Count; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -103,16 +117,27 @@ internal sealed partial class WordEquation
                 var splits = starMath ? item.Role == FenceRole.None && item.Name == "mo" && item.Style == "p" && item.Text == "|"
                     : item.Role == FenceRole.Separator;
                 if (!splits || item.Text is not { } value) { continue; }
-                if (index == start || index == children.Count - 1 || arguments is not null && separator != value) { return null; }
+                var markerPaint = item.Paint ?? scope;
+                if (index == start || index == children.Count - 1 || starMath && markerPaint is not null
+                    || arguments is not null && (separator != value || paint != markerPaint)) { return null; }
                 separator = value;
+                paint = markerPaint;
                 Admit(128);
-                (arguments ??= []).Add(Slice(children, start, index - start));
+                (arguments ??= []).Add(Argument(start, index - start));
                 start = index + 1;
             }
             if (arguments is null) { return null; }
             Admit(128);
-            arguments.Add(Slice(children, start, children.Count - start));
-            return (separator, arguments);
+            arguments.Add(Argument(start, children.Count - start));
+            return (separator, arguments, paint);
+
+            Node Argument(int first, int count)
+            {
+                var argument = Slice(children, first, count);
+                if (scope is null) { return argument; }
+                Admit(512);
+                return Row([argument]) with { Paint = scope };
+            }
         }
 
         private Node Slice(IReadOnlyList<Node> children, int start, int count)
@@ -129,7 +154,10 @@ internal sealed partial class WordEquation
         }
 
         private static Node Delimited(string open, string close, string? separator, IReadOnlyList<Node> arguments, FenceGrowth growth)
-            => new("mfenced", null, "", []) { Fence = new(open, close, separator, arguments, growth) };
+            => Delimited(open, close, separator, arguments, growth, null);
+
+        private static Node Delimited(string open, string close, string? separator, IReadOnlyList<Node> arguments, FenceGrowth growth, MathPaint? paint)
+            => new("mfenced", null, "", []) { Fence = new(open, close, separator, arguments, growth) { Paint = paint } };
 
         private static Node Row(IReadOnlyList<Node> children) => new("mrow", null, "", children);
         private static Node Token(string value) => new("mo", value, "p", []);

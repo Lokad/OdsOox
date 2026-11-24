@@ -515,6 +515,10 @@ styles are normal, italic, bold and bold italic. Writer's StarMath annotation is
 when the supported authoring notation agrees with the presentation expression.
 MathML `mstyle` scopes these variants. Verified StarMath `bold`, `nbold`, `italic`
 and `nitalic` change the authored weight or slant independently within their operands.
+MathML foreground color and verified StarMath color commands apply to editable tokens
+and native marks such as fraction rules, radicals and delimiters. StarMath RGBA retains
+the authored transparency. Independently colored delimiter marks require loss permission
+and remain editable as literal operators.
 Verified notation includes decimal and scientific numbers, infinity, Greek names,
 unary signs, square and indexed roots, Latin trigonometric, exponential and logarithmic
 keywords, and explicit `func` names with verified spelling. Juxtaposed operands retain their grouping,

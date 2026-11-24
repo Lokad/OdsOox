@@ -712,17 +712,22 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private static async Task WriteTextPaintAsync(XmlWriter writer, WordRunFormat format, int opacity, bool outline)
+    private static Task WriteTextPaintAsync(XmlWriter writer, WordRunFormat format, int opacity, bool outline)
     {
         // LibreOffice's automatic-color sentinel serializes as zero opacity, not invisible text.
         // Word's w14:alpha uses transparency, unlike DrawingML's image opacity multiplier.
         var transparency = format.AutomaticColor == true && opacity == 0 ? 0 : 100000 - opacity;
+        return WriteTextPaintAsync(writer, format.Color ?? "000000", transparency, format.AutomaticColor == true, outline);
+    }
+
+    internal static async Task WriteTextPaintAsync(XmlWriter writer, string color, int transparency, bool automatic, bool outline)
+    {
         await writer.WriteStartElementAsync("w14", outline ? "textOutline" : "textFill", Word2010).ConfigureAwait(false);
         // The modern stroke uses the same 0.14 pt width as Word's legacy outline.
         if (outline) { await writer.WriteAttributeStringAsync("w14", "w", Word2010, "1778").ConfigureAwait(false); }
         await writer.WriteStartElementAsync("w14", "solidFill", Word2010).ConfigureAwait(false);
-        await writer.WriteStartElementAsync("w14", format.AutomaticColor == true ? "schemeClr" : "srgbClr", Word2010).ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync("w14", "val", Word2010, format.AutomaticColor == true ? "phClr" : format.Color ?? "000000").ConfigureAwait(false);
+        await writer.WriteStartElementAsync("w14", automatic ? "schemeClr" : "srgbClr", Word2010).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "val", Word2010, automatic ? "phClr" : color).ConfigureAwait(false);
         await writer.WriteStartElementAsync("w14", "alpha", Word2010).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync("w14", "val", Word2010, Invariant(transparency)).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);

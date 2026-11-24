@@ -12,6 +12,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
+    public void UseTextOpacity() => styles.UseTextOpacity();
     public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => styles.ResolveFonts(run, aliases, document);
 
     public async Task ReadContainerAsync(XmlPart xml, bool document, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
@@ -237,7 +238,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         {
             var legacy = legacyOpacity is null ? (int?)null : OdfOpacity.Read(legacyOpacity, context);
             format = format with { Opacity = opacity is null ? legacy : OdfOpacity.Read(opacity, context) };
-            styles.UseTextOpacity();
+            UseTextOpacity();
         }
         TextFontAliases aliases = default;
         if (!xml.Reader.MoveToFirstAttribute()) { return (format, aliases, hyphenation); }

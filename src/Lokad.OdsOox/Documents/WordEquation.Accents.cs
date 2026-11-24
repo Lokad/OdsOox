@@ -9,7 +9,10 @@ internal sealed partial class WordEquation
     [Flags]
     internal enum AccentWidth { Native = 0, WideHat = 1, FixedVector = 2 }
 
-    internal sealed record Accent(string Command, string Value, AccentKind Kind, AccentWidth Width = AccentWidth.Native);
+    internal sealed record Accent(string Command, string Value, AccentKind Kind, AccentWidth Width = AccentWidth.Native)
+    {
+        public MathPaint? Paint { get; init; }
+    }
 
     private sealed partial class Parser
     {
@@ -32,7 +35,8 @@ internal sealed partial class WordEquation
             }
             var stretchy = xml.Reader.GetAttribute("stretchy");
             if (stretchy is not (null or "true" or "false")) { context.Invalid("The MathML accent stretchy value is invalid."); }
-            xml.CheckAttributes(("", "stretchy"));
+            var paint = ReadMathColor(xml);
+            xml.CheckAttributes(("", "stretchy"), ("", "mathcolor"));
             var mark = await ReadLeafAsync(xml, true).ConfigureAwait(false);
             Admit(256);
             var accent = (below, mark, stretchy) switch
@@ -54,14 +58,15 @@ internal sealed partial class WordEquation
                 return null;
             }
             adjustedAccentWidths |= accent.Width;
-            return accent;
+            return paint is null ? accent : accent with { Paint = paint };
         }
 
         private async Task<Accent?> ReadDefaultGroupingBraceAsync(XmlPart xml, bool below)
         {
             var reader = xml.Reader;
             var stretchy = reader.GetAttribute("stretchy");
-            if (stretchy is not (null or "true") || !xml.CheckAttributes(("", "stretchy")))
+            var paint = ReadMathColor(xml);
+            if (stretchy is not (null or "true") || !xml.CheckAttributes(("", "stretchy"), ("", "mathcolor")))
             {
                 await xml.SkipElementAsync().ConfigureAwait(false);
                 return null;
@@ -98,7 +103,7 @@ internal sealed partial class WordEquation
                     }
                 }
             }
-            return qualified && found ? GroupingBrace(below, below ? "⏟" : "⏞", stretchy) : null;
+            return qualified && found && GroupingBrace(below, below ? "⏟" : "⏞", stretchy) is { } brace ? brace with { Paint = paint } : null;
         }
 
         private void ReportAccentWidths()

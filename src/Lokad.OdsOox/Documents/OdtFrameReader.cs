@@ -167,6 +167,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 { context.Unsupported("The equation's drawing name or alternative text has no native mapping and is omitted."); }
                 if (representations.Selected is not null)
                 { context.Unsupported("An image preceding the equation is omitted; the editable equation is retained."); }
+                if (equation.HasTransparency) { properties.UseTextOpacity(); }
                 await equationParagraph.EquationAsync(equation).ConfigureAwait(false);
                 memory.Dispose();
                 return null;

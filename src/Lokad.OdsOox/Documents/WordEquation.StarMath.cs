@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Lokad.OdsOox;
 
 internal sealed partial class WordEquation
@@ -34,6 +36,7 @@ internal sealed partial class WordEquation
             var hasProduct = false;
             var productNesting = 0;
             MathStyleChange scopedStyle = default;
+            var scopedColor = false;
             var mayHaveLines = expression.Matrix is not null
                 ? notation.AsSpan().Contains("newline", StringComparison.OrdinalIgnoreCase)
                 : notation.AsSpan().TrimEnd(" \t\r\n").EndsWith("newline", StringComparison.OrdinalIgnoreCase);
@@ -54,10 +57,11 @@ internal sealed partial class WordEquation
             bool Match(Node node, int enclosingPrecedence)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (node.Fence is { } fence) { return Delimiter(node, fence); }
+                if (node.Paint is not null && node.Name != "mstyle") { return false; }
+                if (node.Fence is { } fence) { return fence.Paint is null && Delimiter(node, fence); }
                 if (node.Matrix is { } matrix) { return Matrix(node, matrix); }
                 if (node.Accent is { } accent)
-                { return accent.Kind != AccentKind.GroupingBrace && Take(accent.Command) && GroupedOrAtomic(node.Children[0]); }
+                { return accent.Paint is null && accent.Kind != AccentKind.GroupingBrace && Take(accent.Command) && GroupedOrAtomic(node.Children[0]); }
                 if (node.Application is { } application) { return Operator(node, application); }
                 if (BraceAnnotation(node) is { } brace)
                 {
@@ -85,7 +89,7 @@ internal sealed partial class WordEquation
 
             static Accent? BraceAnnotation(Node node)
                 => node is { Name: "mover" or "munder", Scripts: not null } && node.Children[0].Name == node.Name
-                    && node.Children[0].Accent is { Kind: AccentKind.GroupingBrace } brace ? brace : null;
+                    && node.Children[0].Accent is { Kind: AccentKind.GroupingBrace, Paint: null } brace ? brace : null;
 
             bool Fraction(Node node)
             {
@@ -235,6 +239,23 @@ internal sealed partial class WordEquation
 
             bool Styled(Node node)
             {
+                if (node.Paint is { } color)
+                {
+                    if (node.ScopedVariant is not null || !TakeIdentifier("color", StringComparison.OrdinalIgnoreCase)
+                        || ReadStarMathColor() is not { } authored || authored.Rgb != color.Rgb
+                        || color.Transparency != 0 && color.Transparency != authored.Transparency) { return false; }
+                    var outerColor = scopedColor;
+                    scopedColor = true;
+                    try
+                    {
+                        if (!PrefixArgument(node.Children[0])) { return false; }
+                        node.Paint = authored;
+                        hasTransparency |= authored.Transparency != 0;
+                        return true;
+                    }
+                    finally { scopedColor = outerColor; }
+                }
+
                 MathStyleChange change = default;
                 var comparison = StringComparison.OrdinalIgnoreCase;
                 // Writer collapses adjacent font commands into one mathvariant.
@@ -262,6 +283,41 @@ internal sealed partial class WordEquation
                 finally { scopedStyle = outerStyle; }
             }
 
+            MathPaint? ReadStarMathColor()
+            {
+                var form = ReadColorToken();
+                if (form.Equals("hex", StringComparison.OrdinalIgnoreCase))
+                {
+                    var text = ReadColorToken();
+                    return text.Length <= 8 && TryHex(text, out var word)
+                        ? new((int)(word & 0xFFFFFF), (byte)(word >> 24)) : null;
+                }
+                var rgba = form.Equals("rgba", StringComparison.OrdinalIgnoreCase);
+                if (rgba || form.Equals("rgb", StringComparison.OrdinalIgnoreCase))
+                {
+                    byte transparency = 0;
+                    if (!ColorByte(out var red) || !ColorByte(out var green) || !ColorByte(out var blue)
+                        || rgba && !ColorByte(out transparency)) { return null; }
+                    return new(red << 16 | green << 8 | blue, transparency);
+                }
+                return NamedMathColor(form) is { } named ? new(named, 0) : null;
+
+                bool ColorByte(out byte value)
+                    => byte.TryParse(ReadColorToken(), NumberStyles.None, CultureInfo.InvariantCulture, out value);
+
+                ReadOnlySpan<char> ReadColorToken()
+                {
+                    SkipSpace(ref offset);
+                    var start = offset;
+                    while (offset < notation.Length && char.IsAsciiLetterOrDigit(notation[offset]))
+                    {
+                        if (offset % 4096 == 0) { cancellationToken.ThrowIfCancellationRequested(); }
+                        offset++;
+                    }
+                    return notation.AsSpan(start, offset - start);
+                }
+            }
+
             bool PrefixArgument(Node node)
                 => node is { Name: "mrow", Children.Count: 0 } ? Take("{") && Take("}") : Power(node);
 
@@ -279,7 +335,7 @@ internal sealed partial class WordEquation
                     || !(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null || node.Scripts is not null
                     || node.Name == "mfrac" && node.Fraction == FractionLayout.Bar && AtIdentifier(offset, "frac", StringComparison.OrdinalIgnoreCase)
                     || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot"
-                    || node.Name == "mtext" && scopedStyle.Axes != MathTextStyle.Plain || IsScopedTerm(node) || IsSignedRow(node))
+                    || node.Name == "mtext" && HasStyledArgument() || IsScopedTerm(node) || IsSignedRow(node))
                     || !Match(node, 0)) { return false; }
                 var end = offset;
                 SkipSpace(ref end);
@@ -288,6 +344,7 @@ internal sealed partial class WordEquation
 
             bool Operator(Node node, OperatorApplication application)
             {
+                if (application.Head.Paint is not null) { return false; }
                 var (_, symbol, lower, upper, operand, _) = application;
                 var vertical = application.HasVerticalBounds;
                 if (vertical && !application.Centered && symbol.ExplicitMovableLimits == true) { return false; }
@@ -515,9 +572,10 @@ internal sealed partial class WordEquation
             }
             bool Base(Node node)
             {
+                if (node.Paint is not null) { return false; }
                 if (node.Text is not { } text) { return false; }
                 if (node.Name == "mn") { return node.Style == "p" && TakeNumber(text); }
-                if (node.Name == "mtext") { return scopedStyle.Axes != MathTextStyle.Plain && TakeQuoted(text); }
+                if (node.Name == "mtext") { return HasStyledArgument() && TakeQuoted(text); }
                 if (node.Name != "mi" || node.Style is not ("p" or "i")) { return false; }
                 var italic = node.Style == "i";
                 if (text == "∞") { return !italic && (Take("infinity") || Take("infty")); }
@@ -551,6 +609,8 @@ internal sealed partial class WordEquation
                 bool Greek(string name, bool uppercase) => TakeGreek(name, uppercase, italic)
                     || slantSpecified && TakeGreek(name, uppercase, !italic);
             }
+
+            bool HasStyledArgument() => scopedColor || scopedStyle.Axes != MathTextStyle.Plain;
 
             bool Function(string name)
             {
@@ -761,7 +821,7 @@ internal sealed partial class WordEquation
                 => node.Name is ("mrow" or "mtd") && node.Children.Count >= 3 && IsProductOperator(node.Children[1]);
 
             static bool IsProductOperator(Node node)
-                => node is { Name: "mo", Style: "p", Role: FenceRole.None, Text: "/" or "×" or "⋅" or "∗" or "÷" or "∖" };
+                => node is { Name: "mo", Style: "p", Role: FenceRole.None, Paint: null, Text: "/" or "×" or "⋅" or "∗" or "÷" or "∖" };
 
             bool TakeProductOperator(Node node)
             {
