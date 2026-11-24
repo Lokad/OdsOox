@@ -48,6 +48,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool HasFloatingPictureClippingPolicy { get; private set; }
     public bool NoClippingWithWrapPolygon { get; private set; }
     public bool BackgroundParaOverDrawings { get; private set; }
+    public bool DisableOffPagePositioning { get; private set; }
     public bool? TableRowKeep { get; private set; }
     public bool? RowHeightIncludesBorders { get; private set; }
     public bool HasWhitespaceLineHeightPolicy { get; private set; }
@@ -232,6 +233,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "IgnoreTabsAndBlanksForLineCalculation") => Property.WhitespaceLineHeight,
                     (Group.Configuration, "IgnoreHiddenCharsForLineCalculation") => Property.HiddenTextLineHeight,
                     (Group.Configuration, "DoNotCaptureDrawObjsOnPage") => Property.DoNotCaptureDrawingsOnPage,
+                    (Group.Configuration, "DisableOffPagePositioning") => Property.DisableOffPagePositioning,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
@@ -444,6 +446,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.HiddenTextLineHeight: IgnoreHiddenCharsForLineCalculation = value; break;
                     case Property.ConsiderWrapPosition: ConsiderWrapOnObjectPosition = value; break;
                     case Property.DoNotCaptureDrawingsOnPage: doNotCaptureDrawingsOnPage = value; break;
+                    case Property.DisableOffPagePositioning: DisableOffPagePositioning = value; break;
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
@@ -629,6 +632,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
-        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, Count
+        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, Count
     }
 }
