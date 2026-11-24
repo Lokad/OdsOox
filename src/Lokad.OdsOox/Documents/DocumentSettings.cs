@@ -3,6 +3,9 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
+[Flags]
+internal enum TabPlacementPolicy { None = 0, Overflow = 1, OverMargin = 2, OverSpacing = 4 }
+
 // Fixed document flags; unknown application preferences retain their loss diagnostic.
 internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext context)
 {
@@ -20,6 +23,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private uint? revisionRoot, revisionSession;
     private bool hasNativeSettings;
     public bool? TabsRelativeToIndent { get; private set; }
+    public TabPlacementPolicy TabPlacement { get; private set; }
     public bool? SingleColumnBreakAsPageBreak { get; private set; }
     public bool FootnotesAtPageEnd { get; private set; }
     public bool ShowsEmptyListSuffix { get; private set; }
@@ -184,6 +188,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
                     (Group.Configuration, "AlignTabStopPosition") => Property.AlignTabStopPosition,
+                    (Group.Configuration, "TabOverflow") => Property.TabOverflow,
+                    (Group.Configuration, "TabOverMargin") => Property.TabOverMargin,
+                    (Group.Configuration, "TabOverSpacing") => Property.TabOverSpacing,
                     (Group.Configuration, "TreatSingleColumnBreakAsPageBreak") => Property.SingleColumnBreakAsPageBreak,
                     (Group.Configuration, "FootnoteInColumnToPageEnd") => Property.FootnotesAtPageEnd,
                     (Group.Configuration, "NoNumberingShowFollowBy") => Property.EmptyListSuffix,
@@ -367,6 +374,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         break;
                     case Property.GutterAtTop: gutterAtTop = value; break;
                     case Property.RelativeTabs: TabsRelativeToIndent = value; break;
+                    case Property.TabOverflow: TabPlacement |= TabPlacementPolicy.Overflow; break;
+                    case Property.TabOverMargin: TabPlacement |= TabPlacementPolicy.OverMargin; break;
+                    case Property.TabOverSpacing: TabPlacement |= TabPlacementPolicy.OverSpacing; break;
                     case Property.AlignTabStopPosition:
                         if (!value) { context.Unsupported("AlignTabStopPosition=false uses Writer's tab alignment in centered and right-aligned paragraphs. Native Word tab alignment is retained."); }
                         break;
@@ -581,6 +591,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, MathBaselineAlignment, FrameOffsets, VerticalFrameOffsets,
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
+        TabOverflow, TabOverMargin, TabOverSpacing,
         Count
     }
 }

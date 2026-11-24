@@ -10,6 +10,79 @@ public sealed class ParagraphTabTests
     private static readonly XNamespace W = TextDocumentConversionTests.W;
     internal const string Defaults = "<style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/><style:text-properties fo:language=\"en\" fo:country=\"US\"/></style:default-style>";
 
+    private const string LateStop = """
+        <style:style style:name="Late" style:family="paragraph"><style:paragraph-properties>
+          <style:tab-stops><style:tab-stop style:position="7in"/></style:tab-stops>
+        </style:paragraph-properties></style:style>
+        """;
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData(" &#x9;0 ")]
+    public async Task UnusedTabPoliciesLeaveTheNativeDocumentUnchanged(string value)
+    {
+        const string body = "<text:p>ordinary text</text:p>";
+        using var baseline = Package(Defaults + LateStop, "", body);
+        using var input = Package(Defaults + LateStop, "", body);
+        AddTabPolicies(input, DocumentSettingsTests.Item("TabOverflow", "boolean", value)
+            + DocumentSettingsTests.Item("TabOverMargin", "boolean", value)
+            + DocumentSettingsTests.Item("TabOverSpacing", "boolean", value));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Fact]
+    public async Task AutomaticTabsAloneDoNotActivateWriterTabOverflow()
+    {
+        const string body = "<text:p>left<text:tab/>right</text:p>";
+        using var baseline = Package(Defaults + LateStop, "", body);
+        using var input = Package(Defaults + LateStop, "", body);
+        AddTabPolicies(input, DocumentSettingsTests.Item("TabOverflow", "boolean", "true"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("TabOverMargin", "<text:p>left<text:tab/>right</text:p>")]
+    [InlineData("TabOverSpacing", "<text:p>left<text:tab/>right</text:p>")]
+    [InlineData("TabOverflow", """<text:p text:style-name="Late">left<text:tab/></text:p>""")]
+    [InlineData("TabOverflow", """<text:p text:style-name="Late">editable preset</text:p>""")]
+    public async Task ApplicableTabPoliciesKeepTheirDiagnosticsAndRetainNativeStops(string property, string body)
+    {
+        using var baseline = Package(Defaults + LateStop, "", body);
+        using var input = Package(Defaults + LateStop, "", body);
+        AddTabPolicies(input, DocumentSettingsTests.Item(property, "boolean", "false"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith(property + " ", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline),
+            await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
+    [Theory]
+    [InlineData("TabOverflow", "short", "1", false)]
+    [InlineData("TabOverMargin", "boolean", "yes", false)]
+    [InlineData("TabOverSpacing", "boolean", "false", true)]
+    public async Task UnusedTabPoliciesStillRequireOneTypedBoolean(string property, string type, string value, bool duplicate)
+    {
+        using var input = Package(Defaults, "", "<text:p>ordinary text</text:p>");
+        var item = DocumentSettingsTests.Item(property, type, value);
+        AddTabPolicies(input, duplicate ? item + item : item);
+        await Failure(input, ConversionFailure.InvalidInput);
+    }
+
+    private static void AddTabPolicies(MemoryStream input, string items)
+        => DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", items));
+
     [Theory]
     [InlineData("left", "", "left")]
     [InlineData("center", "", "center")]

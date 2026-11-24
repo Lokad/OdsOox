@@ -9,6 +9,26 @@ public sealed class DocumentListTabTests
 {
     private const string IndentFlag = "TabAtLeftIndentForParagraphsInList";
 
+    [Fact]
+    public async Task AGeneratedLabelTabActivatesTheWriterTabPolicy()
+    {
+        var body = Item("Late");
+        var styles = List("Late", "1", "listtab", "144pt", "");
+        using var baseline = MakeSource(body, styles, null);
+        using var input = MakeSource(body, styles, null);
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+            DocumentSettingsTests.Item("TabOverflow", "boolean", "true")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith("TabOverflow ", error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        Assert.Equal(await ConvertBytes(baseline), await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData("false", false)]

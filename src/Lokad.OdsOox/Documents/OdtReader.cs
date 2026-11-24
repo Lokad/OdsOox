@@ -45,6 +45,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool hasUnqualifiedWhitespaceLineHeight;
     private bool? ignoreHiddenTextLineHeight;
     private bool hasUnqualifiedHiddenTextLineHeight;
+    private TabPlacementPolicy tabPlacement;
+    private TabPlacementPolicy unqualifiedTabPlacement;
     private RowKeepCell? rowKeepCell;
     private bool hasFormerParagraphOrigin;
     private bool? doNotCaptureDrawingsOnPage;
@@ -90,6 +92,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         tableRowKeep = settings.TableRowKeep;
         checkWhitespaceLineHeight = settings.HasWhitespaceLineHeightPolicy;
         ignoreHiddenTextLineHeight = settings.IgnoreHiddenCharsForLineCalculation;
+        tabPlacement = settings.TabPlacement;
         doNotCaptureDrawingsOnPage = settings.DoNotCaptureDrawingsOnPage(properties.Generator);
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         using var inlineDrawings = settings.InlineDrawingPolicies != InlineDrawingPolicies.None
@@ -612,6 +615,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (deletionBody is null) { ObserveHiddenMarkJoin(continuation); }
         ObserveFirstTableParagraph(continuation.Format.Paragraph);
         styles.ObserveHyphenation(continuation.Format.Paragraph);
+        if (tabPlacement != TabPlacementPolicy.None)
+        {
+            // A retained custom stop can become active when an editor inserts a tab.
+            var listTab = continuation.List is { NumberingId: not null, Layout.Suffix: "tab" };
+            var customStop = HasCustomTabStop(continuation.Format.Paragraph, listTab ? continuation.List : null);
+            if (indexStart is not null || customStop || listTab) { ObserveTabPlacement(customStop || indexStart is not null); }
+        }
         await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
         TrackLineHeightSettings(paragraph, continuation.Format.Run, continuation.MarkFont?.Font,
@@ -661,6 +671,17 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     {
         hasUnqualifiedWhitespaceLineHeight |= paragraph.HasUnqualifiedWhitespaceLineHeight;
         hasUnqualifiedHiddenTextLineHeight |= paragraph.HasUnqualifiedHiddenTextLineHeight;
+    }
+
+    private static bool HasCustomTabStop(WordParagraphFormat format, WordListParagraph? list)
+        => format.Tabs is { Count: > 0 } || list?.Layout.Tab is not null || list?.IndentTab is not null;
+
+    private void ObserveTabPlacement(bool customStop)
+    {
+        // Overflow needs a custom stop to start. Margin and spacing also affect automatic tabs.
+        var applicable = TabPlacementPolicy.OverMargin | TabPlacementPolicy.OverSpacing;
+        if (customStop) { applicable |= TabPlacementPolicy.Overflow; }
+        unqualifiedTabPlacement |= tabPlacement & applicable;
     }
 
     private WordParagraphMark? ReadParagraphMark(XmlPart xml, WordListParagraph? list, WordRunFormat paragraphFont, WordParagraphMark? inheritedMark)
@@ -953,6 +974,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var token = reader.LocalName == "tab" ? "tab" : "br";
                     if (token == "tab" && !checkedTabGrid)
                     {
+                        if (tabPlacement != TabPlacementPolicy.None)
+                        { ObserveTabPlacement(HasCustomTabStop(format, continuation?.List)); }
                         styles.CheckAutomaticTabGrid(leadingIndent);
                         if (continuation?.List?.BodyTabMayUseSkippedIndent == true)
                         { context.Unsupported("Word can use the hanging indent for a body tab between an early ordinary stop and a later list stop. The authored tabs are retained."); }
@@ -1251,6 +1274,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (!checkFrameOffsets && !doNotCaptureDrawingsOnPage.HasValue && !hasFormerParagraphOrigin
             && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
             && !hasUnqualifiedTableRowKeep && !hasUnqualifiedWhitespaceLineHeight && !hasUnqualifiedHiddenTextLineHeight
+            && unqualifiedTabPlacement == TabPlacementPolicy.None
             && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
@@ -1263,6 +1287,18 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (hasUnqualifiedWhitespaceLineHeight)
             {
                 context.Unsupported("IgnoreTabsAndBlanksForLineCalculation can change line metrics. Lossy conversion retains the authored text, whitespace and formatting with native Word line height.");
+            }
+            if ((unqualifiedTabPlacement & TabPlacementPolicy.Overflow) != 0)
+            {
+                context.Unsupported("TabOverflow can change line breaks at custom tab stops. Lossy conversion retains the tabs and uses native Word layout.");
+            }
+            if ((unqualifiedTabPlacement & TabPlacementPolicy.OverMargin) != 0)
+            {
+                context.Unsupported("TabOverMargin can change how tabs lay out at the page margin. Lossy conversion retains the tabs and uses native Word layout.");
+            }
+            if ((unqualifiedTabPlacement & TabPlacementPolicy.OverSpacing) != 0)
+            {
+                context.Unsupported("TabOverSpacing can change how tabs lay out inside a paragraph's end indent. Lossy conversion retains the tabs and uses native Word layout.");
             }
             if (hasUnqualifiedTableRowKeep)
             {
