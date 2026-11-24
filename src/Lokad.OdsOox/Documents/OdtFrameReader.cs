@@ -151,10 +151,10 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                             var repeated = binding is not null && suppressIdentities;
                             if (repeated)
                             { xml.Unsupported("A repeated linked text frame retains its chain binding only on the first expanded copy."); }
-                            var backgroundAnchor = canPlaceTextBoxPictures
-                                ? OdtDrawingLayout.BackgroundPictureAnchor(anchor, format, paragraph, left, top) : null;
+                            var detachedAnchor = canPlaceTextBoxPictures
+                                ? OdtDrawingLayout.DetachedPictureAnchor(anchor, format, paragraph, left, top) : null;
                             textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, boxWidth, grouped, anchor == "as-char",
-                                repeated ? null : binding, repeated, canPlaceTextBoxPictures, backgroundAnchor, writeTextBox, Admit, context).ConfigureAwait(false);
+                                repeated ? null : binding, repeated, canPlaceTextBoxPictures, detachedAnchor, writeTextBox, Admit, context).ConfigureAwait(false);
                             if (textBox?.Shape.Label is { } buffer)
                             { owned = checked(owned + buffer.Capacity + (textBox.Pictures?.Bytes ?? 0)); }
                         }
@@ -215,23 +215,26 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 var textLayout = grouped ? new OdtDrawingLayout(text.Shape.Format, "margin", "paragraph", 0)
                     : OdtDrawingLayout.Resolve(anchor, text.Shape.Format, paragraph, text.Height, y, "text frame", context);
                 var member = new WordDrawingMember(id, textName, title, description, new(x, y, text.Width, text.Height), text.Shape);
-                if (text.Pictures is { Background.Count: > 0 })
+                if (text.Pictures is { Detached.Count: > 0 })
                 {
-                    context.Unsupported("Fixed background pictures use separate behind-text anchors in Word. Lossy conversion preserves their initial positions. Moving the text frame leaves the pictures in place.");
+                    var anchors = text.Shape.Format.Behind == true
+                        ? "foreground pictures use separate anchors in front of body text"
+                        : "background pictures use separate behind-text anchors";
+                    context.Unsupported($"Fixed {anchors} in Word. Lossy conversion preserves their initial positions. Moving the text frame leaves the pictures in place.");
                 }
-                if (text.Pictures is { Foreground.Count: > 0 } pictures)
+                if (text.Pictures is { Grouped.Count: > 0 } pictures)
                 {
                     context.Unsupported("Fixed frame-relative pictures use an editable group in Word. Lossy conversion retains their offsets within the frame and uses Word's group resizing and stacking.");
                     var box = new WordDrawingBox(0, 0, text.Width, text.Height);
                     member = new(images.NextDrawingId(), textName, title, description, box,
                         pictures.BuildGroup(member with { Box = box }, context));
                 }
-                var frame = new WordShapeFrame(memory, member, text.Pictures?.Foreground ?? [])
+                var frame = new WordShapeFrame(memory, member, text.Pictures?.Grouped ?? [])
                 {
                     Id = member.Id, Name = textName, Title = title, Description = description, Anchor = anchor, PhysicalPage = physicalPage,
                     Width = text.Width, Height = text.Height, X = x, Y = y, Format = textLayout.Format,
                     Shadow = text.Shape.Shadow, HorizontalRelative = textLayout.Horizontal, VerticalRelative = textLayout.Vertical,
-                    Baseline = textLayout.Baseline, ZOrder = zOrder, BackgroundPictures = text.Pictures?.Background ?? []
+                    Baseline = textLayout.Baseline, ZOrder = zOrder, DetachedPictures = text.Pictures?.Detached ?? []
                 };
                 textBox = null;
                 return frame;
@@ -269,7 +272,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             var resolvedHeight = height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY);
             var layout = grouped || inlineFallback ? new OdtDrawingLayout(format, "margin", "paragraph", 0)
                 : OdtDrawingLayout.Resolve(anchor, format, paragraph, resolvedHeight, y, "image", context);
-            if (picturePosition is not null && format.Behind == true && frameRelativePictures?.BackgroundAnchor is { } origin)
+            if (picturePosition?.DetachedAnchor is { } origin)
             { layout = new(format with { Horizontal = "from-left", Vertical = "from-top" }, origin.Horizontal, origin.Vertical, 0); }
             var rotation = 0;
             if (transformText is not null)

@@ -539,14 +539,13 @@ and other contours require loss permission.
 Editable text frames support fixed width, fixed or content-sized height, and inline or floating
 placement. Word can also fit unbounded, nonwrapping body text frames to their text width. The result uses
 Word's available width and font metrics. Frame stories keep supported paragraphs, lists, tables
-and links. Authored inline pictures stay editable. With loss permission, a fixed foreground
-run-through frame can preserve the offsets of directly attached foreground pictures in an
-editable Word group. Offsets, edge alignment and centering can use the frame or its
-content area when the required insets are known. Word resizes and stacks the pictures with the
-group. With loss permission, background pictures in fixed paragraph-anchored frames with
-explicit offsets can use separate behind-text anchors. Moving the frame leaves those pictures
-in place. Other floating pictures require loss permission and become inline. A standalone
-picture occupies its own paragraph.
+and links. Authored inline pictures stay editable. With loss permission, directly attached
+pictures in a fixed run-through frame can retain their offsets. Alignment can use the frame
+or its content edges when the required insets are known. A frame and picture on the same
+side of body text use an editable group with Word's resizing and stacking behavior.
+Different layers use separate anchors when the paragraph-anchored frame has explicit
+offsets. Moving the frame leaves those pictures in place. Other floating pictures require
+loss permission and become inline. A standalone picture occupies its own paragraph.
 Solid backgrounds, uniform borders and padding survive. Fixed frames can join groups.
 Keeping an authored fixed width with nonwrapping text requires loss permission and uses wrapping.
 Width bounds, tables or manual line breaks in automatic-width frames, and Writer's `FrameAutowidthWithMorePara`

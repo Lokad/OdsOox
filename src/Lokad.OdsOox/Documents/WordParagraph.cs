@@ -320,13 +320,13 @@ internal sealed partial class WordParagraph : IDisposable
         await EndRunAsync().ConfigureAwait(false);
         if (frame is WordShapeFrame textFrame)
         {
-            foreach (var background in textFrame.BackgroundPictures)
+            foreach (var detached in textFrame.DetachedPictures)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                links.UseImage(background.Image);
+                links.UseImage(detached.Image);
                 await StartRunAsync().ConfigureAwait(false);
-                await WritePropertiesAsync(format, style, background.Baseline, false, null).ConfigureAwait(false);
-                await WordDrawingWriter.WriteAsync(writer, background, null, null, context).ConfigureAwait(false);
+                await WritePropertiesAsync(format, style, detached.Baseline, false, null).ConfigureAwait(false);
+                await WordDrawingWriter.WriteAsync(writer, detached, null, null, context).ConfigureAwait(false);
                 await EndRunAsync().ConfigureAwait(false);
             }
         }

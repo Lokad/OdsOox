@@ -11,7 +11,7 @@ internal static class OdtTextBoxReader
 {
     public static async Task<TextBoxContent?> ReadAsync(XmlPart xml, GraphicFormat format, int? width, int? height,
         TextBoxWidth widthPolicy, bool grouped, bool inline, WordTextBoxLink? link, bool repeated,
-        bool canPlacePictures, FramePictureAnchor? backgroundAnchor,
+        bool canPlacePictures, FramePictureAnchor? detachedAnchor,
         Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, Task<TextBoxBlocks>> writeStory,
         Action<long> admit, ConversionContext context)
     {
@@ -100,7 +100,7 @@ internal static class OdtTextBoxReader
             "An editable text frame story exceeds managed buffer capacity.");
         admit(32768);
         if (canPlacePictures && !grouped && !inline && !variableWidth && sizing == WordTextBoxSizing.Fixed
-            && initialHeight > 0 && format.Wrap == "run-through" && format.Behind != true && link is null && !repeated
+            && initialHeight > 0 && format.Wrap == "run-through" && link is null && !repeated
             && reader.GetAttribute("chain-next-name", Draw) is null)
         {
             var known = format.PaddingKnown;
@@ -109,7 +109,7 @@ internal static class OdtTextBoxReader
             var insets = new FrameSides<long>(
                 ContentInset(shape.Left, known.Left, borders.Left), ContentInset(shape.Right, known.Right, borders.Right),
                 ContentInset(shape.Top, known.Top, borders.Top), ContentInset(shape.Bottom, known.Bottom, borders.Bottom));
-            pictures = new(resolvedWidth, initialHeight, insets, backgroundAnchor,
+            pictures = new(resolvedWidth, initialHeight, insets, format.Behind == true, detachedAnchor,
                 bytes => admit(checked(32768L + label.Capacity * 2L + bytes)));
         }
         try

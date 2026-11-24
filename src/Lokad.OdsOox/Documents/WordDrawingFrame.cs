@@ -55,11 +55,11 @@ internal sealed class WordShapeFrame(IMemoryReservation memory, WordDrawingMembe
 {
     public WordDrawingMember Drawing => drawing;
     public IReadOnlyList<WordDrawingFrame> EmbeddedFrames => embeddedFrames;
-    public IReadOnlyList<ImageFrame> BackgroundPictures { get; init; } = [];
+    public IReadOnlyList<ImageFrame> DetachedPictures { get; init; } = [];
     public override void Dispose()
     {
         foreach (var frame in embeddedFrames) { frame.Dispose(); }
-        foreach (var picture in BackgroundPictures) { picture.Dispose(); }
+        foreach (var picture in DetachedPictures) { picture.Dispose(); }
         base.Dispose();
     }
 }

@@ -1,15 +1,15 @@
 namespace Lokad.OdsOox;
 
-internal sealed class FrameRelativePictures(int width, int height, FrameSides<long> insets, FramePictureAnchor? backgroundAnchor, Action<long> admit) : IDisposable
+internal sealed class FrameRelativePictures(int width, int height, FrameSides<long> insets, bool behindBody,
+    FramePictureAnchor? detachedAnchor, Action<long> admit) : IDisposable
 {
-    private readonly List<ImageFrame> foreground = [];
-    private readonly List<ImageFrame> background = [];
-    public IReadOnlyList<ImageFrame> Foreground => foreground;
-    public IReadOnlyList<ImageFrame> Background => background;
-    public FramePictureAnchor? BackgroundAnchor => backgroundAnchor;
-    public long Bytes => (foreground.Count + (long)background.Count) * 1024L;
+    private readonly List<ImageFrame> grouped = [];
+    private readonly List<ImageFrame> detached = [];
+    public IReadOnlyList<ImageFrame> Grouped => grouped;
+    public IReadOnlyList<ImageFrame> Detached => detached;
+    public long Bytes => (grouped.Count + (long)detached.Count) * 1024L;
 
-    public (int X, int Y)? Locate(GraphicFormat picture, int? x, int? y, int? pictureWidth, int? pictureHeight)
+    public (int X, int Y, FramePictureAnchor? DetachedAnchor)? Locate(GraphicFormat picture, int? x, int? y, int? pictureWidth, int? pictureHeight)
     {
         if (pictureWidth is not > 0 || pictureHeight is not > 0) { return null; }
         var known = picture.MarginKnown;
@@ -19,12 +19,12 @@ internal sealed class FrameRelativePictures(int width, int height, FrameSides<lo
             (insets.Top, insets.Bottom), (Margin(picture.Top, known.Top), Margin(picture.Bottom, known.Bottom)));
         if (left is not >= 0 || top is not >= 0 || left.Value + pictureWidth.Value > width || top.Value + pictureHeight.Value > height)
         { return null; }
-        if (picture.Behind != true) { return ((int)left.Value, (int)top.Value); }
-        if (backgroundAnchor is not { } anchor) { return null; }
+        if ((picture.Behind == true) == behindBody) { return ((int)left.Value, (int)top.Value, null); }
+        if (detachedAnchor is not { } anchor) { return null; }
         var anchoredX = left.Value + anchor.X;
         var anchoredY = top.Value + anchor.Y;
         return (anchoredX, anchoredY) is (>= int.MinValue and <= int.MaxValue, >= int.MinValue and <= int.MaxValue)
-            ? ((int)anchoredX, (int)anchoredY) : null;
+            ? ((int)anchoredX, (int)anchoredY, anchor) : null;
 
         static int? Margin(int? value, bool? known) => known == false ? null : value ?? 0;
 
@@ -53,24 +53,24 @@ internal sealed class FrameRelativePictures(int width, int height, FrameSides<lo
         try
         {
             admit(checked(Bytes + 1024));
-            (picture.BehindText ? background : foreground).Add(picture);
+            (picture.BehindText == behindBody ? grouped : detached).Add(picture);
         }
         catch { picture.Dispose(); throw; }
     }
 
     public WordGroup BuildGroup(WordDrawingMember frame, ConversionContext context)
     {
-        foreground.Sort(static (left, right) =>
+        grouped.Sort(static (left, right) =>
         {
             var order = left.ZOrder.CompareTo(right.ZOrder);
             return order != 0 ? order : left.Id.CompareTo(right.Id);
         });
-        var members = new WordDrawingMember[checked(foreground.Count + 1)];
+        var members = new WordDrawingMember[checked(grouped.Count + 1)];
         members[0] = frame;
-        for (var i = 0; i < foreground.Count; i++)
+        for (var i = 0; i < grouped.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            var picture = foreground[i];
+            var picture = grouped[i];
             members[i + 1] = new(picture.Id, picture.Name, picture.Title, picture.Description,
                 new(picture.X, picture.Y, picture.Width, picture.Height), new WordPicture(picture));
         }
@@ -79,7 +79,7 @@ internal sealed class FrameRelativePictures(int width, int height, FrameSides<lo
 
     public void Dispose()
     {
-        foreach (var picture in foreground) { picture.Dispose(); }
-        foreach (var picture in background) { picture.Dispose(); }
+        foreach (var picture in grouped) { picture.Dispose(); }
+        foreach (var picture in detached) { picture.Dispose(); }
     }
 }

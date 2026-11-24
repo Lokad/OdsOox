@@ -19,7 +19,7 @@ internal readonly record struct OdtDrawingLayout(GraphicFormat Format, string Ho
         return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var page) ? page : null;
     }
 
-    public static FramePictureAnchor? BackgroundPictureAnchor(string anchor, GraphicFormat format, WordParagraphFormat paragraph, int? x, int? y)
+    public static FramePictureAnchor? DetachedPictureAnchor(string anchor, GraphicFormat format, WordParagraphFormat paragraph, int? x, int? y)
     {
         if (anchor != "paragraph" || format.Horizontal != "from-left" || format.Vertical != "from-top"
             || x is not { } left || y is not { } top) { return null; }

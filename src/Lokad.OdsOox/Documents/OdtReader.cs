@@ -1365,15 +1365,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (offPageOverride) { pageCaptureNeeds |= PageCaptureNeeds.OffPageOverride; }
             return drawing;
         }
-        var hasDetachedBackground = drawing is WordShapeFrame { BackgroundPictures.Count: > 0 };
-        if (!textBoxStory && !commentBody && (drawing.BehindText || hasDetachedBackground))
+        var hasDetachedPictures = drawing is WordShapeFrame { DetachedPictures.Count: > 0 };
+        if (!textBoxStory && !commentBody && (drawing.BehindText || hasDetachedPictures))
         {
             hasDrawingBehindText = true;
             hasBodyDrawingBehindText |= !stylesDocument;
         }
         if (checkFrameOffsets)
         {
-            if (hasDetachedBackground) { floatingDrawings = 2; }
+            if (hasDetachedPictures) { floatingDrawings = 2; }
             else if (floatingDrawings < 2) { floatingDrawings++; }
             hasWrappingDrawing |= drawing.Format.Wrap != "run-through";
             if (drawing.Anchor is "paragraph" or "char")

@@ -147,20 +147,64 @@ public sealed class DocumentTextFramePictureTests
         Assert.Same(background.Ancestors(W + "p").First(), parent.Ancestors(W + "p").First());
         Assert.Equal("4", (string?)background.Attribute("relativeHeight"));
         Assert.Equal("Background picture", (string?)Assert.Single(background.Elements(Wp + "docPr")).Attribute("descr"));
-        AssertPosition("positionH", "column", 53);
-        AssertPosition("positionV", "paragraph", 82);
+        AssertAnchorPosition(background, "positionH", "column", 53);
+        AssertAnchorPosition(background, "positionV", "paragraph", 82);
         AssertImage(zip, background);
         Assert.Equal("Inside text", Assert.Single(parent.Descendants(W + "txbxContent").Descendants(W + "t")).Value);
         Assert.Empty(parent.Descendants(Wp + "inline"));
         Assert.Equal(foreground ? 1 : 0, parent.Descendants(Group + "wgp").Count());
         if (foreground) { AssertImage(zip, parent); }
+    }
 
-        void AssertPosition(string kind, string relative, int points)
+    [Theory]
+    [InlineData("background", true, false)]
+    [InlineData("foreground", false, true)]
+    [InlineData("mixed", true, true)]
+    public async Task FramesBehindBodyTextKeepEachPicturesPaintLayer(string pictures, bool grouped, bool detached)
+    {
+        using var input = LayeredPictureSource("from-left", "15pt", 10, "background", pictures);
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        var doc = Read(zip, "word/document.xml");
+        var frame = Assert.Single(doc.Descendants(Wp + "anchor"), e => (string?)e.Attribute("behindDoc") == "1");
+        Assert.Equal("Inside text", Assert.Single(frame.Descendants(W + "txbxContent").Descendants(W + "t")).Value);
+        Assert.Empty(doc.Descendants(Wp + "inline"));
+        Assert.Equal((grouped ? 1 : 0) + (detached ? 1 : 0), sink.Diagnostics.Count);
+        Assert.Equal(grouped ? 1 : 0, frame.Descendants(Group + "wgp").Count());
+        Assert.Equal(detached ? 2 : 1, doc.Descendants(Wp + "anchor").Count());
+        if (grouped)
         {
-            var position = Assert.Single(background.Elements(Wp + kind));
-            Assert.Equal(relative, (string?)position.Attribute("relativeFrom"));
-            Assert.Equal(points * 12700, (int?)Assert.Single(position.Elements(Wp + "posOffset")));
+            Assert.Contains(sink.Diagnostics, d => d.Message.Contains("group resizing and stacking", StringComparison.Ordinal));
+            var picture = Assert.Single(frame.Descendants(Group + "wgp").Elements(Picture + "pic"));
+            var position = Assert.Single(picture.Descendants(Drawing + "off"));
+            Assert.Equal(38 * 12700, (int?)position.Attribute("x"));
+            Assert.Equal(62 * 12700, (int?)position.Attribute("y"));
+            AssertImage(zip, picture);
         }
+        if (detached)
+        {
+            Assert.Contains(sink.Diagnostics, d => d.Message.Contains("separate anchors in front of body text", StringComparison.Ordinal));
+            var picture = Assert.Single(doc.Descendants(Wp + "anchor"), e => (string?)e.Attribute("behindDoc") == "0");
+            Assert.Same(frame.Ancestors(W + "p").First(), picture.Ancestors(W + "p").First());
+            Assert.Equal("Foreground picture", (string?)Assert.Single(picture.Elements(Wp + "docPr")).Attribute("descr"));
+            AssertAnchorPosition(picture, "positionH", "column", 53);
+            AssertAnchorPosition(picture, "positionV", "paragraph", 82);
+            AssertImage(zip, picture);
+        }
+    }
+
+    [Fact]
+    public async Task AlignedBackgroundFrameGroupsOnlyItsSameLayerPicture()
+    {
+        using var input = LayeredPictureSource("center", "15pt", 10, "background", "mixed");
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        var frame = Assert.Single(Read(zip, "word/document.xml").Descendants(Wp + "anchor"));
+        Assert.Equal("1", (string?)frame.Attribute("behindDoc"));
+        var group = Assert.Single(frame.Descendants(Group + "wgp"));
+        AssertImage(zip, Assert.Single(group.Elements(Picture + "pic")));
+        AssertPicture(zip, Assert.Single(group.Descendants(W + "txbxContent")), "Foreground picture");
+        Assert.Contains(sink.Diagnostics, d => d.Message.Contains("its own inline paragraph", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -372,18 +416,30 @@ public sealed class DocumentTextFramePictureTests
     }
 
     private static MemoryStream BackgroundPictureSource(string horizontal, string parentX, int offset, bool foreground)
+        => LayeredPictureSource(horizontal, parentX, offset, "foreground", foreground ? "mixed" : "background");
+
+    private static void AssertAnchorPosition(XElement anchor, string kind, string relative, int points)
+    {
+        var position = Assert.Single(anchor.Elements(Wp + kind));
+        Assert.Equal(relative, (string?)position.Attribute("relativeFrom"));
+        Assert.Equal(points * 12700, (int?)Assert.Single(position.Elements(Wp + "posOffset")));
+    }
+
+    private static MemoryStream LayeredPictureSource(string horizontal, string parentX, int offset, string parentLayer, string pictures)
     {
         var picture = Frame($"svg:x=\"{offset}pt\" svg:width=\"30pt\" svg:height=\"20pt\" draw:z-index=\"4\"")
             .Replace("text:anchor-type=\"as-char\"", "text:anchor-type=\"frame\"", StringComparison.Ordinal)
             .Replace("</draw:frame>", "<svg:desc>Background picture</svg:desc></draw:frame>", StringComparison.Ordinal);
-        var additional = foreground ? picture.Replace("draw:style-name=\"I\"", "draw:style-name=\"Foreground\"", StringComparison.Ordinal)
-            .Replace("draw:name=\"test\"", "draw:name=\"Foreground\"", StringComparison.Ordinal) : "";
-        var parentStyle = PicturePosition("run-through", "foreground", horizontal, "from-top", "paragraph", "paragraph");
+        var background = pictures == "foreground" ? "" : picture;
+        var foreground = pictures == "background" ? "" : picture.Replace("draw:style-name=\"I\"", "draw:style-name=\"Foreground\"", StringComparison.Ordinal)
+            .Replace("draw:name=\"test\"", "draw:name=\"Foreground\"", StringComparison.Ordinal)
+            .Replace("Background picture", "Foreground picture", StringComparison.Ordinal);
+        var parentStyle = PicturePosition("run-through", parentLayer, horizontal, "from-top", "paragraph", "paragraph");
         var pictureStyle = PicturePosition("run-through", "background", "from-left", "bottom", "frame-content", "frame-content");
         return ImagePackage($"""
             <text:p>Body text
               <draw:frame draw:name="Parent" draw:style-name="Parent" text:anchor-type="paragraph" svg:x="{parentX}" svg:y="20pt" svg:width="200pt" svg:height="100pt">
-                <draw:text-box>{picture}{additional}<text:p>Inside text</text:p></draw:text-box>
+                <draw:text-box>{background}{foreground}<text:p>Inside text</text:p></draw:text-box>
               </draw:frame>
             </text:p>
             """, $"""
