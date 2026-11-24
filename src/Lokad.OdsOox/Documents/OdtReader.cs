@@ -35,6 +35,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool checkFrameOffsets;
     private bool? considerWrapOnObjectPosition;
     private bool hasUnqualifiedWrapPosition;
+    private bool forceTopAlignmentInCell;
+    private bool hasVerticallyAlignedCell;
+    private bool hasUnboundedThroughDrawing;
+    private bool hasUnqualifiedNativeCellAnchor;
+    private bool needsTopAlignmentForThroughDrawing;
+    private bool needsTopAlignmentForWrappedDrawing;
+    private TableCellLayout cellLayout;
     private bool useFormerObjectPositioning;
     private bool checkFormerTextWrapping;
     private bool hasUnqualifiedFormerTextWrapping;
@@ -96,6 +103,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         keepPageStorySpacing = settings.HeaderSpacingBelowLastParagraph;
         checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
         considerWrapOnObjectPosition = settings.ConsiderWrapOnObjectPosition;
+        forceTopAlignmentInCell = settings.ForceTopAlignmentInCellWithFloatingAnchor && considerWrapOnObjectPosition == true;
         useFormerObjectPositioning = settings.UsesFormerObjectPositioning;
         checkFormerTextWrapping = settings.UseFormerTextWrapping.HasValue;
         checkFloatingPictureClipping = settings.HasFloatingPictureClippingPolicy;
@@ -508,7 +516,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         // Source tables can nest arbitrarily. Break synchronous continuation chains at
         // this structural boundary; memory admission, rather than a depth quota, governs it.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-        var table = new OdtTableReader(tables, stylesDocument, budget, context);
+        var width = considerWrapOnObjectPosition == true && cellDepth == 0 && !stylesDocument && !textBoxStory && !commentBody
+            && noteBody is null && !layouts.MultipleColumns
+            ? pages.MinimumBodyWidth ?? DefaultBodyWidth() : 0;
+        var table = new OdtTableReader(tables, stylesDocument, width, budget, context);
         await table.WriteAsync(xml, writer, WriteCellAsync, WriteEmptyTableCellAsync, suppressIdentities).ConfigureAwait(false);
         if (!textBoxStory && !commentBody && deletionBody is null)
         {
@@ -517,15 +528,22 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         lastBlockIsParagraph = false;
         if (end is not null) { await WriteCarrierAsync(writer, end).ConfigureAwait(false); }
+
+        int DefaultBodyWidth()
+        {
+            var page = pages.DefaultPage;
+            return page.Width - page.Left - page.Right;
+        }
     }
 
-    private async Task WriteCellAsync(XmlPart xml, XmlWriter writer, WordStyleFormat cell, bool repeatedCopy, bool firstCell)
+    private async Task WriteCellAsync(XmlPart xml, XmlWriter writer, WordStyleFormat cell, TableCellLayout layout, bool repeatedCopy, bool firstCell)
     {
         var previousInherited = inherited;
         var previousSuppression = suppressIdentities;
         var previousBlock = lastBlockIsParagraph;
         var previousCellDepth = cellDepth;
         var previousRowKeepCell = rowKeepCell;
+        var previousCellLayout = cellLayout;
         try
         {
             inherited = cell;
@@ -534,6 +552,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             pendingHiddenMark = null;
             rowKeepCell = firstCell && tableRowKeep.HasValue && !hasUnqualifiedTableRowKeep
                 ? new(cellDepth + 1, sectionDepth, IsMainStoryTable) : null;
+            cellLayout = layout;
+            hasVerticallyAlignedCell |= forceTopAlignmentInCell && layout.VerticallyAligned && !xml.Reader.IsEmptyElement && IsVisibleDrawingStory;
             cellDepth++;
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
             if (!lastBlockIsParagraph)
@@ -550,6 +570,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             suppressIdentities = previousSuppression;
             lastBlockIsParagraph = previousBlock;
             rowKeepCell = previousRowKeepCell;
+            cellLayout = previousCellLayout;
             pendingHiddenMark = null;
         }
     }
@@ -1268,8 +1289,6 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             hasDrawingBehindText = true;
             hasBodyDrawingBehindText |= !stylesDocument;
         }
-        if (considerWrapOnObjectPosition is { } considerWrap)
-        { hasUnqualifiedWrapPosition |= !PreservesWrapPosition(drawing, considerWrap); }
         if (checkFrameOffsets)
         {
             if (floatingDrawings < 2) { floatingDrawings++; }
@@ -1293,6 +1312,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             }
             if (doNotCaptureDrawingsOnPage.HasValue) { ObservePageCapture(drawing); }
         }
+        if (considerWrapOnObjectPosition is { } considerWrap)
+        {
+            var needsTopAlignment = considerWrap && ObserveFloatingCellAlignment(drawing, format);
+            hasUnqualifiedWrapPosition |= !needsTopAlignment && !PreservesWrapPosition(drawing, considerWrap);
+        }
         return drawing;
     }
 
@@ -1305,10 +1329,44 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
         // Native cell-relative offsets retain the authored cell alignment when
         // Writer does not use wrapping to reposition a drawing or its anchor text.
-        return (!wraps || !considerWrap) && format.FlowWithText == true && cellDepth == 1
-            && !stylesDocument && !textBoxStory && !commentBody
+        return (!wraps || !considerWrap) && IsCellRelativeDrawing(drawing);
+    }
+
+    private bool IsCellRelativeDrawing(WordDrawingFrame drawing)
+    {
+        var format = drawing.Format;
+        return format.FlowWithText == true && cellDepth == 1 && !stylesDocument && !textBoxStory && !commentBody
             && drawing.HorizontalRelative == "column" && drawing.VerticalRelative == "paragraph"
             && format.Horizontal is null or "from-left" && format.Vertical is null or "from-top";
+    }
+
+    private bool IsVisibleDrawingStory => !textBoxStory && !commentBody && noteBody is null && deletionBody is null
+        && (!stylesDocument || readingReferencedPageStory);
+
+    private bool ObserveFloatingCellAlignment(WordDrawingFrame drawing, WordParagraphFormat paragraph)
+    {
+        if (!IsVisibleDrawingStory) { return false; }
+        var through = drawing.Format.Wrap == "run-through";
+        const long EmusPerTwip = 635;
+        var width = cellLayout.Width - Math.Max(0, paragraph.Left ?? 0) - Math.Max(0, paragraph.Right ?? 0) - Math.Max(0, paragraph.FirstLine ?? 0);
+        var height = cellLayout.Height - Math.Max(0, paragraph.Before ?? 0);
+        var fits = IsCellRelativeDrawing(drawing) && drawing is not (ImageFrame { Rotation: not 0 }
+                or WordShapeFrame { Drawing.Content: WordGroup or WordPrimitive { TextBoxSizing: WordTextBoxSizing.FitHeight } })
+            && paragraph.Direction is not ParagraphDirection.RightToLeft && paragraph.Left is null or >= 0 && paragraph.FirstLine is null or >= 0
+            && drawing.X >= 0 && drawing.Y >= 0 && drawing.Width > 0 && drawing.Height > 0
+            && (long)drawing.X + drawing.Width <= width * EmusPerTwip
+            && (long)drawing.Y + drawing.Height <= height * EmusPerTwip;
+        var wrapped = !through && drawing.Format.Wrap == "parallel" && drawing.Format.WrapContour != true;
+        if (fits && cellLayout.VerticallyAligned && (wrapped || through && forceTopAlignmentInCell))
+        {
+            needsTopAlignmentForThroughDrawing |= through;
+            needsTopAlignmentForWrappedDrawing |= wrapped;
+            return true;
+        }
+        hasUnboundedThroughDrawing |= forceTopAlignmentInCell && through && !fits;
+        // The compatibility flag affects all native floating anchors in aligned cells.
+        hasUnqualifiedNativeCellAnchor |= cellLayout.VerticallyAligned && drawing.LayoutInCell;
+        return false;
     }
 
     private void ObservePageCapture(WordDrawingFrame drawing)
@@ -1330,8 +1388,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         drawing.PositionOutsideCell = true;
     }
 
-    public void FinishLayoutSettings(DocumentSettings settings, bool modernLayout)
+    public bool FinishLayoutSettings(DocumentSettings settings, bool modernLayout)
     {
+        var alignFloatingCellsAtTop = !modernLayout && !hasUnqualifiedNativeCellAnchor
+            && (needsTopAlignmentForThroughDrawing || needsTopAlignmentForWrappedDrawing);
+        var cellAlignmentMayDiffer = forceTopAlignmentInCell && hasUnboundedThroughDrawing && hasVerticallyAlignedCell
+            || needsTopAlignmentForThroughDrawing && !alignFloatingCellsAtTop;
+        hasUnqualifiedWrapPosition |= needsTopAlignmentForWrappedDrawing && !alignFloatingCellsAtTop;
         var headerFooterMayBeCovered = hasBodyDrawingBehindText && hasReferencedPageStoryContent;
         var paintOrderMayDiffer = !settings.BackgroundParaOverDrawings && hasParagraphOrCellShading && hasDrawingBehindText;
         if (hasDrawingBehindText && tableOrRowFillPart is { } tablePart)
@@ -1345,7 +1408,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
             && !hasUnqualifiedTableRowKeep && !hasUnqualifiedWhitespaceLineHeight && !hasUnqualifiedHiddenTextLineHeight
             && unqualifiedTabPlacement == TabPlacementPolicy.None
-            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None && !paintOrderMayDiffer && !headerFooterMayBeCovered) { return; }
+            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None && !paintOrderMayDiffer && !headerFooterMayBeCovered
+            && !cellAlignmentMayDiffer) { return alignFloatingCellsAtTop; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
@@ -1404,6 +1468,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             {
                 context.Unsupported("ConsiderTextWrapOnObjPos has no qualified equivalent for the drawing's wrapping and anchor. Lossy conversion retains the drawing and text with native Word layout.");
             }
+            if (cellAlignmentMayDiffer)
+            {
+                context.Unsupported("ForceTopAlignmentInCellWithFloatingAnchor has no qualified mapping for these drawing overlaps or Word compatibility mode. Lossy conversion retains the drawings and authored cell alignment.");
+            }
             if ((pageCaptureNeeds & PageCaptureNeeds.FlowConstraint) != 0)
             {
                 context.Unsupported("DoNotCaptureDrawObjsOnPage cannot preserve Writer's page-relative placement of a drawing constrained to the text flow. Lossy conversion retains the native Word drawing.");
@@ -1431,6 +1499,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             }
         }
         finally { context.Part = part; }
+        return alignFloatingCellsAtTop;
     }
 
     private void ReportFrameOffsets(DocumentSettings settings, bool modernLayout)

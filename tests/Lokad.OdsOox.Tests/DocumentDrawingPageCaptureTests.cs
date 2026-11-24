@@ -9,7 +9,7 @@ public sealed class DocumentDrawingPageCaptureTests
 {
     private const string CaptureSetting = "DoNotCaptureDrawObjsOnPage";
     private const string PagePlacement = "style:horizontal-rel=\"page\" style:vertical-rel=\"page\"";
-    private const string Mode15 = """
+    internal const string Mode15 = """
         <office:styles><style:default-style style:family="paragraph">
           <style:paragraph-properties fo:hyphenation-keep="page"/>
           <style:text-properties fo:hyphenate="true"/>

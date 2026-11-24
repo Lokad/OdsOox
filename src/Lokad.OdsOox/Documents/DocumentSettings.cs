@@ -40,6 +40,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? AddFrameOffsets { get; private set; }
     public bool? AddVerticalFrameOffsets { get; private set; }
     public bool? ConsiderWrapOnObjectPosition { get; private set; }
+    public bool ForceTopAlignmentInCellWithFloatingAnchor { get; private set; }
     public bool? UseFormerTextWrapping { get; private set; }
     public InlineDrawingPolicies InlineDrawingPolicies { get; private set; }
     public bool HasFloatingPictureClippingPolicy { get; private set; }
@@ -247,6 +248,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "DoNotResetParaAttrsForNumFont") => Property.InheritParagraphLabelDecorations,
                     (Group.Configuration, "IgnoreFirstLineIndentInNumbering") => Property.IgnoreNumberedFirstLineIndent,
                     (Group.Configuration, "ConsiderTextWrapOnObjPos") => Property.ConsiderWrapPosition,
+                    (Group.Configuration, "ForceTopAlignmentInCellWithFloatingAnchor") => Property.FloatingCellAlignment,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
                     (Group.Configuration, "RsidRoot") => Property.RevisionRoot,
                     (Group.Configuration, "Rsid") => Property.RevisionSession,
@@ -423,6 +425,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     // The drawing reader checks interaction with live header/footer content for either value.
                     case Property.PaintHellOverHeaderFooter: break;
                     case Property.HeaderSpacingBelowLastParagraph: HeaderSpacingBelowLastParagraph = value; break;
+                    case Property.FloatingCellAlignment: ForceTopAlignmentInCellWithFloatingAnchor = value; break;
                     case Property.TableRowKeep: TableRowKeep = value; break;
                     case Property.WhitespaceLineHeight: HasWhitespaceLineHeightPolicy = true; break;
                     case Property.HiddenTextLineHeight: IgnoreHiddenCharsForLineCalculation = value; break;
@@ -552,11 +555,12 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (characterCompression is { } compression) { await DocxWriter.Value(writer, "characterSpacingControl", compression).ConfigureAwait(false); }
     }
 
-    public async Task WriteCompatibilityAsync(XmlWriter writer, bool needsMode14, WordHyphenationBoundary? boundary, bool modernLayout, bool explicitListTabs)
+    public async Task WriteCompatibilityAsync(XmlWriter writer, bool needsMode14, WordHyphenationBoundary? boundary, bool modernLayout,
+        bool explicitListTabs, bool alignFloatingCellsAtTop)
     {
         if (externalLeading is null && underlineTrailingSpace is null && manualBreak is null && tableGridHeight is null
             && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null && !needsMode14 && boundary is null
-            && !modernLayout && !explicitListTabs) { return; }
+            && !modernLayout && !explicitListTabs && !alignFloatingCellsAtTop) { return; }
         await DocxWriter.Start(writer, "compat").ConfigureAwait(false);
         if (externalLeading is { } leading) { await Flag("noLeading", !leading).ConfigureAwait(false); }
         // This switch also defaults to false; some readers ignore an explicit false value.
@@ -568,7 +572,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (tableGridHeight is { } height) { await Flag("adjustLineHeightInTable", height).ConfigureAwait(false); }
         if (paragraphSpacing is { } spacing) { await Flag("doNotUseHTMLParagraphAutoSpacing", spacing).ConfigureAwait(false); }
         if (explicitListTabs) { await Flag("doNotUseIndentAsNumberingTabStop", true).ConfigureAwait(false); }
-        if (needsMode14 || modernLayout)
+        if (alignFloatingCellsAtTop) { await Flag("doNotVertAlignCellWithSp", true).ConfigureAwait(false); }
+        if (needsMode14 || modernLayout || alignFloatingCellsAtTop)
         {
             // Text fills and two-line groups work in mode 14. Page-wide footnotes and boundary keeping need mode 15.
             await Compatibility("compatibilityMode", modernLayout ? "15" : "14").ConfigureAwait(false);
@@ -610,7 +615,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
-        PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph,
+        PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment,
         Count
     }
 }

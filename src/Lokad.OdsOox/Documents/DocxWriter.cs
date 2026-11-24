@@ -76,7 +76,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await images.WriteReferencedThumbnailAsync(archive, "word").ConfigureAwait(false);
         boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
         var modernLayout = modernFootnotes || boundaryHyphenation is { Allow: false };
-        source.FinishLayoutSettings(settings, modernLayout);
+        var alignFloatingCellsAtTop = source.FinishLayoutSettings(settings, modernLayout);
         if (modernLayout && numbering.LaterListTabPart is { } listTabPart)
         {
             var part = context.Part; context.Part = listTabPart;
@@ -228,7 +228,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
         }
-        var hasSettings = HasSettings || hasNativeTextCombinations;
+        var hasSettings = HasSettings || hasNativeTextCombinations || alignFloatingCellsAtTop;
         if (hasSettings)
         {
             await WritePartAsync("word/settings.xml", async writer =>
@@ -259,7 +259,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
                 await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity || hasNativeTextCombinations, boundaryHyphenation, modernLayout,
-                    numbering.UsesExplicitListTabs && !modernLayout).ConfigureAwait(false);
+                    numbering.UsesExplicitListTabs && !modernLayout, alignFloatingCellsAtTop).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await settings.WriteRevisionSessionsAsync(writer).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);

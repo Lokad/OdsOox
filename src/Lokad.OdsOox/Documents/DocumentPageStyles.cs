@@ -74,6 +74,7 @@ internal sealed class DocumentPageStyles : IDisposable
     private bool mixedSeparators;
     public DocumentFootnoteSeparator? FootnoteSeparator { get; private set; }
     public bool MirrorMargins => selectedMirroring == true;
+    public int? MinimumBodyWidth { get; private set; }
     public bool HasPageSettings => standard is not null || InitialMaster is not null || Stories.Any || LineNumbering?.Enabled == true;
     public string? InitialMaster { get; private set; }
     public DocumentStories Stories { get; }
@@ -136,6 +137,8 @@ internal sealed class DocumentPageStyles : IDisposable
 
     public void SelectPage(PageGeometry page)
     {
+        var width = page.Width - page.Left - page.Right;
+        MinimumBodyWidth = Math.Min(MinimumBodyWidth ?? width, width);
         if (selectedMirroring is null)
         {
             selectedMirroring = page.Mirrored;

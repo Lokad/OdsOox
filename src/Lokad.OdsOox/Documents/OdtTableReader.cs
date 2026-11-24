@@ -3,7 +3,9 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, IMemoryBudget budget, ConversionContext context)
+internal readonly record struct TableCellLayout(bool VerticallyAligned, long Width, long Height);
+
+internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, int availableWidth, IMemoryBudget budget, ConversionContext context)
 {
     private const string Table = OdfPackage.Table;
     private readonly List<WordTableColumn> columns = [];
@@ -14,7 +16,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
     public bool HasTableOrRowFillInCells { get; private set; }
 
     public async Task WriteAsync(XmlPart xml, XmlWriter writer,
-        Func<XmlPart, XmlWriter, WordStyleFormat, bool, bool, Task> cellContent,
+        Func<XmlPart, XmlWriter, WordStyleFormat, TableCellLayout, bool, bool, Task> cellContent,
         Func<XmlWriter, WordStyleFormat, bool, bool, Task> emptyCell, bool suppressIdentities)
     {
         using var memory = context.Reserve(budget, 64 * 1024);
@@ -24,6 +26,8 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         xml.CheckAttributes((Table, "name"), (Table, "style-name"));
         var depth = xml.Reader.Depth;
         var opened = false;
+        var tableWidth = 0L;
+        var gridFits = false;
         var bodyRows = false;
         int? headerDepth = null;
         if (!xml.Reader.IsEmptyElement)
@@ -59,6 +63,14 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     {
                         if (columns.Count == 0) { context.Invalid("A text table must declare its columns."); }
                         widths = Widths(format);
+                        if (availableWidth > 0)
+                        {
+                            var space = Math.Max(0, availableWidth - Math.Max(0, format.LeftMargin ?? 0));
+                            tableWidth = format.PercentWidth is { } percent ? space * (long)percent / 5000 : format.Width ?? space;
+                            gridFits = tableWidth <= space && widths.All(width => width is > 0)
+                                && widths.Sum(width => (long)(width ?? 0)) <= tableWidth;
+                            tableWidth = Math.Min(space, tableWidth);
+                        }
                         await WordTableWriter.StartAsync(writer, styles.Instance(name), name, format, widths).ConfigureAwait(false);
                         opened = true;
                     }
@@ -187,8 +199,14 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     for (var index = column; index < column + span; index++) { merges[index] = range; }
                 }
                 var painted = height > 1 ? cellFormat with { Bottom = new("nil", 0, null) } : cellFormat;
-                await StartCellAsync(painted, span, height > 1 ? "restart" : null, CellWidth(column, span)).ConfigureAwait(false);
-                await cellContent(cellXml, target, cellFormat.Text, repeatedIdentity, column == 0).ConfigureAwait(false);
+                var width = CellWidth(column, span);
+                var widthBound = gridFits ? width ?? 0 : span == columns.Count && width is null ? tableWidth : 0;
+                var layout = new TableCellLayout(cellFormat.Vertical is "center" or "bottom",
+                    widthBound - Inset(cellFormat.PaddingLeft, cellFormat.Left ?? format.Left) - Inset(cellFormat.PaddingRight, cellFormat.Right ?? format.Right),
+                    height == 1 ? (rowHeight?.Twips ?? 0) - Inset(cellFormat.PaddingTop, cellFormat.Top ?? format.Top)
+                        - Inset(cellFormat.PaddingBottom, cellFormat.Bottom ?? format.Bottom) : 0);
+                await StartCellAsync(painted, span, height > 1 ? "restart" : null, width).ConfigureAwait(false);
+                await cellContent(cellXml, target, cellFormat.Text, layout, repeatedIdentity, column == 0).ConfigureAwait(false);
                 await target.WriteEndElementAsync().ConfigureAwait(false);
                 column++;
             }
@@ -215,6 +233,9 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
             }
         }
     }
+
+    private static long Inset(int? padding, WordTableBorder? border)
+        => (padding ?? 0L) + ((border?.Size ?? 0) * 5L + 1) / 2;
 
     private Merge? Active(int column) => merges[column] is { } merge && merge.EndRow >= rowNumber ? merge : null;
 
