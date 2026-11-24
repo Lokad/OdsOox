@@ -24,6 +24,14 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("NORMDIST([.A2:.D2];0;1)", "INDEX(", false)]
     [InlineData("NORMDIST(IF([.B2]>3;[.F2];[.A2]);0;1)", "F2", false)]
     [InlineData("SUMPRODUCT(NORMDIST([.A2:.E2];[.A3:.C3];1))", "_xlfn.SEQUENCE(", true)]
+    [InlineData("LOGNORMDIST([.A2])", "LN(", false)]
+    [InlineData("LOGNORMDIST([.A2];1)", "_xlfn.NORM.S.DIST(", false)]
+    [InlineData("LOGNORMDIST([.A2];0;1;[.B2])", "B2", false)]
+    [InlineData("LOGNORMDIST(1E-300;LN(1E-300)-40*2^-35;2^-35;FALSE())", "EXP(", false)]
+    [InlineData("LOGINV([.A2])", "_xlfn.NORM.S.INV(", false)]
+    [InlineData("COM.MICROSOFT.LOGNORM.INV([.A2])", "_xlfn.NORM.S.INV(", false)]
+    [InlineData("COM.MICROSOFT.LOGNORM.DIST(0;0;1;TRUE())", "_xlfn.NORM.S.DIST(", false)]
+    [InlineData("SUMPRODUCT(LOGNORMDIST([.A2:.E2];[.A3:.C3];1))", "_xlfn.SEQUENCE(", true)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -41,6 +49,9 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.NORM.DIST(1;0;1)", ConversionFailure.InvalidInput)]
     [InlineData("LEGACY.NORMSDIST()", ConversionFailure.InvalidInput)]
     [InlineData("NORMSDIST(1)", ConversionFailure.UnsupportedContent)]
+    [InlineData("LOGNORMDIST()", ConversionFailure.InvalidInput)]
+    [InlineData("LOGINV(0.5;0;1;TRUE())", ConversionFailure.InvalidInput)]
+    [InlineData("COM.MICROSOFT.LOGNORM.DIST(1;0;1)", ConversionFailure.InvalidInput)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
