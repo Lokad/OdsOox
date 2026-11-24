@@ -40,6 +40,12 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.CONFIDENCE.T([.A2];1;25)", "_xlfn.T.INV.2T(", false)]
     [InlineData("SUMPRODUCT(CONFIDENCE([.A2:.E2]/10;[.A3:.C3];25))", "_xlfn.SEQUENCE(", true)]
     [InlineData("SUMPRODUCT(COM.MICROSOFT.CONFIDENCE.T([.A2:.E2]/10;2;25))", "_xlfn.T.INV.2T(", true)]
+    [InlineData("PHI([.A2])", "_xlfn.NORM.S.DIST(", false)]
+    [InlineData("PHI(1E300)", "IF(ABS(", false)]
+    [InlineData("GAUSS([.A2])", "_xlfn.ERF.PRECISE(", false)]
+    [InlineData("GAUSS(IF([.B2]>3;[.F2];[.A2]))", "F2", false)]
+    [InlineData("SUMPRODUCT(PHI([.A2:.E2]))", "_xlfn.NORM.S.DIST(", true)]
+    [InlineData("SUMPRODUCT(GAUSS([.A2:.E2]))", "_xlfn.ERF.PRECISE(", true)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -63,6 +69,8 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("CONFIDENCE(0.05;1)", ConversionFailure.InvalidInput)]
     [InlineData("COM.MICROSOFT.CONFIDENCE.T(0.05;1;25;TRUE())", ConversionFailure.InvalidInput)]
     [InlineData("CONFIDENCE.T(0.05;1;25)", ConversionFailure.UnsupportedContent)]
+    [InlineData("PHI()", ConversionFailure.InvalidInput)]
+    [InlineData("GAUSS(0;1)", ConversionFailure.InvalidInput)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");

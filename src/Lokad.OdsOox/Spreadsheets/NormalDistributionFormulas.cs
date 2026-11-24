@@ -8,7 +8,7 @@ internal sealed partial class OpenFormula
         or "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.NORM.INV"
         or "COM.MICROSOFT.NORM.S.DIST" or "COM.MICROSOFT.NORM.S.INV"
         or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV"
-        or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T";
+        or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS";
 
     private string? CompileNormalDistribution(MappedCall call)
     {
@@ -20,7 +20,7 @@ internal sealed partial class OpenFormula
         var count = call.Arguments.Count;
         var (minimum, maximum) = call.Name switch
         {
-            "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" => (1, 1),
+            "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS" => (1, 1),
             "COM.MICROSOFT.NORM.S.DIST" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" => (4, 4),
             "NORMDIST" => (3, 4),
@@ -40,10 +40,15 @@ internal sealed partial class OpenFormula
         List<(string Value, (int Rows, int Columns)? Extent)> arrays = [];
         string? literalError = null;
         var value = Read(0, "x");
-        var confidence = call.Name is "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T";
-        var result = confidence
-            ? CompileConfidenceMargin(scope, value, Read(1, "s"), Read(2, "n"), call.Name == "COM.MICROSOFT.CONFIDENCE.T", pointwise)
-            : Distribution();
+        var result = call.Name switch
+        {
+            "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T"
+                => CompileConfidenceMargin(scope, value, Read(1, "s"), Read(2, "n"), call.Name == "COM.MICROSOFT.CONFIDENCE.T", pointwise),
+            "PHI" => $"IF(ABS({value})>64,0,_xlfn.NORM.S.DIST({value},FALSE()))",
+            // The error function preserves the centered probability near zero.
+            "GAUSS" => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)",
+            _ => Distribution()
+        };
 
         coercionErrors.Reverse();
         if (literalError is not null) { eagerErrors.Add(literalError); }
