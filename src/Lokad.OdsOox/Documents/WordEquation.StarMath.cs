@@ -33,6 +33,7 @@ internal sealed partial class WordEquation
             var fixedReverseSlash = false;
             var hasProduct = false;
             var productNesting = 0;
+            MathStyleChange scopedStyle = default;
             var mayHaveLines = expression.Matrix is not null
                 ? notation.AsSpan().Contains("newline", StringComparison.OrdinalIgnoreCase)
                 : notation.AsSpan().TrimEnd(" \t\r\n").EndsWith("newline", StringComparison.OrdinalIgnoreCase);
@@ -70,11 +71,12 @@ internal sealed partial class WordEquation
                     "mrow" or "mtd" => Sequence(node.Children, enclosingPrecedence, node),
                     "mfrac" => Fraction(node),
                     "mphantom" => Phantom(node.Children[0]),
+                    "mstyle" => Styled(node),
                     "msqrt" => SquareRoot(node.Children),
                     "mroot" => TakeIdentifier("nroot", StringComparison.OrdinalIgnoreCase)
                         && Power(node.Children[1]) && Power(node.Children[0]),
                     "msub" or "msup" or "msubsup" => RightScripts(node),
-                    "mi" or "mn" => Base(node),
+                    "mi" or "mn" or "mtext" => Base(node),
                     "mo" when node.Style == "p" && node.Text is "+" or "=" or "−" or "-" => Take(node.Text == "−" ? "-" : node.Text),
                     "mo" when node.Style == "p" && node.Text == "→" => Take("toward"),
                     _ => false
@@ -229,7 +231,39 @@ internal sealed partial class WordEquation
 
             bool Phantom(Node argument)
                 => TakeIdentifier("phantom", StringComparison.OrdinalIgnoreCase)
-                    && (argument is { Name: "mrow", Children.Count: 0 } ? Take("{") && Take("}") : Power(argument));
+                    && PrefixArgument(argument);
+
+            bool Styled(Node node)
+            {
+                MathStyleChange change = default;
+                var comparison = StringComparison.OrdinalIgnoreCase;
+                // Writer collapses adjacent font commands into one mathvariant.
+                // A command inside another group starts a distinct scope.
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (TakeIdentifier("bold", comparison)) { change = change.Then(new(MathTextStyle.Bold, MathTextStyle.Bold)); }
+                    else if (TakeIdentifier("nbold", comparison)) { change = change.Then(new(MathTextStyle.Bold, MathTextStyle.Plain)); }
+                    else if (TakeIdentifier("italic", comparison) || TakeIdentifier("ital", comparison))
+                    { change = change.Then(new(MathTextStyle.Italic, MathTextStyle.Italic)); }
+                    else if (TakeIdentifier("nitalic", comparison)) { change = change.Then(new(MathTextStyle.Italic, MathTextStyle.Plain)); }
+                    else { break; }
+                }
+                if (change.Axes == MathTextStyle.Plain || node.ScopedVariant != change.Value) { return false; }
+
+                var outerStyle = scopedStyle;
+                scopedStyle = outerStyle.Then(change);
+                try
+                {
+                    if (!PrefixArgument(node.Children[0])) { return false; }
+                    node.AuthoredStyle = change;
+                    return true;
+                }
+                finally { scopedStyle = outerStyle; }
+            }
+
+            bool PrefixArgument(Node node)
+                => node is { Name: "mrow", Children.Count: 0 } ? Take("{") && Take("}") : Power(node);
 
             bool Power(Node node)
             {
@@ -244,7 +278,8 @@ internal sealed partial class WordEquation
                 if (BraceAnnotation(node) is not null
                     || !(node.Fence is not null || node.Accent is not null || node.Matrix is not null || node.Application is not null || node.Scripts is not null
                     || node.Name == "mfrac" && node.Fraction == FractionLayout.Bar && AtIdentifier(offset, "frac", StringComparison.OrdinalIgnoreCase)
-                    || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot" or "mphantom" || IsSignedRow(node))
+                    || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "msqrt" or "mroot"
+                    || node.Name == "mtext" && scopedStyle.Axes != MathTextStyle.Plain || IsScopedTerm(node) || IsSignedRow(node))
                     || !Match(node, 0)) { return false; }
                 var end = offset;
                 SkipSpace(ref end);
@@ -482,24 +517,39 @@ internal sealed partial class WordEquation
             {
                 if (node.Text is not { } text) { return false; }
                 if (node.Name == "mn") { return node.Style == "p" && TakeNumber(text); }
+                if (node.Name == "mtext") { return scopedStyle.Axes != MathTextStyle.Plain && TakeQuoted(text); }
                 if (node.Name != "mi" || node.Style is not ("p" or "i")) { return false; }
                 var italic = node.Style == "i";
-                if (!italic && char.IsAsciiLetter(text[0])) { return Function(text); }
-                if (text.Length == 2 && text[0] == 'd' && char.IsAsciiLetter(text[1]))
-                { return italic && TakeIdentifier(text, StringComparison.Ordinal); }
-                if (text.Length != 1) { return false; }
-                if (char.IsAsciiLetter(text[0])) { return italic && TakeIdentifier(text, StringComparison.Ordinal); }
                 if (text == "∞") { return !italic && (Take("infinity") || Take("infty")); }
+                var slantSpecified = (scopedStyle.Axes & MathTextStyle.Italic) != 0;
+                if (slantSpecified && italic != ((scopedStyle.Value & MathTextStyle.Italic) != 0)) { return false; }
+                if (char.IsAsciiLetter(text[0]))
+                {
+                    if (!slantSpecified && !italic) { return Function(text); }
+                    if (slantSpecified)
+                    {
+                        var start = offset;
+                        if (Function(text)) { return true; }
+                        offset = start;
+                    }
+                }
+                if (text.Length == 2 && text[0] == 'd' && char.IsAsciiLetter(text[1]))
+                { return TakeIdentifier(text, StringComparison.Ordinal); }
+                if (text.Length != 1) { return false; }
+                if (char.IsAsciiLetter(text[0])) { return TakeIdentifier(text, StringComparison.Ordinal); }
                 var index = LowercaseGreek.IndexOf(text[0]);
-                if (index >= 0) { return TakeGreek(GreekNames[index], false, italic); }
+                if (index >= 0) { return Greek(GreekNames[index], false); }
                 index = UppercaseGreek.IndexOf(text[0]);
-                if (index >= 0) { return TakeGreek(GreekNames[index], true, italic); }
+                if (index >= 0) { return Greek(GreekNames[index], true); }
                 var variant = text[0] switch
                 {
                     'ε' => "varepsilon", 'ϑ' => "vartheta", 'ϖ' => "varpi",
                     'ϱ' => "varrho", 'ς' => "varsigma", 'φ' => "varphi", _ => null
                 };
-                return variant is not null && TakeGreek(variant, false, italic);
+                return variant is not null && Greek(variant, false);
+
+                bool Greek(string name, bool uppercase) => TakeGreek(name, uppercase, italic)
+                    || slantSpecified && TakeGreek(name, uppercase, !italic);
             }
 
             bool Function(string name)
@@ -509,18 +559,23 @@ internal sealed partial class WordEquation
                 if (!TakeIdentifier("func", StringComparison.OrdinalIgnoreCase)) { return false; }
                 SkipSpace(ref offset);
                 if (offset < notation.Length && notation[offset] == '"')
-                {
-                    var literal = notation.AsSpan(offset + 1);
-                    if (literal.Length <= name.Length || literal[name.Length] != '"'
-                        || name.AsSpan().Contains('"') || !literal[..name.Length].SequenceEqual(name)) { return false; }
-                    offset += name.Length + 2;
-                    return true;
-                }
+                { return TakeQuoted(name); }
                 // Writer folds reserved keywords even after an explicit func.
                 // A lowercase word or a single ASCII letter has unambiguous spelling.
                 if (builtin) { return TakeIdentifier(name, StringComparison.OrdinalIgnoreCase); }
                 return (name.AsSpan().IndexOfAnyExceptInRange('a', 'z') < 0 || name.Length == 1)
                     && TakeIdentifier(name, StringComparison.Ordinal);
+            }
+
+            bool TakeQuoted(string text)
+            {
+                SkipSpace(ref offset);
+                if (offset == notation.Length || notation[offset] != '"') { return false; }
+                var literal = notation.AsSpan(offset + 1);
+                if (literal.Length <= text.Length || literal[text.Length] != '"'
+                    || text.AsSpan().Contains('"') || !literal[..text.Length].SequenceEqual(text)) { return false; }
+                offset += text.Length + 2;
+                return true;
             }
             bool TakeGreek(string name, bool uppercase, bool italic)
             {
@@ -548,13 +603,14 @@ internal sealed partial class WordEquation
             }
             bool Group(Node node) => Take("{") && Match(node, 0) && Take("}");
             bool GroupedOrAtomic(Node node) => Take("{") ? Match(node, 0) && Take("}")
-                : node.Fence is not null || node.Name == "mphantom" ? Match(node, 0) : Base(node);
+                : node.Fence is not null || IsScopedTerm(node) ? Match(node, 0) : Base(node);
             bool GroupedOrScriptedAtom(Node node) => Take("{") ? Match(node, 0) && Take("}")
-                : (node.Fence is not null || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" or "mphantom") && Match(node, 0);
+                : (node.Fence is not null || node.Name is "mi" or "mn" or "msub" or "msup" or "msubsup" || IsScopedTerm(node)) && Match(node, 0);
+            static bool IsScopedTerm(Node node) => node.Name is "mphantom" or "mstyle";
             bool ScriptArgument(Node node)
             {
                 if (Take("{")) { return Match(node, 0) && Take("}"); }
-                if (node.Fence is not null || node.Name is "msqrt" or "mroot" or "mphantom" || IsSignedRow(node)) { return Match(node, 0); }
+                if (node.Fence is not null || node.Name is "msqrt" or "mroot" || IsScopedTerm(node) || IsSignedRow(node)) { return Match(node, 0); }
                 if (node.Name != "mrow" || node.Children.Count < 2)
                 { return Base(node) && (!CompactAtom(node) || !ContinuesCompactScript()); }
 

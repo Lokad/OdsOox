@@ -513,6 +513,8 @@ manifest-declared formula directory linked from the frame. It preserves identifi
 fixed operators, text, rows, fractions, roots, scripts and common fixed or stretchy delimiters. Supported token
 styles are normal, italic, bold and bold italic. Writer's StarMath annotation is accepted
 when the supported authoring notation agrees with the presentation expression.
+MathML `mstyle` scopes these variants. Verified StarMath `bold`, `nbold`, `italic`
+and `nitalic` change the authored weight or slant independently within their operands.
 Verified notation includes decimal and scientific numbers, infinity, Greek names,
 unary signs, square and indexed roots, Latin trigonometric, exponential and logarithmic
 keywords, and explicit `func` names with verified spelling. Juxtaposed operands retain their grouping,

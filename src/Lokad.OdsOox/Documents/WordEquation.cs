@@ -105,6 +105,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
 
     public async Task WriteAsync(XmlWriter writer, ConversionContext context)
     {
+        MathStyleChange appearance = default;
+        var authoredAppearance = false;
         await Start("oMath").ConfigureAwait(false);
         await WriteNodeAsync(root).ConfigureAwait(false);
         await End().ConfigureAwait(false);
@@ -152,11 +154,21 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             if (node.Text is { } text)
             {
+                var style = ScopedTokenStyle(node);
+                // Word's mathematical alphabets have bold digits but no italic digits.
+                var normalText = node.Name == "mtext" || node.Name == "mn" && style is MathTextStyle.Italic or MathTextStyle.BoldItalic;
                 await Start("r").ConfigureAwait(false);
                 await Start("rPr").ConfigureAwait(false);
-                if (node.Name == "mtext") { await Empty("nor").ConfigureAwait(false); }
-                else { await Value("sty", node.Style).ConfigureAwait(false); }
+                if (normalText) { await Empty("nor").ConfigureAwait(false); }
+                else { await Value("sty", style is { } scoped ? NativeMathStyle(scoped) : node.Style).ConfigureAwait(false); }
                 await End().ConfigureAwait(false);
+                if (normalText && style is { } textStyle)
+                {
+                    await DocxWriter.Start(writer, "rPr").ConfigureAwait(false);
+                    await DocxWriter.Value(writer, "b", (textStyle & MathTextStyle.Bold) != 0 ? "1" : "0").ConfigureAwait(false);
+                    await DocxWriter.Value(writer, "i", (textStyle & MathTextStyle.Italic) != 0 ? "1" : "0").ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
                 await Start("t").ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync("xml", "space", null, "preserve").ConfigureAwait(false);
                 await writer.WriteStringAsync(text).ConfigureAwait(false);
@@ -181,6 +193,15 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             switch (node.Name)
             {
+                case "mstyle":
+                    var outerAppearance = appearance;
+                    var outerAuthoredAppearance = authoredAppearance;
+                    authoredAppearance = node.AuthoredStyle is not null;
+                    appearance = node.AuthoredStyle is { } change ? appearance.Then(change)
+                        : new(MathTextStyle.BoldItalic, node.ScopedVariant.GetValueOrDefault());
+                    try { await WriteNodeAsync(node.Children[0]).ConfigureAwait(false); }
+                    finally { (appearance, authoredAppearance) = (outerAppearance, outerAuthoredAppearance); }
+                    break;
                 case "mphantom":
                     await Start("phant").ConfigureAwait(false);
                     await Start("phantPr").ConfigureAwait(false);
@@ -240,10 +261,20 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
         }
 
+        MathTextStyle? ScopedTokenStyle(Node node)
+        {
+            if (appearance.Axes == MathTextStyle.Plain) { return null; }
+            if (!authoredAppearance) { return node.ExplicitVariant ? TokenMathStyle(node) : appearance.Value; }
+            if (node.Name == "mo" || node.Text == "∞") { return null; }
+            var styled = appearance.Apply(TokenMathStyle(node));
+            // Writer records the effective identifier slant on the identifier itself.
+            return node.Name == "mi" ? (styled & MathTextStyle.Bold) | (TokenMathStyle(node) & MathTextStyle.Italic) : styled;
+        }
+
         bool IsEmptyPhantomArgument(Node node)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (node.Name is not ("mrow" or "semantics" or "mphantom")) { return false; }
+            if (node.Name is not ("mrow" or "semantics" or "mphantom" or "mstyle")) { return false; }
             foreach (var child in node.Children)
             {
                 if (!IsEmptyPhantomArgument(child)) { return false; }
@@ -471,6 +502,9 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
 
     internal sealed record Node(string Name, string? Text, string Style, IReadOnlyList<Node> Children)
     {
+        public bool ExplicitVariant { get; init; }
+        public MathTextStyle? ScopedVariant { get; init; }
+        public MathStyleChange? AuthoredStyle { get; set; }
         public FenceRole Role { get; init; }
         public bool FixedFence { get; init; }
         public Fence? Fence { get; set; }
@@ -513,9 +547,11 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         {
             var reader = xml.Reader;
             var name = reader.LocalName;
+            var scopedVariant = name == "mstyle" ? ReadMathVariant(reader.GetAttribute("mathvariant")) : null;
             if (nesting == MaximumMathDepth || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
-                or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "mphantom" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
-                or "mtable" or "mtr" or "mtd" or "mover" or "munder" or "munderover" or "mmultiscripts" or "mprescripts" or "none"))
+                or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "mphantom" or "mstyle" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
+                or "mtable" or "mtr" or "mtd" or "mover" or "munder" or "munderover" or "mmultiscripts" or "mprescripts" or "none")
+                || name == "mstyle" && scopedVariant is null)
             {
                 xml.Unsupported("This MathML structure has no native mapping; the equation is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -552,6 +588,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 xml.CheckAttributes(("", "display"));
             }
             else if (name == "mfenced") { xml.CheckAttributes(("", "open"), ("", "close"), ("", "separators")); }
+            else if (name == "mstyle") { xml.CheckAttributes(("", "mathvariant")); }
             else if (name == "mfrac") { fraction = ReadFractionLayout(xml); }
             else if (limits)
             {
@@ -664,13 +701,16 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             if (!available) { return null; }
             if (name == "mmultiscripts") { return ReadMultiscripts(children); }
             if (name == "mfenced") { return ReadFencedGroup(open, close, separators, children); }
-            if (name == "mphantom")
+            if (name is "mphantom" or "mstyle")
             {
-                if (children.Count == 1) { return new Node(name, null, "", children); }
-                Admit(512);
-                var argument = ReadExpandedFence(children) ?? new Node("mrow", null, "", children)
-                { Application = ApplyInlineOperator(children) };
-                return new Node(name, null, "", [argument]);
+                if (children.Count != 1)
+                {
+                    Admit(512);
+                    var argument = ReadExpandedFence(children) ?? new Node("mrow", null, "", children)
+                    { Application = ApplyInlineOperator(children) };
+                    children = [argument];
+                }
+                return new Node(name, null, "", children) { ScopedVariant = scopedVariant };
             }
             if (name == "mrow" && ReadExpandedFence(children) is { } fence) { return fence; }
             if (name == "mtable") { return ReadMatrix(children, alignments); }
@@ -798,7 +838,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             var edge = fence is (null or "true") && separator is null && (stretchy is null or "true" || fixedFence)
                 && form is (null or "prefix" or "postfix");
             var separatorToken = separator == "true" && fence is null && stretchy is null && form is (null or "infix");
-            var style = variant switch { "normal" => "p", "italic" => "i", "bold" => "b", "bold-italic" => "bi", _ => null };
+            var style = ReadMathVariant(variant) is { } parsed ? NativeMathStyle(parsed) : null;
             if (variant is not null && (style is null || name == "mtext" && style != "p"))
             { xml.Unsupported("This MathML token style has no native mapping and is omitted."); }
             if (name == "mo")
@@ -850,7 +890,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             else if (name == "mi" && style is (null or "p")) { symbol = ReadNamedLimit(value); }
             return new Node(name, value, style ?? (name == "mi" && Rune.GetRuneAt(value, 0).Utf16SequenceLength == value.Length ? "i" : "p"), [])
-            { Role = role, FixedFence = fixedFence, Symbol = symbol };
+            { Role = role, FixedFence = fixedFence, Symbol = symbol, ExplicitVariant = style is not null };
         }
 
         private void Admit(long bytes)
