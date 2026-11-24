@@ -227,6 +227,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "OutlineLevelYieldsNumbering") => Property.LegacyOutlineNumbering,
                     (Group.Configuration, "ListLabelAlignmentIgnoresDirection") => Property.ListLabelAlignmentIgnoresDirection,
                     (Group.Configuration, "ApplyParagraphMarkFormatToNumbering") => Property.ApplyParagraphMarkFormatToNumbering,
+                    (Group.Configuration, "DoNotResetParaAttrsForNumFont") => Property.InheritParagraphLabelDecorations,
                     (Group.Configuration, "IgnoreFirstLineIndentInNumbering") => Property.IgnoreNumberedFirstLineIndent,
                     (Group.Configuration, "ConsiderTextWrapOnObjPos") => Property.ConsiderWrapPosition,
                     (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
@@ -402,6 +403,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.OldNumbering: UseOldNumbering = value; break;
                     case Property.IgnoreNumberedFirstLineIndent: IgnoreNumberedFirstLineIndent = value; break;
                     case Property.ApplyParagraphMarkFormatToNumbering: ApplyParagraphMarkFormatToNumbering = value; break;
+                    case Property.InheritParagraphLabelDecorations:
+                        if (value)
+                        { context.Unsupported("DoNotResetParaAttrsForNumFont=true requests paragraph underline and overline on list labels, and paragraph weight and posture on bullets. Native Word numbering is retained."); }
+                        break;
                     case Property.ListLabelAlignmentIgnoresDirection: listLabelAlignmentIgnoresDirection = value; break;
                     // Writer accepts both typed Booleans and ignores their values.
                     case Property.LegacyOutlineNumbering:
@@ -571,7 +576,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         TableCellLineSpacing, AlignTabStopPosition, SingleColumnBreakAsPageBreak, UpdateFromTemplate, SaveGlobalDocumentLinks,
         FootnotesAtPageEnd, EmptyListSuffix, LinkUpdateMode, LabelDocument, OldNumbering,
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
-        ListLabelAlignmentIgnoresDirection, TabAtListIndent, TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
+        InheritParagraphLabelDecorations, ListLabelAlignmentIgnoresDirection, TabAtListIndent,
+        TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,
         NoGapAfterNoteNumber, UnbreakableNumberings, FieldAutoUpdate, ChartAutoUpdate, MathBaselineAlignment, FrameOffsets, VerticalFrameOffsets,
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,

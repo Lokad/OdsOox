@@ -169,6 +169,67 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("false")]
+    [InlineData(" &#x9;0 ")]
+    public async Task DisabledNumberingFontInheritanceUsesNativeNumbering(string value)
+    {
+        using var baseline = NumberingFontSource("");
+        using var source = NumberingFontSource(Item("DoNotResetParaAttrsForNumFont", "boolean", value));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.Strict, sink);
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, sink), output);
+        Assert.Empty(sink.Diagnostics);
+        using var package = new ZipArchive(new MemoryStream(output));
+        Assert.NotNull(package.GetEntry("word/numbering.xml"));
+        Assert.Null(package.GetEntry("word/settings.xml"));
+    }
+
+    [Fact]
+    public async Task EnabledNumberingFontInheritanceRequiresLossPermission()
+    {
+        using var source = NumberingFontSource(Item("DoNotResetParaAttrsForNumFont", "boolean", "true"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith("DoNotResetParaAttrsForNumFont=true", error.Diagnostic.Message);
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var baseline = NumberingFontSource("");
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()), output);
+    }
+
+    [Theory]
+    [InlineData("short", "0", false)]
+    [InlineData("boolean", "no", false)]
+    [InlineData("boolean", "false", true)]
+    public async Task NumberingFontInheritanceRequiresOneTypedBoolean(string type, string value, bool duplicate)
+    {
+        var item = Item("DoNotResetParaAttrsForNumFont", type, value);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    private static MemoryStream NumberingFontSource(string item)
+    {
+        var input = TextDocumentConversionTests.Package("""
+            <text:list text:style-name="N"><text:list-item><text:p text:style-name="Rich">item</text:p></text:list-item></text:list>
+            """, "", """
+            <office:styles>
+              <style:style style:name="Rich" style:family="paragraph">
+                <style:text-properties fo:font-weight="bold" fo:font-style="italic" style:text-underline-style="solid"/>
+              </style:style>
+              <text:list-style style:name="N"><text:list-level-style-bullet text:level="1" text:bullet-char="•"/></text:list-style>
+            </office:styles>
+            """);
+        AddSettings(input, Group("configuration-settings", item));
+        return input;
+    }
+
+    [Theory]
     [InlineData("false", null)]
     [InlineData("true", null)]
     [InlineData(" 0 ", "false")]
