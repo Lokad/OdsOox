@@ -644,6 +644,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
 
     internal sealed record Node(string Name, string? Text, string Style, IReadOnlyList<Node> Children)
     {
+        public string? Text { get; set; } = Text;
+        public string? LiteralText { get; init; }
         public bool ExplicitVariant { get; init; }
         public MathTextStyle? ScopedVariant { get; init; }
         public MathStyleChange? AuthoredStyle { get; set; }
@@ -971,17 +973,40 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
                     {
                         Admit(count * 8L);
-                        if (!collapseWhitespace) { text.Append(xml.TextChunk(count)); continue; }
-                        foreach (var c in xml.TextChunk(count))
-                        {
-                            if (c is ' ' or '\t' or '\r' or '\n') { pendingSpace = text.Length != 0; continue; }
-                            if (pendingSpace) { text.Append(' '); pendingSpace = false; }
-                            text.Append(c);
-                        }
+                        if (collapseWhitespace) { AppendCollapsed(text, xml.TextChunk(count), ref pendingSpace); }
+                        else { text.Append(xml.TextChunk(count)); }
                     }
                 }
             }
             return plain ? text.ToString() : null;
+        }
+
+        private string CollapseTokenWhitespace(string value)
+        {
+            var trimmed = value.AsSpan().Trim(" \t\r\n");
+            if (trimmed.IndexOfAny('\t', '\r', '\n') < 0 && !trimmed.Contains("  ", StringComparison.Ordinal))
+            { return trimmed.Length == value.Length ? value : trimmed.ToString(); }
+
+            var text = new StringBuilder(trimmed.Length);
+            var pendingSpace = false;
+            while (!trimmed.IsEmpty)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var count = Math.Min(4096, trimmed.Length);
+                AppendCollapsed(text, trimmed[..count], ref pendingSpace);
+                trimmed = trimmed[count..];
+            }
+            return text.ToString();
+        }
+
+        private static void AppendCollapsed(StringBuilder text, ReadOnlySpan<char> chunk, ref bool pendingSpace)
+        {
+            foreach (var character in chunk)
+            {
+                if (character is ' ' or '\t' or '\r' or '\n') { pendingSpace = text.Length != 0; continue; }
+                if (pendingSpace) { text.Append(' '); pendingSpace = false; }
+                text.Append(character);
+            }
         }
 
         private async Task<Node?> ReadTokenAsync(XmlPart xml, string name)
@@ -1012,12 +1037,14 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 else { xml.CheckAttributes(("", "mathvariant"), ("", "stretchy"), ("", "movablelimits"), ("", "mathcolor"), ("", "mathsize")); }
             }
             else { xml.CheckAttributes(("", "mathvariant"), ("", "mathcolor"), ("", "mathsize")); }
-            var value = await ReadLeafAsync(xml, true).ConfigureAwait(false);
-            if (value is null)
+            var literal = name == "mtext";
+            var source = await ReadLeafAsync(xml, !literal).ConfigureAwait(false);
+            if (source is null)
             {
                 xml.Unsupported("Nested markup inside a MathML token has no native mapping; the equation is omitted.");
                 return null;
             }
+            var value = literal ? CollapseTokenWhitespace(source) : source;
             if (value.Length == 0)
             {
                 context.Unsupported("An empty MathML token has no qualified mapping; the equation is omitted.");
@@ -1051,7 +1078,10 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
             }
             else if (name == "mi" && style is (null or "p")) { symbol = ReadNamedLimit(value); }
             return new Node(name, value, style ?? (name == "mi" && Rune.GetRuneAt(value, 0).Utf16SequenceLength == value.Length ? "i" : "p"), [])
-            { Role = role, FixedFence = fixedFence, Symbol = symbol, ExplicitVariant = style is not null, Paint = paint, Size = size };
+            {
+                Role = role, FixedFence = fixedFence, Symbol = symbol, ExplicitVariant = style is not null, Paint = paint, Size = size,
+                LiteralText = literal && !ReferenceEquals(source, value) ? source : null
+            };
         }
 
         private void Admit(long bytes)

@@ -522,7 +522,7 @@ and remain editable as literal operators.
 MathML point and percentage sizes and verified StarMath `size` scopes use native half-point sizes.
 Editable fractions and scripts retain explicit operand sizes. Verified relative StarMath sizes use
 the embedded base and script sizes when declared, with Writer defaults otherwise.
-Verified notation includes decimal and scientific numbers, infinity, Greek names,
+Verified notation includes quoted text with escaped quotes, decimal and scientific numbers, infinity, Greek names,
 unary signs, square and indexed roots, Latin trigonometric, exponential and logarithmic
 keywords, and explicit `func` names with verified spelling. Juxtaposed operands retain their grouping,
 including a function term followed by a differential.

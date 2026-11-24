@@ -81,6 +81,65 @@ public sealed partial class TextDocumentEquationTests
     }
 
     [Theory]
+    [InlineData("  where   café  ", "\"  where   café  \"")]
+    [InlineData("one \"quoted\" { }", "\"one \\\"quoted\\\" { }\"")]
+    [InlineData("C:\\path quote \\\" text", "\"C:\\path quote \\\\\" text\"")]
+    public async Task UnstyledQuotedTextKeepsItsLiteralPayload(string value, string notation)
+    {
+        using var input = MatrixInput(Annotated($"<mtext>{value}</mtext>", notation));
+        var run = Assert.Single(ReadParagraph(await ConvertBytes(input)).Descendants(Math + "r"));
+        Assert.NotNull(run.Element(Math + "rPr")?.Element(Math + "nor"));
+        var text = Assert.Single(run.Elements(Math + "t"));
+        Assert.Equal(value, text.Value);
+        Assert.Equal("preserve", (string?)text.Attribute(XNamespace.Xml + "space"));
+    }
+
+    [Fact]
+    public async Task AnEscapedQuoteDoesNotExposeAClosingBraceInsideAFractionOperand()
+    {
+        const string presentation = """
+            <mfrac><mrow><mtext>quote " }</mtext><mo>+</mo><mi>a</mi></mrow><mi>b</mi></mfrac>
+            """;
+        using var input = MatrixInput(Annotated(presentation, """{"quote \" }" + a} over b"""));
+        var fraction = Assert.Single(ReadParagraph(await ConvertBytes(input)).Descendants(Math + "f"));
+        Assert.Equal(["quote \" }", "+", "a"], fraction.Element(Math + "num")!.Descendants(Math + "t").Select(t => t.Value));
+        Assert.Equal("b", fraction.Element(Math + "den")?.Value);
+    }
+
+    [Fact]
+    public async Task AnEscapedQuoteDoesNotExposeALineBreakInsideAnEquationLabel()
+    {
+        const string presentation = """
+            <mtable><mtr><mtd><mtext>quote " newline }</mtext></mtd></mtr><mtr><mtd><mi>a</mi></mtd></mtr></mtable>
+            """;
+        const string notation = """
+            "quote \" newline }" newline a
+            """;
+        using var input = MatrixInput(Annotated(presentation, notation));
+        var equation = Assert.Single(ReadParagraph(await ConvertBytes(input)).Descendants(Math + "eqArr"));
+        Assert.Equal(["quote \" newline }", "a"], equation.Elements(Math + "e").Select(e => e.Value));
+    }
+
+    [Theory]
+    [InlineData("\"word\"", "Word")]
+    [InlineData("\"word\"", "  word  ")]
+    [InlineData("\"word", "word")]
+    [InlineData("\"word\\\"", "word\\")]
+    [InlineData("\"word\"\"extra\"", "word")]
+    public async Task DifferentOrIncompleteQuotedTextCannotAuthorizeAnEquation(string notation, string value)
+    {
+        using var input = MatrixInput(Annotated($"<mtext>{value}</mtext>", notation));
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Contains("StarMath authoring expression", failure.Diagnostic.Message);
+
+        input.Position = 0;
+        var sink = new DiagnosticSink();
+        var output = ReadParagraph(await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(failure.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        Assert.Empty(output.Descendants(Math + "oMath"));
+    }
+
+    [Theory]
     [InlineData("italic a")]
     [InlineData("nitalic a")]
     [InlineData("bold b")]
