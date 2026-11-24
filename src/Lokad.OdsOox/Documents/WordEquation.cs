@@ -7,6 +7,7 @@ namespace Lokad.OdsOox;
 internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReservation memory) : IDisposable
 {
     private const string MathMl = "http://www.w3.org/1998/Math/MathML";
+    private const int MaximumMathDepth = 64;
     private const string OfficeMath = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
     public static bool IsMathRoot(XmlPart xml) => xml.Is(MathMl, "math");
@@ -163,13 +164,19 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 await End().ConfigureAwait(false);
                 return;
             }
-            if (node.PreserveGrouping)
+            if (node.PreserveGrouping && node.Product?.Fraction != FractionLayout.Linear)
             {
                 await Start("box").ConfigureAwait(false);
                 await Start("e").ConfigureAwait(false);
-                await WriteChildrenAsync(node.Children).ConfigureAwait(false);
+                if (node.Product is { } grouped) { await WriteNodeAsync(grouped).ConfigureAwait(false); }
+                else { await WriteChildrenAsync(node.Children).ConfigureAwait(false); }
                 await End().ConfigureAwait(false);
                 await End().ConfigureAwait(false);
+                return;
+            }
+            if (node.Product is { } product)
+            {
+                await WriteNodeAsync(product).ConfigureAwait(false);
                 return;
             }
             switch (node.Name)
@@ -179,7 +186,8 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                     if (node.Fraction != FractionLayout.Bar)
                     {
                         await Start("fPr").ConfigureAwait(false);
-                        await Value("type", node.Fraction == FractionLayout.NoBar ? "noBar" : "skw").ConfigureAwait(false);
+                        await Value("type", node.Fraction switch
+                        { FractionLayout.NoBar => "noBar", FractionLayout.Linear => "lin", _ => "skw" }).ConfigureAwait(false);
                         await End().ConfigureAwait(false);
                     }
                     await Argument("num", node.Children[0]).ConfigureAwait(false);
@@ -433,7 +441,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         }
     }
 
-    internal enum FractionLayout { Bar, NoBar, Skewed }
+    internal enum FractionLayout { Bar, NoBar, Skewed, Linear }
 
     internal sealed record Node(string Name, string? Text, string Style, IReadOnlyList<Node> Children)
     {
@@ -443,6 +451,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         public IReadOnlyList<ColumnAlignment> Alignments { get; init; } = [];
         public MatrixLayout? Matrix { get; set; }
         public FractionLayout Fraction { get; init; }
+        public Node? Product { get; set; }
         public Accent? Accent { get; init; }
         public OperatorSymbol? Symbol { get; init; }
         public OperatorApplication? Application { get; set; }
@@ -478,7 +487,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
         {
             var reader = xml.Reader;
             var name = reader.LocalName;
-            if (nesting == 64 || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
+            if (nesting == MaximumMathDepth || nesting != 0 && name == "math" || reader.NamespaceURI != MathMl || name is not ("math" or "semantics" or "mrow"
                 or "mi" or "mn" or "mo" or "mtext" or "mfenced" or "mfrac" or "msqrt" or "mroot" or "msub" or "msup" or "msubsup"
                 or "mtable" or "mtr" or "mtd" or "mover" or "munder" or "munderover" or "mmultiscripts" or "mprescripts" or "none"))
             {
@@ -797,7 +806,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 {
                     if (fence is not null && edge || separatorToken || form is not null && edge || edge && stretchy == "true")
                     { xml.Unsupported("This MathML operator qualifier has no native delimiter layout; the operator text is retained."); }
-                    else if (stretchy is null && value is not ("+" or "-" or "−" or "=" or "×" or "÷" or "*" or "/"
+                    else if (stretchy is null && value is not ("+" or "-" or "−" or "=" or "×" or "÷" or "*" or "∗" or "/" or "∖"
                         or "<" or ">" or "≤" or "≥" or "≠" or "±" or "∓" or "·" or "⋅"))
                     { xml.Unsupported("This operator's default MathML layout is unqualified; the operator text is retained."); }
                 }

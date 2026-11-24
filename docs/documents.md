@@ -528,6 +528,9 @@ Fixed and growing edges keep their sizes independently, including nested pairs.
 Fractions keep their bar, zero thickness or bevel. Custom thickness or argument alignment
 requires loss permission. Verified StarMath `over`, `frac` and `wideslash` keep their
 operand grouping, and `binom` keeps its two editable stacked rows.
+Verified StarMath `/` and `slash` use editable linear fractions. Multiplication,
+division, and fixed reverse slashes retain their glyphs and grouping. `widebslash`
+requires loss permission and keeps both operands with a fixed reverse slash.
 
 MathML tables become editable matrices. Short rows pad with empty cells. Matrix
 columns preserve consistent alignment from table, row and cell declarations.

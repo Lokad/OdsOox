@@ -16,6 +16,11 @@ internal sealed partial class WordEquation
             "arccos", "arccot", "arcosh", "arcoth", "arcsin", "arctan", "arsinh", "artanh",
             "cos", "cosh", "cot", "coth", "exp", "ln", "log", "sin", "sinh", "tan", "tanh"
         ];
+        private static readonly (string Token, string Glyph)[] ProductOperators =
+        [
+            ("/", "/"), ("slash", "/"), ("times", "×"), ("cdot", "⋅"), ("*", "∗"), ("div", "÷"),
+            ("bslash", "∖"), ("setminus", "∖"), ("widebslash", "∖")
+        ];
 
         // Writer prefers the saved StarMath annotation when it differs from the
         // presentation tree. Verify the intersection whose token and grouping
@@ -25,6 +30,9 @@ internal sealed partial class WordEquation
             var cancellationToken = context.CancellationToken;
             var offset = 0;
             var unqualifiedStackAlignment = false;
+            var fixedReverseSlash = false;
+            var hasProduct = false;
+            var productNesting = 0;
             var mayHaveLines = expression.Matrix is not null
                 ? notation.AsSpan().Contains("newline", StringComparison.OrdinalIgnoreCase)
                 : notation.AsSpan().TrimEnd(" \t\r\n").EndsWith("newline", StringComparison.OrdinalIgnoreCase);
@@ -35,9 +43,11 @@ internal sealed partial class WordEquation
                 (1, true) when expression.Matrix is null || StartsTableTerm() => MatchSingleLine(expression),
                 _ => expression.Matrix is { Columns.Count: 1 } lines && MatchLines(expression, lines) ? expression : null
             };
-            if (matched is null || !Complete()) { return null; }
+            if (matched is null || !Complete() || hasProduct && !FitsMathDepth(matched, MaximumMathDepth)) { return null; }
             if (unqualifiedStackAlignment)
             { context.Unsupported("A StarMath stack uses native Word array alignment instead of its authored column alignment."); }
+            if (fixedReverseSlash)
+            { context.Unsupported("A StarMath wide reverse slash uses a fixed reverse slash; both operands remain editable."); }
             return matched;
 
             bool Match(Node node, int enclosingPrecedence)
@@ -97,7 +107,7 @@ internal sealed partial class WordEquation
             }
 
             bool ContinuesSum(int position)
-                => position < notation.Length && (notation[position] is '+' or '-' or '*' or '/' or '&'
+                => position < notation.Length && (notation[position] is '+' or '-' or '&' || AtProductOperator(position)
                     || ScriptToken(position, out _) is not null || At(position, "over")
                     || AtIdentifier(position, "wideslash", StringComparison.OrdinalIgnoreCase)
                     || AtIdentifier(position, "overbrace", StringComparison.OrdinalIgnoreCase)
@@ -108,6 +118,7 @@ internal sealed partial class WordEquation
                 // Writer folds these product operators from the left. The
                 // right operand is still one power or an explicit group.
                 SkipSpace(ref offset);
+                if (HasProductHead(node)) { return Match(node, 0); }
                 return (node.Name == "mfrac" || BraceAnnotation(node) is not null)
                     && offset < notation.Length && notation[offset] != '{' ? Match(node, 0) : Power(node);
             }
@@ -579,6 +590,14 @@ internal sealed partial class WordEquation
                 }
                 if (IsJuxtaposition(nodes)) { return Juxtaposition(nodes, enclosingPrecedence, owner); }
                 if (nodes.Count % 2 == 0) { return false; }
+                if (owner is not null && HasProductHead(owner))
+                {
+                    var index = 0;
+                    if (enclosingPrecedence >= 3 || ReadProduct(nodes, ref index, false) is not { } product || index != nodes.Count) { return false; }
+                    owner.Product = product;
+                    hasProduct = true;
+                    return true;
+                }
                 for (var index = 1; index < nodes.Count; index += 2)
                 {
                     if (OperatorPrecedence(nodes[index]) <= enclosingPrecedence) { return false; }
@@ -599,6 +618,123 @@ internal sealed partial class WordEquation
                 }
                 return true;
             }
+
+            Node? ReadProduct(IReadOnlyList<Node> nodes, ref int index, bool grouped)
+            {
+                if (productNesting == MaximumMathDepth) { return null; }
+                productNesting++;
+                try
+                {
+                    if (ReadProductOperand(nodes, ref index, true, grouped) is not { } left) { return null; }
+                    List<Node>? row = null;
+                    while (index < nodes.Count)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        SkipSpace(ref offset);
+                        if (offset == notation.Length || notation[offset] == '}') { break; }
+                        var op = nodes[index++];
+                        if (!TakeProductOperator(op) || ReadProductOperand(nodes, ref index, false, false) is not { } right) { return null; }
+                        if (op.Text == "/")
+                        {
+                            Admit(512);
+                            var numerator = row is null ? left : new Node("mrow", null, "", row);
+                            left = new Node("mfrac", null, "", [numerator, right]) { Fraction = FractionLayout.Linear };
+                            row = null;
+                        }
+                        else
+                        {
+                            if (row is null)
+                            {
+                                Admit(512);
+                                row = [left];
+                            }
+                            Admit(64);
+                            row.Add(op);
+                            row.Add(right);
+                        }
+                    }
+                    return row is null ? left : new Node("mrow", null, "", row);
+                }
+                finally { productNesting--; }
+            }
+
+            Node? ReadProductOperand(IReadOnlyList<Node> nodes, ref int index, bool first, bool grouped)
+            {
+                if (index == nodes.Count || nodes[index].Name == "mo") { return null; }
+                var node = nodes[index];
+                SkipSpace(ref offset);
+                if (first && HasProductHead(node)) { return Match(node, 0) ? nodes[index++] : null; }
+                if (offset < notation.Length && notation[offset] == '{')
+                {
+                    var following = AfterGroup(offset);
+                    if (following < 0) { return null; }
+                    // The opening braces may instead cover the numerator of a
+                    // stored fraction or the base of an explicitly scripted atom.
+                    if (first && BeginsStoredProductTail(node, following)) { return Match(node, 0) ? nodes[index++] : null; }
+                    if (ScriptToken(following, out _) is null)
+                    {
+                        offset++;
+                        if (ReadProduct(nodes, ref index, true) is not { } group || !Take("}")) { return null; }
+                        if (group is { Name: "mrow", Children.Count: > 1 }) { group.PreserveGrouping = true; }
+                        return group;
+                    }
+                }
+                if (grouped && node.Name is ("mrow" or "mtd") && !IsSignedRow(node))
+                {
+                    // A sum can be a single power only when these braces
+                    // cover it completely before the next product operator.
+                    if (!Match(node, 0)) { return null; }
+                    SkipSpace(ref offset);
+                    return At(offset, "}") ? nodes[index++] : null;
+                }
+                var matched = first && (node.Name == "mfrac" || BraceAnnotation(node) is not null) ? Match(node, 0) : Power(node);
+                return matched ? nodes[index++] : null;
+            }
+
+            bool BeginsStoredProductTail(Node node, int position)
+                => node.Name == "mfrac" && (node.Fraction == FractionLayout.Bar ? At(position, "over")
+                    : node.Fraction == FractionLayout.Skewed && AtIdentifier(position, "wideslash", StringComparison.OrdinalIgnoreCase))
+                    || BraceAnnotation(node) is { } brace && AtIdentifier(position, brace.Command, StringComparison.OrdinalIgnoreCase);
+
+            static bool HasProductHead(Node node)
+                => node.Name is ("mrow" or "mtd") && node.Children.Count >= 3 && IsProductOperator(node.Children[1]);
+
+            static bool IsProductOperator(Node node)
+                => node is { Name: "mo", Style: "p", Role: FenceRole.None, Text: "/" or "×" or "⋅" or "∗" or "÷" or "∖" };
+
+            bool TakeProductOperator(Node node)
+            {
+                if (!IsProductOperator(node)) { return false; }
+                foreach (var (token, glyph) in ProductOperators)
+                {
+                    if (node.Text != glyph || !AtProductToken(offset, token)) { continue; }
+                    offset += token.Length;
+                    fixedReverseSlash |= token == "widebslash";
+                    return true;
+                }
+                return false;
+            }
+
+            bool AtProductOperator(int position)
+            {
+                foreach (var (token, _) in ProductOperators)
+                { if (AtProductToken(position, token)) { return true; } }
+                return false;
+            }
+
+            bool AtProductToken(int position, string token)
+                => char.IsAsciiLetter(token[0]) ? AtIdentifier(position, token, StringComparison.OrdinalIgnoreCase) : At(position, token);
+
+            bool FitsMathDepth(Node node, int remaining)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (remaining == 0) { return false; }
+                if (node.Product is { } product) { return FitsMathDepth(product, remaining - 1); }
+                foreach (var child in node.Fence?.Arguments ?? node.Children)
+                { if (!FitsMathDepth(child, remaining - 1)) { return false; } }
+                return true;
+            }
+
             bool Juxtaposition(IReadOnlyList<Node> terms, int enclosingPrecedence, Node? owner)
             {
                 // StarMath places adjacent complete relations in a row. Braces
