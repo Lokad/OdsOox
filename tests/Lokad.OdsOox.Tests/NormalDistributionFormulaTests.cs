@@ -62,6 +62,11 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("GAMMA(-3+2^-51)", "STANDARDIZE(", false)]
     [InlineData("GAMMALN(2-2^-52)", "_xlfn.GAMMALN.PRECISE(", false)]
     [InlineData("SUMPRODUCT(COM.MICROSOFT.GAMMALN.PRECISE([.A2:.E2]))", "_xlfn.GAMMALN.PRECISE(", true)]
+    [InlineData("GAMMADIST([.A2];[.B2];[.C2])", "_xlfn.ERFC.PRECISE(", false)]
+    [InlineData("COM.MICROSOFT.GAMMA.DIST([.A2];[.B2];[.C2];[.D2])", "D2", false)]
+    [InlineData("GAMMADIST(0;0.5;1;FALSE())", "#DIV/0!", false)]
+    [InlineData("GAMMADIST(3E31;1E32;0.3;FALSE())", "134217729*", false)]
+    [InlineData("SUMPRODUCT(GAMMADIST([.A2:.E2];[.A3:.C3];1))", "_xlfn.SEQUENCE(", true)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -95,6 +100,8 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.EXPON.DIST(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("GAMMA()", ConversionFailure.InvalidInput)]
     [InlineData("GAMMALN(1;2)", ConversionFailure.InvalidInput)]
+    [InlineData("GAMMADIST(1;2)", ConversionFailure.InvalidInput)]
+    [InlineData("COM.MICROSOFT.GAMMA.DIST(1;2;3)", ConversionFailure.InvalidInput)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");

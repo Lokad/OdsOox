@@ -10,7 +10,8 @@ internal sealed partial class OpenFormula
         or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV"
         or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
         or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
-        or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE";
+        or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
+        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST";
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -25,8 +26,9 @@ internal sealed partial class OpenFormula
             "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
                 or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE" => (1, 1),
             "COM.MICROSOFT.NORM.S.DIST" => (2, 2),
-            "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST" => (4, 4),
-            "NORMDIST" => (3, 4),
+            "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
+                or "COM.MICROSOFT.GAMMA.DIST" => (4, 4),
+            "NORMDIST" or "GAMMADIST" => (3, 4),
             "LOGNORMDIST" => (1, 4),
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
             "POISSON" or "EXPONDIST" => (2, 3),
@@ -57,6 +59,8 @@ internal sealed partial class OpenFormula
                 => CompileExponential(scope, value, Read(1, "rate"), count == 2 ? "1" : Read(2, "c")),
             "GAMMA" => CompileGamma(scope, value),
             "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE" => CompileLogGamma(scope, value),
+            "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" => CompileGammaDistribution(scope, value, Read(1, "shape"),
+                Read(2, "scale"), count == 3 ? "1" : Read(3, "c"), call.Name == "COM.MICROSOFT.GAMMA.DIST"),
             // The error function preserves the centered probability near zero.
             "GAUSS" => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)",
             _ => Distribution()
