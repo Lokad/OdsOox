@@ -123,7 +123,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family)
     {
         var patch = new StylePatch();
-        var font = new FontPatch { Latin = new() { StylesDocument = document } };
+        var automatic = property == "text-properties" ? xml.Reader.GetAttribute("use-window-font-color", Style) : null;
+        var font = new FontPatch
+        {
+            Latin = new() { StylesDocument = document },
+            AutomaticColor = automatic is null ? null : Boolean(automatic.AsSpan().Trim(" \t\r\n"))
+        };
         BorderSide? allBorders = null;
         long? allShapePadding = null;
         var breakSeen = false;
@@ -140,7 +145,14 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 {
                     if (ReadFontProfile(ns, name, value)) { }
                     else if (ns == Fo && name == "color") { font = font with { Color = Color(value) }; }
-                    else if (ns == Style && name == "use-window-font-color") { font = font with { AutomaticColor = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
+                    else if (ns == Style && name == "use-window-font-color") { }
+                    else if (name == "opacity" && ns is DocumentTheme.SourceNamespace or Draw)
+                    {
+                        var opacity = OdfOpacity.Read(value, context);
+                        // Calc saves zero with its automatic-color selector.
+                        if (opacity != 100000 && !(opacity == 0 && font.AutomaticColor == true))
+                        { UnsupportedProperty(); }
+                    }
                     else if (ns == Style && name == "text-underline-style")
                     {
                         font = font with { UnderlineStyle = Choice(value, "solid", "none") ? "solid" : "none" };

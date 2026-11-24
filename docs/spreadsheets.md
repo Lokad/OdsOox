@@ -188,6 +188,8 @@ pictures that need multiple script fonts also require loss permission; a fixed l
 using one font is supported. Relative font sizes and explicit script-type overrides are unmapped.
 
 `style:use-window-font-color` selects native automatic text color independently of `fo:color`.
+Explicit 100% opacity and Calc's zero-opacity marker paired with an explicit automatic-color
+selector use native opaque text. Other text opacity values require loss permission.
 RGB continues to inherit while automatic color is active; an authored `false` restores that RGB,
 or black when none is bound. This applies to cell fonts, rich spans, notes and conditional colors.
 The flattened native styles do not retain dormant RGB for future style edits. Automatic color is

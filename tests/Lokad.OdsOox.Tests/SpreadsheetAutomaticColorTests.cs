@@ -149,6 +149,60 @@ public sealed class SpreadsheetAutomaticColorTests
         await ConversionAdmissionAssertions.SweepAsync(fixture.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
+    private const string CalcTextOpacity = "xmlns:o=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" ";
+    private const string LegacyTextOpacity = "xmlns:d=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" ";
+    private const string Automatic = "style:use-window-font-color=\"true\"";
+
+    [Theory]
+    [InlineData(CalcTextOpacity + "o:opacity=\"0%\"", Automatic)]
+    [InlineData(CalcTextOpacity + "o:opacity=\"0.000%\"", Automatic + " fo:color=\"#990033\"")]
+    [InlineData(CalcTextOpacity + "o:opacity=\"100%\"", "fo:color=\"#990033\"")]
+    [InlineData(LegacyTextOpacity + "d:opacity=\"0%\"", Automatic)]
+    [InlineData(LegacyTextOpacity + "d:opacity=\"100.00%\"", "")]
+    public async Task SavedOpaqueTextPropertiesReuseTheExistingFont(string opacity, string formatting)
+    {
+        using var source = Source(opacity + " " + formatting);
+        using var control = Source(formatting);
+        using var actual = await SpreadsheetFormulaTests.Convert(source);
+        using var expected = await SpreadsheetFormulaTests.Convert(control);
+        Assert.Equal(expected.ToArray(), actual.ToArray());
+    }
+
+    [Theory]
+    [InlineData("0%", "fo:color=\"#990033\"")]
+    [InlineData("0%", "style:use-window-font-color=\"false\"")]
+    [InlineData("50%", Automatic)]
+    public async Task ExplicitTranslucencyRequiresLossPermission(string opacity, string formatting)
+    {
+        using var source = Source(CalcTextOpacity + "o:opacity=\"" + opacity + "\" " + formatting);
+        using var control = Source(formatting);
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var expected = await SpreadsheetFormulaTests.Convert(control);
+        Assert.Equal(expected.ToArray(), output.ToArray());
+        Assert.Contains("}opacity", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("-0.01%")]
+    [InlineData("100.001%")]
+    [InlineData("50")]
+    public async Task MalformedTextOpacityIsInvalidEvenWithLossPermission(string opacity)
+    {
+        using var source = Source(CalcTextOpacity + "o:opacity=\"" + opacity + "\" " + Automatic);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+            new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+    }
+
     private static JsonElement Intent(string color) => JsonSerializer.SerializeToElement(new { sheet = "Colors", fontFaces = new[] { new { cell = "A1", color } } });
     private static MemoryStream Source(string attributes) => SpreadsheetStyleTests.Package("", "<office:automatic-styles><style:style style:name=\"P\" style:family=\"table-cell\"><style:text-properties " + attributes + "/></style:style></office:automatic-styles>", Table(" table:style-name=\"P\""));
     private static string Table(string attributes) => "<table:table table:name=\"Colors\"><table:table-column/><table:table-row><table:table-cell" + attributes + " office:value-type=\"string\"><text:p>keep</text:p></table:table-cell></table:table-row></table:table>";
