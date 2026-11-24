@@ -387,6 +387,12 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 }
                 if (!matrix.Stack) { await End().ConfigureAwait(false); }
             }
+            if (matrix.TrailingEmptyLine)
+            {
+                if (!matrix.Stack) { await Start("mr").ConfigureAwait(false); }
+                await Empty("e").ConfigureAwait(false);
+                if (!matrix.Stack) { await End().ConfigureAwait(false); }
+            }
             await End().ConfigureAwait(false);
         }
 
@@ -570,7 +576,9 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                             starMathSeen = true;
                             xml.CheckAttributes(("", "encoding"));
                             var notation = await ReadLeafAsync(xml, false).ConfigureAwait(false);
-                            if (children.Count != 1 || notation is null || !MatchesStarMath(children[0], notation))
+                            if (children.Count == 1 && notation is not null && VerifyStarMath(children[0], notation) is { } verified)
+                            { children[0] = verified; }
+                            else
                             {
                                 context.Unsupported("The StarMath authoring expression cannot be verified against MathML; the editable equation is omitted.");
                                 available = false;

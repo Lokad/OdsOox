@@ -534,6 +534,8 @@ columns preserve consistent alignment from table, row and cell declarations.
 Conflicting alignment uses the table default with a diagnostic. A verified StarMath
 stack becomes a Word equation array. Stack alignment overrides require loss permission,
 as do spanning cells and labeled rows.
+StarMath `newline` keeps each authored line, including blank lines. Centered lines use
+an equation array. Uniform left or right alignment uses a single-column matrix.
 
 Explicit fixed hats, dots and tildes, stretched vector arrows, and spanning overlines
 and underlines stay editable. Stretched hats and fixed-width vector arrows require

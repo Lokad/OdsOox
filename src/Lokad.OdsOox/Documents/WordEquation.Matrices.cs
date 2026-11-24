@@ -4,7 +4,10 @@ internal sealed partial class WordEquation
 {
     internal enum ColumnAlignment { Unspecified, Center, Left, Right, Conflict }
 
-    internal sealed record MatrixLayout(IReadOnlyList<ColumnAlignment> Columns, bool HasColumnAlignment, bool Stack);
+    internal sealed record MatrixLayout(IReadOnlyList<ColumnAlignment> Columns, bool HasColumnAlignment, bool Stack)
+    {
+        public bool TrailingEmptyLine { get; init; }
+    }
 
     private static ColumnAlignment CellAlignment(IReadOnlyList<ColumnAlignment> table, Node row, int column)
     {

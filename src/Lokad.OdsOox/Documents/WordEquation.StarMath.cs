@@ -20,15 +20,25 @@ internal sealed partial class WordEquation
         // Writer prefers the saved StarMath annotation when it differs from the
         // presentation tree. Verify the intersection whose token and grouping
         // semantics are identical before using that tree.
-        private bool MatchesStarMath(Node expression, string notation)
+        private Node? VerifyStarMath(Node expression, string notation)
         {
             var cancellationToken = context.CancellationToken;
             var offset = 0;
             var unqualifiedStackAlignment = false;
-            if (!Match(expression, 0) || !Complete()) { return false; }
+            var mayHaveLines = expression.Matrix is not null
+                ? notation.AsSpan().Contains("newline", StringComparison.OrdinalIgnoreCase)
+                : notation.AsSpan().TrimEnd(" \t\r\n").EndsWith("newline", StringComparison.OrdinalIgnoreCase);
+            var lineSyntax = mayHaveLines ? ReadLineSyntax() : default;
+            var matched = lineSyntax switch
+            {
+                (0, _) => Match(expression, 0) ? expression : null,
+                (1, true) when expression.Matrix is null || StartsTableTerm() => MatchSingleLine(expression),
+                _ => expression.Matrix is { Columns.Count: 1 } lines && MatchLines(expression, lines) ? expression : null
+            };
+            if (matched is null || !Complete()) { return null; }
             if (unqualifiedStackAlignment)
             { context.Unsupported("A StarMath stack uses native Word array alignment instead of its authored column alignment."); }
-            return true;
+            return matched;
 
             bool Match(Node node, int enclosingPrecedence)
             {
@@ -264,7 +274,7 @@ internal sealed partial class WordEquation
                     };
                     var closing = FenceToken(fence.Close, false);
                     return fence.Close == pairedClose && fence.Arguments.Count == 1 && Take(FenceToken(fence.Open, true))
-                        && MatchArgument(fence.Arguments[0], closing, null) && Take(closing);
+                        && MatchArgument(fence.Arguments[0], closing, null, 0) && Take(closing);
                 }
                 if (fence.Growth != FenceGrowth.Growing) { return false; }
                 if (fence.Open == "|" && fence.Close == "|" && fence.Arguments.Count == 1 && Take("abs"))
@@ -277,7 +287,7 @@ internal sealed partial class WordEquation
                 for (var index = 0; index < arguments.Count; index++)
                 {
                     if (index != 0 && (separator != "|" || !Take("mline"))) { return false; }
-                    if (!MatchArgument(arguments[index], "right", "mline")) { return false; }
+                    if (!MatchArgument(arguments[index], "right", "mline", 0)) { return false; }
                 }
                 if (!Take("right") || !Take(FenceToken(fence.Close, false))) { return false; }
                 if (pending is { } split) { node.Fence = fence with { Separator = split.Separator, Arguments = split.Arguments }; }
@@ -312,10 +322,7 @@ internal sealed partial class WordEquation
                     for (var column = 0; column < row.Children.Count; column++)
                     {
                         if (column != 0 && !Take("#")) { return false; }
-                        var alignment = Take("alignl") ? ColumnAlignment.Left
-                            : Take("alignr") ? ColumnAlignment.Right : ColumnAlignment.Center;
-                        if (alignment == ColumnAlignment.Center) { _ = Take("alignc"); }
-                        if (alignment != CellAlignment(node.Alignments, row, column) || !MatchArgument(row.Children[column], "}", "#"))
+                        if (ReadAlignment() != CellAlignment(node.Alignments, row, column) || !MatchArgument(row.Children[column], "}", "#", 0))
                         { return false; }
                     }
                 }
@@ -327,18 +334,113 @@ internal sealed partial class WordEquation
                 }
                 return true;
             }
-            bool MatchArgument(Node node, string close, string? separator)
+
+            (int Breaks, bool Trailing) ReadLineSyntax()
+            {
+                var breaks = 0;
+                var quoted = false;
+                var functionName = false;
+                for (var position = 0; position < notation.Length; position++)
+                {
+                    if (position % 4096 == 0) { cancellationToken.ThrowIfCancellationRequested(); }
+                    var character = notation[position];
+                    if (character == '"') { quoted = !quoted; functionName = false; }
+                    if (quoted) { continue; }
+                    if (character == '{')
+                    {
+                        var following = AfterGroup(position);
+                        if (following < 0) { return default; }
+                        position = following - 1;
+                        functionName = false;
+                        continue;
+                    }
+                    if (!char.IsLetter(character) || position != 0 && (char.IsLetter(notation[position - 1]) || notation[position - 1] == '%'))
+                    { continue; }
+                    if (!functionName && AtIdentifier(position, "newline", StringComparison.OrdinalIgnoreCase))
+                    {
+                        breaks++;
+                        var end = position + "newline".Length;
+                        SkipSpace(ref end);
+                        if (end == notation.Length) { return (breaks, true); }
+                    }
+                    functionName = !functionName && AtIdentifier(position, "func", StringComparison.OrdinalIgnoreCase);
+                }
+                return (breaks, false);
+            }
+
+            bool StartsTableTerm()
+            {
+                _ = ReadAlignment();
+                SkipSpace(ref offset);
+                var table = AtIdentifier(offset, "matrix", StringComparison.OrdinalIgnoreCase)
+                    || AtIdentifier(offset, "stack", StringComparison.OrdinalIgnoreCase)
+                    || AtIdentifier(offset, "binom", StringComparison.OrdinalIgnoreCase);
+                offset = 0;
+                return table;
+            }
+
+            Node? MatchSingleLine(Node node)
+            {
+                var alignment = ReadAlignment();
+                if (node is not { Name: "mrow", Children.Count: 0 } && !MatchArgument(node, null, "newline", 0)) { return null; }
+                if (!TakeIdentifier("newline", StringComparison.OrdinalIgnoreCase) || !Complete()) { return null; }
+                Admit(1536);
+                var centered = alignment == ColumnAlignment.Center;
+                return new Node("mtable", null, "", [new Node("mtr", null, "", [node])])
+                { Matrix = new([alignment], !centered, centered) { TrailingEmptyLine = true } };
+            }
+
+            bool MatchLines(Node node, MatrixLayout matrix)
+            {
+                // Writer omits the pending last blank line from MathML.
+                var append = lineSyntax.Trailing && node.Children.Count == lineSyntax.Breaks;
+                if (!append && node.Children.Count != lineSyntax.Breaks + 1) { return false; }
+                for (var index = 0; index < node.Children.Count; index++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (index != 0 && !TakeIdentifier("newline", StringComparison.OrdinalIgnoreCase)) { return false; }
+                    var row = node.Children[index];
+                    if (row.Children is not [var cell] || ReadAlignment() != CellAlignment(node.Alignments, row, 0)) { return false; }
+                    if (cell.Children is [] or [{ Name: "mrow", Children.Count: 0 }]) { continue; }
+                    var expression = cell.Children is [var child] ? child : cell;
+                    if (!MatchArgument(expression, null, "newline", 0)) { return false; }
+                }
+                if (append && !TakeIdentifier("newline", StringComparison.OrdinalIgnoreCase)) { return false; }
+                // A centered list of lines uses an equation array. A uniform side
+                // alignment uses the native column alignment of a single-column matrix.
+                node.Matrix = matrix with { Stack = !matrix.HasColumnAlignment, TrailingEmptyLine = append };
+                return true;
+            }
+
+            ColumnAlignment ReadAlignment()
+            {
+                if (Take("alignl")) { return ColumnAlignment.Left; }
+                if (Take("alignr")) { return ColumnAlignment.Right; }
+                _ = Take("alignc");
+                return ColumnAlignment.Center;
+            }
+
+            bool MatchArgument(Node node, string? close, string? separator, int enclosingPrecedence)
             {
                 var start = offset;
                 SkipSpace(ref start);
                 // The token after the braces distinguishes a fraction numerator
                 // from an entire cell or delimited argument.
-                if (start == notation.Length || notation[start] != '{') { return Match(node, 0); }
+                if (start == notation.Length || notation[start] != '{') { return Match(node, enclosingPrecedence); }
                 var following = AfterGroup(start);
                 if (following < 0) { return false; }
-                var boundary = At(following, close) || separator is not null
-                    && (separator == "#" ? following < notation.Length && notation[following] == '#' : At(following, separator));
-                return boundary ? Group(node) : Match(node, 0);
+                var boundary = close is null ? following == notation.Length : At(following, close);
+                boundary |= separator switch
+                {
+                    null => false,
+                    "#" => following < notation.Length && notation[following] == '#',
+                    "newline" => AtIdentifier(following, "newline", StringComparison.OrdinalIgnoreCase),
+                    _ => At(following, separator)
+                };
+                // Juxtaposition handles and retains its own braces in an infix operand.
+                var groupedProduct = enclosingPrecedence > 0 && node.Name is ("mrow" or "mtd")
+                    && !IsSignedRow(node) && IsJuxtaposition(node.Children);
+                return boundary && !groupedProduct ? Group(node) : Match(node, enclosingPrecedence);
             }
 
             int AfterGroup(int start)
@@ -486,7 +588,13 @@ internal sealed partial class WordEquation
                     if (nodes[index].Name == "mo") { return false; }
                     var left = index == 0 ? enclosingPrecedence : OperatorPrecedence(nodes[index - 1]);
                     var right = index + 1 == nodes.Count ? enclosingPrecedence : OperatorPrecedence(nodes[index + 1]);
-                    if (!Match(nodes[index], Math.Max(left, right))) { return false; }
+                    var precedence = Math.Max(left, right);
+                    if (index + 1 < nodes.Count && nodes[index + 1].Text is { } token)
+                    {
+                        var following = token switch { "−" => "-", "→" => "toward", _ => token };
+                        if (!MatchArgument(nodes[index], following, null, precedence)) { return false; }
+                    }
+                    else if (!Match(nodes[index], precedence)) { return false; }
                     if (index + 1 < nodes.Count && !Match(nodes[index + 1], 0)) { return false; }
                 }
                 return true;
