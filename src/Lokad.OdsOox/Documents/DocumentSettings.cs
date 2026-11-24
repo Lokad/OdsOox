@@ -236,6 +236,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "IgnoreHiddenCharsForLineCalculation") => Property.HiddenTextLineHeight,
                     (Group.Configuration, "DoNotCaptureDrawObjsOnPage") => Property.DoNotCaptureDrawingsOnPage,
                     (Group.Configuration, "DisableOffPagePositioning") => Property.DisableOffPagePositioning,
+                    (Group.Configuration, "ImagePreferredDPI") => Property.PreferredImageDpi,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
@@ -285,7 +286,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 {
                     _ when viewArea => "long",
                     _ when databaseName => "string",
-                    Property.DatabaseCommandType or Property.RevisionRoot or Property.RevisionSession => "int",
+                    Property.DatabaseCommandType or Property.RevisionRoot or Property.RevisionSession or Property.PreferredImageDpi => "int",
                     Property.PrinterLayout => "string",
                     Property.Compression or Property.LinkUpdateMode => "short",
                     Property.RedlineProtectionKey => "base64Binary",
@@ -312,6 +313,14 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     if (!int.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var commandType))
                     { context.Invalid("A database command type is invalid for its int scalar type."); }
                     if (commandType != 0) { OmitDatabaseSetting(name); }
+                    continue;
+                }
+                if (property == Property.PreferredImageDpi)
+                {
+                    if (!int.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var dpi))
+                    { context.Invalid("ImagePreferredDPI is invalid for its int scalar type."); }
+                    if (dpi > 0)
+                    { context.Unsupported("ImagePreferredDPI sets the physical size of newly inserted pictures in Writer. Lossy conversion keeps existing pictures and uses Word's default insertion size."); }
                     continue;
                 }
                 if (property is Property.RevisionRoot or Property.RevisionSession)
@@ -635,6 +644,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
         PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
-        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, Count
+        VariableWidthNonbreakingSpace, ShrinkJustifiedLines, RowHeightIncludesBorders, DisableOffPagePositioning, UrlHyphenation, PreferredImageDpi, Count
     }
 }

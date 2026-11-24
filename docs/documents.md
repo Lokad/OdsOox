@@ -484,6 +484,11 @@ first-page frame before body blocks attaches to the first paragraph or a
 one-twip carrier. Other standalone page frames require explicit page sequences.
 Office 2019+ can display SVG without a matching raster fallback.
 
+`ImagePreferredDPI` is a signed 32-bit setting for the physical size of newly
+inserted Writer pictures. Zero and negative values use the default. Positive
+values require loss permission. The fallback preserves existing pictures and
+uses Word's normal insertion size.
+
 | Picture effect | Supported subset |
 | --- | --- |
 | Baseline shift | Composes with the surrounding text shift within ±22 inches. |

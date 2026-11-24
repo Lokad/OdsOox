@@ -38,6 +38,45 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData(" &#x9;+000 ")]
+    [InlineData("-2147483648")]
+    public async Task NonpositivePreferredImageDpiUsesTheDefaultInsertionPolicy(string value)
+    {
+        using var baseline = Source(Group("configuration-settings", ""));
+        using var source = Source(Group("configuration-settings", Item("ImagePreferredDPI", "int", value)));
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await TextDocumentConversionTests.ConvertBytes(source));
+    }
+
+    [Fact]
+    public async Task PositivePreferredImageDpiRequiresLossPermissionEvenBeforeInsertingAPicture()
+    {
+        using var baseline = Source(Group("configuration-settings", ""));
+        using var source = Source(Group("configuration-settings", Item("ImagePreferredDPI", "int", "144")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains("ImagePreferredDPI", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
+    [Theory]
+    [InlineData("string", "0")]
+    [InlineData("int", "0.0")]
+    [InlineData("int", "2147483648")]
+    [InlineData("int", "-2147483649")]
+    public async Task PreferredImageDpiRequiresASignedInteger(string type, string value)
+    {
+        using var source = Source(Group("configuration-settings", Item("ImagePreferredDPI", type, value)));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Theory]
     [InlineData("0")]
     [InlineData("1")]
     [InlineData("2")]

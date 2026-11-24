@@ -572,6 +572,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("MinRowHeightInclBorder", "boolean", "false")]
     [InlineData("DisableOffPagePositioning", "boolean", "false")]
     [InlineData("HyphenateURLs", "boolean", "false")]
+    [InlineData("ImagePreferredDPI", "int", "0")]
     [InlineData("SmallCapsPercentage66", "boolean", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "true")]
     [InlineData("AddParaSpacingToTableCells", "boolean", "true")]
