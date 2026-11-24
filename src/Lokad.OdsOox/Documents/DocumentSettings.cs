@@ -217,6 +217,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "ClippedPictures") => Property.ClippedPictures,
                     (Group.Configuration, "NoClippingWithWrapPolygon") => Property.NoClippingWithWrapPolygon,
                     (Group.Configuration, "BackgroundParaOverDrawings") => Property.BackgroundParaOverDrawings,
+                    (Group.Configuration, "PaintHellOverHeaderFooter") => Property.PaintHellOverHeaderFooter,
                     (Group.Configuration, "TableRowKeep") => Property.TableRowKeep,
                     (Group.Configuration, "IgnoreTabsAndBlanksForLineCalculation") => Property.WhitespaceLineHeight,
                     (Group.Configuration, "IgnoreHiddenCharsForLineCalculation") => Property.HiddenTextLineHeight,
@@ -417,6 +418,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ClippedPictures: HasFloatingPictureClippingPolicy = true; break;
                     case Property.NoClippingWithWrapPolygon: NoClippingWithWrapPolygon = value; break;
                     case Property.BackgroundParaOverDrawings: BackgroundParaOverDrawings = value; break;
+                    // The drawing reader checks interaction with live header/footer content for either value.
+                    case Property.PaintHellOverHeaderFooter: break;
                     case Property.TableRowKeep: TableRowKeep = value; break;
                     case Property.WhitespaceLineHeight: HasWhitespaceLineHeightPolicy = true; break;
                     case Property.HiddenTextLineHeight: IgnoreHiddenCharsForLineCalculation = value; break;
@@ -604,6 +607,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
+        PaintHellOverHeaderFooter,
         Count
     }
 }

@@ -11,6 +11,7 @@ internal static class WordSectionWriter
         var page = section.Page;
         await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
         var bindings = page.HeaderFooter;
+        var firstPage = section.FirstPage && bindings?.First == true;
         // Column-only sections retain the preceding page's header/footer selection.
         // Redefining first-page bindings here can replace an already active page header.
         if (bindings is not null && section.Start != "continuous")
@@ -21,6 +22,7 @@ internal static class WordSectionWriter
                 (true, "default", bindings.Footer), (true, "even", bindings.FooterEven), (true, "first", bindings.FooterFirst)
             })
             {
+                if (story?.Display == true && (type != "first" || firstPage)) { story.Referenced = true; }
                 await DocxWriter.Start(writer, footer ? "footerReference" : "headerReference").ConfigureAwait(false);
                 await DocxWriter.Attribute(writer, "type", type).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync("r", "id", DocxWriter.Relationships, story?.Display == true ? story.Relationship : footer ? "footer0" : "header0").ConfigureAwait(false);
@@ -101,7 +103,7 @@ internal static class WordSectionWriter
         // Every native section needs its own policy when form mode is enforced.
         if (formModeDeclared) { await DocxWriter.Value(writer, "formProt", section.Protected ? "1" : "0").ConfigureAwait(false); }
         if (page.Vertical is { } vertical) { await DocxWriter.Value(writer, "vAlign", vertical).ConfigureAwait(false); }
-        if (bindings is not null && section.Start != "continuous") { await DocxWriter.Value(writer, "titlePg", section.FirstPage && bindings.First ? "1" : "0").ConfigureAwait(false); }
+        if (bindings is not null && section.Start != "continuous") { await DocxWriter.Value(writer, "titlePg", firstPage ? "1" : "0").ConfigureAwait(false); }
         if (page.RightGutter) { await DocxWriter.Value(writer, "rtlGutter", "1").ConfigureAwait(false); }
         if (pageWideFootnotes)
         {

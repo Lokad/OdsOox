@@ -40,6 +40,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool checkFloatingPictureClipping;
     private bool noClippingWithWrapPolygon;
     private bool hasDrawingBehindText;
+    private bool hasBodyDrawingBehindText;
+    private bool readingReferencedPageStory;
+    private bool hasReferencedPageStoryContent;
     private bool hasParagraphOrCellShading;
     private string? tableOrRowFillPart;
     private bool hasUnqualifiedFloatingPictureClipping;
@@ -376,6 +379,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         try
         {
             stylesDocument = true;
+            readingReferencedPageStory = story.Referenced;
             frameBindings = linkedFrames?.At(story.Part);
             lists = storyLists;
             headings = storyHeadings;
@@ -398,6 +402,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             headings = previousHeadings;
             lists = previousLists;
             stylesDocument = previousStylesDocument;
+            readingReferencedPageStory = false;
             frameBindings = previousFrameBindings;
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;
@@ -481,6 +486,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
+        hasReferencedPageStoryContent |= readingReferencedPageStory;
         if (checkFrameOffsets && deletionBody is null) { hasTable = true; }
         // A leading nested table occupies the first Writer layout block of its cell.
         if (rowKeepCell is { } cell && cell.Depth == cellDepth) { rowKeepCell = cell with { Qualified = false }; }
@@ -583,6 +589,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list, DeletedParagraphEnd? historicalEnd)
     {
+        hasReferencedPageStoryContent |= readingReferencedPageStory;
         var indexStart = deletionBody is null && !stylesDocument && !textBoxStory && noteBody is null && cellDepth == 0 ? indexes.Start(xml.Position) : null;
         var indexEnd = deletionBody is null && !stylesDocument && !textBoxStory && noteBody is null && cellDepth == 0 ? indexes.End(xml.Position) : null;
         var sourceStyle = xml.Reader.GetAttribute("style-name", OdfPackage.Text);
@@ -1233,7 +1240,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (deletionBody is not null || drawing is not { Inline: false }) { return drawing; }
         if (checkFormerTextWrapping && drawing.Format.Wrap != "run-through") { hasUnqualifiedFormerTextWrapping = true; }
         if (noteBody is not null) { return drawing; }
-        if (!textBoxStory && !commentBody && drawing.BehindText) { hasDrawingBehindText = true; }
+        if (!textBoxStory && !commentBody && drawing.BehindText)
+        {
+            hasDrawingBehindText = true;
+            hasBodyDrawingBehindText |= !stylesDocument;
+        }
         if (considerWrapOnObjectPosition is { } considerWrap)
         { hasUnqualifiedWrapPosition |= !PreservesWrapPosition(drawing, considerWrap); }
         if (checkFrameOffsets)
@@ -1298,6 +1309,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     public void FinishLayoutSettings(DocumentSettings settings, bool modernLayout)
     {
+        var headerFooterMayBeCovered = hasBodyDrawingBehindText && hasReferencedPageStoryContent;
         var paintOrderMayDiffer = !settings.BackgroundParaOverDrawings && hasParagraphOrCellShading && hasDrawingBehindText;
         if (hasDrawingBehindText && tableOrRowFillPart is { } tablePart)
         {
@@ -1310,7 +1322,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !hasUnqualifiedWrapPosition && !hasUnqualifiedFormerTextWrapping && !hasUnqualifiedFloatingPictureClipping
             && !hasUnqualifiedTableRowKeep && !hasUnqualifiedWhitespaceLineHeight && !hasUnqualifiedHiddenTextLineHeight
             && unqualifiedTabPlacement == TabPlacementPolicy.None
-            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None && !paintOrderMayDiffer) { return; }
+            && unqualifiedInlineDrawingPolicies == InlineDrawingPolicies.None && !paintOrderMayDiffer && !headerFooterMayBeCovered) { return; }
         var part = context.Part;
         context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
         try
@@ -1360,6 +1372,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (paintOrderMayDiffer)
             {
                 context.Unsupported("BackgroundParaOverDrawings=false keeps background drawings visible above overlapping paragraph or cell shading. Lossy conversion retains the drawings and shading with Word's paint order.");
+            }
+            if (headerFooterMayBeCovered)
+            {
+                context.Unsupported("PaintHellOverHeaderFooter has no qualified mapping when body drawings behind text can overlap a header or footer. Lossy conversion retains both and uses Word's paint order.");
             }
             if (hasUnqualifiedWrapPosition)
             {

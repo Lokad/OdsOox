@@ -20,6 +20,7 @@ internal sealed record HeaderFooterPatch
 }
 internal sealed record DocumentStory(string Master, string Kind, bool Display, XmlSourcePosition Position, string Part, string Relationship)
 {
+    public bool Referenced { get; set; } // Set when a section activates the story.
     public bool Footer => Kind.StartsWith("footer", StringComparison.Ordinal);
     public string Type => Kind.EndsWith("-first", StringComparison.Ordinal) ? "first" : Kind.EndsWith("-left", StringComparison.Ordinal) ? "even" : "default";
 }
