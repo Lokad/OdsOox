@@ -15,6 +15,8 @@ public sealed class DocumentTextFramePictureTests
     private static readonly XNamespace Group = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
     private static readonly XNamespace Shape = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
     private static readonly XNamespace Picture = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+    private const string Padding = "fo:padding=\"18pt\" fo:padding-left=\"24pt\"";
+    private const string Border = "fo:border=\"4pt solid #000000\"";
 
     [Theory]
     [InlineData("paragraph", false)]
@@ -108,14 +110,50 @@ public sealed class DocumentTextFramePictureTests
     [Theory]
     [InlineData("run-through", "background", "frame", 12)]
     [InlineData("parallel", "foreground", "frame", 12)]
-    [InlineData("run-through", "foreground", "frame-content", 12)]
+    [InlineData("run-through", "foreground", "page", 12)]
     [InlineData("run-through", "foreground", "frame", 81)]
     public async Task IneligibleFrameRelativePicturesKeepTheInlineFallback(string wrap, string layer, string origin, int offset)
     {
-        using var input = FloatingFrame(wrap, layer, origin, offset);
+        using var input = FloatingFrame(wrap, layer, origin, offset, false);
         var sink = new DiagnosticSink();
         using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
         Assert.Contains("its own inline paragraph", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        var doc = Read(zip, "word/document.xml");
+        Assert.Empty(doc.Descendants(Group + "wgp"));
+        AssertPicture(zip, Assert.Single(doc.Descendants(W + "txbxContent")));
+    }
+
+    [Theory]
+    [InlineData("frame-content", "frame-content", "", 10, 12)]
+    [InlineData("frame-content", "frame-content", Border, 14, 16)]
+    [InlineData("frame-content", "frame-content", Padding, 34, 30)]
+    [InlineData("frame-content", "frame-content", Padding + " " + Border, 38, 34)]
+    [InlineData("frame-content", "frame", Padding + " " + Border, 38, 12)]
+    [InlineData("frame", "frame-content", Padding + " " + Border, 10, 34)]
+    public async Task ContentRelativePicturesUseOnlyTheSelectedInsets(string horizontal, string vertical, string paint, int x, int y)
+    {
+        using var input = FloatingFrame("run-through", "foreground", horizontal, vertical, 12, paint, false);
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        Assert.Contains("group resizing and stacking", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        var group = Assert.Single(Read(zip, "word/document.xml").Descendants(Group + "wgp"));
+        var picture = Assert.Single(group.Elements(Picture + "pic"));
+        var position = Assert.Single(picture.Descendants(Drawing + "off"));
+        Assert.Equal(x * 12700, (int?)position.Attribute("x"));
+        Assert.Equal(y * 12700, (int?)position.Attribute("y"));
+        AssertImage(zip, picture);
+    }
+
+    [Theory]
+    [InlineData("fo:padding-top=\"8px\"", 12)]
+    [InlineData("fo:border=\"4pt double #000000\"", 12)]
+    [InlineData(Padding + " " + Border, 59)]
+    public async Task ContentOffsetsRequireKnownInsetsAndAnInBoundsPicture(string paint, int offset)
+    {
+        using var input = FloatingFrame("run-through", "foreground", "frame", "frame-content", offset, paint, false);
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("its own inline paragraph", StringComparison.Ordinal));
         var doc = Read(zip, "word/document.xml");
         Assert.Empty(doc.Descendants(Group + "wgp"));
         AssertPicture(zip, Assert.Single(doc.Descendants(W + "txbxContent")));
@@ -178,7 +216,10 @@ public sealed class DocumentTextFramePictureTests
         Assert.Equal(Png, bytes.ToArray());
     }
 
-    private static MemoryStream FloatingFrame(string wrap, string layer, string origin, int offset, bool multiple = false)
+    private static MemoryStream FloatingFrame(string wrap, string layer, string origin, int offset, bool multiple)
+        => FloatingFrame(wrap, layer, origin, origin, offset, "", multiple);
+
+    private static MemoryStream FloatingFrame(string wrap, string layer, string horizontal, string vertical, int offset, string parentPaint, bool multiple)
     {
         var pictures = Member("Front", offset, 7);
         if (multiple) { pictures += Member("Back", 15, 2) + Member("Last", 18, 7); }
@@ -191,10 +232,10 @@ public sealed class DocumentTextFramePictureTests
             """;
         var styles = $"""
             <style:style style:name="Parent" style:family="graphic">
-              <style:graphic-properties style:wrap="run-through" style:run-through="foreground" style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page"/>
+              <style:graphic-properties style:wrap="run-through" style:run-through="foreground" style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" {parentPaint}/>
             </style:style>
             <style:style style:name="I" style:family="graphic">
-              <style:graphic-properties style:wrap="{wrap}" style:run-through="{layer}" style:horizontal-pos="from-left" style:horizontal-rel="{origin}" style:vertical-pos="from-top" style:vertical-rel="{origin}"/>
+              <style:graphic-properties style:wrap="{wrap}" style:run-through="{layer}" style:horizontal-pos="from-left" style:horizontal-rel="{horizontal}" style:vertical-pos="from-top" style:vertical-rel="{vertical}"/>
             </style:style>
             """;
         return ImagePackage(frame, styles, "", Png, "image/png");

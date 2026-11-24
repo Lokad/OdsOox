@@ -1,14 +1,27 @@
 namespace Lokad.OdsOox;
 
-internal sealed class FrameRelativePictures(int width, int height, Action<long> admit) : IDisposable
+internal sealed class FrameRelativePictures(int width, int height, long? contentLeft, long? contentTop, Action<long> admit) : IDisposable
 {
     private readonly List<ImageFrame> pictures = [];
     public IReadOnlyList<ImageFrame> Items => pictures;
     public long Bytes => pictures.Count * 1024L;
 
-    public bool Contains(int x, int y, int? pictureWidth, int? pictureHeight)
-        => x >= 0 && y >= 0 && pictureWidth is > 0 && pictureHeight is > 0
-            && x + (long)pictureWidth.Value <= width && y + (long)pictureHeight.Value <= height;
+    public (int X, int Y)? Locate(GraphicFormat picture, int x, int y, int? pictureWidth, int? pictureHeight)
+    {
+        var left = Position(picture.HorizontalRelative, x, contentLeft);
+        var top = Position(picture.VerticalRelative, y, contentTop);
+        if (left is >= 0 && top is >= 0 && pictureWidth is > 0 && pictureHeight is > 0
+            && left.Value + pictureWidth.Value <= width && top.Value + pictureHeight.Value <= height)
+        { return ((int)left.Value, (int)top.Value); }
+        return null;
+
+        static long? Position(string? relation, int offset, long? inset) => relation switch
+        {
+            "frame" => offset,
+            "frame-content" => offset + inset,
+            _ => null
+        };
+    }
 
     public void Add(ImageFrame picture)
     {

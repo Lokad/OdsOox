@@ -67,6 +67,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
         var value = new GraphicFormat();
         long? padding = null;
         FrameBorder? uniformBorder = null;
+        bool? paddingKnown = null;
         if (!xml.Reader.MoveToFirstAttribute()) { return value; }
         do
         {
@@ -162,15 +163,17 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             else if (ns == Fo && name is "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom")
             {
                 var length = properties.Length(text, 12700, false);
-                if (name == "padding") { padding = length; }
+                if (name == "padding") { padding = length; paddingKnown = length.HasValue; }
                 else
                 {
                     var shape = value.Shape;
-                    value = value with { Shape = name switch
+                    value = name switch
                     {
-                        "padding-left" => shape with { Left = length }, "padding-right" => shape with { Right = length },
-                        "padding-top" => shape with { Top = length }, _ => shape with { Bottom = length }
-                    } };
+                        "padding-left" => value with { Shape = shape with { Left = length }, LeftPaddingKnown = length.HasValue },
+                        "padding-right" => value with { Shape = shape with { Right = length } },
+                        "padding-top" => value with { Shape = shape with { Top = length }, TopPaddingKnown = length.HasValue },
+                        _ => value with { Shape = shape with { Bottom = length } }
+                    };
                 }
             }
             else if (ns == Fo && name is "margin-left" or "margin-right" or "margin-top" or "margin-bottom")
@@ -213,10 +216,18 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
         }
         if (uniformBorder is { } borderDefault)
         { value = value with { Borders = new FrameBorders(borderDefault, borderDefault, borderDefault, borderDefault).Overlay(value.Borders) }; }
+        if (paddingKnown.HasValue)
+        {
+            value = value with
+            {
+                LeftPaddingKnown = value.LeftPaddingKnown ?? paddingKnown,
+                TopPaddingKnown = value.TopPaddingKnown ?? paddingKnown
+            };
+        }
         return value;
         FrameBorder ReadBorder(string text)
         {
-            if (text == "none") { return default; }
+            if (text == "none") { return new(0, null); }
             var words = text.Split((char[]?)null, 4, StringSplitOptions.RemoveEmptyEntries);
             if (words.Length != 3) { context.Invalid("A text frame border is invalid."); }
             if (!OdfLexical.TryRgbColor(words[2], out var color)) { context.Invalid("A text frame border color is invalid."); }

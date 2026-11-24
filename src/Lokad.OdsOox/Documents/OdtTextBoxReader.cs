@@ -86,6 +86,7 @@ internal static class OdtTextBoxReader
         xml.CheckAttributes((Fo, "min-height"), (Fo, "max-height"), (Fo, "min-width"), (Fo, "max-width"),
             (Draw, "corner-radius"), (Draw, "chain-next-name"));
 
+        var hasDrawingStroke = format.Shape.Stroke is not (null or "none");
         format = ResolvePaint(format, xml);
         var shadow = format.Shadow.Resolve(context);
         if (link is { Sequence: > 0 })
@@ -101,7 +102,10 @@ internal static class OdtTextBoxReader
             && initialHeight > 0 && format.Wrap == "run-through" && format.Behind != true && link is null && !repeated
             && reader.GetAttribute("chain-next-name", Draw) is null)
         {
-            pictures = new(resolvedWidth, initialHeight, bytes => admit(checked(32768L + label.Capacity * 2L + bytes)));
+            var contentLeft = ContentInset(format.Shape.Left, format.LeftPaddingKnown, format.Borders.Left);
+            var contentTop = ContentInset(format.Shape.Top, format.TopPaddingKnown, format.Borders.Top);
+            pictures = new(resolvedWidth, initialHeight, contentLeft, contentTop,
+                bytes => admit(checked(32768L + label.Capacity * 2L + bytes)));
         }
         try
         {
@@ -138,6 +142,9 @@ internal static class OdtTextBoxReader
             return Frame(label, pictures is { Items.Count: > 0 } ? pictures : null);
         }
         catch { pictures?.Dispose(); throw; }
+
+        long? ContentInset(long? padding, bool? paddingKnown, FrameBorder? border)
+            => hasDrawingStroke || paddingKnown == false ? null : (padding ?? 0) + (border is { } side ? side.Width : 0);
 
         TextBoxContent Frame(XmlSnapshotBuffer? content, FrameRelativePictures? members) => new(resolvedWidth, initialHeight,
             new WordPrimitive("rect", radius, format, shadow, false, false, content) { TextBoxSizing = sizing, TextBoxLink = link }, members);

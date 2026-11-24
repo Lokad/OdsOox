@@ -26,6 +26,8 @@ internal sealed record GraphicFormat
     public WordStyleFormat LabelStyle { get; init; } = WordStyleFormat.Empty;
     public string? Background { get; init; }
     public FrameBorders Borders { get; init; }
+    public bool? LeftPaddingKnown { get; init; }
+    public bool? TopPaddingKnown { get; init; }
 
     public GraphicFormat PreserveWordTextWidth(XmlPart xml, string message)
     {
@@ -46,11 +48,14 @@ internal sealed record GraphicFormat
         Shadow = Shadow.Overlay(child.Shadow),
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         CenterLabel = child.CenterLabel ?? CenterLabel, Shape = Shape.Overlay(child.Shape), LabelStyle = LabelStyle.Overlay(child.LabelStyle),
-        Background = child.Background ?? Background, Borders = Borders.Overlay(child.Borders)
+        Background = child.Background ?? Background, Borders = Borders.Overlay(child.Borders),
+        LeftPaddingKnown = child.LeftPaddingKnown ?? LeftPaddingKnown,
+        TopPaddingKnown = child.TopPaddingKnown ?? TopPaddingKnown
     };
 }
 
-internal readonly record struct FrameBorder(long Width, string? Color);
+// A declared border can have an unsupported width. An explicit "none" has zero width.
+internal readonly record struct FrameBorder(long? Width, string? Color);
 internal readonly record struct FrameBorders(FrameBorder? Left, FrameBorder? Right, FrameBorder? Top, FrameBorder? Bottom)
 {
     public FrameBorders Overlay(FrameBorders child) => new(child.Left ?? Left, child.Right ?? Right, child.Top ?? Top, child.Bottom ?? Bottom);

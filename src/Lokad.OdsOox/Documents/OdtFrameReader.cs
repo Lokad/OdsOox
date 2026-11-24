@@ -35,22 +35,24 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 && (anchor != "as-char" || format.Anchor is not (null or "as-char"));
             var page = reader.GetAttribute("anchor-page-number", OdfPackage.Text);
             var physicalPage = OdtDrawingLayout.ReadPhysicalPage(page, context);
-            var x = Length("x", true) ?? 0;
-            var y = Length("y", true) ?? 0;
-            var width = Length("width", false);
-            var height = Length("height", false);
+            var left = Length("x", true, 0);
+            var top = Length("y", true, 0);
+            var x = left ?? 0;
+            var y = top ?? 0;
+            var width = Length("width", false, null);
+            var height = Length("height", false, null);
             var z = reader.GetAttribute("z-index", Draw);
             var zOrder = 0U;
             if (z is not null && !uint.TryParse(z.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out zOrder))
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The drawing order exceeds the native unsigned integer range."); }
             var transformText = reader.GetAttribute("transform", Draw);
             // Writer's default Graphics style can supply a paragraph anchor for a direct frame-anchored picture.
-            var groupPicture = textBoxBlock && anchor == "frame" && format.Anchor is null or "frame" or "paragraph"
+            var groupPosition = textBoxBlock && anchor == "frame" && format.Anchor is null or "frame" or "paragraph"
                 && page is null && transformText is null && format.Shadow.Visible != true
                 && format.Wrap == "run-through" && format.Behind != true
-                && format.HorizontalRelative == "frame" && format.VerticalRelative == "frame"
                 && format.Horizontal == "from-left" && format.Vertical == "from-top"
-                && frameRelativePictures?.Contains(x, y, width, height) == true;
+                && left.HasValue && top.HasValue
+                ? frameRelativePictures?.Locate(format, left.Value, top.Value, width, height) : null;
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Draw, "transform"),
                 (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number"), (Svg, "width"), (Svg, "height"), (Svg, "x"), (Svg, "y"));
             var supported = true;
@@ -236,11 +238,11 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 if (supported && !sawTextBox && !sawEquation) { context.Unsupported("The frame has no supported image payload and is omitted."); }
                 memory.Dispose(); return null;
             }
-            if (textBoxBlock && !groupPicture)
+            if (textBoxBlock && groupPosition is null)
             {
                 context.Unsupported("A standalone picture inside a text frame requires its own inline paragraph in Word. Lossy conversion retains the picture in that paragraph.");
             }
-            else if (inlineFallback && !groupPicture)
+            else if (inlineFallback && groupPosition is null)
             {
                 context.Unsupported("Word lays out pictures inside text frames inline. Lossy conversion retains the picture in the frame's text flow.");
             }
@@ -283,13 +285,14 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             {
                 Image = image, Crop = crop, Rotation = rotation, WrapPolygon = polygon, ClipToWrapPolygon = !noClippingWithWrapPolygon,
                 Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
-                Format = layout.Format, Anchor = inlineFallback && !groupPicture ? "as-char" : anchor, PhysicalPage = physicalPage,
-                Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
+                Format = layout.Format, Anchor = inlineFallback && groupPosition is null ? "as-char" : anchor, PhysicalPage = physicalPage,
+                Width = resolvedWidth, Height = resolvedHeight, X = groupPosition?.X ?? x, Y = groupPosition?.Y ?? y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder
             };
 
-            int? Length(string attribute, bool negative) => reader.GetAttribute(attribute, Svg) is { } value ? properties.Length(value, 12700, negative) : null;
+            int? Length(string attribute, bool negative, int? missing)
+                => reader.GetAttribute(attribute, Svg) is { } value ? properties.Length(value, 12700, negative) : missing;
             int Coordinate(decimal value) { if (value < 0 || value > int.MaxValue) { Limit(); } return (int)decimal.Round(value, 0, MidpointRounding.AwayFromZero); }
             int Position(decimal value)
             {
