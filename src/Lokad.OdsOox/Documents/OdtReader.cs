@@ -1679,7 +1679,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var resetIndent = TextStyles.AutomaticIndentOverride(null, styles.AutomaticIndentCharacters(baseFormat), false);
         format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, null, styles.RelativeTabs, format.Run,
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, baseFormat.Paragraph, styles.RelativeTabs, format.Run,
             resetIndent, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run,
             styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, combinationIds, budget, context);

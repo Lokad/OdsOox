@@ -255,7 +255,9 @@ native role names require loss permission. Disabled numbering keeps no inactive 
 at section changes can still count differently. No pagination is calculated.
 
 Custom tab sets replace the inherited set, including an empty reset. Physical
-positions default to the leading indent. ODF 1.4 paragraph-default
+positions default to the leading indent. Word accepts up to 64 tab records per
+set, including inherited clears, and resolved positions within ±22 inches.
+ODF 1.4 paragraph-default
 `text:relative-tab-stop-position` can select the outer margin and takes precedence
 over a conflicting legacy setting with a warning. Paragraph-default
 `style:tab-stop-distance` sets the global interval. ODF ignores these attributes

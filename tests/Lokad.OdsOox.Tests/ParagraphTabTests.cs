@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -356,6 +357,113 @@ public sealed class ParagraphTabTests
         """;
 
     [Fact]
+    public async Task IdenticalSourceStopsShareOneOf64NativeRecords()
+    {
+        using var input = Source(Stops(64) + Stop("192pt"));
+        using var zip = new ZipArchive(new MemoryStream(await TextDocumentConversionTests.ConvertBytes(input)));
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var tabs = Assert.Single(document.Descendants(W + "tabs"));
+        Assert.Equal(Enumerable.Range(1, 64).Select(index => index * 60), tabs.Elements(W + "tab").Select(Position));
+    }
+
+    [Fact]
+    public async Task A65thDistinctStopFailsUnderBothConversionPolicies()
+    {
+        using var input = Source(Stops(65));
+        await TabLimit(input, "64 records");
+    }
+
+    [Fact]
+    public async Task AnInheritedReplacementCanUseTheLastRecord()
+    {
+        using var input = Replacement(63);
+        using var zip = new ZipArchive(new MemoryStream(await TextDocumentConversionTests.ConvertBytes(input)));
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        var child = styles.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Child");
+        var stops = child.Descendants(W + "tab").ToArray();
+        Assert.Equal(64, stops.Length);
+        Assert.All(stops[..63], stop => Assert.Equal("clear", (string?)stop.Attribute(W + "val")));
+        Assert.Equal(10000, Position(stops[^1]));
+    }
+
+    [Fact]
+    public async Task ReplacementClearsCountTowardTheNativeLimit()
+    {
+        using var input = Replacement(64);
+        await TabLimit(input, "64 records");
+    }
+
+    [Theory]
+    [InlineData("-22in", -31680)]
+    [InlineData("22in", 31680)]
+    public async Task SignedNativeBoundaryPositionsArePreserved(string inputPosition, int nativePosition)
+    {
+        using var input = Source(Stop(inputPosition));
+        using var zip = new ZipArchive(new MemoryStream(await TextDocumentConversionTests.ConvertBytes(input)));
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        Assert.Equal(nativePosition, Position(Assert.Single(Assert.Single(document.Descendants(W + "tabs")).Elements(W + "tab"))));
+    }
+
+    [Theory]
+    [InlineData("-1584.05pt")]
+    [InlineData("1584.05pt")]
+    public async Task PositionsPastEitherBoundaryAreFormatLimits(string position)
+    {
+        using var input = Source(Stop(position));
+        await TabLimit(input, "22 inches");
+    }
+
+    [Fact]
+    public async Task TheNativePositionLimitIncludesTheLeadingIndent()
+    {
+        var style = "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"1pt\">"
+            + TabSet(Stop("22in")) + "</style:paragraph-properties></style:style>";
+        using var input = Package(Defaults + style, "", "<text:p text:style-name=\"P\">keep</text:p>");
+        await TabLimit(input, "22 inches");
+    }
+
+    [Fact]
+    public async Task GraphicStopsReplaceInheritedDocumentStopsInTheLabel()
+    {
+        var named = "<style:default-style style:family=\"paragraph\"><style:paragraph-properties>" + TabSet(Stop("72pt"))
+            + "</style:paragraph-properties></style:default-style><style:default-style style:family=\"graphic\"><style:paragraph-properties>"
+            + TabSet(Stop("108pt")) + "</style:paragraph-properties></style:default-style>";
+        using var input = Package(named, GraphicTabStyle, GraphicTabBody);
+        using var zip = new ZipArchive(new MemoryStream(await TextDocumentConversionTests.ConvertBytes(input)));
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var label = document.Descendants(W + "txbxContent").First().Element(W + "p") ?? throw new InvalidDataException();
+        var stops = Assert.Single(label.Descendants(W + "tabs")).Elements(W + "tab").ToArray();
+        Assert.Equal(new[] { 1440, 2160 }, stops.Select(Position));
+        Assert.Equal(new[] { "clear", "left" }, stops.Select(stop => (string?)stop.Attribute(W + "val")));
+    }
+
+    private static MemoryStream Replacement(int inherited)
+    {
+        var named = "<style:style style:name=\"Parent\" style:family=\"paragraph\"><style:paragraph-properties>" + TabSet(Stops(inherited))
+            + "</style:paragraph-properties></style:style><style:style style:name=\"Child\" style:family=\"paragraph\" style:parent-style-name=\"Parent\"><style:paragraph-properties>"
+            + TabSet(Stop("500pt")) + "</style:paragraph-properties></style:style>";
+        return Package(Defaults + named, "", "<text:p text:style-name=\"Child\">keep</text:p>");
+    }
+
+    private static string Stops(int count) => string.Concat(Enumerable.Range(1, count)
+        .Select(index => Stop((index * 3).ToString(CultureInfo.InvariantCulture) + "pt")));
+    private static string Stop(string position) => "<style:tab-stop style:position=\"" + position + "\"/>";
+    private static string TabSet(string contents) => "<style:tab-stops>" + contents + "</style:tab-stops>";
+    private static int Position(XElement stop) => (int?)stop.Attribute(W + "pos") ?? throw new InvalidDataException();
+
+    private static async Task TabLimit(MemoryStream input, string boundary)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, policy, new()));
+            Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+            Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+            Assert.Contains(boundary, error.Diagnostic.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task CustomAndAdditionalListStopsSurviveAndExtraLiveNumberingStopsFailIntent()
     {
         using var input = Package(Defaults + "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position=\"2in\"/></style:tab-stops></style:paragraph-properties></style:style>"
@@ -459,7 +567,11 @@ public sealed class ParagraphTabTests
     [Fact]
     public async Task LargeRetainedStopSetsRefundEveryRefusalAndCancellation()
     {
-        using var input = Source(string.Concat(Enumerable.Range(1, 256).Select(i => "<style:tab-stop style:position=\"" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "pt\"/>")));
+        var names = new[] { "A", "B", "C", "D" };
+        var stops = TabSet(Stops(64));
+        var named = string.Concat(names.Select(name => $"<style:style style:name=\"{name}\" style:family=\"paragraph\"><style:paragraph-properties>{stops}</style:paragraph-properties></style:style>"));
+        var body = string.Concat(names.Select(name => $"<text:p text:style-name=\"{name}\">X<text:tab/>value</text:p>"));
+        using var input = Package(Defaults + named, "", body);
         await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 

@@ -5,6 +5,9 @@ namespace Lokad.OdsOox;
 
 internal static class WordParagraphTabsWriter
 {
+    private const int MaximumStops = 64;
+    private const int MaximumPosition = 31680;
+
     public static async Task WriteAsync(XmlWriter writer, WordParagraphFormat format, WordParagraphFormat? nativeBase,
         WordListParagraph? list, bool relative, ConversionContext context)
     {
@@ -15,7 +18,7 @@ internal static class WordParagraphTabsWriter
         var realIndent = list?.IndentTab;
         var indentStop = realIndent ?? ((current?.Count ?? 0) != 0 && (format.FirstLine ?? list?.Layout.FirstLine ?? 0) < 0 ? leading : (int?)null);
         if ((current?.Count ?? 0) == 0 && (inherited?.Count ?? 0) == 0 && numbered is null && indentStop is null) { return; }
-        var sourceIndex = 0; var inheritedIndex = 0;
+        var sourceIndex = 0; var inheritedIndex = 0; var count = 0;
         await Start(writer, "tabs").ConfigureAwait(false);
         while (sourceIndex < (current?.Count ?? 0) || inheritedIndex < (inherited?.Count ?? 0) || numbered is not null || indentStop is not null)
         {
@@ -39,15 +42,15 @@ internal static class WordParagraphTabsWriter
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
 
-        long Position(WordTabStop tab, int leadingIndent)
-        {
-            var value = (long)tab.Position + (relative ? leadingIndent : 0);
-            if (value is < int.MinValue or > int.MaxValue)
-            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The resolved tab-stop position exceeds native Word units."); }
-            return value;
-        }
+        long Position(WordTabStop tab, int leadingIndent) => (long)tab.Position + (relative ? leadingIndent : 0);
+
         async Task Tab(string alignment, long position, string leader)
         {
+            // Word counts every tab record, including clears, before applying style inheritance.
+            if (++count > MaximumStops)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A Word tab-stop set exceeds 64 records, including inherited clears."); }
+            if (position is < -MaximumPosition or > MaximumPosition)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The resolved tab-stop position exceeds Word's range of minus to plus 22 inches."); }
             await Start(writer, "tab").ConfigureAwait(false);
             await Attribute(writer, "val", alignment).ConfigureAwait(false);
             await Attribute(writer, "pos", position.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
