@@ -30,6 +30,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool hiddenMarkPerLineProperties;
     private bool noGapAfterNoteNumber;
     private bool keepPageStorySpacing;
+    private bool expandTextFramesForMultipleParagraphs;
+    private int? pageStoryWidth;
+    private int textBoxBlockCount;
+    private bool textBoxHasTable;
+    private bool textBoxHasLineBreak;
     private XmlSourcePosition? finalPageStoryParagraph;
     private bool retainFieldCaches;
     private bool checkFrameOffsets;
@@ -101,6 +106,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         hiddenMarkPerLineProperties = settings.HiddenParagraphMarkPerLineProperties;
         noGapAfterNoteNumber = settings.NoGapAfterNoteNumber;
         keepPageStorySpacing = settings.HeaderSpacingBelowLastParagraph;
+        expandTextFramesForMultipleParagraphs = settings.FrameAutowidthWithMoreParagraphs;
         checkFrameOffsets = settings.AddFrameOffsets.HasValue || settings.AddVerticalFrameOffsets.HasValue;
         considerWrapOnObjectPosition = settings.ConsiderWrapOnObjectPosition;
         forceTopAlignmentInCell = settings.ForceTopAlignmentInCellWithFloatingAnchor && considerWrapOnObjectPosition == true;
@@ -400,7 +406,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             bodyBlockSeen = false;
             pendingHiddenMark = null;
             context.Part = "styles.xml";
-            var gap = await WordHeaderFooterWriter.StartBoxAsync(writer, pages.Master(story.Master), story.Footer, context).ConfigureAwait(false);
+            var page = pages.Master(story.Master);
+            pageStoryWidth = WordHeaderFooterWriter.StoryWidth(page, story.Footer);
+            var gap = await WordHeaderFooterWriter.StartBoxAsync(writer, page, story.Footer, context).ConfigureAwait(false);
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
             if (!lastBlockIsParagraph) { await WriteCarrierAsync(writer, null).ConfigureAwait(false); }
             await WordHeaderFooterWriter.EndBoxAsync(writer, story.Footer, gap).ConfigureAwait(false);
@@ -416,6 +424,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             stylesDocument = previousStylesDocument;
             readingReferencedPageStory = false;
             finalPageStoryParagraph = null;
+            pageStoryWidth = null;
             frameBindings = previousFrameBindings;
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;
@@ -499,6 +508,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
+        if (textBoxStory && cellDepth == 0) { textBoxHasTable = true; }
         hasReferencedPageStoryContent |= readingReferencedPageStory;
         if (checkFrameOffsets && deletionBody is null) { hasTable = true; }
         // A leading nested table occupies the first Writer layout block of its cell.
@@ -516,9 +526,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         // Source tables can nest arbitrarily. Break synchronous continuation chains at
         // this structural boundary; memory admission, rather than a depth quota, governs it.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-        var width = considerWrapOnObjectPosition == true && cellDepth == 0 && !stylesDocument && !textBoxStory && !commentBody
-            && noteBody is null && !layouts.MultipleColumns
-            ? pages.MinimumBodyWidth ?? DefaultBodyWidth() : 0;
+        var bodyCellGeometry = considerWrapOnObjectPosition == true && cellDepth == 0 && !stylesDocument && !textBoxStory && !commentBody
+            && noteBody is null && !layouts.MultipleColumns;
+        var width = bodyCellGeometry || !textBoxStory && (contentNeeds.TextBoxes || storyNeeds.TextBoxes) && !layouts.MultipleColumns
+            ? ContainerWidth() : 0;
         var table = new OdtTableReader(tables, stylesDocument, width, budget, context);
         await table.WriteAsync(xml, writer, WriteCellAsync, WriteEmptyTableCellAsync, suppressIdentities).ConfigureAwait(false);
         if (!textBoxStory && !commentBody && deletionBody is null)
@@ -528,12 +539,6 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         lastBlockIsParagraph = false;
         if (end is not null) { await WriteCarrierAsync(writer, end).ConfigureAwait(false); }
-
-        int DefaultBodyWidth()
-        {
-            var page = pages.DefaultPage;
-            return page.Width - page.Left - page.Right;
-        }
     }
 
     private async Task WriteCellAsync(XmlPart xml, XmlWriter writer, WordStyleFormat cell, TableCellLayout layout, bool repeatedCopy, bool firstCell)
@@ -615,6 +620,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list, DeletedParagraphEnd? historicalEnd)
     {
+        if (textBoxStory && cellDepth == 0 && textBoxBlockCount < 2) { textBoxBlockCount++; }
         hasReferencedPageStoryContent |= readingReferencedPageStory;
         var indexStart = deletionBody is null && !stylesDocument && !textBoxStory && noteBody is null && cellDepth == 0 ? indexes.Start(xml.Position) : null;
         var indexEnd = deletionBody is null && !stylesDocument && !textBoxStory && noteBody is null && cellDepth == 0 ? indexes.End(xml.Position) : null;
@@ -1041,6 +1047,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, temporal, properties, stylesDocument, context).WriteAsync(xml, paragraph, retainFieldCaches).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
+                    textBoxHasLineBreak |= textBoxStory && xml.Reader.LocalName == "line-break";
                     var token = reader.LocalName == "tab" ? "tab" : "br";
                     if (token == "tab" && !checkedTabGrid)
                     {
@@ -1272,8 +1279,17 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, int? pageLimit, WordParagraph? equationParagraph)
     {
+        var boxWidth = default(TextBoxWidth);
+        if (!textBoxStory && deletionBody is null && (contentNeeds.TextBoxes || storyNeeds.TextBoxes))
+        {
+            const long EmusPerTwip = 635;
+            var available = ContainerWidth() - Math.Max(0, format.Left ?? 0L) - Math.Max(0, format.Right ?? 0L);
+            boxWidth = new((int)Math.Clamp(available * EmusPerTwip, 1, int.MaxValue),
+                !stylesDocument && !commentBody && noteBody is null && cellDepth == 0 && !layouts.MultipleColumns && pageLimit is null,
+                expandTextFramesForMultipleParagraphs);
+        }
         var frames = new OdtFrameReader(package, images, graphics, StyleReader(), stylesDocument,
-            textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync,
+            textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync, boxWidth,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
             suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, noClippingWithWrapPolygon, budget, context);
         var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
@@ -1320,6 +1336,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         return drawing;
     }
 
+    private int ContainerWidth()
+    {
+        if (cellDepth > 0 && cellLayout.Width > 0) { return (int)cellLayout.Width; }
+        if ((pageStoryWidth ?? pages.MinimumBodyWidth) is { } width) { return width; }
+        var page = pages.DefaultPage;
+        return page.Width - page.Left - page.Right;
+    }
+
     private bool PreservesWrapPosition(WordDrawingFrame drawing, bool considerWrap)
     {
         var format = drawing.Format;
@@ -1351,7 +1375,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var width = cellLayout.Width - Math.Max(0, paragraph.Left ?? 0) - Math.Max(0, paragraph.Right ?? 0) - Math.Max(0, paragraph.FirstLine ?? 0);
         var height = cellLayout.Height - Math.Max(0, paragraph.Before ?? 0);
         var fits = IsCellRelativeDrawing(drawing) && drawing is not (ImageFrame { Rotation: not 0 }
-                or WordShapeFrame { Drawing.Content: WordGroup or WordPrimitive { TextBoxSizing: WordTextBoxSizing.FitHeight } })
+                or WordShapeFrame { Drawing.Content: WordGroup or WordPrimitive { TextBoxSizing: not (null or WordTextBoxSizing.Fixed) } })
             && paragraph.Direction is not ParagraphDirection.RightToLeft && paragraph.Left is null or >= 0 && paragraph.FirstLine is null or >= 0
             && drawing.X >= 0 && drawing.Y >= 0 && drawing.Width > 0 && drawing.Height > 0
             && (long)drawing.X + drawing.Width <= width * EmusPerTwip
@@ -1526,7 +1550,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     [Flags]
     private enum PageCaptureNeeds { None = 0, FreeAnchor = 1, FlowConstraint = 2, CharacterOrigin = 4, TableAnchor = 8 }
 
-    private async Task WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle)
+    private async Task<TextBoxBlocks> WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle)
     {
         var previousLists = lists;
         var previousHeadings = headings;
@@ -1538,6 +1562,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         try
         {
             textBoxStory = true;
+            textBoxBlockCount = 0;
+            textBoxHasTable = false;
+            textBoxHasLineBreak = false;
             lists = new(styles, numbering, tables, graphics, pages, stylesDocument, context);
             headings = new(numbering, budget, context);
             inherited = textStyle;
@@ -1547,6 +1574,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             pendingHiddenMark = null;
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
             if (!bodyBlockSeen) { await WriteEmptyParagraphAsync(writer, styles.Default.Overlay(textStyle)).ConfigureAwait(false); }
+            return new(textBoxBlockCount > 1, textBoxHasTable, textBoxHasLineBreak);
         }
         finally
         {

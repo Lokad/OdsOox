@@ -508,15 +508,19 @@ Empty or collapsed groups, independent child anchors, group style effects, trans
 and other contours require loss permission.
 
 Editable text frames support fixed width, fixed or content-sized height, and inline or floating
-placement. Frame stories retain supported paragraphs, lists, tables and hyperlinks. Solid
-backgrounds, uniform solid borders and padding survive. Fixed frames can be group members.
-Nonwrapping labels and frame stories require loss permission. Word can resize their containers to
-the text width. Lossy conversion keeps the authored width and allows the text to wrap.
-Positive minimum heights become initial extents in lossy mode. Editors can resize below that extent.
+placement. Word can also fit unbounded, nonwrapping body text frames to their text width. The result uses
+Word's available width and font metrics. Frame stories keep supported paragraphs, lists, tables
+and links. Solid backgrounds, uniform borders and padding survive. Fixed frames can join groups.
+Keeping an authored fixed width with nonwrapping text requires loss permission and uses wrapping.
+Width bounds, tables or manual line breaks in automatic-width frames, and Writer's `FrameAutowidthWithMorePara`
+editing rule require loss permission. The fallback keeps the editable frame and its contents.
+For the Writer rule, a frame that already contains multiple paragraphs uses its container width.
+Auto-height frames carry a positive initial extent so Word can lay out text and padding.
+Height caps and positive minimum heights require loss permission. A minimum only seeds the height.
 Named floating frames with fixed dimensions can share an editable chain within the body or within
 one header or footer. Continuations may contain an empty paragraph as a placeholder. Unmapped
 chains retain their frame stories independently in lossy mode. Repeated frames retain a link on
-the first expanded copy. Height caps, variable widths and nested text boxes require loss permission.
+the first expanded copy. Nested text boxes require loss permission.
 
 ### Equations
 

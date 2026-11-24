@@ -5,10 +5,16 @@ namespace Lokad.OdsOox;
 
 internal static class WordHeaderFooterWriter
 {
+    public static int StoryWidth(PageGeometry page, bool footer)
+    {
+        var layout = footer ? page.FooterLayout : page.HeaderLayout;
+        return page.Width - page.Left - page.Right - (layout?.Left ?? 0) - (layout?.Right ?? 0);
+    }
+
     public static async Task<int> StartBoxAsync(XmlWriter writer, PageGeometry page, bool footer, ConversionContext context)
     {
         var layout = (footer ? page.FooterLayout : page.HeaderLayout) ?? new(0, false, 0, 0, 0, false);
-        var width = page.Width - page.Left - page.Right - layout.Left - layout.Right;
+        var width = StoryWidth(page, footer);
         if (width < 1) { context.Invalid("Header/footer margins leave no positive content width."); }
         var gap = layout.Dynamic ? 0 : layout.Gap;
         var height = Math.Max(0, layout.Height - layout.Gap);

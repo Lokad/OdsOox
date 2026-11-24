@@ -5,8 +5,9 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument,
-    Func<XmlPart, XmlWriter, WordStyleFormat, Task>? writeTextBox, TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping,
-    bool noClippingWithWrapPolygon, IMemoryBudget budget, ConversionContext context)
+    Func<XmlPart, XmlWriter, WordStyleFormat, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
+    TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping, bool noClippingWithWrapPolygon,
+    IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
@@ -141,7 +142,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                             var repeated = binding is not null && suppressIdentities;
                             if (repeated)
                             { xml.Unsupported("A repeated linked text frame retains its chain binding only on the first expanded copy."); }
-                            textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, grouped, anchor == "as-char",
+                            textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, boxWidth, grouped, anchor == "as-char",
                                 repeated ? null : binding, repeated, writeTextBox, Admit, context).ConfigureAwait(false);
                             if (textBox?.Shape.Label is { } buffer) { owned = checked(owned + buffer.Capacity); }
                         }

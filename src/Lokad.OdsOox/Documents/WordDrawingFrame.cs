@@ -47,7 +47,7 @@ internal sealed record WordPrimitive(string Preset, long? CornerRadius, GraphicF
     public WordTextBoxSizing? TextBoxSizing { get; init; }
     public WordTextBoxLink? TextBoxLink { get; init; }
 }
-internal enum WordTextBoxSizing { Fixed, FitHeight }
+internal enum WordTextBoxSizing { Fixed, FitHeight, FitWidth, FitText }
 internal sealed record WordPicture(ImageFrame Frame) : WordDrawingContent;
 internal sealed record WordGroup(IReadOnlyList<WordDrawingMember> Members) : WordDrawingContent;
 

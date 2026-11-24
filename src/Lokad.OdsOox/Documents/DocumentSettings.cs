@@ -34,6 +34,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool HiddenParagraphMarkPerLineProperties { get; private set; }
     public bool NoGapAfterNoteNumber { get; private set; }
     public bool HeaderSpacingBelowLastParagraph { get; private set; }
+    public bool FrameAutowidthWithMoreParagraphs { get; private set; }
     public bool? UnbreakableNumberings { get; private set; }
     public bool? FieldAutoUpdate { get; private set; }
     public bool HasMathBaselineAlignment { get; private set; }
@@ -221,6 +222,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "BackgroundParaOverDrawings") => Property.BackgroundParaOverDrawings,
                     (Group.Configuration, "PaintHellOverHeaderFooter") => Property.PaintHellOverHeaderFooter,
                     (Group.Configuration, "HeaderSpacingBelowLastPara") => Property.HeaderSpacingBelowLastParagraph,
+                    (Group.Configuration, "FrameAutowidthWithMorePara") => Property.FrameAutowidthWithMoreParagraphs,
                     (Group.Configuration, "TableRowKeep") => Property.TableRowKeep,
                     (Group.Configuration, "IgnoreTabsAndBlanksForLineCalculation") => Property.WhitespaceLineHeight,
                     (Group.Configuration, "IgnoreHiddenCharsForLineCalculation") => Property.HiddenTextLineHeight,
@@ -425,6 +427,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     // The drawing reader checks interaction with live header/footer content for either value.
                     case Property.PaintHellOverHeaderFooter: break;
                     case Property.HeaderSpacingBelowLastParagraph: HeaderSpacingBelowLastParagraph = value; break;
+                    case Property.FrameAutowidthWithMoreParagraphs: FrameAutowidthWithMoreParagraphs = value; break;
                     case Property.FloatingCellAlignment: ForceTopAlignmentInCellWithFloatingAnchor = value; break;
                     case Property.TableRowKeep: TableRowKeep = value; break;
                     case Property.WhitespaceLineHeight: HasWhitespaceLineHeightPolicy = true; break;
@@ -615,7 +618,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         DoNotCaptureDrawingsOnPage, FormerObjectPositioning, FormerTextWrapping, InlineDrawingMinimumHeight, InlineFrameClipping, ClippedPictures, TableRowKeep,
         WhitespaceLineHeight, HiddenTextLineHeight, LegacyUnixLeading,
         TabOverflow, TabOverMargin, TabOverSpacing, InvertBorderSpacing, SmallDynamicWrap, NoClippingWithWrapPolygon, BackgroundParaOverDrawings,
-        PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment,
+        PaintHellOverHeaderFooter, HeaderSpacingBelowLastParagraph, FloatingCellAlignment, FrameAutowidthWithMoreParagraphs,
         Count
     }
 }

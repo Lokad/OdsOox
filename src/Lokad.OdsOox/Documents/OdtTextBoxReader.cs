@@ -4,15 +4,21 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed record TextBoxContent(int Width, int Height, WordPrimitive Shape);
+internal readonly record struct TextBoxBlocks(bool Multiple, bool HasTable, bool HasLineBreak);
+internal readonly record struct TextBoxWidth(int Available, bool CanFitText, bool ExpandForMultipleParagraphs);
 
 internal static class OdtTextBoxReader
 {
     public static async Task<TextBoxContent?> ReadAsync(XmlPart xml, GraphicFormat format, int? width, int? height,
-        bool grouped, bool inline, WordTextBoxLink? link, bool repeated, Func<XmlPart, XmlWriter, WordStyleFormat, Task> writeStory,
+        TextBoxWidth widthPolicy, bool grouped, bool inline, WordTextBoxLink? link, bool repeated,
+        Func<XmlPart, XmlWriter, WordStyleFormat, Task<TextBoxBlocks>> writeStory,
         Action<long> admit, ConversionContext context)
     {
         const string Fo = OdtStyleReader.Fo;
         const string Draw = OdtGraphicStyleReader.Draw;
+        const int Point = 12700;
+        const int DefaultHorizontalInset = 91440;
+        const int DefaultVerticalInset = 45720;
         var reader = xml.Reader;
         if (format.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a text frame has no qualified native mapping and is omitted."); }
         var minHeight = Length("min-height");
@@ -33,26 +39,34 @@ internal static class OdtTextBoxReader
 
         if (minWidth is { } min && maxWidth is { } max && min > max)
         { context.Invalid("A text frame maximum width is below its minimum width."); }
-        if (minWidth is not null || maxWidth is not null)
+        if (minWidth is > 0 && minWidth == maxWidth)
+        { width = minWidth; minWidth = maxWidth = null; }
+        var widthless = width is not > 0;
+        var variableWidth = widthless || minWidth is not null || maxWidth is not null;
+        var fitWidth = widthless && minWidth is null or 0 && maxWidth is null && format.Shape.Wrap == false
+            && !grouped && link is null && widthPolicy.CanFitText;
+        long padding = 0;
+        int resolvedWidth;
+        if (variableWidth)
         {
-            if (minWidth is { } lower && maxWidth == lower) { width = lower; }
+            padding = (format.Shape.Left ?? DefaultHorizontalInset) + (format.Shape.Right ?? DefaultHorizontalInset);
+            if (fitWidth)
+            {
+                resolvedWidth = SeedExtent(0, padding);
+            }
             else
             {
-                xml.Unsupported("Variable or bounded text frame width has no qualified native mapping; an available physical width is retained.");
-                width = minWidth is > 0 ? minWidth : width;
+                xml.Unsupported("This automatic or bounded text frame width has no qualified native mapping. Lossy conversion retains an editable frame at a fixed width.");
+                var fallback = width is > 0 ? width.Value : widthPolicy.Available + padding;
+                resolvedWidth = (int)Math.Clamp(fallback, Math.Max(1, minWidth ?? 1), maxWidth is > 0 ? maxWidth.Value : int.MaxValue);
             }
         }
-        if (width is not > 0)
-        {
-            xml.Unsupported("A text frame requires a positive physical width and is omitted.");
-            await xml.SkipElementAsync().ConfigureAwait(false);
-            return null;
-        }
-        var resolvedWidth = width.Value;
+        else { resolvedWidth = width.GetValueOrDefault(); }
         if (grouped && sizing == WordTextBoxSizing.FitHeight)
         {
             xml.Unsupported("An automatically sized grouped text frame requires a fixed fallback height.");
-            if (initialHeight == 0) { await xml.SkipElementAsync().ConfigureAwait(false); return null; }
+            if (initialHeight == 0 && !variableWidth) { await xml.SkipElementAsync().ConfigureAwait(false); return null; }
+            if (initialHeight == 0) { initialHeight = SeedHeight(); }
             sizing = WordTextBoxSizing.Fixed;
         }
         if (inline && sizing == WordTextBoxSizing.FitHeight && format.Vertical is not (null or "bottom"))
@@ -60,9 +74,10 @@ internal static class OdtTextBoxReader
             xml.Unsupported("An inline text frame with dynamic height requires bottom baseline alignment in the native format.");
             format = format with { Vertical = "bottom" };
         }
-        format = format.PreserveWordTextWidth(xml, sizing == WordTextBoxSizing.FitHeight
-            ? "A fixed-width growing text frame uses native wrapping to keep its width."
-            : "Nonwrapping text can resize a fixed text frame in Word. Lossy conversion retains the authored frame width and allows text to wrap.");
+        // Word can discard insets and clip glyphs if an initial auto-fit extent is smaller than its padding.
+        if (sizing == WordTextBoxSizing.FitHeight && (variableWidth || initialHeight == 0)) { initialHeight = SeedHeight(); }
+        if (!variableWidth) { PreserveWidth(); }
+        else if (!fitWidth) { SetWrap(true); }
         if (format.ImageOpacity is not (null or 100000) || format.FlipHorizontal == true || format.FlipVertical == true)
         { xml.Unsupported("Image opacity or mirrors on a text frame have no qualified mapping and are omitted."); }
         var radius = reader.GetAttribute("corner-radius", Draw) is { } rawRadius ? OdfDrawingLength.Read(rawRadius, false, context) : null;
@@ -88,7 +103,26 @@ internal static class OdtTextBoxReader
         });
         try
         {
-            await writeStory(xml, writer, format.LabelStyle).ConfigureAwait(false);
+            var blocks = await writeStory(xml, writer, format.LabelStyle).ConfigureAwait(false);
+            if (fitWidth)
+            {
+                var expand = widthPolicy.ExpandForMultipleParagraphs && blocks.Multiple;
+                if (blocks.HasTable)
+                { xml.Unsupported("A table inside an automatic-width text frame has no qualified native sizing. Lossy conversion preserves the table in an editable frame at a fixed width."); }
+                else if (blocks.HasLineBreak && !expand)
+                { xml.Unsupported("Word can widen an automatic-width text frame containing a line break to the available width. Lossy conversion keeps the authored break in a fixed-width wrapping frame."); }
+                else if (widthPolicy.ExpandForMultipleParagraphs)
+                { xml.Unsupported("FrameAutowidthWithMorePara changes width as the paragraph count changes. Lossy conversion keeps the frame editable and sizes it for its current content."); }
+                if (blocks.HasTable || blocks.HasLineBreak || expand)
+                {
+                    resolvedWidth = (int)Math.Clamp(widthPolicy.Available + padding, 1, int.MaxValue);
+                    SetWrap(true);
+                }
+                else
+                {
+                    sizing = sizing == WordTextBoxSizing.FitHeight ? WordTextBoxSizing.FitText : WordTextBoxSizing.FitWidth;
+                }
+            }
             await writer.FlushAsync().ConfigureAwait(false);
         }
         catch { label.Abort(); throw; }
@@ -96,6 +130,22 @@ internal static class OdtTextBoxReader
 
         TextBoxContent Frame(XmlSnapshotBuffer? content) => new(resolvedWidth, initialHeight,
             new WordPrimitive("rect", radius, format, shadow, false, false, content) { TextBoxSizing = sizing, TextBoxLink = link });
+
+        int SeedHeight() => SeedExtent(initialHeight, (format.Shape.Top ?? DefaultVerticalInset) + (format.Shape.Bottom ?? DefaultVerticalInset));
+
+        void SetWrap(bool wrap) => format = format with { Shape = format.Shape with { Wrap = wrap } };
+
+        int SeedExtent(int extent, long insets)
+        {
+            if (insets + Point > int.MaxValue)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The initial text frame extent cannot enclose its insets."); }
+            return Math.Max(Math.Max(extent, (int)(insets + Point)), 24 * Point);
+        }
+
+        void PreserveWidth()
+            => format = format.PreserveWordTextWidth(xml, sizing == WordTextBoxSizing.FitHeight
+                ? "A fixed-width growing text frame uses native wrapping to keep its width."
+                : "Nonwrapping text can resize a fixed text frame in Word. Lossy conversion retains the authored frame width and allows text to wrap.");
 
         int? Length(string attribute)
         {

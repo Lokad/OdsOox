@@ -243,7 +243,7 @@ internal static class WordDrawingWriter
                     }
                     else if (shape.Label is { } label)
                     { await WriteLabelAsync(label, shape.TextBoxLink?.Story).ConfigureAwait(false); }
-                    await WriteLabelPropertiesAsync(shape.Format, shape.TextBoxSizing == WordTextBoxSizing.FitHeight).ConfigureAwait(false);
+                    await WriteLabelPropertiesAsync(shape.Format, shape.TextBoxSizing is WordTextBoxSizing.FitHeight or WordTextBoxSizing.FitText).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                     break;
                 case WordPicture picture:

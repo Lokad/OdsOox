@@ -15,12 +15,12 @@
           "textBoxFit": "noAutofit", "inset": 36000, "fill": "F5E4BC", "stroke": ["28435D", 12700, null]
         },
         {
-          "kind": "rect", "name": "Inline frame", "anchor": "inline", "offset": [0, 0], "extent": [1440000, 0],
+          "kind": "rect", "name": "Inline frame", "anchor": "inline", "offset": [0, 0], "extent": [1440000, 304800],
           "textBoxFit": "spAutoFit", "inset": 36000, "fill": "F5E4BC", "stroke": ["28435D", 12700, null]
         },
         {
           "kind": "rect", "name": "Floating frame", "description": "Floating alternative description", "anchor": "anchor", "zOrder": 3,
-          "horizontal": ["column", 1800000], "vertical": ["paragraph", 360000], "offset": [0, 0], "extent": [1512000, 0],
+          "horizontal": ["column", 1800000], "vertical": ["paragraph", 360000], "offset": [0, 0], "extent": [1512000, 304800],
           "textBoxFit": "spAutoFit", "inset": 36000, "fill": "F5E4BC", "stroke": ["28435D", 12700, null]
         },
         {
