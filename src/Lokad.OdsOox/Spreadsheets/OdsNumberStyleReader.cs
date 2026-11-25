@@ -595,7 +595,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private static string? FixedLocaleId(ReadOnlySpan<char> tag)
     {
         // Fixed MS-LCID identities, independent of host culture or ICU.
-        Span<char> lower = stackalloc char[10];
+        Span<char> lower = stackalloc char[14];
         if (tag.Length > lower.Length) { return null; }
         tag.ToLowerInvariant(lower);
         return lower[..tag.Length] switch
@@ -620,6 +620,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "bg-bg" => "402",
             "bs-cyrl-ba" => "201A",
             "bs-latn-ba" => "141A",
+            "ca-es" => "403",
+            "ca-es-valencia" => "803",
             "cs-cz" => "405",
             "el-gr" => "408",
             "en-us" => UsEnglishLocale,
@@ -680,6 +682,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "es-uy" => "380A",
             "es-ve" => "200A",
             "et-ee" => "425",
+            "eu-es" => "42D",
+            "gl-es" => "456",
             "hr-ba" => "101A",
             "hr-hr" => "41A",
             "he-il" => HebrewLocale,

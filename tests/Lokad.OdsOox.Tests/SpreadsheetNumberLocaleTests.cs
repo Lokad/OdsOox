@@ -82,6 +82,22 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         => CheckNumberFormatLocale("en", region, lcid);
 
     [Theory]
+    [InlineData("ca", "403")]
+    [InlineData("eu", "42D")]
+    [InlineData("gl", "456")]
+    public Task IberianLanguagesKeepDistinctNumberFormatLocales(string language, string lcid)
+        => CheckNumberFormatLocale(language, "ES", lcid);
+
+    [Fact]
+    public async Task ValencianTagTakesPrecedenceOverSplitLocale()
+    {
+        using var source = NumberWithLocale(
+            """number:rfc-language-tag=" CA-eS-VaLeNcIa " number:language="ca" number:country="ES" """, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        CheckSimpleNumberFormat(output, "803");
+    }
+
+    [Theory]
     [InlineData("bn", "BD", "845")]
     [InlineData("bn", "IN", "445")]
     [InlineData("gu", "IN", "447")]

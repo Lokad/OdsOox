@@ -104,6 +104,7 @@ South and Southeast Asian tags include bn-BD, bn-IN, gu-IN, hi-IN, id-ID, km-KH,
 ml-IN, mr-IN, ms-MY, my-MM, ne-NP, or-IN, pa-IN, ta-IN, te-IN, ur-PK and vi-VN.
 Spanish supports es-419 and the fixed regions AR, BO, CL, CO, CR, CU, DO, EC, ES, GT, HN, MX, NI,
 PA, PE, PR, PY, SV, US, UY and VE.
+Catalan, Valencian, Basque and Galician use ca-ES, ca-ES-valencia, eu-ES and gl-ES.
 Arabic supports AE, BH, DZ, EG, IQ, JO, KW, LB, LY, MA, OM, QA, SA, SY, TN and YE.
 `number:rfc-language-tag` takes precedence over the split language, script and country attributes.
 Split attributes require language and country, with en-US as the default for a lone `en` or `US`.
