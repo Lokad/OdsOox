@@ -39,6 +39,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     patch = patch.Overlay(ReadPageProperties(xml));
                     var children = await ReadLayoutContentAsync(xml, true).ConfigureAwait(false);
                     patch = patch with { Columns = children.Columns, FootnoteSeparator = children.Separator };
+                    if (children.ClearBackground && patch.Background is null)
+                    { patch = patch with { Background = new WordBackground(null) }; }
                 }
                 else if (xml.Is(Style, "header-style") || xml.Is(Style, "footer-style"))
                 {
@@ -294,13 +296,14 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         xml.Reader.MoveToElement();
     }
 
-    private async Task<(DocumentColumns? Columns, DocumentFootnoteSeparator? Separator)> ReadLayoutContentAsync(XmlPart xml, bool page)
+    private async Task<(DocumentColumns? Columns, DocumentFootnoteSeparator? Separator, bool ClearBackground)> ReadLayoutContentAsync(XmlPart xml, bool page)
     {
         DocumentColumns? columns = null;
         DocumentFootnoteSeparator? separator = null;
+        bool? emptyBackgroundImage = null;
         var seenSeparator = false;
         var depth = xml.Reader.Depth;
-        if (xml.Reader.IsEmptyElement) { return (null, null); }
+        if (xml.Reader.IsEmptyElement) { return (null, null, false); }
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
@@ -352,11 +355,16 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 seenSeparator = true;
                 separator = await DocumentFootnoteSeparator.ReadAsync(xml, properties, context).ConfigureAwait(false);
             }
+            else if (page && xml.Is(Style, "background-image"))
+            {
+                if (emptyBackgroundImage is not null) { context.Invalid("A page background image is duplicated."); }
+                emptyBackgroundImage = await ReadEmptyBackgroundImageAsync(xml).ConfigureAwait(false);
+            }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             { xml.Unsupported("This page/section property group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected page/section property text."); }
         }
-        return (columns, separator);
+        return (columns, separator, emptyBackgroundImage == true);
         int Margin(string name)
         {
             var margin = xml.Reader.GetAttribute(name, Fo) is { } value ? properties.Length(value.Trim(), 20, true) ?? 0 : 0;
@@ -364,6 +372,38 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             if (margin > 31680) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Column indents/spacing exceed the native page range."); }
             return margin;
         }
+    }
+
+    private async Task<bool> ReadEmptyBackgroundImageAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        const string diagnostic = "This page/section property group and its behavior are omitted.";
+        if (reader.GetAttribute("href", DocumentLinks.Xlink) is not null)
+        {
+            xml.Unsupported(diagnostic);
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return false;
+        }
+
+        xml.CheckAttributes((Style, "repeat"), (Style, "position"), (Style, "filter-name"),
+            (OdtGraphicStyleReader.Draw, "opacity"), (DocumentLinks.Xlink, "actuate"),
+            (DocumentLinks.Xlink, "show"), (DocumentLinks.Xlink, "type"));
+        if (reader.IsEmptyElement) { return true; }
+        var message = xml.DescribeUnsupported(diagnostic);
+        var depth = reader.Depth;
+        var empty = true;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (empty) { context.Unsupported(message); empty = false; }
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            { context.Invalid("Unexpected text in a page background image."); }
+        }
+        return empty;
     }
 
     private async Task<bool> ReadColumnSeparatorAsync(XmlPart xml, int count)

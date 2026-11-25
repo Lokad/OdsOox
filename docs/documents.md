@@ -755,9 +755,9 @@ Disabled and zero-size separators stay off. At a separator-only change coincidin
 with a column break, the break takes precedence.
 
 Selected page layouts with one solid background color use Word's editable page color.
-`fo:background-color="transparent"` clears inherited color. Mixed colors, including colored
-and uncolored pages, require loss permission and omit the page fill. Background images
-remain unsupported.
+`fo:background-color="transparent"` clears inherited color, as does an empty background-image
+element without a local color. Mixed colors require loss permission and omit the page fill.
+Background images with content require loss permission.
 
 Automatic different-master changes, side-only pages,
 outer indents, unbalanced columns and conditional/hidden/linked section behavior require

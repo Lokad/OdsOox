@@ -85,7 +85,44 @@ public sealed class DocumentPageBackgroundTests
         Assert.Contains("page background color", error.Diagnostic.Message);
     }
 
-    private static MemoryStream Input(string? first, string? second, string? fallback, string body)
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("#123456", "123456")]
+    public async Task EmptyImageResetsOnlyTheInheritedPageColor(string? local, string? expected)
+    {
+        const string empty = """
+            <style:background-image style:repeat="stretch">
+              <!-- An explicit reset has no image source. -->
+            </style:background-image>
+            """;
+        using var source = Input(local, null, "#abcdef", First, empty);
+        using var zip = Open(await ConvertBytes(source));
+        AssertBackground(zip, Read(zip, "word/document.xml"), expected);
+    }
+
+    [Theory]
+    [InlineData("""<style:background-image xmlns:l="http://www.w3.org/1999/xlink" l:href="https://example.invalid/background.png"/>""")]
+    [InlineData("""<style:background-image><office:binary-data>AQID</office:binary-data></style:background-image>""")]
+    public async Task ActiveImageLossPreservesTheInheritedSolidFallback(string image)
+    {
+        using var source = Input(null, null, "#abcdef", First, image);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("background-image", error.Diagnostic.Message);
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        using var zip = Open(await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        AssertBackground(zip, Read(zip, "word/document.xml"), "ABCDEF");
+    }
+
+    private static MemoryStream Input(string? first, string? second, string? fallback, string body) =>
+        Input(first, second, fallback, body, "");
+
+    private static MemoryStream Input(string? first, string? second, string? fallback, string body, string firstLayoutContent)
     {
         const string styles = """
             <style:style style:name="First" style:family="paragraph" style:master-page-name="Standard"/>
@@ -96,7 +133,7 @@ public sealed class DocumentPageBackgroundTests
         return Package(body, styles, $"""
             {defaults}
             <office:automatic-styles>
-              <style:page-layout style:name="Letter"><style:page-layout-properties {Color(first)}/></style:page-layout>
+              <style:page-layout style:name="Letter"><style:page-layout-properties {Color(first)}>{firstLayoutContent}</style:page-layout-properties></style:page-layout>
               <style:page-layout style:name="Wide"><style:page-layout-properties fo:page-width="9in" {Color(second)}/></style:page-layout>
             </office:automatic-styles>
             <office:master-styles>
