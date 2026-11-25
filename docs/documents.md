@@ -748,7 +748,13 @@ cannot share one exact native origin require loss permission. The fallback
 keeps the authored body insets and approximates border distances. Unequal
 horizontal insets also require loss permission with mirrored margins.
 
-Automatic different-master changes, side-only pages, page backgrounds, column separators,
+Active column separators require loss permission. The editable Word fallback is a
+solid black rule centered between occupied columns. Stroke width, pattern, position
+and extent can differ, especially for page layouts and asymmetric column indents.
+Disabled and zero-size separators stay off. At a separator-only change coinciding
+with a column break, the break takes precedence.
+
+Automatic different-master changes, side-only pages, page backgrounds,
 outer indents, unbalanced columns and conditional/hidden/linked section behavior require
 loss permission. Cached section text survives; external sections are never fetched. Cell column/
 page changes and incompatible boundary combinations require loss. Negative margins become zero with

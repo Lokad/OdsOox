@@ -304,6 +304,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 xml.CheckAttributes((Fo, "column-count"), (Fo, "column-gap"));
                 pages.AdmitScratch(65536);
                 var weights = new List<ColumnWeight>();
+                bool? separatorLine = null;
                 var columnDepth = xml.Reader.Depth;
                 if (!xml.Reader.IsEmptyElement)
                 {
@@ -323,14 +324,19 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                             weights.Add(new(weight, left, right));
                             await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                         }
+                        else if (xml.Is(Style, "column-sep"))
+                        {
+                            if (separatorLine is not null) { context.Invalid("A column separator is duplicated."); }
+                            separatorLine = await ReadColumnSeparatorAsync(xml, count).ConfigureAwait(false);
+                        }
                         else if (xml.Reader.NodeType == XmlNodeType.Element)
-                        { context.Unsupported("Column separators or other column content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                        { xml.Unsupported("This column property group is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                     }
                 }
                 if (weights.Count != 0 && weights.Count != count) { context.Invalid("The column definition count does not match its declared count."); }
                 if (weights.Count != 0 && (weights[0].Left != 0 || weights[^1].Right != 0))
                 { context.Unsupported("Outer text-column margins have no qualified mapping and are omitted."); weights[0] = weights[0] with { Left = 0 }; weights[^1] = weights[^1] with { Right = 0 }; }
-                columns = new(count, weights.Count == 0 ? gap : 0, weights.ToArray());
+                columns = new(count, weights.Count == 0 ? gap : 0, weights.ToArray()) { Separator = separatorLine == true };
             }
             else if (page && xml.Is(Style, "footnote-sep"))
             {
@@ -350,6 +356,34 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             if (margin > 31680) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Column indents/spacing exceed the native page range."); }
             return margin;
         }
+    }
+
+    private async Task<bool> ReadColumnSeparatorAsync(XmlPart xml, int count)
+    {
+        var r = xml.Reader;
+        var width = r.GetAttribute("width", Style)?.Trim();
+        if (width is null) { context.Invalid("A column separator width is missing."); }
+        var length = properties.UnroundedLength(width, 1, false, out _);
+        var style = r.GetAttribute("style", Style)?.Trim() ?? "solid";
+        if (style is not ("none" or "solid" or "dotted" or "dashed" or "dot-dashed"))
+        { context.Invalid("The column separator line style is invalid."); }
+        if (r.GetAttribute("vertical-align", Style)?.Trim() is not (null or "top" or "middle" or "bottom"))
+        { context.Invalid("The column separator alignment is invalid."); }
+        if (r.GetAttribute("color", Style) is { } color && !OdfLexical.TryRgbColor(color.Trim(), out _))
+        { context.Invalid("The column separator color is invalid."); }
+        var height = 100m;
+        if (r.GetAttribute("height", Style) is { } raw)
+        {
+            var token = raw.Trim();
+            if (!token.EndsWith('%') || !decimal.TryParse(token.AsSpan(0, token.Length - 1), NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out height) || height is < 0 or > 100)
+            { context.Invalid("The column separator height is outside the range 0 to 100 percent or is malformed."); }
+        }
+        xml.CheckAttributes((Style, "width"), (Style, "style"), (Style, "color"), (Style, "height"), (Style, "vertical-align"));
+        await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
+        if (count == 1 || style == "none" || length == 0 || height == 0) { return false; }
+        context.Unsupported("Word draws a fixed solid black separator centered between occupied columns. Lossy conversion uses this native separator, which can differ from the authored stroke and extent.");
+        return true;
     }
 
     private string Required(string? value) { if (string.IsNullOrEmpty(value)) { context.Invalid("A page/section style identity or reference is missing."); } return value; }

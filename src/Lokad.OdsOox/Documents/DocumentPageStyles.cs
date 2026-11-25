@@ -4,7 +4,9 @@ internal readonly record struct ColumnWeight(decimal Weight, int Left, int Right
 internal sealed record DocumentColumns(int Count, int Gap, ColumnWeight[] Weights)
 {
     public static DocumentColumns Single { get; } = new(1, 0, []);
-    public bool Same(DocumentColumns other) => Count == other.Count && Gap == other.Gap && Weights.AsSpan().SequenceEqual(other.Weights);
+    public bool Separator { get; init; }
+    public bool Same(DocumentColumns other) => Separator == other.Separator && SameGeometry(other);
+    public bool SameGeometry(DocumentColumns other) => Count == other.Count && Gap == other.Gap && Weights.AsSpan().SequenceEqual(other.Weights);
 }
 
 internal sealed record PagePatch

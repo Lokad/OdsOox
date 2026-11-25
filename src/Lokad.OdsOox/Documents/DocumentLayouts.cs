@@ -141,7 +141,14 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 context.Unsupported("Writer ignores this initial single-column break. Lossy conversion keeps the first block on the first page without the editable break.");
                 jump = null;
             }
-            var differentGeometry = !SamePage(page, nextPage) || !current.Columns.Same(columns);
+            var samePage = SamePage(page, nextPage);
+            if (jump == "nextColumn" && samePage && current.ProtectionRegion == protection
+                && current.Columns.Separator != columns.Separator && current.Columns.SameGeometry(columns))
+            {
+                context.Unsupported("A column separator changes at a column break. Lossy conversion retains the break and uses the preceding separator policy for this block.");
+                columns = current.Columns;
+            }
+            var differentGeometry = !samePage || !current.Columns.Same(columns);
             var different = differentGeometry || current.ProtectionRegion != protection;
             if (jump == "nextColumn" && different)
             {

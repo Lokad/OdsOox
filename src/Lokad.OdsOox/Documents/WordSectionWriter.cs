@@ -69,6 +69,7 @@ internal static class WordSectionWriter
         var columns = section.Columns;
         var available = page.Width - page.Left - page.Right;
         await DocxWriter.Start(writer, "cols").ConfigureAwait(false);
+        if (columns.Separator) { await DocxWriter.Attribute(writer, "sep", "1").ConfigureAwait(false); }
         if (columns.Weights.Length == 0)
         {
             if ((long)columns.Gap * (columns.Count - 1) + columns.Count > available) { Limit(); }
