@@ -33,99 +33,77 @@ internal static class WordTableBorderResolution
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var top = above[a]; var bottom = below[b]; var target = Wider(top.Format.Bottom, bottom.Format.Top, context);
-            var usesComponents = top.Format.Bottom?.SourceComponents is not null || bottom.Format.Top?.SourceComponents is not null;
-            nodes[a].Links.Add(new(above.Count + b, target, usesComponents));
-            nodes[above.Count + b].Links.Add(new(a, target, usesComponents));
+            nodes[a].Include(target, above.Count + b);
+            nodes[above.Count + b].Include(target, a);
             var endA = top.Column + top.Span; var endB = bottom.Column + bottom.Span;
             if (endA <= endB) { a++; }
             if (endB <= endA) { b++; }
         }
-        var parent = new int[nodes.Length]; Array.Fill(parent, -2); var order = new List<int>(nodes.Length);
-        var chosen = new WordBorder[nodes.Length];
+        var visited = new bool[nodes.Length];
+        var order = new List<int>(nodes.Length);
+        var reportedLoss = false;
         for (var root = 0; root < nodes.Length; root++)
         {
-            if (parent[root] != -2) { continue; }
-            var start = order.Count; parent[root] = -1; order.Add(root);
-            var usesComponents = false;
+            if (visited[root]) { continue; }
+            var start = order.Count; visited[root] = true; order.Add(root);
+            var upperCanOwn = true;
+            var lowerCanOwn = true;
+            // Each visible overlap needs one owner across the two rows. Along a connected set
+            // of such overlaps that choice propagates, so all owners come from the same row.
+            // Each owner must carry one uniform border over its entire cell edge.
             for (var position = start; position < order.Count; position++)
-            {
-                var current = order[position];
-                foreach (var link in nodes[current].Links)
-                {
-                    usesComponents |= link.UsesComponents;
-                    if (link.Other == parent[current]) { continue; }
-                    if (parent[link.Other] != -2) { throw new InvalidOperationException("Overlapping row partitions must form a forest."); }
-                    parent[link.Other] = current; order.Add(link.Other);
-                }
-            }
-            for (var position = order.Count - 1; position >= start; position--)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                var current = order[position]; var node = nodes[current]; node.Values.Add(None);
-                foreach (var link in node.Links) { if (!node.Values.Contains(link.Target)) { node.Values.Add(link.Target); } }
-                node.Feasible = new bool[node.Values.Count];
-                for (var candidate = 0; candidate < node.Values.Count; candidate++)
+                var current = order[position];
+                var node = nodes[current];
+                if (node.Varied)
                 {
-                    var fits = true;
-                    foreach (var link in node.Links)
-                    {
-                        if (link.Other == parent[current]) { continue; }
-                        if (Find(nodes[link.Other], node.Values[candidate], link.Target, usesComponents) < 0)
-                        { fits = false; break; }
-                    }
-                    node.Feasible[candidate] = fits;
+                    if (current < above.Count) { upperCanOwn = false; }
+                    else { lowerCanOwn = false; }
+                }
+                foreach (var other in node.VisibleNeighbors)
+                {
+                    if (visited[other]) { continue; }
+                    visited[other] = true; order.Add(other);
                 }
             }
-            var rootChoice = Array.FindIndex(nodes[root].Feasible, value => value);
-            if (rootChoice < 0)
+            if (!upperCanOwn && !lowerCanOwn)
             {
-                context.Unsupported(usesComponents
-                    ? "This merged table boundary needs competing partial cell borders, which Word can draw separately. Source border declarations are retained."
-                    : "This merged table boundary has no qualified uniform native border representation; source border declarations are retained with native conflict rules.");
-                return;
+                if (!reportedLoss)
+                {
+                    context.Unsupported("This merged table boundary needs competing partial cell borders, which Word can draw separately. Source border declarations are retained.");
+                    reportedLoss = true;
+                }
+                continue;
             }
-            chosen[root] = nodes[root].Values[rootChoice];
             for (var position = start; position < order.Count; position++)
             {
                 var current = order[position];
-                foreach (var link in nodes[current].Links)
+                if (current < above.Count)
                 {
-                    if (parent[link.Other] != current) { continue; }
-                    var choice = Find(nodes[link.Other], chosen[current], link.Target, usesComponents);
-                    if (choice < 0) { throw new InvalidOperationException("A feasible border assignment is missing."); }
-                    chosen[link.Other] = nodes[link.Other].Values[choice];
+                    var cell = above[current];
+                    cell.Format = cell.Format with { Bottom = lowerCanOwn ? None : nodes[current].Target ?? None };
+                }
+                else
+                {
+                    var cell = below[current - above.Count];
+                    cell.Format = cell.Format with { Top = lowerCanOwn ? nodes[current].Target ?? None : None };
                 }
             }
         }
-        for (var index = 0; index < above.Count; index++) { var cell = above[index]; cell.Format = cell.Format with { Bottom = chosen[index] }; }
-        for (var index = 0; index < below.Count; index++) { var cell = below[index]; cell.Format = cell.Format with { Top = chosen[above.Count + index] }; }
     }
 
-    private static int Find(Node node, WordBorder other, WordBorder target, bool usesComponents)
-    {
-        for (var index = 0; index < node.Values.Count; index++)
-        { if (node.Feasible[index] && Displays(node.Values[index], other, target, usesComponents)) { return index; } }
-        return -1;
-    }
-
-    private static bool Displays(WordBorder a, WordBorder b, WordBorder target, bool usesComponents)
-    {
-        if (a == None) { return b == target; }
-        if (b == None) { return a == target; }
-        // Identical spans need just one declaration. On partial overlaps Word can draw both.
-        if (usesComponents) { return false; }
-        var weightA = Weight(a); var weightB = Weight(b);
-        // Equal-weight conflicts must agree, avoiding reader-specific style/color tie breakers.
-        return weightA == weightB ? a == target && b == target : (weightA > weightB ? a : b) == target;
-    }
-
-    private static int Weight(WordBorder border) => border.Style switch { "dotted" or "dashed" => 1, "double" => border.Size * 3, _ => border.Size };
-
-    private sealed record Link(int Other, WordBorder Target, bool UsesComponents);
     private sealed class Node
     {
-        public List<Link> Links { get; } = [];
-        public List<WordBorder> Values { get; } = [];
-        public bool[] Feasible { get; set; } = [];
+        public List<int> VisibleNeighbors { get; } = [];
+        public WordBorder? Target { get; private set; }
+        public bool Varied { get; private set; }
+
+        public void Include(WordBorder target, int other)
+        {
+            if (target != None) { VisibleNeighbors.Add(other); }
+            Target ??= target;
+            Varied |= Target != target;
+        }
     }
 }

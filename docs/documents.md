@@ -506,10 +506,11 @@ and use an equal double border. Pixel components require loss permission and
 use the generic width.
 Without explicit components, the generic width divides equally between the
 two strokes and gap, within 0.25–12 pt per component. Excess comparison
-precision fails. Separating borders and merged edges without a supported
-native assignment require loss permission. At merged boundaries with
-explicit components the converter avoids competing partial borders that
-Word can draw as separate strokes.
+precision fails. Word can draw competing partial borders as separate
+strokes. The converter assigns one owner per shared edge and requires loss
+permission where merged cells prevent that assignment. It retains source
+borders on unresolved segments and still resolves independent edges.
+Separating borders also require loss permission.
 
 Table formulas and types, covered-cell content and styles, noncontiguous
 headers and weights without a total width require diagnosed loss.

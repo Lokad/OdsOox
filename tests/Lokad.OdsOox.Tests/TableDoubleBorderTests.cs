@@ -124,29 +124,62 @@ public sealed class TableDoubleBorderTests
     [InlineData("unopposed")]
     [InlineData("competing")]
     [InlineData("heavier")]
+    [InlineData("solid")]
     public async Task CrossedMergesRequireAQualifiedNativePlacementForEachSegment(string scenario)
     {
         var heavier = scenario == "heavier";
+        var solid = scenario == "solid";
         var middle = heavier ? Border("1pt double #9C2626", ".75pt 2pt 1.5pt", "bottom")
             : Border("3pt solid #9C2626", null, "bottom");
         var left = heavier ? Border("5pt solid #3155AC", null, "top")
+            : solid ? Border("3.5pt solid #3155AC", null, "top")
             : Border("1pt double #3155AC", ".75pt .75pt 2pt", "top");
         var right = scenario switch
         {
             "unopposed" => Border("3pt solid #9C2626", null, "bottom"),
             "heavier" => Border("6pt solid #009040", null, "bottom"),
+            "solid" => Border("3.5pt solid #009040", null, "bottom"),
             _ => Border("1pt double #009040", "2pt .75pt .75pt", "bottom")
         };
-        var body = """<table:table table:style-name="Box"><table:table-column table:number-columns-repeated="3"/><table:table-row>"""
-            + Cell("Middle", 2) + Covered + Cell("Right", 1) + "</table:table-row><table:table-row>"
-            + Cell("Left", 1) + Cell("Blank", 2) + Covered + "</table:table-row></table:table>";
+        var columns = solid ? 4 : 3;
+        var body = $"""<table:table table:style-name="Box"><table:table-column table:number-columns-repeated="{columns}"/><table:table-row>"""
+            + Cell("Middle", 2) + Covered + Cell("Right", 1) + (solid ? Cell("Wide", 1) : "") + "</table:table-row><table:table-row>"
+            + Cell("Left", 1) + Cell("Blank", 2) + Covered + (solid ? Cell("Thin", 1) : "") + "</table:table-row></table:table>";
         using var input = TextDocumentConversionTests.Package(body, Box + Style("Middle", middle, null) + Style("Left", left, null)
-            + Style("Right", right, null) + Style("Blank", "", null), "");
+            + Style("Right", right, null) + Style("Blank", "", null)
+            + (solid ? Style("Wide", Border("4pt dotted #8040AA", null, "bottom"), null)
+                + Style("Thin", Border("3pt solid #0E76A8", null, "top"), null) : ""), "");
+        var merges = new[] { new { row = 0, column = 0, width = 2, height = 1 }, new { row = 1, column = 1, width = 2, height = 1 } };
         if (scenario != "unopposed")
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(input));
             Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
             Assert.Contains("competing partial cell borders", error.Diagnostic.Message);
+            if (solid)
+            {
+                input.Position = 0;
+                var sink = new SpreadsheetConversionTests.DiagnosticSink();
+                var fallback = await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+                Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+                await DocumentOutputAssertions.Inspect(fallback, path =>
+                {
+                    var intent = JsonSerializer.SerializeToElement(new[] { new
+                    {
+                        caption = (string?)null, columns, rows = 2, merges,
+                        edges = new[] { new { axis = "horizontal", row = 1, column = 3, style = "dotted", widthPoints = 4m, color = "8040AA" } }
+                    } });
+                    Assert.Empty(CollapsedBorderExpectations.Check(path, intent));
+                    using var zip = ZipFile.OpenRead(path);
+                    var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+                    Assert.Equal(new[] { "Middle", "Right", "Wide", "Left", "Blank", "Thin" },
+                        doc.Descendants(W + "p").Select(TextDocumentConversionTests.Text));
+                    var top = doc.Descendants(W + "tr").First();
+                    var bottom = doc.Descendants(W + "tr").Last();
+                    Assert.Equal("9C2626", (string?)top.Descendants(W + "tcBorders").First().Element(W + "bottom")?.Attribute(W + "color"));
+                    Assert.Equal("none", (string?)top.Descendants(W + "tcBorders").Last().Element(W + "bottom")?.Attribute(W + "val"));
+                    Assert.Equal("8040AA", (string?)bottom.Descendants(W + "tcBorders").Last().Element(W + "top")?.Attribute(W + "color"));
+                });
+            }
             return;
         }
         await DocumentOutputAssertions.Inspect(await TextDocumentConversionTests.ConvertBytes(input), path =>
@@ -155,7 +188,7 @@ public sealed class TableDoubleBorderTests
             var expected = JsonSerializer.SerializeToElement(new[] { new
             {
                 caption = (string?)null, columns = 3, rows = 2,
-                merges = new[] { new { row = 0, column = 0, width = 2, height = 1 }, new { row = 1, column = 1, width = 2, height = 1 } },
+                merges,
                 edges = new object[] { new { axis = "horizontal", row = 1, column = 0, components, color = "3155AC" },
                     new { axis = "horizontal", row = 1, column = 1, style = "single", widthPoints = 3m, color = "9C2626" },
                     new { axis = "horizontal", row = 1, column = 2, style = "single", widthPoints = 3m, color = "9C2626" } }
