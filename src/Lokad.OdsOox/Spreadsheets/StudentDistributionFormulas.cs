@@ -45,13 +45,12 @@ internal sealed partial class OpenFormula
 
             // For small u = d/(d+x²), expand I_u(d/2,1/2) without forming a squared wide input.
             var u = scope.Bind("u", $"EXP(-{logBase})");
-            var series = $"1+{u}*{count}*(1/(2*({count}+2))+{u}*(3/(8*({count}+4))"
-                + $"+{u}*(5/(16*({count}+6))+{u}*35/(128*({count}+8)))))";
+            var series = StudentSmallBetaSeries(u, count);
             var beta = $"EXP({logNorm}-LN({count})/2-({count}/2)*{logBase}+LN({series})+LN(2*{multiplier}))";
 
             var inverse = scope.Bind("inverse", $"{reciprocal}/(1-{reciprocal})");
             var ratio = scope.Bind("ratio", $"1/(1-{reciprocal})");
-            var integral = BindStudentTailIntegral(scope, magnitude, inverse, ratio);
+            var integral = BindStudentTailIntegral(scope, magnitude, inverse, ratio, null);
             var logTail = $"{logDensity}+LN({ratio}/{magnitude}+{magnitude}*{inverse})+LN({integral})+LN(2*{multiplier})";
             var far = $"IFERROR(EXP({logTail}),0)";
 
@@ -88,30 +87,47 @@ internal sealed partial class OpenFormula
         return (scope.Bind("logDensity", $"{logNorm}-{loss}"), scaled, logarithm);
     }
 
-    private static string BindStudentTailIntegral(LetScope scope, string x, string inverse, string ratio)
+    private static string StudentSmallBetaSeries(string u, string count)
+        => $"1+{u}*{count}*(1/(2*({count}+2))+{u}*(3/(8*({count}+4))"
+            + $"+{u}*(5/(16*({count}+6))+{u}*35/(128*({count}+8)))))";
+
+    private static readonly (double Node, double Weight)[] StudentTailQuadrature =
+    [
+        (0.137793470540493, 0.308441115765017), (0.729454549503171, 0.401119929155276),
+        (1.80834290174032, 0.21806828761181), (3.4014336978549, 0.0620874560986778),
+        (5.5524961400638, 0.0095015169751811), (8.3301527467645, 0.000753008388587538),
+        (11.8437858379001, 2.82592334959956e-5), (16.2792578313781, 4.2493139849627e-7),
+        (21.9965858119808, 1.83956482397963e-9), (29.9206970122739, 9.91182721960906e-13)
+    ];
+
+    private static string StudentTailExponentialRatio(LetScope scope, string node, string inverse)
+    {
+        var step = scope.Bind("laguerre", $"{node}*{inverse}");
+        // exp(t)*sinh(t)/t evaluates (exp(2t)-1)/(2t), with limit one at t=0.
+        return $"IFERROR(EXP({step})*SINH({step})/{step},1)";
+    }
+
+    private static string BindStudentTailIntegral(LetScope scope, string x, string inverse, string ratio,
+        IReadOnlyList<string>? adjustedNodes)
     {
         // Substituting z=(d-1)/2*ln((d+t²)/(d+x²)) factors out the boundary density.
         // Apply Gauss–Laguerre to the remaining e^-z weighted integral. Each node is
         // scalar so an authored range retains its own shape through the sum.
-        ReadOnlySpan<(double Node, double Weight)> rule =
-        [
-            (0.137793470540493, 0.308441115765017), (0.729454549503171, 0.401119929155276),
-            (1.80834290174032, 0.21806828761181), (3.4014336978549, 0.0620874560986778),
-            (5.5524961400638, 0.0095015169751811), (8.3301527467645, 0.000753008388587538),
-            (11.8437858379001, 2.82592334959956e-5), (16.2792578313781, 4.2493139849627e-7),
-            (21.9965858119808, 1.83956482397963e-9), (29.9206970122739, 9.91182721960906e-13)
-        ];
+        var rule = StudentTailQuadrature;
         var scale = scope.Bind("kernel", $"2*({inverse}+({ratio}/{x})/{x})");
         var terms = new string[rule.Length];
         for (var i = 0; i < rule.Length; i++)
         {
-            var node = rule[i].Node.ToString("G13", CultureInfo.InvariantCulture);
             var weight = rule[i].Weight.ToString("G13", CultureInfo.InvariantCulture);
-            var step = scope.Bind("laguerre", $"{node}*{inverse}");
-            // exp(t)*sinh(t)/t evaluates (exp(2t)-1)/(2t), with limit one at t=0.
-            var factor = $"IFERROR(EXP({step})*SINH({step})/{step},1)";
-            terms[i] = $"{weight}/SQRT(1+{node}*{scale}*{factor})";
+            var kernel = adjustedNodes is null ? Kernel(rule[i].Node) : $"{adjustedNodes[i]}*{scale}";
+            terms[i] = $"{weight}/SQRT(1+{kernel})";
         }
         return scope.Bind("integral", string.Join('+', terms));
+
+        string Kernel(double abscissa)
+        {
+            var node = abscissa.ToString("G13", CultureInfo.InvariantCulture);
+            return $"{node}*{scale}*{StudentTailExponentialRatio(scope, node, inverse)}";
+        }
     }
 }
