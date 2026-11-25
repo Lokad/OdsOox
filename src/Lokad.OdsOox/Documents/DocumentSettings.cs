@@ -28,6 +28,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? InvertBorderSpacing { get; private set; }
     public bool? SingleColumnBreakAsPageBreak { get; private set; }
     public bool FootnotesAtPageEnd { get; private set; }
+    public bool SeparateEndnotePages { get; private set; }
     public bool ShowsEmptyListSuffix { get; private set; }
     public bool TabAtListIndent { get; private set; }
     public bool UseBreakFontForTerminalLine { get; private set; }
@@ -225,6 +226,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "InvertBorderSpacing") => Property.InvertBorderSpacing,
                     (Group.Configuration, "TreatSingleColumnBreakAsPageBreak") => Property.SingleColumnBreakAsPageBreak,
                     (Group.Configuration, "FootnoteInColumnToPageEnd") => Property.FootnotesAtPageEnd,
+                    (Group.Configuration, "ContinuousEndnotes") => Property.ContinuousEndnotes,
                     (Group.Configuration, "NoNumberingShowFollowBy") => Property.EmptyListSuffix,
                     (Group.Configuration, "TabAtLeftIndentForParagraphsInList") => Property.TabAtListIndent,
                     (Group.Configuration, "ApplyTextAttrToEmptyLineAtEndOfParagraph") => Property.TerminalBreakFont,
@@ -468,6 +470,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         if (!value) { context.Unsupported("TreatSingleColumnBreakAsPageBreak=false has no equivalent editing policy in Word. Lossy conversion omits dormant column breaks in single-column body flow."); }
                         break;
                     case Property.FootnotesAtPageEnd: FootnotesAtPageEnd = value; break;
+                    case Property.ContinuousEndnotes: SeparateEndnotePages = !value; break;
                     case Property.EmptyListSuffix: ShowsEmptyListSuffix = value; break;
                     case Property.TabAtListIndent: TabAtListIndent = value; break;
                     case Property.TerminalBreakFont: UseBreakFontForTerminalLine = value; break;
@@ -693,7 +696,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         RedlineProtectionKey, SaveVersionOnClose, ProtectBookmarks, ProtectFields, RevisionRoot,
         RevisionSession, FormerLineSpacing, ShrinkFirstLine, LegacySmallCaps, TableCellParagraphSpacing,
         TableCellLineSpacing, AlignTabStopPosition, SingleColumnBreakAsPageBreak, UpdateFromTemplate, SaveGlobalDocumentLinks,
-        FootnotesAtPageEnd, EmptyListSuffix, LinkUpdateMode, LabelDocument, OldNumbering,
+        FootnotesAtPageEnd, ContinuousEndnotes, EmptyListSuffix, LinkUpdateMode, LabelDocument, OldNumbering,
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
         InheritParagraphLabelDecorations, ListLabelAlignmentIgnoresDirection, TabAtListIndent,
         TerminalBreakFont, TerminalMarkFont, HiddenMarkPerLineProperties,

@@ -14,6 +14,59 @@ public sealed class DocumentSettingsTests
     private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/settings-expectations.json");
 
     [Theory]
+    [InlineData(null, "0")]
+    [InlineData("footnote", "false")]
+    [InlineData("endnote", " 1 ")]
+    public async Task InactiveOrContinuousWriterEndnotesUseNativeFlow(string? noteClass, string value)
+    {
+        using var baseline = EndnoteSource(noteClass, "");
+        using var input = EndnoteSource(noteClass, Item("ContinuousEndnotes", "boolean", value));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Fact]
+    public async Task SeparateWriterEndnotesRequireLossPermissionAndStayEditable()
+    {
+        using var baseline = EndnoteSource("endnote", Item("ContinuousEndnotes", "boolean", "true"));
+        using var input = EndnoteSource("endnote", Item("ContinuousEndnotes", "boolean", "false"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith("ContinuousEndnotes=false", error.Diagnostic.Message);
+        input.Position = 0;
+        sink = new();
+        var target = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, new()), target);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var zip = new ZipArchive(new MemoryStream(target));
+        Assert.Contains(TextDocumentConversionTests.Read(zip, "word/endnotes.xml").Descendants(W + "t"), node => node.Value == "Note body.");
+    }
+
+    [Theory]
+    [InlineData("short", "0", false)]
+    [InlineData("boolean", "off", false)]
+    [InlineData("boolean", "true", true)]
+    public async Task EndnotePlacementRequiresOneTypedBoolean(string type, string value, bool duplicate)
+    {
+        var item = Item("ContinuousEndnotes", type, value);
+        using var input = EndnoteSource(null, duplicate ? item + item : item);
+        await AssertSettingsFailureUnderBothPolicies(input, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    private static MemoryStream EndnoteSource(string? noteClass, string items)
+    {
+        var note = noteClass is null ? "" : $"<text:note text:note-class=\"{noteClass}\"><text:note-citation>1</text:note-citation>"
+            + "<text:note-body><text:p>Note body.</text:p></text:note-body></text:note>";
+        var input = TextDocumentConversionTests.Package("<text:p>Body" + note + "</text:p>", "", "");
+        AddSettings(input, Group("configuration-settings", items));
+        return input;
+    }
+
+    [Theory]
     [InlineData("true")]
     [InlineData("0")]
     public async Task ChartRefreshWithoutAChartLeavesThePackageUnchanged(string value)

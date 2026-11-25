@@ -142,6 +142,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { await ReadStylePartAsync("styles.xml", true, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         styleReader.CheckDefaultHyphenationLimits();
+        if (settings.SeparateEndnotePages && Notes.HasBodies(true))
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("ContinuousEndnotes=false starts endnotes on a separate page in Writer. Lossy conversion keeps editable notes at the end of the document in Word's native flow."); }
+            finally { context.Part = part; }
+        }
         if (settings.PrintHiddenText && (styleReader.HasHiddenText || contentNeeds.HasHiddenText || storyNeeds.HasHiddenText))
         {
             var part = context.Part; context.Part = "settings.xml";
