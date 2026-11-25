@@ -163,6 +163,12 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 jump = null;
             }
             var number = jump == "nextPage" && format.Paragraph.PageNumber is >= 0 ? format.Paragraph.PageNumber : null;
+            if (hasBlock && master is { Length: > 0 } && number is { } restart)
+            {
+                // Word needs odd/even page handling enabled to retain the intervening blank page.
+                pages.RequireNumberedPageRestart();
+                jump = (restart & 1) == 0 ? "evenPage" : "oddPage";
+            }
             enabled |= number is not null;
             if (hasBlock && jump == "nextPage" && !different && master is not { Length: > 0 } && number is null && !table)
             {

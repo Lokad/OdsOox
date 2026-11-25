@@ -697,6 +697,9 @@ even for the same master, and an assignment on the first block takes precedence.
 inside cells are ignored as ODF requires. Restarts occur only at page starts. Inherited auto clears
 break/restart controls. Ordinary paragraph page breaks keep the current section. Master assignments,
 geometry changes, page-number resets and table boundaries retain section handling.
+After the first block, a numbered restart with a master uses a native odd- or even-page section.
+Word inserts any required parity page as the document flows. Shared headers and footers remain
+shared, and the margin policy follows the source layout.
 Horizontal Writer line-only grids with Word-compatible metrics and explicit base and
 zero ruby heights become editable section grids. Paragraph snap settings inherit and
 can be reset. Explicitly disabled layouts clear inherited grids and omit validated cached

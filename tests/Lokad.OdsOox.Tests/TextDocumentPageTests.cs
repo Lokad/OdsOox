@@ -47,6 +47,11 @@ public sealed class TextDocumentPageTests
             Assert.Equal(2, sections.Count);
             Assert.Equal((8640, 11520, 720, false, 0, false), (sections[0].Width, sections[0].Height, sections[0].Left, sections[0].Landscape, sections[0].EndParagraph, sections[0].Final));
             Assert.Equal((12960, 8640, 1080, true, 7, "upperRoman"), (sections[1].Width, sections[1].Height, sections[1].Left, sections[1].Landscape, sections[1].NumberStart, sections[1].NumberFormat));
+            Assert.Equal("oddPage", sections[1].Start);
+            using var zip = ZipFile.OpenRead(path);
+            var settings = Read(zip, "word/settings.xml");
+            Assert.Equal("1", (string?)settings.Root?.Element(W + "evenAndOddHeaders")?.Attribute(W + "val"));
+            Assert.Null(settings.Root?.Element(W + "mirrorMargins"));
         });
     }
 
@@ -265,6 +270,6 @@ public sealed class TextDocumentPageTests
     {
         const string tableStyle = "<style:style style:name=\"T\" style:family=\"table\" style:master-page-name=\"B\"><style:table-properties style:page-number=\"3\"/></style:style>";
         using var input = Package("<text:p text:style-name=\"A\">before</text:p><table:table table:style-name=\"T\"><table:table-column/><table:table-row><table:table-cell><text:p>table</text:p></table:table-cell></table:table-row></table:table>", FlowStyles + tableStyle, PageStyles);
-        await Inspect(await ConvertBytes(input), path => { var sections = DocumentSections.Read(path); Assert.Equal(2, sections.Count); Assert.Equal(3, sections[1].NumberStart); Assert.Equal(12960, sections[1].Width); });
+        await Inspect(await ConvertBytes(input), path => { var sections = DocumentSections.Read(path); Assert.Equal(2, sections.Count); Assert.Equal(3, sections[1].NumberStart); Assert.Equal("oddPage", sections[1].Start); Assert.Equal(12960, sections[1].Width); });
     }
 }

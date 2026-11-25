@@ -100,6 +100,8 @@ internal sealed class DocumentPageStyles : IDisposable
     public DocumentFootnoteSeparator? FootnoteSeparator { get; private set; }
     public string? BackgroundColor { get; private set; }
     public bool HasSelectedPagePaint { get; private set; }
+    public bool HasNumberedPageRestarts { get; private set; }
+    public bool EvenAndOddHeaders => Stories.Even || HasNumberedPageRestarts;
     public bool MirrorMargins => selectedMirroring == true;
     public bool UsesWordGridMetrics { get; }
     public int? MinimumBodyWidth { get; private set; }
@@ -121,6 +123,7 @@ internal sealed class DocumentPageStyles : IDisposable
 
     public void AdmitScratch(long bytes) => context.Grow(scratch, bytes);
     public void ResetScratch() => scratch.TryResize(0);
+    public void RequireNumberedPageRestart() => HasNumberedPageRestarts = true;
 
     public void SetLineNumbering(DocumentLineNumbering value)
     {

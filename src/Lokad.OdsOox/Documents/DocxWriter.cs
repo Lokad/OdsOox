@@ -17,7 +17,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private WordHyphenationBoundary? boundaryHyphenation;
     private bool HasFontTable => styles.HasFontFaces || fonts.HasParts;
     private bool? TrackChanges => settings.ProtectionEnablesTracking ? true : revisions.TrackChanges;
-    private bool HasSettings => pages.MirrorMargins || pages.BackgroundColor is not null || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || numbering.UsesExplicitListTabs
+    private bool HasSettings => pages.MirrorMargins || pages.BackgroundColor is not null || pages.EvenAndOddHeaders || notes.Any || variables.HasUserValues || settings.Any || numbering.UsesExplicitListTabs
         || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null
         || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || boundaryHyphenation is not null || styles.HasTextOpacity || TrackChanges is not null;
 
@@ -274,7 +274,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (styles.ConsecutiveHyphenLimit is { } hyphenLimit) { await Value(writer, "consecutiveHyphenLimit", Invariant(hyphenLimit)).ConfigureAwait(false); }
                 if (styles.HyphenationZone is { } zone) { await Value(writer, "hyphenationZone", Invariant(zone)).ConfigureAwait(false); }
                 if (styles.DoNotHyphenateCaps is { } noCaps) { await Value(writer, "doNotHyphenateCaps", noCaps ? "1" : "0").ConfigureAwait(false); }
-                if (pages.Stories.Even) { await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false); }
+                if (pages.EvenAndOddHeaders) { await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false); }
                 await settings.WriteTypographyAsync(writer).ConfigureAwait(false);
                 foreach (var endnote in new[] { false, true })
                 {
