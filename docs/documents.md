@@ -394,6 +394,10 @@ flag. Styles use named and automatic scopes, inherited levels and declaring-part
 font aliases. Extra level definitions require loss permission and are omitted.
 Active nesting beyond nine exceeds the native limit.
 
+Word numbering names are limited to 253 UTF-16 code units. Longer source names
+require loss permission and are shortened at a character boundary. List bindings,
+counters and commas in names are preserved.
+
 Labels include decimal, repeated Latin letters (a…z, aa, bb…), Roman, suppressed
 labels and Unicode bullets. Modern label alignment preserves indents, margins,
 tabs, separators and fonts. Legacy width-and-position lists use native Word

@@ -15,7 +15,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             await Start(writer, "abstractNum").ConfigureAwait(false);
             await Attribute(writer, "abstractNumId", Invariant(pattern.Id)).ConfigureAwait(false);
             await Value(writer, "multiLevelType", "multilevel").ConfigureAwait(false);
-            await Value(writer, "name", pattern.Name).ConfigureAwait(false);
+            await Value(writer, "name", pattern.OutputName).ConfigureAwait(false);
             // One pattern has at most nine levels. Reused policies need one resolution
             // and one loss diagnostic, independent of generated native level templates.
             var fonts = new Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat>(pattern.Levels.Count);

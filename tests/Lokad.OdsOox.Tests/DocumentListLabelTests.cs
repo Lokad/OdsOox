@@ -14,6 +14,51 @@ public sealed class DocumentListLabelTests
     private const string List = "<text:list text:style-name=\"N\">" + Item + Item + "</text:list>";
 
     [Fact]
+    public async Task ATemplateNameAtTheWordLimitKeepsItsCommaAndSupplementaryCharacter()
+    {
+        var name = "List," + new string('a', 246) + "😀";
+        using var input = Package(List, NamedTemplate("N", name), "");
+        var bytes = await ConvertBytes(input);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var numbering = Read(zip, "word/numbering.xml");
+        Assert.Equal(name, (string?)Assert.Single(numbering.Descendants(W + "name")).Attribute(W + "val"));
+        Assert.Equal(new[] { "1.", "2." }, DocumentNumbering.Labels(Read(zip, "word/document.xml"), numbering));
+    }
+
+    [Fact]
+    public async Task AnOverlongTemplateNameShortensBeforeTheWholeSupplementaryCharacter()
+    {
+        var prefix = new string('a', 252);
+        using var input = Package(List, NamedTemplate("N", prefix + "😀"), "");
+        var bytes = await ConvertWithLabelWarning(input, "253 UTF-16 code units");
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var numbering = Read(zip, "word/numbering.xml");
+        Assert.Equal(prefix, (string?)Assert.Single(numbering.Descendants(W + "name")).Attribute(W + "val"));
+        Assert.Equal(new[] { "1.", "2." }, DocumentNumbering.Labels(Read(zip, "word/document.xml"), numbering));
+    }
+
+    [Fact]
+    public async Task AShortenedTemplateNameKeepsItsOwnDefinitionAndRestart()
+    {
+        var name = new string('a', 253);
+        const string restarted = "<text:list text:style-name=\"Second\"><text:list-item text:start-value=\"7\"><text:p>restart</text:p></text:list-item>"
+            + Item + "</text:list>";
+        using var input = Package(List + restarted, "",
+            "<office:styles>" + NamedTemplate("N", name) + NamedTemplate("Second", name + "B") + "</office:styles>");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal("styles.xml", warning.Part);
+        Assert.Contains("253 UTF-16 code units", warning.Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var numbering = Read(zip, "word/numbering.xml");
+        Assert.Equal(new[] { name, name }, numbering.Descendants(W + "name").Select(value => (string?)value.Attribute(W + "val")));
+        Assert.Equal(2, numbering.Descendants(W + "abstractNumId").Select(value => (string?)value.Attribute(W + "val")).Distinct().Count());
+        Assert.Equal(new[] { "1.", "2.", "7.", "8." }, DocumentNumbering.Labels(Read(zip, "word/document.xml"), numbering));
+    }
+
+    [Fact]
     public async Task ThirtyOnePositionLabelKeepsItsSuffixAsTheCounterGrows()
     {
         var prefix = new string('a', 29);
@@ -235,6 +280,10 @@ public sealed class DocumentListLabelTests
 
     private static string AffixedListStyle(string prefix) => "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\""
         + " style:num-format=\"1\" style:num-prefix=\"" + prefix + "\" style:num-suffix=\"!\"/></text:list-style>";
+
+    private static string NamedTemplate(string identity, string name) =>
+        $"<text:list-style style:name=\"{identity}\" style:display-name=\"{name}\"><text:list-level-style-number text:level=\"1\""
+        + " style:num-format=\"1\" style:num-suffix=\".\"/></text:list-style>";
 
     private static async Task<byte[]> ConvertWithLabelWarning(MemoryStream input, string expected)
     {

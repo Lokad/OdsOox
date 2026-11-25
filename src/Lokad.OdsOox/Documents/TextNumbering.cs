@@ -44,9 +44,21 @@ internal sealed record WordListLevel(int Start, string Format, string Text, List
 
 internal sealed class WordListPattern(string name, WordListLevel[] levels) : IEquatable<WordListPattern>
 {
+    internal const int MaximumNameLength = 253;
+
     public string Name { get; } = name;
     public IReadOnlyList<WordListLevel> Levels { get; } = levels;
     public int Id { get; set; }
+    public string OutputName
+    {
+        get
+        {
+            if (Name.Length <= MaximumNameLength) { return Name; }
+            var length = char.IsHighSurrogate(Name[MaximumNameLength - 1]) ? MaximumNameLength - 1 : MaximumNameLength;
+            return Name[..length];
+        }
+    }
+
     public bool Equals(WordListPattern? other)
     {
         if (other is null || Name != other.Name) { return false; }
@@ -188,6 +200,8 @@ internal sealed class TextNumbering : IDisposable
             if (Outline is not null) { context.Invalid("The document outline style is duplicated."); }
             Outline = definition;
         }
+        if (definition.DisplayName.Length > WordListPattern.MaximumNameLength)
+        { context.Unsupported("A numbering definition name exceeds 253 UTF-16 code units and is shortened for Word."); }
     }
 
     public void AddLabelFormat(TextStyleScope scope, string name, ListLabelPart[] parts, long characters)
