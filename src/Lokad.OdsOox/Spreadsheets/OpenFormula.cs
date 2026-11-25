@@ -94,7 +94,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasIndexSyntax = null;
         bool? hasTextNumberSyntax = null;
         bool? hasNumeralSyntax = null;
-        bool? hasErrorFunctionSyntax = null;
+        bool? hasErrorOrFisherSyntax = null;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -474,8 +474,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
                     && (InLetComposition() || HasPowerSyntax() || HasNumeralSyntax() || (hasTextNumberSyntax ??= source.Contains("NUMBERVALUE", StringComparison.OrdinalIgnoreCase)
                             || source.Contains("DATEVALUE", StringComparison.OrdinalIgnoreCase) || source.Contains("TIMEVALUE", StringComparison.OrdinalIgnoreCase))
-                        || (hasErrorFunctionSyntax ??= HasFunctionSyntax(source, "ERF(") || HasFunctionSyntax(source, "ERFC(")
-                            || HasFunctionSyntax(source, "COM.MICROSOFT.ERF.PRECISE(") || HasFunctionSyntax(source, "COM.MICROSOFT.ERFC.PRECISE("))
+                        || (hasErrorOrFisherSyntax ??= HasFunctionSyntax(source, "ERF(") || HasFunctionSyntax(source, "ERFC(")
+                            || HasFunctionSyntax(source, "COM.MICROSOFT.ERF.PRECISE(") || HasFunctionSyntax(source, "COM.MICROSOFT.ERFC.PRECISE(")
+                            || HasFunctionSyntax(source, "FISHER(") || HasFunctionSyntax(source, "FISHERINV("))
                         || (function is "IFERROR" or "ISERROR")
                         && frames.Exists(static frame => frame.Mapped is { } parent && IsPairedData(parent)));
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()

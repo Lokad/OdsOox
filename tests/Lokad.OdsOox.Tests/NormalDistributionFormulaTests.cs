@@ -75,6 +75,9 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("SUMPRODUCT(COM.MICROSOFT.ERF.PRECISE([.A2:.E2]))", "_xlfn.ERF.PRECISE(", true)]
     [InlineData("COM.MICROSOFT.ERFC.PRECISE([.A2])", "A2", false)]
     [InlineData("SUMPRODUCT(ERF([.A2:.E2];[.A3:.C3]))", "_xlfn.SEQUENCE(", true)]
+    [InlineData("FISHER([.A2])", "ATANH(", false)]
+    [InlineData("SUMPRODUCT(FISHERINV([.A2:.E2]))", "TANH(", true)]
+    [InlineData("FISHERINV(FISHER([.A2]))", "ATANH(", false)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -124,6 +127,9 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("ERF()", ConversionFailure.InvalidInput)]
     [InlineData("ERFC(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("ERF.PRECISE(1)", ConversionFailure.UnsupportedContent)]
+    [InlineData("FISHER()", ConversionFailure.InvalidInput)]
+    [InlineData("FISHERINV(0;1)", ConversionFailure.InvalidInput)]
+    [InlineData("FISHER.INV(1)", ConversionFailure.UnsupportedContent)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");

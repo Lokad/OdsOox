@@ -4,6 +4,8 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string FisherTransformBindingPrefix = "_xlpm.fs.";
+
     private static bool IsDistributionFunction(string name) => name is "STANDARDIZE" or "NORMDIST" or "NORMINV"
         or "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.NORM.INV"
         or "COM.MICROSOFT.NORM.S.DIST" or "COM.MICROSOFT.NORM.S.INV"
@@ -11,7 +13,7 @@ internal sealed partial class OpenFormula
         or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
         or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
-        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" || IsErrorFunction(name);
+        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsErrorFunction(name);
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -25,7 +27,7 @@ internal sealed partial class OpenFormula
         {
             "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
                 or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
-                or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" => (1, 1),
+                or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" or "FISHER" or "FISHERINV" => (1, 1),
             "COM.MICROSOFT.NORM.S.DIST" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 or "COM.MICROSOFT.GAMMA.DIST" => (4, 4),
@@ -42,7 +44,12 @@ internal sealed partial class OpenFormula
 
         var nested = InLetComposition();
         var pointwise = InAuthoredArrayCalculation();
-        var prefix = IsErrorFunction(call.Name) ? ErrorFunctionBindingPrefix : "_xlpm.nd.";
+        var prefix = call.Name switch
+        {
+            "FISHER" or "FISHERINV" => FisherTransformBindingPrefix,
+            _ when IsErrorFunction(call.Name) => ErrorFunctionBindingPrefix,
+            _ => "_xlpm.nd."
+        };
         var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested);
         List<string> eagerErrors = [];
         List<string> coercionErrors = [];
@@ -67,6 +74,8 @@ internal sealed partial class OpenFormula
             "ERF" => Erf(),
             "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
             "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),
+            "FISHER" => $"ATANH({value})",
+            "FISHERINV" => $"TANH({value})",
             // The error function preserves the centered probability near zero.
             "GAUSS" => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)",
             _ => Distribution()
