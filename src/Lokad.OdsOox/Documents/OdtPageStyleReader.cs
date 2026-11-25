@@ -8,6 +8,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
     private const string Style = OdtStyleReader.Style;
     private const string Fo = OdtStyleReader.Fo;
     private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+    private static readonly WordBorder OmittedBorder = new("nil", 0, null);
     public async Task ReadLayoutAsync(XmlPart xml, TextStyleScope scope)
     {
         var name = xml.Is(Style, "default-page-layout") ? null : Required(xml.Reader.GetAttribute("name", Style));
@@ -132,6 +133,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         int? all = null;
         int? gutter = null, legacyGutter = null;
         bool? writingRight = null;
+        OdtPageBorderSide box = default, top = default, left = default, bottom = default, right = default;
         if (!xml.Reader.MoveToFirstAttribute()) { return patch; }
         do
         {
@@ -156,6 +158,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     case "margin-bottom": patch = patch with { Bottom = length }; break;
                 }
             }
+            else if (ReadBorderSide(ns, name, value)) { }
             else if (name == "margin-gutter" && ns is Style or Loext)
             {
                 var length = properties.Length(value, 20, false);
@@ -183,7 +186,6 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             }
             else if (ns == Style && name is "num-prefix" or "num-suffix" && value.Length == 0
                 || ns == Fo && name == "background-color" && value == "transparent"
-                || ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && value == "none"
                 || ns == Style && name == "layout-grid-mode" && value == "none") { }
             else if (ns == Style && name == "footnote-max-height")
             {
@@ -198,8 +200,29 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         xml.Reader.MoveToElement();
         if (gutter is not null && legacyGutter is not null && gutter != legacyGutter)
         { context.Unsupported("Conflicting standard and legacy page gutter widths use the standard value."); }
+        var borders = box != default || top != default || left != default || bottom != default || right != default
+            ? new OdtPageBorders(box.Overlay(top), box.Overlay(left), box.Overlay(bottom), box.Overlay(right)) : null;
         return new PagePatch { Left = all, Right = all, Top = all, Bottom = all }.Overlay(patch) with
-        { Gutter = gutter ?? legacyGutter, RightGutter = writingRight };
+        { Gutter = gutter ?? legacyGutter, RightGutter = writingRight, Borders = borders };
+
+        bool ReadBorderSide(string ns, string name, string value)
+        {
+            OdtPageBorderSide side;
+            if (ns == Fo && name is "border" or "border-top" or "border-left" or "border-bottom" or "border-right")
+            { side = new(properties.ReadBorder(value, "page", true) ?? OmittedBorder, null, null); }
+            else if (ns == Fo && name is "padding" or "padding-top" or "padding-left" or "padding-bottom" or "padding-right")
+            { side = new(null, properties.UnroundedLength(value, 20, false, out _) ?? 0, null); }
+            else if (ns == Style && name is "border-line-width" or "border-line-width-top" or "border-line-width-left" or "border-line-width-bottom" or "border-line-width-right")
+            { side = new(null, null, OdtDoubleBorderWidths.Read(value, context)); }
+            else { return false; }
+
+            if (name.EndsWith("-top", StringComparison.Ordinal)) { top = top.Overlay(side); }
+            else if (name.EndsWith("-left", StringComparison.Ordinal)) { left = left.Overlay(side); }
+            else if (name.EndsWith("-bottom", StringComparison.Ordinal)) { bottom = bottom.Overlay(side); }
+            else if (name.EndsWith("-right", StringComparison.Ordinal)) { right = right.Overlay(side); }
+            else { box = box.Overlay(side); }
+            return true;
+        }
     }
 
     private int ReadLineGrid(XmlPart xml)

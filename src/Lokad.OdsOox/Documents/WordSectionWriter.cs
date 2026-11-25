@@ -50,6 +50,7 @@ internal static class WordSectionWriter
         foreach (var (name, value) in new[] { ("top", nativeTop), ("right", nativeRight), ("bottom", bottom), ("left", nativeLeft), ("header", hasHeader ? page.Top : 0), ("footer", hasFooter ? page.Bottom : 0), ("gutter", gutter) })
         { await Attribute(name, value).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        if (page.Borders is { } borders) { await borders.WriteAsync(writer).ConfigureAwait(false); }
         if (lineNumbers?.Enabled == true)
         {
             await DocxWriter.Start(writer, "lnNumType").ConfigureAwait(false);

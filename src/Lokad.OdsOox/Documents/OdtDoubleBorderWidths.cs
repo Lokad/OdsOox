@@ -19,7 +19,8 @@ internal sealed record OdtDoubleBorderWidths(OdtBorderWidth Inner, OdtBorderWidt
     private decimal Emus => Inner.Emus + Gap.Emus + Outer.Emus;
     public bool Exact => Inner.Exact && Gap.Exact && Outer.Exact;
     public BigInteger ScaledEmus => Inner.ScaledEmus + Gap.ScaledEmus + Outer.ScaledEmus;
-    public long Twips => (long)decimal.Round(Emus / EmusPerTwip, 0, MidpointRounding.AwayFromZero);
+    public decimal UnroundedTwips => Emus / EmusPerTwip;
+    public long Twips => (long)decimal.Round(UnroundedTwips, 0, MidpointRounding.AwayFromZero);
 
     public static OdtDoubleBorderWidths Read(string value, ConversionContext context)
     {

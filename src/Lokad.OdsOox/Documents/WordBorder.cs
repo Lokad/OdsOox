@@ -19,9 +19,9 @@ internal sealed record WordBorder(string Style, int Size, string? Color)
         {
             await Attribute(writer, "sz", Size.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
             if (Color is not null) { await Attribute(writer, "color", Color).ConfigureAwait(false); }
-            if (space is { } points) { await Attribute(writer, "space", points.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
-            if (shadow is { } applied) { await Attribute(writer, "shadow", applied ? "1" : "0").ConfigureAwait(false); }
         }
+        if (space is { } points && Style != "nil") { await Attribute(writer, "space", points.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+        if (shadow is { } applied && Style is not ("nil" or "none")) { await Attribute(writer, "shadow", applied ? "1" : "0").ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 }

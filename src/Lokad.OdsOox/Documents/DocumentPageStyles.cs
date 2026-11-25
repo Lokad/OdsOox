@@ -27,6 +27,7 @@ internal sealed record PagePatch
     public HeaderFooterPatch? Header { get; init; }
     public HeaderFooterPatch? Footer { get; init; }
     public DocumentFootnoteSeparator? FootnoteSeparator { get; init; }
+    public OdtPageBorders? Borders { get; init; }
     public PagePatch Overlay(PagePatch child) => new()
     {
         Width = child.Width ?? Width, Height = child.Height ?? Height, Left = child.Left ?? Left, Right = child.Right ?? Right,
@@ -36,7 +37,8 @@ internal sealed record PagePatch
         NumberFormat = child.NumberFormat ?? NumberFormat, Vertical = child.Vertical ?? Vertical, Columns = child.Columns ?? Columns,
         Header = child.Header is null ? Header : Header?.Overlay(child.Header) ?? child.Header,
         Footer = child.Footer is null ? Footer : Footer?.Overlay(child.Footer) ?? child.Footer,
-        FootnoteSeparator = child.FootnoteSeparator ?? FootnoteSeparator
+        FootnoteSeparator = child.FootnoteSeparator ?? FootnoteSeparator,
+        Borders = child.Borders is null ? Borders : Borders?.Overlay(child.Borders) ?? child.Borders
     };
 }
 
@@ -51,6 +53,7 @@ internal sealed record PageGeometry(int Width, int Height, int Left, int Right, 
     public HeaderFooterLayout? FooterLayout { get; init; }
     public HeaderFooterBindings? HeaderFooter { get; init; }
     public DocumentFootnoteSeparator? FootnoteSeparator { get; init; }
+    public WordPageBorders? Borders { get; init; }
 }
 internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns, string Start, int? NumberStart)
 {
@@ -66,10 +69,11 @@ internal sealed class DocumentPageStyles : IDisposable
     private readonly IMemoryReservation scratch;
     private readonly ConversionContext context;
     private readonly bool gutterAtTop;
-    private readonly Dictionary<(TextStyleScope Scope, string Name), PagePatch> layouts = [];
+    private readonly Dictionary<(TextStyleScope Scope, string Name), Layout> layouts = [];
     private readonly Dictionary<string, DocumentMaster> masters = new(StringComparer.Ordinal);
     private readonly Dictionary<(TextStyleScope Scope, string Name), SectionStyle> sections = [];
     private PagePatch? standard;
+    private PageGeometry? defaultPage;
     private SectionStyle? standardSection;
     private long retained;
     private bool? selectedMirroring;
@@ -112,7 +116,7 @@ internal sealed class DocumentPageStyles : IDisposable
             if (standard is not null) { context.Invalid("The default page layout is duplicated."); }
             standard = patch;
         }
-        else if (!layouts.TryAdd((scope, name), patch)) { context.Invalid("A page layout identity is duplicated."); }
+        else if (!layouts.TryAdd((scope, name), new(patch))) { context.Invalid("A page layout identity is duplicated."); }
         ResetScratch();
     }
 
@@ -138,7 +142,7 @@ internal sealed class DocumentPageStyles : IDisposable
         ResetScratch();
     }
 
-    public PageGeometry DefaultPage => ResolvePage(new()) with { HeaderFooter = Stories.Any ? HeaderFooterBindings.Empty : null };
+    public PageGeometry DefaultPage => (defaultPage ??= ResolvePage(new())) with { HeaderFooter = Stories.Any ? HeaderFooterBindings.Empty : null };
 
     public void SelectPage(PageGeometry page)
     {
@@ -167,8 +171,8 @@ internal sealed class DocumentPageStyles : IDisposable
     public PageGeometry Master(string name)
     {
         if (!masters.TryGetValue(name, out var master)) { context.Invalid("A referenced master page is missing."); }
-        if (!layouts.TryGetValue((TextStyleScope.StylesAutomatic, master.Layout), out var patch)) { context.Part = master.Part; context.Invalid("A master page layout reference is missing or outside its styles.xml scope."); }
-        return ResolvePage(patch) with { HeaderFooter = Stories.Any ? Stories.Bind(name) : null };
+        if (!layouts.TryGetValue((TextStyleScope.StylesAutomatic, master.Layout), out var layout)) { context.Part = master.Part; context.Invalid("A master page layout reference is missing or outside its styles.xml scope."); }
+        return (layout.Page ??= ResolvePage(layout.Patch)) with { HeaderFooter = Stories.Any ? Stories.Bind(name) : null };
     }
 
     public DocumentColumns Section(string? name)
@@ -185,7 +189,11 @@ internal sealed class DocumentPageStyles : IDisposable
     public void Prepare(bool explicitPages)
     {
         _ = DefaultPage;
-        foreach (var patch in layouts.Values) { _ = ResolvePage(patch); }
+        foreach (var layout in layouts.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            _ = layout.Page ??= ResolvePage(layout.Patch);
+        }
         foreach (var master in masters.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -217,7 +225,25 @@ internal sealed class DocumentPageStyles : IDisposable
         var bindingMargin = page.GutterAtTop ? page.Top : page.RightGutter ? page.Right : page.Left;
         if (page.Gutter > bindingMargin)
         { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A page gutter exceeds its physical binding margin and cannot retain both gutter width and native geometry."); }
+        if (effective.Borders is { } borders)
+        {
+            var previous = context.Part;
+            context.Part = patch.SourcePart ?? standard?.SourcePart ?? previous;
+            try
+            {
+                page = borders.Apply(page, context);
+                if ((long)page.Left + page.Right >= page.Width || (long)page.Top + page.Bottom >= page.Height)
+                { context.Invalid("Page margins, borders and padding leave no positive body area."); }
+            }
+            finally { context.Part = previous; }
+        }
         return page;
+    }
+
+    private sealed class Layout(PagePatch patch)
+    {
+        public PagePatch Patch { get; } = patch;
+        public PageGeometry? Page { get; set; }
     }
 
     private DocumentColumns? ResolveSection(SectionStyle value)

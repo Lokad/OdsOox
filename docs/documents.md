@@ -740,7 +740,15 @@ A terminal locked region stays locked through the document end. Password keys, e
 and protection in cells or secondary/history stories require diagnosed loss. Nested regions can
 split a containing range into multiple native sections; unlocking those fragments is not atomic.
 
-Automatic different-master changes, side-only pages, backgrounds/borders, column separators,
+Page borders and padding contribute their full widths to the body margins.
+Solid, dashed, dotted and supported double strokes remain editable.
+Word uses one offset origin for the entire border. Text-relative distances
+use padding. Page-relative distances use physical margins. Distances that
+cannot share one exact native origin require loss permission. The fallback
+keeps the authored body insets and approximates border distances. Unequal
+horizontal insets also require loss permission with mirrored margins.
+
+Automatic different-master changes, side-only pages, page backgrounds, column separators,
 outer indents, unbalanced columns and conditional/hidden/linked section behavior require
 loss permission. Cached section text survives; external sections are never fetched. Cell column/
 page changes and incompatible boundary combinations require loss. Negative margins become zero with
