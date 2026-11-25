@@ -17,7 +17,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private WordHyphenationBoundary? boundaryHyphenation;
     private bool HasFontTable => styles.HasFontFaces || fonts.HasParts;
     private bool? TrackChanges => settings.ProtectionEnablesTracking ? true : revisions.TrackChanges;
-    private bool HasSettings => pages.MirrorMargins || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || numbering.UsesExplicitListTabs
+    private bool HasSettings => pages.MirrorMargins || pages.BackgroundColor is not null || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || numbering.UsesExplicitListTabs
         || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null
         || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || boundaryHyphenation is not null || styles.HasTextOpacity || TrackChanges is not null;
 
@@ -28,6 +28,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await writer.WriteAttributeStringAsync("xmlns", "w15", null, Word2013).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("mc", "Ignorable", MarkupCompatibility, "w15").ConfigureAwait(false);
+        }
+        if (pages.BackgroundColor is { } color)
+        {
+            await Start(writer, "background").ConfigureAwait(false);
+            await Attribute(writer, "color", color).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await Start(writer, "body").ConfigureAwait(false);
         await links.WriteTopAsync(writer).ConfigureAwait(false);
@@ -259,7 +265,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await WritePartAsync("word/settings.xml", async writer =>
             {
                 await Start(writer, "settings").ConfigureAwait(false);
-                await settings.WritePropertiesAsync(writer, pages.MirrorMargins).ConfigureAwait(false);
+                await settings.WritePropertiesAsync(writer, pages.MirrorMargins, pages.BackgroundColor is not null).ConfigureAwait(false);
                 await settings.WriteRevisionDisplayAsync(writer).ConfigureAwait(false);
                 if (TrackChanges is { } track) { await Value(writer, "trackRevisions", track ? "1" : "0").ConfigureAwait(false); }
                 await settings.WriteProtectionAsync(writer).ConfigureAwait(false);

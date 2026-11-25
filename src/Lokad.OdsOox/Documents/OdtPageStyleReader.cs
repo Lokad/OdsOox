@@ -159,6 +159,15 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 }
             }
             else if (ReadBorderSide(ns, name, value)) { }
+            else if (ns == Fo && name == "background-color")
+            {
+                if (value == "transparent") { patch = patch with { Background = new WordBackground(null) }; }
+                else
+                {
+                    if (!OdfLexical.TryRgbColor(value, out var color)) { context.Invalid("The page background color is invalid."); }
+                    patch = patch with { Background = new WordBackground(color) };
+                }
+            }
             else if (name == "margin-gutter" && ns is Style or Loext)
             {
                 var length = properties.Length(value, 20, false);
@@ -185,7 +194,6 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 patch = patch with { Vertical = vertical };
             }
             else if (ns == Style && name is "num-prefix" or "num-suffix" && value.Length == 0
-                || ns == Fo && name == "background-color" && value == "transparent"
                 || ns == Style && name == "layout-grid-mode" && value == "none") { }
             else if (ns == Style && name == "footnote-max-height")
             {

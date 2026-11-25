@@ -1,0 +1,132 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class DocumentPageBackgroundTests
+{
+    private const string First = """<text:p text:style-name="First">First page</text:p>""";
+    private const string Second = """<text:p text:style-name="Second">Second page</text:p>""";
+
+    [Theory]
+    [InlineData("#a1B2c3", "#A1B2C3", null, true, "A1B2C3")]
+    [InlineData(null, null, "#a1B2c3", true, "A1B2C3")]
+    [InlineData("#a1B2c3", "#4e859c", null, false, "A1B2C3")]
+    [InlineData("transparent", "transparent", "#a1B2c3", true, null)]
+    [InlineData("#ffffff", null, null, false, "FFFFFF")]
+    public async Task OnlySelectedEffectiveColorsChooseTheDocumentBackground(
+        string? first, string? second, string? fallback, bool useSecond, string? expected)
+    {
+        using var source = Input(first, second, fallback, useSecond ? First + Second : First);
+        using var zip = Open(await ConvertBytes(source));
+        var document = Read(zip, "word/document.xml");
+        Assert.Equal(useSecond ? new[] { "First page", "Second page" } : ["First page"], document.Descendants(W + "p").Select(Text));
+        Assert.Equal(useSecond ? 2 : 1, document.Descendants(W + "sectPr").Count());
+        AssertBackground(zip, document, expected);
+    }
+
+    [Theory]
+    [InlineData("#a1B2c3", "#4e859c")]
+    [InlineData(null, "#4e859c")]
+    [InlineData("#a1B2c3", "transparent")]
+    public async Task MixedPageFillsWarnOnceAndKeepTheOriginalPages(string? first, string? second)
+    {
+        using var source = Input(first, second, null, First + Second + First);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("different background colors", error.Diagnostic.Message);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        using var zip = Open(await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        var document = Read(zip, "word/document.xml");
+        Assert.Equal(new[] { "First page", "Second page", "First page" }, document.Descendants(W + "p").Select(Text));
+        Assert.Equal(new int?[] { 12240, 12960, 12240 }, document.Descendants(W + "pgSz").Select(n => (int?)n.Attribute(W + "w")));
+        AssertBackground(zip, document, null);
+    }
+
+    [Fact]
+    public async Task AnEmptyDocumentUsesTheSelectedStandardMasterColor()
+    {
+        using var source = Input("#a1B2c3", "#4e859c", null, "");
+        using var zip = Open(await ConvertBytes(source));
+        AssertBackground(zip, Read(zip, "word/document.xml"), "A1B2C3");
+    }
+
+    [Fact]
+    public async Task AnExplicitPageSequenceIncludesItsBlankPageColors()
+    {
+        const string pages = """
+            <text:page-sequence><text:page text:master-page-name="Standard"/><text:page text:master-page-name="Other"/></text:page-sequence>
+            """;
+        using var source = Input("#a1B2c3", "#4e859c", null, pages);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var zip = Open(await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Contains("different background colors", Assert.Single(sink.Diagnostics).Message);
+        var document = Read(zip, "word/document.xml");
+        Assert.Equal(2, document.Descendants(W + "sectPr").Count());
+        AssertBackground(zip, document, null);
+    }
+
+    [Fact]
+    public async Task MalformedColorFailsEvenOnAnUnselectedMaster()
+    {
+        using var source = Input(null, "#invalid", null, First);
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains("page background color", error.Diagnostic.Message);
+    }
+
+    private static MemoryStream Input(string? first, string? second, string? fallback, string body)
+    {
+        const string styles = """
+            <style:style style:name="First" style:family="paragraph" style:master-page-name="Standard"/>
+            <style:style style:name="Second" style:family="paragraph" style:master-page-name="Other"/>
+            """;
+        var defaults = fallback is null ? "" :
+            $"""<office:styles><style:default-page-layout><style:page-layout-properties {Color(fallback)}/></style:default-page-layout></office:styles>""";
+        return Package(body, styles, $"""
+            {defaults}
+            <office:automatic-styles>
+              <style:page-layout style:name="Letter"><style:page-layout-properties {Color(first)}/></style:page-layout>
+              <style:page-layout style:name="Wide"><style:page-layout-properties fo:page-width="9in" {Color(second)}/></style:page-layout>
+            </office:automatic-styles>
+            <office:master-styles>
+              <style:master-page style:name="Standard" style:page-layout-name="Letter"/>
+              <style:master-page style:name="Other" style:page-layout-name="Wide"/>
+            </office:master-styles>
+            """);
+
+        static string Color(string? color) => color is null ? "" : $"""fo:background-color="{color}" """;
+    }
+
+    private static ZipArchive Open(byte[] bytes) => new(new MemoryStream(bytes));
+
+    private static void AssertBackground(ZipArchive zip, XDocument document, string? color)
+    {
+        var root = Assert.IsType<XElement>(document.Root);
+        XNamespace rel = "http://schemas.openxmlformats.org/package/2006/relationships";
+        const string settingsRelationship = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
+        var links = Read(zip, "word/_rels/document.xml.rels").Descendants(rel + "Relationship");
+        if (color is null)
+        {
+            Assert.Null(root.Element(W + "background"));
+            Assert.DoesNotContain(links, node => (string?)node.Attribute("Type") == settingsRelationship);
+            return;
+        }
+        Assert.Equal(new[] { W + "background", W + "body" }, root.Elements().Select(node => node.Name));
+        Assert.Equal(color, (string?)root.Element(W + "background")?.Attribute(W + "color"));
+        var target = (string?)Assert.Single(links, node => (string?)node.Attribute("Type") == settingsRelationship).Attribute("Target");
+        Assert.Equal("settings.xml", target);
+        var settings = Read(zip, "word/settings.xml");
+        Assert.Equal("1", (string?)Assert.Single(settings.Descendants(W + "displayBackgroundShape")).Attribute(W + "val"));
+    }
+}

@@ -587,7 +587,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         protectForm = true; hasNativeSettings = true;
     }
 
-    public async Task WritePropertiesAsync(XmlWriter writer, bool mirrorMargins)
+    public async Task WritePropertiesAsync(XmlWriter writer, bool mirrorMargins, bool displayBackground)
     {
         // Word treats the presence of this element with recommended="0" as a password prompt.
         if (recommendReadOnly)
@@ -597,6 +597,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (browse is { } web) { await DocxWriter.Value(writer, "view", web ? "web" : "print").ConfigureAwait(false); }
+        if (displayBackground) { await DocxWriter.Value(writer, "displayBackgroundShape", "1").ConfigureAwait(false); }
         if (embedFonts is { } embed) { await DocxWriter.Value(writer, "embedTrueTypeFonts", embed ? "1" : "0").ConfigureAwait(false); }
         if (embedSystemFonts is { } system) { await DocxWriter.Value(writer, "embedSystemFonts", system ? "1" : "0").ConfigureAwait(false); }
         if (mirrorMargins) { await DocxWriter.Value(writer, "mirrorMargins", "1").ConfigureAwait(false); }

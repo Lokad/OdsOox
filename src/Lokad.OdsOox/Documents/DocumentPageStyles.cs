@@ -30,6 +30,7 @@ internal sealed record PagePatch
     public HeaderFooterPatch? Footer { get; init; }
     public DocumentFootnoteSeparator? FootnoteSeparator { get; init; }
     public OdtPageBorders? Borders { get; init; }
+    public WordBackground? Background { get; init; }
     public PagePatch Overlay(PagePatch child) => new()
     {
         Width = child.Width ?? Width, Height = child.Height ?? Height, Left = child.Left ?? Left, Right = child.Right ?? Right,
@@ -40,7 +41,8 @@ internal sealed record PagePatch
         Header = child.Header is null ? Header : Header?.Overlay(child.Header) ?? child.Header,
         Footer = child.Footer is null ? Footer : Footer?.Overlay(child.Footer) ?? child.Footer,
         FootnoteSeparator = child.FootnoteSeparator ?? FootnoteSeparator,
-        Borders = child.Borders is null ? Borders : Borders?.Overlay(child.Borders) ?? child.Borders
+        Borders = child.Borders is null ? Borders : Borders?.Overlay(child.Borders) ?? child.Borders,
+        Background = child.Background ?? Background
     };
 }
 
@@ -56,6 +58,7 @@ internal sealed record PageGeometry(int Width, int Height, int Left, int Right, 
     public HeaderFooterBindings? HeaderFooter { get; init; }
     public DocumentFootnoteSeparator? FootnoteSeparator { get; init; }
     public WordPageBorders? Borders { get; init; }
+    public string? BackgroundColor { get; init; }
 }
 internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns, string Start, int? NumberStart)
 {
@@ -81,7 +84,9 @@ internal sealed class DocumentPageStyles : IDisposable
     private bool? selectedMirroring;
     private bool mixedMirroring;
     private bool mixedSeparators;
+    private bool mixedBackgrounds;
     public DocumentFootnoteSeparator? FootnoteSeparator { get; private set; }
+    public string? BackgroundColor { get; private set; }
     public bool MirrorMargins => selectedMirroring == true;
     public bool UsesWordGridMetrics { get; }
     public int? MinimumBodyWidth { get; private set; }
@@ -154,6 +159,7 @@ internal sealed class DocumentPageStyles : IDisposable
         {
             selectedMirroring = page.Mirrored;
             FootnoteSeparator = page.FootnoteSeparator;
+            BackgroundColor = page.BackgroundColor;
             if (page.Mirrored && gutterAtTop)
             {
                 context.Unsupported("Native mirrored margins cannot retain a top-gutter policy; lossy conversion folds declared top gutters into physical top margins and omits the native gutter width and top-gutter setting.");
@@ -168,6 +174,12 @@ internal sealed class DocumentPageStyles : IDisposable
         {
             context.Unsupported("Mirrored and ordinary page layouts are both selected, but native margin mirroring is document-wide; lossy conversion retains the first selected policy.");
             mixedMirroring = true;
+        }
+        if (BackgroundColor != page.BackgroundColor && !mixedBackgrounds)
+        {
+            context.Unsupported("The selected page layouts have different background colors, and the native page color applies to the whole document. Lossy conversion omits the page colors.");
+            mixedBackgrounds = true;
+            BackgroundColor = null;
         }
     }
     public PageGeometry Master(string name)
@@ -219,7 +231,7 @@ internal sealed class DocumentPageStyles : IDisposable
         { HeaderLayout = effective.Header?.Resolve(), FooterLayout = effective.Footer?.Resolve(),
             LinePitch = effective.LinePitch is > 0 ? effective.LinePitch : null,
             Gutter = effective.Gutter ?? 0, GutterAtTop = gutterAtTop, RightGutter = effective.RightGutter == true, Mirrored = effective.Mirrored == true,
-            FootnoteSeparator = effective.FootnoteSeparator };
+            FootnoteSeparator = effective.FootnoteSeparator, BackgroundColor = effective.Background?.Color };
         if (page.Width is < 1 or > 31680 || page.Height is < 1 or > 31680)
         { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page dimensions exceed Word's positive 22-inch range."); }
         if ((long)page.Left + page.Right >= page.Width || (long)page.Top + page.Bottom >= page.Height)
