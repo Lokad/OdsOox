@@ -173,6 +173,14 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                 else if (clockField) { supported = false; }
                 else if (r.NamespaceURI == Style && r.LocalName == "num-format" && r.Value == "1") { }
                 else if (r.NamespaceURI == Style && r.LocalName == "num-letter-sync" && !Boolean(r.Value)) { }
+                else if (code == "&P" && r.NamespaceURI == Text && r.LocalName == "page-adjust")
+                {
+                    var adjustment = r.Value.AsSpan().Trim(" \t\r\n");
+                    if (!adjustment.IsEmpty && adjustment[0] is '+' or '-') { adjustment = adjustment[1..]; }
+                    if (adjustment.IsEmpty || adjustment.IndexOfAnyExceptInRange('0', '9') >= 0)
+                    { context.Invalid("The print page number adjustment is invalid."); }
+                    supported &= adjustment.IndexOfAnyExcept('0') < 0;
+                }
                 else if (r.NamespaceURI == Text && r.LocalName == "select-page" && r.Value == "current") { }
                 else if (r.NamespaceURI == Text && r.LocalName == "display" && code == "&F")
                 { code = r.Value switch { "full" => "&Z&F", "path" => "&Z", "name-and-extension" => "&F", _ => null }; supported &= code is not null; }

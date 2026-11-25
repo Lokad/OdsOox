@@ -1126,8 +1126,9 @@ Excel ignores them and validators disagree.
 
 Headers and footers keep aligned regions, rich multiline text, first/even variants, explicit
 empties and fallback to ordinary content. Fixed areas and gaps reserve margins. Live fields cover
-page number/count, sheet name, file name/path and unformatted current date/time. Fixed, formatted,
-adjusted or unrecognized fields and explicit date/time values retain diagnosed caches. Live names
+page number/count, sheet name, file name/path and unformatted current date/time. An explicit zero
+offset keeps a current-page field live. Fixed, formatted or unrecognized fields, other adjustments
+and explicit date/time values retain diagnosed caches. Live names
 and dates use Latin fonts with loss permission when script-specific fonts are authored. Fractional
 font sizes, automatic color, images, tables, dynamic sizing or spacing, borders and backgrounds
 require loss permission. Empty background-image resets are accepted. Encoded stories are limited

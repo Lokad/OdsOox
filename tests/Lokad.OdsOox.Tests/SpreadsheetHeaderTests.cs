@@ -69,6 +69,8 @@ public sealed class SpreadsheetHeaderTests
 
     [Theory]
     [InlineData("<text:page-number text:select-page=\"previous\">cached</text:page-number>")]
+    [InlineData("<text:page-number text:select-page=\"next\" text:page-adjust=\"0\">cached</text:page-number>")]
+    [InlineData("<text:page-number text:page-adjust=\"-1\">cached</text:page-number>")]
     [InlineData("<text:page-number style:num-format=\"i\">cached</text:page-number>")]
     [InlineData("<text:page-count text:fixed=\"true\">cached</text:page-count>")]
     [InlineData("<text:file-name text:display=\"name\">cached</text:file-name>")]
@@ -89,6 +91,16 @@ public sealed class SpreadsheetHeaderTests
         Assert.Equal(Prefix + "cached", SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
     }
 
+    [Fact]
+    public async Task ExplicitZeroPageAdjustmentsKeepCurrentPageFieldsLive()
+    {
+        using var input = Source("<style:header><text:p><text:page-number text:page-adjust=\" +00 \">cache</text:page-number>/"
+            + "<text:page-number text:page-adjust=\"-0\" text:select-page=\"current\">cache</text:page-number></text:p></style:header>", Geometry, "");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(Prefix + "&P/&P", SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("<style:header-style><style:header-footer-properties fo:min-height=\"0.5in\"/></style:header-style>")]
@@ -103,6 +115,7 @@ public sealed class SpreadsheetHeaderTests
     [InlineData("<style:header><text:p>x</text:p><style:region-right/></style:header>")]
     [InlineData("<style:header style:display=\"maybe\"/>")]
     [InlineData("<style:header><text:p><text:time text:fixed=\"maybe\"/></text:p></style:header>")]
+    [InlineData("<style:header><text:p><text:page-number text:page-adjust=\"1.0\">cached</text:page-number></text:p></style:header>")]
     public async Task MalformedStoriesFailAndRefund(string story)
     { using var input = Source(story, Geometry, ""); await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput); }
 
