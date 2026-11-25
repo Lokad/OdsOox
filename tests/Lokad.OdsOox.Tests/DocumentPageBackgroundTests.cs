@@ -123,19 +123,7 @@ public sealed class DocumentPageBackgroundTests
     public async Task UnrepresentableWriterFillsDiagnoseTheChosenFallback(string? legacy, string attributes, string message, string? expected)
     {
         using var source = Input(legacy, null, "#abcdef", First, "", attributes);
-        var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var error = await Assert.ThrowsAsync<ConversionException>(() =>
-            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
-        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Equal("styles.xml", error.Diagnostic.Part);
-        Assert.Contains(message, error.Diagnostic.Message);
-        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
-
-        source.Position = 0;
-        sink.Diagnostics.Clear();
-        using var zip = Open(await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
-        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
-        AssertBackground(zip, Read(zip, "word/document.xml"), expected);
+        await AssertBackgroundLoss(source, message, expected);
     }
 
     [Theory]
@@ -155,6 +143,113 @@ public sealed class DocumentPageBackgroundTests
         using var zip = Open(await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
         Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
         AssertBackground(zip, Read(zip, "word/document.xml"), "ABCDEF");
+    }
+
+    [Theory]
+    [InlineData("", """draw:fill="solid" draw:fill-color="#168654" """, "168654")]
+    [InlineData("#168654", """draw:fill="solid" draw:fill-color="#168654" draw:background-size="full" """, "168654")]
+    [InlineData("#168654", """draw:background-size="full" """, "168654")]
+    [InlineData("transparent", """draw:fill="none" draw:fill-color="#168654" """, null)]
+    public async Task ALinkedFullPageFillResolvesToTheNativeBackground(string legacy, string attributes, string? expected)
+    {
+        using var source = BoundInput(legacy, "Fill", null, DrawingPage("Fill", attributes), "", First);
+        using var zip = Open(await ConvertBytes(source));
+        AssertBackground(zip, Read(zip, "word/document.xml"), expected);
+    }
+
+    [Theory]
+    [InlineData("""draw:fill="solid" draw:fill-color="#168654" """, "Conflicting layout and master-page", "168654")]
+    [InlineData("""draw:fill="none" """, "Conflicting layout and master-page", null)]
+    [InlineData("""draw:background-size="border" """, "inside the page borders", null)]
+    [InlineData("""draw:opacity="50%" """, "cannot retain drawing fill opacity", "D44638")]
+    public async Task LinkedFallbacksFollowTheBoundStyle(string attributes, string message, string? expected)
+    {
+        using var source = BoundInput("#d44638", "Fill", null, DrawingPage("Fill", attributes), "", First + First);
+        await AssertBackgroundLoss(source, message, expected);
+    }
+
+    [Fact]
+    public async Task MastersSharingOneLayoutKeepDistinctResolvedFills()
+    {
+        var fills = DrawingPage("Warm", """draw:fill="solid" draw:fill-color="#F5CE8D" """)
+            + DrawingPage("Green", """draw:fill="solid" draw:fill-color="#168654" """);
+        using var source = BoundInput("", "Warm", "Green", fills, "", First + Second);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var zip = Open(await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Contains("different background colors", Assert.Single(sink.Diagnostics).Message);
+        var document = Read(zip, "word/document.xml");
+        Assert.Equal(new[] { "First page", "Second page" }, document.Descendants(W + "p").Select(Text));
+        Assert.Equal(2, document.Descendants(W + "sectPr").Count());
+        AssertBackground(zip, document, null);
+    }
+
+    [Fact]
+    public async Task ALinkedFillInTheNamedScopeDiagnosesTheLayoutFallback()
+    {
+        var named = DrawingPage("Fill", """draw:fill="solid" draw:fill-color="#168654" """);
+        using var source = BoundInput("#d44638", "Fill", null, "", named, First);
+        await AssertBackgroundLoss(source, "outside the automatic style scope", "D44638");
+    }
+
+    [Theory]
+    [InlineData("", "missing or outside")]
+    [InlineData("""<style:style style:name="Fill" style:family="paragraph"/>""", "missing or outside")]
+    [InlineData("""
+        <style:style style:name="Fill" style:family="drawing-page"/>
+        <style:style style:name="Fill" style:family="drawing-page"/>
+        """, "identity is duplicated")]
+    public async Task InvalidDrawingPageBindingsAreErrors(string definitions, string message)
+    {
+        using var source = BoundInput("", "Fill", null, definitions, "", First);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains(message, error.Diagnostic.Message);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+    }
+
+    private static async Task AssertBackgroundLoss(MemoryStream source, string message, string? expected)
+    {
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains(message, error.Diagnostic.Message);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        using var zip = Open(await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        AssertBackground(zip, Read(zip, "word/document.xml"), expected);
+    }
+
+    private static string DrawingPage(string name, string attributes) => $"""
+        <style:style style:name="{name}" style:family="drawing-page"><style:drawing-page-properties {attributes}/></style:style>
+        """;
+
+    private static MemoryStream BoundInput(string legacy, string first, string? second, string automatic, string named, string body)
+    {
+        const string styles = """
+            <style:style style:name="First" style:family="paragraph" style:master-page-name="Standard"/>
+            <style:style style:name="Second" style:family="paragraph" style:master-page-name="Other"/>
+            """;
+        var background = legacy.Length == 0 ? "" : $"""fo:background-color="{legacy}" """;
+        var other = second is null ? "" : $"""draw:style-name="{second}" """;
+        return Package(body, styles, $"""
+            <office:styles>{named}</office:styles>
+            <office:automatic-styles>
+              {automatic}
+              <style:page-layout style:name="Letter"><style:page-layout-properties {background}/></style:page-layout>
+            </office:automatic-styles>
+            <office:master-styles>
+              <style:master-page style:name="Standard" style:page-layout-name="Letter" draw:style-name="{first}"/>
+              <style:master-page style:name="Other" style:page-layout-name="Letter" {other}/>
+            </office:master-styles>
+            """);
     }
 
     private static MemoryStream Input(string? first, string? second, string? fallback, string body) =>

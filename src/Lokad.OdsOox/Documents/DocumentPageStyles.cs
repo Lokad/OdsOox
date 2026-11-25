@@ -66,7 +66,10 @@ internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns,
     public XmlSourcePosition? ProtectionRegion { get; init; }
     public bool Protected => ProtectionRegion is not null;
 }
-internal sealed record DocumentMaster(string Name, string Layout, string? Next, string Part);
+internal sealed record DocumentMaster(string Name, string Layout, string? Next, string? DrawingPage, string Part)
+{
+    public PageGeometry? Page { get; set; }
+}
 
 internal sealed class DocumentPageStyles : IDisposable
 {
@@ -76,6 +79,7 @@ internal sealed class DocumentPageStyles : IDisposable
     private readonly bool gutterAtTop;
     private readonly Dictionary<(TextStyleScope Scope, string Name), Layout> layouts = [];
     private readonly Dictionary<string, DocumentMaster> masters = new(StringComparer.Ordinal);
+    private readonly Dictionary<(TextStyleScope Scope, string Name), OdtPageDrawingFill> drawingPages = [];
     private readonly Dictionary<(TextStyleScope Scope, string Name), SectionStyle> sections = [];
     private PagePatch? standard;
     private PageGeometry? defaultPage;
@@ -127,10 +131,16 @@ internal sealed class DocumentPageStyles : IDisposable
         ResetScratch();
     }
 
-    public void AddMaster(string name, string? displayName, string layout, string? next)
+    public void AddDrawingPage(TextStyleScope scope, string name, OdtPageDrawingFill fill)
     {
-        Admit(4096 + (name.Length + (long)layout.Length + (next?.Length ?? 0)) * 8);
-        if (!masters.TryAdd(name, new(name, layout, next, context.Part))) { context.Invalid("A master page identity is duplicated."); }
+        Admit(4096 + name.Length * 8L);
+        if (!drawingPages.TryAdd((scope, name), fill)) { context.Invalid("A drawing-page style identity is duplicated."); }
+    }
+
+    public void AddMaster(string name, string? displayName, string layout, string? next, string? drawingPage)
+    {
+        Admit(4096 + (name.Length + (long)layout.Length + (next?.Length ?? 0) + (drawingPage?.Length ?? 0)) * 8);
+        if (!masters.TryAdd(name, new(name, layout, next, drawingPage, context.Part))) { context.Invalid("A master page identity is duplicated."); }
         // Writer loads this built-in page style by its effective name. A later definition
         // of the same effective name replaces the implicit layout.
         if ((string.IsNullOrEmpty(displayName) ? name : displayName) == "Standard") { InitialMaster = name; }
@@ -185,8 +195,29 @@ internal sealed class DocumentPageStyles : IDisposable
     public PageGeometry Master(string name)
     {
         if (!masters.TryGetValue(name, out var master)) { context.Invalid("A referenced master page is missing."); }
+        if (master.Page is { } resolved) { return resolved; }
         if (!layouts.TryGetValue((TextStyleScope.StylesAutomatic, master.Layout), out var layout)) { context.Part = master.Part; context.Invalid("A master page layout reference is missing or outside its styles.xml scope."); }
-        return (layout.Page ??= ResolvePage(layout.Patch)) with { HeaderFooter = Stories.Any ? Stories.Bind(name) : null };
+        var page = layout.Page ??= ResolvePage(layout.Patch);
+        if (master.DrawingPage is { } drawing)
+        {
+            var part = context.Part;
+            context.Part = master.Part;
+            try
+            {
+                if (drawingPages.TryGetValue((TextStyleScope.StylesAutomatic, drawing), out var fill))
+                {
+                    var local = layout.Patch.Background;
+                    var conflict = local is null ? null
+                        : "Conflicting layout and master-page drawing backgrounds use the bound fill in lossy conversion.";
+                    page = page with { BackgroundColor = fill.Apply(local ?? standard?.Background, conflict, context)?.Color };
+                }
+                else if (drawingPages.ContainsKey((TextStyleScope.Named, drawing)))
+                { context.Unsupported("A master page drawing style outside the automatic style scope has no qualified mapping. Lossy conversion retains the layout background."); }
+                else { context.Invalid("A master page drawing style reference is missing or outside its styles.xml scope."); }
+            }
+            finally { context.Part = part; }
+        }
+        return master.Page = page with { HeaderFooter = Stories.Any ? Stories.Bind(name) : null };
     }
 
     public DocumentColumns Section(string? name)

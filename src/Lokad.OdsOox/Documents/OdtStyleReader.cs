@@ -97,6 +97,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var family = xml.Reader.GetAttribute("family", Style);
         if (family == "ruby") { await ReadRubyStyleAsync(xml, scope, document).ConfigureAwait(false); return; }
         if (family == "section") { await Pages().ReadSectionAsync(xml, scope).ConfigureAwait(false); return; }
+        if (family == "drawing-page" && xml.Is(Style, "style")) { await Pages().ReadDrawingPageAsync(xml, scope).ConfigureAwait(false); return; }
         if (family == "graphic")
         {
             await new OdtGraphicStyleReader(graphics, this, context).ReadAsync(xml, scope, document).ConfigureAwait(false);

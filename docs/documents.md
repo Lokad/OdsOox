@@ -759,12 +759,13 @@ and extent can differ, especially for page layouts and asymmetric column indents
 Disabled and zero-size separators stay off. At a separator-only change coinciding
 with a column break, the break takes precedence.
 
-Selected layouts with one opaque background color use Word's editable page color. This
-includes Writer's solid drawing fill. Legacy `transparent`, drawing `none`, and an empty
-background-image without local fill clear inherited color. Conflicts favor the drawing fill
-with loss permission. Lossy conversion makes translucent colors opaque, clears fully
-transparent drawing fills, and omits mixed page colors. Background images with content
-and other unqualified drawing fills also require loss permission.
+Pages with one opaque, full-page background use Word's editable page color. Writer layout
+fills and automatic drawing-page styles linked from a master are supported. A linked fill
+takes precedence, and conflicting local colors require loss permission. Legacy `transparent`,
+drawing `none`, and an empty background-image without local fill clear inherited color.
+Lossy conversion makes translucent colors opaque, clears fully transparent fills, and omits
+mixed colors and fills clipped to page borders. Linked styles outside the automatic scope,
+background images with content, and other unqualified fills require loss permission.
 
 Automatic different-master changes, side-only pages,
 outer indents, unbalanced columns and conditional/hidden/linked section behavior require

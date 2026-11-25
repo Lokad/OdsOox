@@ -59,6 +59,54 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         pages.AddLayout(scope, name, patch with { SourcePart = context.Part });
     }
 
+    public async Task ReadDrawingPageAsync(XmlPart xml, TextStyleScope scope)
+    {
+        var name = Required(xml.Reader.GetAttribute("name", Style));
+        xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Style, "family"));
+        OdtPageDrawingFill fill = default;
+        var seen = false;
+        var depth = xml.Reader.Depth;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Style, "drawing-page-properties"))
+                {
+                    if (seen) { context.Invalid("Drawing-page properties are duplicated."); }
+                    seen = true;
+                    fill = ReadProperties();
+                    await xml.ConsumeEmptyAsync().ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                { xml.Unsupported("This drawing-page style group has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a drawing-page style."); }
+            }
+        }
+        pages.AddDrawingPage(scope, name, fill);
+
+        OdtPageDrawingFill ReadProperties()
+        {
+            OdtPageDrawingFill result = default;
+            var reader = xml.Reader;
+            if (!reader.MoveToFirstAttribute()) { return result; }
+            do
+            {
+                if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
+                var value = reader.Value.Trim();
+                if (reader.NamespaceURI == Draw && result.TryRead(reader.LocalName, value, context, out var paint)) { result = paint; }
+                else if (reader.NamespaceURI == Draw && reader.LocalName == "background-size")
+                {
+                    if (value is not ("full" or "border")) { context.Invalid("The drawing-page background size is invalid."); }
+                    result = result with { BorderOnly = value == "border" };
+                }
+                else { xml.Unsupported("This drawing-page property has no preservation mapping."); }
+            } while (reader.MoveToNextAttribute());
+            reader.MoveToElement();
+            return result;
+        }
+    }
+
     public async Task ReadMastersAsync(XmlPart xml, Func<XmlPart, DocumentStory, Task> readStory)
     {
         xml.CheckAttributes();
@@ -73,8 +121,9 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 var layout = Required(xml.Reader.GetAttribute("page-layout-name", Style));
                 var next = xml.Reader.GetAttribute("next-style-name", Style);
                 var displayName = xml.Reader.GetAttribute("display-name", Style);
-                xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Style, "page-layout-name"), (Style, "next-style-name"));
-                pages.AddMaster(name, displayName, layout, next);
+                var drawingPage = xml.Reader.GetAttribute("style-name", Draw) is { } drawingName ? Required(drawingName) : null;
+                xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Style, "page-layout-name"), (Style, "next-style-name"), (Draw, "style-name"));
+                pages.AddMaster(name, displayName, layout, next, drawingPage);
                 var masterDepth = xml.Reader.Depth;
                 if (!xml.Reader.IsEmptyElement)
                 {
@@ -142,8 +191,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         OdtPageBorderSide box = default, top = default, left = default, bottom = default, right = default;
         OdfShadow? shadow = null;
         WordBackground? legacyBackground = null;
-        string? drawingFill = null, drawingColor = null;
-        int? drawingOpacity = null;
+        OdtPageDrawingFill drawingFill = default;
         if (!xml.Reader.MoveToFirstAttribute()) { return patch; }
         do
         {
@@ -180,12 +228,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     legacyBackground = new WordBackground(color);
                 }
             }
-            else if (ns == Draw && name == "fill") { drawingFill = value; }
-            else if (ns == Draw && name == "fill-color")
-            {
-                if (!OdfLexical.TryRgbColor(value, out drawingColor)) { context.Invalid("The page drawing fill color is invalid."); }
-            }
-            else if (ns == Draw && name == "opacity") { drawingOpacity = OdfOpacity.Read(value, context); }
+            else if (ns == Draw && drawingFill.TryRead(name, value, context, out var paint)) { drawingFill = paint; }
             else if (name == "margin-gutter" && ns is Style or Loext)
             {
                 var length = properties.Length(value, 20, false);
@@ -230,7 +273,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         return new PagePatch { Left = all, Right = all, Top = all, Bottom = all }.Overlay(patch) with
         {
             Gutter = gutter ?? legacyGutter, RightGutter = writingRight, Borders = borders,
-            Background = ReadDrawingBackground(legacyBackground, drawingFill, drawingColor, drawingOpacity)
+            Background = drawingFill.Apply(legacyBackground,
+                "Conflicting legacy and drawing page backgrounds use the drawing fill in lossy conversion.", context)
         };
 
         bool ReadBorderSide(string ns, string name, string value)
@@ -250,34 +294,6 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             else if (name.EndsWith("-right", StringComparison.Ordinal)) { right = right.Overlay(side); }
             else { box = box.Overlay(side); }
             return true;
-        }
-    }
-
-    private WordBackground? ReadDrawingBackground(WordBackground? legacy, string? fill, string? color, int? opacity)
-    {
-        if (fill is null && color is null && opacity is null) { return legacy; }
-        if (fill == "none") { return Select(null); }
-
-        // Writer uses the legacy solid color to activate a fill when draw:fill is absent.
-        var solid = fill == "solid" || fill is null && legacy?.Color is not null;
-        color ??= legacy?.Color;
-        if (!solid || color is null)
-        {
-            context.Unsupported("The page drawing fill has no qualified solid color mapping. Lossy conversion retains the legacy background.");
-            return legacy;
-        }
-        if (opacity is not (null or 100000))
-        {
-            context.Unsupported("Word's page color cannot retain drawing fill opacity. Lossy conversion keeps the drawing color as a solid fill or clears a fully transparent fill.");
-            return new WordBackground(opacity == 0 ? null : color);
-        }
-        return Select(color);
-
-        WordBackground Select(string? selected)
-        {
-            if (legacy is { } previous && previous.Color != selected)
-            { context.Unsupported("Conflicting legacy and drawing page backgrounds use the drawing fill in lossy conversion."); }
-            return new WordBackground(selected);
         }
     }
 
