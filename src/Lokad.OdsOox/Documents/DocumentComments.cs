@@ -20,6 +20,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private long bytes;
     private int count;
     public bool Any => count != 0;
+    public bool HasSourceAnnotations => sources.Count != 0;
     public IReadOnlyList<DocumentComment> At(XmlSourcePosition position) => occurrences.TryGetValue(position, out var value) ? value : [];
 
     public void Observe(XmlPart xml, int story, bool eligible)

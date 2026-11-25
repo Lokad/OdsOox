@@ -52,6 +52,8 @@ public sealed class PrintSettingsTests
     [InlineData(true, "PrintProspectRTL", "boolean", "true")]
     [InlineData(true, "PrintDrawings", "boolean", "false")]
     [InlineData(true, "PrintGraphics", "boolean", "0")]
+    [InlineData(true, "PrintAnnotationMode", "short", "4")]
+    [InlineData(true, "PrintAnnotationMode", "short", "-1")]
     public async Task ActivePrintSettingsRequireLossPermissionAndKeepLaterSettings(bool writer, string name, string type, string value)
     {
         var next = Item("LoadReadonly", "boolean", "true");
@@ -97,6 +99,46 @@ public sealed class PrintSettingsTests
         Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData(" +1 ")]
+    [InlineData("2")]
+    [InlineData("3")]
+    public async Task WriterAnnotationPrintingIsInactiveWithoutComments(string mode)
+    {
+        using var baseline = Source(true, "");
+        using var input = Source(true, Item("PrintAnnotationMode", "short", mode));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await ConvertAsync(baseline, true, UnsupportedContentHandling.Strict, sink),
+            await ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData("3")]
+    public async Task WriterAnnotationPrintingRequiresLossPermissionForLiveComments(string mode)
+    {
+        const string body = "<text:p>body<office:annotation><text:p>author comment</text:p></office:annotation></text:p>";
+        using var baseline = Source(true, "", body);
+        using var input = Source(true, Item("PrintAnnotationMode", "short", mode), body);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith("PrintAnnotationMode sets comment inclusion and placement", error.Diagnostic.Message);
+        input.Position = 0;
+        sink = new();
+        var expected = await ConvertAsync(baseline, true, UnsupportedContentHandling.Strict, sink);
+        var converted = await ConvertAsync(input, true, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(expected, converted);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var package = new ZipArchive(new MemoryStream(converted));
+        Assert.NotNull(package.GetEntry("word/comments.xml"));
+    }
+
     public static IEnumerable<object[]> MalformedPrintSettings()
     {
         var properties = new[]
@@ -120,6 +162,10 @@ public sealed class PrintSettingsTests
         yield return [true, Item("PrintGraphics", "string", "true")];
         yield return [true, Item("PrintDrawings", "boolean", "true") + Item("PrintDrawings", "boolean", "false")];
         yield return [true, Item("PrintGraphics", "boolean", "true") + Item("PrintGraphics", "boolean", "false")];
+        yield return [true, Item("PrintAnnotationMode", "int", "0")];
+        yield return [true, Item("PrintAnnotationMode", "short", "32768")];
+        yield return [true, Item("PrintAnnotationMode", "short", "2.0")];
+        yield return [true, Item("PrintAnnotationMode", "short", "1") + Item("PrintAnnotationMode", "short", "0")];
     }
 
     [Theory]
@@ -172,10 +218,10 @@ public sealed class PrintSettingsTests
     private static string Item(string name, string type, string value)
         => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
 
-    private static MemoryStream Source(bool writer, string properties)
+    private static MemoryStream Source(bool writer, string properties, string? body = null)
     {
         if (!writer) { return SpreadsheetConfigurationTests.Source(SpreadsheetConfigurationTests.Configuration(properties), true); }
-        var input = TextDocumentConversionTests.Package("<text:p>retain printer-neutral content</text:p>", "", "");
+        var input = TextDocumentConversionTests.Package(body ?? "<text:p>retain printer-neutral content</text:p>", "", "");
         DocumentSettingsTests.AddSettings(input, "<c:config-item-set c:name=\"app:configuration-settings\">" + properties + "</c:config-item-set>");
         return input;
     }

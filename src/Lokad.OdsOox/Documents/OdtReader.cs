@@ -141,6 +141,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { await ReadStylePartAsync("styles.xml", true, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         styleReader.CheckDefaultHyphenationLimits();
+        if (settings.HasAnnotationPrintPolicy && Comments.HasSourceAnnotations)
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("PrintAnnotationMode sets comment inclusion and placement for Writer printing. Lossy conversion retains supported comments and uses Word's print markup settings."); }
+            finally { context.Part = part; }
+        }
         if (settings.HasUrlHyphenationPolicy && styles.AutomaticHyphenation)
         {
             var part = context.Part; context.Part = "settings.xml";

@@ -54,6 +54,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool NoClippingWithWrapPolygon { get; private set; }
     public bool BackgroundParaOverDrawings { get; private set; }
     public bool HasPageBackgroundPrintPolicy { get; private set; }
+    public bool HasAnnotationPrintPolicy { get; private set; }
     public bool DisableOffPagePositioning { get; private set; }
     public bool? TableRowKeep { get; private set; }
     public bool? RowHeightIncludesBorders { get; private set; }
@@ -186,6 +187,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "PrintPageBackground") => Property.PrintPageBackground,
                     (Group.Configuration, "PrintDrawings") => Property.PrintDrawings,
                     (Group.Configuration, "PrintGraphics") => Property.PrintGraphics,
+                    (Group.Configuration, "PrintAnnotationMode") => Property.PrintAnnotationMode,
                     (Group.Configuration, "ProtectForm") => Property.ProtectForm,
                     (Group.Configuration, "ProtectBookmarks") => Property.ProtectBookmarks,
                     (Group.Configuration, "ProtectFields") => Property.ProtectFields,
@@ -305,7 +307,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     _ when databaseName => "string",
                     Property.DatabaseCommandType or Property.RevisionRoot or Property.RevisionSession or Property.PreferredImageDpi => "int",
                     Property.PrinterLayout => "string",
-                    Property.Compression or Property.LinkUpdateMode => "short",
+                    Property.Compression or Property.LinkUpdateMode or Property.PrintAnnotationMode => "short",
                     Property.RedlineProtectionKey => "base64Binary",
                     _ => "boolean"
                 };
@@ -381,6 +383,14 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     if (!short.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var mode) || mode is < 0 or > 2)
                     { context.Invalid("The character compression mode must be 0, 1 or 2."); }
                     characterCompression = mode switch { 0 => "doNotCompress", 1 => "compressPunctuation", _ => "compressPunctuationAndJapaneseKana" };
+                    continue;
+                }
+                if (property == Property.PrintAnnotationMode)
+                {
+                    if (!short.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var mode))
+                    { context.Invalid("PrintAnnotationMode is invalid for its short scalar type."); }
+                    if (mode is >= 0 and <= 3) { HasAnnotationPrintPolicy = true; }
+                    else { context.Unsupported("PrintAnnotationMode is outside Writer's qualified stored range of 0 through 3. Lossy conversion uses Word's print markup settings."); }
                     continue;
                 }
                 if (!OdfLexical.TryBoolean(scalar.Value.AsSpan().Trim(" \t\r\n"), out var value)) { context.Invalid("A document settings flag is invalid."); }
@@ -668,7 +678,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     private enum Property
     {
-        None, Browse, ReadOnly, PrintPageBackground, PrintDrawings, PrintGraphics, ExternalLeading, UnderlineTrailingSpace,
+        None, Browse, ReadOnly, PrintPageBackground, PrintDrawings, PrintGraphics, PrintAnnotationMode, ExternalLeading, UnderlineTrailingSpace,
         ManualBreak, TableGridHeight, BalanceSpaces, ParagraphSpacing, PrinterLayout,
         GutterAtTop, RelativeTabs, PunctuationKerning, Compression, ShowChanges,
         EmbedFonts, EmbedSystemFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,
