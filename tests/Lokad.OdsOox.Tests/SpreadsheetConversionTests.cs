@@ -172,9 +172,7 @@ public sealed class SpreadsheetConversionTests
     public async Task CancellationWaitsForOutstandingParsingRead()
     {
         var bytes = await File.ReadAllBytesAsync(Path.Combine(Fixtures, "input", "typed.ods"));
-        var name = Encoding.UTF8.GetBytes("content.xml");
-        var nameOffset = bytes.AsSpan().IndexOf(name);
-        var dataOffset = nameOffset + name.Length + BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(nameOffset - 2));
+        var dataOffset = ZipPartReadStream.FindPayload(bytes, "content.xml");
         using var input = new ParsingGateStream(new MemoryStream(bytes), dataOffset);
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         using var cancellation = new CancellationTokenSource();
@@ -194,15 +192,29 @@ public sealed class SpreadsheetConversionTests
     {
         var bytes = await File.ReadAllBytesAsync(Path.Combine(Fixtures, "input", "typed.ods"));
         using var budget = new TrackingBudget(64 * 1024 * 1024);
-        var outputs = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        var dataOffset = ZipPartReadStream.FindPayload(bytes, "content.xml");
+        var inputs = Enumerable.Range(0, 4)
+            .Select(_ => new ParsingGateStream(new MemoryStream(bytes, false), dataOffset)).ToArray();
+        var conversions = inputs.Select(async source =>
         {
-            using var input = new YieldingInputStream(new MemoryStream(bytes));
+            using var input = source;
             using var output = new MemoryStream();
             await Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None);
             return output.ToArray();
-        }));
+        }).ToArray();
+        byte[][] outputs;
+        try
+        {
+            await Task.WhenAll(inputs.Select(input => input.Entered.Task)).WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.All(conversions, conversion => Assert.False(conversion.IsCompleted));
+            Assert.True(budget.Current > 0);
+        }
+        finally
+        {
+            foreach (var input in inputs) { input.Release.TrySetResult(); }
+            outputs = await Task.WhenAll(conversions);
+        }
         Assert.All(outputs, bytes => Assert.Equal(outputs[0], bytes));
-        Assert.True(budget.Peak >= 4 * 1024 * 1024);
         Assert.Equal(0, budget.Current);
     }
 
