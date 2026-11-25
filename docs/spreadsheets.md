@@ -92,9 +92,13 @@ appears before the first digit.
 A single-space decimal replacement aligns optional digits in explicit decimal pictures.
 An empty replacement with only optional digits requires loss permission because Excel keeps
 the decimal point on whole values. Other replacement text requires loss permission when used.
-Regional locale tags use fixed Microsoft IDs, including explicit script variants such as
+Fixed Microsoft locale IDs cover explicit script variants such as
 az-Cyrl-AZ and numeric regions such as en-029. Azerbaijani without a script uses Latin.
 [Microsoft locale IDs](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/a9eac961-e77d-41a6-90a5-ce1a8b0cdb9c).
+Worksheet formats preserve fr-DZ, sw-TZ and gsw-CH as Excel named locales, with fr-FR,
+sw-KE and de-CH as the standard fallbacks. Calc can use its profile locale for sw-KE.
+Excel resaves can replace the standard fallback with a locale placeholder. Explicit chart
+locale tags require a fixed ID.
 `number:rfc-language-tag` takes precedence over the split language, script and country attributes.
 Split attributes use two-letter language and country codes with an optional four-letter script.
 A lone `en` or `US` selects en-US.
@@ -119,9 +123,9 @@ Editors use recognized tags for date names. On XLSX import, Calc uses its profil
 az-Cyrl-AZ, bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD
 and both Serbian scripts in BA.
 Month and weekday names, digit grouping, separators and AM/PM captions can vary by editor and region.
-Omitted decimal precision uses native General, whose display can
-differ from the source editor's default. Other locales, automatic ordering, engineering intervals,
-conditional/colored formats and implicit currency symbols require diagnosed fallback.
+Omitted decimal precision uses native General, whose display can differ from the source
+editor's default. Unmapped locales, automatic ordering, conditional or colored number-style
+properties and implicit currency symbols require diagnosed fallback.
 Number formats support 30 digit or decimal positions, seven fractional second digits,
 255 characters per code and 200 distinct custom codes per workbook. The workbook limit
 uses the lower end of Excel's documented range across language versions.

@@ -6,6 +6,8 @@ namespace Lokad.OdsOox;
 internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<int> gridColors, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private const string ExtendedNumberFormat = "http://schemas.microsoft.com/office/spreadsheetml/2015/02/main";
     private static ReadOnlySpan<int> DefaultPalette =>
     [
         0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF,
@@ -21,16 +23,19 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
     public async Task WriteAsync(XmlWriter writer)
     {
         await writer.WriteStartElementAsync(null, "styleSheet", Main).ConfigureAwait(false);
-        if (styles.Numbers.Codes.Count != 0)
+        var pictures = styles.Numbers.Pictures;
+        if (pictures.Any(picture => picture.ExtendedCode is not null))
         {
-            await StartTable("numFmts", styles.Numbers.Codes.Count).ConfigureAwait(false);
-            for (var index = 0; index < styles.Numbers.Codes.Count; index++)
+            await writer.WriteAttributeStringAsync("xmlns", "x16r2", null, ExtendedNumberFormat).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("mc", "Ignorable", MarkupCompatibility, "x16r2").ConfigureAwait(false);
+        }
+        if (pictures.Count != 0)
+        {
+            await StartTable("numFmts", pictures.Count).ConfigureAwait(false);
+            for (var index = 0; index < pictures.Count; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                await writer.WriteStartElementAsync(null, "numFmt", Main).ConfigureAwait(false);
-                await Attribute(writer, "numFmtId", Invariant(index + 164)).ConfigureAwait(false);
-                await Attribute(writer, "formatCode", XlsxWriter.EscapeName(styles.Numbers.Codes[index])).ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await NumberFormat(index + 164, pictures[index]).ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
@@ -131,6 +136,16 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             await Attribute(writer, "count", Invariant(count)).ConfigureAwait(false);
         }
 
+        async Task NumberFormat(int id, NumberFormatPicture picture)
+        {
+            await writer.WriteStartElementAsync(null, "numFmt", Main).ConfigureAwait(false);
+            await Attribute(writer, "numFmtId", Invariant(id)).ConfigureAwait(false);
+            await Attribute(writer, "formatCode", XlsxWriter.EscapeName(picture.StandardCode)).ConfigureAwait(false);
+            if (picture.ExtendedCode is { } code)
+            { await writer.WriteAttributeStringAsync("x16r2", "formatCode16", ExtendedNumberFormat, XlsxWriter.EscapeName(code)).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+
         async Task Side(string name, BorderSide side)
         {
             await writer.WriteStartElementAsync(null, name, Main).ConfigureAwait(false);
@@ -155,10 +170,8 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             }
             if (format.NumberFormat is { } number)
             {
-                await writer.WriteStartElementAsync(null, "numFmt", Main).ConfigureAwait(false);
-                await Attribute(writer, "numFmtId", Invariant(number.Id)).ConfigureAwait(false);
-                await Attribute(writer, "formatCode", XlsxWriter.EscapeName(number.Id == 0 ? "General" : styles.Numbers.Codes[number.Id - 164])).ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                var picture = number.Id == 0 ? new NumberFormatPicture("General", null) : pictures[number.Id - 164];
+                await NumberFormat(number.Id, picture).ConfigureAwait(false);
             }
             if (format.Fill is { } fill)
             {

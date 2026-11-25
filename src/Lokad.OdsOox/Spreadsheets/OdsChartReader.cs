@@ -1022,8 +1022,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 xml.Unsupported("This chart data-label number-format family is unsupported. The default format is used.");
                 return null;
             }
-            Admit(24 + format.Code.Length * 2L);
-            return format.Code;
+            return RetainNumberFormat(format.Picture);
         }
 
         async Task<ChartDataLabel> ReadDataLabelAsync(bool retainText)
@@ -1188,7 +1187,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             if (!fixedFormat)
             {
-                if (format.Code != "General")
+                if (format.Picture.StandardCode != "General")
                 { xml.Unsupported("A source-linked chart axis cannot retain its alternate fixed number format. The source link is used."); }
                 // An absent native number format lets both Excel and Calc use the source linkage.
                 return null;
@@ -1198,8 +1197,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 xml.Unsupported("This chart axis number-format family is unsupported. The General format is used.");
                 return "General";
             }
-            Admit(checked(24 + format.Code.Length * 2L));
-            return format.Code;
+            return RetainNumberFormat(format.Picture);
+        }
+
+        string RetainNumberFormat(NumberFormatPicture picture)
+        {
+            if (picture.ExtendedCode is not null)
+            { xml.Unsupported("Chart number formats require a fixed locale ID. The regional fallback is used."); }
+            Admit(24 + picture.StandardCode.Length * 2L);
+            return picture.StandardCode;
         }
 
         void CheckStyleUses()

@@ -4,6 +4,8 @@ internal enum NumberFormatKind { Number, Date, Time, ElapsedTime, Percentage, Cu
 internal readonly record struct NumberStyleKey(StyleScope Scope, string Name);
 internal readonly record struct NumberStyleReference(bool StylesDocument, string Name);
 internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, bool UsesMinguoEra);
+internal readonly record struct NumberFormatPicture(string StandardCode, string? ExtendedCode);
+internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra);
 
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
@@ -11,13 +13,13 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     private const int MaxCustomFormats = 200;
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
-    private readonly Dictionary<NumberStyleKey, (string Code, NumberFormatKind Kind, bool UsesMinguoEra)> definitions = [];
-    private readonly List<string> codes = [];
-    private readonly Dictionary<string, int> ids = new(StringComparer.Ordinal);
+    private readonly Dictionary<NumberStyleKey, NumberStyleDefinition> definitions = [];
+    private readonly List<NumberFormatPicture> pictures = [];
+    private readonly Dictionary<NumberFormatPicture, int> ids = [];
     private long strings;
     private int capacity;
     private bool frozen;
-    public IReadOnlyList<string> Codes => codes;
+    public IReadOnlyList<NumberFormatPicture> Pictures => pictures;
 
     public SpreadsheetNumberFormats(IMemoryBudget budget, ConversionContext context)
     {
@@ -26,11 +28,11 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         reservation = context.Reserve(budget, 24 * 1024);
     }
 
-    public void Add(NumberStyleKey key, string code, NumberFormatKind kind, bool usesMinguoEra)
+    public void Add(NumberStyleKey key, NumberFormatPicture picture, NumberFormatKind kind, bool usesMinguoEra)
     {
         if (frozen) { context.Invalid("Number styles must precede the spreadsheet body."); }
-        Admit(checked(key.Name.Length + code.Length));
-        if (!definitions.TryAdd(key, (code, kind, usesMinguoEra))) { context.Invalid("A number-style name is duplicated in its scope."); }
+        Admit(checked(key.Name.Length + PictureCharacters(picture)));
+        if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra))) { context.Invalid("A number-style name is duplicated in its scope."); }
     }
 
     public void Freeze() => frozen = true;
@@ -38,44 +40,44 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     public NumberFormatSpec Resolve(NumberStyleReference reference)
     {
         var definition = Find(reference);
-        return Intern(definition.Code, definition.Kind, definition.UsesMinguoEra);
+        return Intern(definition.Picture, definition.Kind, definition.UsesMinguoEra);
     }
 
     public void ValidateReference(NumberStyleReference reference) => _ = Find(reference);
 
-    private (string Code, NumberFormatKind Kind, bool UsesMinguoEra) Find(NumberStyleReference reference)
+    private NumberStyleDefinition Find(NumberStyleReference reference)
     {
         if (FindDefinition(reference) is { } definition) { return definition; }
         context.Invalid("A referenced number style is missing from its document scope.");
         return default;
     }
 
-    public (string Code, NumberFormatKind Kind, bool UsesMinguoEra)? FindDefinition(NumberStyleReference reference)
+    public NumberStyleDefinition? FindDefinition(NumberStyleReference reference)
     {
         var key = new NumberStyleKey(reference.StylesDocument ? StyleScope.StylesAutomatic : StyleScope.ContentAutomatic, reference.Name);
         return definitions.TryGetValue(key, out var definition)
             || definitions.TryGetValue(key with { Scope = StyleScope.Named }, out definition) ? definition : null;
     }
 
-    public NumberFormatSpec Intern(string code, NumberFormatKind kind, bool usesMinguoEra)
+    public NumberFormatSpec Intern(NumberFormatPicture picture, NumberFormatKind kind, bool usesMinguoEra)
     {
-        if (code == "General") { return new(0, kind, usesMinguoEra); }
-        if (!ids.TryGetValue(code, out var id))
+        if (picture == new NumberFormatPicture("General", null)) { return new(0, kind, usesMinguoEra); }
+        if (!ids.TryGetValue(picture, out var id))
         {
-            if (code.Length > 255)
+            if (picture.StandardCode.Length > 255 || picture.ExtendedCode?.Length > 255)
             {
                 context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
                     "A number format exceeds the supported 255-character bound.");
             }
-            if (codes.Count >= MaxCustomFormats)
+            if (pictures.Count >= MaxCustomFormats)
             {
                 context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
                     $"The workbook exceeds the supported limit of {MaxCustomFormats} distinct custom number formats.");
             }
-            Admit(code.Length);
-            id = codes.Count + 164;
-            codes.Add(code);
-            ids.Add(code, id);
+            Admit(PictureCharacters(picture));
+            id = pictures.Count + 164;
+            pictures.Add(picture);
+            ids.Add(picture, id);
         }
         return new(id, kind, usesMinguoEra);
     }
@@ -83,10 +85,13 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     private void Admit(int characters)
     {
         strings = checked(strings + characters * 4L);
-        var count = checked(definitions.Count + codes.Count + 1);
+        var count = checked(definitions.Count + pictures.Count + 1);
         if (count > capacity) { capacity = Math.Max(8, checked(capacity * 2)); }
         context.Grow(reservation, checked(24 * 1024 + strings + capacity * 512L));
     }
+
+    private static int PictureCharacters(NumberFormatPicture picture)
+        => checked(picture.StandardCode.Length + (picture.ExtendedCode?.Length ?? 0));
 
     public void Dispose() => reservation.Dispose();
 }

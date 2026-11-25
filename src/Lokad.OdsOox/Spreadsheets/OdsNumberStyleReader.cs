@@ -15,6 +15,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string PersianLocale = "429";
     private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
+    private const string NonzeroSection = "[<>0]";
+
+    private readonly record struct FormatLocale(string? FixedId, string? Name);
 
     public async Task ReadAsync(XmlPart xml, StyleScope scope)
     {
@@ -29,12 +32,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var fallbackName = xml.Reader.GetAttribute("name", Style);
             context.Unsupported("This number-style family has no preservation mapping.");
             await xml.SkipElementAsync().ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(fallbackName)) { formats.Add(new(scope, fallbackName), "General", NumberFormatKind.Number, false); }
+            if (!string.IsNullOrEmpty(fallbackName)) { formats.Add(new(scope, fallbackName), new("General", null), NumberFormatKind.Number, false); }
             return;
         }
         var name = xml.Reader.GetAttribute("name", Style);
         if (string.IsNullOrEmpty(name)) { context.Invalid("A number style requires a name."); }
-        var locale = ReadLocale(xml.Reader);
+        var selection = ReadLocale(xml.Reader);
+        var locale = selection.FixedId;
         var thaiDate = kind == NumberFormatKind.Date && locale == ThaiLocale;
         var persianDate = kind == NumberFormatKind.Date && locale == PersianLocale;
         var arabic = IsArabicLocale(locale);
@@ -305,7 +309,6 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             locale = $"{numeral}01{locale.PadLeft(4, '0')}";
         }
         var result = new StringBuilder();
-        if (locale is not null && tokens.Count != 0) { result.Append("[$-").Append(locale).Append(']'); }
         var nextFields = new char[tokens.Count];
         var next = '\0';
         for (var index = tokens.Count - 1; index >= 0; index--)
@@ -332,30 +335,35 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else { result.Append(token.Code); }
             if (token.Field != '\0') { previous = token.Field; }
         }
-        if (result.Length > 255) { Limit(); }
+        var standardPrefix = locale is not null && tokens.Count != 0 ? $"[$-{locale}]" : "";
+        var extendedPrefix = selection.Name is not null && tokens.Count != 0 ? $"[$-{selection.Name}]" : null;
+        var localeLength = Math.Max(standardPrefix.Length, extendedPrefix?.Length ?? 0);
+        if (result.Length + localeLength > 255) { Limit(); }
+        string? zeroCode = null;
         if (scientificZero is { } zero)
         {
             var zeroPicture = new StringBuilder();
-            if (locale is not null) { zeroPicture.Append("[$-").Append(locale).Append(']'); }
             for (var index = 0; index < tokens.Count; index++)
             { zeroPicture.Append(index == zero.Index ? zero.Code : tokens[index].Code); }
 
             // The condition applies to both signs in Excel and Calc.
-            const string nonzero = "[<>0]";
-            if (nonzero.Length + result.Length + 1 + zeroPicture.Length > 255)
+            if (NonzeroSection.Length + result.Length + 1 + zeroPicture.Length + 2 * localeLength > 255)
             {
                 context.Unsupported("The engineering picture has no room for a separate zero section. Zero uses the full mantissa width.");
             }
-            else
-            {
-                result.Insert(0, nonzero).Append(';').Append(zeroPicture);
-            }
+            else { zeroCode = zeroPicture.ToString(); }
         }
         var outputKind = kind.Value;
         if (kind == NumberFormatKind.Date && !hasDateField) { outputKind = NumberFormatKind.Time; }
         if (elapsed != '\0') { outputKind = NumberFormatKind.ElapsedTime; }
         if (numericFields == 0 && tokens.All(t => t.Field == '\0')) { outputKind = omittedFields ? NumberFormatKind.Number : NumberFormatKind.Literal; }
-        formats.Add(new(scope, name), result.Length == 0 ? omittedFields ? "General" : ";;;" : result.ToString(), outputKind, usesMinguoEra);
+        var mainCode = result.ToString();
+        var picture = mainCode.Length == 0 ? new NumberFormatPicture(omittedFields ? "General" : ";;;", null)
+            : new NumberFormatPicture(FormatCode(standardPrefix), extendedPrefix is null ? null : FormatCode(extendedPrefix));
+        formats.Add(new(scope, name), picture, outputKind, usesMinguoEra);
+
+        string FormatCode(string localePrefix) => zeroCode is null ? localePrefix + mainCode
+            : NonzeroSection + localePrefix + mainCode + ";" + localePrefix + zeroCode;
 
         void Add(string code, char field)
         {
@@ -566,7 +574,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return digits.ToString();
     }
 
-    private string? ReadLocale(XmlReader reader)
+    private FormatLocale ReadLocale(XmlReader reader)
     {
         const string whitespace = " \t\r\n";
         if (reader.GetAttribute("rfc-language-tag", Number) is { } explicitTag)
@@ -574,13 +582,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             // An explicit tag defines the locale. The other attributes may carry legacy fallbacks.
             var tag = explicitTag.AsSpan().Trim(whitespace);
             if (!OdfLexical.IsLanguageTag(tag)) { context.Invalid("A number-format language tag is invalid."); }
-            return FixedLocaleId(tag) ?? UnsupportedLocale();
+            return FindLocale(tag);
         }
 
         var language = reader.GetAttribute("language", Number);
         var script = reader.GetAttribute("script", Number);
         var country = reader.GetAttribute("country", Number);
-        if (language is null && script is null && country is null) { return null; }
+        if (language is null && script is null && country is null) { return default; }
 
         var languageCode = language.AsSpan().Trim(whitespace);
         var scriptCode = script.AsSpan().Trim(whitespace);
@@ -590,7 +598,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             || script is not null && !Letters(scriptCode, 4)) { return UnsupportedLocale(); }
         if (script is null
             && (language is null || languageCode.Equals("en", StringComparison.OrdinalIgnoreCase))
-            && (country is null || countryCode.Equals("us", StringComparison.OrdinalIgnoreCase))) { return UsEnglishLocale; }
+            && (country is null || countryCode.Equals("us", StringComparison.OrdinalIgnoreCase))) { return new(UsEnglishLocale, null); }
         if (language is null || country is null) { return UnsupportedLocale(); }
 
         Span<char> key = stackalloc char[10];
@@ -604,7 +612,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             regionOffset = 8;
         }
         countryCode.CopyTo(key[regionOffset..]);
-        return FixedLocaleId(key[..(regionOffset + 2)]) ?? UnsupportedLocale();
+        return FindLocale(key[..(regionOffset + 2)]);
 
         static bool Letters(ReadOnlySpan<char> code, int length)
         {
@@ -614,10 +622,20 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
     }
 
-    private string UnsupportedLocale()
+    private FormatLocale FindLocale(ReadOnlySpan<char> tag)
+    {
+        if (FixedLocaleId(tag) is { } id) { return new(id, null); }
+        // These named locales use the corresponding fixed regional language in readers without formatCode16.
+        if (tag.Equals("fr-DZ", StringComparison.OrdinalIgnoreCase)) { return new("40C", "fr-DZ"); }
+        if (tag.Equals("sw-TZ", StringComparison.OrdinalIgnoreCase)) { return new("441", "sw-TZ"); }
+        if (tag.Equals("gsw-CH", StringComparison.OrdinalIgnoreCase)) { return new("807", "gsw-CH"); }
+        return UnsupportedLocale();
+    }
+
+    private FormatLocale UnsupportedLocale()
     {
         context.Unsupported("This number-format locale has no preservation mapping; en-US formatting is retained in lossy mode.");
-        return UsEnglishLocale;
+        return new(UsEnglishLocale, null);
     }
 
     private static string? FixedLocaleId(ReadOnlySpan<char> tag)

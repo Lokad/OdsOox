@@ -20,6 +20,7 @@ public sealed class TaggedFormatsFixture() : SemanticFeatureFixture("tagged-form
 public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) : IClassFixture<TaggedFormatsFixture>
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static readonly XName FormatCode16 = XName.Get("formatCode16", "http://schemas.microsoft.com/office/spreadsheetml/2015/02/main");
 
     [Fact]
     public Task CurrencySymbolLocaleLeavesTheLiteralAndParentLocaleIntact() => fixture.WithCopyAsync((path, _) =>
@@ -173,6 +174,66 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         CheckSimpleNumberFormat(output, lcid);
     }
 
+    [Theory]
+    [InlineData("""number:rfc-language-tag="FR-dz" number:language="en" number:country="US" """, "fr-DZ", "40C")]
+    [InlineData("""number:language="fr" number:country="DZ" """, "fr-DZ", "40C")]
+    [InlineData("""number:language="sw" number:country="TZ" """, "sw-TZ", "441")]
+    [InlineData("""number:rfc-language-tag="gsw-CH" """, "gsw-CH", "807")]
+    public async Task NamedNumberFormatTagsCarryTheRegionalFallback(string attributes, string tag, string lcid)
+    {
+        using var source = NumberWithLocale(attributes, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
+        var number = Assert.Single(styles.Descendants(S + "numFmt"));
+        XNamespace compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+        var extensionPrefix = (string?)styles.Root?.Attribute(compatibility + "Ignorable");
+        Assert.Equal("x16r2", extensionPrefix);
+        Assert.Equal($"[$-{lcid}]0.00", (string?)number.Attribute("formatCode"));
+        Assert.Equal($"[$-{tag}]0.00", (string?)number.Attribute(FormatCode16));
+    }
+
+    [Fact]
+    public async Task NamedLocaleQualifiesBothEngineeringSectionsAndLeavesLiteralsUntouched()
+    {
+        using var source = WithNumberDefinition("""
+            <number:number-style style:name="N" number:rfc-language-tag="fr-DZ">
+              <number:text>[$-40C]</number:text>
+              <number:scientific-number number:decimal-places="2" number:exponent-interval="3"/>
+            </number:number-style>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var format = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt"));
+        Assert.Equal("""[<>0][$-40C]"[$-40C]"##0.00E+0;[$-40C]"[$-40C]"0.00E+0""", (string?)format.Attribute("formatCode"));
+        Assert.Equal("""[<>0][$-fr-DZ]"[$-40C]"##0.00E+0;[$-fr-DZ]"[$-40C]"0.00E+0""", (string?)format.Attribute(FormatCode16));
+    }
+
+    [Fact]
+    public async Task NamedLocaleNumberFormatIsRetainedInItsDifferentialStyle()
+    {
+        const string styles = """
+            <office:styles>
+              <number:number-style style:name="Picture" number:rfc-language-tag="fr-DZ">
+                <number:number number:decimal-places="2"/>
+              </number:number-style>
+              <style:style style:name="Target" style:family="table-cell" style:data-style-name="Picture"/>
+            </office:styles>
+            """;
+        var automatic = "<office:automatic-styles>" + SpreadsheetConditionalTests.Style("Guard",
+            SpreadsheetConditionalTests.Map("cell-content()>0", "Target")) + "</office:automatic-styles>";
+        var table = SpreadsheetConditionalTests.Table("<table:table-column/>", SpreadsheetConditionalTests.Row("",
+            SpreadsheetConditionalTests.Cell("table:style-name=\"Guard\" office:value-type=\"float\" office:value=\"12.5\"")));
+        using var source = SpreadsheetStyleTests.Package(styles, automatic, table);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var native = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
+        var differential = Assert.Single(native.Descendants(S + "dxf")).Element(S + "numFmt");
+        Assert.NotNull(differential);
+        Assert.Equal("[$-40C]0.00", (string?)differential.Attribute("formatCode"));
+        Assert.Equal("[$-fr-DZ]0.00", (string?)differential.Attribute(FormatCode16));
+    }
+
     private static async Task CheckNumberFormatLocale(string language, string region, string lcid)
     {
         using var source = NumberWithLocale($"""number:rfc-language-tag="{language}-{region}" """, false);
@@ -210,7 +271,6 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [Theory]
     [InlineData("""number:rfc-language-tag="fr-FR-u-nu-arab" number:language="fr" number:country="FR" """)]
     [InlineData("""number:rfc-language-tag="es" """)]
-    [InlineData("""number:rfc-language-tag="fr-DZ" """)]
     [InlineData("""number:rfc-language-tag="en-ID" """)]
     [InlineData("""number:language="zh" number:script="Hans" number:country="TW" """)]
     [InlineData("""number:language="sr" number:country="RS" """)]
@@ -246,6 +306,11 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         var definition = currencySymbol
             ? $"""<number:currency-style style:name="N"><number:currency-symbol {attributes}>US$</number:currency-symbol><number:number number:decimal-places="2"/></number:currency-style>"""
             : $"""<number:number-style style:name="N" {attributes}><number:number number:decimal-places="2"/></number:number-style>""";
+        return WithNumberDefinition(definition);
+    }
+
+    private static MemoryStream WithNumberDefinition(string definition)
+    {
         var styles = $"""
             <office:automatic-styles>
               {definition}
@@ -435,7 +500,7 @@ public sealed class SpreadsheetNumberLocaleTests(SpreadsheetNumberLocaleFixture 
     });
 
     [Theory]
-    [InlineData("fr", null)] [InlineData(null, "FR")] [InlineData("fr", "DZ")]
+    [InlineData("fr", null)] [InlineData(null, "FR")]
     [InlineData("de", "BE")] [InlineData("en", "FR")]
     [InlineData("nb", "SE")] [InlineData("sv", null)] [InlineData("nn", null)]
     [InlineData("zh", null)] [InlineData("ko", "CN")]

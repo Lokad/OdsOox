@@ -328,7 +328,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             CellKind.Date or CellKind.DateTime => NumberFormatKind.Date, CellKind.Time => NumberFormatKind.ElapsedTime,
             CellKind.Percentage => NumberFormatKind.Percentage, _ => NumberFormatKind.Currency
         };
-        id = InternFormat(format with { NumberFormat = Numbers.Intern(code, family, false) });
+        id = InternFormat(format with { NumberFormat = Numbers.Intern(new(code, null), family, false) });
         Retain(0);
         valueIds.Add((style, kind, currency), id);
         return id;
@@ -362,7 +362,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         }
         else if (formats.Values[style].NumberFormat is { Id: >= 164 } picture)
         {
-            var literal = new StringBuilder(); var quoted = false; var code = Numbers.Codes[picture.Id - 164];
+            var literal = new StringBuilder(); var quoted = false; var code = Numbers.Pictures[picture.Id - 164].StandardCode;
             for (var index = 0; index < code.Length; index++)
             {
                 if (code[index] == '\\' && index + 1 < code.Length) { literal.Append(code[++index]); }
