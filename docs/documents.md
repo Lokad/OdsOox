@@ -848,13 +848,20 @@ conflicts fail. Editing a SET updates bound REF values; inserting a new SET does
 source assignment graph. Source caches, hidden setters and case-safe aliases remain independent.
 
 Document-wide heading-based tables of contents become complex TOC fields with outline bounds,
-applied-outline selection and hyperlinks. Titles stay outside; saved entries keep exact text,
-tabs, formatting, links, nested fields and stale caches. Fields start unlocked and not dirty;
-conversion generates no entries. Empty saved bodies need one explicit one-twip field carrier.
-Marks/additional styles/chapter scope, entry templates, disabled heading selection and other
-regeneration settings require loss permission; supported saved content survives without a
-misleading generation instruction. Other index families, nested/story/cell indexes and non-paragraph
-caches are outside generation support. Index protection uses the section-protection policy.
+applied-outline selection and hyperlinks. A document-wide index driven solely by named paragraph
+styles uses a Word style-selection field with comma-separated names and levels. It includes
+the automatic styles and contextual variants of each selected style. Word regeneration depends
+on its field list separator. Style classes, mixed heading/style selection, ambiguous style names,
+levels outside the contents depth or Word's nine levels, and selected styles in secondary stories
+require loss permission. Selecting `Normal` also requires loss permission because Word includes
+unstyled paragraphs. The name-and-level list must fit Word's 255-character field argument.
+Marks, chapter scope and explicit entry templates also require loss permission.
+
+Titles stay outside the field. The converter keeps exact saved text, tabs, formatting, links and
+nested fields, including stale entries. Fields start unlocked and clean. Empty saved bodies use a
+one-twip field carrier. For unsupported generation rules, lossy conversion keeps the supported
+saved content as ordinary document content. Other index families, nested/story/cell indexes and
+non-paragraph caches are outside generation support. Index protection follows section protection.
 
 ## Loss policy and working set
 

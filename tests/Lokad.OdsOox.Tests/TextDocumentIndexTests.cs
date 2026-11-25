@@ -48,6 +48,119 @@ public sealed class TextDocumentIndexTests
         });
     }
 
+    [Fact]
+    public async Task NamedSelectionUsesLiveDisplayNamesAndKeepsTheSavedCache()
+    {
+        const string automatic = "<style:style style:name=\"Direct\" style:family=\"paragraph\" style:parent-style-name=\"Section\"/>";
+        const string named = "<office:styles><style:style style:name=\"Section\" style:display-name=\"Section label\" style:family=\"paragraph\"/>"
+            + "<style:style style:name=\"Detail\" style:family=\"paragraph\"/>"
+            + "<style:style style:name=\"Child\" style:family=\"paragraph\" style:parent-style-name=\"Section\"/></office:styles>";
+        using var input = Package(NamedToc(Selector("Section", "1") + Selector("Detail", " +002 "))
+            + "<text:p text:style-name=\"Direct\">First entry</text:p><text:p text:style-name=\"Detail\">Second entry</text:p>"
+            + "<text:p text:style-name=\"Child\">Separate named style</text:p><text:h text:outline-level=\"1\">Outline only</text:h>", automatic, named);
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            var field = Assert.Single(DocumentFields.Read(path).Values);
+            Assert.Equal("TOC \\t \"Section label,1,Direct,1,Detail,2\" \\h", field.Instruction);
+            Assert.Equal("saved entry", field.Result);
+            Assert.False(field.Dirty);
+            using var zip = ZipFile.OpenRead(path);
+            var nativeNames = Read(zip, "word/styles.xml").Descendants(W + "style").ToDictionary(
+                style => (string?)style.Attribute(W + "styleId") ?? "", style => (string?)style.Element(W + "name")?.Attribute(W + "val"));
+            var document = Read(zip, "word/document.xml");
+            Assert.Equal(new[] { "Direct", "Detail", "Child" }, document.Descendants(W + "pStyle")
+                .Select(style => nativeNames[(string?)style.Attribute(W + "val") ?? ""]));
+        });
+    }
+
+    [Fact]
+    public async Task NamedSelectionIncludesTheContextualVariant()
+    {
+        using var input = Package(NamedToc(Selector("Entry", "1")) + "<text:p text:style-name=\"Entry\">entry</text:p>", "",
+            "<office:styles><style:style style:name=\"Entry\" style:family=\"paragraph\">"
+            + "<style:paragraph-properties style:contextual-spacing=\"true\"/></style:style></office:styles>");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+            Assert.Equal("TOC \\t \"Entry,1,Entry (contextual spacing),1\" \\h", Assert.Single(DocumentFields.Read(path).Values).Instruction));
+    }
+
+    [Fact]
+    public async Task NativeStyleNamesThatDifferOnlyByCaseRemainDistinct()
+    {
+        using var input = Package(NamedToc(Selector("First", "1")), "", "<office:styles>"
+            + "<style:style style:name=\"First\" style:family=\"paragraph\" style:display-name=\"Entry\"/>"
+            + "<style:style style:name=\"Second\" style:family=\"paragraph\" style:display-name=\"entry\"/></office:styles>");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+            Assert.Equal("TOC \\t \"Entry,1\" \\h", Assert.Single(DocumentFields.Read(path).Values).Instruction));
+    }
+
+    [Theory]
+    [InlineData("Group", "2", "Entry", "style class")]
+    [InlineData("Entry", "3", "Entry", "exceeds the declared")]
+    [InlineData("Entry", "2", "Entry &quot;label&quot;", "ambiguous native name")]
+    [InlineData("Entry", "2", "normal", "default paragraph name")]
+    public async Task UnrepresentableNamedSelectionsRetainTheCache(string sourceName, string level, string display, string diagnostic)
+    {
+        using var input = Package(NamedToc(Selector(sourceName, level)), "",
+            $"<office:styles><style:style style:name=\"Entry\" style:family=\"paragraph\" style:display-name=\"{display}\"/></office:styles>");
+        await RejectNamedSelectionAndKeepCache(input, diagnostic);
+    }
+
+    [Fact]
+    public async Task ASelectedStyleInANoteDisablesNamedRegeneration()
+    {
+        using var input = Package(NamedToc(Selector("Entry", "1")) + "<text:p>main"
+            + TextDocumentNoteTests.Note("footnote", "1", "<text:p text:style-name=\"Entry\">note entry</text:p>", "") + "</text:p>", "",
+            "<office:styles><style:style style:name=\"Entry\" style:family=\"paragraph\"/></office:styles>");
+        await RejectNamedSelectionAndKeepCache(input, "secondary story");
+    }
+
+    [Theory]
+    [InlineData(255)]
+    [InlineData(256)]
+    public async Task TheWholeNativeStyleArgumentMustFit(int characters)
+    {
+        var names = new[] { new string('a', 82), new string('b', 82), new string('c', characters - 172) };
+        var named = "<office:styles>" + string.Concat(names.Select(name =>
+            $"<style:style style:name=\"{name}\" style:family=\"paragraph\"/>")) + "</office:styles>";
+        var selections = "<text:index-source-styles text:outline-level=\"1\">" + string.Concat(names.Select(name =>
+            $"<text:index-source-style text:style-name=\"{name}\"/>")) + "</text:index-source-styles>";
+        using var input = Package(NamedToc(selections), "", named);
+        if (characters == 256) { await RejectNamedSelectionAndKeepCache(input, "255-character"); }
+        else
+        {
+            await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path => Assert.Equal(
+                "TOC \\t \"" + string.Join(',', names.Select(name => name + ",1")) + "\" \\h", Assert.Single(DocumentFields.Read(path).Values).Instruction));
+        }
+    }
+
+    private static string NamedToc(string selectors) => "<text:table-of-content text:name=\"Contents\">"
+        + "<text:table-of-content-source text:outline-level=\"2\" text:use-outline-level=\"false\" text:use-index-source-styles=\"true\">"
+        + selectors + "</text:table-of-content-source><text:index-body><text:p>saved entry</text:p></text:index-body></text:table-of-content>";
+
+    private static string Selector(string style, string level) => $"<text:index-source-styles text:outline-level=\"{level}\">"
+        + $"<text:index-source-style text:style-name=\"{style}\"/></text:index-source-styles>";
+
+    private static async Task RejectNamedSelectionAndKeepCache(MemoryStream input, string diagnostic)
+    {
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains(diagnostic, error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        using var output = new MemoryStream();
+        var sink = new DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+        await TextDocumentHeadingTests.Inspect(output.ToArray(), path =>
+        {
+            Assert.Empty(DocumentFields.Read(path).Values);
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Contains("saved entry", Read(zip, "word/document.xml").Descendants(W + "p").Select(Text));
+        });
+    }
+
     [Theory]
     [InlineData("text:use-outline-level=\"false\"")]
     [InlineData("text:use-index-marks=\"true\"")]

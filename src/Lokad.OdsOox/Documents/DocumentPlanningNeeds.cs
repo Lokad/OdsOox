@@ -13,6 +13,7 @@ internal sealed class DocumentPlanningNeeds
     public bool TextBoxes { get; private set; }
     public bool TextBoxChains { get; private set; }
     public bool PageSequence { get; private set; }
+    public bool NamedIndexSources { get; private set; }
     public bool CheckFieldRefresh { private get; set; }
     public FieldRefreshNeeds FieldRefresh { get; private set; }
 
@@ -21,6 +22,11 @@ internal sealed class DocumentPlanningNeeds
         Variables |= DocumentVariables.IsContainer(xml) || DocumentVariables.IsField(xml);
         Regions |= xml.Reader.NamespaceURI == OdfPackage.Text
             && xml.Reader.LocalName is "section" or "table-of-content" or "index-title" or "index-body";
+        if (xml.Is(OdfPackage.Text, "table-of-content-source"))
+        {
+            var value = xml.Reader.GetAttribute("use-index-source-styles", OdfPackage.Text);
+            NamedIndexSources |= OdfLexical.TryBoolean(value.AsSpan().Trim(), out var enabled) && enabled;
+        }
         Lists |= xml.Is(OdfPackage.Text, "list");
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
         if (CheckFieldRefresh) { FieldRefresh |= ObserveFieldRefresh(xml, bodyStory); }

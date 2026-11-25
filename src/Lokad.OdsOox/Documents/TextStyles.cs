@@ -505,10 +505,15 @@ internal sealed class TextStyles : IDisposable
     public TextStyleDefinition? FindNamed(bool paragraph, string? name)
     {
         if (name is null) { return null; }
-        if (definitions.TryGetValue(new(paragraph ? TextStyleFamily.Paragraph : TextStyleFamily.Character, TextStyleScope.Named, name), out var value)) { return value; }
+        if (LookupNamed(paragraph, name) is { } value) { return value; }
         context.Invalid("A referenced named text style is missing or belongs to another family.");
         return null;
     }
+
+    public TextStyleDefinition? LookupNamed(bool paragraph, string name)
+        => definitions.GetValueOrDefault(new(paragraph ? TextStyleFamily.Paragraph : TextStyleFamily.Character, TextStyleScope.Named, name));
+
+    public TextStyleDefinition? LookupParagraph(string name, bool document) => FindDefined(TextStyleFamily.Paragraph, name, document);
 
     public TextStyleDefinition? CommonParagraphStyle(TextStyleDefinition? value)
         => value?.Key.Scope == TextStyleScope.Named ? value : FindNamed(true, value?.Parent);

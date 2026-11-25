@@ -125,7 +125,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (styles.HasAsianFormatting) { await AsianStyleAsync(null, "Default (East Asian)", styles.Default.Run).ConfigureAwait(false); }
-            if (styles.HasContextualSpacing) { await ContextualStyleAsync(null, "Default (contextual spacing)", null).ConfigureAwait(false); }
+            if (styles.HasContextualSpacing) { await ContextualStyleAsync(null, ContextualStyleName(null), null).ConfigureAwait(false); }
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -163,7 +163,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, definition.DisplayName + " (East Asian)", format.Run).ConfigureAwait(false); }
                 if (styles.HasContextualSpacing && definition.Key.Paragraph && definition.Key.Scope == TextStyleScope.Named)
-                { await ContextualStyleAsync(definition.Id, definition.DisplayName + " (contextual spacing)", next).ConfigureAwait(false); }
+                { await ContextualStyleAsync(definition.Id, ContextualStyleName(definition.DisplayName), next).ConfigureAwait(false); }
             }
             if (pages.LineNumbering?.Font is { } lineFont)
             {
@@ -783,6 +783,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
     public static string AsianStyleId(string? id) => id is null ? "ADefault" : "A" + id;
     public static string ContextualStyleId(string? id) => id is null ? "CDefault" : "C" + id;
+    public static string ContextualStyleName(string? name) => (name ?? "Default") + " (contextual spacing)";
     public static Task Attribute(XmlWriter writer, string name, string value) => writer.WriteAttributeStringAsync("w", name, Main, value);
     public static async Task Value(XmlWriter writer, string name, string value)
     {

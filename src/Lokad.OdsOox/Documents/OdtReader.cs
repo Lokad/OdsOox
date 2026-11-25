@@ -9,7 +9,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private DocumentHeadings headings = new(numbering, budget, context);
     private readonly DocumentLayouts layouts = new(pages, styles, tables, budget, context);
     private readonly DocumentTemporalStyles temporal = new(budget, context);
-    private readonly DocumentIndexes indexes = new(budget, context);
+    private readonly DocumentIndexes indexes = new(styles, budget, context);
     private readonly TextCombinationIds combinationIds = new(context);
     private readonly DocumentPlanningNeeds contentNeeds = new();
     private readonly DocumentPlanningNeeds storyNeeds = new();
@@ -202,8 +202,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             context.Part = "content.xml";
             await using (var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false))
             await using (var xml = new XmlPart(stream, budget, context))
-            { await indexes.PlanAsync(xml, false).ConfigureAwait(false); }
-            await VisitStoriesAsync((xml, _) => indexes.PlanAsync(xml, true)).ConfigureAwait(false);
+            { await indexes.PlanAsync(xml, false, contentNeeds.NamedIndexSources).ConfigureAwait(false); }
+            await VisitStoriesAsync((xml, _) => indexes.PlanAsync(xml, true, contentNeeds.NamedIndexSources)).ConfigureAwait(false);
+            indexes.PrepareNamedSources();
         }
         if (contentNeeds.Variables)
         {
