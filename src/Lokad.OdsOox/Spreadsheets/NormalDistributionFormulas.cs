@@ -18,7 +18,7 @@ internal sealed partial class OpenFormula
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV"
         || IsGammaInverse(name) || IsChiSquare(name) || IsStudentDistribution(name) || IsStudentInverse(name)
-        || IsFDistribution(name) || IsErrorFunction(name);
+        || IsFDistribution(name) || IsFInverse(name) || IsErrorFunction(name);
 
     private static bool IsGammaInverse(string name) => name is "GAMMAINV" or "COM.MICROSOFT.GAMMA.INV";
 
@@ -32,6 +32,8 @@ internal sealed partial class OpenFormula
     private static bool IsStudentInverse(string name) => name is "TINV" or "COM.MICROSOFT.T.INV" or "COM.MICROSOFT.T.INV.2T";
 
     private static bool IsFDistribution(string name) => name is "FDIST" or "LEGACY.FDIST" or "COM.MICROSOFT.F.DIST" or "COM.MICROSOFT.F.DIST.RT";
+
+    private static bool IsFInverse(string name) => name is "FINV" or "LEGACY.FINV" or "COM.MICROSOFT.F.INV" or "COM.MICROSOFT.F.INV.RT";
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -67,7 +69,7 @@ internal sealed partial class OpenFormula
 
         var chiSquare = IsChiSquare(call.Name);
         var student = IsStudentDistribution(call.Name) || IsStudentInverse(call.Name) || call.Name == "COM.MICROSOFT.CONFIDENCE.T";
-        var fDistribution = IsFDistribution(call.Name);
+        var fDistribution = IsFDistribution(call.Name) || IsFInverse(call.Name);
         var nested = chiSquare || student || fDistribution || InLetComposition();
         var pointwise = InAuthoredArrayCalculation();
         var prefix = call.Name switch
@@ -124,6 +126,9 @@ internal sealed partial class OpenFormula
                 FSelector(), call.Name == "FDIST", pointwise),
             "LEGACY.FDIST" or "COM.MICROSOFT.F.DIST.RT"
                 => CompileFDistribution(scope, value, Read(1, "df1"), Read(2, "df2"), null, false, pointwise),
+            "FINV" or "LEGACY.FINV" or "COM.MICROSOFT.F.INV" or "COM.MICROSOFT.F.INV.RT"
+                => CompileFInverse(scope, value, Read(1, "df1"), Read(2, "df2"),
+                    call.Name is "LEGACY.FINV" or "COM.MICROSOFT.F.INV.RT", pointwise),
             "ERF" => Erf(),
             "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
             "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),

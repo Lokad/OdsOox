@@ -5,13 +5,7 @@ internal sealed partial class OpenFormula
     private string CompileFDistribution(LetScope scope, string value, string numerator, string denominator,
         string? cumulative, bool openFormula, bool pointwise)
     {
-        var first = BindApproximateNonnegativeFloor(scope, "numerator", numerator, Binary64IntegralLimit, pointwise);
-        var second = BindApproximateNonnegativeFloor(scope, "denominator", denominator, Binary64IntegralLimit, pointwise);
-        var invalid = scope.Bind("invalid", $"(SIGN({numerator})<0)+(SIGN({denominator})<0)+({first}<1)+({second}<1)"
-            + $"+({first}>=1E10)+({second}>=1E10)");
-        // Each row sent to the matrix product must be numerical. Domain and operand errors belong to the result.
-        var a = scope.Bind("numeratorShape", $"IFERROR(IF({invalid},1,{first}/2),1)");
-        var b = scope.Bind("denominatorShape", $"IFERROR(IF({invalid},1,{second}/2),1)");
+        var (first, a, b, invalid) = BindFShapes(scope, numerator, denominator, pointwise);
         var x = scope.Bind("positive", $"IFERROR(IF(SIGN({value})>0,{value},1),1)");
         var total = scope.Bind("total", $"{a}+{b}");
         var delta = scope.Bind("delta", $"STANDARDIZE({x},1,1)");
@@ -43,6 +37,19 @@ internal sealed partial class OpenFormula
             };
         }
         return $"IF({invalid},#NUM!,IF(SIGN({value})<0,{(openFormula ? "0" : "#NUM!")},IF(SIGN({value})=0,{zero},{result})))";
+    }
+
+    private static (string NumeratorDegrees, string NumeratorShape, string DenominatorShape, string Invalid) BindFShapes(
+        LetScope scope, string numerator, string denominator, bool pointwise)
+    {
+        var first = BindApproximateNonnegativeFloor(scope, "numerator", numerator, Binary64IntegralLimit, pointwise);
+        var second = BindApproximateNonnegativeFloor(scope, "denominator", denominator, Binary64IntegralLimit, pointwise);
+        var invalid = scope.Bind("invalid", $"(SIGN({numerator})<0)+(SIGN({denominator})<0)+({first}<1)+({second}<1)"
+            + $"+({first}>=1E10)+({second}>=1E10)");
+        // Keep intermediate arithmetic numerical. Domain and operand errors belong to the result.
+        var a = scope.Bind("numeratorShape", $"IFERROR(IF({invalid},1,{first}/2),1)");
+        var b = scope.Bind("denominatorShape", $"IFERROR(IF({invalid},1,{second}/2),1)");
+        return (first, a, b, invalid);
     }
 
     private static string BindBetaLogDensityAtMode(LetScope scope, string a, string b, string total)
@@ -140,14 +147,22 @@ internal sealed partial class OpenFormula
     }
 
     private static string BindBetaDevianceSeries(LetScope scope, string p, string x, int terms)
+        => RenderBetaDevianceSeries(BindBetaDevianceCoefficients(scope, p, terms), x);
+
+    private static string[] BindBetaDevianceCoefficients(LetScope scope, string p, int terms)
     {
-        // [ln(1+p*x)-p*ln(1+x)] / [p*(1-p)*x²]. Factor before subtraction near zero.
         var coefficients = new string[terms];
         coefficients[0] = "1";
         for (var i = 1; i < terms; i++)
         { coefficients[i] = scope.Bind("series", $"1+{p}*{coefficients[i - 1]}"); }
-        var series = $"{coefficients[^1]}/{Dimension(terms + 1)}";
-        for (var i = terms - 2; i >= 0; i--)
+        return coefficients;
+    }
+
+    private static string RenderBetaDevianceSeries(ReadOnlySpan<string> coefficients, string x)
+    {
+        // [ln(1+p*x)-p*ln(1+x)] / [p*(1-p)*x²]. Factor before subtraction near zero.
+        var series = $"{coefficients[^1]}/{Dimension(coefficients.Length + 1)}";
+        for (var i = coefficients.Length - 2; i >= 0; i--)
         { series = $"{coefficients[i]}/{Dimension(i + 2)}-{x}*({series})"; }
         return series;
     }
