@@ -13,6 +13,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private readonly TextCombinationIds combinationIds = new(context);
     private readonly DocumentPlanningNeeds contentNeeds = new();
     private readonly DocumentPlanningNeeds storyNeeds = new();
+    private DocumentConnectorPlacements? connectorPlacements;
     private readonly IMemoryReservation sectionMemory = context.Reserve(budget, 0);
     private readonly Queue<WordDrawingFrame> pendingImages = [];
     private WordStyleFormat inherited = WordStyleFormat.Empty;
@@ -220,7 +221,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (storyNeeds.Variables) { await VisitStoriesAsync((xml, _) => Variables.ScanAsync(xml, true)).ConfigureAwait(false); }
         if (contentNeeds.Variables || storyNeeds.Variables) { Variables.Prepare(); }
-        if (!contentNeeds.PageSequence && (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions))
+        if (!contentNeeds.PageSequence && (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions
+            || connectorPlacements is not null))
         { await PlanLayoutsAsync().ConfigureAwait(false); }
         formModeDeclared |= layouts.HasProtectedSections;
         Notes.Separator = pages.FootnoteSeparator;
@@ -253,7 +255,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             context.Part = "content.xml";
             await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
             await using var xml = new XmlPart(stream, budget, context);
-            await layouts.PlanAsync(xml, contentNeeds.PageSequence, settings.SingleColumnBreakAsPageBreak).ConfigureAwait(false);
+            await layouts.PlanAsync(xml, contentNeeds.PageSequence, settings.SingleColumnBreakAsPageBreak, connectorPlacements).ConfigureAwait(false);
         }
     }
 
@@ -281,6 +283,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await using var xml = new XmlPart(stream, budget, context);
         var root = false;
         var body = false;
+        var floatingConnectorParagraph = default(XmlSourcePosition);
         var containers = new HashSet<string>(StringComparer.Ordinal);
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -330,6 +333,17 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             (document ? storyNeeds : contentNeeds).Observe(source, bodyStory);
             drawingPolicies?.Observe(source, document, bodyStory, groupMember);
+            if (context.AllowsLossy && !document)
+            {
+                if (source.Reader.Depth == 3)
+                {
+                    floatingConnectorParagraph = source.Is(OdfPackage.Text, "p") || source.Is(OdfPackage.Text, "h")
+                        ? source.Position : default;
+                }
+                else if (source.Reader.Depth == 4 && floatingConnectorParagraph != default && bodyStory && !groupMember
+                    && source.Is(OdtGraphicStyleReader.Draw, "connector") && DocumentConnectorPlacements.HasAttachments(source.Reader))
+                { (connectorPlacements ??= new(graphics, budget, context)).Schedule(floatingConnectorParagraph); }
+            }
             if (checkInlineMath && !hasInlineEquation) { hasInlineEquation = WordEquation.IsMathRoot(source); }
         }
     }
@@ -1350,9 +1364,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
             suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, noClippingWithWrapPolygon, budget, context);
         var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
+        var targets = !isFrame && canPlaceTextBoxPictures && xml.Is(OdtGraphicStyleReader.Draw, "connector")
+            ? connectorPlacements?.At(xml.Position) : null;
         var drawing = isFrame ? await frames.ReadAsync(xml, format, pageLimit, equationParagraph, textBoxBlock).ConfigureAwait(false)
             : await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
-                .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
+                .ReadAsync(xml, format, pageLimit, targets, WriteShapeLabelAsync).ConfigureAwait(false);
         hasUnqualifiedFloatingPictureClipping |= frames.HasPossiblePictureClipping;
         if (pictures is not null && drawing is ImageFrame { Anchor: "frame" }) { return drawing; }
         if (checkDrawingLayoutForJustification && drawing is { Inline: true } && format.LineSpacing?.Rule != WordLineSpacingRule.Exact)
@@ -2028,6 +2044,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     {
         foreach (var image in pendingImages) { image.Dispose(); }
         linkedFrames?.Dispose();
+        connectorPlacements?.Dispose();
         indexes.Dispose();
         Variables.Dispose();
         Comments.Dispose();

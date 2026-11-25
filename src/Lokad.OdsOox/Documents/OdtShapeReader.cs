@@ -15,7 +15,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
     public static bool IsShape(XmlReader reader) => IsDrawing(reader) && reader.LocalName != "frame";
 
     public async Task<WordShapeFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit,
-        Func<XmlPart, XmlWriter, WordStyleFormat, string?, Task> writeLabel)
+        ConnectorTargets? targets, Func<XmlPart, XmlWriter, WordStyleFormat, string?, Task> writeLabel)
     {
         var memory = context.Reserve(budget, 65536);
         var retained = 65536L;
@@ -38,7 +38,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             {
                 "g" => (await ReadGroupAsync(header).ConfigureAwait(false), false),
                 "connector" => await ReadConnectorAsync(header,
-                    anchor == "as-char" ? ConnectorPlacement.Inline : ConnectorPlacement.Detached).ConfigureAwait(false),
+                    anchor == "as-char" ? ConnectorPlacement.Inline : ConnectorPlacement.Detached, targets).ConfigureAwait(false),
                 _ => (await ReadPrimitiveAsync(header, false).ConfigureAwait(false), false)
             };
             if (root is null) { return null; }
@@ -126,7 +126,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                     {
                         var memberHeader = ReadHeader();
                         var member = memberHeader.Kind == "connector"
-                            ? (await ReadConnectorAsync(memberHeader, ConnectorPlacement.Native).ConfigureAwait(false)).Member
+                            ? (await ReadConnectorAsync(memberHeader, ConnectorPlacement.Native, null).ConfigureAwait(false)).Member
                             : await ReadPrimitiveAsync(memberHeader, true).ConfigureAwait(false);
                         if (member is not null) { current.Add(member); } else { retained = before; }
                     }
@@ -163,7 +163,6 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         {
             if (!group.HasConnectors) { return; }
             // Writer's route points and group member position and size are rounded separately.
-            const long explicitSiteTolerance = 2 * 635; // Two twips in EMUs.
             using var bindingMemory = context.Reserve(budget, checked(4096 + group.IdentifiedMembers * 256L));
             var rectangles = new Dictionary<string, ConnectorRectangle>(group.IdentifiedMembers, StringComparer.Ordinal);
             foreach (var member in group.Members)
@@ -186,14 +185,15 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 {
                     Content = connector with
                     {
-                        StartSite = OdfConnector.Bind(source.StartSite, source.Route.Start, rectangles, explicitSiteTolerance, context),
-                        EndSite = OdfConnector.Bind(source.EndSite, source.Route.End, rectangles, explicitSiteTolerance, context)
+                        StartSite = OdfConnector.Bind(source.StartSite, source.Route.Start, rectangles, ConnectorTargets.SiteTolerance, context),
+                        EndSite = OdfConnector.Bind(source.EndSite, source.Route.End, rectangles, ConnectorTargets.SiteTolerance, context)
                     }
                 };
             }
         }
 
-        async Task<(WordDrawingMember? Member, bool SavedBaseline)> ReadConnectorAsync(ShapeHeader shape, ConnectorPlacement placement)
+        async Task<(WordDrawingMember? Member, bool SavedBaseline)> ReadConnectorAsync(ShapeHeader shape, ConnectorPlacement placement,
+            ConnectorTargets? anchoredTargets)
         {
             if (r.GetAttribute("transform", Draw) is not null)
             {
@@ -201,7 +201,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 await xml.SkipElementAsync().ConfigureAwait(false);
                 return default;
             }
-            var source = OdfConnector.Read(xml, memory, retained - 65536, context, placement, out var freeform);
+            var source = OdfConnector.Read(xml, memory, retained - 65536, context, placement, anchoredTargets, out var freeform);
             if (source is null && freeform is null)
             {
                 xml.Unsupported("The saved connector route has no qualified native geometry and is omitted.");

@@ -285,6 +285,74 @@ public sealed class DocumentConnectorGeometryTests
         Assert.Empty(doc.Descendants(W + "drawing"));
     }
 
+    [Theory]
+    [InlineData("100mm", false, false, true)]
+    [InlineData("100mm", false, true, true)]
+    [InlineData("101mm", false, false, false)]
+    [InlineData("100mm", true, false, false)]
+    public async Task FloatingConnectorUsesOnlyAgreementBetweenSitesInItsParagraph(string endX, bool separateParagraph, bool overhangRight, bool translated)
+    {
+        using var input = FloatingAttachmentInput(endX, separateParagraph, overhangRight);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Single(diagnostics.Diagnostics, warning => warning.Message.Contains("without connector routing or endpoint attachments", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var route = Assert.Single(doc.Descendants(Wp + "anchor"),
+            frame => (string?)frame.Element(Wp + "docPr")?.Attribute("name") == "Route");
+        Assert.NotNull(route.Element(Wp + "wrapSquare"));
+        Assert.Empty(route.Descendants(A + "endCxn"));
+        var path = Assert.Single(route.Descendants(A + "path"));
+        var x = (int?)route.Element(Wp + "positionH")?.Element(Wp + "posOffset");
+        var y = (int?)route.Element(Wp + "positionV")?.Element(Wp + "posOffset");
+        Assert.Equal(overhangRight ? 720000 : translated ? -914400 : -180000, x);
+        Assert.Equal(translated ? 1800000 : 2700000, y);
+        var points = path.Descendants(A + "pt").ToArray();
+        Assert.Equal(overhangRight ? 18000 : translated ? -460 : 0, (int?)points[1].Attribute("x"));
+        if (overhangRight) { Assert.Equal(17050, (int?)path.Attribute("w")); }
+        var extent = (int?)route.Element(Wp + "extent")?.Attribute("cx");
+        Assert.NotNull(extent);
+        var scale = extent.Value / (decimal)((int?)path.Attribute("w") ?? 0);
+        Assert.Equal(translated ? 720000m : 1620000m, x + (int?)points[0].Attribute("x") * scale);
+        Assert.Equal(translated ? 4320000m : 5220000m, x + (int?)points[^1].Attribute("x") * scale);
+    }
+
+    [Fact]
+    public async Task FloatingConnectorPlanningRefundsMemoryAfterRefusalAndCancellation()
+    {
+        using var input = FloatingAttachmentInput("100mm", false, false);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(),
+            (source, target, budget, sink, token) => TextDocumentConverter.ConvertAsync(source, target,
+                new(UnsupportedContentHandling.AllowLossy), budget, sink, token), 32 * 1024 * 1024);
+    }
+
+    private static MemoryStream FloatingAttachmentInput(string endX, bool separateParagraph, bool overhangRight)
+    {
+        var styles = """
+            <style:style style:name="Floating" style:family="graphic">
+              <style:graphic-properties draw:stroke="solid" svg:stroke-color="#cc2200" style:wrap="parallel"
+                style:horizontal-pos="from-left" style:horizontal-rel="paragraph" style:vertical-pos="from-top"
+                style:vertical-rel="paragraph" style:flow-with-text="false"/>
+            </style:style>
+            """;
+        var blockBoundary = separateParagraph ? "</text:p><text:p>" : "";
+        var bend = overhangRight ? "22500" : "-500";
+        var body = $"""
+            <text:p>
+              <draw:connector draw:name="Route" draw:style-name="Floating" text:anchor-type="paragraph"
+                draw:start-shape="first" draw:start-glue-point="3" draw:end-shape="last" draw:end-glue-point="1"
+                svg:x1="45mm" svg:y1="75mm" svg:x2="145mm" svg:y2="115mm"
+                svg:viewBox="0 0 18000 4000" svg:d="M4500 7500H{bend}V9000H7000V11500H14500"/>
+              <draw:rect draw:style-name="Floating" text:anchor-type="paragraph" xml:id="first"
+                svg:x="20mm" svg:y="40mm" svg:width="20mm" svg:height="20mm"/>
+              {blockBoundary}
+              <draw:rect draw:style-name="Floating" text:anchor-type="paragraph" xml:id="last"
+                svg:x="{endX}" svg:y="80mm" svg:width="20mm" svg:height="20mm"/>
+            </text:p>
+            """;
+        return TextDocumentConversionTests.Package(body, styles, "");
+    }
+
     private static MemoryStream InlineOffsetInput(string anchor, string alignment, string geometry)
     {
         var styles = $"""

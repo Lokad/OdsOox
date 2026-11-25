@@ -5,7 +5,30 @@ namespace Lokad.OdsOox;
 
 internal readonly record struct OdfConnectorSite(string Shape, uint? GluePoint);
 internal readonly record struct NativeConnectorSite(uint ShapeId, uint Index);
-internal readonly record struct ConnectorRectangle(uint Id, long X, long Y, long Width, long Height);
+internal readonly record struct ConnectorRectangle(uint Id, long X, long Y, long Width, long Height)
+{
+    public DrawingPathPoint Site(uint index) => index switch
+    {
+        0 => new(X + Width / 2, Y),
+        1 => new(X + Width, Y + Height / 2),
+        2 => new(X + Width / 2, Y + Height),
+        _ => new(X, Y + Height / 2)
+    };
+}
+internal readonly record struct ConnectorPageEdges(long Left, long Right);
+internal readonly record struct ConnectorTranslation(long X, long Y, ConnectorPageEdges? Edges);
+internal readonly record struct ConnectorTargets(DrawingPathPoint Start, DrawingPathPoint End, ConnectorPageEdges? Edges)
+{
+    // Writer rounds saved route points and rectangle bounds separately.
+    public const long SiteTolerance = 2 * 635;
+
+    public ConnectorTranslation? Translate(DrawingPathPoint first, DrawingPathPoint last)
+    {
+        var start = new DrawingPathPoint(Start.X - first.X, Start.Y - first.Y);
+        var end = new DrawingPathPoint(End.X - last.X, End.Y - last.Y);
+        return DrawingConnectorRoute.Near(start, end, SiteTolerance) ? new((start.X + end.X) / 2, (start.Y + end.Y) / 2, Edges) : null;
+    }
+}
 internal enum ConnectorPlacement { Native, Detached, Inline }
 internal readonly record struct ConnectorFreeform(long X, long Y, long Width, long Height, DrawingPathGeometry Path)
 {
@@ -27,7 +50,7 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
     }
 
     public static OdfConnector? Read(XmlPart xml, IMemoryReservation memory, long retained, ConversionContext context,
-        ConnectorPlacement placement, out ConnectorFreeform? freeform)
+        ConnectorPlacement placement, ConnectorTargets? targets, out ConnectorFreeform? freeform)
     {
         freeform = null;
         var reader = xml.Reader;
@@ -51,7 +74,7 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
             && x1 is null && y1 is null && startSite is null && end is not null && endSite is null;
         var detached = placement != ConnectorPlacement.Native;
         var route = inlineOffsets || (start is not null || startSite is not null) && (end is not null || endSite is not null)
-            ? DrawingConnectorRoute.Read(kind, path, start, end, memory, retained, context, detached, inlineOffsets, out freeform) : null;
+            ? DrawingConnectorRoute.Read(kind, path, start, end, memory, retained, context, detached, inlineOffsets, targets, out freeform) : null;
         if (route is null && freeform is null) { return null; }
         if (detached)
         { xml.Unsupported("The standalone connector is retained as an editable drawing without connector routing or endpoint attachments."); }
@@ -103,19 +126,12 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
         {
             var match = -1;
             var tolerance = site.GluePoint is null ? DrawingConnectorRoute.EmusPerPathUnit : explicitSiteTolerance;
-            for (var i = 0; i < 4; i++)
+            for (var i = 0U; i < 4; i++)
             {
-                if (site.GluePoint is { } requested && requested != (uint)i) { continue; }
-                var anchor = i switch
-                {
-                    0 => new DrawingPathPoint(rect.X + rect.Width / 2, rect.Y),
-                    1 => new DrawingPathPoint(rect.X + rect.Width, rect.Y + rect.Height / 2),
-                    2 => new DrawingPathPoint(rect.X + rect.Width / 2, rect.Y + rect.Height),
-                    _ => new DrawingPathPoint(rect.X, rect.Y + rect.Height / 2)
-                };
-                if (!DrawingConnectorRoute.Near(anchor, point, tolerance)) { continue; }
+                if (site.GluePoint is { } requested && requested != i) { continue; }
+                if (!DrawingConnectorRoute.Near(rect.Site(i), point, tolerance)) { continue; }
                 if (match >= 0) { match = -1; break; }
-                match = i;
+                match = (int)i;
             }
             if (match >= 0) { return new(rect.Id, (uint)((4 - match) % 4)); }
         }
@@ -139,7 +155,8 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
         => Math.Abs(left.X - right.X) <= tolerance && Math.Abs(left.Y - right.Y) <= tolerance;
 
     public static DrawingConnectorRoute? Read(string kind, string? path, DrawingPathPoint? start, DrawingPathPoint? end,
-        IMemoryReservation memory, long retained, ConversionContext context, bool detached, bool inlineOffsets, out ConnectorFreeform? freeform)
+        IMemoryReservation memory, long retained, ConversionContext context, bool detached, bool inlineOffsets,
+        ConnectorTargets? targets, out ConnectorFreeform? freeform)
     {
         freeform = null;
         if (!detached && kind == "lines") { return null; }
@@ -160,13 +177,13 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
             { return null; }
             if (detached)
             {
-                freeform = parser.ConnectorFreeform(inlineOffsets);
+                freeform = parser.ConnectorFreeform(inlineOffsets, targets?.Translate(points[0], lastPoint));
                 return null;
             }
             if (curved)
             {
                 var preset = fits ? DrawingConnectorCurve.Fit(points.AsSpan(0, count)) : null;
-                if (preset is null) { freeform = parser.ConnectorFreeform(false); }
+                if (preset is null) { freeform = parser.ConnectorFreeform(false, null); }
                 return preset;
             }
             if (!fits) { return null; }
@@ -186,7 +203,13 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
         }
         if (kind == "line")
         {
-            return count == 2 ? new(a, b, "straightConnector1", false, null, null, null, minimum, maximum) : null;
+            if (count != 2) { return null; }
+            if (targets?.Translate(a, b) is { } shift)
+            {
+                a = Apply(a); b = Apply(b); minimum = Apply(minimum); maximum = Apply(maximum);
+                DrawingPathPoint Apply(DrawingPathPoint p) => new(p.X + shift.X, p.Y + shift.Y);
+            }
+            return new(a, b, "straightConnector1", false, null, null, null, minimum, maximum);
         }
         if (count < 3 || b.X == a.X || b.Y == a.Y) { return null; }
         var verticalFirst = points[1].X == a.X;

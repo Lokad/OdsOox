@@ -552,6 +552,9 @@ their geometry as a line or freeform under the same anchors as other shapes. Inl
 paths with omitted start coordinates use the saved baseline position when the path agrees
 with the end displacement. The fallback loses routing and attachments. Unsupported routes
 are omitted with a warning.
+Two standard sites on sibling rectangles can establish a common translation for a saved path
+with free-floating, fixed paragraph offsets. On single-column pages with fixed margins,
+square-wrapped paths can retain horizontal overhangs outside the native wrap box.
 Tested Writer DOCX imports lose the live attachments.
 
 Editable text frames support fixed width, fixed or content-sized height, and inline or floating

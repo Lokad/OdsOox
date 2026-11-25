@@ -20,7 +20,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     public NativeSection? EndAt(XmlSourcePosition position, bool table)
         => ends.TryGetValue(position, out var end) && end.Table == table ? end.Section : null;
 
-    public async Task PlanAsync(XmlPart xml, bool hasPageSequence, bool? singleColumnBreakAsPageBreak)
+    public async Task PlanAsync(XmlPart xml, bool hasPageSequence, bool? singleColumnBreakAsPageBreak, DocumentConnectorPlacements? connectors)
     {
         using var scratch = context.Reserve(budget, 65536);
         var frames = new List<(int Depth, Kind Kind, DocumentColumns? Columns, XmlSourcePosition? Protection, bool RequiresRange, XmlSourcePosition Before)>();
@@ -64,8 +64,11 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             if (parent.Kind is Kind.Block or Kind.Item && (xml.Is(OdfPackage.Text, "p") || xml.Is(OdfPackage.Text, "h")))
             {
                 var definition = styles.Find(true, r.GetAttribute("style-name", OdfPackage.Text));
-                Block(styles.ParagraphFormat(definition, WordStyleFormat.Empty), false, parent.Columns, parent.Protection);
-                await xml.SkipElementAsync().ConfigureAwait(false);
+                var format = styles.ParagraphFormat(definition, WordStyleFormat.Empty);
+                Block(format, false, parent.Columns, parent.Protection);
+                if (parent.Depth == 2 && connectors?.NeedsParagraph(xml.Position) == true)
+                { await connectors.PlanParagraphAsync(xml, page, current.Columns, format.Paragraph).ConfigureAwait(false); }
+                else { await xml.SkipElementAsync().ConfigureAwait(false); }
             }
             else if (parent.Kind is Kind.Block or Kind.Item && xml.Is(OdfPackage.Table, "table"))
             {

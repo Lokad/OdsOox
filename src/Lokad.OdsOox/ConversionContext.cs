@@ -6,6 +6,7 @@ internal sealed class ConversionContext(UnsupportedContentHandling unsupportedCo
     IConversionDiagnosticSink diagnostics, CancellationToken cancellationToken)
 {
     public CancellationToken CancellationToken { get; } = cancellationToken;
+    public bool AllowsLossy => unsupportedContent == UnsupportedContentHandling.AllowLossy;
     public string Part { get; set; } = "";
     public string? Sheet { get; set; }
     public string? Cell { get; set; }

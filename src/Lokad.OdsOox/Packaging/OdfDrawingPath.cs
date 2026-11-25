@@ -93,7 +93,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
     }
 
     // The connector route is already parsed and validated as one open subpath.
-    public ConnectorFreeform? ConnectorFreeform(bool baselineRelative)
+    public ConnectorFreeform? ConnectorFreeform(bool baselineRelative, ConnectorTranslation? translation)
     {
         var left = Value(points[0].X); var right = left;
         var top = Value(points[0].Y); var bottom = top;
@@ -110,11 +110,21 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         if (baselineRelative) { top = Math.Min(0, top); }
         // A control-point box keeps the full path in its viewport, including overshoot.
         var x0 = (long)decimal.Floor(left); var y0 = (long)decimal.Floor(top);
-        var width = (long)decimal.Ceiling(right) - x0;
+        var x1 = (long)decimal.Ceiling(right);
         var height = (long)decimal.Ceiling(bottom) - y0;
         const long emus = DrawingConnectorRoute.EmusPerPathUnit;
-        return new(OdfDrawingLength.Round(x0 * (decimal)emus, true, context),
-            OdfDrawingLength.Round(y0 * (decimal)emus, true, context),
+        var shift = translation.GetValueOrDefault();
+        if (shift.Edges is { } edges)
+        {
+            // Word fits the square wrap box on the page. The signed local
+            // path retains overhangs outside that box at their authored scale.
+            var insideLeft = Math.Max(x0, (long)decimal.Ceiling((edges.Left - shift.X) / (decimal)emus));
+            var insideRight = Math.Min(x1, (long)decimal.Floor((edges.Right - shift.X) / (decimal)emus));
+            if (insideLeft < insideRight) { x0 = insideLeft; x1 = insideRight; }
+        }
+        var width = x1 - x0;
+        return new(OdfDrawingLength.Round(x0 * (decimal)emus + shift.X, true, context),
+            OdfDrawingLength.Round(y0 * (decimal)emus + shift.Y, true, context),
             OdfDrawingLength.Round(width * (decimal)emus, false, context),
             OdfDrawingLength.Round(height * (decimal)emus, false, context),
             BuildGeometry(Math.Max(1, width), Math.Max(1, height), x0, y0, false, false)) { BaselineRelative = baselineRelative };
