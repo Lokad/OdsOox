@@ -14,6 +14,7 @@ internal sealed partial class OpenFormula
         or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
         or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "BINOM.DIST.RANGE" or "CRITBINOM" or "COM.MICROSOFT.BINOM.INV"
         or "NEGBINOMDIST" or "COM.MICROSOFT.NEGBINOM.DIST"
+        or "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsErrorFunction(name);
 
@@ -34,6 +35,8 @@ internal sealed partial class OpenFormula
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "COM.MICROSOFT.NEGBINOM.DIST" => (4, 4),
             "NORMDIST" or "GAMMADIST" or "BINOM.DIST.RANGE" => (3, 4),
+            "HYPGEOMDIST" => (4, 5),
+            "COM.MICROSOFT.HYPGEOM.DIST" => (5, 5),
             "LOGNORMDIST" => (1, 4),
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
             "POISSON" or "EXPONDIST" => (2, 3),
@@ -52,7 +55,8 @@ internal sealed partial class OpenFormula
             _ when IsErrorFunction(call.Name) => ErrorFunctionBindingPrefix,
             _ => "_xlpm.nd."
         };
-        var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested);
+        var compact = call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST";
+        var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested, compact ? NextVariableBalanceBinding : null);
         List<string> eagerErrors = [];
         List<string> coercionErrors = [];
         List<(string Value, (int Rows, int Columns)? Extent)> arrays = [];
@@ -73,6 +77,8 @@ internal sealed partial class OpenFormula
                 => CompileBinomialInverse(scope, value, Read(1, "chance"), Read(2, "alpha"), pointwise),
             "NEGBINOMDIST" or "COM.MICROSOFT.NEGBINOM.DIST" => CompileNegativeBinomial(scope, value,
                 Read(1, "successes"), Read(2, "chance"), count == 4 ? Read(3, "cum") : null, pointwise),
+            "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST" => CompileHypergeometric(call, scope, value,
+                Read(1, "sample"), Read(2, "marked"), Read(3, "population"), count == 5 ? Read(4, "cum") : "0", pointwise),
             "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 => CompileWeibull(scope, value, Read(1, "shape"), Read(2, "scale"), Read(3, "c")),
             "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST"

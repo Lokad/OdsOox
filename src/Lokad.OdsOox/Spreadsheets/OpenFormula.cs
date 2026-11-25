@@ -824,7 +824,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
                 && call.Name is not ("IF" or "CHOOSE" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup)
-                && call.Arguments.Count == 4) { Invalid(); }
+                && call.Arguments.Count == (call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST" ? 5 : 4)) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }

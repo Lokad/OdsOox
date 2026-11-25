@@ -290,7 +290,7 @@ reference and editor requirements follow below.
 | Group | Names |
 | --- | --- |
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
-| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, MODE, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, NORMDIST, NORMINV, STANDARDIZE, LOGNORMDIST, LOGINV, CONFIDENCE, PHI, GAUSS, POISSON, BINOMDIST, BINOM.DIST.RANGE, CRITBINOM, NEGBINOMDIST, WEIBULL, EXPONDIST, GAMMA, GAMMALN, GAMMADIST |
+| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, MODE, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, NORMDIST, NORMINV, STANDARDIZE, LOGNORMDIST, LOGINV, CONFIDENCE, PHI, GAUSS, POISSON, BINOMDIST, BINOM.DIST.RANGE, CRITBINOM, NEGBINOMDIST, HYPGEOMDIST, WEIBULL, EXPONDIST, GAMMA, GAMMALN, GAMMADIST |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2, FISHER, FISHERINV |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
@@ -303,7 +303,7 @@ reference and editor requirements follow below.
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
-| Compatibility (`COM.MICROSOFT.`) | BINOM.DIST, BINOM.INV, CEILING, CEILING.MATH, CEILING.PRECISE, CONCAT, ERF.PRECISE, ERFC.PRECISE, FLOOR, FLOOR.MATH, FLOOR.PRECISE, IFS, ISO.CEILING, MAXIFS, MINIFS, NEGBINOM.DIST, NETWORKDAYS.INTL, PERCENTILE.EXC, PERCENTILE.INC, PERCENTRANK.EXC, PERCENTRANK.INC, QUARTILE.EXC, QUARTILE.INC, RANK.AVG, RANK.EQ, SWITCH, TEXTJOIN, WORKDAY.INTL, XLOOKUP, XMATCH |
+| Compatibility (`COM.MICROSOFT.`) | BINOM.DIST, BINOM.INV, CEILING, CEILING.MATH, CEILING.PRECISE, CONCAT, ERF.PRECISE, ERFC.PRECISE, FLOOR, FLOOR.MATH, FLOOR.PRECISE, HYPGEOM.DIST, IFS, ISO.CEILING, MAXIFS, MINIFS, NEGBINOM.DIST, NETWORKDAYS.INTL, PERCENTILE.EXC, PERCENTILE.INC, PERCENTRANK.EXC, PERCENTRANK.INC, QUARTILE.EXC, QUARTILE.INC, RANK.AVG, RANK.EQ, SWITCH, TEXTJOIN, WORKDAY.INTL, XLOOKUP, XMATCH |
 | Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
 
 Scalar comparisons accept cells, literals, arithmetic and concatenation, plus
@@ -585,6 +585,7 @@ Scalar selectors require loss permission for direct areas or unions.
 | `BINOM.DIST.RANGE` | One success count gives its mass. Two counts give their inclusive interval. An explicit empty upper bound supplies zero. Excel evaluates the interval natively. Pinned Calc may fail to import that XLSX interval formula. |
 | `CRITBINOM`, `COM.MICROSOFT.BINOM.INV` | Smallest success count whose cumulative probability reaches the threshold. The trial count uses Calc's approximate floor. Success and threshold probabilities accept zero and one. Zero trials or either probability at zero yield zero. Other endpoint cases yield the trial count. |
 | `NEGBINOMDIST`, `COM.MICROSOFT.NEGBINOM.DIST` | Mass or cumulative probability for failures before the specified success. Counts use Calc's approximate floor. The legacy mass function requires a count sum greater than one and retains Calc's signed-count behavior. The four-argument form requires nonnegative failures and positive successes. Both accept probability endpoints. Excel can retain small positive probabilities that Calc rounds to zero. |
+| `HYPGEOMDIST`, `COM.MICROSOFT.HYPGEOM.DIST` | Sampling without replacement. The fifth argument selects cumulative probability and is optional for `HYPGEOMDIST`. Counts use Calc's approximate floor. Valid but impossible outcomes have zero mass. The finite-product fallback for large populations covers sample or success groups, or their complements, of up to 512. |
 | `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative values and positive shape and scale. At zero the density is the reciprocal scale for shape one, zero for larger shapes, and `#NUM!` for smaller shapes. Log-domain scaling preserves small probabilities and wide finite densities. |
 | `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Density and cumulative probability with a positive rate. Negative values yield zero. An omitted `EXPONDIST` selector requests cumulative probability. An explicit empty selector requests density. Small probabilities and finite tail densities use scaled arithmetic. |
 | `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts negative nonintegers and positive values. Log gamma requires a positive value. Both preserve live arguments and exact domain boundaries. Gamma reduces the distance from negative integer poles, and log gamma preserves small values around one and two. |
@@ -604,8 +605,9 @@ Scalar selectors require loss permission for direct areas or unions.
 | `STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `AVERAGEA`, `MINA`, `MAXA` | Ranges, rectangular constants and unions, with the A-function text and logical rules above. |
 | `SKEW`, `SKEWP`, `KURT` | At least three numbers for sample and population skewness and four for adjusted excess kurtosis. `SKEWP` maps to `SKEW.P`. Excel gives `#DIV/0!` for inadequate counts or zero spread. |
 
-Excel can round subnormal binomial tails to zero. At very large trial counts,
-its results can differ from Calc or return `#NUM!`.
+Excel can round subnormal binomial and hypergeometric tails to zero. At very
+large counts, Excel can differ from Calc or return `#NUM!`. Hypergeometric
+calculations over arrays use `MAP` and can return `#NAME?` in pinned Calc.
 
 Calc can include referenced logicals, reject direct numeric text, return zero
 for empty deviation ranges and give `#VALUE!` for invalid `SMALL`/`LARGE` ranks.
