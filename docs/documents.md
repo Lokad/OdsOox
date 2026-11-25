@@ -539,6 +539,9 @@ and other contours require loss permission.
 
 Drawing groups preserve straight connectors and saved orthogonal routes of up to five segments.
 Endpoints can attach to matching side midpoints on ordinary rectangles in the same group.
+An explicit side can differ from its saved point by up to two twips per axis to account for
+Writer rounding. Inferred sides require a unique match within 0.01 mm per axis. The saved
+route stays at its authored coordinates.
 Word reroutes after edits. Explicit routing distances and unresolved attachments require loss
 permission and keep the saved route. Standalone connectors and unsupported routes require loss
 permission and are omitted. Tested Writer DOCX imports lose the live attachments.

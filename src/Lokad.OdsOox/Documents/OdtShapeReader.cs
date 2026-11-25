@@ -155,6 +155,8 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         void ResolveConnectors(PendingGroup group)
         {
             if (!group.HasConnectors) { return; }
+            // Writer's route points and group member position and size are rounded separately.
+            const long explicitSiteTolerance = 2 * 635; // Two twips in EMUs.
             using var bindingMemory = context.Reserve(budget, checked(4096 + group.IdentifiedMembers * 256L));
             var rectangles = new Dictionary<string, ConnectorRectangle>(group.IdentifiedMembers, StringComparer.Ordinal);
             foreach (var member in group.Members)
@@ -177,8 +179,8 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 {
                     Content = connector with
                     {
-                        StartSite = OdfConnector.Bind(source.StartSite, source.Route.Start, rectangles, context),
-                        EndSite = OdfConnector.Bind(source.EndSite, source.Route.End, rectangles, context)
+                        StartSite = OdfConnector.Bind(source.StartSite, source.Route.Start, rectangles, explicitSiteTolerance, context),
+                        EndSite = OdfConnector.Bind(source.EndSite, source.Route.End, rectangles, explicitSiteTolerance, context)
                     }
                 };
             }

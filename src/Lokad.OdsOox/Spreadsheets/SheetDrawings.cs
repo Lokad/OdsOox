@@ -154,8 +154,8 @@ internal sealed class SheetDrawings(PackageImages images, IMemoryBudget budget, 
                 var source = connector.Source;
                 pictures[index] = placement with
                 {
-                    StartSite = OdfConnector.Bind(source.StartSite, source.Route.Start, identities, context),
-                    EndSite = OdfConnector.Bind(source.EndSite, source.Route.End, identities, context)
+                    StartSite = OdfConnector.Bind(source.StartSite, source.Route.Start, identities, DrawingConnectorRoute.EmusPerPathUnit, context),
+                    EndSite = OdfConnector.Bind(source.EndSite, source.Route.End, identities, DrawingConnectorRoute.EmusPerPathUnit, context)
                 };
             }
         }

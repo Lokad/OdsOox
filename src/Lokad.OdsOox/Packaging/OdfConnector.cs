@@ -70,12 +70,13 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
     }
 
     public static NativeConnectorSite? Bind(OdfConnectorSite? source, DrawingPathPoint point,
-        IReadOnlyDictionary<string, ConnectorRectangle> rectangles, ConversionContext context)
+        IReadOnlyDictionary<string, ConnectorRectangle> rectangles, long explicitSiteTolerance, ConversionContext context)
     {
         if (source is not { } site) { return null; }
         if (rectangles.TryGetValue(site.Shape, out var rect) && rect.Width > 0 && rect.Height > 0)
         {
             var match = -1;
+            var tolerance = site.GluePoint is null ? DrawingConnectorRoute.EmusPerPathUnit : explicitSiteTolerance;
             for (var i = 0; i < 4; i++)
             {
                 if (site.GluePoint is { } requested && requested != (uint)i) { continue; }
@@ -86,7 +87,7 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
                     2 => new DrawingPathPoint(rect.X + rect.Width / 2, rect.Y + rect.Height),
                     _ => new DrawingPathPoint(rect.X, rect.Y + rect.Height / 2)
                 };
-                if (!DrawingConnectorRoute.Near(anchor, point)) { continue; }
+                if (!DrawingConnectorRoute.Near(anchor, point, tolerance)) { continue; }
                 if (match >= 0) { match = -1; break; }
                 match = i;
             }
@@ -101,15 +102,15 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
     bool QuarterTurn, int? Adjustment1, int? Adjustment2, int? Adjustment3, DrawingPathPoint Minimum, DrawingPathPoint Maximum)
 {
     // LibreOffice saves connector path coordinates in hundredths of a millimeter.
-    private const long EmusPerPathUnit = 360;
+    public const long EmusPerPathUnit = 360;
     public long Left => Math.Min(Start.X, End.X);
     public long Top => Math.Min(Start.Y, End.Y);
     public long Width => Math.Abs(End.X - Start.X);
     public long Height => Math.Abs(End.Y - Start.Y);
     public bool FlipHorizontal => QuarterTurn ? End.Y < Start.Y : End.X < Start.X;
     public bool FlipVertical => QuarterTurn ? End.X >= Start.X : End.Y < Start.Y;
-    public static bool Near(DrawingPathPoint left, DrawingPathPoint right)
-        => Math.Abs(left.X - right.X) <= EmusPerPathUnit && Math.Abs(left.Y - right.Y) <= EmusPerPathUnit;
+    public static bool Near(DrawingPathPoint left, DrawingPathPoint right, long tolerance)
+        => Math.Abs(left.X - right.X) <= tolerance && Math.Abs(left.Y - right.Y) <= tolerance;
 
     public static DrawingConnectorRoute? Read(string kind, string? path, DrawingPathPoint? start, DrawingPathPoint? end,
         IMemoryReservation memory, long retained, ConversionContext context)
@@ -121,7 +122,8 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
         if (path is not null)
         {
             if (!new OdfDrawingPath("connector", path, memory, retained, context).VisitOpenLinearPath(Add)
-                || !fits || count < 2 || start is { } first && !Near(first, points[0]) || end is { } last && !Near(last, points[count - 1]))
+                || !fits || count < 2 || start is { } first && !Near(first, points[0], EmusPerPathUnit)
+                || end is { } last && !Near(last, points[count - 1], EmusPerPathUnit))
             { return null; }
         }
         else if (kind == "line" && start is { } first && end is { } last && first != last)

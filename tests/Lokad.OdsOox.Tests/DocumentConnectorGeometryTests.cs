@@ -100,6 +100,40 @@ public sealed class DocumentConnectorGeometryTests
     }
 
     [Theory]
+    [InlineData("line", "M5000 5999l9998 3998", "straightConnector1")]
+    [InlineData("standard", "M5000 5999h-499v2000h10996v1998h-499", "bentConnector5")]
+    public async Task ExplicitSitesAllowWriterRoundingWithoutMovingTheSavedRoute(string kind, string path, string preset)
+    {
+        using var input = RoundedInput(kind, path, "draw:end-glue-point=\"1\"", "3.5433in");
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, diagnostics);
+        Assert.Empty(diagnostics.Diagnostics);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var connection = Assert.Single(document.Descendants(Wps + "cNvCnPr"));
+        Assert.Single(connection.Elements(A + "stCxn"));
+        Assert.Single(connection.Elements(A + "endCxn"));
+        var properties = connection.Parent?.Element(Wps + "spPr");
+        Assert.Equal(preset, (string?)properties?.Element(A + "prstGeom")?.Attribute("prst"));
+        var extent = properties?.Element(A + "xfrm")?.Element(A + "ext");
+        Assert.Equal("3599280", (string?)extent?.Attribute("cx"));
+        Assert.Equal("1439280", (string?)extent?.Attribute("cy"));
+    }
+
+    [Theory]
+    [InlineData("", "3.5433in")]
+    [InlineData("draw:end-glue-point=\"1\"", "3.5463in")]
+    public async Task ADisplacedOrInferredSiteStillRequiresLoss(string endSite, string endY)
+    {
+        using var input = RoundedInput("line", "M5000 5999l9998 3998", endSite, endY);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, diagnostics));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("without that attachment", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task DrawingGroupConnectorMemoryIsRefunded(bool cancellation)
@@ -129,5 +163,19 @@ public sealed class DocumentConnectorGeometryTests
         var styles = "<office:styles><style:default-style style:family=\"graphic\"><style:graphic-properties " +
             defaultStyle + "/></style:default-style></office:styles>";
         return TextDocumentConversionTests.Package(body, Paint, styles);
+    }
+
+    private static MemoryStream RoundedInput(string kind, string path, string endSite, string endY)
+    {
+        var body = $"""
+            <text:p><draw:g text:anchor-type="as-char">
+              <draw:rect draw:name="First" draw:style-name="G" draw:id="id1" svg:x="1.9685in" svg:y="1.9689in" svg:width="0.787in" svg:height="0.787in"/>
+              <draw:rect draw:name="Last" draw:style-name="G" draw:id="id2" svg:x="5.1177in" svg:y="{endY}" svg:width="0.787in" svg:height="0.787in"/>
+              <draw:connector draw:name="Route" draw:style-name="Route" draw:type="{kind}" draw:start-shape="id1" draw:start-glue-point="3"
+                draw:end-shape="id2" {endSite} svg:x1="1.9685in" svg:y1="2.3618in" svg:x2="5.9047in" svg:y2="3.9358in"
+                svg:d="{path}" svg:viewBox="0 0 10998 4001"/>
+            </draw:g></text:p>
+            """;
+        return TextDocumentConversionTests.Package(body, Paint, "");
     }
 }
