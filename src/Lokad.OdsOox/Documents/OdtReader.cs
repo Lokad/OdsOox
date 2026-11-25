@@ -133,6 +133,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         disableOffPagePositioning = settings.DisableOffPagePositioning;
         emptyDatabaseFieldsHideParagraphs = settings.EmptyDatabaseFieldsHideParagraphs;
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
+        contentNeeds.CheckHiddenTextPrinting = storyNeeds.CheckHiddenTextPrinting = settings.PrintHiddenText;
         using var drawingPolicies = settings.DrawingPolicies != DrawingPolicies.None
             ? new DocumentDrawingPolicies(settings.DrawingPolicies, graphics, budget, context) : null;
         var checkInlineMath = settings.HasMathBaselineAlignment && !package.HasEquationParts;
@@ -141,6 +142,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { await ReadStylePartAsync("styles.xml", true, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         styleReader.CheckDefaultHyphenationLimits();
+        if (settings.PrintHiddenText && (styleReader.HasHiddenText || contentNeeds.HasHiddenText || storyNeeds.HasHiddenText))
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("PrintHiddenText=true can print hidden content and has no per-document Word mapping. Lossy conversion retains supported hidden content and uses Word's print preference."); }
+            finally { context.Part = part; }
+        }
         if (settings.HasAnnotationPrintPolicy && Comments.HasSourceAnnotations)
         {
             var part = context.Part; context.Part = "settings.xml";

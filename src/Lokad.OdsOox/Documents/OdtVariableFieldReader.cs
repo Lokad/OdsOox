@@ -5,11 +5,14 @@ namespace Lokad.OdsOox;
 
 internal sealed class OdtVariableFieldReader(DocumentVariables variables, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
 {
+    public static bool IsDisplayHidden(XmlReader reader, string? display)
+        => display == "none" || reader.LocalName == "sequence" && reader.GetAttribute("num-format", OdtStyleReader.Style) == "";
+
     public async Task WriteAsync(XmlPart xml, WordParagraph paragraph, bool otherStory, bool suppressIdentities, bool retainCache)
     {
         var r = xml.Reader; var kind = r.LocalName; var name = r.GetAttribute("name", OdfPackage.Text);
         var display = r.GetAttribute("display", OdfPackage.Text) ?? "value";
-        var hidden = display == "none" || kind == "sequence" && r.GetAttribute("num-format", OdtStyleReader.Style) == "";
+        var hidden = IsDisplayHidden(r, display);
         WordField? field = null; DocumentBookmark? bookmark = null;
         using var scratch = context.Reserve(budget, 65536);
         string? buffered = null;

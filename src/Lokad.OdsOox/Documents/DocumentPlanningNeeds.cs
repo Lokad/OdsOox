@@ -16,10 +16,13 @@ internal sealed class DocumentPlanningNeeds
     public bool NamedIndexSources { get; private set; }
     public bool CheckFieldRefresh { private get; set; }
     public FieldRefreshNeeds FieldRefresh { get; private set; }
+    public bool CheckHiddenTextPrinting { private get; set; }
+    public bool HasHiddenText { get; private set; }
 
     public void Observe(XmlPart xml, bool bodyStory)
     {
-        Variables |= DocumentVariables.IsContainer(xml) || DocumentVariables.IsField(xml);
+        var variable = DocumentVariables.IsField(xml);
+        Variables |= DocumentVariables.IsContainer(xml) || variable;
         Regions |= xml.Reader.NamespaceURI == OdfPackage.Text
             && xml.Reader.LocalName is "section" or "table-of-content" or "index-title" or "index-body";
         if (xml.Is(OdfPackage.Text, "table-of-content-source"))
@@ -30,6 +33,11 @@ internal sealed class DocumentPlanningNeeds
         Lists |= xml.Is(OdfPackage.Text, "list");
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
         if (CheckFieldRefresh) { FieldRefresh |= ObserveFieldRefresh(xml, bodyStory); }
+        if (CheckHiddenTextPrinting && !HasHiddenText && xml.Reader.NamespaceURI == OdfPackage.Text)
+        {
+            HasHiddenText = xml.Reader.LocalName is "hidden-text" or "hidden-paragraph"
+                || variable && OdtVariableFieldReader.IsDisplayHidden(xml.Reader, xml.Reader.GetAttribute("display", OdfPackage.Text));
+        }
         if (xml.Is(OdtGraphicStyleReader.Draw, "text-box"))
         {
             TextBoxes = true;

@@ -14,6 +14,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private List<string>? defaultHyphenationLimits;
     private bool hasAutomaticHyphenation;
     public bool HasParagraphBorderSpacing { get; private set; }
+    public bool HasHiddenText { get; private set; }
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
     public void UseTextOpacity() => styles.UseTextOpacity();
     public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => styles.ResolveFonts(run, aliases, document);
@@ -451,6 +452,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             || token is "condition" && condition.AsSpan().Trim(" \t\r\n") is not "none"
             || token is not "condition" && condition is not null)
         { context.Invalid("Text visibility requires true, none, or condition with the fixed none condition."); }
+        HasHiddenText |= token is "none" or "condition";
         return display is null ? null : token is not "true";
     }
 

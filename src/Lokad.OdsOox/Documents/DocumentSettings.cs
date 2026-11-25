@@ -55,6 +55,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool BackgroundParaOverDrawings { get; private set; }
     public bool HasPageBackgroundPrintPolicy { get; private set; }
     public bool HasAnnotationPrintPolicy { get; private set; }
+    public bool PrintHiddenText { get; private set; }
     public bool DisableOffPagePositioning { get; private set; }
     public bool? TableRowKeep { get; private set; }
     public bool? RowHeightIncludesBorders { get; private set; }
@@ -188,6 +189,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "PrintDrawings") => Property.PrintDrawings,
                     (Group.Configuration, "PrintGraphics") => Property.PrintGraphics,
                     (Group.Configuration, "PrintAnnotationMode") => Property.PrintAnnotationMode,
+                    (Group.Configuration, "PrintHiddenText") => Property.PrintHiddenText,
                     (Group.Configuration, "ProtectForm") => Property.ProtectForm,
                     (Group.Configuration, "ProtectBookmarks") => Property.ProtectBookmarks,
                     (Group.Configuration, "ProtectFields") => Property.ProtectFields,
@@ -398,6 +400,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 {
                     case Property.Browse: browse = value; break;
                     case Property.PrintPageBackground: HasPageBackgroundPrintPolicy = true; break;
+                    case Property.PrintHiddenText: PrintHiddenText = value; break;
                     case Property.PrintDrawings:
                     case Property.PrintGraphics:
                         // Writer imports both aliases into one flag in document order.
@@ -678,7 +681,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     private enum Property
     {
-        None, Browse, ReadOnly, PrintPageBackground, PrintDrawings, PrintGraphics, PrintAnnotationMode, ExternalLeading, UnderlineTrailingSpace,
+        None, Browse, ReadOnly, PrintPageBackground, PrintDrawings, PrintGraphics, PrintAnnotationMode, PrintHiddenText, ExternalLeading, UnderlineTrailingSpace,
         ManualBreak, TableGridHeight, BalanceSpaces, ParagraphSpacing, PrinterLayout,
         GutterAtTop, RelativeTabs, PunctuationKerning, Compression, ShowChanges,
         EmbedFonts, EmbedSystemFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,

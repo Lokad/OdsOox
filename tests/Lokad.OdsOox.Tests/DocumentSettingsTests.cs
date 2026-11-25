@@ -841,7 +841,7 @@ public sealed class DocumentSettingsTests
     [InlineData("view-area-in-configuration")]
     public async Task UnmappedSettingsRemainDiagnosedAndCannotAcquireNativeMeaningFromTheirNames(string kind)
     {
-        var unknown = Group("configuration-settings", Item("PrintHiddenText", "boolean", "true"));
+        var unknown = Group("configuration-settings", Item("UnknownPrintSetting", "boolean", "true"));
         if (kind == "foreign") { unknown = Group("configuration-settings", Item("LoadReadonly", "boolean", "true")).Replace("app:configuration-settings", "bad:configuration-settings", StringComparison.Ordinal).Replace("<c:config-item-set", "<c:config-item-set xmlns:bad=\"urn:foreign\"", StringComparison.Ordinal); }
         if (kind == "wrong-group") { unknown = Group("view-settings", Item("LoadReadonly", "boolean", "true")); }
         if (kind == "view-area-in-configuration") { unknown = Group("configuration-settings", Item("ViewAreaWidth", "long", "0")); }

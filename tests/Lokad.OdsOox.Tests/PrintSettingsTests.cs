@@ -19,7 +19,8 @@ public sealed class PrintSettingsTests
                 + Item("PrintTables", "boolean", "true") + Item("PrintReversed", "boolean", "false")
                 + Item("PrintLeftPages", "boolean", "1") + Item("PrintRightPages", "boolean", "true")
                 + Item("PrintProspect", "boolean", "0") + Item("PrintProspectRTL", "boolean", "false")
-                + Item("PrintDrawings", "boolean", "true") + Item("PrintGraphics", "boolean", "1");
+                + Item("PrintDrawings", "boolean", "true") + Item("PrintGraphics", "boolean", "1")
+                + Item("PrintHiddenText", "boolean", "false");
         }
         using var baseline = Source(writer, "");
         using var input = Source(writer, settings);
@@ -139,6 +140,49 @@ public sealed class PrintSettingsTests
         Assert.NotNull(package.GetEntry("word/comments.xml"));
     }
 
+    [Fact]
+    public async Task WriterHiddenTextPrintingIsInactiveWithoutHiddenContent()
+    {
+        using var baseline = Source(true, "");
+        using var input = Source(true, Item("PrintHiddenText", "boolean", " 1 "));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await ConvertAsync(baseline, true, UnsupportedContentHandling.Strict, sink),
+            await ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task WriterHiddenTextPrintPolicyRetainsAuthoredContent(bool field, bool print)
+    {
+        var body = field
+            ? TextDocumentVariableTests.Declarations + "<text:p>Visible" + TextDocumentVariableTests.Set("hidden", "none") + "</text:p>"
+            : "<text:p>Visible<text:span text:style-name=\"Hidden\">hidden</text:span></text:p>";
+        var styles = field ? "" : "<style:style style:name=\"Hidden\" style:family=\"text\"><style:text-properties text:display=\"none\"/></style:style>";
+        using var baseline = TextDocumentConversionTests.Package(body, styles, "");
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+            Item("PrintHiddenText", "boolean", print ? "true" : "0")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await ConvertAsync(baseline, true, UnsupportedContentHandling.Strict, sink);
+        if (!print)
+        {
+            Assert.Equal(expected, await ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+            Assert.Empty(sink.Diagnostics);
+            return;
+        }
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith("PrintHiddenText=true", error.Diagnostic.Message);
+        input.Position = 0;
+        sink = new();
+        Assert.Equal(expected, await ConvertAsync(input, true, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
     public static IEnumerable<object[]> MalformedPrintSettings()
     {
         var properties = new[]
@@ -166,6 +210,9 @@ public sealed class PrintSettingsTests
         yield return [true, Item("PrintAnnotationMode", "short", "32768")];
         yield return [true, Item("PrintAnnotationMode", "short", "2.0")];
         yield return [true, Item("PrintAnnotationMode", "short", "1") + Item("PrintAnnotationMode", "short", "0")];
+        yield return [true, Item("PrintHiddenText", "short", "0")];
+        yield return [true, Item("PrintHiddenText", "boolean", "off")];
+        yield return [true, Item("PrintHiddenText", "boolean", "false") + Item("PrintHiddenText", "boolean", "true")];
     }
 
     [Theory]
