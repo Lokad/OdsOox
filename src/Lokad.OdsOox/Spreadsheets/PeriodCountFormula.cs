@@ -75,10 +75,14 @@ internal sealed partial class OpenFormula
     }
 
     private static (string High, string Low) BindSignificandParts(LetScope scope, string stem, string value)
+        => BindSignificandParts(scope, stem, value, guarded: true);
+
+    private static (string High, string Low) BindSignificandParts(LetScope scope, string stem, string value, bool guarded)
     {
         // 2^27+1 splits a binary64 significand for the product remainder.
         var expanded = scope.Bind(stem + "split", $"134217729*{value}");
-        var high = scope.Bind(stem + "hi", $"STANDARDIZE({expanded},STANDARDIZE({expanded},{value},1),1)");
+        var high = scope.Bind(stem + "hi", guarded ? $"STANDARDIZE({expanded},STANDARDIZE({expanded},{value},1),1)"
+            : $"{expanded}-({expanded}-{value})");
         return (high, scope.Bind(stem + "lo", $"STANDARDIZE({value},{high},1)"));
     }
 }

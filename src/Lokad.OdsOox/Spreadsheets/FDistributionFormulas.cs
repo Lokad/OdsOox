@@ -56,18 +56,19 @@ internal sealed partial class OpenFormula
     {
         // Density in log odds at its mode. Subtract the Stirling remainders separately.
         var constant = scope.Bind("normal", "LN(2*PI())/2");
-        var first = Remainder(a);
-        var second = Remainder(b);
-        var sum = Remainder(total);
+        var first = BindBetaStirlingRemainder(scope, a, constant, false);
+        var second = BindBetaStirlingRemainder(scope, b, constant, false);
+        var sum = BindBetaStirlingRemainder(scope, total, constant, false);
         return scope.Bind("logMode", $"(LN({a})+LN({b})-LN({total}))/2-{constant}+{sum}-{first}-{second}");
+    }
 
-        string Remainder(string shape)
-        {
-            var inverse = scope.Bind("reciprocal", $"1/{shape}");
-            var square = scope.Bind("reciprocalSquare", $"{inverse}^2");
-            return scope.Bind("remainder", $"IF({shape}<16,_xlfn.GAMMALN.PRECISE({shape})-({shape}-0.5)*LN({shape})+{shape}-{constant},"
-                + $"{inverse}*(1/12+{square}*(-1/360+{square}*(1/1260+{square}*(-1/1680+{square}/1188)))))");
-        }
+    private static string BindBetaStirlingRemainder(LetScope scope, string shape, string constant, bool wide)
+    {
+        var inverse = scope.Bind("reciprocal", wide ? $"IF({shape}<16,0,1/{shape})" : $"1/{shape}");
+        var square = scope.Bind("reciprocalSquare", wide ? $"{inverse}*{inverse}" : $"{inverse}^2");
+        var remainder = $"IF({shape}<16,_xlfn.GAMMALN.PRECISE({shape})-({shape}-0.5)*LN({shape})+{shape}-{constant},"
+            + $"{inverse}*(1/12+{square}*(-1/360+{square}*(1/1260+{square}*(-1/1680+{square}/1188)))))";
+        return wide ? remainder : scope.Bind("remainder", remainder);
     }
 
     private static string BindFLogDensity(LetScope scope, string x, string delta, string logX, string a, string b,
@@ -100,7 +101,12 @@ internal sealed partial class OpenFormula
         var variance = scope.Bind("variance", $"({total}*{small})*{large}");
         var width = scope.Bind("width", $"1/({slope}+SQRT({variance}))");
         var path = $"IF({mirrored},1,-1)";
+        return BindBetaTailIntegral(scope, x, a, b, total, logDensity, small, width, slope, path, pointwise, false);
+    }
 
+    private static string BindBetaTailIntegral(LetScope scope, string x, string a, string b, string total,
+        string logDensity, string small, string width, string slope, string path, bool pointwise, bool halfTotal)
+    {
         string? columns = null;
         if (pointwise)
         {
@@ -119,14 +125,25 @@ internal sealed partial class OpenFormula
         var (nodes, weights) = BindFQuadrature(scope, pointwise);
         var offset = scope.Bind("offset", $"{width}*{nodes}");
         var signed = scope.Bind("shift", $"{path}*{offset}");
-        var close = scope.Bind("nearBound", $"{offset}<0.05");
-        var difference = scope.Bind("change", $"IF({close},2*EXP({signed}/2)*SINH({signed}/2),IF({signed}<40,EXP({signed})-1,0))");
-        var fraction = BindBetaDevianceSeries(scope, small, difference, 10);
+        var close = scope.Bind("nearBound", $"{offset}<{(halfTotal ? "0.0005" : "0.05")}");
+        // The beta quadrature is selected from shape 1/4. The local slope plus
+        // standard deviation is at least 1/4 and no offset exceeds 256.
+        var change = halfTotal ? $"EXP({signed})-1" : $"IF({signed}<40,EXP({signed})-1,0)";
+        var difference = scope.Bind("change", $"IF({close},2*EXP({signed}/2)*SINH({signed}/2),{change})");
+        var fraction = BindBetaDevianceSeries(scope, small, difference, halfTotal ? 4 : 10);
         var nearby = $"{small}*(1-{small})*{difference}^2*({fraction})";
-        var far = BindFLogMass(scope, small, signed);
+        var far = halfTotal ? null : BindFLogMass(scope, small, signed);
         var product = scope.Bind("relativeMass", $"{small}*{difference}");
-        var ordinary = $"IF({signed}<40,{FLogOnePlus(product)},{far})-{small}*{signed}";
-        var logRatio = scope.Bind("logRatio", $"-{slope}*{offset}-{total}*IF({close},{nearby},{ordinary})");
+        var logarithm = FLogOnePlus(product);
+        var ordinary = $"{(far is null ? logarithm : $"IF({signed}<40,{logarithm},{far})")}-{small}*{signed}";
+        var deviance = $"{total}*IF({close},{nearby},{ordinary})";
+        if (halfTotal)
+        {
+            // Apply the two powers of a small displacement separately before rescaling.
+            nearby = $"(({total}*{small})*{difference})*{difference}*(1-{small})*({fraction})";
+            deviance = $"IF({close},{nearby},{total}*({ordinary}))*2";
+        }
+        var logRatio = scope.Bind("logRatio", $"-{slope}*{offset}-{deviance}");
         var sum = pointwise ? $"MMULT(EXP({logRatio}),TRANSPOSE({weights}))" : $"SUMPRODUCT(EXP({logRatio})*{weights})";
         var integral = scope.Bind("integral", $"{width}*{sum}");
         var shaped = columns is null ? integral : $"_xlfn.WRAPROWS({integral},{columns})";

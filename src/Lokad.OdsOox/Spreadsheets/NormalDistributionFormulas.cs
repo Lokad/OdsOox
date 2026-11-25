@@ -18,7 +18,7 @@ internal sealed partial class OpenFormula
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV"
         || IsGammaInverse(name) || IsChiSquare(name) || IsStudentDistribution(name) || IsStudentInverse(name)
-        || IsFDistribution(name) || IsFInverse(name) || IsErrorFunction(name);
+        || IsFDistribution(name) || IsFInverse(name) || IsBetaDistribution(name) || IsErrorFunction(name);
 
     private static bool IsGammaInverse(string name) => name is "GAMMAINV" or "COM.MICROSOFT.GAMMA.INV";
 
@@ -35,6 +35,31 @@ internal sealed partial class OpenFormula
 
     private static bool IsFInverse(string name) => name is "FINV" or "LEGACY.FINV" or "COM.MICROSOFT.F.INV" or "COM.MICROSOFT.F.INV.RT";
 
+    private static bool IsBetaDistribution(string name) => name is "BETADIST" or "COM.MICROSOFT.BETA.DIST";
+
+    private static (int Minimum, int Maximum) DistributionArity(string name) => name switch
+    {
+        "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
+            or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
+            or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" or "FISHER" or "FISHERINV" => (1, 1),
+        "COM.MICROSOFT.NORM.S.DIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT"
+            or "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT"
+            or "COM.MICROSOFT.T.DIST.RT" or "COM.MICROSOFT.T.DIST.2T"
+            or "TINV" or "COM.MICROSOFT.T.INV" or "COM.MICROSOFT.T.INV.2T" => (2, 2),
+        "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
+            or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "COM.MICROSOFT.NEGBINOM.DIST" => (4, 4),
+        "NORMDIST" or "GAMMADIST" or "BINOM.DIST.RANGE" or "FDIST" or "COM.MICROSOFT.F.DIST" => (3, 4),
+        "HYPGEOMDIST" => (4, 5),
+        "COM.MICROSOFT.HYPGEOM.DIST" => (5, 5),
+        "BETADIST" => (3, 6),
+        "COM.MICROSOFT.BETA.DIST" => (4, 6),
+        "LOGNORMDIST" => (1, 4),
+        "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
+        "POISSON" or "EXPONDIST" or "CHISQDIST" => (2, 3),
+        "ERF" => (1, 2),
+        _ => (3, 3)
+    };
+
     private string? CompileDistribution(MappedCall call)
     {
         var standard = call.Name.StartsWith("LEGACY.", StringComparison.Ordinal)
@@ -43,26 +68,7 @@ internal sealed partial class OpenFormula
         var inverse = call.Name.EndsWith("INV", StringComparison.Ordinal);
         var standardize = call.Name == "STANDARDIZE";
         var count = call.Arguments.Count;
-        var (minimum, maximum) = call.Name switch
-        {
-            "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
-                or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
-                or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" or "FISHER" or "FISHERINV" => (1, 1),
-            "COM.MICROSOFT.NORM.S.DIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT"
-                or "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT"
-                or "COM.MICROSOFT.T.DIST.RT" or "COM.MICROSOFT.T.DIST.2T"
-                or "TINV" or "COM.MICROSOFT.T.INV" or "COM.MICROSOFT.T.INV.2T" => (2, 2),
-            "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
-                or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "COM.MICROSOFT.NEGBINOM.DIST" => (4, 4),
-            "NORMDIST" or "GAMMADIST" or "BINOM.DIST.RANGE" or "FDIST" or "COM.MICROSOFT.F.DIST" => (3, 4),
-            "HYPGEOMDIST" => (4, 5),
-            "COM.MICROSOFT.HYPGEOM.DIST" => (5, 5),
-            "LOGNORMDIST" => (1, 4),
-            "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
-            "POISSON" or "EXPONDIST" or "CHISQDIST" => (2, 3),
-            "ERF" => (1, 2),
-            _ => (3, 3)
-        };
+        var (minimum, maximum) = DistributionArity(call.Name);
         if (count < minimum || count > maximum
             || count == 1 && call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
         if (!ScalarOperandsStayWithinSheets(call)) { return null; }
@@ -70,7 +76,8 @@ internal sealed partial class OpenFormula
         var chiSquare = IsChiSquare(call.Name);
         var student = IsStudentDistribution(call.Name) || IsStudentInverse(call.Name) || call.Name == "COM.MICROSOFT.CONFIDENCE.T";
         var fDistribution = IsFDistribution(call.Name) || IsFInverse(call.Name);
-        var nested = chiSquare || student || fDistribution || InLetComposition();
+        var betaDistribution = IsBetaDistribution(call.Name);
+        var nested = chiSquare || student || fDistribution || betaDistribution || InLetComposition();
         var pointwise = InAuthoredArrayCalculation();
         var prefix = call.Name switch
         {
@@ -79,12 +86,14 @@ internal sealed partial class OpenFormula
             _ => "_xlpm.nd."
         };
         var compact = call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST"
-            || chiSquare || student || fDistribution || IsGammaInverse(call.Name);
-        var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested, compact ? NextVariableBalanceBinding : null);
+            || chiSquare || student || fDistribution || betaDistribution || IsGammaInverse(call.Name);
+        var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested,
+            betaDistribution ? NextCompactDistributionBinding : compact ? NextVariableBalanceBinding : null);
         List<string> eagerErrors = [];
         List<string> coercionErrors = [];
         List<(string Value, (int Rows, int Columns)? Extent)> arrays = [];
         string? literalError = null;
+        var betaOperands = betaDistribution && !pointwise ? PackBetaOperands() : null;
         var value = Read(0, "x");
         var result = call.Name switch
         {
@@ -129,6 +138,7 @@ internal sealed partial class OpenFormula
             "FINV" or "LEGACY.FINV" or "COM.MICROSOFT.F.INV" or "COM.MICROSOFT.F.INV.RT"
                 => CompileFInverse(scope, value, Read(1, "df1"), Read(2, "df2"),
                     call.Name is "LEGACY.FINV" or "COM.MICROSOFT.F.INV.RT", pointwise),
+            "BETADIST" or "COM.MICROSOFT.BETA.DIST" => Beta(),
             "ERF" => Erf(),
             "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
             "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),
@@ -157,10 +167,40 @@ internal sealed partial class OpenFormula
             }
         }
         result = PreserveErrors("err", eagerErrors, result);
-        var expression = scope.Count == 0 ? result : student || fDistribution || IsGammaInverse(call.Name)
-            ? scope.Finish(call, result, CompactVariableBalanceBindings) : scope.Finish(call, result);
+        var expression = scope.Count == 0 ? result
+            : betaDistribution ? scope.FinishCompact(call, result, CompactVariableBalanceBindings)
+            : student || fDistribution || IsGammaInverse(call.Name) ? scope.Finish(call, result, CompactVariableBalanceBindings)
+            : scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
+
+        string Beta()
+        {
+            var alpha = Read(1, "alpha");
+            var beta = Read(2, "beta");
+            var modern = call.Name == "COM.MICROSOFT.BETA.DIST";
+            var cumulative = modern ? BetaSelector(3) : "1";
+            var lowerSlot = modern ? 4 : 3;
+            var upperSlot = lowerSlot + 1;
+            var lower = count > lowerSlot ? Read(lowerSlot, "lower") : "0";
+            var upper = count > upperSlot ? Read(upperSlot, "upper") : "1";
+            if (!modern && count == 6) { cumulative = BetaSelector(5); }
+            return CompileBetaDistribution(scope, value, alpha, beta, lower, upper, cumulative, modern, pointwise);
+
+            string BetaSelector(int slot)
+            {
+                var argument = call.Arguments[slot];
+                if (TrySignedNumericLiteral(argument, out var number) && double.IsFinite(number)) { return number == 0 ? "0" : "1"; }
+                var (start, end) = Unwrap(argument);
+                if (end == start + 1)
+                {
+                    var text = tokens[start].Text;
+                    if (text.Equals("\"FALSE\"", StringComparison.OrdinalIgnoreCase)) { return "0"; }
+                    if (text.Equals("\"TRUE\"", StringComparison.OrdinalIgnoreCase)) { return "1"; }
+                }
+                return Read(slot, "c");
+            }
+        }
 
         string FSelector()
         {
@@ -245,6 +285,11 @@ internal sealed partial class OpenFormula
         string Read(int index, string stem)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
+            if (betaOperands?.TryGetValue(index, out var packed) == true)
+            {
+                coercionErrors.Add(packed);
+                return packed;
+            }
             var argument = call.Arguments[index];
             if (argument.Start == argument.End) { return "0"; }
             var (start, end) = Unwrap(argument);
@@ -256,7 +301,8 @@ internal sealed partial class OpenFormula
             if (NumericLogicalLiteral(start, end) is { } logical) { return logical; }
             if (TrySignedNumericLiteral(argument, out _)) { return scope.Bind(stem, Argument(argument)); }
 
-            var (raw, reference) = BindWorksheetScalarOperand(scope, stem, argument, pointwise);
+            var (raw, reference) = betaDistribution && end == start + 1 && tokens[start] is { Area: { } area, Text: { Length: <= 7 } address }
+                && (pointwise || IsSingleCell(area)) ? (address, address) : BindWorksheetScalarOperand(scope, stem, argument, pointwise);
             if (reference is null)
             {
                 var candidate = pointwise ? scope.Bind(stem + "scalar", ScalarResultError(raw)) : raw;
@@ -266,6 +312,26 @@ internal sealed partial class OpenFormula
             coercionErrors.Add(number);
             if (pointwise && !IsScalarTest(argument)) { arrays.Add((raw, StaticOperandExtent(argument))); }
             return number;
+        }
+
+        Dictionary<int, string>? PackBetaOperands()
+        {
+            List<(int Slot, string Address)> cells = [];
+            for (var i = 0; i < count; i++)
+            {
+                var (first, last) = Unwrap(call.Arguments[i]);
+                if (last == first + 1 && tokens[first] is { Area: { } area, Text: { } address } && IsSingleCell(area))
+                { cells.Add((i, address)); }
+            }
+            if (cells.Count < 3) { return null; }
+            requiresSingleCellArray = true;
+            var positions = $"{{{string.Join(';', Enumerable.Range(1, cells.Count))}}}";
+            var numbers = BindPackedCalcNumbers(scope, positions, string.Join(',', cells.Select(c => c.Address)),
+                string.Join(',', cells.Select(c => $"_xlfn.ISFORMULA({c.Address})")));
+            Dictionary<int, string> values = [];
+            for (var i = 0; i < cells.Count; i++)
+            { values.Add(cells[i].Slot, scope.Bind("number", $"INDEX({numbers},{Dimension(i + 1)})")); }
+            return values;
         }
 
         string PreserveErrors(string stem, List<string> errors, string calculation)

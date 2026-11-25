@@ -14,9 +14,18 @@ internal sealed partial class OpenFormula
     private int variableBalanceBindings;
 
     private string NextVariableBalanceBinding()
+        => VariableBalanceBinding(variableBalanceBindings++);
+
+    private string NextCompactDistributionBinding()
+    {
+        var index = variableBalanceBindings++;
+        return index < CompactVariableBalanceLetters.Length
+            ? LetParameterPrefix + CompactVariableBalanceLetters[index] : VariableBalanceBinding(index);
+    }
+
+    private static string VariableBalanceBinding(int index)
     {
         // Short names leave Excel formula space for live arguments. C and R are reserved.
-        var index = variableBalanceBindings++;
         if (index < VariableBalanceSingleLetters.Length) { return "_xlpm." + VariableBalanceSingleLetters[index]; }
         index -= VariableBalanceSingleLetters.Length;
         if (index < VariableBalanceLeadingLetters.Length * 26)
@@ -87,11 +96,9 @@ internal sealed partial class OpenFormula
             // CHOOSE copies the operand values. Inspect the original references separately
             // so a blank cell supplies zero and a formula returning empty text gives #VALUE!.
             var positions = $"{{{string.Join(';', Enumerable.Range(1, supplied.Count))}}}";
-            var raw = scope.Bind("operands", $"CHOOSE({positions},{string.Join(',', supplied.Select(x => x.Raw))})");
             var flags = string.Join(',', supplied.Select(x => x.Direct ? $"_xlfn.ISFORMULA({x.Raw})"
                 : $"IF(ISREF({x.Raw}),_xlfn.ISFORMULA({x.Raw}),TRUE())"));
-            var packed = scope.Bind("nonblank", $"IF({raw}=\"\",IF(CHOOSE({positions},{flags}),#VALUE!,0),{raw})");
-            var numbers = scope.Bind("numbers", BindCalcScalarCoercion(scope, "operands", packed));
+            var numbers = BindPackedCalcNumbers(scope, positions, string.Join(',', supplied.Select(x => x.Raw)), flags);
             // Calc coerces arguments from right to left.
             var lastError = scope.Bind("lastError", $"MAX(IF(ISERROR({numbers}),{positions},0))");
             coercionError = ($"{lastError}>0", $"INDEX({numbers},{lastError})");
@@ -128,6 +135,13 @@ internal sealed partial class OpenFormula
                 || period * 2048 != Math.Truncate(period * 2048)) { return null; }
             return ((long)period).ToString(CultureInfo.InvariantCulture);
         }
+    }
+
+    private static string BindPackedCalcNumbers(LetScope scope, string positions, string operands, string formulaFlags)
+    {
+        var raw = scope.Bind("operands", $"CHOOSE({positions},{operands})");
+        var packed = scope.Bind("nonblank", $"IF({raw}=\"\",IF(CHOOSE({positions},{formulaFlags}),#VALUE!,0),{raw})");
+        return scope.Bind("numbers", BindCalcScalarCoercion(scope, "operands", packed));
     }
 
     private static string BindVariableBalance(LetScope scope, string cost, string salvage, string requestedLife,

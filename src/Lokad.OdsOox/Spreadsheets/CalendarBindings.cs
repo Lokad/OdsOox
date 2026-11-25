@@ -437,33 +437,40 @@ internal sealed partial class OpenFormula
         }
 
         public string Finish(MappedCall call, string result)
-            => Finish(call, result, logical: false, null);
+            => Finish(call, result, logical: false, null, preferCompact: false);
 
         public string Finish(MappedCall call, string result, Func<LetProgram, LetProgram> compact)
-            => Finish(call, result, logical: false, compact);
+            => Finish(call, result, logical: false, compact, preferCompact: false);
+
+        public string FinishCompact(MappedCall call, string result, Func<LetProgram, LetProgram> compact)
+            => Finish(call, result, logical: false, compact, preferCompact: true);
 
         // Calc can display a logical returned by LET as a number. Compare after LET to retain the logical type.
         public string FinishLogical(MappedCall call, string result)
-            => Finish(call, result, logical: true, null);
+            => Finish(call, result, logical: true, null, preferCompact: false);
 
         public string Finish(string result, bool logical, out LetProgram? program)
             => Render(result, logical, compose: false, retainDeclarations: nested, out program);
 
-        private string Finish(MappedCall call, string result, bool logical, Func<LetProgram, LetProgram>? compact)
+        private string Finish(MappedCall call, string result, bool logical, Func<LetProgram, LetProgram>? compact, bool preferCompact)
         {
             var formula = Render(result, logical, compose: true, retainDeclarations: nested || compact is not null, out var program);
             call.GeneratedLet = nested ? program : null;
+            if (preferCompact && Compact() is { } shorter) { return shorter; }
             if (Fits(formula)) { return formula; }
             formula = Render(result, logical, compose: false, retainDeclarations: nested, out var separate);
             call.GeneratedLet = separate;
-            if (Fits(formula) || compact is null || program is null || program.Declarations.Count > MaxLetBindings)
-            { return formula; }
+            return Fits(formula) || preferCompact ? formula : Compact() ?? formula;
 
-            var reduced = compact(program);
-            var candidate = RenderProgram(reduced);
-            if (!Fits(candidate)) { return formula; }
-            call.GeneratedLet = nested ? reduced : null;
-            return candidate;
+            string? Compact()
+            {
+                if (compact is null || program is null || program.Declarations.Count > MaxLetBindings) { return null; }
+                var reduced = compact(program);
+                var candidate = RenderProgram(reduced);
+                if (!Fits(candidate)) { return null; }
+                call.GeneratedLet = nested ? reduced : null;
+                return candidate;
+            }
 
             bool Fits(string expression) => expression.Length + call.PrefixLength <= MaxFormulaLength;
         }
