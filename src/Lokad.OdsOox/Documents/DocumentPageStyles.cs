@@ -101,6 +101,7 @@ internal sealed class DocumentPageStyles : IDisposable
     public string? BackgroundColor { get; private set; }
     public bool HasSelectedPagePaint { get; private set; }
     public bool HasNumberedPageRestarts { get; private set; }
+    public bool HasLeftOrRightPageLayouts { get; private set; }
     public bool EvenAndOddHeaders => Stories.Even || HasNumberedPageRestarts;
     public bool MirrorMargins => selectedMirroring == true;
     public bool UsesWordGridMetrics { get; }
@@ -124,6 +125,7 @@ internal sealed class DocumentPageStyles : IDisposable
     public void AdmitScratch(long bytes) => context.Grow(scratch, bytes);
     public void ResetScratch() => scratch.TryResize(0);
     public void RequireNumberedPageRestart() => HasNumberedPageRestarts = true;
+    public void DeclareLeftOrRightPageLayout() => HasLeftOrRightPageLayouts = true;
 
     public void SetLineNumbering(DocumentLineNumbering value)
     {

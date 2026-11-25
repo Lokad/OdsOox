@@ -22,7 +22,10 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             if (usage is not (null or "all" or "mirrored" or "left" or "right")) { context.Invalid("The page usage value is invalid."); }
             mirrored = usage == "mirrored";
             if (usage is "left" or "right")
-            { context.Unsupported("Left/right-only page usage has no qualified mapping; physical margins are retained without that page-selection behavior."); }
+            {
+                pages.DeclareLeftOrRightPageLayout();
+                context.Unsupported("Left/right-only page usage has no qualified mapping; physical margins are retained without that page-selection behavior.");
+            }
         }
         var patch = new PagePatch { Mirrored = mirrored };
         var seen = false;

@@ -20,7 +20,7 @@ public sealed class PrintSettingsTests
                 + Item("PrintLeftPages", "boolean", "1") + Item("PrintRightPages", "boolean", "true")
                 + Item("PrintProspect", "boolean", "0") + Item("PrintProspectRTL", "boolean", "false")
                 + Item("PrintDrawings", "boolean", "true") + Item("PrintGraphics", "boolean", "1")
-                + Item("PrintHiddenText", "boolean", "false");
+                + Item("PrintHiddenText", "boolean", "false") + Item("PrintEmptyPages", "boolean", "true");
         }
         using var baseline = Source(writer, "");
         using var input = Source(writer, settings);
@@ -183,6 +183,40 @@ public sealed class PrintSettingsTests
         Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
     }
 
+    [Fact]
+    public async Task WriterBlankPageSuppressionLeavesAnAuthoredEmptyPageInPlace()
+    {
+        const string styles = "<style:style style:name=\"Next\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\"/></style:style>";
+        const string body = "<text:p>before</text:p><text:p text:style-name=\"Next\"/><text:p text:style-name=\"Next\">after</text:p>";
+        using var baseline = TextDocumentConversionTests.Package(body, styles, "");
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", Item("PrintEmptyPages", "boolean", "0")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await ConvertAsync(baseline, true, UnsupportedContentHandling.Strict, sink),
+            await ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Fact]
+    public async Task WriterBlankPageSuppressionRequiresLossPermissionAtNumberedRestarts()
+    {
+        const string body = "<text:p text:style-name=\"A\">before</text:p><text:p text:style-name=\"B\">after</text:p>";
+        using var baseline = TextDocumentConversionTests.Package(body, TextDocumentPageTests.FlowStyles, TextDocumentPageTests.PageStyles);
+        using var input = TextDocumentConversionTests.Package(body, TextDocumentPageTests.FlowStyles, TextDocumentPageTests.PageStyles);
+        DocumentSettingsTests.AddSettings(baseline, DocumentSettingsTests.Group("configuration-settings", Item("PrintEmptyPages", "boolean", "true")));
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", Item("PrintEmptyPages", "boolean", "false")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await ConvertAsync(baseline, true, UnsupportedContentHandling.Strict, sink);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith("PrintEmptyPages=false", error.Diagnostic.Message);
+        input.Position = 0;
+        sink = new();
+        Assert.Equal(expected, await ConvertAsync(input, true, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
     public static IEnumerable<object[]> MalformedPrintSettings()
     {
         var properties = new[]
@@ -213,6 +247,8 @@ public sealed class PrintSettingsTests
         yield return [true, Item("PrintHiddenText", "short", "0")];
         yield return [true, Item("PrintHiddenText", "boolean", "off")];
         yield return [true, Item("PrintHiddenText", "boolean", "false") + Item("PrintHiddenText", "boolean", "true")];
+        yield return [true, Item("PrintEmptyPages", "short", "0")];
+        yield return [true, Item("PrintEmptyPages", "boolean", "false") + Item("PrintEmptyPages", "boolean", "true")];
     }
 
     [Theory]

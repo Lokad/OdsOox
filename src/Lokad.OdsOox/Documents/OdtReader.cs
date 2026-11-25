@@ -243,6 +243,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (!contentNeeds.PageSequence && (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions
             || connectorPlacements is not null))
         { await PlanLayoutsAsync().ConfigureAwait(false); }
+        if (settings.SkipEmptyPages && (pages.HasNumberedPageRestarts || pages.HasLeftOrRightPageLayouts))
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("PrintEmptyPages=false can suppress inserted blank pages and has no per-document Word mapping. Lossy conversion uses Word's native printing."); }
+            finally { context.Part = part; }
+        }
         if (settings.HasPageBackgroundPrintPolicy && pages.HasSelectedPagePaint)
         {
             var part = context.Part; context.Part = "settings.xml";
