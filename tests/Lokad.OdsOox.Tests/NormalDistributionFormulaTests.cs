@@ -67,6 +67,14 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("GAMMADIST(0;0.5;1;FALSE())", "#DIV/0!", false)]
     [InlineData("GAMMADIST(3E31;1E32;0.3;FALSE())", "134217729*", false)]
     [InlineData("SUMPRODUCT(GAMMADIST([.A2:.E2];[.A3:.C3];1))", "_xlfn.SEQUENCE(", true)]
+    [InlineData("ERF([.A2];)", "_xlfn.ERF.PRECISE(", false)]
+    [InlineData("ERF(1;1+2^-52)", "EXP(-(", false)]
+    [InlineData("ERF(1E-307;1.1E-307)", "*2^512", false)]
+    [InlineData("ERF(;[.A2])", "#NUM!", false)]
+    [InlineData("ERFC([.A2])", "_xlfn.ERFC.PRECISE(", false)]
+    [InlineData("SUMPRODUCT(COM.MICROSOFT.ERF.PRECISE([.A2:.E2]))", "_xlfn.ERF.PRECISE(", true)]
+    [InlineData("COM.MICROSOFT.ERFC.PRECISE([.A2])", "A2", false)]
+    [InlineData("SUMPRODUCT(ERF([.A2:.E2];[.A3:.C3]))", "_xlfn.SEQUENCE(", true)]
     public async Task DistributionFormulasRetainLiveArgumentsAndSavedCaches(string source, string expected, bool array)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");
@@ -77,6 +85,17 @@ public sealed class NormalDistributionFormulaTests
         Assert.Equal("123", cell.Element(S + "v")?.Value);
         Assert.Equal(array ? "array" : null, (string?)formula.Attribute("t"));
         Assert.Contains(expected, formula.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ErrorFunctionsShareBindingsWithTheirConsumer()
+    {
+        using var input = Input(Cell("of:=SUM(ERF([.A2];[.B2]);ERFC(0))", "float", "123"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Assert.Single(Cells(zip)).Element(S + "f"));
+        Assert.StartsWith("_xlfn.LET(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains(",SUM(", formula.Value, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -102,6 +121,9 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("GAMMALN(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("GAMMADIST(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("COM.MICROSOFT.GAMMA.DIST(1;2;3)", ConversionFailure.InvalidInput)]
+    [InlineData("ERF()", ConversionFailure.InvalidInput)]
+    [InlineData("ERFC(1;2)", ConversionFailure.InvalidInput)]
+    [InlineData("ERF.PRECISE(1)", ConversionFailure.UnsupportedContent)]
     public async Task InvalidAritiesAndUnknownSourceSpellingAreDiagnosed(string source, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + source, "float", "123"), "");

@@ -292,7 +292,7 @@ reference and editor requirements follow below.
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
 | Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, MODE, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, NORMDIST, NORMINV, STANDARDIZE, LOGNORMDIST, LOGINV, CONFIDENCE, PHI, GAUSS, POISSON, WEIBULL, EXPONDIST, GAMMA, GAMMALN, GAMMADIST |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
-| Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
+| Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Bitwise | BITAND, BITOR, BITXOR, BITLSHIFT, BITRSHIFT |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
@@ -303,7 +303,7 @@ reference and editor requirements follow below.
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
-| Compatibility (`COM.MICROSOFT.`) | CEILING, CEILING.MATH, CEILING.PRECISE, CONCAT, FLOOR, FLOOR.MATH, FLOOR.PRECISE, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, PERCENTILE.EXC, PERCENTILE.INC, PERCENTRANK.EXC, PERCENTRANK.INC, QUARTILE.EXC, QUARTILE.INC, RANK.AVG, RANK.EQ, SWITCH, TEXTJOIN, WORKDAY.INTL, XLOOKUP, XMATCH |
+| Compatibility (`COM.MICROSOFT.`) | CEILING, CEILING.MATH, CEILING.PRECISE, CONCAT, ERF.PRECISE, ERFC.PRECISE, FLOOR, FLOOR.MATH, FLOOR.PRECISE, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, PERCENTILE.EXC, PERCENTILE.INC, PERCENTRANK.EXC, PERCENTRANK.INC, QUARTILE.EXC, QUARTILE.INC, RANK.AVG, RANK.EQ, SWITCH, TEXTJOIN, WORKDAY.INTL, XLOOKUP, XMATCH |
 | Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
 
 Scalar comparisons accept cells, literals, arithmetic and concatenation, plus
@@ -584,6 +584,7 @@ Scalar selectors require loss permission for direct areas or unions.
 | `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative values and positive shape and scale. At zero the density is the reciprocal scale for shape one, zero for larger shapes, and `#NUM!` for smaller shapes. Log-domain scaling preserves small probabilities and wide finite densities. |
 | `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Density and cumulative probability with a positive rate. Negative values yield zero. An omitted `EXPONDIST` selector requests cumulative probability. An explicit empty selector requests density. Small probabilities and finite tail densities use scaled arithmetic. |
 | `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts negative nonintegers and positive values. Log gamma requires a positive value. Both preserve live arguments and exact domain boundaries. Gamma reduces the distance from negative integer poles, and log gamma preserves small values around one and two. |
+| `ERF`, `ERFC`, `COM.MICROSOFT.ERF.PRECISE`, `COM.MICROSOFT.ERFC.PRECISE` | Error and complementary error functions. A second `ERF` argument sets the upper endpoint of a signed interval. An absent or empty endpoint uses the single-argument form. Narrow intervals and same-sign tails retain precision after recalculation. |
 | `GAMMADIST`, `COM.MICROSOFT.GAMMA.DIST` | Density and cumulative probability for positive shape and scale. Negative inputs give zero for `GAMMADIST` and `#NUM!` for the Microsoft alias. An omitted `GAMMADIST` selector requests cumulative probability. At zero, density is singular for shapes below one and gives `#DIV/0!`. Scaling preserves finite tails and resolves the distance from large means. |
 | `PHI`, `GAUSS` | Standard normal density and centered cumulative probability. Very large finite inputs round to zero for density and to signed one-half for the centered probability. Excel rounds subnormal results to zero. |
 | `CONFIDENCE`, `COM.MICROSOFT.CONFIDENCE.NORM`, `COM.MICROSOFT.CONFIDENCE.T` | Normal and Student’s t margins. Sample size uses Calc’s approximate floor. Alpha must lie in (0, 1), deviation must be positive and the rounded sample size must be at least one. Student’s t at size one yields `#DIV/0!`. Lower-tail inversion and scaling preserve small probabilities and wide finite margins. |

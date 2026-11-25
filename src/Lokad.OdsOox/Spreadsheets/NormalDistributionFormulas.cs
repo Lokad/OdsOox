@@ -11,7 +11,7 @@ internal sealed partial class OpenFormula
         or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
         or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
-        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST";
+        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" || IsErrorFunction(name);
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -24,7 +24,8 @@ internal sealed partial class OpenFormula
         var (minimum, maximum) = call.Name switch
         {
             "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
-                or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE" => (1, 1),
+                or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
+                or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" => (1, 1),
             "COM.MICROSOFT.NORM.S.DIST" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 or "COM.MICROSOFT.GAMMA.DIST" => (4, 4),
@@ -32,6 +33,7 @@ internal sealed partial class OpenFormula
             "LOGNORMDIST" => (1, 4),
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
             "POISSON" or "EXPONDIST" => (2, 3),
+            "ERF" => (1, 2),
             _ => (3, 3)
         };
         if (count < minimum || count > maximum
@@ -40,7 +42,8 @@ internal sealed partial class OpenFormula
 
         var nested = InLetComposition();
         var pointwise = InAuthoredArrayCalculation();
-        var scope = new LetScope(CalendarPrefix(call, "_xlpm.nd.", nested), nested);
+        var prefix = IsErrorFunction(call.Name) ? ErrorFunctionBindingPrefix : "_xlpm.nd.";
+        var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested);
         List<string> eagerErrors = [];
         List<string> coercionErrors = [];
         List<(string Value, (int Rows, int Columns)? Extent)> arrays = [];
@@ -61,6 +64,9 @@ internal sealed partial class OpenFormula
             "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE" => CompileLogGamma(scope, value),
             "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" => CompileGammaDistribution(scope, value, Read(1, "shape"),
                 Read(2, "scale"), count == 3 ? "1" : Read(3, "c"), call.Name == "COM.MICROSOFT.GAMMA.DIST"),
+            "ERF" => Erf(),
+            "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
+            "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),
             // The error function preserves the centered probability near zero.
             "GAUSS" => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)",
             _ => Distribution()
@@ -87,6 +93,15 @@ internal sealed partial class OpenFormula
         var expression = scope.Count == 0 ? result : scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
+
+        string Erf()
+        {
+            var missingStart = call.Arguments[0].Start == call.Arguments[0].End;
+            if (count == 1 || call.Arguments[1].Start == call.Arguments[1].End)
+            { return missingStart ? "#NUM!" : ErrorFunction(value); }
+            var end = Read(1, "end");
+            return missingStart ? "#NUM!" : CompileErrorFunctionInterval(scope, value, end);
+        }
 
         string Distribution()
         {
