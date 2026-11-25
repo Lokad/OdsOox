@@ -24,6 +24,11 @@ public sealed class SpreadsheetConnectorTests
     [InlineData("standard", "M5000 6000H7800V7300H15000V10000", "bentConnector4", "28000 32500", false)]
     [InlineData("standard", "M5000 6000h-2500v1650h12800v2350h-300", "bentConnector5", "-25000 41250 103000", false)]
     [InlineData("standard", "M5000 6000V7400H10000V8900H15000V10000", "bentConnector5", "35000 50000 72500", true)]
+    [InlineData("curve", "M5000 6000C10000 6000 15000 8000 15000 10000", "curvedConnector2", "", false)]
+    [InlineData("curve", "M5000 6000C7700 6000 10400 7000 10400 8000S12700 10000 15000 10000", "curvedConnector3", "54000", false)]
+    [InlineData("curve", "M5000 6000C6400 6000 7800 6320 7800 6640S9600 7280 11400 7280 15000 8640 15000 10000", "curvedConnector4", "28000 32000", false)]
+    [InlineData("curve", "M5000 6000c-1000 0-2000 500-2000 1000s3500 1000 7000 1000 7000 500 7000 1000-1000 1000-2000 1000",
+        "curvedConnector5", "-20000 50000 120000", false)]
     public async Task GeometryAndForwardAttachmentsShareLiveDrawingIdentities(string kind, string path, string preset, string guides, bool turned)
     {
         using var source = Source(Connector(kind, path, "right", "1"), Rectangles, false);
@@ -87,6 +92,24 @@ public sealed class SpreadsheetConnectorTests
         using var input = Source(route, Rectangles, false);
         var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.AllowLossy, new()));
         Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+    }
+
+    [Fact]
+    public async Task ACurveOutsidePresetRoundingRequiresLossPermission()
+    {
+        using var input = Source(Connector("curve", "M5000 6000C10000 6003 15000 8000 15000 10000", "right", "1"), Rectangles, false);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, diagnostics));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("no qualified native geometry", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        input.Position = 0;
+        diagnostics.Diagnostics.Clear();
+        using var output = await Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(diagnostics.Diagnostics).Severity);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        Assert.Empty(drawing.Descendants(Drawing + "cxnSp"));
+        Assert.Equal(2, drawing.Descendants(Drawing + "sp").Count());
     }
 
     [Theory]

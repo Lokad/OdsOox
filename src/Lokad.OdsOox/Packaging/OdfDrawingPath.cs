@@ -41,7 +41,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
     public bool VisitLinearContour(long x, long y, Action<decimal, decimal> visit)
     {
         originX = x; originY = y;
-        if (!Curve(out _, out _) || points.Count < 3) { return false; }
+        if (!Curve(null, out _, out _) || points.Count < 3) { return false; }
         // A wrap contour bounds an area. Its final edge can be implicit.
         var end = commands[^1].Command == DrawingPathCommand.Close ? commands.Count - 1 : commands.Count;
         // A second move requires another ring. Connecting it would add wrap geometry.
@@ -54,13 +54,13 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         return true;
     }
 
-    public bool VisitOpenLinearPath(Action<decimal, decimal> visit)
+    public bool VisitOpenPath(DrawingPathCommand segment, Action<decimal, decimal> visit)
     {
-        if (!Curve(out _, out _) || points.Count < 2) { return false; }
+        if (!Curve(segment, out _, out _) || commands.Count < 2) { return false; }
         for (var index = 1; index < commands.Count; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (commands[index].Command != DrawingPathCommand.Line) { return false; }
+            if (commands[index].Command != segment) { return false; }
         }
         VisitPoints(visit);
         return true;
@@ -80,7 +80,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         var bounds = OdfDrawingCoordinates.ViewBox(box, context);
         originX = bounds.X; originY = bounds.Y;
         bool fill, mixed;
-        if (source == "path") { if (!Curve(out fill, out mixed)) { return null; } }
+        if (source == "path") { if (!Curve(null, out fill, out mixed)) { return null; } }
         else { Vertices(); fill = source == "polygon"; mixed = false; }
         if (bounds.Width == 0 || bounds.Height == 0)
         { context.Unsupported("A drawing path with a zero-size view box has no qualified native mapping and is omitted."); return null; }
@@ -128,7 +128,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         if (source == "polygon") { Add(DrawingPathCommand.Close, default, default, default); }
     }
 
-    private bool Curve(out bool fill, out bool mixed)
+    private bool Curve(DrawingPathCommand? openSegment, out bool fill, out bool mixed)
     {
         Point current = default, start = default, control = default;
         var command = '\0'; var previous = DrawingPathCommand.Move; var closed = false; var active = false; var anyOpen = false; var anyClosed = false;
@@ -143,7 +143,8 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             }
             else if (command == '\0') { Invalid(); }
             var relative = command is >= 'a' and <= 'z'; var kind = char.ToUpperInvariant(command);
-            if ((IsContour || source == "connector") && kind is 'A' or 'C' or 'S' or 'Q' or 'T')
+            if ((IsContour || openSegment is not null) && kind is 'A' or 'Q' or 'T'
+                || (IsContour || openSegment == DrawingPathCommand.Line) && kind is 'C' or 'S')
             { fill = mixed = false; return false; }
             if (kind == 'A')
             {

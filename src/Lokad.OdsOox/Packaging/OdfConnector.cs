@@ -115,13 +115,15 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
     public static DrawingConnectorRoute? Read(string kind, string? path, DrawingPathPoint? start, DrawingPathPoint? end,
         IMemoryReservation memory, long retained, ConversionContext context)
     {
-        if (kind is not ("line" or "standard")) { return null; }
-        var points = new DrawingPathPoint[6];
+        if (kind is not ("line" or "standard" or "curve")) { return null; }
+        var curved = kind == "curve";
+        var points = new DrawingPathPoint[curved ? 13 : 6];
         var count = 0;
         var fits = true;
         if (path is not null)
         {
-            if (!new OdfDrawingPath("connector", path, memory, retained, context).VisitOpenLinearPath(Add)
+            var segment = curved ? DrawingPathCommand.Cubic : DrawingPathCommand.Line;
+            if (!new OdfDrawingPath("connector", path, memory, retained, context).VisitOpenPath(segment, Add)
                 || !fits || count < 2 || start is { } first && !Near(first, points[0], EmusPerPathUnit)
                 || end is { } last && !Near(last, points[count - 1], EmusPerPathUnit))
             { return null; }
@@ -131,6 +133,8 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
             points[0] = first; points[1] = last; count = 2;
         }
         else { return null; }
+
+        if (curved) { return DrawingConnectorCurve.Fit(points.AsSpan(0, count)); }
 
         var a = points[0]; var b = points[count - 1];
         var minimum = a; var maximum = a;
@@ -163,7 +167,7 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
         {
             var signedLength = vertical ? b.Y - a.Y : b.X - a.X;
             var offset = vertical ? point.Y - a.Y : point.X - a.X;
-            var scaled = decimal.Round(100000m * offset / signedLength, 0, MidpointRounding.AwayFromZero);
+            var scaled = ScaleAdjustment(offset, signedLength);
             if (scaled < int.MinValue || scaled > int.MaxValue || Math.Abs(scaled * signedLength / 100000m - offset) > EmusPerPathUnit)
             { return null; }
             return (int)scaled;
@@ -174,8 +178,8 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
             if (!fits) { return; }
             var point = new DrawingPathPoint(OdfDrawingLength.Round(x * EmusPerPathUnit, true, context),
                 OdfDrawingLength.Round(y * EmusPerPathUnit, true, context));
-            if (count > 0 && points[count - 1] == point) { return; }
-            if (count >= 2 && IsBetween(points[count - 2], points[count - 1], point)) { points[count - 1] = point; }
+            if (!curved && count > 0 && points[count - 1] == point) { return; }
+            if (!curved && count >= 2 && IsBetween(points[count - 2], points[count - 1], point)) { points[count - 1] = point; }
             else if (count == points.Length) { fits = false; }
             else { points[count++] = point; }
         }
@@ -185,4 +189,7 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
                 || a.Y == b.Y && b.Y == c.Y && Between(a.X, b.X, c.X);
         static bool Between(long a, long b, long c) => Math.Min(a, c) <= b && b <= Math.Max(a, c);
     }
+
+    public static decimal ScaleAdjustment(long offset, long extent)
+        => decimal.Round(100000m * offset / extent, 0, MidpointRounding.AwayFromZero);
 }

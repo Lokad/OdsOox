@@ -858,10 +858,11 @@ Raster pictures accept standard color mode, 100% gamma, zero brightness,
 contrast and channel adjustments, and disabled inversion. Active color
 adjustments require loss permission.
 
-Worksheet-level connectors retain straight lines and saved orthogonal routes
-of two to five segments through editable DrawingML presets. Attachments resolve
-to matching side midpoints on ordinary rectangles on the same worksheet.
-Presets round bends to 0.001% of an endpoint span, within 0.01 mm of the source.
+Worksheet-level connectors retain straight lines, orthogonal routes of two to
+five segments, and open routes of one to four cubic segments that fit a curved
+DrawingML preset. Bends match within 0.01 mm and cubic control points within 0.02 mm
+per axis. Attachments resolve to matching side midpoints on ordinary rectangles
+on the same worksheet.
 Unsupported routes require loss permission and are omitted. Unresolved
 attachments require loss permission and leave the saved route visible.
 Excel can recompute bends after an edit. Tested Calc versions can drop

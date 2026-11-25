@@ -10,6 +10,8 @@ public sealed class DocumentConnectorGeometryTests
     private static readonly XNamespace Wpg = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
     private const string Bends = "M5000 6000h-2500v1650h12800v2350h-300";
     private const string Upright = "M5000 6000V7400H10000V8900H15000V10000";
+    private const string VerticalCurve = "M5000 6000C5000 7000 7500 8000 10000 8000S15000 9000 15000 10000";
+    private const string OvershootCurve = "M5000 6000C4000 6000 3000 6500 3000 7000S6500 8000 10000 8000 17000 8500 17000 9000 16000 10000 15000 10000";
     private const string Paint = """
         <style:style style:name="G" style:family="graphic">
           <style:graphic-properties draw:fill="solid" draw:fill-color="#ddeeff" draw:stroke="none"/>
@@ -28,6 +30,8 @@ public sealed class DocumentConnectorGeometryTests
     [InlineData("standard", "M5000 6000H10400V10000H15000", "bentConnector3", "54000", false)]
     [InlineData("standard", Bends, "bentConnector5", "-25000 41250 103000", true)]
     [InlineData("standard", Upright, "bentConnector5", "35000 50000 72500", true)]
+    [InlineData("curve", VerticalCurve, "curvedConnector3", "50000", true)]
+    [InlineData("curve", OvershootCurve, "curvedConnector5", "-20000 50000 120000", true)]
     public async Task NativeGroupPreservesGeometryAndForwardReferences(string kind, string path, string preset, string guides, bool nested)
     {
         using var input = Input(Route(kind, path, "1"), "", nested);
@@ -50,12 +54,12 @@ public sealed class DocumentConnectorGeometryTests
         Assert.Equal(preset, (string?)geometry.Attribute("prst"));
         Assert.Equal(guides, string.Join(" ", geometry.Descendants(A + "gd").Select(g => ((string?)g.Attribute("fmla"))?[4..])));
         Assert.Equal("Connector description", (string?)member.Element(Wps + "cNvPr")?.Attribute("descr"));
-        if (path == Bends)
+        if (path is Bends or OvershootCurve)
         {
             var transform = Assert.Single(document.Descendants(Wpg + "grpSp").Elements(Wpg + "grpSpPr").Elements(A + "xfrm"));
-            Assert.Equal("4608000", (string?)transform.Element(A + "chExt")?.Attribute("cx"));
+            Assert.Equal(path == Bends ? "4608000" : "5040000", (string?)transform.Element(A + "chExt")?.Attribute("cx"));
         }
-        if (path == Upright)
+        if (path is Upright or VerticalCurve)
         {
             var transform = Assert.Single(member.Descendants(A + "xfrm"));
             Assert.Equal("5400000", (string?)transform.Attribute("rot"));
@@ -142,6 +146,15 @@ public sealed class DocumentConnectorGeometryTests
         await ConversionAdmissionAssertions.SweepAsync(input.ToArray(),
             (source, target, budget, sink, token) => TextDocumentConverter.ConvertAsync(source, target,
                 new(UnsupportedContentHandling.Strict), budget, sink, token), cancellation, 32 * 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task CurvedConnectorMemoryIsRefunded()
+    {
+        using var input = Input(Route("curve", OvershootCurve, "1"), "", true);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(),
+            (source, target, budget, sink, token) => TextDocumentConverter.ConvertAsync(source, target,
+                new(UnsupportedContentHandling.Strict), budget, sink, token), false, 32 * 1024 * 1024);
     }
 
     private static string Route(string kind, string path, string endSite)

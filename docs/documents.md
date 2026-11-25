@@ -537,7 +537,9 @@ rectangles and imported rectangles built from width and height guides.
 Empty or collapsed groups, independent child anchors, group style effects, transformed shapes
 and other contours require loss permission.
 
-Drawing groups preserve straight connectors and saved orthogonal routes of up to five segments.
+Drawing groups preserve straight connectors, orthogonal routes of up to five segments,
+and open routes of one to four cubic segments that fit a curved DrawingML preset. Cubic control
+points match within 0.02 mm per axis.
 Endpoints can attach to matching side midpoints on ordinary rectangles in the same group.
 An explicit side can differ from its saved point by up to two twips per axis to account for
 Writer rounding. Inferred sides require a unique match within 0.01 mm per axis. The saved
