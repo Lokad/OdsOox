@@ -38,8 +38,7 @@ internal sealed partial class OpenFormula
                 var fraction = "0";
                 for (var level = 8; level >= 2; level--)
                 {
-                    var half = (level / 2).ToString(CultureInfo.InvariantCulture);
-                    var numerator = level % 2 == 0 ? $"{half}*{y}" : $"-({shape}+{half})*{y}";
+                    var numerator = $"{LowerGammaFractionCoefficient(shape, level)}*{y}";
                     fraction = $"{numerator}/({shape}+{level.ToString(CultureInfo.InvariantCulture)}+{fraction})";
                 }
                 var factor = scope.Bind("factor", $"1/(1-{y}/({shape}+1+{fraction}))");
@@ -61,9 +60,9 @@ internal sealed partial class OpenFormula
                 var fraction = "0";
                 for (var level = 6; level >= 1; level--)
                 {
-                    var n = level.ToString(CultureInfo.InvariantCulture);
+                    var numerator = UpperGammaFractionCoefficient(shape, level);
                     var twice = (2 * level).ToString(CultureInfo.InvariantCulture);
-                    fraction = $"{n}*({shape}-{n})/({offset}+{twice}+{fraction})";
+                    fraction = $"{numerator}/({offset}+{twice}+{fraction})";
                 }
                 var factor = scope.Bind("factor", $"{y}/({offset}+{fraction})");
                 var residual = $"(({shape}-1)*LN({y})-{y}-{logGamma}-{logP}+LN({factor}))";
@@ -77,6 +76,25 @@ internal sealed partial class OpenFormula
     {
         var root = scope.Bind("root", $"SQRT({shape})");
         var z = scope.Bind("z", $"{(upper ? "-" : "")}IF({reverse},-1,1)*_xlfn.NORM.S.INV({tail})");
+        var correction = BuildGammaQuantileCorrection(scope, root, z);
+        return scope.Bind("estimate", $"{count}+2*({root}*{z}+{correction})");
+    }
+
+    private static string LowerGammaFractionCoefficient(string shape, int level)
+    {
+        if (level == 1) { return "-1"; }
+        var half = (level / 2).ToString(CultureInfo.InvariantCulture);
+        return level % 2 == 0 ? half : $"-({shape}+{half})";
+    }
+
+    private static string UpperGammaFractionCoefficient(string shape, int level)
+    {
+        var n = level.ToString(CultureInfo.InvariantCulture);
+        return $"{n}*({shape}-{n})";
+    }
+
+    private static string BuildGammaQuantileCorrection(LetScope scope, string root, string z)
+    {
         var square = scope.Bind("z2", $"{z}^2");
         var inverse = scope.Bind("t", $"1/{root}");
 
@@ -88,8 +106,7 @@ internal sealed partial class OpenFormula
         var fifth = $"(({square}/17010-1/840)*{square}-923/204120)*{square}+184/25515";
         var sixth = $"{z}*(((-139/5443200*{square}-1451/48988800)*{square}+289517/146966400)*{square}+289717/146966400)";
         var seventh = $"(((1/204120*{square}+769/9185400)*{square}-151/874800)*{square}-104989/55112400)*{square}+2248/3444525";
-        var correction = $"{first}+{inverse}*({second}+{inverse}*({third}+{inverse}*({fourth}"
+        return $"{first}+{inverse}*({second}+{inverse}*({third}+{inverse}*({fourth}"
             + $"+{inverse}*({fifth}+{inverse}*({sixth}+{inverse}*({seventh}))))))";
-        return scope.Bind("estimate", $"{count}+2*({root}*{z}+{correction})");
     }
 }

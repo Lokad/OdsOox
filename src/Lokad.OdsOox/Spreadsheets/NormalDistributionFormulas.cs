@@ -16,7 +16,10 @@ internal sealed partial class OpenFormula
         or "NEGBINOMDIST" or "COM.MICROSOFT.NEGBINOM.DIST"
         or "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
-        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsChiSquare(name) || IsErrorFunction(name);
+        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV"
+        || IsGammaInverse(name) || IsChiSquare(name) || IsErrorFunction(name);
+
+    private static bool IsGammaInverse(string name) => name is "GAMMAINV" or "COM.MICROSOFT.GAMMA.INV";
 
     private static bool IsChiSquare(string name) => name is
         "CHISQDIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST" or "COM.MICROSOFT.CHISQ.DIST.RT"
@@ -61,7 +64,7 @@ internal sealed partial class OpenFormula
             _ when IsErrorFunction(call.Name) => ErrorFunctionBindingPrefix,
             _ => "_xlpm.nd."
         };
-        var compact = call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST" || chiSquare;
+        var compact = call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST" || chiSquare || IsGammaInverse(call.Name);
         var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested, compact ? NextVariableBalanceBinding : null);
         List<string> eagerErrors = [];
         List<string> coercionErrors = [];
@@ -93,6 +96,7 @@ internal sealed partial class OpenFormula
             "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE" => CompileLogGamma(scope, value),
             "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" => CompileGammaDistribution(scope, value, Read(1, "shape"),
                 Read(2, "scale"), count == 3 ? "1" : Read(3, "c"), call.Name == "COM.MICROSOFT.GAMMA.DIST", null),
+            "GAMMAINV" or "COM.MICROSOFT.GAMMA.INV" => CompileGammaInverse(scope, value, Read(1, "shape"), Read(2, "scale")),
             "CHISQDIST" or "COM.MICROSOFT.CHISQ.DIST" => CompileChiSquare(scope, value, Read(1, "df"),
                 count == 2 ? "1" : Read(2, "c"), call.Name == "COM.MICROSOFT.CHISQ.DIST", pointwise),
             "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT" => CompileChiSquare(scope, value, Read(1, "df"),
@@ -127,7 +131,8 @@ internal sealed partial class OpenFormula
             }
         }
         result = PreserveErrors("err", eagerErrors, result);
-        var expression = scope.Count == 0 ? result : scope.Finish(call, result);
+        var expression = scope.Count == 0 ? result : IsGammaInverse(call.Name)
+            ? scope.Finish(call, result, CompactVariableBalanceBindings) : scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
 
