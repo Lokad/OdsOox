@@ -42,7 +42,7 @@ internal sealed partial class OpenFormula
         var fromUpper = scope.Bind("nearUpper", $"{rightStart}<LN(0.002)-LN(IF({a}>1,{a},1))");
         var endpoint = scope.Bind("endpoint", $"({fromLower}+{fromUpper})>0");
         var smallTail = scope.Bind("smallTail", $"({p}<=1E-5)+({q}<=1E-5)");
-        var fromHigh = scope.Bind("fromHigh", $"IF({fromLower},FALSE(),IF({fromUpper},TRUE(),IF({smallTail},{p}>0.5,{reversed})))");
+        var fromHigh = scope.Bind("fromHigh", $"IF({fromLower},0,IF({fromUpper},1,IF({smallTail},{p}>0.5,{reversed})))");
         var first = scope.Bind("first", $"IF({concentrated},1,IF({fromHigh},{b},{a}))");
         var second = scope.Bind("second", $"IF({concentrated},1,IF({fromHigh},{a},{b}))");
         var seed = scope.Bind("seed", $"IF({endpoint},IF({fromHigh},{rightStart},{leftStart}),-1)");
@@ -54,17 +54,20 @@ internal sealed partial class OpenFormula
         var lift = scope.Bind("liftShape", $"({second}<1E-12)*({first}>=0.25)");
         var effectiveSecond = scope.Bind("effectiveShape", $"IF({lift},1E-12,{second})");
         var effectiveProbability = scope.Bind("effectiveProbability", $"IF({lift},({selected}/{second})*1E-12,{selected})");
-        var farTail = scope.Bind("farTail", $"{smallTail}*({larger}<1E75)*"
-            + $"(({smaller}>=0.25)+(({first}>=0.25)*({effectiveProbability}<=1E-9*{effectiveSecond})))");
+        var farTail = scope.Bind("farTail", $"{smallTail}*"
+            + $"(({smaller}>=0.25)+(({first}>=0.25)*({effectiveProbability}<=1E-9*{effectiveSecond})))>0");
         var solveTail = scope.Bind("solveTail", $"{farTail}*NOT({endpoint}+{concentrated})");
-        var tailA = scope.Bind("alpha", $"IF({solveTail},{first},1)");
-        var tailB = scope.Bind("beta", $"IF({solveTail},{effectiveSecond},1)");
+        // At this scale the large shape affects the physical distance but does not
+        // affect the continued fraction at binary64 precision. Keep its products finite.
+        var tailA = scope.Bind("alpha", TailShape(first));
+        var tailB = scope.Bind("beta", TailShape(effectiveSecond));
         var tailProbability = scope.Bind("tailProbability", $"LN(IF({solveTail},{effectiveProbability},0.001))");
         var peak = $"IF({solveTail},{logMode}+IF({lift},LN(1E-12)-LN({second}),0),-LN(4))";
         var distance = BindBetaInverseTail(scope, tailA, tailB, tailProbability, peak, pointwise);
-        var logOdds = scope.Bind("logOdds", $"LN({tailA}/{tailB})-{distance}");
+        var logOdds = scope.Bind("logOdds", $"LN({first})-LN({effectiveSecond})-{distance}");
         var odds = scope.Bind("odds", $"EXP(-ABS({logOdds}))");
-        var tailLog = $"IF({logOdds}<0,{logOdds},0)-2*ATANH({odds}/(2+{odds}))";
+        var tailLog = $"-ABS({logOdds})-2*ATANH({odds}/(2+{odds}))";
+        var nearest = scope.Bind("nearestEndpoint", $"ABS({fromHigh}-{solveTail}*({logOdds}>0))");
         var gamma = scope.Bind("gamma", $"_xlfn.GAMMA.INV({selected},{first},1)");
         // First-order correction to the gamma limit, in normalized beta coordinates.
         var gammaLog = $"LN({gamma})-LN({second})+LN(1+(1-{first}-{gamma})/{second}/2)";
@@ -73,7 +76,13 @@ internal sealed partial class OpenFormula
         var native = $"{span}*_xlfn.BETA.INV({effectiveProbability},{first},{effectiveSecond})";
         var small = $"IF({logarithm}<-708,EXP({logarithm}+LN({span})),{span}*EXP({logarithm}))";
         var shift = $"IF({endpoint}+{farTail}+{skew},{small},{native})";
-        return WithEndpoints($"IF({concentrated},{NormalQuantile()},{Interpolate(fromHigh, shift)})");
+        return WithEndpoints($"IF({concentrated},{NormalQuantile()},{Interpolate(nearest, shift)})");
+
+        string TailShape(string shape)
+        {
+            var capped = pointwise ? $"IF({shape}>1E30,1E30,{shape})" : $"MIN({shape},1E30)";
+            return $"IF({solveTail},{capped},1)";
+        }
 
         string WithEndpoints(string interior)
         {
@@ -93,7 +102,8 @@ internal sealed partial class OpenFormula
             // Keep the displacement in the authored interval. A normalized quantile
             // can round to the mean before a large interval makes the difference visible.
             var divisor = scope.Bind("shapeScale", $"1+{ratio}");
-            var z = scope.Bind("normalQuantile", $"(1-2*({p}>0.5))*_xlfn.NORM.S.INV(IF({p}>0.5,{q},{p}))");
+            var tail = pointwise ? $"IF({p}>0.5,{q},{p})" : $"MIN({p},{q})";
+            var z = scope.Bind("normalQuantile", $"(1-2*({p}>0.5))*_xlfn.NORM.S.INV({tail})");
             var step = $"({z}*{ratio}/SQRT({smaller})/SQRT({divisor}))";
             // The first skewness term also retains the asymmetric median when the mean is zero.
             var skew = $"({z}*{z}-1)*(1-{ratio})*(1-2*{reversed})/(3*{divisor})/{larger}";

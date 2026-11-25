@@ -160,9 +160,16 @@ public sealed class NormalDistributionFormulaTests
     }
 
     [Fact]
-    public async Task BetaInverseArrayFitsOneLetScopeAndStaysWithinExcelSaveLength()
+    public Task BetaInverseArrayFitsOneLetScopeAndStaysWithinExcelSaveLength()
+        => AssertBetaInverseFitsExcelSaveLength(
+            "of:=SUMPRODUCT(BETAINV([.A2:.D2]*1E-54;[.A2:.D2]/12;[.B2];0;9E307))", 52);
+
+    [Fact]
+    public Task BetaInverseScalarFitsOneLetScopeAndStaysWithinExcelSaveLength()
+        => AssertBetaInverseFitsExcelSaveLength("of:=BETAINV([.A2]/8;[.B2];[.C2];-3;4)", 58);
+
+    private static async Task AssertBetaInverseFitsExcelSaveLength(string source, int excelSaveExpansion)
     {
-        const string source = "of:=SUMPRODUCT(BETAINV([.A2:.D2]*1E-54;[.A2:.D2]/12;[.B2];0;9E307))";
         using var input = Input(Cell(source, "float", "123"), "");
         using var output = await Convert(input);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -171,7 +178,7 @@ public sealed class NormalDistributionFormulaTests
         const string letOpen = "_xlfn.LET(";
         Assert.StartsWith(letOpen, formula.Value, StringComparison.Ordinal);
         Assert.DoesNotContain(letOpen, formula.Value[letOpen.Length..], StringComparison.Ordinal);
-        Assert.InRange(formula.Value.Length, 1, 8143); // Excel adds 49 characters when saving this formula.
+        Assert.InRange(formula.Value.Length, 1, 8192 - excelSaveExpansion);
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Equal("123", cell.Element(S + "v")?.Value);
     }

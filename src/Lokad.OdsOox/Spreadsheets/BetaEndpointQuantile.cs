@@ -54,7 +54,7 @@ internal sealed partial class OpenFormula
             + $"-1+{slope}*{LogOnePlusRatio(weighted, $"ABS({weighted})")}";
         return columns is null ? result : $"_xlfn.WRAPROWS({result},{columns})";
 
-        string Sum(string values) => pointwise ? $"MMULT({values},{ones})" : $"SUMPRODUCT({values})";
+        string Sum(string values) => pointwise ? $"MMULT({values},{ones})" : $"SUM({values})";
 
         // The argument is a bounded shape step or a ratio of two positive Spouge sums minus one.
         static string LogOnePlusRatio(string value, string magnitude)

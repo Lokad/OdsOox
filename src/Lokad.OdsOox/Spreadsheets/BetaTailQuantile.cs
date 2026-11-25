@@ -7,14 +7,13 @@ internal sealed partial class OpenFormula
         string? columns = null;
         if (pointwise)
         {
-            // Evaluate a separate row of tail samples for each authored array cell.
-            var grid = scope.Bind("grid", $"0*{a}+0*{b}+0*{logP}");
-            columns = $"COLUMNS({grid})";
+            // All operands already have the shape of the shared solve-tail mask.
+            columns = $"COLUMNS({logP})";
             a = Flatten(a);
             b = Flatten(b);
             logP = Flatten(logP);
             logMode = Flatten(logMode);
-            string Flatten(string operand) => scope.Bind("column", $"_xlfn.TOCOL({operand}+{grid})");
+            string Flatten(string operand) => scope.Bind("column", $"_xlfn.TOCOL({operand})");
         }
 
         var total = scope.Bind("total", $"{a}+{b}");
@@ -23,7 +22,7 @@ internal sealed partial class OpenFormula
         var share = scope.Bind("share", $"{smaller}/{total}");
         var series = BindBetaDevianceCoefficients(scope, share, 5);
         var seedProbability = scope.Bind("devianceProbability", $"{logP}-IF({b}<0.25,LN({b}),0)");
-        var (start, _) = BindBetaDevianceSeed(scope, a, b, total, reversed, seedProbability);
+        var (start, _) = BindBetaDevianceSeed(scope, a, b, total, reversed, seedProbability, stableExponent: true);
         var y = scope.Bind("start", start);
         var positions = scope.Bind("positions", $"_xlfn.SEQUENCE(1,IF(MIN({logP})<-11,129,1))");
         // Center a narrower log-odds grid on the seed for tiny second shapes.
@@ -50,7 +49,7 @@ internal sealed partial class OpenFormula
         var picked = Sum($"IF({positions}={count}+({count}=0),{corrected},0)");
         return columns is null ? picked : $"_xlfn.WRAPROWS({picked},{columns})";
 
-        string Sum(string data) => ones is null ? $"SUMPRODUCT({data})" : $"MMULT({data},{ones})";
+        string Sum(string data) => ones is null ? $"SUM({data})" : $"MMULT({data},{ones})";
 
         (string U, string Slope, string Curvature, string Loss) EvaluateSamples(string position)
         {
@@ -70,12 +69,15 @@ internal sealed partial class OpenFormula
     }
 
     private static (string Position, string Deviance) BindBetaDevianceSeed(LetScope scope, string a, string b,
-        string total, string reversed, string logProbability)
+        string total, string reversed, string logProbability, bool stableExponent = false)
     {
         var deviance = scope.Bind("deviance", $"-{logProbability}-LN(-4*PI()*{logProbability})/2");
         var radius = scope.Bind("radius", $"SQRT(2*{deviance}*{total}/({a}*{b}))");
         var exponent = scope.Bind("startExponent", $"({deviance}+{b}*{radius})/{total}");
-        var start = $"IF({reversed},IF({exponent}>32,{exponent}+LN({total}/{b}),LN(1+({total}/{b})*(EXP({exponent})-1))),"
+        // A small exponential difference still contributes after scaling by the shape ratio.
+        var complement = stableExponent ? $"2*EXP({exponent}/2)*SINH({exponent}/2)"
+            : $"EXP({exponent})-1";
+        var start = $"IF({reversed},IF({exponent}>32,{exponent}+LN({total}/{b}),LN(1+({total}/{b})*({complement}))),"
             + $"{deviance}/{a}+LN(1+{radius}))";
         return (start, deviance);
     }
