@@ -49,6 +49,18 @@ internal sealed partial class OpenFormula
         return scope.Bind(stem + "whole", $"{floor}+IF({dyadic},0,{RoundAcrossInteger(magnitude, floor, scale)})");
     }
 
+    private static string BindApproximateSignedFloor(LetScope scope, string stem, string value, bool pointwise)
+    {
+        var magnitude = scope.Bind(stem + "arg", $"ABS({value})");
+        var (bounded, floor, scale, skip) = BindIntegerApproximation(scope, stem, magnitude, Binary64IntegralLimit, pointwise);
+        var upward = RoundAcrossInteger(bounded, floor, scale);
+        // A negative operand floors toward the negative of the magnitude's ceiling.
+        var fractional = $"SIGN(STANDARDIZE({bounded},{floor},1))";
+        var ceilingStep = $"IF(({skip})+({floor}=0),{fractional},--(SIGN(STANDARDIZE({bounded}*{scale},{floor}*{scale}+0.5,1))>=0))";
+        var rounded = $"IF(SIGN({value})<0,-({floor}+{ceilingStep}),{floor}+IF({skip},0,{upward}))";
+        return scope.Bind(stem + "whole", $"IF(SIGN(STANDARDIZE({magnitude},{Binary64IntegralLimit},1))>=0,{value},{rounded})");
+    }
+
     private static (string Bounded, string Floor, string Scale, string Skip) BindIntegerApproximation(
         LetScope scope, string stem, string magnitude, string boundary, bool pointwise)
     {

@@ -42,4 +42,27 @@ internal sealed partial class OpenFormula
         var certain = $"({probabilityBound}=0)+({thresholdBound}=0)";
         return $"IF({invalid},#NUM!,IF({zero},0,IF({certain},{count},_xlfn.BINOM.INV({count},{probability},{threshold}))))";
     }
+
+    private static string CompileNegativeBinomial(LetScope scope, string failures, string successes, string probability,
+        string? cumulative, bool pointwise)
+    {
+        var legacy = cumulative is null;
+        var failed = legacy ? BindApproximateSignedFloor(scope, "fail", failures, pointwise)
+            : BindApproximateNonnegativeFloor(scope, "fail", failures, Binary64IntegralLimit, pointwise);
+        var passed = legacy ? BindApproximateSignedFloor(scope, "pass", successes, pointwise)
+            : BindApproximateNonnegativeFloor(scope, "pass", successes, Binary64IntegralLimit, pointwise);
+        var maximum = scope.Bind("max", $"SIGN(STANDARDIZE({probability},1,1))");
+        var invalidCounts = legacy ? $"IF(({failed}>1)*({passed}>1),FALSE(),{failed}+{passed}<=1)"
+            : $"(SIGN({failures})<0)+(SIGN({successes})<=0)+({passed}<1)";
+        var invalid = $"({invalidCounts})+(SIGN({probability})<0)+({maximum}>0)";
+        var accumulated = legacy ? "FALSE()" : $"{cumulative}<>0";
+        var endpoint = $"--((({failed}=0)+({accumulated}))>0)";
+        var distribution = $"IF(SIGN({probability})=0,0,IF({maximum}=0,{endpoint},_xlfn.NEGBINOM.DIST({failed},{passed},{probability},{accumulated})))";
+        if (legacy)
+        {
+            // The legacy source recurrence has no steps for negative failures and a zero factor for nonpositive successes.
+            distribution = $"IF({failed}<0,POWER({probability},{passed}),IF({passed}=0,0,IF({passed}<0,IF(SIGN({probability})=0,#NUM!,0*POWER({probability},{passed})),{distribution})))";
+        }
+        return $"IF({invalid},#NUM!,{distribution})";
+    }
 }

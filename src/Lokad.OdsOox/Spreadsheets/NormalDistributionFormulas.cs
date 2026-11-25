@@ -13,6 +13,7 @@ internal sealed partial class OpenFormula
         or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
         or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
         or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "BINOM.DIST.RANGE" or "CRITBINOM" or "COM.MICROSOFT.BINOM.INV"
+        or "NEGBINOMDIST" or "COM.MICROSOFT.NEGBINOM.DIST"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsErrorFunction(name);
 
@@ -31,7 +32,7 @@ internal sealed partial class OpenFormula
                 or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" or "FISHER" or "FISHERINV" => (1, 1),
             "COM.MICROSOFT.NORM.S.DIST" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
-                or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" => (4, 4),
+                or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "COM.MICROSOFT.NEGBINOM.DIST" => (4, 4),
             "NORMDIST" or "GAMMADIST" or "BINOM.DIST.RANGE" => (3, 4),
             "LOGNORMDIST" => (1, 4),
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
@@ -70,6 +71,8 @@ internal sealed partial class OpenFormula
                 => CompileBinomialRange(scope, value, Read(1, "chance"), Read(2, "first"), count == 4 ? Read(3, "last") : null, pointwise),
             "CRITBINOM" or "COM.MICROSOFT.BINOM.INV"
                 => CompileBinomialInverse(scope, value, Read(1, "chance"), Read(2, "alpha"), pointwise),
+            "NEGBINOMDIST" or "COM.MICROSOFT.NEGBINOM.DIST" => CompileNegativeBinomial(scope, value,
+                Read(1, "successes"), Read(2, "chance"), count == 4 ? Read(3, "cum") : null, pointwise),
             "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 => CompileWeibull(scope, value, Read(1, "shape"), Read(2, "scale"), Read(3, "c")),
             "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST"
