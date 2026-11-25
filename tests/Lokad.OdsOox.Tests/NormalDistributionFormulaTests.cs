@@ -87,6 +87,10 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("GAMMADIST(0;0.5;1;FALSE())", "#DIV/0!", false)]
     [InlineData("GAMMADIST(3E31;1E32;0.3;FALSE())", "134217729*", false)]
     [InlineData("SUMPRODUCT(GAMMADIST([.A2:.E2];[.A3:.C3];1))", "_xlfn.SEQUENCE(", true)]
+    [InlineData("CHISQDIST([.A2];[.B2])", "_xlfn.GAMMA.DIST(", false)]
+    [InlineData("COM.MICROSOFT.CHISQ.DIST([.A2];[.B2];[.C2])", ">1E10)", false)]
+    [InlineData("LEGACY.CHIDIST(10^12+10^7;10^12)", "_xlfn.CHISQ.DIST.RT(", false)]
+    [InlineData("SUMPRODUCT(COM.MICROSOFT.CHISQ.DIST.RT([.A2:.E2];3-2^-51))", "_xlfn.ERFC.PRECISE(", true)]
     [InlineData("ERF([.A2];)", "_xlfn.ERF.PRECISE(", false)]
     [InlineData("ERF(1;1+2^-52)", "EXP(-(", false)]
     [InlineData("ERF(1E-307;1.1E-307)", "*2^512", false)]
@@ -119,6 +123,19 @@ public sealed class NormalDistributionFormulaTests
         var formula = Assert.IsType<XElement>(Assert.Single(Cells(zip)).Element(S + "f"));
         Assert.StartsWith("_xlfn.LET(", formula.Value, StringComparison.Ordinal);
         Assert.Contains(",SUM(", formula.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChiSquareTailsShareBindingsInArithmetic()
+    {
+        using var input = Input(Cell("of:=CHISQDIST(3;4)+LEGACY.CHIDIST(3;4)", "float", "123"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Assert.Single(Cells(zip)).Element(S + "f"));
+        const string letOpen = "_xlfn.LET(";
+        Assert.StartsWith(letOpen, formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain(letOpen, formula.Value[letOpen.Length..], StringComparison.Ordinal);
+        Assert.Contains("_xlfn.CHISQ.DIST.RT(", formula.Value, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -155,6 +172,9 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("GAMMALN(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("GAMMADIST(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("COM.MICROSOFT.GAMMA.DIST(1;2;3)", ConversionFailure.InvalidInput)]
+    [InlineData("CHISQDIST(1;2;TRUE();0)", ConversionFailure.InvalidInput)]
+    [InlineData("COM.MICROSOFT.CHISQ.DIST(1;2)", ConversionFailure.InvalidInput)]
+    [InlineData("LEGACY.CHIDIST(1;2;0)", ConversionFailure.InvalidInput)]
     [InlineData("ERF()", ConversionFailure.InvalidInput)]
     [InlineData("ERFC(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("ERF.PRECISE(1)", ConversionFailure.UnsupportedContent)]

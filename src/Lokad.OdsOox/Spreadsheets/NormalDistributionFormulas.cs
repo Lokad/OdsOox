@@ -16,7 +16,10 @@ internal sealed partial class OpenFormula
         or "NEGBINOMDIST" or "COM.MICROSOFT.NEGBINOM.DIST"
         or "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
-        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsErrorFunction(name);
+        or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsChiSquare(name) || IsErrorFunction(name);
+
+    private static bool IsChiSquare(string name) => name is
+        "CHISQDIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST" or "COM.MICROSOFT.CHISQ.DIST.RT";
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -31,7 +34,7 @@ internal sealed partial class OpenFormula
             "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
                 or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
                 or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" or "FISHER" or "FISHERINV" => (1, 1),
-            "COM.MICROSOFT.NORM.S.DIST" => (2, 2),
+            "COM.MICROSOFT.NORM.S.DIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "COM.MICROSOFT.NEGBINOM.DIST" => (4, 4),
             "NORMDIST" or "GAMMADIST" or "BINOM.DIST.RANGE" => (3, 4),
@@ -39,7 +42,7 @@ internal sealed partial class OpenFormula
             "COM.MICROSOFT.HYPGEOM.DIST" => (5, 5),
             "LOGNORMDIST" => (1, 4),
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
-            "POISSON" or "EXPONDIST" => (2, 3),
+            "POISSON" or "EXPONDIST" or "CHISQDIST" => (2, 3),
             "ERF" => (1, 2),
             _ => (3, 3)
         };
@@ -47,7 +50,8 @@ internal sealed partial class OpenFormula
             || count == 1 && call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
         if (!ScalarOperandsStayWithinSheets(call)) { return null; }
 
-        var nested = InLetComposition();
+        var chiSquare = IsChiSquare(call.Name);
+        var nested = chiSquare || InLetComposition();
         var pointwise = InAuthoredArrayCalculation();
         var prefix = call.Name switch
         {
@@ -55,7 +59,7 @@ internal sealed partial class OpenFormula
             _ when IsErrorFunction(call.Name) => ErrorFunctionBindingPrefix,
             _ => "_xlpm.nd."
         };
-        var compact = call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST";
+        var compact = call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST" || chiSquare;
         var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested, compact ? NextVariableBalanceBinding : null);
         List<string> eagerErrors = [];
         List<string> coercionErrors = [];
@@ -86,7 +90,11 @@ internal sealed partial class OpenFormula
             "GAMMA" => CompileGamma(scope, value),
             "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE" => CompileLogGamma(scope, value),
             "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" => CompileGammaDistribution(scope, value, Read(1, "shape"),
-                Read(2, "scale"), count == 3 ? "1" : Read(3, "c"), call.Name == "COM.MICROSOFT.GAMMA.DIST"),
+                Read(2, "scale"), count == 3 ? "1" : Read(3, "c"), call.Name == "COM.MICROSOFT.GAMMA.DIST", null),
+            "CHISQDIST" or "COM.MICROSOFT.CHISQ.DIST" => CompileChiSquare(scope, value, Read(1, "df"),
+                count == 2 ? "1" : Read(2, "c"), call.Name == "COM.MICROSOFT.CHISQ.DIST", pointwise),
+            "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT" => CompileChiSquare(scope, value, Read(1, "df"),
+                null, call.Name == "COM.MICROSOFT.CHISQ.DIST.RT", pointwise),
             "ERF" => Erf(),
             "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
             "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),
