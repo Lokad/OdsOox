@@ -71,6 +71,76 @@ public sealed class PackageThumbnailTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
+    public async Task ThumbnailRegenerationPolicyLeavesTheSavedPreviewIntact(bool document, bool active)
+    {
+        using var baseline = Source(document, false, TextDocumentImageTests.Png, "image/png");
+        using var source = Source(document, false, TextDocumentImageTests.Png, "image/png");
+        AddSavePolicy(baseline, "");
+        AddSavePolicy(source, DocumentSettingsTests.Item("SaveThumbnail", "boolean", active ? "true" : " 0 "));
+        using var expected = new MemoryStream(); using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Convert(baseline, expected, document, UnsupportedContentHandling.Strict, budget, sink);
+        Assert.Empty(sink.Diagnostics);
+
+        if (active)
+        {
+            using var rejected = new MemoryStream();
+            var error = await Assert.ThrowsAsync<ConversionException>(() =>
+                Convert(source, rejected, document, UnsupportedContentHandling.Strict, budget, sink));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal("settings.xml", error.Diagnostic.Part);
+            Assert.Contains("SaveThumbnail=true", error.Diagnostic.Message, StringComparison.Ordinal);
+            Assert.Same(error.Diagnostic, Assert.Single(sink.Diagnostics));
+            Assert.Equal(0, budget.Current);
+            sink.Diagnostics.Clear();
+            source.Position = 0;
+            await Convert(source, output, document, UnsupportedContentHandling.AllowLossy, budget, sink);
+            Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        }
+        else
+        {
+            await Convert(source, output, document, UnsupportedContentHandling.Strict, budget, sink);
+            Assert.Empty(sink.Diagnostics);
+        }
+        Assert.Equal(expected.ToArray(), output.ToArray());
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData(false, "short", "0", false)]
+    [InlineData(true, "short", "0", false)]
+    [InlineData(false, "boolean", "off", false)]
+    [InlineData(true, "boolean", "off", false)]
+    [InlineData(false, "boolean", "false", true)]
+    [InlineData(true, "boolean", "false", true)]
+    public async Task ThumbnailRegenerationRequiresAUniqueBoolean(bool document, string type, string value, bool duplicate)
+    {
+        using var source = Source(document, false, TextDocumentImageTests.Png, "image/png");
+        var flag = DocumentSettingsTests.Item("SaveThumbnail", type, value);
+        AddSavePolicy(source, duplicate ? flag + flag : flag);
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, output, document, policy, budget, sink));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal("settings.xml", error.Diagnostic.Part);
+            Assert.Same(error.Diagnostic, Assert.Single(sink.Diagnostics));
+            Assert.Equal(0, budget.Current);
+            source.Position = 0;
+        }
+    }
+
+    private static void AddSavePolicy(MemoryStream source, string policy)
+        => DocumentSettingsTests.AddSettings(source, DocumentSettingsTests.Group("configuration-settings", policy));
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
     public async Task InvalidThumbnailDeclarationsAndContainersFailUnderBothPolicies(bool document, bool badMediaType)
     {
         using var source = Source(document, false, badMediaType ? TextDocumentImageTests.Png : TextDocumentImageTests.Jpeg,

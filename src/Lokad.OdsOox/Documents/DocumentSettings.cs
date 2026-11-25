@@ -280,6 +280,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "EmptyDbFieldHidesPara") => Property.EmptyDatabaseFieldsHideParagraphs,
                     (Group.Configuration, "ApplyUserData") => Property.ApplyUserData,
                     (Group.Configuration, "SaveVersionOnClose") => Property.SaveVersionOnClose,
+                    (Group.Configuration, "SaveThumbnail") => Property.SaveThumbnail,
                     (Group.Configuration, "UpdateFromTemplate") => Property.UpdateFromTemplate,
                     (Group.Configuration, "SaveGlobalDocumentLinks") => Property.SaveGlobalDocumentLinks,
                     (Group.Configuration, "LinkUpdateMode") => Property.LinkUpdateMode,
@@ -548,6 +549,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         break;
                     case Property.ApplyUserData: OdfSettings.CheckApplyUserData(value, context); break;
                     case Property.SaveVersionOnClose: OdfSettings.CheckSaveVersionOnClose(value, context); break;
+                    case Property.SaveThumbnail: OdfSettings.CheckSaveThumbnail(value, context); break;
                     // DocumentProperties diagnoses any template association, including its update policy.
                     case Property.UpdateFromTemplate: break;
                     // This affects master documents only. The ODT reader diagnoses deprecated master mode.
@@ -709,7 +711,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         EmbedFonts, EmbedSystemFonts, EmbedOnlyUsedFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,
         PageStartSpacing, ViewAreaTop, ViewAreaLeft, ViewAreaWidth, ViewAreaHeight,
         EmbeddedDatabaseName, DatabaseDataSource, DatabaseCommand, DatabaseCommandType, ApplyUserData,
-        RedlineProtectionKey, SaveVersionOnClose, ProtectBookmarks, ProtectFields, RevisionRoot,
+        RedlineProtectionKey, SaveVersionOnClose, SaveThumbnail, ProtectBookmarks, ProtectFields, RevisionRoot,
         RevisionSession, FormerLineSpacing, ShrinkFirstLine, LegacySmallCaps, TableCellParagraphSpacing,
         TableCellLineSpacing, AlignTabStopPosition, SingleColumnBreakAsPageBreak, UpdateFromTemplate, SaveGlobalDocumentLinks,
         FootnotesAtPageEnd, ContinuousEndnotes, EmptyListSuffix, LinkUpdateMode, LabelDocument, OldNumbering,

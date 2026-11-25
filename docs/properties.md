@@ -46,8 +46,10 @@ styles and omits the association and its future update behavior.
 
 A manifest-declared `Thumbnails/thumbnail.png` keeps its original PNG bytes in the EMF+
 bitmap of the native package thumbnail. Word and Excel accept this preview format. A drawing
-that uses the preview as an image keeps its own PNG part and binding. The preview reflects
-the source save. The editor's `SaveThumbnail` policy still requires loss permission.
+that uses the preview as an image keeps its own PNG part and binding. In both formats,
+`SaveThumbnail=false` uses the native default save behavior. `true` requests preview
+regeneration on editor saves and requires loss permission. Either value preserves the
+preview already stored in the source package.
 
 ## RDF package inventory
 

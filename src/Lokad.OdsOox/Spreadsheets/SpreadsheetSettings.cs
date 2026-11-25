@@ -187,7 +187,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         var type = name switch
         {
             "AutoCalculate" or "ShowPageBreaks" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders"
-                or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" or "SaveVersionOnClose"
+                or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" or "SaveVersionOnClose" or "SaveThumbnail"
                 or "EmbedFonts" or "EmbedOnlyUsedFonts" or "EmbedLatinScriptFonts" or "EmbedAsianScriptFonts"
                 or "EmbedComplexScriptFonts" or "IsDocumentShared" or "UpdateFromTemplate" => "boolean",
             "GridColor" or "ModifyPasswordHash" or "ImagePreferredDPI" => "int",
@@ -253,6 +253,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (name == "LoadReadonly") { ReadOnlyRecommended = value; return; }
         if (name == "ApplyUserData") { OdfSettings.CheckApplyUserData(value, context); return; }
         if (name == "SaveVersionOnClose") { OdfSettings.CheckSaveVersionOnClose(value, context); return; }
+        if (name == "SaveThumbnail") { OdfSettings.CheckSaveThumbnail(value, context); return; }
         // DocumentProperties diagnoses any template association, including its update policy.
         if (name == "UpdateFromTemplate") { return; }
         if (name == "EmbedFonts")

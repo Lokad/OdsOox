@@ -46,6 +46,12 @@ internal static class OdfSettings
         { context.Unsupported("SaveVersionOnClose=true requests an automatic in-file version on close; that policy has no native mapping and is omitted."); }
     }
 
+    public static void CheckSaveThumbnail(bool enabled, ConversionContext context)
+    {
+        if (enabled)
+        { context.Unsupported("SaveThumbnail=true requests regenerating a preview on editor saves. Lossy conversion preserves any saved package preview and uses the native editor's save behavior."); }
+    }
+
     public static bool IsPreferredImageDpiEnabled(ReadOnlySpan<char> scalar, ConversionContext context)
     {
         if (!int.TryParse(scalar.Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var dpi))
