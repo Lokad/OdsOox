@@ -267,6 +267,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
                     (Group.Configuration, "EmbedSystemFonts") => Property.EmbedSystemFonts,
+                    (Group.Configuration, "EmbedOnlyUsedFonts") => Property.EmbedOnlyUsedFonts,
                     (Group.Configuration, "EmbedLatinScriptFonts") => Property.EmbedLatinScriptFonts,
                     (Group.Configuration, "EmbedAsianScriptFonts") => Property.EmbedAsianScriptFonts,
                     (Group.Configuration, "EmbedComplexScriptFonts") => Property.EmbedComplexScriptFonts,
@@ -535,6 +536,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
                     case Property.EmbedSystemFonts: embedSystemFonts = value; break;
+                    case Property.EmbedOnlyUsedFonts:
+                        if (value)
+                        { context.Unsupported("The font selection setting \"EmbedOnlyUsedFonts\" restricts future embedding to used font families. Lossy conversion retains Word's unrestricted embedding policy."); }
+                        break;
                     case Property.EmbedLatinScriptFonts:
                     case Property.EmbedAsianScriptFonts:
                     case Property.EmbedComplexScriptFonts:
@@ -701,7 +706,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         PrintControls, PrintTextPlaceholder, PrintBlackFonts, ExternalLeading, UnderlineTrailingSpace,
         ManualBreak, TableGridHeight, BalanceSpaces, ParagraphSpacing, PrinterLayout,
         GutterAtTop, RelativeTabs, PunctuationKerning, Compression, ShowChanges,
-        EmbedFonts, EmbedSystemFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,
+        EmbedFonts, EmbedSystemFonts, EmbedOnlyUsedFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,
         PageStartSpacing, ViewAreaTop, ViewAreaLeft, ViewAreaWidth, ViewAreaHeight,
         EmbeddedDatabaseName, DatabaseDataSource, DatabaseCommand, DatabaseCommandType, ApplyUserData,
         RedlineProtectionKey, SaveVersionOnClose, ProtectBookmarks, ProtectFields, RevisionRoot,

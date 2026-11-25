@@ -120,6 +120,8 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
     [InlineData("EmbedSystemFonts", "boolean", "TRUE")]
     [InlineData("EmbedLatinScriptFonts", "short", "1")]
     [InlineData("EmbedComplexScriptFonts", "boolean", "yes")]
+    [InlineData("EmbedOnlyUsedFonts", "short", "0")]
+    [InlineData("EmbedOnlyUsedFonts", "boolean", "off")]
     public async Task MalformedFlagsFailUnderBothLossPolicies(string name, string type, string value)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -134,9 +136,11 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
     [InlineData("EmbedFonts")]
     [InlineData("EmbedSystemFonts")]
     [InlineData("EmbedAsianScriptFonts")]
+    [InlineData("EmbedOnlyUsedFonts")]
     public async Task DuplicatesFailWithoutLastValueWins(string name)
     {
-        using var input = Input(Item(name, "boolean", "true") + Item(name, "boolean", "false"));
+        var first = name != "EmbedOnlyUsedFonts";
+        using var input = Input(Item(name, "boolean", first ? "true" : "false") + Item(name, "boolean", first ? "false" : "true"));
         var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input)); Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
     }
 
@@ -166,12 +170,13 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
     [InlineData("")]
     [InlineData("false")]
     [InlineData("true")]
-    public async Task DefaultScriptSelectorsPreserveTheEmbeddingPolicy(string embed)
+    public async Task DefaultSelectorsPreserveTheEmbeddingPolicy(string embed)
     {
         var policy = embed.Length == 0 ? "" : Item("EmbedFonts", "boolean", embed);
         using var baseline = Input(policy);
         using var input = Input(Item("EmbedLatinScriptFonts", "boolean", "true")
-            + Item("EmbedAsianScriptFonts", "boolean", " 1 ") + policy + Item("EmbedComplexScriptFonts", "boolean", "true"));
+            + Item("EmbedAsianScriptFonts", "boolean", " 1 ") + policy + Item("EmbedComplexScriptFonts", "boolean", "true")
+            + Item("EmbedOnlyUsedFonts", "boolean", " 0 "));
         Assert.Equal(await Convert(baseline), await Convert(input));
     }
 
