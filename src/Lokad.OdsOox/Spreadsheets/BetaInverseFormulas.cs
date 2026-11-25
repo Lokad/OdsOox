@@ -3,7 +3,7 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private string CompileBetaInverse(LetScope scope, string probability, string alpha, string beta,
-        string lower, string upper, bool pointwise)
+        string lower, string upper, bool pointwise, bool unitAlpha, bool unitBeta)
     {
         requiresSingleCellArray = true;
         var zeroLowerBound = lower == "0";
@@ -13,6 +13,16 @@ internal sealed partial class OpenFormula
         var upperProbability = scope.Bind("upperProbability", $"SIGN(STANDARDIZE({probability},1,1))");
         var p = scope.Bind("probability", $"IFERROR(IF((SIGN({probability})>0)*({upperProbability}<0),{probability},0.5),0.5)");
         var q = scope.Bind("complement", $"STANDARDIZE(1,{p},1)");
+        var logP = $"LN({p})";
+        var logQ = $"IF({p}<1E-20,-{p},IF({p}<0.5,2*ATANH(-{p}/(2-{p})),LN({q})))";
+        if (unitAlpha || unitBeta)
+        {
+            var logProbability = unitAlpha ? logQ : $"IF({p}>0.5,2*ATANH(-{q}/(2-{q})),{logP})";
+            var shape = unitAlpha ? b : a;
+            var unitDistance = BindUnitBetaDistance(scope, shape, logProbability, span, out var useComplement);
+            return WithEndpoints(Interpolate(unitAlpha ? $"NOT({useComplement})" : useComplement, unitDistance));
+        }
+
         var reversed = scope.Bind("reversed", $"{a}>{b}");
         var smaller = scope.Bind("smaller", $"IF({reversed},{b},{a})");
         var larger = scope.Bind("larger", $"IF({reversed},{a},{b})");
@@ -26,8 +36,6 @@ internal sealed partial class OpenFormula
         var logShapeSum = scope.Bind("logShapeScale", $"IF({linearShapeRatio},0,2*ATANH({ratio}/(2+{ratio})))");
         var (normalization, logMode) = BindBetaQuantileNormalization(scope, smaller, larger, ratio, logRatio, logShapeSum, pointwise);
         var seedOffset = scope.Bind("seedOffset", $"{normalization}+IF({linearShapeRatio},1/{larger},0)");
-        var logP = $"LN({p})";
-        var logQ = $"IF({p}<1E-20,-{p},IF({p}<0.5,2*ATANH(-{p}/(2-{p})),LN({q})))";
         var leftStart = BindBetaEndpointLogSeed(scope, a, smaller, logShapeSum, $"{reversed}*{logRatio}", logP, seedOffset);
         var rightStart = BindBetaEndpointLogSeed(scope, b, smaller, logShapeSum, $"(1-{reversed})*{logRatio}", logQ, seedOffset);
         var fromLower = scope.Bind("nearLower", $"{leftStart}<LN(0.002)-LN(IF({b}>1,{b},1))");
@@ -65,12 +73,20 @@ internal sealed partial class OpenFormula
         var native = $"{span}*_xlfn.BETA.INV({effectiveProbability},{first},{effectiveSecond})";
         var small = $"IF({logarithm}<-708,EXP({logarithm}+LN({span})),{span}*EXP({logarithm}))";
         var shift = $"IF({endpoint}+{farTail}+{skew},{small},{native})";
-        var movement = $"(2*{fromHigh}-1)*{shift}";
-        var interpolated = zeroLowerBound ? $"STANDARDIZE({fromHigh}*{upper},{movement},1)"
-            : $"STANDARDIZE(IF({fromHigh},{upper},{lower})*{factor},{movement},1)/{factor}";
-        var interior = $"IF({concentrated},{NormalQuantile()},{interpolated})";
-        var invalid = $"(SIGN({span})<=0)+(SIGN({alpha})<=0)+(SIGN({beta})<=0)+(SIGN({probability})<0)+({upperProbability}>0)";
-        return $"IF({invalid},#NUM!,IF(SIGN({probability})=0,{lower},IF({upperProbability}=0,{upper},{interior})))";
+        return WithEndpoints($"IF({concentrated},{NormalQuantile()},{Interpolate(fromHigh, shift)})");
+
+        string WithEndpoints(string interior)
+        {
+            var invalid = $"(SIGN({span})<=0)+(SIGN({alpha})<=0)+(SIGN({beta})<=0)+(SIGN({probability})<0)+({upperProbability}>0)";
+            return $"IF({invalid},#NUM!,IF(SIGN({probability})=0,{lower},IF({upperProbability}=0,{upper},{interior})))";
+        }
+
+        string Interpolate(string fromHigh, string shift)
+        {
+            var movement = $"(2*{fromHigh}-1)*{shift}";
+            return zeroLowerBound ? $"STANDARDIZE({fromHigh}*{upper},{movement},1)"
+                : $"STANDARDIZE(IF({fromHigh},{upper},{lower})*{factor},{movement},1)/{factor}";
+        }
 
         string NormalQuantile()
         {
@@ -95,5 +111,21 @@ internal sealed partial class OpenFormula
             var displacement = $"{span}*(({step}*(1+{correction})+{skew})/{divisor})";
             return $"STANDARDIZE({center},-({displacement}),1)/{factor}";
         }
+    }
+
+    private static string BindUnitBetaDistance(LetScope scope, string shape, string logProbability, string span,
+        out string useComplement)
+    {
+        // For a unit shape, one endpoint distance is a power of the tail probability.
+        var logTail = scope.Bind("logTail", logProbability);
+        var exponent = scope.Bind("exponent", $"IFERROR({logTail}/{shape},-1E100)");
+        var logSize = scope.Bind("logSize", $"LN(-{logTail})-LN({shape})");
+        useComplement = scope.Bind("useComplement", $"{exponent}>=-0.6931471805599453");
+        var logSpan = scope.Bind("logSpan", $"LN({span})");
+        var power = $"IF({exponent}<-708,EXP({exponent}+{logSpan}),EXP({exponent})*{span})";
+        var remainder = $"IF({logSize}<-708,EXP({logSize}+{logSpan}),"
+            + $"IF({exponent}>-0.001,-{exponent}*{span}*(1+{exponent}*(0.5+{exponent}*(1/6+{exponent}/24))),"
+            + $"STANDARDIZE(1,EXP({exponent}),1)*{span}))";
+        return $"IF({useComplement},{remainder},{power})";
     }
 }

@@ -134,6 +134,8 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("BETAINV(2.5E-308;8192;128)", "_xlfn.SEQUENCE(", true)]
     [InlineData("COM.MICROSOFT.BETA.INV([.A2]/8;[.B2];[.C2];-3;4)", "_xlfn.BETA.INV(", true)]
     [InlineData("BETAINV(1E-100;2;1E-100)", "1E-12", true)]
+    [InlineData("BETAINV(1-2^-53;1;1E308;0;8E307)", "STANDARDIZE(1,EXP(", true)]
+    [InlineData("COM.MICROSOFT.BETA.INV(2.5E-308;1E308;1;-8E307;0)", "STANDARDIZE(1,EXP(", true)]
     [InlineData("ERF([.A2];)", "_xlfn.ERF.PRECISE(", false)]
     [InlineData("ERF(1;1+2^-52)", "EXP(-(", false)]
     [InlineData("ERF(1E-307;1.1E-307)", "*2^512", false)]

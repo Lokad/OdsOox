@@ -143,8 +143,7 @@ internal sealed partial class OpenFormula
                 => CompileFInverse(scope, value, Read(1, "df1"), Read(2, "df2"),
                     call.Name is "LEGACY.FINV" or "COM.MICROSOFT.F.INV.RT", pointwise),
             "BETADIST" or "COM.MICROSOFT.BETA.DIST" => Beta(),
-            "BETAINV" or "COM.MICROSOFT.BETA.INV" => CompileBetaInverse(scope, value, Read(1, "alpha"), Read(2, "beta"),
-                count > 3 ? Read(3, "lower") : "0", count > 4 ? Read(4, "upper") : "1", pointwise),
+            "BETAINV" or "COM.MICROSOFT.BETA.INV" => BetaInverse(),
             "ERF" => Erf(),
             "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
             "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),
@@ -206,6 +205,17 @@ internal sealed partial class OpenFormula
                 }
                 return Read(slot, "c");
             }
+        }
+
+        string BetaInverse()
+        {
+            var alpha = Read(1, "alpha");
+            var beta = Read(2, "beta");
+            var lower = count > 3 ? Read(3, "lower") : "0";
+            var upper = count > 4 ? Read(4, "upper") : "1";
+            return CompileBetaInverse(scope, value, alpha, beta, lower, upper, pointwise, UnitShape(1), UnitShape(2));
+
+            bool UnitShape(int slot) => TrySignedNumericLiteral(call.Arguments[slot], out var shape) && shape == 1;
         }
 
         string FSelector()
