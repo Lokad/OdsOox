@@ -74,6 +74,7 @@ internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns,
 internal sealed record DocumentMaster(string Name, string Layout, string? Next, string? DrawingPage, string Part)
 {
     public PageGeometry? Page { get; set; }
+    public bool PrintChainChecked { get; set; }
 }
 
 internal sealed class DocumentPageStyles : IDisposable
@@ -82,6 +83,7 @@ internal sealed class DocumentPageStyles : IDisposable
     private readonly IMemoryReservation scratch;
     private readonly ConversionContext context;
     private readonly bool gutterAtTop;
+    private readonly bool checkBackgroundPrinting;
     private readonly Dictionary<(TextStyleScope Scope, string Name), Layout> layouts = [];
     private readonly Dictionary<string, DocumentMaster> masters = new(StringComparer.Ordinal);
     private readonly Dictionary<(TextStyleScope Scope, string Name), OdtPageDrawingFill> drawingPages = [];
@@ -97,6 +99,7 @@ internal sealed class DocumentPageStyles : IDisposable
     private bool mixedBackgrounds;
     public DocumentFootnoteSeparator? FootnoteSeparator { get; private set; }
     public string? BackgroundColor { get; private set; }
+    public bool HasSelectedPagePaint { get; private set; }
     public bool MirrorMargins => selectedMirroring == true;
     public bool UsesWordGridMetrics { get; }
     public int? MinimumBodyWidth { get; private set; }
@@ -108,6 +111,7 @@ internal sealed class DocumentPageStyles : IDisposable
     public DocumentPageStyles(DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
     {
         gutterAtTop = settings.GutterAtTop;
+        checkBackgroundPrinting = settings.HasPageBackgroundPrintPolicy;
         UsesWordGridMetrics = settings.UsesWordGridMetrics;
         this.context = context;
         Stories = new(budget, context);
@@ -167,8 +171,22 @@ internal sealed class DocumentPageStyles : IDisposable
 
     public PageGeometry DefaultPage => (defaultPage ??= ResolvePage(new())) with { HeaderFooter = Stories.Any ? HeaderFooterBindings.Empty : null };
 
-    public void SelectPage(PageGeometry page)
+    public void SelectPage(PageGeometry page, string? flowingMaster)
     {
+        if (checkBackgroundPrinting && !HasSelectedPagePaint)
+        {
+            HasSelectedPagePaint = page.Background.Prints;
+            // Writer can switch to a following master when the flow reaches another page.
+            while (!HasSelectedPagePaint && flowingMaster is not null)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var master = masters[flowingMaster];
+                if (master.PrintChainChecked) { break; }
+                master.PrintChainChecked = true;
+                flowingMaster = master.Next;
+                if (flowingMaster is not null) { HasSelectedPagePaint = Master(flowingMaster).Background.Prints; }
+            }
+        }
         var width = page.Width - page.Left - page.Right;
         MinimumBodyWidth = Math.Min(MinimumBodyWidth ?? width, width);
         if (selectedMirroring is null)

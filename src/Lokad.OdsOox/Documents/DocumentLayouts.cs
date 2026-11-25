@@ -91,7 +91,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         if (hasBlock && !current.Columns.Same(page.Columns))
         { End(); current = new(page, page.Columns, "continuous", null) { ProtectionRegion = current.ProtectionRegion }; enabled = true; }
         Final = enabled ? current : null;
-        if (!hasBlock) { pages.SelectPage(page); }
+        if (!hasBlock) { pages.SelectPage(page, activeMaster); }
 
         void Push(Kind kind, DocumentColumns? columns, XmlSourcePosition? protection, bool requiresRange)
         {
@@ -109,7 +109,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             var master = format.MasterPage;
             var firstPage = master is { Length: > 0 } ? !hasBlock || master != activeMaster : !hasBlock && activeMaster is not null;
             var nextPage = master is { Length: > 0 } ? pages.Master(master) : page;
-            pages.SelectPage(nextPage);
+            pages.SelectPage(nextPage, master is { Length: > 0 } ? master : activeMaster);
             if (!table && nextPage.LinePitch is { } pitch && format.Paragraph.SnapToGrid != false
                 && format.Paragraph.LineSpacing is { } spacing
                 && (spacing.Rule == WordLineSpacingRule.Exact || spacing is { Rule: WordLineSpacingRule.Auto, Value: not 240 }
@@ -209,7 +209,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             xml.CheckAttributes((OdfPackage.Text, "master-page-name"));
             context.Grow(memory, checked((explicitPages.Count + 1L) * 4096));
             var page = pages.Master(master);
-            pages.SelectPage(page);
+            pages.SelectPage(page, null);
             MultipleColumns |= page.Columns.Count > 1;
             explicitPages.Add(new(page, page.Columns, "nextPage", null) { FirstPage = master != previous });
             previous = master;

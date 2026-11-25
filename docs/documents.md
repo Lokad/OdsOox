@@ -763,11 +763,14 @@ Pages with one opaque, full-page background use Word's editable page color. Writ
 fills and automatic drawing-page styles linked from a master are supported. A linked fill
 takes precedence, and conflicting local colors require loss permission. Legacy `transparent`,
 drawing `none`, and an empty background-image without local fill clear inherited color.
-LibreOffice documents can use their default paragraph shading as fallback page color.
+LibreOffice documents and documents declaring Writer's `PrintPageBackground` can use
+default paragraph shading as fallback page color.
 An explicit zero-opacity fill leaves the page clear.
 Lossy conversion makes translucent colors opaque, clears fully transparent fills, and omits
 mixed colors and fills clipped to page borders. Linked styles outside the automatic scope,
 background images with content, and other unqualified fills require loss permission.
+`PrintPageBackground` is inactive without source page paint. With paint, its document-level
+policy requires loss permission and Word uses its application print preference.
 
 Automatic different-master changes, side-only pages,
 outer indents, unbalanced columns and conditional/hidden/linked section behavior require

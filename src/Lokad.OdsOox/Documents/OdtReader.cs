@@ -174,7 +174,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         tables.Prepare();
         graphics.Prepare();
         unqualifiedDrawingPolicies = drawingPolicies?.ApplicablePolicies() ?? DrawingPolicies.None;
-        var writerParagraphBackground = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true
+        var writerParagraphBackground = settings.HasPageBackgroundPrintPolicy || properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true
             ? styles.Default.Paragraph.Background?.Color : null;
         pages.Prepare(contentNeeds.PageSequence, writerParagraphBackground);
         links.Prepare();
@@ -230,6 +230,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (!contentNeeds.PageSequence && (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions
             || connectorPlacements is not null))
         { await PlanLayoutsAsync().ConfigureAwait(false); }
+        if (settings.HasPageBackgroundPrintPolicy && pages.HasSelectedPagePaint)
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("PrintPageBackground controls source page paint and has no per-document Word mapping. Lossy conversion uses Word's background print preference."); }
+            finally { context.Part = part; }
+        }
         formModeDeclared |= layouts.HasProtectedSections;
         Notes.Separator = pages.FootnoteSeparator;
         styles.MultipleColumns = layouts.MultipleColumns;

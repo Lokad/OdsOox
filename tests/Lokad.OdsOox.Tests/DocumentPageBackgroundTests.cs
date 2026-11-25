@@ -248,6 +248,112 @@ public sealed class DocumentPageBackgroundTests
         await AssertBackgroundLoss(source, diagnostic, null);
     }
 
+    [Theory]
+    [InlineData("true")]
+    [InlineData(" 0 ")]
+    public async Task BackgroundPrintFlagsAreDormantWhenOnlyAnUnusedMasterPaints(string value)
+    {
+        var fills = DrawingPage("Clear", """draw:fill="none" """) + DrawingPage("Unused", """draw:fill="solid" draw:fill-color="#168654" """);
+        using var baseline = BoundInput("", "Clear", "Unused", fills, "", First);
+        using var source = BoundInput("", "Clear", "Unused", fills, "", First);
+        SetPrintSettings(baseline, "");
+        SetPrintSettings(source, PrintFlag(value));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await DocumentSettingsTests.Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("true", "#ffffff", "", "FFFFFF")]
+    [InlineData("false", "transparent", DefaultShading, "C194D5")]
+    public async Task NativePagePaintKeepsThePrintPolicyDiagnostic(string value, string legacy, string named, string color)
+    {
+        using var source = BoundInput(legacy, "Fill", null, DrawingPage("Fill", """draw:background-size="full" """), named, First);
+        SetPrintSettings(source, PrintFlag(value));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains("PrintPageBackground", error.Diagnostic.Message);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        using var zip = Open(await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        AssertBackground(zip, Read(zip, "word/document.xml"), color);
+    }
+
+    [Theory]
+    [InlineData("""draw:background-size="border" """, "inside the page borders", true)]
+    [InlineData("""draw:opacity="0%" """, "cannot retain drawing fill opacity", false)]
+    public async Task AnOmittedWordFillCanStillHaveSourcePrintPaint(string attributes, string firstDiagnostic, bool prints)
+    {
+        using var source = BoundInput("", "Fill", null, DrawingPage("Fill", """draw:fill="solid" draw:fill-color="#168654" """ + attributes), DefaultShading, First);
+        SetPrintSettings(source, PrintFlag("true"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var zip = Open(await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(prints ? 2 : 1, sink.Diagnostics.Count);
+        Assert.Contains(firstDiagnostic, sink.Diagnostics[0].Message);
+        if (prints) { Assert.Contains("PrintPageBackground", sink.Diagnostics[1].Message); }
+        AssertBackground(zip, Read(zip, "word/document.xml"), null);
+    }
+
+    [Fact]
+    public async Task AnOmittedImageKeepsThePrintPolicyDiagnostic()
+    {
+        const string image = """<style:background-image><office:binary-data>AQID</office:binary-data></style:background-image>""";
+        using var source = Input(null, null, null, First, image, "");
+        SetPrintSettings(source, PrintFlag("false"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var zip = Open(await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Collection(sink.Diagnostics,
+            d => Assert.Contains("background-image", d.Message),
+            d => Assert.Contains("PrintPageBackground", d.Message));
+        AssertBackground(zip, Read(zip, "word/document.xml"), null);
+    }
+
+    [Fact]
+    public async Task ReachableAutomaticMasterPaintKeepsThePrintPolicyDiagnostic()
+    {
+        using var source = Package("<text:p>Body</text:p>", "", """
+            <office:automatic-styles>
+              <style:page-layout style:name="Blank"><style:page-layout-properties/></style:page-layout>
+              <style:page-layout style:name="Green"><style:page-layout-properties fo:background-color="#168654"/></style:page-layout>
+            </office:automatic-styles>
+            <office:master-styles>
+              <style:master-page style:name="Standard" style:page-layout-name="Blank" style:next-style-name="Other"/>
+              <style:master-page style:name="Other" style:page-layout-name="Green" style:next-style-name="Standard"/>
+            </office:master-styles>
+            """);
+        SetPrintSettings(source, PrintFlag("true"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var zip = Open(await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Contains(sink.Diagnostics, d => d.Part == "settings.xml" && d.Message.Contains("PrintPageBackground", StringComparison.Ordinal));
+        AssertBackground(zip, Read(zip, "word/document.xml"), null);
+    }
+
+    [Theory]
+    [InlineData("string", "true", false)]
+    [InlineData("boolean", "sometimes", false)]
+    [InlineData("boolean", "true", true)]
+    public async Task DormantPrintFlagsMustStillBeValidAndUnique(string type, string value, bool duplicate)
+    {
+        using var source = Package("<text:p>Body</text:p>", "", "");
+        var item = DocumentSettingsTests.Item("PrintPageBackground", type, value);
+        SetPrintSettings(source, duplicate ? item + item : item);
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, new()));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+    }
+
+    private static string PrintFlag(string value) => DocumentSettingsTests.Item("PrintPageBackground", "boolean", value);
+
+    private static void SetPrintSettings(MemoryStream source, string flag) => DocumentSettingsTests.AddSettings(source,
+        DocumentSettingsTests.Group("configuration-settings", DocumentSettingsTests.Item("ChartAutoUpdate", "boolean", "false") + flag));
+
     private static async Task AssertBackgroundLoss(MemoryStream source, string message, string? expected)
     {
         var sink = new SpreadsheetConversionTests.DiagnosticSink();

@@ -53,6 +53,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool HasFloatingPictureClippingPolicy { get; private set; }
     public bool NoClippingWithWrapPolygon { get; private set; }
     public bool BackgroundParaOverDrawings { get; private set; }
+    public bool HasPageBackgroundPrintPolicy { get; private set; }
     public bool DisableOffPagePositioning { get; private set; }
     public bool? TableRowKeep { get; private set; }
     public bool? RowHeightIncludesBorders { get; private set; }
@@ -181,6 +182,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.View, "InBrowseMode") => Property.Browse,
                     (Group.View, "ShowRedlineChanges") => Property.ShowChanges,
                     (Group.Configuration, "LoadReadonly") => Property.ReadOnly,
+                    (Group.Configuration, "PrintPageBackground") => Property.PrintPageBackground,
                     (Group.Configuration, "ProtectForm") => Property.ProtectForm,
                     (Group.Configuration, "ProtectBookmarks") => Property.ProtectBookmarks,
                     (Group.Configuration, "ProtectFields") => Property.ProtectFields,
@@ -382,6 +384,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 switch (property)
                 {
                     case Property.Browse: browse = value; break;
+                    case Property.PrintPageBackground: HasPageBackgroundPrintPolicy = true; break;
                     case Property.ReadOnly: recommendReadOnly = value; break;
                     case Property.ProtectForm: protectForm = value; break;
                     case Property.ProtectBookmarks:
@@ -653,7 +656,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     private enum Property
     {
-        None, Browse, ReadOnly, ExternalLeading, UnderlineTrailingSpace,
+        None, Browse, ReadOnly, PrintPageBackground, ExternalLeading, UnderlineTrailingSpace,
         ManualBreak, TableGridHeight, BalanceSpaces, ParagraphSpacing, PrinterLayout,
         GutterAtTop, RelativeTabs, PunctuationKerning, Compression, ShowChanges,
         EmbedFonts, EmbedSystemFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,
