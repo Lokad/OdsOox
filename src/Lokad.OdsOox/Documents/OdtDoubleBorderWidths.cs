@@ -1,47 +1,65 @@
+using System.Numerics;
+
 namespace Lokad.OdsOox;
 
 // ODF orders the components from the content outwards.
-internal readonly record struct OdtDoubleBorderWidths(decimal Inner, decimal Gap, decimal Outer, bool Absolute)
+internal sealed record OdtDoubleBorderWidths(OdtBorderWidth Inner, OdtBorderWidth Gap, OdtBorderWidth Outer, bool Absolute)
 {
-    private const decimal EmusPerEighthPoint = 1587.5m;
-    private const decimal ThreeQuarterPoint = 6 * EmusPerEighthPoint;
-    private const decimal OneAndAHalfPoints = 12 * EmusPerEighthPoint;
-    private const int EmusPerTwip = 635;
+    public const string UnmatchedDiagnostic = "The double-border components have no matching native Word preset. An equal double border keeps the combined width within native bounds.";
+    public const string PixelDiagnostic = "Pixel-based double-border components require loss permission. The generic border width remains in use.";
+    public const string GenericWidthDiagnostic = "The double-border component width is rounded to the supported Word range of 0.25 to 12 points.";
 
-    public long Twips => (long)decimal.Round((Inner + Gap + Outer) / EmusPerTwip, 0, MidpointRounding.AwayFromZero);
+    private const decimal EmusPerEighthPoint = 1587.5m;
+    private const int EmusPerTwip = 635;
+    private static readonly BigInteger EighthPoint = 15875 * BigInteger.Pow(10, 27);
+    private static readonly BigInteger ThreeQuarterPoint = 6 * EighthPoint;
+    private static readonly BigInteger OneAndAHalfPoints = 12 * EighthPoint;
+    private static readonly OdtDoubleBorderWidths Pixels = new(default, default, default, false);
+
+    private decimal Emus => Inner.Emus + Gap.Emus + Outer.Emus;
+    public bool Exact => Inner.Exact && Gap.Exact && Outer.Exact;
+    public BigInteger ScaledEmus => Inner.ScaledEmus + Gap.ScaledEmus + Outer.ScaledEmus;
+    public long Twips => (long)decimal.Round(Emus / EmusPerTwip, 0, MidpointRounding.AwayFromZero);
 
     public static OdtDoubleBorderWidths Read(string value, ConversionContext context)
     {
         var tokens = value.Split((char[]?)null, 4, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length != 3) { context.Invalid("Double-border widths require three positive lengths."); }
-        Span<decimal> widths = stackalloc decimal[3];
+        Span<OdtBorderWidth> widths = stackalloc OdtBorderWidth[3];
         var absolute = true;
         for (var index = 0; index < widths.Length; index++)
         {
             var token = tokens[index].AsSpan();
             if (token.Length < 3 || token[0] == '-' || token[..^2].IndexOfAnyInRange('1', '9') < 0)
             { context.Invalid("Double-border widths require three positive lengths."); }
-            if (OdfDrawingLength.TryReadValue(token, context, out widths[index], "A double-border component width")) { continue; }
+            if (OdfDrawingLength.TryReadValue(token, context, out _, out var number, "A double-border component width"))
+            {
+                widths[index] = new(number, OdfLexical.LengthUnit(token), OdtBorderWidth.IsExact(token[..^2], number));
+                continue;
+            }
             if (!token.EndsWith("px", StringComparison.Ordinal) ||
                 OdfLexical.SignedDecimal(token[..^2], context.CancellationToken) != DecimalSyntax.Valid)
             { context.Invalid("A double-border component length is malformed."); }
             absolute = false;
         }
-        return new(widths[0], widths[1], widths[2], absolute);
+        return absolute ? new(widths[0], widths[1], widths[2], true) : Pixels;
     }
 
-    public (string Style, int Size, bool Exact) Native()
+    public (string Style, int Size, bool Exact) Native(bool reverse)
     {
-        if (Inner == Outer && Inner == Gap && ExactSize(Inner) is { } equal) { return ("double", equal, true); }
-        var outward = Preset(Inner, Gap, Outer, true);
-        if (outward is { } native) { return (native.Style, native.Size, true); }
-        var inward = Preset(Outer, Gap, Inner, false);
-        if (inward is { } reversed) { return (reversed.Style, reversed.Size, true); }
-        var approximation = decimal.Round((Inner + Gap + Outer) / (3 * EmusPerEighthPoint), 0, MidpointRounding.AwayFromZero);
+        if (Exact)
+        {
+            var inner = Inner.ScaledEmus; var gap = Gap.ScaledEmus; var outer = Outer.ScaledEmus;
+            if (reverse) { (inner, outer) = (outer, inner); }
+            if (inner == outer && inner == gap && ExactSize(inner) is { } equal) { return ("double", equal, true); }
+            var preset = Preset(inner, gap, outer, true) ?? Preset(outer, gap, inner, false);
+            if (preset is { } native) { return (native.Style, native.Size, true); }
+        }
+        var approximation = decimal.Round(Emus / (3 * EmusPerEighthPoint), 0, MidpointRounding.AwayFromZero);
         return ("double", (int)Math.Clamp(approximation, 2, 96), false);
     }
 
-    private static (string Style, int Size)? Preset(decimal thin, decimal gap, decimal thick, bool outward)
+    private static (string Style, int Size)? Preset(BigInteger thin, BigInteger gap, BigInteger thick, bool outward)
     {
         if (thin == ThreeQuarterPoint && gap == ThreeQuarterPoint && ExactSize(thick) is { } small)
         { return (outward ? "thinThickSmallGap" : "thickThinSmallGap", small); }
@@ -52,9 +70,9 @@ internal readonly record struct OdtDoubleBorderWidths(decimal Inner, decimal Gap
         return null;
     }
 
-    private static int? ExactSize(decimal width)
+    private static int? ExactSize(BigInteger width)
     {
-        var units = width / EmusPerEighthPoint;
-        return units is >= 2 and <= 96 && decimal.Truncate(units) == units ? (int)units : null;
+        var units = BigInteger.DivRem(width, EighthPoint, out var remainder);
+        return units >= 2 && units <= 96 && remainder.IsZero ? (int)units : null;
     }
 }

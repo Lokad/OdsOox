@@ -847,7 +847,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             deferred = kind == "double" && deferDoubleWidth;
             if (!deferred)
             {
-                context.Unsupported(kind == "double" ? "The double-border component width is rounded to the supported Word range of 0.25 to 12 points."
+                context.Unsupported(kind == "double" ? OdtDoubleBorderWidths.GenericWidthDiagnostic
                     : "The border width is rounded to the supported Word range of 0.25 to 12 points.");
             }
             size = Math.Clamp(size, 2, 96);

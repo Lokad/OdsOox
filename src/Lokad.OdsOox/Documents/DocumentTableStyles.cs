@@ -4,6 +4,13 @@ namespace Lokad.OdsOox;
 
 internal enum DocumentTableFamily { Table, Row, Column, Cell }
 internal readonly record struct DocumentTableStyleKey(DocumentTableFamily Family, TextStyleScope Scope, string Name);
+internal sealed record OdtCellBorderWidths(OdtDoubleBorderWidths? Left, OdtDoubleBorderWidths? Right, OdtDoubleBorderWidths? Top,
+    OdtDoubleBorderWidths? Bottom)
+{
+    public OdtCellBorderWidths Overlay(OdtCellBorderWidths child) =>
+        new(child.Left ?? Left, child.Right ?? Right, child.Top ?? Top, child.Bottom ?? Bottom);
+}
+
 internal readonly record struct WordRowHeight(int? DeclaredSize, bool DeclaredExact, int? MinimumSize, bool? UseOptimalSize)
 {
     public WordRowHeight Overlay(WordRowHeight child) => new(
@@ -36,6 +43,7 @@ internal sealed record WordTablePatch
     public WordBorder? Right { get; init; }
     public WordBorder? Top { get; init; }
     public WordBorder? Bottom { get; init; }
+    public OdtCellBorderWidths? CellBorderWidths { get; init; }
     public int? PaddingLeft { get; init; }
     public int? PaddingRight { get; init; }
     public int? PaddingTop { get; init; }
@@ -49,9 +57,38 @@ internal sealed record WordTablePatch
         LeftMargin = child.LeftMargin ?? LeftMargin, RowHeight = RowHeight.Overlay(child.RowHeight),
         CannotSplit = child.CannotSplit ?? CannotSplit, Fill = child.Fill ?? Fill, Vertical = child.Vertical ?? Vertical,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
+        CellBorderWidths = child.CellBorderWidths is { } widths ? CellBorderWidths?.Overlay(widths) ?? widths : CellBorderWidths,
         PaddingLeft = child.PaddingLeft ?? PaddingLeft, PaddingRight = child.PaddingRight ?? PaddingRight,
         PaddingTop = child.PaddingTop ?? PaddingTop, PaddingBottom = child.PaddingBottom ?? PaddingBottom
     };
+
+    public WordTablePatch ResolveCellBorders(ConversionContext context)
+    {
+        var unmatched = false; var pixels = false; var clamped = false;
+        // Word orders a cell's strokes by page coordinates, regardless of which side owns the edge.
+        var left = Apply(Left, CellBorderWidths?.Left, false);
+        var right = Apply(Right, CellBorderWidths?.Right, true);
+        var top = Apply(Top, CellBorderWidths?.Top, false);
+        var bottom = Apply(Bottom, CellBorderWidths?.Bottom, true);
+        if (unmatched) { context.Unsupported(OdtDoubleBorderWidths.UnmatchedDiagnostic); }
+        if (pixels) { context.Unsupported(OdtDoubleBorderWidths.PixelDiagnostic); }
+        if (clamped) { context.Unsupported(OdtDoubleBorderWidths.GenericWidthDiagnostic); }
+        return CellBorderWidths is null ? this : this with { Left = left, Right = right, Top = top, Bottom = bottom, CellBorderWidths = null };
+
+        WordBorder? Apply(WordBorder? border, OdtDoubleBorderWidths? widths, bool reverse)
+        {
+            if (border is not { Style: "double" }) { return border; }
+            if (widths is not { Absolute: true })
+            {
+                pixels |= widths is not null;
+                clamped |= border.DeferredWidthWarning;
+                return widths is null ? border : border with { SourceComponents = widths };
+            }
+            var (style, size, exact) = widths.Native(reverse);
+            unmatched |= !exact;
+            return new(style, size, border.Color) { SourceComponents = widths };
+        }
+    }
 }
 
 internal sealed record WordTableInstanceStyle(string Id, string Name);
@@ -114,7 +151,7 @@ internal sealed class DocumentTableStyles : IDisposable
         // Definition patches already own their strings. This owner admits actual combinations,
         // immutable result copies and dictionary growth/overlap, never processed cell history.
         Admit(4096);
-        var result = Default(DocumentTableFamily.Cell).Overlay(key.Column).Overlay(key.Row).Overlay(key.Cell);
+        var result = Default(DocumentTableFamily.Cell).Overlay(key.Column).Overlay(key.Row).Overlay(key.Cell).ResolveCellBorders(context);
         cellFormats.Add(key, result); return result;
     }
 

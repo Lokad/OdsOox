@@ -7,6 +7,7 @@ namespace Lokad.OdsOox;
 internal sealed record WordBorder(string Style, int Size, string? Color)
 {
     public OdtBorderWidth? SourceWidth { get; init; }
+    public OdtDoubleBorderWidths? SourceComponents { get; init; }
     public bool DeferredWidthWarning { get; init; }
     public bool Visible => Size > 0 && Style is not ("nil" or "none");
 

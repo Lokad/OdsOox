@@ -497,12 +497,19 @@ inherits independently. The nearest height or minimum applies. Optimal rows
 grow with content and retain inherited minima. Fixed heights round to at least
 one twip. Heights are limited to 31,680 twips.
 
-Collapsing borders select the wider shared edge by exact decimal lengths
-before rounding. Excess precision fails. Separating borders and merged edges
-without a uniform native assignment require loss permission. Double borders
-divide the total into two strokes and a gap, with each component rounded to
-eighth-points in the supported 0.25–12 pt range. Other ratios and sizes require
-loss permission. Native ownership and editor widths can differ.
+Collapsing borders select the wider shared edge by exact decimal lengths before
+rounding. Explicit double-border components supply that total and map to
+editable Word presets. Side declarations override the shorthand. The
+converter maps stroke order to Word's physical coordinates independently
+of which cell carries the edge. Unmatched components require loss permission
+and use an equal double border. Pixel components require loss permission and
+use the generic width.
+Without explicit components, the generic width divides equally between the
+two strokes and gap, within 0.25–12 pt per component. Excess comparison
+precision fails. Separating borders and merged edges without a supported
+native assignment require loss permission. At merged boundaries with
+explicit components the converter avoids competing partial borders that
+Word can draw as separate strokes.
 
 Table formulas and types, covered-cell content and styles, noncontiguous
 headers and weights without a total width require diagnosed loss.

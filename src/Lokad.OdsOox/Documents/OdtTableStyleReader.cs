@@ -74,6 +74,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
     {
         var patch = new WordTablePatch();
         WordBorder? all = null;
+        OdtDoubleBorderWidths? allWidths = null, leftWidths = null, rightWidths = null, topWidths = null, bottomWidths = null;
         int? padding = null;
         int? exactHeight = null;
         int? minimumHeight = null;
@@ -157,7 +158,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
             { patch = patch with { Fill = value == "transparent" ? "auto" : Color(value) }; }
             else if (ns == Fo && family is DocumentTableFamily.Table or DocumentTableFamily.Cell && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom")
             {
-                var border = properties.ReadBorder(value, "document table", false);
+                var border = properties.ReadBorder(value, "document table", family == DocumentTableFamily.Cell);
                 switch (name)
                 {
                     case "border": all = border; break;
@@ -166,6 +167,19 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                     case "border-top": patch = patch with { Top = border }; break;
                     case "border-bottom": patch = patch with { Bottom = border }; break;
                     default: Unsupported(); break;
+                }
+            }
+            else if (ns == Style && family == DocumentTableFamily.Cell && name is "border-line-width" or "border-line-width-left"
+                or "border-line-width-right" or "border-line-width-top" or "border-line-width-bottom")
+            {
+                var widths = OdtDoubleBorderWidths.Read(value, context);
+                switch (name)
+                {
+                    case "border-line-width-left": leftWidths = widths; break;
+                    case "border-line-width-right": rightWidths = widths; break;
+                    case "border-line-width-top": topWidths = widths; break;
+                    case "border-line-width-bottom": bottomWidths = widths; break;
+                    default: allWidths = widths; break;
                 }
             }
             else if (ns == Fo && family == DocumentTableFamily.Cell && name is "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom")
@@ -200,6 +214,8 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
         return patch with
         {
             Left = patch.Left ?? all, Right = patch.Right ?? all, Top = patch.Top ?? all, Bottom = patch.Bottom ?? all,
+            CellBorderWidths = allWidths is null && leftWidths is null && rightWidths is null && topWidths is null && bottomWidths is null
+                ? null : new(leftWidths ?? allWidths, rightWidths ?? allWidths, topWidths ?? allWidths, bottomWidths ?? allWidths),
             PaddingLeft = patch.PaddingLeft ?? padding, PaddingRight = patch.PaddingRight ?? padding,
             PaddingTop = patch.PaddingTop ?? padding, PaddingBottom = patch.PaddingBottom ?? padding
         };

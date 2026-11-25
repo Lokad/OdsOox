@@ -7,12 +7,24 @@ namespace Lokad.OdsOox;
 // the rational cross products to fewer than 256 bits, independently of source token length.
 internal readonly record struct OdtBorderWidth(decimal Number, OdfLengthUnit Unit, bool Exact)
 {
-    public decimal Emus
+    public decimal Emus => Number * EmusPerUnit;
+
+    private int EmusPerUnit
     {
         get
         {
             var (numerator, denominator) = Factor(Unit);
-            return Number * (numerator * (12700 / denominator));
+            return numerator * (12700 / denominator);
+        }
+    }
+
+    // A decimal length in EMUs scaled by 10^28 has an integer coefficient.
+    public BigInteger ScaledEmus
+    {
+        get
+        {
+            var (coefficient, scale) = Coefficient(Number);
+            return coefficient * EmusPerUnit * BigInteger.Pow(10, 28 - scale);
         }
     }
 

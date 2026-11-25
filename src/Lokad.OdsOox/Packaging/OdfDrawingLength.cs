@@ -27,6 +27,10 @@ internal static class OdfDrawingLength
         => TryReadValue(value.AsSpan(), context, out result, subject);
 
     public static bool TryReadValue(ReadOnlySpan<char> value, ConversionContext context, out decimal result, string subject)
+        => TryReadValue(value, context, out result, out _, subject);
+
+    public static bool TryReadValue(ReadOnlySpan<char> value, ConversionContext context, out decimal result,
+        out decimal number, string subject)
     {
         var text = value.Trim();
         var factor = OdfLexical.LengthUnit(text) switch
@@ -35,12 +39,13 @@ internal static class OdfDrawingLength
             OdfLengthUnit.Point => 12700m, OdfLengthUnit.Pica => 152400m, _ => 0m
         };
         result = 0;
+        number = 0;
         if (factor == 0) { return false; }
         var lexical = text[..^2];
         var syntax = OdfLexical.SignedDecimal(lexical, context.CancellationToken);
         if (syntax == DecimalSyntax.Invalid) { context.Invalid(subject + " is malformed."); }
         if (syntax == DecimalSyntax.MissingDigits) { context.Invalid(subject + " requires a number."); }
-        if (!decimal.TryParse(lexical, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
+        if (!decimal.TryParse(lexical, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number)
             // A center can lie beyond the coordinate bound while its top-left and
             // diameter still fit. Twice the range covers every representable ellipse.
             || number < 2m * MinCoordinate / factor || number > 2m * MaxCoordinate / factor)

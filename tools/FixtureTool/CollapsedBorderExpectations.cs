@@ -11,6 +11,10 @@ public static class CollapsedBorderExpectations
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private sealed record Border(string Style, int Size, string? Color);
+    private readonly record struct DoubleWidths(decimal First, decimal Gap, decimal Second)
+    {
+        public DoubleWidths Reverse() => new(Second, Gap, First);
+    }
     private sealed record Cell(XElement Xml, XElement Row, int Identity);
     private static readonly Border None = new("none", 0, null);
 
@@ -78,10 +82,8 @@ public static class CollapsedBorderExpectations
                 var actual = first is not null && second is not null && first.Identity == second.Identity ? None
                     : Winner(Get(first, vertical ? "right" : "bottom", vertical ? c == columns : r == rows.Length),
                         Get(second, vertical ? "left" : "top", vertical ? c == 0 : r == 0));
-                var expectedStyle = edge.GetProperty("style").GetString(); var width = edge.GetProperty("widthPoints").GetDecimal(); var color = edge.GetProperty("color").GetString()?.ToUpperInvariant();
-                var actualWidth = actual.Size * (actual.Style == "double" ? 3m : 1m) / 8;
-                var tolerance = expectedStyle == "none" ? 0 : expectedStyle == "double" ? 3m / 16 : 1m / 16;
-                if (actual.Style != expectedStyle || actual.Color != color || Math.Abs(actualWidth - width) > tolerance)
+                var color = edge.GetProperty("color").GetString()?.ToUpperInvariant();
+                if (actual.Color != color || !Matches(actual, edge))
                 { errors.Add("Visible collapsed border differs: " + caption + " " + edge.GetProperty("axis").GetString() + " " + r + "," + c); }
             }
 
@@ -113,10 +115,11 @@ public static class CollapsedBorderExpectations
                 {
                     var style = (string?)node?.Attribute(W + "val"); if (node is null || style == "none") { continue; }
                     if (style == "nil") { return new("nil", 0, null); }
-                    if (style is not ("single" or "double" or "dotted" or "dashed")) { errors.Add("An edge uses an unqualified native border style."); }
                     if (!int.TryParse((string?)node.Attribute(W + "sz"), NumberStyles.None, CultureInfo.InvariantCulture, out var size)) { errors.Add("A visible native border has no qualified width."); }
                     if (node.Attribute(W + "themeColor") is not null) { errors.Add("A native themed border is unqualified by this reader."); }
-                    return new(style ?? "", size, ((string?)node.Attribute(W + "color"))?.ToUpperInvariant());
+                    var border = new Border(style ?? "", size, ((string?)node.Attribute(W + "color"))?.ToUpperInvariant());
+                    if (Weight(border) == 0) { errors.Add("An edge uses an unqualified native border style or width."); }
+                    return border;
                 }
                 return None;
             }
@@ -131,9 +134,52 @@ public static class CollapsedBorderExpectations
             if (a.Style == "nil" || b.Style == "nil") { return None; }
             if (a == None) { return b; } if (b == None || a == b) { return a; }
             var first = Weight(a); var second = Weight(b);
-            if (first == second) { errors.Add("A native edge has an unqualified style/color weight tie."); return a; }
+            if (first == second)
+            {
+                var equivalent = Components(a) is { } widths && a.Color == b.Color && widths == Components(b);
+                if (!equivalent)
+                { errors.Add("A native edge has an unqualified style/color weight tie."); }
+                return a;
+            }
             return first > second ? a : b;
         }
-        static int Weight(Border value) => value.Style is "dotted" or "dashed" ? 1 : value.Size * (value.Style == "double" ? 3 : 1);
     }
+
+    private static bool Matches(Border actual, JsonElement wanted)
+    {
+        if (wanted.TryGetProperty("components", out var components))
+        {
+            // The intent gives strokes in left-to-right or top-to-bottom order.
+            var expected = new DoubleWidths(components.GetProperty("first").GetDecimal(),
+                components.GetProperty("gap").GetDecimal(), components.GetProperty("second").GetDecimal());
+            return Components(actual) == expected;
+        }
+        var style = wanted.GetProperty("style").GetString();
+        var width = wanted.GetProperty("widthPoints").GetDecimal();
+        var actualWidth = actual.Size * (actual.Style == "double" ? 3m : 1m) / 8;
+        var tolerance = style == "none" ? 0 : style == "double" ? 3m / 16 : 1m / 16;
+        return actual.Style == style && Math.Abs(actualWidth - width) <= tolerance;
+    }
+
+    private static DoubleWidths? Components(Border border)
+    {
+        var size = border.Size / 8m;
+        var widths = border.Style switch
+        {
+            "double" => new DoubleWidths(size, size, size),
+            "thinThickSmallGap" or "thickThinSmallGap" => new(size, 0.75m, 0.75m),
+            "thinThickMediumGap" or "thickThinMediumGap" => new(size, size / 2, size / 2),
+            "thinThickLargeGap" or "thickThinLargeGap" => new(1.5m, size, 0.75m),
+            _ => (DoubleWidths?)null
+        };
+        return border.Style.StartsWith("thickThin", StringComparison.Ordinal) ? widths?.Reverse() : widths;
+    }
+
+    private static int Weight(Border value) => value.Style switch
+    {
+        "single" => value.Size, "dotted" or "dashed" => 1, "double" => value.Size * 3,
+        "thinThickSmallGap" => value.Size * 11, "thickThinSmallGap" => value.Size * 12,
+        "thinThickMediumGap" => value.Size * 14, "thickThinMediumGap" => value.Size * 15,
+        "thinThickLargeGap" => value.Size * 17, "thickThinLargeGap" => value.Size * 18, _ => 0
+    };
 }

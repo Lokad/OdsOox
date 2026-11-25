@@ -261,7 +261,13 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
     }
 
     private static long Inset(int? padding, WordBorder? border)
-        => (padding ?? 0L) + ((border?.Size ?? 0) * 5L + 1) / 2;
+    {
+        var size = border?.Size ?? 0;
+        var stroke = border?.SourceComponents is { Absolute: true } widths
+            ? Math.Max(widths.Twips, border.Style == "double" ? (size * 15L + 1) / 2 : 0)
+            : (size * 5L + 1) / 2;
+        return (padding ?? 0L) + stroke;
+    }
 
     private Merge? Active(int column) => merges[column] is { } merge && merge.EndRow >= rowNumber ? merge : null;
 

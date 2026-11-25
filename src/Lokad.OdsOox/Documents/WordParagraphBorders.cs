@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 internal readonly record struct WordParagraphBorderSide(WordBorder? Stroke, int? Padding, OdtDoubleBorderWidths? Widths)
 {
     private (string Style, int Size, bool Exact)? NativeWidths { get; } =
-        Stroke?.Style == "double" && Widths is { Absolute: true } physical ? physical.Native() : null;
+        Stroke?.Style == "double" && Widths is { Absolute: true } physical ? physical.Native(false) : null;
     public WordBorder? NativeStroke => NativeWidths is { } width && Stroke is { } stroke
         ? stroke with { Style = width.Style, Size = width.Size } : Stroke;
     public bool Visible => Stroke?.Visible == true;
@@ -15,7 +15,8 @@ internal readonly record struct WordParagraphBorderSide(WordBorder? Stroke, int?
     public bool HasClampedImplicitWidth => NativeWidths is null && Stroke?.DeferredWidthWarning == true;
     public int Space => Math.Min(31, (int)((Padding.GetValueOrDefault() + 10L) / 20));
     public long Inset => Padding.GetValueOrDefault() +
-        (NativeWidths is not null ? Widths.GetValueOrDefault().Twips : Stroke is { Visible: true, SourceWidth: { } width } ? width.Twips : 0);
+        (NativeWidths is not null && Widths is { } components ? components.Twips :
+            Stroke is { Visible: true, SourceWidth: { } width } ? width.Twips : 0);
     public WordParagraphBorderSide Overlay(WordParagraphBorderSide child) =>
         new(child.Stroke ?? Stroke, child.Padding ?? Padding, child.Widths ?? Widths);
     public bool InheritsFrom(WordParagraphBorderSide parent) =>
@@ -44,11 +45,11 @@ internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBor
     public void Validate(ConversionContext context)
     {
         if (Top.HasUnmatchedWidths || Left.HasUnmatchedWidths || Bottom.HasUnmatchedWidths || Right.HasUnmatchedWidths)
-        { context.Unsupported("The double-border components have no matching native Word preset. An equal double border keeps the combined width within native bounds."); }
+        { context.Unsupported(OdtDoubleBorderWidths.UnmatchedDiagnostic); }
         if (Top.HasPixelWidths || Left.HasPixelWidths || Bottom.HasPixelWidths || Right.HasPixelWidths)
-        { context.Unsupported("Pixel-based double-border components require loss permission. The generic border width remains in use."); }
+        { context.Unsupported(OdtDoubleBorderWidths.PixelDiagnostic); }
         if (Top.HasClampedImplicitWidth || Left.HasClampedImplicitWidth || Bottom.HasClampedImplicitWidth || Right.HasClampedImplicitWidth)
-        { context.Unsupported("The double-border component width is rounded to the supported Word range of 0.25 to 12 points."); }
+        { context.Unsupported(OdtDoubleBorderWidths.GenericWidthDiagnostic); }
         if (Top.Visible && Top.Padding > 620 || Left.Visible && Left.Padding > 620 ||
             Bottom.Visible && Bottom.Padding > 620 || Right.Visible && Right.Padding > 620)
         { context.Unsupported("A paragraph border inset exceeds 31 points. Its native border distance is shortened."); }
