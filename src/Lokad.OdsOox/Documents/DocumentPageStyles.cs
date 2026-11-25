@@ -30,7 +30,8 @@ internal sealed record PagePatch
     public HeaderFooterPatch? Footer { get; init; }
     public DocumentFootnoteSeparator? FootnoteSeparator { get; init; }
     public OdtPageBorders? Borders { get; init; }
-    public WordBackground? Background { get; init; }
+    public PageBackground? Background { get; init; }
+    public bool? BackgroundImage { get; init; }
     public PagePatch Overlay(PagePatch child) => new()
     {
         Width = child.Width ?? Width, Height = child.Height ?? Height, Left = child.Left ?? Left, Right = child.Right ?? Right,
@@ -42,7 +43,7 @@ internal sealed record PagePatch
         Footer = child.Footer is null ? Footer : Footer?.Overlay(child.Footer) ?? child.Footer,
         FootnoteSeparator = child.FootnoteSeparator ?? FootnoteSeparator,
         Borders = child.Borders is null ? Borders : Borders?.Overlay(child.Borders) ?? child.Borders,
-        Background = child.Background ?? Background
+        Background = child.Background ?? Background, BackgroundImage = child.BackgroundImage ?? BackgroundImage
     };
 }
 
@@ -58,7 +59,11 @@ internal sealed record PageGeometry(int Width, int Height, int Left, int Right, 
     public HeaderFooterBindings? HeaderFooter { get; init; }
     public DocumentFootnoteSeparator? FootnoteSeparator { get; init; }
     public WordPageBorders? Borders { get; init; }
-    public string? BackgroundColor { get; init; }
+    public PageBackground Background { get; init; }
+    public string? BackgroundColor => Background.Color;
+
+    public bool Same(PageGeometry other) => BackgroundColor == other.BackgroundColor
+        && (this with { Columns = other.Columns, Background = other.Background }) == other && Columns.Same(other.Columns);
 }
 internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns, string Start, int? NumberStart)
 {
@@ -82,6 +87,7 @@ internal sealed class DocumentPageStyles : IDisposable
     private readonly Dictionary<(TextStyleScope Scope, string Name), OdtPageDrawingFill> drawingPages = [];
     private readonly Dictionary<(TextStyleScope Scope, string Name), SectionStyle> sections = [];
     private PagePatch? standard;
+    private string? paragraphBackground;
     private PageGeometry? defaultPage;
     private SectionStyle? standardSection;
     private long retained;
@@ -94,7 +100,7 @@ internal sealed class DocumentPageStyles : IDisposable
     public bool MirrorMargins => selectedMirroring == true;
     public bool UsesWordGridMetrics { get; }
     public int? MinimumBodyWidth { get; private set; }
-    public bool HasPageSettings => standard is not null || InitialMaster is not null || Stories.Any || LineNumbering?.Enabled == true;
+    public bool HasPageSettings => standard is not null || InitialMaster is not null || Stories.Any || LineNumbering?.Enabled == true || paragraphBackground is not null;
     public string? InitialMaster { get; private set; }
     public DocumentStories Stories { get; }
     public DocumentLineNumbering? LineNumbering { get; private set; }
@@ -209,10 +215,15 @@ internal sealed class DocumentPageStyles : IDisposable
                     var local = layout.Patch.Background;
                     var conflict = local is null ? null
                         : "Conflicting layout and master-page drawing backgrounds use the bound fill in lossy conversion.";
-                    page = page with { BackgroundColor = fill.Apply(local ?? standard?.Background, conflict, context)?.Color };
+                    var background = fill.Apply(local ?? standard?.Background, conflict, context);
+                    var image = !fill.ClearsImage && (layout.Patch.BackgroundImage ?? standard?.BackgroundImage) == true;
+                    page = page with { Background = ResolveBackground(background, image) };
                 }
                 else if (drawingPages.ContainsKey((TextStyleScope.Named, drawing)))
-                { context.Unsupported("A master page drawing style outside the automatic style scope has no qualified mapping. Lossy conversion retains the layout background."); }
+                {
+                    context.Unsupported("A master page drawing style outside the automatic style scope has no qualified mapping. Lossy conversion retains the layout background.");
+                    page = page with { Background = page.Background with { Paint = PagePaint.Unmapped } };
+                }
                 else { context.Invalid("A master page drawing style reference is missing or outside its styles.xml scope."); }
             }
             finally { context.Part = part; }
@@ -231,8 +242,9 @@ internal sealed class DocumentPageStyles : IDisposable
         return ResolveSection(value) ?? fallback;
     }
 
-    public void Prepare(bool explicitPages)
+    public void Prepare(bool explicitPages, string? writerParagraphBackground)
     {
+        paragraphBackground = writerParagraphBackground;
         _ = DefaultPage;
         foreach (var layout in layouts.Values)
         {
@@ -246,7 +258,7 @@ internal sealed class DocumentPageStyles : IDisposable
             if (master.Next is { } next)
             {
                 var following = Master(next);
-                if (!explicitPages && !((page with { Columns = following.Columns }) == following && page.Columns.Same(following.Columns)))
+                if (!explicitPages && !page.Same(following))
                 { context.Part = master.Part; context.Unsupported("Automatic master-page changes with different page/header/footer properties require pagination and are omitted; explicit master assignments remain mapped."); }
             }
         }
@@ -262,7 +274,7 @@ internal sealed class DocumentPageStyles : IDisposable
         { HeaderLayout = effective.Header?.Resolve(), FooterLayout = effective.Footer?.Resolve(),
             LinePitch = effective.LinePitch is > 0 ? effective.LinePitch : null,
             Gutter = effective.Gutter ?? 0, GutterAtTop = gutterAtTop, RightGutter = effective.RightGutter == true, Mirrored = effective.Mirrored == true,
-            FootnoteSeparator = effective.FootnoteSeparator, BackgroundColor = effective.Background?.Color };
+            FootnoteSeparator = effective.FootnoteSeparator, Background = ResolveBackground(effective.Background, effective.BackgroundImage) };
         if (page.Width is < 1 or > 31680 || page.Height is < 1 or > 31680)
         { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page dimensions exceed Word's positive 22-inch range."); }
         if ((long)page.Left + page.Right >= page.Width || (long)page.Top + page.Bottom >= page.Height)
@@ -283,6 +295,14 @@ internal sealed class DocumentPageStyles : IDisposable
             finally { context.Part = previous; }
         }
         return page;
+    }
+
+    private PageBackground ResolveBackground(PageBackground? background, bool? image)
+    {
+        var fill = background.GetValueOrDefault();
+        if (image == true) { return fill with { Paint = PagePaint.Unmapped }; }
+        // Writer uses the default paragraph brush when there is no page fill.
+        return fill is { Color: null, Paint: PagePaint.None } ? new(paragraphBackground, PagePaint.None) : fill;
     }
 
     private sealed class Layout(PagePatch patch)

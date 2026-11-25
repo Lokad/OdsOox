@@ -141,7 +141,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 context.Unsupported("Writer ignores this initial single-column break. Lossy conversion keeps the first block on the first page without the editable break.");
                 jump = null;
             }
-            var samePage = SamePage(page, nextPage);
+            var samePage = page.Same(nextPage);
             if (jump == "nextColumn" && samePage && current.ProtectionRegion == protection
                 && current.Columns.Separator != columns.Separator && current.Columns.SameGeometry(columns))
             {
@@ -224,7 +224,6 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         return result;
     }
 
-    private static bool SamePage(PageGeometry first, PageGeometry second) => (first with { Columns = second.Columns }) == second && first.Columns.Same(second.Columns);
     public void Dispose() => memory.Dispose();
     private enum Kind { Block, List, Item }
 }

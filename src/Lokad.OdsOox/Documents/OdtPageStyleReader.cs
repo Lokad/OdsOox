@@ -39,9 +39,11 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     seen = true;
                     patch = patch.Overlay(ReadPageProperties(xml));
                     var children = await ReadLayoutContentAsync(xml, true).ConfigureAwait(false);
-                    patch = patch with { Columns = children.Columns, FootnoteSeparator = children.Separator };
-                    if (children.ClearBackground && patch.Background is null)
-                    { patch = patch with { Background = new WordBackground(null) }; }
+                    patch = patch with { Columns = children.Columns, FootnoteSeparator = children.Separator, BackgroundImage = children.BackgroundImage };
+                    if (children.BackgroundImage == false && patch.Background is null)
+                    { patch = patch with { Background = new PageBackground(null, PagePaint.None) }; }
+                    if (children.UnmappedPaint)
+                    { patch = patch with { Background = new PageBackground(patch.Background?.Color, PagePaint.Unmapped) }; }
                 }
                 else if (xml.Is(Style, "header-style") || xml.Is(Style, "footer-style"))
                 {
@@ -62,8 +64,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
     public async Task ReadDrawingPageAsync(XmlPart xml, TextStyleScope scope)
     {
         var name = Required(xml.Reader.GetAttribute("name", Style));
-        xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Style, "family"));
-        OdtPageDrawingFill fill = default;
+        var mapped = xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Style, "family"));
+        var fill = new OdtPageDrawingFill { HasUnmappedProperties = !mapped };
         var seen = false;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
@@ -75,19 +77,22 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 {
                     if (seen) { context.Invalid("Drawing-page properties are duplicated."); }
                     seen = true;
-                    fill = ReadProperties();
+                    fill = ReadProperties(fill);
                     await xml.ConsumeEmptyAsync().ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
-                { xml.Unsupported("This drawing-page style group has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                {
+                    xml.Unsupported("This drawing-page style group has no preservation mapping.");
+                    fill = fill with { HasUnmappedProperties = true };
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a drawing-page style."); }
             }
         }
         pages.AddDrawingPage(scope, name, fill);
 
-        OdtPageDrawingFill ReadProperties()
+        OdtPageDrawingFill ReadProperties(OdtPageDrawingFill result)
         {
-            OdtPageDrawingFill result = default;
             var reader = xml.Reader;
             if (!reader.MoveToFirstAttribute()) { return result; }
             do
@@ -100,7 +105,11 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     if (value is not ("full" or "border")) { context.Invalid("The drawing-page background size is invalid."); }
                     result = result with { BorderOnly = value == "border" };
                 }
-                else { xml.Unsupported("This drawing-page property has no preservation mapping."); }
+                else
+                {
+                    xml.Unsupported("This drawing-page property has no preservation mapping.");
+                    result = result with { HasUnmappedProperties = true };
+                }
             } while (reader.MoveToNextAttribute());
             reader.MoveToElement();
             return result;
@@ -190,7 +199,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         bool? writingRight = null;
         OdtPageBorderSide box = default, top = default, left = default, bottom = default, right = default;
         OdfShadow? shadow = null;
-        WordBackground? legacyBackground = null;
+        PageBackground? legacyBackground = null;
         OdtPageDrawingFill drawingFill = default;
         if (!xml.Reader.MoveToFirstAttribute()) { return patch; }
         do
@@ -221,11 +230,11 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             { shadow = OdfShadow.Read(value, "page shadow", context); }
             else if (ns == Fo && name == "background-color")
             {
-                if (value == "transparent") { legacyBackground = new WordBackground(null); }
+                if (value == "transparent") { legacyBackground = new PageBackground(null, PagePaint.None); }
                 else
                 {
                     if (!OdfLexical.TryRgbColor(value, out var color)) { context.Invalid("The page background color is invalid."); }
-                    legacyBackground = new WordBackground(color);
+                    legacyBackground = new PageBackground(color, PagePaint.None);
                 }
             }
             else if (ns == Draw && drawingFill.TryRead(name, value, context, out var paint)) { drawingFill = paint; }
@@ -263,7 +272,11 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 if (height is not null && value.AsSpan(0, value.Length - 2).IndexOfAnyInRange('1', '9') >= 0)
                 { xml.Unsupported("Finite maximum footnote-area heights have no qualified native mapping and are omitted."); }
             }
-            else { xml.Unsupported("This page layout property and its behavior have no mapping and are omitted."); }
+            else
+            {
+                xml.Unsupported("This page layout property and its behavior have no mapping and are omitted.");
+                if (ns == Draw) { drawingFill = drawingFill with { HasUnmappedProperties = true }; }
+            }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         if (gutter is not null && legacyGutter is not null && gutter != legacyGutter)
@@ -366,14 +379,15 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         xml.Reader.MoveToElement();
     }
 
-    private async Task<(DocumentColumns? Columns, DocumentFootnoteSeparator? Separator, bool ClearBackground)> ReadLayoutContentAsync(XmlPart xml, bool page)
+    private async Task<(DocumentColumns? Columns, DocumentFootnoteSeparator? Separator, bool? BackgroundImage, bool UnmappedPaint)> ReadLayoutContentAsync(XmlPart xml, bool page)
     {
         DocumentColumns? columns = null;
         DocumentFootnoteSeparator? separator = null;
         bool? emptyBackgroundImage = null;
+        var unmappedPaint = false;
         var seenSeparator = false;
         var depth = xml.Reader.Depth;
-        if (xml.Reader.IsEmptyElement) { return (null, null, false); }
+        if (xml.Reader.IsEmptyElement) { return (null, null, null, false); }
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
@@ -431,10 +445,14 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 emptyBackgroundImage = await ReadEmptyBackgroundImageAsync(xml).ConfigureAwait(false);
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
-            { xml.Unsupported("This page/section property group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            {
+                xml.Unsupported("This page/section property group and its behavior are omitted.");
+                unmappedPaint |= page && (xml.Reader.NamespaceURI == Draw || xml.Is(Style, "background-fill"));
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected page/section property text."); }
         }
-        return (columns, separator, emptyBackgroundImage == true);
+        return (columns, separator, emptyBackgroundImage is null ? null : !emptyBackgroundImage.Value, unmappedPaint);
         int Margin(string name)
         {
             var margin = xml.Reader.GetAttribute(name, Fo) is { } value ? properties.Length(value.Trim(), 20, true) ?? 0 : 0;

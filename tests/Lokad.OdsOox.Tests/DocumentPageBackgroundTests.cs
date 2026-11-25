@@ -8,6 +8,10 @@ public sealed class DocumentPageBackgroundTests
 {
     private const string First = """<text:p text:style-name="First">First page</text:p>""";
     private const string Second = """<text:p text:style-name="Second">Second page</text:p>""";
+    private const string Writer = "LibreOffice/26.8.2.2";
+    private const string DefaultShading = """
+        <style:default-style style:family="paragraph"><style:paragraph-properties fo:background-color="#c194d5"/></style:default-style>
+        """;
 
     [Theory]
     [InlineData("#a1B2c3", "#A1B2C3", null, true, "A1B2C3")]
@@ -208,6 +212,40 @@ public sealed class DocumentPageBackgroundTests
         Assert.Equal("styles.xml", error.Diagnostic.Part);
         Assert.Contains(message, error.Diagnostic.Message);
         Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+    }
+
+    [Theory]
+    [InlineData(Writer, "", """draw:background-size="full" """, "C194D5")]
+    [InlineData("OtherEditor", "", """draw:background-size="full" """, null)]
+    [InlineData(Writer, "transparent", """draw:fill="none" """, "C194D5")]
+    [InlineData(Writer, "#168654", """draw:background-size="full" """, "168654")]
+    public async Task WriterParagraphDefaultPaintFillsThePageBehindParagraphShading(string generator, string legacy,
+        string attributes, string? expected)
+    {
+        using var source = BoundInput(legacy, "Fill", null, DrawingPage("Fill", attributes), DefaultShading, First);
+        MetadataTestPackages.WithMetadata(source, $"<meta:generator>{generator}</meta:generator>");
+        using var zip = Open(await ConvertBytes(source));
+        AssertBackground(zip, Read(zip, "word/document.xml"), expected);
+        Assert.Contains(Read(zip, "word/styles.xml").Descendants(W + "shd"), shd => (string?)shd.Attribute(W + "fill") == "C194D5");
+    }
+
+    [Fact]
+    public async Task WriterParagraphDefaultPaintAlsoAppliesWithoutPageLayouts()
+    {
+        using var source = Package("<text:p>Body</text:p>", "", "<office:styles>" + DefaultShading + "</office:styles>");
+        MetadataTestPackages.WithMetadata(source, $"<meta:generator>{Writer}</meta:generator>");
+        using var zip = Open(await ConvertBytes(source));
+        AssertBackground(zip, Read(zip, "word/document.xml"), "C194D5");
+    }
+
+    [Theory]
+    [InlineData("""draw:opacity="0%" """, "cannot retain drawing fill opacity")]
+    [InlineData("""draw:background-size="border" """, "inside the page borders")]
+    public async Task ADrawnFillCanSuppressWriterParagraphDefaultPaint(string attributes, string diagnostic)
+    {
+        using var source = BoundInput("", "Fill", null, DrawingPage("Fill", """draw:fill="solid" draw:fill-color="#168654" """ + attributes), DefaultShading, First);
+        MetadataTestPackages.WithMetadata(source, $"<meta:generator>{Writer}</meta:generator>");
+        await AssertBackgroundLoss(source, diagnostic, null);
     }
 
     private static async Task AssertBackgroundLoss(MemoryStream source, string message, string? expected)

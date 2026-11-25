@@ -174,7 +174,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         tables.Prepare();
         graphics.Prepare();
         unqualifiedDrawingPolicies = drawingPolicies?.ApplicablePolicies() ?? DrawingPolicies.None;
-        pages.Prepare(contentNeeds.PageSequence);
+        var writerParagraphBackground = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true
+            ? styles.Default.Paragraph.Background?.Color : null;
+        pages.Prepare(contentNeeds.PageSequence, writerParagraphBackground);
         links.Prepare();
         if (contentNeeds.PageSequence) { await PlanLayoutsAsync().ConfigureAwait(false); }
         if (contentNeeds.TextBoxChains || storyNeeds.TextBoxChains)

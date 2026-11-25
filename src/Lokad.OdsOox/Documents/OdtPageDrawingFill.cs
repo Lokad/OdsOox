@@ -1,5 +1,12 @@
 namespace Lokad.OdsOox;
 
+internal enum PagePaint { None, TransparentFill, Unmapped }
+
+internal readonly record struct PageBackground(string? Color, PagePaint Paint)
+{
+    public bool Prints => Color is not null || Paint == PagePaint.Unmapped;
+}
+
 internal readonly record struct OdtPageDrawingFill
 {
     private enum FillMode { Inherit, None, Solid, Unmapped }
@@ -8,6 +15,8 @@ internal readonly record struct OdtPageDrawingFill
     private string? Color { get; init; }
     private int? Opacity { get; init; }
     public bool BorderOnly { get; init; }
+    public bool HasUnmappedProperties { get; init; }
+    public bool ClearsImage => Mode == FillMode.None && !HasUnmappedProperties;
 
     public bool TryRead(string name, string value, ConversionContext context, out OdtPageDrawingFill fill)
     {
@@ -28,10 +37,11 @@ internal readonly record struct OdtPageDrawingFill
         }
     }
 
-    public WordBackground? Apply(WordBackground? layout, string? conflict, ConversionContext context)
+    public PageBackground? Apply(PageBackground? layout, string? conflict, ConversionContext context)
     {
+        var unmapped = HasUnmappedProperties;
         if (Mode == FillMode.Inherit && Color is null && Opacity is null && (!BorderOnly || layout?.Color is null))
-        { return layout; }
+        { return HasUnmappedProperties ? new(layout?.Color, PagePaint.Unmapped) : layout; }
         if (Mode == FillMode.None) { return Select(null); }
 
         var solid = Mode == FillMode.Solid || Mode == FillMode.Inherit && layout?.Color is not null;
@@ -39,24 +49,28 @@ internal readonly record struct OdtPageDrawingFill
         if (!solid || color is null)
         {
             context.Unsupported("The page drawing fill has no qualified solid color mapping. Lossy conversion retains the legacy background.");
-            return layout;
+            return Mode is FillMode.Solid or FillMode.Unmapped || HasUnmappedProperties
+                ? new(layout?.Color, PagePaint.Unmapped) : layout;
         }
         if (BorderOnly && Opacity != 0)
         {
             context.Unsupported("Word's page color cannot retain a fill drawn only inside the page borders. Lossy conversion omits the fill.");
-            return new WordBackground(null);
+            return new PageBackground(null, PagePaint.Unmapped);
         }
         if (Opacity is not (null or 100000))
         {
             context.Unsupported("Word's page color cannot retain drawing fill opacity. Lossy conversion keeps the drawing color as a solid fill or clears a fully transparent fill.");
-            return new WordBackground(Opacity == 0 ? null : color);
+            return Opacity == 0 ? Background(null, PagePaint.TransparentFill) : Background(color, PagePaint.None);
         }
         return Select(color);
 
-        WordBackground Select(string? selected)
+        PageBackground Select(string? selected)
         {
             if (conflict is not null && layout is { } previous && previous.Color != selected) { context.Unsupported(conflict); }
-            return new WordBackground(selected);
+            return Background(selected, PagePaint.None);
         }
+
+        PageBackground Background(string? selected, PagePaint paint)
+            => new(selected, unmapped ? PagePaint.Unmapped : paint);
     }
 }
