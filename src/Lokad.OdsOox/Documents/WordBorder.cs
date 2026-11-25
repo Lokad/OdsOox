@@ -9,7 +9,7 @@ internal sealed record WordBorder(string Style, int Size, string? Color)
     public OdtBorderWidth? SourceWidth { get; init; }
     public bool Visible => Size > 0 && Style is not ("nil" or "none");
 
-    public async Task WriteAsync(XmlWriter writer, string side, int? space)
+    public async Task WriteAsync(XmlWriter writer, string side, int? space, bool? shadow)
     {
         await Start(writer, side).ConfigureAwait(false);
         await Attribute(writer, "val", Style).ConfigureAwait(false);
@@ -18,6 +18,7 @@ internal sealed record WordBorder(string Style, int Size, string? Color)
             await Attribute(writer, "sz", Size.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
             if (Color is not null) { await Attribute(writer, "color", Color).ConfigureAwait(false); }
             if (space is { } points) { await Attribute(writer, "space", points.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+            if (shadow is { } applied) { await Attribute(writer, "shadow", applied ? "1" : "0").ConfigureAwait(false); }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

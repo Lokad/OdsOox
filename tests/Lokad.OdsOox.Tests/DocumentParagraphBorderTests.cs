@@ -6,6 +6,7 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class DocumentParagraphBorderTests
 {
+    private const string Box = "fo:border=\"1pt solid #145ABC\" fo:padding=\"3pt\"";
     [Theory]
     [InlineData(null, 870, 175)]
     [InlineData("false", 870, 175)]
@@ -94,6 +95,77 @@ public sealed class DocumentParagraphBorderTests
         var borders = FindStyle(Read(zip, "word/styles.xml"), "Frame").Element(W + "pPr")?.Element(W + "pBdr");
         AssertBorder(borders, "between", "single", 8, null, "123456");
         Assert.Equal(new[] { "First", "Second" }, Read(zip, "word/document.xml").Descendants(W + "p").Select(Text));
+    }
+
+    [Theory]
+    [InlineData("false", false, 560, 580)]
+    [InlineData("true", false, 480, 480)]
+    [InlineData("false", true, 580, 560)]
+    [InlineData("true", true, 480, 480)]
+    public async Task AnEditableShadowUsesThePhysicalRightInset(string invert, bool rightToLeft, int left, int right)
+    {
+        const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
+        var properties = Box + " fo:margin-left=\"24pt\" fo:margin-right=\"24pt\" style:shadow=\"#000000 1pt 1pt\"";
+        if (rightToLeft) { properties += " style:writing-mode=\"rl-tb\""; }
+        using var input = Package(body, "", "<office:styles>" + Style("Frame", properties) + "</office:styles>");
+        DocumentSettingsTests.AddSettings(input, $"""
+            <c:config-item-set c:name="app:configuration-settings">
+                <c:config-item c:name="InvertBorderSpacing" c:type="boolean">{invert}</c:config-item>
+            </c:config-item-set>
+            """);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var native = FindStyle(Read(zip, "word/styles.xml"), "Frame").Element(W + "pPr");
+        Assert.Equal(left, (int?)native?.Element(W + "ind")?.Attribute(W + "left"));
+        Assert.Equal(right, (int?)native?.Element(W + "ind")?.Attribute(W + "right"));
+        var borders = native?.Element(W + "pBdr");
+        Assert.Equal(new[] { "bottom", "right" }, borders?.Elements().Where(edge => (string?)edge.Attribute(W + "shadow") == "1")
+            .Select(edge => edge.Name.LocalName));
+        var paragraph = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "p"));
+        Assert.Equal("Keep", Text(paragraph));
+        Assert.Null(paragraph.Element(W + "pPr")?.Element(W + "pBdr"));
+    }
+
+    [Fact]
+    public async Task AnInheritedShadowCanBeClearedWithoutRemovingItsBorder()
+    {
+        const string body = """
+            <text:p text:style-name="Inherit">Inherit</text:p><text:p text:style-name="Clear">Clear</text:p>
+            """;
+        var styles = Style("Frame", Box + " style:shadow=\"#000 1pt 1pt\"")
+            + Style("Inherit", "", "Frame") + Style("Clear", "style:shadow=\"none\"", "Frame");
+        using var input = Package(body, "", "<office:styles>" + styles + "</office:styles>");
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var native = Read(zip, "word/styles.xml");
+        Assert.Null(FindStyle(native, "Inherit").Element(W + "pPr")?.Element(W + "pBdr"));
+        var clear = FindStyle(native, "Clear").Element(W + "pPr");
+        Assert.Equal(80, (int?)clear?.Element(W + "ind")?.Attribute(W + "right"));
+        var borders = clear?.Element(W + "pBdr");
+        AssertBorder(borders, "bottom", "single", 8, 3, "145ABC");
+        AssertBorder(borders, "right", "single", 8, 3, "145ABC");
+        Assert.Equal(new[] { "0", "0" }, borders?.Elements().Select(edge => (string?)edge.Attribute(W + "shadow")));
+    }
+
+    [Theory]
+    [InlineData("1", "#FF0000 1pt 1pt", "four single-line borders", null)]
+    [InlineData("1", "#000000 -1pt 1pt", "four single-line borders", null)]
+    [InlineData("2", "#000000 2pt 2pt", "editing API rounds", "1")]
+    public async Task UnmappedShadowGeometryAndEditorRoundingRequireLossPermission(string width, string shadow, string diagnostic, string? flag)
+    {
+        const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
+        using var input = Package(body, Style("Frame", $"fo:border=\"{width}pt solid #145ABC\" style:shadow=\"{shadow}\""), "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains(diagnostic, error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var border = FindStyle(Read(zip, "word/styles.xml"), "Frame").Element(W + "pPr")?.Element(W + "pBdr");
+        Assert.Equal(flag, (string?)border?.Element(W + "right")?.Attribute(W + "shadow"));
+        Assert.Equal(width == "2" ? 16 : 8, (int?)border?.Element(W + "right")?.Attribute(W + "sz"));
+        Assert.Equal("Keep", Text(Assert.Single(Read(zip, "word/document.xml").Descendants(W + "p"))));
     }
 
     private static string Style(string name, string properties, string? parent = null)

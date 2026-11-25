@@ -487,6 +487,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var acceptBorders = scope is ParagraphPropertyScope.ParagraphStyle or ParagraphPropertyScope.DefaultParagraph;
         WordParagraphBorderSide all = default, top = default, left = default, bottom = default, right = default;
         bool? join = null;
+        OdfShadow? shadow = null;
         var before = false; var after = false;
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }
         do
@@ -512,7 +513,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                     join = flag;
                     continue;
                 }
-                if (reader.NamespaceURI == Style && name == "shadow" && value.AsSpan().Trim(" \t\r\n").SequenceEqual("none")) { continue; }
+                if (reader.NamespaceURI == Style && name == "shadow")
+                {
+                    shadow = OdfShadow.Read(value, "paragraph shadow", context);
+                    continue;
+                }
             }
             if (reader.NamespaceURI == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
             else if (reader.NamespaceURI == Style && name == "snap-to-layout-grid")
@@ -657,10 +662,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
-        if (all == default && top == default && left == default && bottom == default && right == default && join is null) { return format; }
+        if (all == default && top == default && left == default && bottom == default && right == default && join is null && shadow is null) { return format; }
         return format with
         {
-            Borders = new(styles.InvertParagraphBorderSpacing, all.Overlay(top), all.Overlay(left), all.Overlay(bottom), all.Overlay(right), join)
+            Borders = new(styles.InvertParagraphBorderSpacing, all.Overlay(top), all.Overlay(left), all.Overlay(bottom), all.Overlay(right), join, shadow)
         };
 
         bool ReadBorderSide(string name, string value)

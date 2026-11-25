@@ -85,7 +85,7 @@ internal static class WordTableWriter
         foreach (var (side, border) in new[] { ("top", format.Top), ("left", format.Left), ("bottom", format.Bottom), ("right", format.Right) })
         {
             if (border is null) { continue; }
-            await border.WriteAsync(writer, side, null).ConfigureAwait(false);
+            await border.WriteAsync(writer, side, null, null).ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

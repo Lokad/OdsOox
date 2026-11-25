@@ -17,12 +17,15 @@ internal readonly record struct WordParagraphBorderSide(WordBorder? Stroke, int?
 }
 
 internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBorderSide Top, WordParagraphBorderSide Left,
-    WordParagraphBorderSide Bottom, WordParagraphBorderSide Right, bool? Join)
+    WordParagraphBorderSide Bottom, WordParagraphBorderSide Right, bool? Join, OdfShadow? Shadow)
 {
+    private const int EmusPerTwip = 635;
+    private const decimal EmusPerEighthPoint = 1587.5m;
+    private int ShadowInset { get; } = NativeShadowInset(Shadow, Top, Left, Bottom, Right);
     public bool HasBox => Top != default || Left != default || Bottom != default || Right != default;
 
     public WordParagraphBorders Overlay(WordParagraphBorders child) => new(InvertSpacing,
-        Top.Overlay(child.Top), Left.Overlay(child.Left), Bottom.Overlay(child.Bottom), Right.Overlay(child.Right), child.Join ?? Join);
+        Top.Overlay(child.Top), Left.Overlay(child.Left), Bottom.Overlay(child.Bottom), Right.Overlay(child.Right), child.Join ?? Join, child.Shadow ?? Shadow);
 
     public bool InheritsPartOfBox(WordParagraphBorders parent) => HasBox &&
         (Top.InheritsFrom(parent.Top) || Left.InheritsFrom(parent.Left) || Bottom.InheritsFrom(parent.Bottom) || Right.InheritsFrom(parent.Right));
@@ -38,10 +41,14 @@ internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBor
         { context.Unsupported("Side padding without a side border can change the width of native horizontal paragraph borders. Text insets are retained."); }
         if (Top.Padding > 0 && !Top.Visible || Bottom.Padding > 0 && !Bottom.Visible)
         { context.Unsupported("Vertical padding without a paragraph border is approximated by paragraph spacing."); }
+        if (Shadow is { Active: true } && ShadowInset == 0)
+        { context.Unsupported("A native paragraph shadow requires a black, unblurred shadow with equal positive offsets matching four single-line borders. The authored shadow is omitted."); }
+        if (ShadowInset != 0 && Right.Stroke is { Size: not (2 or 4 or 6 or 8 or 12 or 18 or 24 or 36 or 48) })
+        { context.Unsupported("Word's editing API rounds this paragraph shadow's stroke width. The authored width is retained in the DOCX."); }
     }
 
-    public long LeftInset(ParagraphDirection? direction) => InvertSpacing ? 0 : (direction == ParagraphDirection.RightToLeft ? Right : Left).Inset;
-    public long RightInset(ParagraphDirection? direction) => InvertSpacing ? 0 : (direction == ParagraphDirection.RightToLeft ? Left : Right).Inset;
+    public long LeftInset(ParagraphDirection? direction) => InvertSpacing ? 0 : direction == ParagraphDirection.RightToLeft ? Right.Inset + ShadowInset : Left.Inset;
+    public long RightInset(ParagraphDirection? direction) => InvertSpacing ? 0 : direction == ParagraphDirection.RightToLeft ? Left.Inset : Right.Inset + ShadowInset;
     public int TopInset => Top.Visible ? 0 : Top.Padding.GetValueOrDefault();
     public int BottomInset => Bottom.Visible ? 0 : Bottom.Padding.GetValueOrDefault();
 
@@ -56,6 +63,20 @@ internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBor
 
     private WordParagraphBorderSide Between => Join == false ? Top.Visible ? Top : Bottom : default;
 
+    private static int NativeShadowInset(OdfShadow? shadow, WordParagraphBorderSide top, WordParagraphBorderSide left,
+        WordParagraphBorderSide bottom, WordParagraphBorderSide right)
+    {
+        if (shadow is not { Active: true, Color: "000000", Multiple: false, ProfileColor: false, Relative: false, Blur: 0 } value ||
+            value.X <= 0 || value.X != value.Y ||
+            !Matches(top, value.X) || !Matches(left, value.X) || !Matches(bottom, value.X) || !Matches(right, value.X))
+        { return 0; }
+        return (int)decimal.Round(value.X / EmusPerTwip, 0, MidpointRounding.AwayFromZero);
+
+        static bool Matches(WordParagraphBorderSide side, decimal offset) =>
+            side.Stroke is { Style: "single", SourceWidth: { Exact: true } source } stroke &&
+            stroke.Size * EmusPerEighthPoint == offset && source.Emus == offset;
+    }
+
     public static async Task WriteAsync(XmlWriter writer, WordParagraphBorders? current, WordParagraphBorders? inherited)
     {
         var started = false;
@@ -68,10 +89,16 @@ internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBor
 
         async Task SideAsync(string name, WordParagraphBorderSide value, WordParagraphBorderSide previous)
         {
-            if (value.SameNativeBorder(previous)) { return; }
+            var shadowSide = name is "bottom" or "right";
+            var hasShadow = shadowSide && current is { ShadowInset: > 0 };
+            var hadShadow = shadowSide && inherited is { ShadowInset: > 0 };
+            if (value.SameNativeBorder(previous) && hasShadow == hadShadow) { return; }
             if (!started) { await Start(writer, "pBdr").ConfigureAwait(false); started = true; }
             if (value.Stroke is { Visible: true } stroke)
-            { await stroke.WriteAsync(writer, name, name == "between" ? null : value.Space).ConfigureAwait(false); }
+            {
+                await stroke.WriteAsync(writer, name, name == "between" ? null : value.Space,
+                    hasShadow || hadShadow ? hasShadow : null).ConfigureAwait(false);
+            }
             else { await Value(writer, name, "nil").ConfigureAwait(false); }
         }
     }

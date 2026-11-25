@@ -74,7 +74,7 @@ configuration group omits `ListLabelAlignmentIgnoresDirection`.
 | Chart refresh | `ChartAutoUpdate` is inactive in documents without charts. Editable Writer charts and their refresh behavior require loss permission. Lossy conversion retains supported preview images. |
 | Drop caps | `DropCapPunctuation` affects drop-cap sizing. Drop-cap declarations require loss permission. Lossy conversion retains paragraph text. |
 | Equation alignment | `MathBaselineAlignment` is inactive without formula objects. Documents with linked or inline equations require loss permission and use native Word math alignment. |
-| Paragraph border spacing | False or omitted `InvertBorderSpacing` includes side border widths and padding in text indents. True keeps the authored indents. The setting is independent of cell borders. |
+| Paragraph border spacing | False or omitted `InvertBorderSpacing` includes side borders, padding and supported border shadows in text indents. True keeps the authored indents. The setting is independent of cell borders. |
 | Floating frames | Interacting drawings use native Word anchor offsets when the authored flags agree with the document's layout mode. Legacy modes shift the origin and mode 15 uses the unshifted origin. Offset mismatches, negative paragraph-relative placement of wrapped drawings in mode 15, and vertical offsets beside wrapped frames and tables require loss permission. |
 | Drawing positioning | Word uses the modern `UseFormerObjectPositioning=false` spacing policy. Legacy positioning requires loss permission for a floating drawing positioned from the top or middle of a paragraph. Writer configuration groups default to legacy positioning when the flag is omitted. |
 | Drawing wrap influence | `ConsiderTextWrapOnObjPos` leaves the placement of inline and unbounded wrap-through drawings unchanged. In top-level body tables, flow-constrained drawings with paragraph-relative offsets use native placement when the flag is off or the drawing wraps through. Other arrangements follow the cell rules below or require loss permission. |
@@ -217,8 +217,11 @@ Paragraph styles support editable RGB solid, dotted, dashed and double borders,
 side overrides and resets. Word rounds stroke widths to eighth-points and border
 distances to points. Insets over 31 pt, independent adjacent edges, partial box
 overrides that Writer resolves differently, and unbound vertical padding require
-loss permission. Unmapped shadows and separate double-line widths also require
-loss permission.
+loss permission. Separate double-line widths also require loss permission.
+Black, unblurred lower-right shadows with equal offsets matching the width of
+all four single-line borders stay editable. Other shadows require loss
+permission and are omitted. Widths outside Word's editing choices require loss
+permission and retain the authored size in the package.
 
 ### Text flow
 

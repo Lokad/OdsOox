@@ -686,7 +686,7 @@ public sealed class DocumentLayoutSettingsTests
     }
 
     [Fact]
-    public async Task InvertBorderSpacingReportsApplicableParagraphShadow()
+    public async Task AnUnmappedParagraphShadowProducesOneDiagnosticWithEitherSpacingPolicy()
     {
         const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
         const string style = """
@@ -701,18 +701,16 @@ public sealed class DocumentLayoutSettingsTests
         var strict = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(input));
         Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
         Assert.Equal("content.xml", strict.Diagnostic.Part);
-        Assert.Contains("paragraph property", strict.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("four single-line borders", strict.Diagnostic.Message, StringComparison.Ordinal);
 
         input.Position = 0;
         var baselineSink = new SpreadsheetConversionTests.DiagnosticSink();
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         Assert.Equal(await DocumentSettingsTests.Convert(baseline, UnsupportedContentHandling.AllowLossy, baselineSink),
             await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
-        var warning = Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Part == "settings.xml");
-        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
-        Assert.Contains("InvertBorderSpacing can change the text inset", warning.Message, StringComparison.Ordinal);
-        Assert.Equal(baselineSink.Diagnostics, sink.Diagnostics.Where(diagnostic => diagnostic.Part != "settings.xml"));
-        Assert.Equal(baselineSink.Diagnostics.Count + 1, sink.Diagnostics.Count);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(strict.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, warning);
+        Assert.Equal(warning, Assert.Single(baselineSink.Diagnostics));
     }
 
     [Theory]
