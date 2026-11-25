@@ -91,6 +91,10 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("COM.MICROSOFT.CHISQ.DIST([.A2];[.B2];[.C2])", ">1E10)", false)]
     [InlineData("LEGACY.CHIDIST(10^12+10^7;10^12)", "_xlfn.CHISQ.DIST.RT(", false)]
     [InlineData("SUMPRODUCT(COM.MICROSOFT.CHISQ.DIST.RT([.A2:.E2];3-2^-51))", "_xlfn.ERFC.PRECISE(", true)]
+    [InlineData("CHISQINV([.A2];[.B2])", "_xlfn.CHISQ.INV(", false)]
+    [InlineData("LEGACY.CHIINV(1E-307;8192)", "_xlfn.CHISQ.INV.RT(", false)]
+    [InlineData("COM.MICROSOFT.CHISQ.INV(1E-300;2)", "_xlfn.GAMMALN.PRECISE(", false)]
+    [InlineData("SUMPRODUCT(COM.MICROSOFT.CHISQ.INV.RT([.A2:.E2]/64;[.B3]))", "_xlfn.NORM.S.INV(", true)]
     [InlineData("ERF([.A2];)", "_xlfn.ERF.PRECISE(", false)]
     [InlineData("ERF(1;1+2^-52)", "EXP(-(", false)]
     [InlineData("ERF(1E-307;1.1E-307)", "*2^512", false)]
@@ -138,6 +142,19 @@ public sealed class NormalDistributionFormulaTests
         Assert.Contains("_xlfn.CHISQ.DIST.RT(", formula.Value, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ChiSquareInversesShareBindingsInArithmetic()
+    {
+        using var input = Input(Cell("of:=CHISQINV([.A2]/64;[.B2])+LEGACY.CHIINV([.A2]/64;[.B2])", "float", "123"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Assert.Single(Cells(zip)).Element(S + "f"));
+        const string letOpen = "_xlfn.LET(";
+        Assert.StartsWith(letOpen, formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain(letOpen, formula.Value[letOpen.Length..], StringComparison.Ordinal);
+        Assert.Contains("_xlfn.CHISQ.INV.RT(", formula.Value, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("NORMDIST(1;0)", ConversionFailure.InvalidInput)]
     [InlineData("COM.MICROSOFT.NORM.DIST(1;0;1)", ConversionFailure.InvalidInput)]
@@ -175,6 +192,9 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("CHISQDIST(1;2;TRUE();0)", ConversionFailure.InvalidInput)]
     [InlineData("COM.MICROSOFT.CHISQ.DIST(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("LEGACY.CHIDIST(1;2;0)", ConversionFailure.InvalidInput)]
+    [InlineData("CHISQINV(0.5)", ConversionFailure.InvalidInput)]
+    [InlineData("COM.MICROSOFT.CHISQ.INV.RT(0.5;3;0)", ConversionFailure.InvalidInput)]
+    [InlineData("CHISQ.INV(0.5;3)", ConversionFailure.UnsupportedContent)]
     [InlineData("ERF()", ConversionFailure.InvalidInput)]
     [InlineData("ERFC(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("ERF.PRECISE(1)", ConversionFailure.UnsupportedContent)]

@@ -19,7 +19,8 @@ internal sealed partial class OpenFormula
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsChiSquare(name) || IsErrorFunction(name);
 
     private static bool IsChiSquare(string name) => name is
-        "CHISQDIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST" or "COM.MICROSOFT.CHISQ.DIST.RT";
+        "CHISQDIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST" or "COM.MICROSOFT.CHISQ.DIST.RT"
+        or "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT";
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -34,7 +35,8 @@ internal sealed partial class OpenFormula
             "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
                 or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
                 or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" or "FISHER" or "FISHERINV" => (1, 1),
-            "COM.MICROSOFT.NORM.S.DIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT" => (2, 2),
+            "COM.MICROSOFT.NORM.S.DIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT"
+                or "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "COM.MICROSOFT.NEGBINOM.DIST" => (4, 4),
             "NORMDIST" or "GAMMADIST" or "BINOM.DIST.RANGE" => (3, 4),
@@ -95,6 +97,8 @@ internal sealed partial class OpenFormula
                 count == 2 ? "1" : Read(2, "c"), call.Name == "COM.MICROSOFT.CHISQ.DIST", pointwise),
             "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT" => CompileChiSquare(scope, value, Read(1, "df"),
                 null, call.Name == "COM.MICROSOFT.CHISQ.DIST.RT", pointwise),
+            "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT"
+                => CompileChiSquareInverse(scope, value, Read(1, "df"), call.Name is "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV.RT", pointwise),
             "ERF" => Erf(),
             "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
             "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),
