@@ -509,6 +509,7 @@ uses Word's normal insertion size.
 | --- | --- |
 | Baseline shift | Composes with the surrounding text shift within ±22 inches. |
 | Opacity | 0–100% at 0.001% precision, inherited with resets, multiplying pixel alpha. |
+| Raster color | Standard mode, 100% gamma, zero brightness, contrast and channel adjustments, and disabled inversion. Active color adjustments require loss permission. |
 | Crop | Signed physical insets on PNG/JPEG with density and without EXIF. Native values round to 0.001% of image size. `auto` resets. No visible area fails. SVG, missing density or EXIF require crop omission with loss permission. |
 | Transform | Ordered translation and rotation for fixed-size, run-through, page-offset pictures. Other anchors, group members, scale and shear require loss permission. |
 | Shadow | Inherited `draw:shadow` visibility, RGB, opacity and signed offsets. Visible shadows require color and both offsets. Inline flow reserves geometric extents at nonzero image and shadow opacity. Blur and `style:shadow` are unsupported. |

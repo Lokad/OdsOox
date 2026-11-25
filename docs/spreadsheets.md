@@ -854,6 +854,10 @@ and automatic editing-time direction require loss permission. Cell text,
 notes and print stories diagnose unsupported direction. Calc can misrender
 Mongolian text and discard native horizontal column direction.
 
+Raster pictures accept standard color mode, 100% gamma, zero brightness,
+contrast and channel adjustments, and disabled inversion. Active color
+adjustments require loss permission.
+
 Shape, picture and note shadows retain inherited visibility, RGB, opacity
 and signed physical offsets. Visible shadows need both offsets and color.
 Hidden shadows store no inactive parameters. DrawingML uses EMUs and
