@@ -105,8 +105,10 @@ mixed Gregorian years. A saved date before 1912 with a Minguo year or era field 
 loss permission because editor displays differ.
 Thai date styles support Gregorian and Buddhist fields with Western or Thai digits. Mixing
 Buddhist and Gregorian years in one style requires diagnosed fallback to Gregorian years.
-In fa-IR date styles, fields that all select `persian` use the Persian calendar with Western
-digits. Mixed calendars require loss permission. Pinned Calc displays Gregorian dates.
+In fa-IR date styles, fields that all select `persian` use the Persian calendar. Mixed
+calendars require loss permission. Explicit short Persian transliteration preserves Persian
+digits in date and numeric pictures. Pinned Calc displays Gregorian dates and uses Western
+digits in scientific notation.
 Arabic and Hebrew date pictures select the Gregorian calendar. Arabic Gregorian dates and
 numeric pictures also support explicit short Arabic-Indic transliteration.
 Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese

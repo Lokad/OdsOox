@@ -162,6 +162,17 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         CheckSimpleNumberFormat(output, lcid);
     }
 
+    [Theory]
+    [InlineData("""number:transliteration-format="1" """, "429")]
+    [InlineData("""number:transliteration-format="۱" """, "3010429")]
+    [InlineData("""number:transliteration-format="۱" number:transliteration-language="fa" number:transliteration-country="IR" number:transliteration-style="short" """, "3010429")]
+    public async Task PersianNumberStylesPreserveTheExplicitDigitSystem(string attributes, string lcid)
+    {
+        using var source = NumberWithLocale("""number:rfc-language-tag="fa-IR" """ + attributes, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        CheckSimpleNumberFormat(output, lcid);
+    }
+
     private static async Task CheckNumberFormatLocale(string language, string region, string lcid)
     {
         using var source = NumberWithLocale($"""number:rfc-language-tag="{language}-{region}" """, false);

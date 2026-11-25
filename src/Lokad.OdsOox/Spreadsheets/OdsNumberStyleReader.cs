@@ -283,12 +283,18 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 _ => "101041E"
             };
         }
-        else if (persianField)
+        else if (locale == PersianLocale)
         {
             // The extended locale applies to the entire date picture.
-            if (otherCalendarField)
+            if (persianField && otherCalendarField)
             { context.Unsupported("The date style combines Persian and Gregorian fields; Gregorian dates are retained in lossy mode."); }
-            else { locale = "1160429"; }
+            locale = (digits == DigitSystem.Persian, persianField && !otherCalendarField) switch
+            {
+                (true, true) => "3160429",
+                (true, false) => "3010429",
+                (false, true) => "1160429",
+                _ => locale
+            };
         }
         else if (digits == DigitSystem.Thai) { context.Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
         else if (digits == DigitSystem.Burmese) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
@@ -439,7 +445,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return 0;
     }
 
-    private enum DigitSystem { Western, Thai, ArabicIndic, Burmese }
+    private enum DigitSystem { Western, Thai, ArabicIndic, Persian, Burmese }
 
     // The fixed Arabic locale IDs have primary language ID 0x01.
     private static bool IsArabicLocale(string? locale) => locale?.EndsWith("01", StringComparison.Ordinal) == true;
@@ -459,6 +465,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             { return format == "\u0e51" ? DigitSystem.Thai : DigitSystem.Western; }
             if (IsArabicLocale(locale) && kind != NumberFormatKind.Text && (format is "1" or "\u0661") && ArabicTransliterationLocale(language, country))
             { return format == "\u0661" ? DigitSystem.ArabicIndic : DigitSystem.Western; }
+            if (locale == PersianLocale && kind != NumberFormatKind.Text && (format is "1" or "\u06f1")
+                && (language is null || language.Equals("fa", StringComparison.OrdinalIgnoreCase))
+                && (country is null || country.Equals("IR", StringComparison.OrdinalIgnoreCase)))
+            { return format == "\u06f1" ? DigitSystem.Persian : DigitSystem.Western; }
             if (locale == MyanmarLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Currency or NumberFormatKind.Date)
                 && (format is "1" or "\u1041") && (language is null && country is null
                     || string.Equals(language, "my", StringComparison.OrdinalIgnoreCase)
