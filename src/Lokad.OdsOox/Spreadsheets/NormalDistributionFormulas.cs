@@ -12,7 +12,7 @@ internal sealed partial class OpenFormula
         or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV"
         or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
         or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
-        or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "BINOM.DIST.RANGE"
+        or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "BINOM.DIST.RANGE" or "CRITBINOM" or "COM.MICROSOFT.BINOM.INV"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsErrorFunction(name);
 
@@ -68,6 +68,8 @@ internal sealed partial class OpenFormula
                 => CompileBinomial(scope, value, Read(1, "trials"), Read(2, "chance"), Read(3, "cum"), pointwise),
             "BINOM.DIST.RANGE"
                 => CompileBinomialRange(scope, value, Read(1, "chance"), Read(2, "first"), count == 4 ? Read(3, "last") : null, pointwise),
+            "CRITBINOM" or "COM.MICROSOFT.BINOM.INV"
+                => CompileBinomialInverse(scope, value, Read(1, "chance"), Read(2, "alpha"), pointwise),
             "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 => CompileWeibull(scope, value, Read(1, "shape"), Read(2, "scale"), Read(3, "c")),
             "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST"

@@ -31,4 +31,15 @@ internal sealed partial class OpenFormula
             : $"_xlfn.BINOM.DIST.RANGE({count},{probability},{first},{last})";
         return $"IF({invalid},#NUM!,IF(SIGN({probability})=0,--({first}=0),IF({maximum}=0,--({compared}=0),IF({count}=0,1,{probabilityInRange}))))";
     }
+
+    private static string CompileBinomialInverse(LetScope scope, string trials, string probability, string threshold, bool pointwise)
+    {
+        var count = BindApproximateNonnegativeFloor(scope, "trials", trials, Binary64IntegralLimit, pointwise);
+        var probabilityBound = scope.Bind("maxp", $"SIGN(STANDARDIZE({probability},1,1))");
+        var thresholdBound = scope.Bind("maxa", $"SIGN(STANDARDIZE({threshold},1,1))");
+        var invalid = $"(SIGN({trials})<0)+(SIGN({probability})<0)+({probabilityBound}>0)+(SIGN({threshold})<0)+({thresholdBound}>0)";
+        var zero = $"({count}=0)+(SIGN({probability})=0)+(SIGN({threshold})=0)";
+        var certain = $"({probabilityBound}=0)+({thresholdBound}=0)";
+        return $"IF({invalid},#NUM!,IF({zero},0,IF({certain},{count},_xlfn.BINOM.INV({count},{probability},{threshold}))))";
+    }
 }
