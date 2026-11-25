@@ -111,6 +111,24 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     }
 
     [Theory]
+    [InlineData("en-029", "2409")]
+    [InlineData("en-AE", "4C09")]
+    [InlineData("en-SG", "4809")]
+    [InlineData("as-IN", "44D")]
+    [InlineData("fil-PH", "464")]
+    [InlineData("gsw-FR", "484")]
+    [InlineData("mn-Mong-MN", "C50")]
+    [InlineData("ms-BN", "83E")]
+    [InlineData("si-LK", "45B")]
+    [InlineData("ta-LK", "849")]
+    public async Task RegionalNumberFormatTagsKeepFixedLocaleIds(string tag, string lcid)
+    {
+        using var source = NumberWithLocale($"""number:rfc-language-tag="{tag}" """, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        CheckSimpleNumberFormat(output, lcid);
+    }
+
+    [Theory]
     [InlineData("bn", "BD", "845")]
     [InlineData("bn", "IN", "445")]
     [InlineData("gu", "IN", "447")]
@@ -182,15 +200,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("""number:rfc-language-tag="fr-FR-u-nu-arab" number:language="fr" number:country="FR" """)]
     [InlineData("""number:rfc-language-tag="es" """)]
     [InlineData("""number:rfc-language-tag="fr-DZ" """)]
-    [InlineData("""number:rfc-language-tag="en-029" """)]
-    [InlineData("""number:rfc-language-tag="en-AE" """)]
     [InlineData("""number:rfc-language-tag="en-ID" """)]
-    [InlineData("""number:rfc-language-tag="en-SG" """)]
-    [InlineData("""number:rfc-language-tag="as-IN" """)]
-    [InlineData("""number:rfc-language-tag="fil-PH" """)]
-    [InlineData("""number:rfc-language-tag="ms-BN" """)]
-    [InlineData("""number:rfc-language-tag="si-LK" """)]
-    [InlineData("""number:rfc-language-tag="ta-LK" """)]
     [InlineData("""number:language="zh" number:script="Hans" number:country="TW" """)]
     [InlineData("""number:language="sr" number:country="RS" """)]
     public async Task UnmappedLocaleIdentityRequiresDiagnosedLoss(string attributes)

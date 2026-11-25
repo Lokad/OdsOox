@@ -91,25 +91,12 @@ appears before the first digit.
 A single-space decimal replacement aligns optional digits in explicit decimal pictures.
 An empty replacement with only optional digits requires loss permission because Excel keeps
 the decimal point on whole values. Other replacement text requires loss permission when used.
-Native locale tags support be-BY, bg-BG, cs-CZ, da-DK,
-de-AT, de-CH, de-DE, de-LI, de-LU, el-GR,
-et-EE, fi-FI, fo-FO, fr-029, fr-BE, fr-CA, fr-CD, fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA,
-fr-MC, fr-ML, fr-RE, fr-SN, he-IL, hr-BA, hr-HR, hu-HU, is-IS, it-CH, it-IT, ja-JP, ko-KR, lt-LT, lv-LV,
-mk-MK, nb-NO, nl-BE, nl-NL, nn-NO, pl-PL, pt-BR, pt-PT, ro-MD, ro-RO, ru-MD, ru-RU, sk-SK, sl-SI,
-sq-AL, sv-FI, sv-SE, th-TH, tr-TR, uk-UA, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW. Bosnian supports explicit
-Cyrillic and Latin scripts in BA. Serbian supports both scripts in BA, ME and RS.
-Chinese accepts Hans for CN and SG and Hant for HK, MO and TW.
-English supports AU, BZ, CA, GB, HK, IE, IN, JM, MY, NZ, PH, TT, US, ZA and ZW.
-South and Southeast Asian tags include bn-BD, bn-IN, gu-IN, hi-IN, id-ID, km-KH, kn-IN, lo-LA,
-ml-IN, mr-IN, ms-MY, my-MM, ne-NP, or-IN, pa-IN, ta-IN, te-IN, ur-PK and vi-VN.
-Spanish supports es-419 and the fixed regions AR, BO, CL, CO, CR, CU, DO, EC, ES, GT, HN, MX, NI,
-PA, PE, PR, PY, SV, US, UY and VE.
-Catalan, Valencian, Basque and Galician use ca-ES, ca-ES-valencia, eu-ES and gl-ES.
-Armenian and Georgian use hy-AM and ka-GE. Azerbaijani uses az-AZ or az-Latn-AZ for Latin
-and az-Cyrl-AZ for Cyrillic.
-Arabic supports AE, BH, DZ, EG, IQ, JO, KW, LB, LY, MA, OM, QA, SA, SY, TN and YE.
+Regional locale tags use fixed Microsoft IDs, including explicit script variants such as
+az-Cyrl-AZ and numeric regions such as en-029. Azerbaijani without a script uses Latin.
+[Microsoft locale IDs](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/a9eac961-e77d-41a6-90a5-ce1a8b0cdb9c).
 `number:rfc-language-tag` takes precedence over the split language, script and country attributes.
-Split attributes require language and country, with en-US as the default for a lone `en` or `US`.
+Split attributes use two-letter language and country codes with an optional four-letter script.
+A lone `en` or `US` selects en-US.
 In ja-JP date styles, explicit `gengou` fields preserve short and long Japanese era names and
 numeric era years, including padding and mixed Gregorian years.
 In zh-TW date styles, explicit `ROC` fields preserve Minguo years and era names, including
@@ -123,7 +110,7 @@ Myanmar (`my-MM`) date, currency and number styles support explicit short Burmes
 transliteration. Omitted transliteration uses Western digits. Calc can use a different digit
 system or render an ODS currency or fraction picture differently on import.
 Other calendar and numeral systems require diagnosed fallback.
-Editors use recognized tags for date names. On XLSX import, Calc uses its profile locale for
+Editors use recognized tags for date names. On XLSX import, Calc uses its profile locale for tags including
 az-Cyrl-AZ, bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD
 and both Serbian scripts in BA.
 Month and weekday names, digit grouping, separators and AM/PM captions can vary by editor and region.
