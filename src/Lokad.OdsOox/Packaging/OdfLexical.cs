@@ -95,6 +95,11 @@ internal static class OdfLexical
         "cm" => OdfLengthUnit.Centimeter, "mm" => OdfLengthUnit.Millimeter, _ => OdfLengthUnit.Unknown
     };
 
+    public static bool IsLength(ReadOnlySpan<char> value, CancellationToken cancellationToken)
+        => value.Length >= 3 && value[0] != '+'
+            && (LengthUnit(value) != OdfLengthUnit.Unknown || value.EndsWith("px", StringComparison.Ordinal))
+            && SignedDecimal(value[..^2], cancellationToken) == DecimalSyntax.Valid;
+
     // [+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+), without exponents, grouping or whitespace.
     public static DecimalSyntax SignedDecimal(ReadOnlySpan<char> value, CancellationToken cancellationToken)
     {

@@ -536,6 +536,8 @@ rectangles and imported rectangles built from width and height guides.
 
 Empty or collapsed groups, independent child anchors, group style effects, transformed shapes
 and other contours require loss permission.
+Connectors require loss permission. Their routing distances have no effect on straight lines
+or other supported shapes.
 
 Editable text frames support fixed width, fixed or content-sized height, and inline or floating
 placement. Word can also fit unbounded, nonwrapping body text frames to their text width. The result uses

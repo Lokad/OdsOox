@@ -98,11 +98,16 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             else if (ns == Style && name == "wrap-dynamic-threshold")
             {
                 var token = reader.Value.AsSpan().Trim(" \t\r\n");
-                if (token.Length < 3 || token[0] is '+' or '-'
-                    || OdfLexical.LengthUnit(token) == OdfLengthUnit.Unknown && !token.EndsWith("px", StringComparison.Ordinal)
-                    || OdfLexical.SignedDecimal(token[..^2], context.CancellationToken) != DecimalSyntax.Valid)
+                if (token.StartsWith("-", StringComparison.Ordinal) || !OdfLexical.IsLength(token, context.CancellationToken))
                 { context.Invalid("The dynamic wrap threshold is not a non-negative length."); }
                 // Live floating dynamic wrap already requires loss permission in the drawing layout reader.
+            }
+            else if (ns == Draw && name is "start-line-spacing-horizontal" or "start-line-spacing-vertical"
+                     or "end-line-spacing-horizontal" or "end-line-spacing-vertical")
+            {
+                if (!OdfLexical.IsLength(reader.Value.AsSpan().Trim(" \t\r\n"), context.CancellationToken))
+                { context.Invalid("The connector spacing distance is invalid."); }
+                // Only connectors use these distances. Those elements already require loss permission.
             }
             else if (ns == Style && name == "run-through")
             {
