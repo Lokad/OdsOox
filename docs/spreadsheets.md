@@ -57,6 +57,7 @@ permission; lossy mode enables wrapping with a warning. Fixed row sizes remain f
 ### Calendar and number formats
 
 January 1, 1900 maps to 1, February 28 to 59 and March 1 to 61; no February 29 is invented.
+Before March 1900, Excel can display the previous weekday and pinned Calc can display the previous day.
 Years 1900–9999, unzoned clocks and XML end-of-day `24:00:00` are supported. Nonzero fractional
 precision is at most 100 ns. A value that rounds into another calendar day at target precision
 fails. Zoned/pre-1900 dates, negative durations and calendar-month/year durations are unmapped.
@@ -104,6 +105,8 @@ mixed Gregorian years. A saved date before 1912 with a Minguo year or era field 
 loss permission because editor displays differ.
 Thai date styles support Gregorian and Buddhist fields with Western or Thai digits. Mixing
 Buddhist and Gregorian years in one style requires diagnosed fallback to Gregorian years.
+In fa-IR date styles, fields that all select `persian` use the Persian calendar with Western
+digits. Mixed calendars require loss permission. Pinned Calc displays Gregorian dates.
 Arabic and Hebrew date pictures select the Gregorian calendar. Arabic Gregorian dates and
 numeric pictures also support explicit short Arabic-Indic transliteration.
 Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese

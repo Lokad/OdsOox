@@ -12,6 +12,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
     private const string MyanmarLocale = "455";
+    private const string PersianLocale = "429";
     private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
 
@@ -35,6 +36,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (string.IsNullOrEmpty(name)) { context.Invalid("A number style requires a name."); }
         var locale = ReadLocale(xml.Reader);
         var thaiDate = kind == NumberFormatKind.Date && locale == ThaiLocale;
+        var persianDate = kind == NumberFormatKind.Date && locale == PersianLocale;
         var arabic = IsArabicLocale(locale);
         var digits = ReadDigits(xml.Reader, locale, kind.Value);
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
@@ -54,6 +56,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var buddhistField = false;
         var buddhistYear = false;
         var gregorianYear = false;
+        var persianField = false;
+        var otherCalendarField = false;
         var usesMinguoEra = false;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
@@ -179,10 +183,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             null or "short" => false, "long" => true, _ => InvalidStyle()
                         };
                         var calendar = xml.Reader.GetAttribute("calendar", Number);
+                        var dateField = element is "year" or "month" or "day" or "day-of-week";
                         var japaneseEra = calendar == "gengou" && locale == JapaneseLocale && kind == NumberFormatKind.Date;
                         var minguo = calendar == "ROC" && locale == TaiwaneseLocale && kind == NumberFormatKind.Date
-                            && element is "year" or "era" or "month" or "day" or "day-of-week";
-                        var buddhist = calendar == "buddhist" && thaiDate && element is "year" or "month" or "day" or "day-of-week";
+                            && (dateField || element == "era");
+                        var buddhist = calendar == "buddhist" && thaiDate && dateField;
+                        var persian = calendar == "persian" && persianDate && dateField;
                         if (element == "era" && !japaneseEra && !minguo)
                         {
                             context.Unsupported("An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.");
@@ -190,7 +196,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             await xml.SkipElementAsync().ConfigureAwait(false);
                             continue;
                         }
-                        if (!japaneseEra && !minguo && !buddhist && calendar is not (null or "gregorian"))
+                        if (!japaneseEra && !minguo && !buddhist && !persian && calendar is not (null or "gregorian"))
                         { context.Unsupported("This calendar has no native mapping in the chosen style; Gregorian fields are used."); }
                         usesMinguoEra |= minguo && element is "year" or "era";
                         if (thaiDate)
@@ -198,6 +204,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             buddhistField |= buddhist;
                             buddhistYear |= element == "year" && buddhist;
                             gregorianYear |= element == "year" && !buddhist;
+                        }
+                        if (persianDate && dateField)
+                        {
+                            persianField |= persian;
+                            otherCalendarField |= !persian;
                         }
                         var textual = Boolean(xml.Reader.GetAttribute("textual", Number), false);
                         var decimals = Integer(xml.Reader.GetAttribute("decimal-places", Number), 0, 7);
@@ -271,6 +282,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 (false, true) => "107041E",
                 _ => "101041E"
             };
+        }
+        else if (persianField)
+        {
+            // The extended locale applies to the entire date picture.
+            if (otherCalendarField)
+            { context.Unsupported("The date style combines Persian and Gregorian fields; Gregorian dates are retained in lossy mode."); }
+            else { locale = "1160429"; }
         }
         else if (digits == DigitSystem.Thai) { context.Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
         else if (digits == DigitSystem.Burmese) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
@@ -768,7 +786,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "en-029" => "2409",
             "en-ae" => "4C09",
             "en-sg" => "4809",
-            "fa-ir" => "429",
+            "fa-ir" => PersianLocale,
             "ff-latn-ng" or "ff-ng" => "467",
             "ff-latn-sn" => "867",
             "fil-ph" => "464",
