@@ -18,7 +18,8 @@ public sealed class PrintSettingsTests
             settings += Item("PrintPaperFromSetup", "boolean", "false") + Item("PrintFaxName", "string", "")
                 + Item("PrintTables", "boolean", "true") + Item("PrintReversed", "boolean", "false")
                 + Item("PrintLeftPages", "boolean", "1") + Item("PrintRightPages", "boolean", "true")
-                + Item("PrintProspect", "boolean", "0") + Item("PrintProspectRTL", "boolean", "false");
+                + Item("PrintProspect", "boolean", "0") + Item("PrintProspectRTL", "boolean", "false")
+                + Item("PrintDrawings", "boolean", "true") + Item("PrintGraphics", "boolean", "1");
         }
         using var baseline = Source(writer, "");
         using var input = Source(writer, settings);
@@ -49,6 +50,8 @@ public sealed class PrintSettingsTests
     [InlineData(true, "PrintRightPages", "boolean", "false")]
     [InlineData(true, "PrintProspect", "boolean", "true")]
     [InlineData(true, "PrintProspectRTL", "boolean", "true")]
+    [InlineData(true, "PrintDrawings", "boolean", "false")]
+    [InlineData(true, "PrintGraphics", "boolean", "0")]
     public async Task ActivePrintSettingsRequireLossPermissionAndKeepLaterSettings(bool writer, string name, string type, string value)
     {
         var next = Item("LoadReadonly", "boolean", "true");
@@ -63,6 +66,34 @@ public sealed class PrintSettingsTests
         sink = new SpreadsheetConversionTests.DiagnosticSink();
         var expected = await ConvertAsync(baseline, writer, UnsupportedContentHandling.Strict, sink);
         Assert.Equal(expected, await ConvertAsync(input, writer, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData("PrintDrawings", "PrintGraphics", true)]
+    [InlineData("PrintDrawings", "PrintGraphics", false)]
+    [InlineData("PrintGraphics", "PrintDrawings", true)]
+    [InlineData("PrintGraphics", "PrintDrawings", false)]
+    public async Task LastWriterDrawingPrintAliasSelectsTheEffectivePolicy(string first, string last, bool enabled)
+    {
+        using var baseline = Source(true, "");
+        using var input = Source(true, Item(first, "boolean", enabled ? "0" : "1")
+            + Item(last, "boolean", enabled ? "1" : "0"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await ConvertAsync(baseline, true, UnsupportedContentHandling.Strict, sink);
+        if (enabled)
+        {
+            Assert.Equal(expected, await ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+            Assert.Empty(sink.Diagnostics);
+            return;
+        }
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith(last + "=false", error.Diagnostic.Message);
+        input.Position = 0;
+        sink = new();
+        Assert.Equal(expected, await ConvertAsync(input, true, UnsupportedContentHandling.AllowLossy, sink));
         Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
     }
 
@@ -85,6 +116,10 @@ public sealed class PrintSettingsTests
         yield return [true, Item("PrintFaxName", "boolean", "")];
         yield return [true, Item("PrintProspect", "boolean", "off")];
         yield return [true, Item("PrintLeftPages", "boolean", "true") + Item("PrintLeftPages", "boolean", "true")];
+        yield return [true, Item("PrintDrawings", "boolean", "off") + Item("PrintGraphics", "boolean", "true")];
+        yield return [true, Item("PrintGraphics", "string", "true")];
+        yield return [true, Item("PrintDrawings", "boolean", "true") + Item("PrintDrawings", "boolean", "false")];
+        yield return [true, Item("PrintGraphics", "boolean", "true") + Item("PrintGraphics", "boolean", "false")];
     }
 
     [Theory]

@@ -127,6 +127,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         var forceZeroUnixLeading = false;
         var nonzeroViewArea = false;
         var viewCoordinates = 0;
+        string? disabledDrawingPrintSetting = null;
         var seen = new bool[(int)Property.Count];
         var seenPrintSettings = OdfSettings.PrintSetting.None;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -183,6 +184,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.View, "ShowRedlineChanges") => Property.ShowChanges,
                     (Group.Configuration, "LoadReadonly") => Property.ReadOnly,
                     (Group.Configuration, "PrintPageBackground") => Property.PrintPageBackground,
+                    (Group.Configuration, "PrintDrawings") => Property.PrintDrawings,
+                    (Group.Configuration, "PrintGraphics") => Property.PrintGraphics,
                     (Group.Configuration, "ProtectForm") => Property.ProtectForm,
                     (Group.Configuration, "ProtectBookmarks") => Property.ProtectBookmarks,
                     (Group.Configuration, "ProtectFields") => Property.ProtectFields,
@@ -385,6 +388,11 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 {
                     case Property.Browse: browse = value; break;
                     case Property.PrintPageBackground: HasPageBackgroundPrintPolicy = true; break;
+                    case Property.PrintDrawings:
+                    case Property.PrintGraphics:
+                        // Writer imports both aliases into one flag in document order.
+                        disabledDrawingPrintSetting = value ? null : name;
+                        break;
                     case Property.ReadOnly: recommendReadOnly = value; break;
                     case Property.ProtectForm: protectForm = value; break;
                     case Property.ProtectBookmarks:
@@ -527,6 +535,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
+        if (disabledDrawingPrintSetting is { } disabled)
+        {
+            context.Unsupported(disabled + "=false can suppress drawings and pictures in Writer print output. Lossy conversion retains the objects and uses Word's print preferences.");
+        }
         if (forceZeroUnixLeading && externalLeading != false)
         {
             context.Unsupported("UnxForceZeroExtLeading=true can suppress font leading on Writer's Unix virtual device. Lossy conversion keeps the document's native external-leading policy.");
@@ -656,7 +668,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     private enum Property
     {
-        None, Browse, ReadOnly, PrintPageBackground, ExternalLeading, UnderlineTrailingSpace,
+        None, Browse, ReadOnly, PrintPageBackground, PrintDrawings, PrintGraphics, ExternalLeading, UnderlineTrailingSpace,
         ManualBreak, TableGridHeight, BalanceSpaces, ParagraphSpacing, PrinterLayout,
         GutterAtTop, RelativeTabs, PunctuationKerning, Compression, ShowChanges,
         EmbedFonts, EmbedSystemFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,
