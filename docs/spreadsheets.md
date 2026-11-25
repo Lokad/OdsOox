@@ -105,6 +105,8 @@ ml-IN, mr-IN, ms-MY, my-MM, ne-NP, or-IN, pa-IN, ta-IN, te-IN, ur-PK and vi-VN.
 Spanish supports es-419 and the fixed regions AR, BO, CL, CO, CR, CU, DO, EC, ES, GT, HN, MX, NI,
 PA, PE, PR, PY, SV, US, UY and VE.
 Catalan, Valencian, Basque and Galician use ca-ES, ca-ES-valencia, eu-ES and gl-ES.
+Armenian and Georgian use hy-AM and ka-GE. Azerbaijani uses az-AZ or az-Latn-AZ for Latin
+and az-Cyrl-AZ for Cyrillic.
 Arabic supports AE, BH, DZ, EG, IQ, JO, KW, LB, LY, MA, OM, QA, SA, SY, TN and YE.
 `number:rfc-language-tag` takes precedence over the split language, script and country attributes.
 Split attributes require language and country, with en-US as the default for a lone `en` or `US`.
@@ -122,8 +124,8 @@ transliteration. Omitted transliteration uses Western digits. Calc can use a dif
 system or render an ODS currency or fraction picture differently on import.
 Other calendar and numeral systems require diagnosed fallback.
 Editors use recognized tags for date names. On XLSX import, Calc uses its profile locale for
-bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD and both Serbian
-scripts in BA.
+az-Cyrl-AZ, bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD
+and both Serbian scripts in BA.
 Month and weekday names, digit grouping, separators and AM/PM captions can vary by editor and region.
 Omitted decimal precision uses native General, whose display can
 differ from the source editor's default. Other locales, automatic ordering, engineering intervals,

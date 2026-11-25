@@ -98,6 +98,19 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     }
 
     [Theory]
+    [InlineData("""number:language="hy" number:country="AM" """, "42B")]
+    [InlineData("""number:rfc-language-tag="ka-GE" """, "437")]
+    [InlineData("""number:language="az" number:country="AZ" """, "42C")]
+    [InlineData("""number:language="az" number:script="lAtN" number:country="AZ" """, "42C")]
+    [InlineData("""number:rfc-language-tag="az-Cyrl-AZ" number:language="az" number:script="Latn" number:country="AZ" """, "82C")]
+    public async Task CaucasusNumberFormatsKeepFixedLocaleIds(string locale, string lcid)
+    {
+        using var source = NumberWithLocale(locale, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        CheckSimpleNumberFormat(output, lcid);
+    }
+
+    [Theory]
     [InlineData("bn", "BD", "845")]
     [InlineData("bn", "IN", "445")]
     [InlineData("gu", "IN", "447")]
