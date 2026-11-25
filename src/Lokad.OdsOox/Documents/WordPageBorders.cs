@@ -25,6 +25,8 @@ internal readonly record struct OdtPageBorderSide(WordBorder? Stroke, decimal? P
 
 internal sealed record OdtPageBorders(OdtPageBorderSide Top, OdtPageBorderSide Left, OdtPageBorderSide Bottom, OdtPageBorderSide Right)
 {
+    private const decimal TwipsPerEighthPoint = 2.5m;
+    private const decimal HalfTwip = 0.5m;
     private static readonly WordBorder Invisible = new("none", 0, null);
     public OdfShadow? Shadow { get; init; }
 
@@ -115,11 +117,12 @@ internal sealed record OdtPageBorders(OdtPageBorderSide Top, OdtPageBorderSide L
     private static bool ShadowMatches(OdtPageBorderSide side, WordBorder? stroke, decimal offset)
     {
         if (stroke is not { Style: "single" or "dashed" or "dotted" or "double" }) { return false; }
-        var size = stroke.Size * (stroke.Style == "double" ? 3 : 1);
-        if (size * 1587.5m != offset) { return false; }
+        var nativeTwips = stroke.Size * TwipsPerEighthPoint * (stroke.Style == "double" ? 3 : 1);
+        if (Math.Abs(nativeTwips - offset / 635) > HalfTwip) { return false; }
+        // Writer can round the authored border and shadow independently on save.
         return side.Stroke is { Style: "double" } && side.Widths is { Absolute: true } widths
-            ? widths.Exact && widths.UnroundedTwips == offset / 635
-            : side.Stroke is { SourceWidth: { Exact: true } width } && width.Emus == offset;
+            ? widths.Exact && Math.Abs(nativeTwips - widths.UnroundedTwips) <= HalfTwip
+            : side.Stroke is { SourceWidth: { Exact: true } width } && Math.Abs(nativeTwips - width.Emus / 635) <= HalfTwip;
     }
 
     private static long RoundTwips(decimal value) => (long)decimal.Round(value, 0, MidpointRounding.AwayFromZero);

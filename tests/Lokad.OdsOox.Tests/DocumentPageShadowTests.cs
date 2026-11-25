@@ -23,6 +23,35 @@ public sealed class DocumentPageShadowTests
         Assert.Equal(new[] { "bottom", "right" }, ShadowEdges(borders));
     }
 
+    [Theory]
+    [InlineData("2.01pt", "0.028in", 1641, true)]
+    [InlineData("2.025pt", "2.025pt", 1641, true)]
+    [InlineData("2pt", "2.026pt", 1641, false)]
+    [InlineData("2.026pt", "2pt", 1641, false)]
+    public async Task RoundedShadowAndStrokeMustBothFitTheNativeWidth(string width, string shadow, int inset, bool native)
+    {
+        using var source = Input($"""fo:padding="6pt" fo:border="{width} solid #163D85" style:shadow="#000000 {shadow} {shadow}" """);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!native)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() =>
+                DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Contains("black lower-right offsets", error.Diagnostic.Message);
+            Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        var handling = native ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
+        var section = Section(await DocumentInsertionBoundaryTests.Convert(source, handling, sink));
+        Assert.Equal((inset, inset), (Insets(section).Item3, Insets(section).Item4));
+        var borders = Assert.Single(section.Elements(W + "pgBorders"));
+        Assert.All(borders.Elements(), side => Assert.Equal(16, (int?)side.Attribute(W + "sz")));
+        Assert.Equal(native ? new[] { "bottom", "right" } : [], ShadowEdges(borders));
+        if (native) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity); }
+    }
+
     [Fact]
     public async Task RightAndBottomStrokesCanCarryTheShadowWithoutInventingOtherStrokes()
     {

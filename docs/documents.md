@@ -747,8 +747,9 @@ use padding. Page-relative distances use physical margins. Distances that
 cannot share one exact native origin require loss permission. The fallback
 keeps the authored body insets and approximates border distances. Unequal
 horizontal insets also require loss permission with mirrored margins.
-Equal black lower-right shadows remain editable when their offsets match the
-right and bottom border widths. Other shadows require loss permission. A single
+Equal black lower-right shadows remain editable when the authored offsets and the
+right and bottom border widths are within half a twip of those native stroke widths.
+Other shadows require loss permission. A single
 unblurred physical shadow preserves its body insets even when the paint is omitted.
 
 Active column separators require loss permission. The editable Word fallback is a
