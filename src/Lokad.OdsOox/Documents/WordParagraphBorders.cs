@@ -3,17 +3,28 @@ using static Lokad.OdsOox.DocxWriter;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct WordParagraphBorderSide(WordBorder? Stroke, int? Padding)
+internal readonly record struct WordParagraphBorderSide(WordBorder? Stroke, int? Padding, OdtDoubleBorderWidths? Widths)
 {
+    private (string Style, int Size, bool Exact)? NativeWidths { get; } =
+        Stroke?.Style == "double" && Widths is { Absolute: true } physical ? physical.Native() : null;
+    public WordBorder? NativeStroke => NativeWidths is { } width && Stroke is { } stroke
+        ? stroke with { Style = width.Style, Size = width.Size } : Stroke;
     public bool Visible => Stroke?.Visible == true;
+    public bool HasUnmatchedWidths => NativeWidths is { Exact: false };
+    public bool HasPixelWidths => Stroke?.Style == "double" && Widths is { Absolute: false };
+    public bool HasClampedImplicitWidth => NativeWidths is null && Stroke?.DeferredWidthWarning == true;
     public int Space => Math.Min(31, (int)((Padding.GetValueOrDefault() + 10L) / 20));
     public long Inset => Padding.GetValueOrDefault() +
-        (Stroke is { Visible: true, SourceWidth: { } width } ? width.Twips : 0);
-    public WordParagraphBorderSide Overlay(WordParagraphBorderSide child) => new(child.Stroke ?? Stroke, child.Padding ?? Padding);
+        (NativeWidths is not null ? Widths.GetValueOrDefault().Twips : Stroke is { Visible: true, SourceWidth: { } width } ? width.Twips : 0);
+    public WordParagraphBorderSide Overlay(WordParagraphBorderSide child) =>
+        new(child.Stroke ?? Stroke, child.Padding ?? Padding, child.Widths ?? Widths);
     public bool InheritsFrom(WordParagraphBorderSide parent) =>
-        Stroke is null && parent.Visible || Padding is null && parent.Padding > 0;
+        Stroke is null && parent.Visible || Padding is null && parent.Padding > 0 ||
+        Widths is null && parent.Widths is not null && (Stroke ?? parent.Stroke)?.Style == "double";
     public bool SameNativeBorder(WordParagraphBorderSide other) => Visible == other.Visible &&
-        (!Visible || Stroke?.Style == other.Stroke?.Style && Stroke?.Size == other.Stroke?.Size && Stroke?.Color == other.Stroke?.Color && Space == other.Space);
+        (!Visible || (NativeWidths?.Style ?? Stroke?.Style) == (other.NativeWidths?.Style ?? other.Stroke?.Style)
+            && (NativeWidths?.Size ?? Stroke?.Size) == (other.NativeWidths?.Size ?? other.Stroke?.Size)
+            && Stroke?.Color == other.Stroke?.Color && Space == other.Space);
 }
 
 internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBorderSide Top, WordParagraphBorderSide Left,
@@ -32,6 +43,12 @@ internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBor
 
     public void Validate(ConversionContext context)
     {
+        if (Top.HasUnmatchedWidths || Left.HasUnmatchedWidths || Bottom.HasUnmatchedWidths || Right.HasUnmatchedWidths)
+        { context.Unsupported("The double-border components have no matching native Word preset. An equal double border keeps the combined width within native bounds."); }
+        if (Top.HasPixelWidths || Left.HasPixelWidths || Bottom.HasPixelWidths || Right.HasPixelWidths)
+        { context.Unsupported("Pixel-based double-border components require loss permission. The generic border width remains in use."); }
+        if (Top.HasClampedImplicitWidth || Left.HasClampedImplicitWidth || Bottom.HasClampedImplicitWidth || Right.HasClampedImplicitWidth)
+        { context.Unsupported("The double-border component width is rounded to the supported Word range of 0.25 to 12 points."); }
         if (Top.Visible && Top.Padding > 620 || Left.Visible && Left.Padding > 620 ||
             Bottom.Visible && Bottom.Padding > 620 || Right.Visible && Right.Padding > 620)
         { context.Unsupported("A paragraph border inset exceeds 31 points. Its native border distance is shortened."); }
@@ -94,7 +111,7 @@ internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBor
             var hadShadow = shadowSide && inherited is { ShadowInset: > 0 };
             if (value.SameNativeBorder(previous) && hasShadow == hadShadow) { return; }
             if (!started) { await Start(writer, "pBdr").ConfigureAwait(false); started = true; }
-            if (value.Stroke is { Visible: true } stroke)
+            if (value.NativeStroke is { Visible: true } stroke)
             {
                 await stroke.WriteAsync(writer, name, name == "between" ? null : value.Space,
                     hasShadow || hadShadow ? hasShadow : null).ConfigureAwait(false);

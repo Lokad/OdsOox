@@ -505,7 +505,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
             if (acceptBorders)
             {
-                if (reader.NamespaceURI == Fo && ReadBorderSide(name, value)) { continue; }
+                if (ReadBorderSide(reader.NamespaceURI, name, value)) { continue; }
                 if (reader.NamespaceURI == Style && name == "join-border")
                 {
                     if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var flag))
@@ -668,13 +668,16 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             Borders = new(styles.InvertParagraphBorderSpacing, all.Overlay(top), all.Overlay(left), all.Overlay(bottom), all.Overlay(right), join, shadow)
         };
 
-        bool ReadBorderSide(string name, string value)
+        bool ReadBorderSide(string ns, string name, string value)
         {
-            if (name is not ("border" or "border-top" or "border-left" or "border-bottom" or "border-right" or
-                "padding" or "padding-top" or "padding-left" or "padding-bottom" or "padding-right")) { return false; }
-            var patch = name.StartsWith("border", StringComparison.Ordinal)
-                ? new WordParagraphBorderSide(ReadBorder(value, "paragraph"), null)
-                : new WordParagraphBorderSide(null, Length(value.AsSpan().Trim(" \t\r\n"), 20, false));
+            WordParagraphBorderSide patch;
+            if (ns == Fo && name is "border" or "border-top" or "border-left" or "border-bottom" or "border-right")
+            { patch = new(ReadBorder(value, "paragraph", true), null, null); }
+            else if (ns == Fo && name is "padding" or "padding-top" or "padding-left" or "padding-bottom" or "padding-right")
+            { patch = new(null, Length(value.AsSpan().Trim(" \t\r\n"), 20, false), null); }
+            else if (ns == Style && name is "border-line-width" or "border-line-width-top" or "border-line-width-left" or "border-line-width-bottom" or "border-line-width-right")
+            { patch = new(null, null, OdtDoubleBorderWidths.Read(value, context)); }
+            else { return false; }
             if (name.EndsWith("-top", StringComparison.Ordinal)) { top = top.Overlay(patch); }
             else if (name.EndsWith("-left", StringComparison.Ordinal)) { left = left.Overlay(patch); }
             else if (name.EndsWith("-bottom", StringComparison.Ordinal)) { bottom = bottom.Overlay(patch); }
@@ -824,7 +827,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return scaled;
     }
 
-    public WordBorder? ReadBorder(string value, string subject)
+    public WordBorder? ReadBorder(string value, string subject, bool deferDoubleWidth)
     {
         if (value.Trim() == "none") { return new("nil", 0, null); }
         var words = value.Split((char[]?)null, 4, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -838,13 +841,22 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         // two strokes and the equal gap. Keep the original total for priority.
         var component = kind == "double" ? scaled.Value / 3 : scaled.Value;
         var size = (int)decimal.Round(component, 0, MidpointRounding.AwayFromZero);
+        var deferred = false;
         if (kind != "nil" && (size < 2 || size > 96))
         {
-            context.Unsupported(kind == "double" ? "The double-border component width is rounded to the supported Word range of 0.25 to 12 points."
-                : "The border width is rounded to the supported Word range of 0.25 to 12 points.");
+            deferred = kind == "double" && deferDoubleWidth;
+            if (!deferred)
+            {
+                context.Unsupported(kind == "double" ? "The double-border component width is rounded to the supported Word range of 0.25 to 12 points."
+                    : "The border width is rounded to the supported Word range of 0.25 to 12 points.");
+            }
             size = Math.Clamp(size, 2, 96);
         }
-        return new(kind, size, color) { SourceWidth = new(number, OdfLexical.LengthUnit(words[0]), OdtBorderWidth.IsExact(words[0].AsSpan(0, words[0].Length - 2), number)) };
+        return new(kind, size, color)
+        {
+            SourceWidth = new(number, OdfLexical.LengthUnit(words[0]), OdtBorderWidth.IsExact(words[0].AsSpan(0, words[0].Length - 2), number)),
+            DeferredWidthWarning = deferred
+        };
     }
 
     private int? ReadCharacterSpacing(string value)

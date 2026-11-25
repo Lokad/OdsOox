@@ -217,7 +217,12 @@ Paragraph styles support editable RGB solid, dotted, dashed and double borders,
 side overrides and resets. Word rounds stroke widths to eighth-points and border
 distances to points. Insets over 31 pt, independent adjacent edges, partial box
 overrides that Writer resolves differently, and unbound vertical padding require
-loss permission. Separate double-line widths also require loss permission.
+loss permission. Explicit inner stroke, gap and outer stroke widths override the
+generic double-border width and set the paragraph inset. Equal and matching
+thin/thick presets stay editable. Other combinations require loss permission
+and use an equal double border with a similar total width. Component widths
+are inactive on other stroke styles. Pixel widths fall back to the generic
+double-border width with a warning.
 Black, unblurred lower-right shadows with equal offsets matching the width of
 all four single-line borders stay editable. Other shadows require loss
 permission and are omitted. Widths outside Word's editing choices require loss

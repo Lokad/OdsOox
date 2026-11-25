@@ -157,7 +157,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
             { patch = patch with { Fill = value == "transparent" ? "auto" : Color(value) }; }
             else if (ns == Fo && family is DocumentTableFamily.Table or DocumentTableFamily.Cell && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom")
             {
-                var border = properties.ReadBorder(value, "document table");
+                var border = properties.ReadBorder(value, "document table", false);
                 switch (name)
                 {
                     case "border": all = border; break;

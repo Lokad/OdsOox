@@ -168,6 +168,102 @@ public sealed class DocumentParagraphBorderTests
         Assert.Equal("Keep", Text(Assert.Single(Read(zip, "word/document.xml").Descendants(W + "p"))));
     }
 
+    [Theory]
+    [InlineData("1pt 1pt 1pt", "double", 8, 120)]
+    [InlineData("0.75pt 0.75pt 2pt", "thinThickSmallGap", 16, 130)]
+    [InlineData("2pt 0.75pt 0.75pt", "thickThinSmallGap", 16, 130)]
+    [InlineData("1pt 1pt 2pt", "thinThickMediumGap", 16, 140)]
+    [InlineData("2pt 1pt 1pt", "thickThinMediumGap", 16, 140)]
+    [InlineData("0.75pt 2pt 1.5pt", "thinThickLargeGap", 16, 145)]
+    [InlineData("1.5pt 2pt 0.75pt", "thickThinLargeGap", 16, 145)]
+    public async Task ExplicitDoubleWidthsChooseTheNativePresetAndTextInset(string widths, string preset, int size, int inset)
+    {
+        const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
+        using var input = Package(body, "", "<office:styles>" + Style("Frame",
+            $"fo:border=\"60pt double #145ABC\" fo:padding=\"3pt\" style:border-line-width=\"{widths}\"") + "</office:styles>");
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var properties = FindStyle(Read(zip, "word/styles.xml"), "Frame").Element(W + "pPr");
+        var borders = properties?.Element(W + "pBdr");
+        Assert.Equal(inset, (int?)properties?.Element(W + "ind")?.Attribute(W + "left"));
+        Assert.Equal(inset, (int?)properties?.Element(W + "ind")?.Attribute(W + "right"));
+        foreach (var edge in new[] { "top", "left", "bottom", "right" }) { AssertBorder(borders, edge, preset, size, 3, "145ABC"); }
+    }
+
+    [Fact]
+    public async Task SideWidthsOverrideTheShorthandRegardlessOfAttributeOrder()
+    {
+        const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
+        const string declaration = """
+            style:border-line-width-left="2pt .75pt .75pt" fo:border="3pt double #145ABC"
+            style:border-line-width="1pt 1pt 1pt"
+            """;
+        using var input = Package(body, Style("Frame", declaration), "");
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var native = FindStyle(Read(zip, "word/styles.xml"), "Frame").Element(W + "pPr");
+        AssertBorder(native?.Element(W + "pBdr"), "left", "thickThinSmallGap", 16, 0, "145ABC");
+        AssertBorder(native?.Element(W + "pBdr"), "top", "double", 8, 0, "145ABC");
+        Assert.Equal(70, (int?)native?.Element(W + "ind")?.Attribute(W + "left"));
+        Assert.Equal(60, (int?)native?.Element(W + "ind")?.Attribute(W + "right"));
+    }
+
+    [Fact]
+    public async Task DoubleWidthsAreInactiveOnASolidBorder()
+    {
+        const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
+        using var plain = Package(body, Style("Frame", Box), "");
+        using var inactive = Package(body, Style("Frame", Box + " style:border-line-width=\"1px 2px 1px\""), "");
+        Assert.Equal(await ConvertBytes(plain), await ConvertBytes(inactive));
+    }
+
+    [Fact]
+    public async Task PixelComponentsKeepTheGenericDoubleBorderWithADiagnostic()
+    {
+        const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
+        const string border = "fo:border=\"3pt double #145ABC\"";
+        using var baseline = Package(body, Style("Frame", border), "");
+        using var input = Package(body, Style("Frame", border + " style:border-line-width=\"1px 2px 1px\""), "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("Pixel-based", failure.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        Assert.Equal(await ConvertBytes(baseline), await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(failure.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
+    [Fact]
+    public async Task AnUnmatchedDoubleBorderKeepsItsAuthoredTextInsetAndAnEditableBorder()
+    {
+        const string body = "<text:p text:style-name=\"Frame\">Keep</text:p>";
+        using var input = Package(body, Style("Frame", "fo:border=\"6pt double #145ABC\" fo:padding=\"3pt\" style:border-line-width=\"1pt 2pt 1pt\""), "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("content.xml", failure.Diagnostic.Part);
+        Assert.Contains("no matching native Word preset", failure.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(failure.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var native = FindStyle(Read(zip, "word/styles.xml"), "Frame").Element(W + "pPr");
+        AssertBorder(native?.Element(W + "pBdr"), "left", "double", 11, 3, "145ABC");
+        Assert.Equal(140, (int?)native?.Element(W + "ind")?.Attribute(W + "left"));
+        Assert.Equal("Keep", Text(Assert.Single(Read(zip, "word/document.xml").Descendants(W + "p"))));
+    }
+
+    [Theory]
+    [InlineData("1pt 1pt")]
+    [InlineData("1pt 0pt 1pt")]
+    public async Task DoubleBorderWidthsRequireThreePositiveComponents(string widths)
+    {
+        using var input = Package("<text:p text:style-name=\"Frame\">Keep</text:p>",
+            Style("Frame", $"fo:border=\"3pt double #145ABC\" style:border-line-width=\"{widths}\""), "");
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.InvalidInput, failure.Failure);
+    }
+
     private static string Style(string name, string properties, string? parent = null)
         => $"<style:style style:name=\"{name}\" style:family=\"paragraph\""
             + (parent is null ? "" : $" style:parent-style-name=\"{parent}\"")
