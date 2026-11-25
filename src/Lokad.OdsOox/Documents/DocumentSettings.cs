@@ -58,6 +58,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool HasAnnotationPrintPolicy { get; private set; }
     public bool PrintHiddenText { get; private set; }
     public bool SkipEmptyPages { get; private set; }
+    public bool SkipFormControls { get; private set; }
+    public bool PrintTextPlaceholders { get; private set; }
     public bool DisableOffPagePositioning { get; private set; }
     public bool? TableRowKeep { get; private set; }
     public bool? RowHeightIncludesBorders { get; private set; }
@@ -193,6 +195,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "PrintAnnotationMode") => Property.PrintAnnotationMode,
                     (Group.Configuration, "PrintHiddenText") => Property.PrintHiddenText,
                     (Group.Configuration, "PrintEmptyPages") => Property.PrintEmptyPages,
+                    (Group.Configuration, "PrintControls") => Property.PrintControls,
+                    (Group.Configuration, "PrintTextPlaceholder") => Property.PrintTextPlaceholder,
+                    (Group.Configuration, "PrintBlackFonts") => Property.PrintBlackFonts,
                     (Group.Configuration, "ProtectForm") => Property.ProtectForm,
                     (Group.Configuration, "ProtectBookmarks") => Property.ProtectBookmarks,
                     (Group.Configuration, "ProtectFields") => Property.ProtectFields,
@@ -406,6 +411,11 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.PrintPageBackground: HasPageBackgroundPrintPolicy = true; break;
                     case Property.PrintHiddenText: PrintHiddenText = value; break;
                     case Property.PrintEmptyPages: SkipEmptyPages = !value; break;
+                    case Property.PrintControls: SkipFormControls = !value; break;
+                    case Property.PrintTextPlaceholder: PrintTextPlaceholders = value; break;
+                    case Property.PrintBlackFonts:
+                        if (value) { context.Unsupported("PrintBlackFonts=true forces black text at print time and has no per-document Word mapping. Lossy conversion retains authored colors."); }
+                        break;
                     case Property.PrintDrawings:
                     case Property.PrintGraphics:
                         // Writer imports both aliases into one flag in document order.
@@ -687,7 +697,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     private enum Property
     {
-        None, Browse, ReadOnly, PrintPageBackground, PrintDrawings, PrintGraphics, PrintAnnotationMode, PrintHiddenText, PrintEmptyPages, ExternalLeading, UnderlineTrailingSpace,
+        None, Browse, ReadOnly, PrintPageBackground, PrintDrawings, PrintGraphics, PrintAnnotationMode, PrintHiddenText, PrintEmptyPages,
+        PrintControls, PrintTextPlaceholder, PrintBlackFonts, ExternalLeading, UnderlineTrailingSpace,
         ManualBreak, TableGridHeight, BalanceSpaces, ParagraphSpacing, PrinterLayout,
         GutterAtTop, RelativeTabs, PunctuationKerning, Compression, ShowChanges,
         EmbedFonts, EmbedSystemFonts, ProtectForm, CollapseEmptyCells, WordTrailingBlanks,

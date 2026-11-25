@@ -20,7 +20,9 @@ public sealed class PrintSettingsTests
                 + Item("PrintLeftPages", "boolean", "1") + Item("PrintRightPages", "boolean", "true")
                 + Item("PrintProspect", "boolean", "0") + Item("PrintProspectRTL", "boolean", "false")
                 + Item("PrintDrawings", "boolean", "true") + Item("PrintGraphics", "boolean", "1")
-                + Item("PrintHiddenText", "boolean", "false") + Item("PrintEmptyPages", "boolean", "true");
+                + Item("PrintHiddenText", "boolean", "false") + Item("PrintEmptyPages", "boolean", "true")
+                + Item("PrintControls", "boolean", "true") + Item("PrintTextPlaceholder", "boolean", "false")
+                + Item("PrintBlackFonts", "boolean", "false");
         }
         using var baseline = Source(writer, "");
         using var input = Source(writer, settings);
@@ -55,6 +57,7 @@ public sealed class PrintSettingsTests
     [InlineData(true, "PrintGraphics", "boolean", "0")]
     [InlineData(true, "PrintAnnotationMode", "short", "4")]
     [InlineData(true, "PrintAnnotationMode", "short", "-1")]
+    [InlineData(true, "PrintBlackFonts", "boolean", "true")]
     public async Task ActivePrintSettingsRequireLossPermissionAndKeepLaterSettings(bool writer, string name, string type, string value)
     {
         var next = Item("LoadReadonly", "boolean", "true");
@@ -217,6 +220,48 @@ public sealed class PrintSettingsTests
         Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
     }
 
+    [Fact]
+    public async Task WriterPrintSwitchesAreInactiveWithoutControlsOrPlaceholders()
+    {
+        using var baseline = Source(true, "");
+        using var input = Source(true, Item("PrintControls", "boolean", "false")
+            + Item("PrintTextPlaceholder", "boolean", "1"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await ConvertAsync(baseline, true, UnsupportedContentHandling.Strict, sink),
+            await ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("PrintControls", "false")]
+    [InlineData("PrintTextPlaceholder", "true")]
+    public async Task ActiveWriterFormOrPlaceholderPrintSettingsAreDiagnosedAlongsideContent(string name, string value)
+    {
+        const string control = """
+            <office:forms xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0">
+              <form:form form:name="Form"><form:button xml:id="Control" form:id="Control" form:name="Button" form:label="Submit"/></form:form>
+            </office:forms>
+            <text:p>Body<draw:control text:anchor-type="as-char" svg:width="1in" svg:height="0.25in" draw:control="Control"/></text:p>
+            """;
+        const string placeholder = """<text:p>Body<text:placeholder text:placeholder-type="text">Placeholder</text:placeholder></text:p>""";
+        var body = name == "PrintControls" ? control : placeholder;
+        using var baseline = Source(true, "", body);
+        using var input = Source(true, Item(name, "boolean", value), body);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, true, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.StartsWith(name + "=" + value, error.Diagnostic.Message);
+        input.Position = 0;
+        sink = new();
+        var before = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await ConvertAsync(baseline, true, UnsupportedContentHandling.AllowLossy, before),
+            await ConvertAsync(input, true, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.NotEmpty(before.Diagnostics);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, sink.Diagnostics[0]);
+        Assert.Equal(before.Diagnostics, sink.Diagnostics.Skip(1));
+    }
+
     public static IEnumerable<object[]> MalformedPrintSettings()
     {
         var properties = new[]
@@ -249,6 +294,9 @@ public sealed class PrintSettingsTests
         yield return [true, Item("PrintHiddenText", "boolean", "false") + Item("PrintHiddenText", "boolean", "true")];
         yield return [true, Item("PrintEmptyPages", "short", "0")];
         yield return [true, Item("PrintEmptyPages", "boolean", "false") + Item("PrintEmptyPages", "boolean", "true")];
+        yield return [true, Item("PrintControls", "boolean", "off")];
+        yield return [true, Item("PrintTextPlaceholder", "short", "0")];
+        yield return [true, Item("PrintBlackFonts", "boolean", "false") + Item("PrintBlackFonts", "boolean", "true")];
     }
 
     [Theory]

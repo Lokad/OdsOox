@@ -18,6 +18,10 @@ internal sealed class DocumentPlanningNeeds
     public FieldRefreshNeeds FieldRefresh { get; private set; }
     public bool CheckHiddenTextPrinting { private get; set; }
     public bool HasHiddenText { get; private set; }
+    public bool CheckFormControlPrinting { private get; set; }
+    public bool CheckPlaceholderPrinting { private get; set; }
+    public bool HasFormControls { get; private set; }
+    public bool HasTextPlaceholders { get; private set; }
 
     public void Observe(XmlPart xml, bool bodyStory)
     {
@@ -38,6 +42,8 @@ internal sealed class DocumentPlanningNeeds
             HasHiddenText = xml.Reader.LocalName is "hidden-text" or "hidden-paragraph"
                 || variable && OdtVariableFieldReader.IsDisplayHidden(xml.Reader, xml.Reader.GetAttribute("display", OdfPackage.Text));
         }
+        if (CheckFormControlPrinting) { HasFormControls |= xml.Is(OdtGraphicStyleReader.Draw, "control"); }
+        if (CheckPlaceholderPrinting) { HasTextPlaceholders |= xml.Is(OdfPackage.Text, "placeholder"); }
         if (xml.Is(OdtGraphicStyleReader.Draw, "text-box"))
         {
             TextBoxes = true;

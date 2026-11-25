@@ -134,6 +134,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         emptyDatabaseFieldsHideParagraphs = settings.EmptyDatabaseFieldsHideParagraphs;
         contentNeeds.CheckFieldRefresh = storyNeeds.CheckFieldRefresh = settings.FieldAutoUpdate.HasValue;
         contentNeeds.CheckHiddenTextPrinting = storyNeeds.CheckHiddenTextPrinting = settings.PrintHiddenText;
+        contentNeeds.CheckFormControlPrinting = storyNeeds.CheckFormControlPrinting = settings.SkipFormControls;
+        contentNeeds.CheckPlaceholderPrinting = storyNeeds.CheckPlaceholderPrinting = settings.PrintTextPlaceholders;
         using var drawingPolicies = settings.DrawingPolicies != DrawingPolicies.None
             ? new DocumentDrawingPolicies(settings.DrawingPolicies, graphics, budget, context) : null;
         var checkInlineMath = settings.HasMathBaselineAlignment && !package.HasEquationParts;
@@ -143,23 +145,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await ReadStylePartAsync("content.xml", false, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         styleReader.CheckDefaultHyphenationLimits();
         if (settings.SeparateEndnotePages && Notes.HasBodies(true))
-        {
-            var part = context.Part; context.Part = "settings.xml";
-            try { context.Unsupported("ContinuousEndnotes=false starts endnotes on a separate page in Writer. Lossy conversion keeps editable notes at the end of the document in Word's native flow."); }
-            finally { context.Part = part; }
-        }
+        { UnsupportedSetting("ContinuousEndnotes=false starts endnotes on a separate page in Writer. Lossy conversion keeps editable notes at the end of the document in Word's native flow."); }
         if (settings.PrintHiddenText && (styleReader.HasHiddenText || contentNeeds.HasHiddenText || storyNeeds.HasHiddenText))
-        {
-            var part = context.Part; context.Part = "settings.xml";
-            try { context.Unsupported("PrintHiddenText=true can print hidden content and has no per-document Word mapping. Lossy conversion retains supported hidden content and uses Word's print preference."); }
-            finally { context.Part = part; }
-        }
+        { UnsupportedSetting("PrintHiddenText=true can print hidden content and has no per-document Word mapping. Lossy conversion retains supported hidden content and uses Word's print preference."); }
         if (settings.HasAnnotationPrintPolicy && Comments.HasSourceAnnotations)
-        {
-            var part = context.Part; context.Part = "settings.xml";
-            try { context.Unsupported("PrintAnnotationMode sets comment inclusion and placement for Writer printing. Lossy conversion retains supported comments and uses Word's print markup settings."); }
-            finally { context.Part = part; }
-        }
+        { UnsupportedSetting("PrintAnnotationMode sets comment inclusion and placement for Writer printing. Lossy conversion retains supported comments and uses Word's print markup settings."); }
+        if (contentNeeds.HasFormControls || storyNeeds.HasFormControls)
+        { UnsupportedSetting("PrintControls=false can suppress form controls in Writer printing. Form controls and their print behavior have no qualified mapping."); }
+        if (contentNeeds.HasTextPlaceholders || storyNeeds.HasTextPlaceholders)
+        { UnsupportedSetting("PrintTextPlaceholder=true includes placeholder text in Writer printing. Text placeholders and their print behavior have no qualified mapping."); }
         if (settings.HasUrlHyphenationPolicy && styles.AutomaticHyphenation)
         {
             var part = context.Part; context.Part = "settings.xml";
@@ -250,17 +244,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             || connectorPlacements is not null))
         { await PlanLayoutsAsync().ConfigureAwait(false); }
         if (settings.SkipEmptyPages && (pages.HasNumberedPageRestarts || pages.HasLeftOrRightPageLayouts))
-        {
-            var part = context.Part; context.Part = "settings.xml";
-            try { context.Unsupported("PrintEmptyPages=false can suppress inserted blank pages and has no per-document Word mapping. Lossy conversion uses Word's native printing."); }
-            finally { context.Part = part; }
-        }
+        { UnsupportedSetting("PrintEmptyPages=false can suppress inserted blank pages and has no per-document Word mapping. Lossy conversion uses Word's native printing."); }
         if (settings.HasPageBackgroundPrintPolicy && pages.HasSelectedPagePaint)
-        {
-            var part = context.Part; context.Part = "settings.xml";
-            try { context.Unsupported("PrintPageBackground controls source page paint and has no per-document Word mapping. Lossy conversion uses Word's background print preference."); }
-            finally { context.Part = part; }
-        }
+        { UnsupportedSetting("PrintPageBackground controls source page paint and has no per-document Word mapping. Lossy conversion uses Word's background print preference."); }
         formModeDeclared |= layouts.HasProtectedSections;
         Notes.Separator = pages.FootnoteSeparator;
         styles.MultipleColumns = layouts.MultipleColumns;
@@ -285,6 +271,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             var hints = new OdtListReader(styles, numbering, tables, graphics, pages, true, context);
             await VisitStoriesAsync(async (xml, _) => await hints.ReadHintsAsync(xml, true, storyNeeds.TextBoxes).ConfigureAwait(false)).ConfigureAwait(false);
+        }
+
+        void UnsupportedSetting(string message)
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported(message); }
+            finally { context.Part = part; }
         }
 
         async Task PlanLayoutsAsync()
