@@ -131,6 +131,9 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("SUMPRODUCT(COM.MICROSOFT.BETA.DIST([.A10:.B11];[.D10:.E11];4;[.F10:.G11];0;1))", "_xlfn.WRAPROWS(", true)]
     [InlineData("BETADIST(0.4;2;3;0;1;)", "_xlfn.GAMMALN.PRECISE(", false)]
     [InlineData("BETADIST(-2.5E-308;3;1E-100;-9E307;0;1)", "0.5772156649015329", true)]
+    [InlineData("BETAINV(2.5E-308;8192;128)", "_xlfn.SEQUENCE(", true)]
+    [InlineData("COM.MICROSOFT.BETA.INV([.A2]/8;[.B2];[.C2];-3;4)", "_xlfn.BETA.INV(", true)]
+    [InlineData("BETAINV(1E-100;2;1E-100)", "1E-12", true)]
     [InlineData("ERF([.A2];)", "_xlfn.ERF.PRECISE(", false)]
     [InlineData("ERF(1;1+2^-52)", "EXP(-(", false)]
     [InlineData("ERF(1E-307;1.1E-307)", "*2^512", false)]
@@ -152,6 +155,23 @@ public sealed class NormalDistributionFormulaTests
         Assert.Equal("123", cell.Element(S + "v")?.Value);
         Assert.Equal(array ? "array" : null, (string?)formula.Attribute("t"));
         Assert.Contains(expected, formula.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BetaInverseArrayFitsOneLetScopeAndStaysWithinExcelSaveLength()
+    {
+        const string source = "of:=SUMPRODUCT(BETAINV([.A2:.D2]*1E-54;[.A2:.D2]/12;[.B2];0;9E307))";
+        using var input = Input(Cell(source, "float", "123"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        const string letOpen = "_xlfn.LET(";
+        Assert.StartsWith(letOpen, formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain(letOpen, formula.Value[letOpen.Length..], StringComparison.Ordinal);
+        Assert.InRange(formula.Value.Length, 1, 8143); // Excel adds 49 characters when saving this formula.
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("123", cell.Element(S + "v")?.Value);
     }
 
     [Fact]

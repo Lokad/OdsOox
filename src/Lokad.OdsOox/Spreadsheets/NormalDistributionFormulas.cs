@@ -18,7 +18,7 @@ internal sealed partial class OpenFormula
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV"
         || IsGammaInverse(name) || IsChiSquare(name) || IsStudentDistribution(name) || IsStudentInverse(name)
-        || IsFDistribution(name) || IsFInverse(name) || IsBetaDistribution(name) || IsErrorFunction(name);
+        || IsFDistribution(name) || IsFInverse(name) || IsBetaDistribution(name) || IsBetaInverse(name) || IsErrorFunction(name);
 
     private static bool IsGammaInverse(string name) => name is "GAMMAINV" or "COM.MICROSOFT.GAMMA.INV";
 
@@ -37,6 +37,8 @@ internal sealed partial class OpenFormula
 
     private static bool IsBetaDistribution(string name) => name is "BETADIST" or "COM.MICROSOFT.BETA.DIST";
 
+    private static bool IsBetaInverse(string name) => name is "BETAINV" or "COM.MICROSOFT.BETA.INV";
+
     private static (int Minimum, int Maximum) DistributionArity(string name) => name switch
     {
         "LEGACY.NORMSDIST" or "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" or "PHI" or "GAUSS"
@@ -53,6 +55,7 @@ internal sealed partial class OpenFormula
         "COM.MICROSOFT.HYPGEOM.DIST" => (5, 5),
         "BETADIST" => (3, 6),
         "COM.MICROSOFT.BETA.DIST" => (4, 6),
+        "BETAINV" or "COM.MICROSOFT.BETA.INV" => (3, 5),
         "LOGNORMDIST" => (1, 4),
         "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
         "POISSON" or "EXPONDIST" or "CHISQDIST" => (2, 3),
@@ -76,7 +79,8 @@ internal sealed partial class OpenFormula
         var chiSquare = IsChiSquare(call.Name);
         var student = IsStudentDistribution(call.Name) || IsStudentInverse(call.Name) || call.Name == "COM.MICROSOFT.CONFIDENCE.T";
         var fDistribution = IsFDistribution(call.Name) || IsFInverse(call.Name);
-        var betaDistribution = IsBetaDistribution(call.Name);
+        var betaInverse = IsBetaInverse(call.Name);
+        var betaDistribution = IsBetaDistribution(call.Name) || betaInverse;
         var nested = chiSquare || student || fDistribution || betaDistribution || InLetComposition();
         var pointwise = InAuthoredArrayCalculation();
         var prefix = call.Name switch
@@ -139,6 +143,8 @@ internal sealed partial class OpenFormula
                 => CompileFInverse(scope, value, Read(1, "df1"), Read(2, "df2"),
                     call.Name is "LEGACY.FINV" or "COM.MICROSOFT.F.INV.RT", pointwise),
             "BETADIST" or "COM.MICROSOFT.BETA.DIST" => Beta(),
+            "BETAINV" or "COM.MICROSOFT.BETA.INV" => CompileBetaInverse(scope, value, Read(1, "alpha"), Read(2, "beta"),
+                count > 3 ? Read(3, "lower") : "0", count > 4 ? Read(4, "upper") : "1", pointwise),
             "ERF" => Erf(),
             "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
             "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),
@@ -299,7 +305,36 @@ internal sealed partial class OpenFormula
                 return "0";
             }
             if (NumericLogicalLiteral(start, end) is { } logical) { return logical; }
-            if (TrySignedNumericLiteral(argument, out _)) { return scope.Bind(stem, Argument(argument)); }
+            if (TrySignedNumericLiteral(argument, out var numberLiteral))
+            { return betaInverse && index == 3 && numberLiteral == 0 ? "0" : scope.Bind(stem, Argument(argument)); }
+
+            if (betaInverse && BetaNumericExtent(start, end) is { } extent)
+            {
+                // Arithmetic produces either numbers or errors. Its references are operands,
+                // so the result itself cannot be a blank cell or text requiring coercion.
+                var numeric = scope.Bind(stem, Argument(argument));
+                if (extent == (1, 1)) { eagerErrors.Add(numeric); }
+                else
+                {
+                    arrays.Add((numeric, extent));
+                    coercionErrors.Add(numeric);
+                }
+                return numeric;
+            }
+            if (betaInverse && !pointwise && end == start + 1
+                && tokens[start] is { Numeric: true, Area: null, ReturnsText: false, MayReturnReference: false })
+            {
+                var computed = BindCalcScalarOperand(scope, stem, argument);
+                eagerErrors.Add(computed);
+                return scope.Bind(stem + "number", $"{computed}*1");
+            }
+            if (betaInverse && end == start + 1 && tokens[start].Text.StartsWith('"'))
+            {
+                var literal = scope.Bind(stem, tokens[start].Text);
+                var coerced = scope.Bind(stem + "number", BindCalcScalarCoercion(scope, stem, literal));
+                coercionErrors.Add(coerced);
+                return coerced;
+            }
 
             var (raw, reference) = betaDistribution && end == start + 1 && tokens[start] is { Area: { } area, Text: { Length: <= 7 } address }
                 && (pointwise || IsSingleCell(area)) ? (address, address) : BindWorksheetScalarOperand(scope, stem, argument, pointwise);
@@ -312,6 +347,20 @@ internal sealed partial class OpenFormula
             coercionErrors.Add(number);
             if (pointwise && !IsScalarTest(argument)) { arrays.Add((raw, StaticOperandExtent(argument))); }
             return number;
+        }
+
+        (int Rows, int Columns)? BetaNumericExtent(int start, int end)
+        {
+            if (end != start + 3 || tokens[start + 1].Text is not ("+" or "-" or "*" or "/" or "^")) { return null; }
+            var left = Extent(start);
+            var right = Extent(start + 2);
+            if (left is not { } a || right is not { } b
+                || !BroadcastCompatible(a.Rows, b.Rows) || !BroadcastCompatible(a.Columns, b.Columns)) { return null; }
+            var result = (Math.Max(a.Rows, b.Rows), Math.Max(a.Columns, b.Columns));
+            return pointwise || result == (1, 1) ? result : null;
+
+            (int Rows, int Columns)? Extent(int index) => tokens[index].NumericLiteral
+                ? (1, 1) : StaticOperandExtent((index, index + 1));
         }
 
         Dictionary<int, string>? PackBetaOperands()

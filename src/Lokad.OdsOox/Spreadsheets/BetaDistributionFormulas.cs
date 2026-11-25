@@ -5,8 +5,7 @@ internal sealed partial class OpenFormula
     private string CompileBetaDistribution(LetScope scope, string value, string alpha, string beta, string lower,
         string upper, string cumulative, bool modern, bool pointwise)
     {
-        var factor = scope.Bind("factor", $"IF(({lower}<0)*({upper}>0)*(({lower}<-8E307)+({upper}>8E307)),0.5,1)");
-        var span = scope.Bind("span", $"STANDARDIZE({upper}*{factor},{lower}*{factor},1)");
+        var (factor, span) = BindBetaInterval(scope, lower, upper);
         var before = scope.Bind("before", $"STANDARDIZE({value}*{factor},{lower}*{factor},1)");
         var after = scope.Bind("after", $"STANDARDIZE({upper}*{factor},{value}*{factor},1)");
         var start = scope.Bind("start", $"IFERROR(SIGN({before}),SIGN({value}))");
@@ -164,5 +163,15 @@ internal sealed partial class OpenFormula
                 + $"+{psi}-IF({a}<4,{shift},0)+{correction})");
             return $"IF({power}<1E-5,{power}*(1-{power}/2*(1-{power}/3)),1-EXP(-{power}))";
         }
+    }
+
+    private static (string Factor, string Span) BindBetaInterval(LetScope scope, string lower, string upper,
+        bool scaleLargeBounds = false)
+    {
+        var scale = scaleLargeBounds ? $"(ABS({lower})>8E307)+(ABS({upper})>8E307)"
+            : $"({lower}<0)*({upper}>0)*(({lower}<-8E307)+({upper}>8E307))";
+        var factor = scope.Bind("factor", $"IF({scale},0.5,1)");
+        var span = scope.Bind("span", $"STANDARDIZE({upper}*{factor},{lower}*{factor},1)");
+        return (factor, span);
     }
 }
