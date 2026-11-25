@@ -6,7 +6,11 @@ namespace Lokad.OdsOox;
 internal readonly record struct OdfConnectorSite(string Shape, uint? GluePoint);
 internal readonly record struct NativeConnectorSite(uint ShapeId, uint Index);
 internal readonly record struct ConnectorRectangle(uint Id, long X, long Y, long Width, long Height);
-internal readonly record struct ConnectorFreeform(long X, long Y, long Width, long Height, DrawingPathGeometry Path);
+internal enum ConnectorPlacement { Native, Detached, Inline }
+internal readonly record struct ConnectorFreeform(long X, long Y, long Width, long Height, DrawingPathGeometry Path)
+{
+    public bool BaselineRelative { get; init; }
+}
 
 internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfConnectorSite? StartSite, OdfConnectorSite? EndSite)
 {
@@ -23,19 +27,31 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
     }
 
     public static OdfConnector? Read(XmlPart xml, IMemoryReservation memory, long retained, ConversionContext context,
-        bool detached, out ConnectorFreeform? freeform)
+        ConnectorPlacement placement, out ConnectorFreeform? freeform)
     {
         freeform = null;
         var reader = xml.Reader;
         var kind = reader.GetAttribute("type", Draw)?.Trim() ?? "standard";
         if (kind is not ("line" or "lines" or "standard" or "curve")) { context.Invalid("The connector route type is invalid."); }
-        var start = Coordinate("x1", "y1"); var end = Coordinate("x2", "y2");
+        var x1 = reader.GetAttribute("x1", Svg); var y1 = reader.GetAttribute("y1", Svg);
+        var start = Coordinate(x1, y1);
+        var end = Coordinate(reader.GetAttribute("x2", Svg), reader.GetAttribute("y2", Svg));
         var path = reader.GetAttribute("d", Svg);
         var startSite = Site("start-shape", "start-glue-point");
         var endSite = Site("end-shape", "end-glue-point");
-        if (reader.GetAttribute("viewBox", Svg) is { } box) { _ = OdfDrawingCoordinates.ViewBox(box, context); }
-        var route = (start is not null || startSite is not null) && (end is not null || endSite is not null)
-            ? DrawingConnectorRoute.Read(kind, path, start, end, memory, retained, context, detached, out freeform) : null;
+        var hasLocalViewBox = false;
+        if (reader.GetAttribute("viewBox", Svg) is { } box)
+        {
+            var (x, y, width, height) = OdfDrawingCoordinates.ViewBox(box, context);
+            hasLocalViewBox = x == 0 && y == 0 && width > 0 && height > 0;
+        }
+        // Writer omits both start coordinates for inline connectors and saves the
+        // end as a displacement. The open path still records the baseline-relative geometry.
+        var inlineOffsets = placement == ConnectorPlacement.Inline && hasLocalViewBox && path is not null
+            && x1 is null && y1 is null && startSite is null && end is not null && endSite is null;
+        var detached = placement != ConnectorPlacement.Native;
+        var route = inlineOffsets || (start is not null || startSite is not null) && (end is not null || endSite is not null)
+            ? DrawingConnectorRoute.Read(kind, path, start, end, memory, retained, context, detached, inlineOffsets, out freeform) : null;
         if (route is null && freeform is null) { return null; }
         if (detached)
         { xml.Unsupported("The standalone connector is retained as an editable drawing without connector routing or endpoint attachments."); }
@@ -50,9 +66,8 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
             : attributes);
         return route is { } geometry ? new(geometry, startSite, endSite) : null;
 
-        DrawingPathPoint? Coordinate(string x, string y)
+        DrawingPathPoint? Coordinate(string? xText, string? yText)
         {
-            var xText = reader.GetAttribute(x, Svg); var yText = reader.GetAttribute(y, Svg);
             if (xText is null && yText is null) { return null; }
             if (!OdfDrawingLength.TryReadValue(xText, context, out var xValue, "A connector endpoint")
                 || !OdfDrawingLength.TryReadValue(yText, context, out var yValue, "A connector endpoint"))
@@ -124,7 +139,7 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
         => Math.Abs(left.X - right.X) <= tolerance && Math.Abs(left.Y - right.Y) <= tolerance;
 
     public static DrawingConnectorRoute? Read(string kind, string? path, DrawingPathPoint? start, DrawingPathPoint? end,
-        IMemoryReservation memory, long retained, ConversionContext context, bool detached, out ConnectorFreeform? freeform)
+        IMemoryReservation memory, long retained, ConversionContext context, bool detached, bool inlineOffsets, out ConnectorFreeform? freeform)
     {
         freeform = null;
         if (!detached && kind == "lines") { return null; }
@@ -138,19 +153,20 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
         {
             DrawingPathCommand? segment = detached ? null : curved ? DrawingPathCommand.Cubic : DrawingPathCommand.Line;
             var parser = new OdfDrawingPath("connector", path, memory, retained, context);
-            if (!parser.VisitOpenPath(segment, Add)
-                || count < 2 || start is { } first && !Near(first, points[0], EmusPerPathUnit)
-                || end is { } last && !Near(last, lastPoint, EmusPerPathUnit))
+            if (!parser.VisitOpenPath(segment, Add) || count < 2) { return null; }
+            var pathEnd = inlineOffsets ? new DrawingPathPoint(lastPoint.X - points[0].X, lastPoint.Y - points[0].Y) : lastPoint;
+            if (start is { } first && !Near(first, points[0], EmusPerPathUnit)
+                || end is { } last && !Near(last, pathEnd, EmusPerPathUnit))
             { return null; }
             if (detached)
             {
-                freeform = parser.ConnectorFreeform();
+                freeform = parser.ConnectorFreeform(inlineOffsets);
                 return null;
             }
             if (curved)
             {
                 var preset = fits ? DrawingConnectorCurve.Fit(points.AsSpan(0, count)) : null;
-                if (preset is null) { freeform = parser.ConnectorFreeform(); }
+                if (preset is null) { freeform = parser.ConnectorFreeform(false); }
                 return preset;
             }
             if (!fits) { return null; }

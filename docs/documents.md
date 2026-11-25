@@ -548,8 +548,10 @@ Word reroutes after edits. Explicit routing distances and unresolved attachments
 permission and keep the saved route. With loss permission, a single open cubic path outside
 the presets stays editable as a freeform without connector routing or endpoint attachments.
 Standalone connectors need loss permission. Straight endpoints and single open paths retain
-their geometry as a line or freeform under the same anchors as other shapes. The standalone
-fallback loses routing and attachments. Other unsupported routes are omitted with a warning.
+their geometry as a line or freeform under the same anchors as other shapes. Inline Writer
+paths with omitted start coordinates use the saved baseline position when the path agrees
+with the end displacement. The fallback loses routing and attachments. Unsupported routes
+are omitted with a warning.
 Tested Writer DOCX imports lose the live attachments.
 
 Editable text frames support fixed width, fixed or content-sized height, and inline or floating

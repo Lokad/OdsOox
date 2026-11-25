@@ -6,6 +6,7 @@ namespace Lokad.OdsOox.Tests;
 public sealed class DocumentConnectorGeometryTests
 {
     private static readonly XNamespace A = SpreadsheetImageTests.A;
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
     private static readonly XNamespace Wps = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
     private static readonly XNamespace Wpg = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
     private static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
@@ -237,6 +238,64 @@ public sealed class DocumentConnectorGeometryTests
             DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, diagnostics));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Contains("without connector routing or endpoint attachments", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("top", "M0-1201c900 0 1700 1199 2600 1199", "26mm", "11.99mm", "0", "0", "2600", null)]
+    [InlineData("bottom", "M0 0c900 0 1700 1199 2600 1199", "26mm", "11.99mm", "0", "0", "2600", "-68")]
+    [InlineData("middle", "M2600 600c-900 0-1700-1200-2600-1200", "-26mm", "-12mm", "2600", "1200", "0", "-34")]
+    [InlineData("from-top", "M0 600c900 0 1700 1200 2600 1200", "26mm", "12mm", "0", "600", "2600", "-102")]
+    public async Task InlineConnectorWithEndOffsetsKeepsItsSavedBaselineAndDirection(string alignment,
+        string path, string x2, string y2, string startX, string startY, string endX, string? shift)
+    {
+        var attributes = $"""
+            svg:x2="{x2}" svg:y2="{y2}" svg:d="{path}" svg:viewBox="0 0 2602 1201"
+            """;
+        using var input = InlineOffsetInput("as-char", alignment, attributes);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Contains("without connector routing or endpoint attachments", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var drawing = Assert.Single(doc.Descendants(Wp + "inline"));
+        var position = drawing.Ancestors(W + "r").Single().Element(W + "rPr")?.Element(W + "position");
+        Assert.Equal(shift, (string?)position?.Attribute(W + "val"));
+        var saved = Assert.Single(drawing.Descendants(A + "path"));
+        var move = Assert.Single(saved.Descendants(A + "moveTo").Elements(A + "pt"));
+        Assert.Equal(startX, (string?)move.Attribute("x"));
+        Assert.Equal(startY, (string?)move.Attribute("y"));
+        Assert.Equal(endX, (string?)saved.Element(A + "cubicBezTo")?.Elements(A + "pt").Last().Attribute("x"));
+    }
+
+    [Theory]
+    [InlineData("as-char", "", "25mm")]
+    [InlineData("as-char", "svg:x1=\"0mm\"", "26mm")]
+    [InlineData("paragraph", "", "26mm")]
+    public async Task MissingStartCoordinatesNeedAConsistentInlineRoute(string anchor, string start, string x2)
+    {
+        using var input = InlineOffsetInput(anchor, "bottom",
+            $"""
+            {start} svg:x2="{x2}" svg:y2="12mm" svg:d="M0 0C900 0 1700 1200 2600 1200" svg:viewBox="0 0 2602 1201"
+            """);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Contains(diagnostics.Diagnostics, warning => warning.Message.Contains("route has no qualified native geometry", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        Assert.Empty(doc.Descendants(W + "drawing"));
+    }
+
+    private static MemoryStream InlineOffsetInput(string anchor, string alignment, string geometry)
+    {
+        var styles = $"""
+            <style:style style:name="Route" style:family="graphic">
+              <style:graphic-properties draw:stroke="solid" svg:stroke-color="#cc2200" style:vertical-rel="baseline" style:vertical-pos="{alignment}"/>
+            </style:style>
+            """;
+        var body = $"""
+            <text:p>Route <draw:connector draw:style-name="Route" draw:type="curve" text:anchor-type="{anchor}" {geometry}/></text:p>
+            """;
+        return TextDocumentConversionTests.Package(body, styles, "");
     }
 
     private static MemoryStream StandaloneInput(string anchor, string kind, string path)

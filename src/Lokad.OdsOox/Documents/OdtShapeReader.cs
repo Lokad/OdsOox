@@ -34,15 +34,17 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 xml.Unsupported("This document shape anchor has no qualified native mapping and the drawing is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false); return null;
             }
-            var root = header.Kind switch
+            var (root, savedBaseline) = header.Kind switch
             {
-                "g" => await ReadGroupAsync(header).ConfigureAwait(false),
-                "connector" => await ReadConnectorAsync(header, true).ConfigureAwait(false),
-                _ => await ReadPrimitiveAsync(header, false).ConfigureAwait(false)
+                "g" => (await ReadGroupAsync(header).ConfigureAwait(false), false),
+                "connector" => await ReadConnectorAsync(header,
+                    anchor == "as-char" ? ConnectorPlacement.Inline : ConnectorPlacement.Detached).ConfigureAwait(false),
+                _ => (await ReadPrimitiveAsync(header, false).ConfigureAwait(false), false)
             };
             if (root is null) { return null; }
             var box = root.Box;
             var format = pageLimit is not null ? header.Format with { FlowWithText = false } : header.Format;
+            if (savedBaseline) { format = format with { Vertical = "from-top" }; }
             if (OdtDrawingLayout.UsesContour(anchor, format))
             { context.Unsupported("Contour wrapping on document shapes has no qualified native mapping. Lossy conversion uses square wrapping."); }
             var layout = OdtDrawingLayout.Resolve(anchor, format, paragraph, box.Height, box.Y, "shape", context);
@@ -123,7 +125,8 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                     else
                     {
                         var memberHeader = ReadHeader();
-                        var member = memberHeader.Kind == "connector" ? await ReadConnectorAsync(memberHeader, false).ConfigureAwait(false)
+                        var member = memberHeader.Kind == "connector"
+                            ? (await ReadConnectorAsync(memberHeader, ConnectorPlacement.Native).ConfigureAwait(false)).Member
                             : await ReadPrimitiveAsync(memberHeader, true).ConfigureAwait(false);
                         if (member is not null) { current.Add(member); } else { retained = before; }
                     }
@@ -190,23 +193,24 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             }
         }
 
-        async Task<WordDrawingMember?> ReadConnectorAsync(ShapeHeader shape, bool detached)
+        async Task<(WordDrawingMember? Member, bool SavedBaseline)> ReadConnectorAsync(ShapeHeader shape, ConnectorPlacement placement)
         {
             if (r.GetAttribute("transform", Draw) is not null)
             {
                 xml.Unsupported("A transformed connector has no qualified native geometry and is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
-                return null;
+                return default;
             }
-            var source = OdfConnector.Read(xml, memory, retained - 65536, context, detached, out var freeform);
+            var source = OdfConnector.Read(xml, memory, retained - 65536, context, placement, out var freeform);
             if (source is null && freeform is null)
             {
                 xml.Unsupported("The saved connector route has no qualified native geometry and is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
-                return null;
+                return default;
             }
             Admit(source?.SiteMemory ?? freeform?.Path.RetainedBytes ?? 0);
             var format = shape.Format;
+            var detached = placement != ConnectorPlacement.Native;
             if (!detached && source is not null && format.HasConnectorRoutingDistances)
             { xml.Unsupported("Connector routing distances have no native edit-time mapping; the saved route and supported attachments are retained."); }
             if (format.HasVisibleBorder || format.Background is not (null or "transparent") || format.ImageCrop is { IsEmpty: false }
@@ -237,13 +241,12 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 WordDrawingContent content = detached
                     ? new WordPrimitive("line", null, format, shadow, route.FlipHorizontal, route.FlipVertical, null)
                     : new WordConnector(native, format, shadow);
-                return Member(shape, metadata, Bounds(route.Left, route.Top, route.Width, route.Height),
-                    content);
+                return (Member(shape, metadata, Bounds(route.Left, route.Top, route.Width, route.Height), content), false);
             }
             if (freeform is { } path)
             {
-                return Member(shape, metadata, Bounds(path.X, path.Y, path.Width, path.Height),
-                    new WordPrimitive("line", null, format, shadow, false, false, null) { Path = path.Path });
+                return (Member(shape, metadata, Bounds(path.X, path.Y, path.Width, path.Height),
+                    new WordPrimitive("line", null, format, shadow, false, false, null) { Path = path.Path }), path.BaselineRelative);
             }
             throw new InvalidOperationException("A connector requires native or freeform geometry.");
         }

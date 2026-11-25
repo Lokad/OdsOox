@@ -93,7 +93,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
     }
 
     // The connector route is already parsed and validated as one open subpath.
-    public ConnectorFreeform? ConnectorFreeform()
+    public ConnectorFreeform? ConnectorFreeform(bool baselineRelative)
     {
         var left = Value(points[0].X); var right = left;
         var top = Value(points[0].Y); var bottom = top;
@@ -105,6 +105,9 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             top = Math.Min(top, y); bottom = Math.Max(bottom, y);
         }
         if (left == right && top == bottom) { return null; }
+        // Word clamps the top of an inline drawing at the text baseline when
+        // lowered. Include the baseline in the viewport for a route below it.
+        if (baselineRelative) { top = Math.Min(0, top); }
         // A control-point box keeps the full path in its viewport, including overshoot.
         var x0 = (long)decimal.Floor(left); var y0 = (long)decimal.Floor(top);
         var width = (long)decimal.Ceiling(right) - x0;
@@ -114,7 +117,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             OdfDrawingLength.Round(y0 * (decimal)emus, true, context),
             OdfDrawingLength.Round(width * (decimal)emus, false, context),
             OdfDrawingLength.Round(height * (decimal)emus, false, context),
-            BuildGeometry(Math.Max(1, width), Math.Max(1, height), x0, y0, false, false));
+            BuildGeometry(Math.Max(1, width), Math.Max(1, height), x0, y0, false, false)) { BaselineRelative = baselineRelative };
     }
 
     private static decimal Value(Number value) => (decimal)value.Value / value.Denominator;
