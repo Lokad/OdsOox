@@ -13,6 +13,15 @@ internal sealed partial class OpenFormula
         var twoTail = oneTail ? scope.Bind("twoTail", $"2*{rawTail}") : probability;
         var gap = oneTail ? scope.Bind("gap", $"2*ABS({center})") : complement;
 
+        var result = CompileUnsignedStudentQuantile(scope, count, rawTail, twoTail, gap, oneTail);
+        if (oneTail) { result = $"SIGN({center})*({result})"; }
+        var invalid = $"(SIGN({degrees})<0)+({count}<1)+(SIGN({probability})<=0)+(SIGN({complement}){(oneTail ? "<=" : "<")}0)";
+        return $"IF({invalid},#NUM!,IF(SIGN({gap})=0,0,IFERROR({result},#NUM!)))";
+    }
+
+    private static string CompileUnsignedStudentQuantile(LetScope scope, string count, string rawTail,
+        string twoTail, string gap, bool oneTail)
+    {
         var reciprocal = scope.Bind("reciprocal", $"IF({count}>1E24,0,1/{count})");
         var logNorm = BindStudentLogNormalization(scope, count, reciprocal);
         var cauchy = $"IF({twoTail}<1E-8,(2/PI())/{twoTail},IF({twoTail}>0.5,"
@@ -30,13 +39,9 @@ internal sealed partial class OpenFormula
         var leading = scope.Bind("leading", $"(LN({twoTail})-{logNorm}+LN({count})/2-LN(2))*(2/{count})");
         var smallDegrees = RefineSmallBeta();
         var distant = RefineTail();
-        var result = $"IF({count}=1,{cauchy},IF({count}=2,{twoDegrees},IF({gap}<1E-5,{central},"
+        return $"IF({count}=1,{cauchy},IF({count}=2,{twoDegrees},IF({gap}<1E-5,{central},"
             + $"IF(({count}<16)*({leading}<-6.16),{smallDegrees},"
             + $"IF(({count}>=16)*({twoTail}<0.0002),{distant},{ordinary})))))";
-
-        if (oneTail) { result = $"SIGN({center})*({result})"; }
-        var invalid = $"(SIGN({degrees})<0)+({count}<1)+(SIGN({probability})<=0)+(SIGN({complement}){(oneTail ? "<=" : "<")}0)";
-        return $"IF({invalid},#NUM!,IF(SIGN({gap})=0,0,IFERROR({result},#NUM!)))";
 
         string RefineSmallBeta()
         {

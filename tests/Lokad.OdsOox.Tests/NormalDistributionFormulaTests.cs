@@ -38,6 +38,8 @@ public sealed class NormalDistributionFormulaTests
     [InlineData("CONFIDENCE(0.05;1E308;100)", "SQRT(", false)]
     [InlineData("COM.MICROSOFT.CONFIDENCE.T(1-2^-53;1;2)", "TAN(", false)]
     [InlineData("COM.MICROSOFT.CONFIDENCE.T([.A2];1;25)", "_xlfn.T.INV.2T(", false)]
+    [InlineData("COM.MICROSOFT.CONFIDENCE.T(2.5E-308;9E307;100001)", "SINH(", false)]
+    [InlineData("COM.MICROSOFT.CONFIDENCE.T(2^-1022*2^-36;1E-300;2)", "LN(", false)]
     [InlineData("SUMPRODUCT(CONFIDENCE([.A2:.E2]/10;[.A3:.C3];25))", "_xlfn.SEQUENCE(", true)]
     [InlineData("SUMPRODUCT(COM.MICROSOFT.CONFIDENCE.T([.A2:.E2]/10;2;25))", "_xlfn.T.INV.2T(", true)]
     [InlineData("PHI([.A2])", "_xlfn.NORM.S.DIST(", false)]

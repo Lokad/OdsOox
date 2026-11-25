@@ -63,7 +63,7 @@ internal sealed partial class OpenFormula
         if (!ScalarOperandsStayWithinSheets(call)) { return null; }
 
         var chiSquare = IsChiSquare(call.Name);
-        var student = IsStudentDistribution(call.Name) || IsStudentInverse(call.Name);
+        var student = IsStudentDistribution(call.Name) || IsStudentInverse(call.Name) || call.Name == "COM.MICROSOFT.CONFIDENCE.T";
         var nested = chiSquare || student || InLetComposition();
         var pointwise = InAuthoredArrayCalculation();
         var prefix = call.Name switch
