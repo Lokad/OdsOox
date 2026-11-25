@@ -95,8 +95,46 @@ public sealed class DocumentPageBackgroundTests
               <!-- An explicit reset has no image source. -->
             </style:background-image>
             """;
-        using var source = Input(local, null, "#abcdef", First, empty);
+        using var source = Input(local, null, "#abcdef", First, empty, "");
         using var zip = Open(await ConvertBytes(source));
+        AssertBackground(zip, Read(zip, "word/document.xml"), expected);
+    }
+
+    [Theory]
+    [InlineData("#a1B2c3", """draw:fill="solid" draw:fill-color="#A1B2C3" draw:opacity="100%" """, "", "A1B2C3")]
+    [InlineData(null, """draw:fill-color="#a1b2c3" draw:fill="solid" """, "<style:background-image/>", "A1B2C3")]
+    [InlineData("#a1B2c3", """draw:fill="solid" """, "", "A1B2C3")]
+    [InlineData("#a1B2c3", """draw:fill-color="#a1b2c3" """, "", "A1B2C3")]
+    [InlineData(null, """draw:fill="none" draw:fill-color="#a1b2c3" """, "", null)]
+    public async Task WriterDrawingFillsResolveToTheEditablePageColor(string? legacy, string attributes, string content, string? expected)
+    {
+        using var source = Input(legacy, null, "#abcdef", First, content, attributes);
+        using var zip = Open(await ConvertBytes(source));
+        AssertBackground(zip, Read(zip, "word/document.xml"), expected);
+    }
+
+    [Theory]
+    [InlineData("#a1B2c3", """draw:fill="solid" draw:fill-color="#123456" """, "Conflicting legacy and drawing", "123456")]
+    [InlineData("#a1B2c3", """draw:fill="none" """, "Conflicting legacy and drawing", null)]
+    [InlineData("#a1B2c3", """draw:opacity="50%" """, "cannot retain drawing fill opacity", "A1B2C3")]
+    [InlineData("#a1B2c3", """draw:fill="solid" draw:fill-color="#123456" draw:opacity="0%" """, "cannot retain drawing fill opacity", null)]
+    [InlineData("#a1B2c3", """draw:fill="gradient" """, "no qualified solid color", "A1B2C3")]
+    [InlineData(null, """draw:fill-color="#123456" """, "no qualified solid color", "ABCDEF")]
+    public async Task UnrepresentableWriterFillsDiagnoseTheChosenFallback(string? legacy, string attributes, string message, string? expected)
+    {
+        using var source = Input(legacy, null, "#abcdef", First, "", attributes);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains(message, error.Diagnostic.Message);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        using var zip = Open(await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
         AssertBackground(zip, Read(zip, "word/document.xml"), expected);
     }
 
@@ -105,7 +143,7 @@ public sealed class DocumentPageBackgroundTests
     [InlineData("""<style:background-image><office:binary-data>AQID</office:binary-data></style:background-image>""")]
     public async Task ActiveImageLossPreservesTheInheritedSolidFallback(string image)
     {
-        using var source = Input(null, null, "#abcdef", First, image);
+        using var source = Input(null, null, "#abcdef", First, image, "");
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var error = await Assert.ThrowsAsync<ConversionException>(() =>
             DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
@@ -120,9 +158,10 @@ public sealed class DocumentPageBackgroundTests
     }
 
     private static MemoryStream Input(string? first, string? second, string? fallback, string body) =>
-        Input(first, second, fallback, body, "");
+        Input(first, second, fallback, body, "", "");
 
-    private static MemoryStream Input(string? first, string? second, string? fallback, string body, string firstLayoutContent)
+    private static MemoryStream Input(string? first, string? second, string? fallback, string body, string firstLayoutContent,
+        string firstLayoutAttributes)
     {
         const string styles = """
             <style:style style:name="First" style:family="paragraph" style:master-page-name="Standard"/>
@@ -133,7 +172,7 @@ public sealed class DocumentPageBackgroundTests
         return Package(body, styles, $"""
             {defaults}
             <office:automatic-styles>
-              <style:page-layout style:name="Letter"><style:page-layout-properties {Color(first)}>{firstLayoutContent}</style:page-layout-properties></style:page-layout>
+              <style:page-layout style:name="Letter"><style:page-layout-properties {Color(first)}{firstLayoutAttributes}>{firstLayoutContent}</style:page-layout-properties></style:page-layout>
               <style:page-layout style:name="Wide"><style:page-layout-properties fo:page-width="9in" {Color(second)}/></style:page-layout>
             </office:automatic-styles>
             <office:master-styles>

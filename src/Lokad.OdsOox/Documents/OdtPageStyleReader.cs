@@ -7,6 +7,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
 {
     private const string Style = OdtStyleReader.Style;
     private const string Fo = OdtStyleReader.Fo;
+    private const string Draw = OdtGraphicStyleReader.Draw;
     private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private static readonly WordBorder OmittedBorder = new("nil", 0, null);
     public async Task ReadLayoutAsync(XmlPart xml, TextStyleScope scope)
@@ -137,6 +138,9 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         bool? writingRight = null;
         OdtPageBorderSide box = default, top = default, left = default, bottom = default, right = default;
         OdfShadow? shadow = null;
+        WordBackground? legacyBackground = null;
+        string? drawingFill = null, drawingColor = null;
+        int? drawingOpacity = null;
         if (!xml.Reader.MoveToFirstAttribute()) { return patch; }
         do
         {
@@ -166,13 +170,19 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             { shadow = OdfShadow.Read(value, "page shadow", context); }
             else if (ns == Fo && name == "background-color")
             {
-                if (value == "transparent") { patch = patch with { Background = new WordBackground(null) }; }
+                if (value == "transparent") { legacyBackground = new WordBackground(null); }
                 else
                 {
                     if (!OdfLexical.TryRgbColor(value, out var color)) { context.Invalid("The page background color is invalid."); }
-                    patch = patch with { Background = new WordBackground(color) };
+                    legacyBackground = new WordBackground(color);
                 }
             }
+            else if (ns == Draw && name == "fill") { drawingFill = value; }
+            else if (ns == Draw && name == "fill-color")
+            {
+                if (!OdfLexical.TryRgbColor(value, out drawingColor)) { context.Invalid("The page drawing fill color is invalid."); }
+            }
+            else if (ns == Draw && name == "opacity") { drawingOpacity = OdfOpacity.Read(value, context); }
             else if (name == "margin-gutter" && ns is Style or Loext)
             {
                 var length = properties.Length(value, 20, false);
@@ -216,7 +226,10 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         var borders = box != default || top != default || left != default || bottom != default || right != default || shadow is not null
             ? new OdtPageBorders(box.Overlay(top), box.Overlay(left), box.Overlay(bottom), box.Overlay(right)) { Shadow = shadow } : null;
         return new PagePatch { Left = all, Right = all, Top = all, Bottom = all }.Overlay(patch) with
-        { Gutter = gutter ?? legacyGutter, RightGutter = writingRight, Borders = borders };
+        {
+            Gutter = gutter ?? legacyGutter, RightGutter = writingRight, Borders = borders,
+            Background = ReadDrawingBackground(legacyBackground, drawingFill, drawingColor, drawingOpacity)
+        };
 
         bool ReadBorderSide(string ns, string name, string value)
         {
@@ -235,6 +248,34 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             else if (name.EndsWith("-right", StringComparison.Ordinal)) { right = right.Overlay(side); }
             else { box = box.Overlay(side); }
             return true;
+        }
+    }
+
+    private WordBackground? ReadDrawingBackground(WordBackground? legacy, string? fill, string? color, int? opacity)
+    {
+        if (fill is null && color is null && opacity is null) { return legacy; }
+        if (fill == "none") { return Select(null); }
+
+        // Writer uses the legacy solid color to activate a fill when draw:fill is absent.
+        var solid = fill == "solid" || fill is null && legacy?.Color is not null;
+        color ??= legacy?.Color;
+        if (!solid || color is null)
+        {
+            context.Unsupported("The page drawing fill has no qualified solid color mapping. Lossy conversion retains the legacy background.");
+            return legacy;
+        }
+        if (opacity is not (null or 100000))
+        {
+            context.Unsupported("Word's page color cannot retain drawing fill opacity. Lossy conversion keeps the drawing color as a solid fill or clears a fully transparent fill.");
+            return new WordBackground(opacity == 0 ? null : color);
+        }
+        return Select(color);
+
+        WordBackground Select(string? selected)
+        {
+            if (legacy is { } previous && previous.Color != selected)
+            { context.Unsupported("Conflicting legacy and drawing page backgrounds use the drawing fill in lossy conversion."); }
+            return new WordBackground(selected);
         }
     }
 

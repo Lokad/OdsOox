@@ -758,10 +758,12 @@ and extent can differ, especially for page layouts and asymmetric column indents
 Disabled and zero-size separators stay off. At a separator-only change coinciding
 with a column break, the break takes precedence.
 
-Selected page layouts with one solid background color use Word's editable page color.
-`fo:background-color="transparent"` clears inherited color, as does an empty background-image
-element without a local color. Mixed colors require loss permission and omit the page fill.
-Background images with content require loss permission.
+Selected layouts with one opaque background color use Word's editable page color. This
+includes Writer's solid drawing fill. Legacy `transparent`, drawing `none`, and an empty
+background-image without local fill clear inherited color. Conflicts favor the drawing fill
+with loss permission. Lossy conversion makes translucent colors opaque, clears fully
+transparent drawing fills, and omits mixed page colors. Background images with content
+and other unqualified drawing fills also require loss permission.
 
 Automatic different-master changes, side-only pages,
 outer indents, unbalanced columns and conditional/hidden/linked section behavior require
