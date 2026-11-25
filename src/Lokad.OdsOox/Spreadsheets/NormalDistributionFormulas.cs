@@ -17,13 +17,16 @@ internal sealed partial class OpenFormula
         or "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV"
-        || IsGammaInverse(name) || IsChiSquare(name) || IsErrorFunction(name);
+        || IsGammaInverse(name) || IsChiSquare(name) || IsStudentDistribution(name) || IsErrorFunction(name);
 
     private static bool IsGammaInverse(string name) => name is "GAMMAINV" or "COM.MICROSOFT.GAMMA.INV";
 
     private static bool IsChiSquare(string name) => name is
         "CHISQDIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST" or "COM.MICROSOFT.CHISQ.DIST.RT"
         or "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT";
+
+    private static bool IsStudentDistribution(string name) => name is
+        "LEGACY.TDIST" or "COM.MICROSOFT.T.DIST" or "COM.MICROSOFT.T.DIST.RT" or "COM.MICROSOFT.T.DIST.2T";
 
     private string? CompileDistribution(MappedCall call)
     {
@@ -39,7 +42,8 @@ internal sealed partial class OpenFormula
                 or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
                 or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" or "FISHER" or "FISHERINV" => (1, 1),
             "COM.MICROSOFT.NORM.S.DIST" or "LEGACY.CHIDIST" or "COM.MICROSOFT.CHISQ.DIST.RT"
-                or "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT" => (2, 2),
+                or "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT"
+                or "COM.MICROSOFT.T.DIST.RT" or "COM.MICROSOFT.T.DIST.2T" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "COM.MICROSOFT.NEGBINOM.DIST" => (4, 4),
             "NORMDIST" or "GAMMADIST" or "BINOM.DIST.RANGE" => (3, 4),
@@ -56,7 +60,8 @@ internal sealed partial class OpenFormula
         if (!ScalarOperandsStayWithinSheets(call)) { return null; }
 
         var chiSquare = IsChiSquare(call.Name);
-        var nested = chiSquare || InLetComposition();
+        var student = IsStudentDistribution(call.Name);
+        var nested = chiSquare || student || InLetComposition();
         var pointwise = InAuthoredArrayCalculation();
         var prefix = call.Name switch
         {
@@ -64,7 +69,8 @@ internal sealed partial class OpenFormula
             _ when IsErrorFunction(call.Name) => ErrorFunctionBindingPrefix,
             _ => "_xlpm.nd."
         };
-        var compact = call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST" || chiSquare || IsGammaInverse(call.Name);
+        var compact = call.Name is "HYPGEOMDIST" or "COM.MICROSOFT.HYPGEOM.DIST"
+            || chiSquare || student || IsGammaInverse(call.Name);
         var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested, compact ? NextVariableBalanceBinding : null);
         List<string> eagerErrors = [];
         List<string> coercionErrors = [];
@@ -103,6 +109,8 @@ internal sealed partial class OpenFormula
                 null, call.Name == "COM.MICROSOFT.CHISQ.DIST.RT", pointwise),
             "CHISQINV" or "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV" or "COM.MICROSOFT.CHISQ.INV.RT"
                 => CompileChiSquareInverse(scope, value, Read(1, "df"), call.Name is "LEGACY.CHIINV" or "COM.MICROSOFT.CHISQ.INV.RT", pointwise),
+            "LEGACY.TDIST" or "COM.MICROSOFT.T.DIST" or "COM.MICROSOFT.T.DIST.RT" or "COM.MICROSOFT.T.DIST.2T"
+                => CompileStudentDistribution(scope, call.Name, value, Read(1, "df"), count == 3 ? Read(2, "c") : "0", pointwise),
             "ERF" => Erf(),
             "COM.MICROSOFT.ERF.PRECISE" => ErrorFunction(value),
             "ERFC" or "COM.MICROSOFT.ERFC.PRECISE" => ComplementaryErrorFunction(value),
@@ -131,7 +139,7 @@ internal sealed partial class OpenFormula
             }
         }
         result = PreserveErrors("err", eagerErrors, result);
-        var expression = scope.Count == 0 ? result : IsGammaInverse(call.Name)
+        var expression = scope.Count == 0 ? result : student || IsGammaInverse(call.Name)
             ? scope.Finish(call, result, CompactVariableBalanceBindings) : scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
