@@ -2,9 +2,9 @@ namespace Lokad.OdsOox;
 
 internal static class WordTableBorderResolution
 {
-    public static readonly WordTableBorder None = new("none", 0, null);
-    public static WordTableBorder Normalize(WordTableBorder? value) => value is null || value.Style is "nil" or "none" ? None : value.SourceWidth is null ? value : value with { SourceWidth = null };
-    public static WordTableBorder Wider(WordTableBorder? first, WordTableBorder? second, ConversionContext context)
+    public static readonly WordBorder None = new("none", 0, null);
+    public static WordBorder Normalize(WordBorder? value) => value is null || value.Style is "nil" or "none" ? None : value.SourceWidth is null ? value : value with { SourceWidth = null };
+    public static WordBorder Wider(WordBorder? first, WordBorder? second, ConversionContext context)
     {
         var a = Normalize(first); var b = Normalize(second);
         // ODF specifies width priority; an equal-width tie has no prescribed winner.
@@ -32,7 +32,7 @@ internal static class WordTableBorderResolution
             if (endB <= endA) { b++; }
         }
         var parent = new int[nodes.Length]; Array.Fill(parent, -2); var order = new List<int>(nodes.Length);
-        var chosen = new WordTableBorder[nodes.Length];
+        var chosen = new WordBorder[nodes.Length];
         for (var root = 0; root < nodes.Length; root++)
         {
             if (parent[root] != -2) { continue; }
@@ -87,14 +87,14 @@ internal static class WordTableBorderResolution
         for (var index = 0; index < below.Count; index++) { var cell = below[index]; cell.Format = cell.Format with { Top = chosen[above.Count + index] }; }
     }
 
-    private static int Find(Node node, WordTableBorder other, WordTableBorder target)
+    private static int Find(Node node, WordBorder other, WordBorder target)
     {
         for (var index = 0; index < node.Values.Count; index++)
         { if (node.Feasible[index] && Displays(node.Values[index], other, target)) { return index; } }
         return -1;
     }
 
-    private static bool Displays(WordTableBorder a, WordTableBorder b, WordTableBorder target)
+    private static bool Displays(WordBorder a, WordBorder b, WordBorder target)
     {
         if (a == None) { return b == target; }
         if (b == None) { return a == target; }
@@ -102,12 +102,12 @@ internal static class WordTableBorderResolution
         // Equal-weight conflicts must agree, avoiding reader-specific style/color tie breakers.
         return weightA == weightB ? a == target && b == target : (weightA > weightB ? a : b) == target;
     }
-    private static int Weight(WordTableBorder border) => border.Style switch { "dotted" or "dashed" => 1, "double" => border.Size * 3, _ => border.Size };
-    private sealed record Link(int Other, WordTableBorder Target);
+    private static int Weight(WordBorder border) => border.Style switch { "dotted" or "dashed" => 1, "double" => border.Size * 3, _ => border.Size };
+    private sealed record Link(int Other, WordBorder Target);
     private sealed class Node
     {
         public List<Link> Links { get; } = [];
-        public List<WordTableBorder> Values { get; } = [];
+        public List<WordBorder> Values { get; } = [];
         public bool[] Feasible { get; set; } = [];
     }
 }

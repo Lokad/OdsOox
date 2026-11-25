@@ -157,7 +157,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenParagraph) { context.Invalid("Paragraph properties are duplicated."); }
                     seenParagraph = true;
-                    paragraph = await ReadParagraphAsync(xml, isDefault ? ParagraphPropertyScope.DefaultParagraph : ParagraphPropertyScope.Style).ConfigureAwait(false);
+                    paragraph = await ReadParagraphAsync(xml, isDefault ? ParagraphPropertyScope.DefaultParagraph : ParagraphPropertyScope.ParagraphStyle).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
@@ -484,6 +484,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     {
         tabs.ReadDefaults(xml, scope, this);
         var format = new WordParagraphFormat { LineSpacing = ReadLineSpacing(xml.Reader) };
+        var acceptBorders = scope is ParagraphPropertyScope.ParagraphStyle or ParagraphPropertyScope.DefaultParagraph;
+        WordParagraphBorderSide all = default, top = default, left = default, bottom = default, right = default;
+        bool? join = null;
         var before = false; var after = false;
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }
         do
@@ -499,6 +502,18 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 && tabs.IsZeroDistance(value)) { continue; }
             if (reader.NamespaceURI == Fo && name == "line-height"
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
+            if (acceptBorders)
+            {
+                if (reader.NamespaceURI == Fo && ReadBorderSide(name, value)) { continue; }
+                if (reader.NamespaceURI == Style && name == "join-border")
+                {
+                    if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var flag))
+                    { context.Invalid("A paragraph join-border property requires a Boolean value."); }
+                    join = flag;
+                    continue;
+                }
+                if (reader.NamespaceURI == Style && name == "shadow" && value.AsSpan().Trim(" \t\r\n").SequenceEqual("none")) { continue; }
+            }
             if (reader.NamespaceURI == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
             else if (reader.NamespaceURI == Style && name == "snap-to-layout-grid")
             {
@@ -642,7 +657,26 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
-        return format;
+        if (all == default && top == default && left == default && bottom == default && right == default && join is null) { return format; }
+        return format with
+        {
+            Borders = new(styles.InvertParagraphBorderSpacing, all.Overlay(top), all.Overlay(left), all.Overlay(bottom), all.Overlay(right), join)
+        };
+
+        bool ReadBorderSide(string name, string value)
+        {
+            if (name is not ("border" or "border-top" or "border-left" or "border-bottom" or "border-right" or
+                "padding" or "padding-top" or "padding-left" or "padding-bottom" or "padding-right")) { return false; }
+            var patch = name.StartsWith("border", StringComparison.Ordinal)
+                ? new WordParagraphBorderSide(ReadBorder(value, "paragraph"), null)
+                : new WordParagraphBorderSide(null, Length(value.AsSpan().Trim(" \t\r\n"), 20, false));
+            if (name.EndsWith("-top", StringComparison.Ordinal)) { top = top.Overlay(patch); }
+            else if (name.EndsWith("-left", StringComparison.Ordinal)) { left = left.Overlay(patch); }
+            else if (name.EndsWith("-bottom", StringComparison.Ordinal)) { bottom = bottom.Overlay(patch); }
+            else if (name.EndsWith("-right", StringComparison.Ordinal)) { right = right.Overlay(patch); }
+            else { all = all.Overlay(patch); }
+            return true;
+        }
 
         bool AffectsBorderSpacing(string ns, string name, ReadOnlySpan<char> value)
         {
@@ -783,6 +817,29 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
         var scaled = number * scale;
         return scaled;
+    }
+
+    public WordBorder? ReadBorder(string value, string subject)
+    {
+        if (value.Trim() == "none") { return new("nil", 0, null); }
+        var words = value.Split((char[]?)null, 4, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length != 3) { context.Invalid("A " + subject + " border is invalid."); }
+        var scaled = UnroundedLength(words[0], 8, false, out var number);
+        if (!OdfLexical.TryRgbColor(words[2], out var color)) { context.Invalid("A " + subject + " color is invalid."); }
+        var kind = words[1] switch { "solid" => "single", "double" or "dashed" or "dotted" => words[1], "none" => "nil", _ => "unsupported" };
+        if (kind == "unsupported") { context.Unsupported("This " + subject + " border style is omitted."); return null; }
+        if (scaled is null) { return null; }
+        // ODF gives the total width of a double border; Word gives each of its
+        // two strokes and the equal gap. Keep the original total for priority.
+        var component = kind == "double" ? scaled.Value / 3 : scaled.Value;
+        var size = (int)decimal.Round(component, 0, MidpointRounding.AwayFromZero);
+        if (kind != "nil" && (size < 2 || size > 96))
+        {
+            context.Unsupported(kind == "double" ? "The double-border component width is rounded to the supported Word range of 0.25 to 12 points."
+                : "The border width is rounded to the supported Word range of 0.25 to 12 points.");
+            size = Math.Clamp(size, 2, 96);
+        }
+        return new(kind, size, color) { SourceWidth = new(number, OdfLexical.LengthUnit(words[0]), OdtBorderWidth.IsExact(words[0].AsSpan(0, words[0].Length - 2), number)) };
     }
 
     private int? ReadCharacterSpacing(string value)

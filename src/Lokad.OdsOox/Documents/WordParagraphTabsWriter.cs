@@ -13,18 +13,19 @@ internal static class WordParagraphTabsWriter
     {
         var current = format.Tabs; var numbered = list?.Layout.Tab;
         var inherited = current is null ? null : nativeBase?.Tabs;
-        var leading = format.LeadingIndent(list);
-        var sourceLeading = list?.SourceTabIndent ?? leading;
         var realIndent = list?.IndentTab;
+        if ((current?.Count ?? 0) == 0 && (inherited?.Count ?? 0) == 0 && numbered is null && realIndent is null) { return; }
+        var leading = format.LeadingIndent(list, false, context);
+        var sourceLeading = list?.SourceTabIndent is not null ? format.LeadingIndent(list, true, context) : leading;
+        var nativeLeading = inherited is { Count: > 0 } && nativeBase is not null ? nativeBase.LeadingIndent(null, false, context) : 0;
         var indentStop = realIndent ?? ((current?.Count ?? 0) != 0 && (format.FirstLine ?? list?.Layout.FirstLine ?? 0) < 0 ? leading : (int?)null);
-        if ((current?.Count ?? 0) == 0 && (inherited?.Count ?? 0) == 0 && numbered is null && indentStop is null) { return; }
         var sourceIndex = 0; var inheritedIndex = 0; var count = 0;
         await Start(writer, "tabs").ConfigureAwait(false);
         while (sourceIndex < (current?.Count ?? 0) || inheritedIndex < (inherited?.Count ?? 0) || numbered is not null || indentStop is not null)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             long source = current is not null && sourceIndex < current.Count ? Position(current[sourceIndex], sourceLeading) : long.MaxValue;
-            long previous = inherited is not null && inheritedIndex < inherited.Count && nativeBase is not null ? Position(inherited[inheritedIndex], nativeBase.LeadingIndent(null)) : long.MaxValue;
+            long previous = inherited is not null && inheritedIndex < inherited.Count ? Position(inherited[inheritedIndex], nativeLeading) : long.MaxValue;
             var position = Math.Min(Math.Min(source, previous), Math.Min(numbered ?? long.MaxValue, indentStop ?? long.MaxValue));
             if (position == source && current is not null)
             {

@@ -450,7 +450,7 @@ internal sealed class TextNumbering : IDisposable
         if (!UsesExplicitListTabs || list.NumberingId is null || list.Layout.Suffix != "tab"
             || firstLine >= 0) { return list; }
 
-        var indent = paragraph.LeadingIndent(list);
+        var indent = paragraph.LeadingIndent(list, false, context);
         if (list.Layout.Tab == indent) { return list; }
         if (!tabAtListIndent && list.Layout.Tab is { } authored && authored > indent)
         {

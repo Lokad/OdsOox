@@ -85,14 +85,7 @@ internal static class WordTableWriter
         foreach (var (side, border) in new[] { ("top", format.Top), ("left", format.Left), ("bottom", format.Bottom), ("right", format.Right) })
         {
             if (border is null) { continue; }
-            await Start(writer, side).ConfigureAwait(false);
-            await Attribute(writer, "val", border.Style).ConfigureAwait(false);
-            if (border.Style is not ("nil" or "none"))
-            {
-                await Attribute(writer, "sz", Invariant(border.Size)).ConfigureAwait(false);
-                if (border.Color is not null) { await Attribute(writer, "color", border.Color).ConfigureAwait(false); }
-            }
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await border.WriteAsync(writer, side, null).ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

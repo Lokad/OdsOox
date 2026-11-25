@@ -7,6 +7,15 @@ namespace Lokad.OdsOox;
 // the rational cross products to fewer than 256 bits, independently of source token length.
 internal readonly record struct OdtBorderWidth(decimal Number, OdfLengthUnit Unit, bool Exact)
 {
+    public long Twips
+    {
+        get
+        {
+            var (numerator, denominator) = Factor(Unit);
+            return (long)decimal.Round(Number * numerator * 20 / denominator, 0, MidpointRounding.AwayFromZero);
+        }
+    }
+
     public int CompareTo(OdtBorderWidth other)
     {
         var (a, scaleA) = Coefficient(Number); var (b, scaleB) = Coefficient(other.Number);

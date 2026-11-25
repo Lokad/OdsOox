@@ -25,7 +25,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool hasNativeSettings;
     public bool? TabsRelativeToIndent { get; private set; }
     public TabPlacementPolicy TabPlacement { get; private set; }
-    public bool HasInvertBorderSpacing { get; private set; }
+    public bool? InvertBorderSpacing { get; private set; }
     public bool? SingleColumnBreakAsPageBreak { get; private set; }
     public bool FootnotesAtPageEnd { get; private set; }
     public bool ShowsEmptyListSuffix { get; private set; }
@@ -432,7 +432,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.TabOverflow: TabPlacement |= TabPlacementPolicy.Overflow; break;
                     case Property.TabOverMargin: TabPlacement |= TabPlacementPolicy.OverMargin; break;
                     case Property.TabOverSpacing: TabPlacement |= TabPlacementPolicy.OverSpacing; break;
-                    case Property.InvertBorderSpacing: HasInvertBorderSpacing = true; break;
+                    case Property.InvertBorderSpacing: InvertBorderSpacing = value; break;
                     case Property.AlignTabStopPosition:
                         if (!value) { context.Unsupported("AlignTabStopPosition=false uses Writer's tab alignment in centered and right-aligned paragraphs. Native Word tab alignment is retained."); }
                         break;

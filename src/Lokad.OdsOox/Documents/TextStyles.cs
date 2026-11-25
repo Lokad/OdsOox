@@ -162,7 +162,12 @@ internal readonly record struct WordHyphenation(bool? Enabled, int? ConsecutiveL
 internal sealed record WordParagraphFormat
 {
     public WordBackground? Background { get; init; }
-    public int LeadingIndent(WordListParagraph? list) => Left ?? list?.Layout.Left ?? 0;
+    public WordParagraphBorders? Borders { get; init; }
+    public int LeadingIndent(WordListParagraph? list, bool sourceTabs, ConversionContext context)
+    {
+        var leading = (sourceTabs ? list?.SourceTabIndent : null) ?? Left ?? list?.Layout.Left ?? 0;
+        return WordParagraphBorders.AddInset(leading, 0, Borders?.LeftInset(Direction) ?? 0, 0, context).GetValueOrDefault();
+    }
     public IReadOnlyList<WordTabStop>? Tabs { get; init; }
     public bool? AutoSpace { get; init; }
     public bool? ForbiddenLineBreaks { get; init; }
@@ -191,6 +196,7 @@ internal sealed record WordParagraphFormat
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
         Background = child.Background ?? Background,
+        Borders = child.Borders is null ? Borders : Borders?.Overlay(child.Borders) ?? child.Borders,
         Tabs = child.Tabs ?? Tabs,
         AutoSpace = child.AutoSpace ?? AutoSpace,
         ForbiddenLineBreaks = child.ForbiddenLineBreaks ?? ForbiddenLineBreaks,
@@ -308,6 +314,7 @@ internal sealed class TextStyles : IDisposable
     public int? HyphenationZone => hyphenZone.UniformValue;
     public bool HasJustifiedParagraphs { get; private set; }
     public bool AutomaticIndentIgnoresLineSpacing { get; set; }
+    public bool InvertParagraphBorderSpacing { get; set; }
 
     public int? AutomaticIndentCharacters(WordStyleFormat format)
         => AutomaticIndentIgnoresLineSpacing && format.Paragraph.AutomaticFirstLineIndent == true
@@ -472,9 +479,28 @@ internal sealed class TextStyles : IDisposable
         if (declaredRelativeTabs is { } declared && configuredRelativeTabs is { } configured && declared != configured)
         { context.Part = DefaultSourcePart; context.Unsupported("Conflicting paragraph and application tab origins require loss permission; the default paragraph declaration is retained."); }
         foreach (var value in defaults.Values) { Resolve(value); }
+        if (SourceDefault.Paragraph.Borders is { } borders)
+        {
+            var part = context.Part; context.Part = DefaultSourcePart;
+            try { borders.Validate(context); }
+            finally { context.Part = part; }
+        }
         foreach (var value in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value);
+            if (value.Patch.Paragraph.Borders is { } declaredBorders)
+            {
+                var part = context.Part; context.Part = value.Part;
+                try
+                {
+                    var parent = FindNamed(true, value.Parent);
+                    var inherited = parent is null ? Default.Paragraph : ParagraphFormat(parent).Paragraph;
+                    if (inherited.Borders is { } inheritedBorders && declaredBorders.InheritsPartOfBox(inheritedBorders))
+                    { context.Unsupported("Writer can discard inherited sides when a style changes part of a paragraph border box. OpenDocument property inheritance is retained."); }
+                    (inherited.Borders?.Overlay(declaredBorders) ?? declaredBorders).Validate(context);
+                }
+                finally { context.Part = part; }
+            }
             value.UsesDirectMargins = RequiresDirectMargins(value);
             if (value.Next is not null)
             {

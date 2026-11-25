@@ -485,6 +485,23 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         WordParagraphFormat? nativeBase, bool relativeTabs, WordParagraphMark? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending,
         WordRevision? revision, (int? Before, int? After) margins, int? firstLineCharacters, ConversionContext context)
     {
+        var borders = format.Borders;
+        var inheritedBorders = nativeBase?.Borders;
+        var leftIndent = format.Left;
+        var rightIndent = format.Right;
+        if (borders is not null || inheritedBorders is not null)
+        {
+            var leftInset = borders?.LeftInset(format.Direction) ?? 0;
+            var inheritedLeftInset = inheritedBorders?.LeftInset(nativeBase?.Direction) ?? 0;
+            var rightInset = borders?.RightInset(format.Direction) ?? 0;
+            var inheritedRightInset = inheritedBorders?.RightInset(nativeBase?.Direction) ?? 0;
+            if (leftIndent is not null || leftInset != inheritedLeftInset || list is not null && leftInset != 0)
+            { leftIndent = WordParagraphBorders.AddInset(leftIndent, list?.Layout.Left ?? 0, leftInset, inheritedLeftInset, context); }
+            if (rightIndent is not null || rightInset != inheritedRightInset)
+            { rightIndent = WordParagraphBorders.AddInset(rightIndent, 0, rightInset, inheritedRightInset, context); }
+            margins = (BorderSpacing(margins.Before, format.Before ?? nativeBase?.Before, borders?.TopInset ?? 0, inheritedBorders?.TopInset ?? 0),
+                BorderSpacing(margins.After, format.After ?? nativeBase?.After, borders?.BottomInset ?? 0, inheritedBorders?.BottomInset ?? 0));
+        }
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
         if (format.KeepNext is { } keepNext) { await Value(writer, "keepNext", keepNext ? "1" : "0").ConfigureAwait(false); }
@@ -499,6 +516,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (format.SuppressLineNumbers is { } suppress) { await Value(writer, "suppressLineNumbers", suppress ? "1" : "0").ConfigureAwait(false); }
+        if (borders is not null || inheritedBorders is not null)
+        { await WordParagraphBorders.WriteAsync(writer, borders, inheritedBorders).ConfigureAwait(false); }
         if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
         await WordParagraphTabsWriter.WriteAsync(writer, format, nativeBase, list, relativeTabs, context).ConfigureAwait(false);
         if (format.Hyphenation.Enabled is { } hyphenate) { await Value(writer, "suppressAutoHyphens", hyphenate ? "0" : "1").ConfigureAwait(false); }
@@ -525,11 +544,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        if (format.Left is not null || format.Right is not null || format.FirstLine is not null || firstLineCharacters is not null)
+        if (leftIndent is not null || rightIndent is not null || format.FirstLine is not null || firstLineCharacters is not null)
         {
             await Start(writer, "ind").ConfigureAwait(false);
-            if (format.Left is { } left) { await Attribute(writer, "left", Invariant(left)).ConfigureAwait(false); }
-            if (format.Right is { } right) { await Attribute(writer, "right", Invariant(right)).ConfigureAwait(false); }
+            if (leftIndent is { } left) { await Attribute(writer, "left", Invariant(left)).ConfigureAwait(false); }
+            if (rightIndent is { } right) { await Attribute(writer, "right", Invariant(right)).ConfigureAwait(false); }
             if (format.FirstLine is { } first) { await Attribute(writer, first < 0 ? "hanging" : "firstLine", Math.Abs((long)first).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
             if (firstLineCharacters is { } characters) { await Attribute(writer, "firstLineChars", Invariant(characters)).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -548,6 +567,10 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+        int? BorderSpacing(int? direct, int? effective, int inset, int inheritedInset)
+            => direct is null && inset == inheritedInset ? null
+                : WordParagraphBorders.AddInset(direct ?? effective, 0, inset, inheritedInset, context);
     }
 
     private static async Task BackgroundAsync(XmlWriter writer, WordBackground background)

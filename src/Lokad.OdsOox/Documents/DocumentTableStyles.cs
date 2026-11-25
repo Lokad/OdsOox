@@ -4,12 +4,6 @@ namespace Lokad.OdsOox;
 
 internal enum DocumentTableFamily { Table, Row, Column, Cell }
 internal readonly record struct DocumentTableStyleKey(DocumentTableFamily Family, TextStyleScope Scope, string Name);
-internal sealed record WordTableBorder(string Style, int Size, string? Color)
-{
-    public OdtBorderWidth? SourceWidth { get; init; }
-    public bool Visible => Size > 0 && Style is not ("nil" or "none");
-}
-
 internal readonly record struct WordRowHeight(int? DeclaredSize, bool DeclaredExact, int? MinimumSize, bool? UseOptimalSize)
 {
     public WordRowHeight Overlay(WordRowHeight child) => new(
@@ -38,10 +32,10 @@ internal sealed record WordTablePatch
     public WordRowHeight RowHeight { get; init; }
     public bool? CannotSplit { get; init; }
     public string? Fill { get; init; }
-    public WordTableBorder? Left { get; init; }
-    public WordTableBorder? Right { get; init; }
-    public WordTableBorder? Top { get; init; }
-    public WordTableBorder? Bottom { get; init; }
+    public WordBorder? Left { get; init; }
+    public WordBorder? Right { get; init; }
+    public WordBorder? Top { get; init; }
+    public WordBorder? Bottom { get; init; }
     public int? PaddingLeft { get; init; }
     public int? PaddingRight { get; init; }
     public int? PaddingTop { get; init; }

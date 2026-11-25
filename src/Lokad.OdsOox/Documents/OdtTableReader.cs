@@ -24,7 +24,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         using var memory = context.Reserve(budget, 64 * 1024);
         var name = xml.Reader.GetAttribute("name", Table);
         var format = styles.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", Table), stylesDocument);
-        var precedingBorders = rowHeightIncludesBorders.HasValue && styles.HasVisibleBorders ? new WordTableBorder?[63] : null;
+        var precedingBorders = rowHeightIncludesBorders.HasValue && styles.HasVisibleBorders ? new WordBorder?[63] : null;
         using var borderRows = format.CollapsingBorders == true && styles.HasVisibleBorders ? new WordTableBorderRows(writer, format, budget, context) : null;
         xml.CheckAttributes((Table, "name"), (Table, "style-name"));
         var depth = xml.Reader.Depth;
@@ -260,7 +260,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         }
     }
 
-    private static long Inset(int? padding, WordTableBorder? border)
+    private static long Inset(int? padding, WordBorder? border)
         => (padding ?? 0L) + ((border?.Size ?? 0) * 5L + 1) / 2;
 
     private Merge? Active(int column) => merges[column] is { } merge && merge.EndRow >= rowNumber ? merge : null;

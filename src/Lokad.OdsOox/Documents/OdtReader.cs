@@ -106,6 +106,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public async Task ReadStylesAsync(DocumentSettings settings)
     {
         styles.AutomaticIndentIgnoresLineSpacing = settings.AutomaticIndentIgnoresLineSpacing;
+        styles.InvertParagraphBorderSpacing = settings.InvertBorderSpacing == true;
         formModeDeclared = settings.HasFormProtectionMode;
         ignoreNumberedFirstLineIndent = settings.IgnoreNumberedFirstLineIndent;
         applyParagraphMarkFormatToNumbering = settings.ApplyParagraphMarkFormatToNumbering;
@@ -146,7 +147,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             try { context.Unsupported("HyphenateURLs can change URL breaks when paragraph styles enable automatic hyphenation. Lossy conversion retains the text, links and native Word hyphenation."); }
             finally { context.Part = part; }
         }
-        if (settings.HasInvertBorderSpacing && styleReader.HasParagraphBorderSpacing)
+        if (settings.InvertBorderSpacing.HasValue && styleReader.HasParagraphBorderSpacing)
         {
             var part = context.Part; context.Part = "settings.xml";
             try { context.Unsupported("InvertBorderSpacing can change the text inset of paragraphs with borders, padding or shadows. Lossy conversion omits the unmapped paragraph layout."); }
@@ -773,7 +774,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
         if (automaticIndent is not null) { paragraph.TrackAutomaticIndent(); }
-        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, list?.SourceTabIndent ?? format.Paragraph.LeadingIndent(list), continuation, false).ConfigureAwait(false);
+        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list, true, context), continuation, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         paragraph.CheckTerminalLine(continuation.Format.Paragraph.LineSpacing, paragraphFont, continuation.MarkFont?.Font,
             useBreakFontForTerminalLine, useMarkFontForTerminalLine, continuation.HasHiddenMark);
@@ -1266,7 +1267,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         { context.Unsupported("Historical paragraph formatting across this deletion has no qualified revision mapping; current formatting is retained."); }
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
-                    var leading = current.List?.SourceTabIndent ?? current.Format.Paragraph.LeadingIndent(current.List);
+                    var leading = current.Format.Paragraph.LeadingIndent(current.List, true, context);
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;
                     if (index != body.Count)
@@ -1734,7 +1735,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run,
             styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, combinationIds, budget, context);
         TrackLineHeightSettings(paragraph, format.Run, null, false);
-        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(null), null, true).ConfigureAwait(false);
+        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(null, true, context), null, true).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         paragraph.CheckTerminalLine(format.Paragraph.LineSpacing, paragraphFont, format.Run, useBreakFontForTerminalLine, useMarkFontForTerminalLine);
         ObserveLineHeightSettings(paragraph);
