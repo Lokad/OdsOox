@@ -280,31 +280,29 @@ Excel can flush subnormal inputs and results to zero.
 [Excel floating-point limits](https://learn.microsoft.com/en-us/troubleshoot/microsoft-365-apps/excel/floating-point-arithmetic-inaccurate-result).
 
 XLSX limits formulas to 8,192 characters, 64 nested functions and 255 arguments
-per function, including generated syntax. Invalid mapped grammar or bounds fail
-under either loss policy. Array support is limited to the documented constant
-arrays and single-cell array contexts. Other array syntax, general matrix or
-spill formulas, label references and functions outside the table are unsupported.
+per function, including generated syntax. Invalid grammar or bounds fail under
+either loss policy. Array support covers the documented constants and single-cell
+contexts. General matrix and spill formulas and label references are unsupported.
 
-The prefixes in the first column apply to every name in that row. Argument,
-reference and editor requirements follow below.
+The tables in this section list supported functions and their argument, reference
+and editor limits. A prefix in the first column applies to every name in that row.
 
 | Group | Names |
 | --- | --- |
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
-| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, MODE, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, NORMDIST, NORMINV, STANDARDIZE, LOGNORMDIST, LOGINV, CONFIDENCE, PHI, GAUSS, POISSON, BINOMDIST, BINOM.DIST.RANGE, CRITBINOM, NEGBINOMDIST, HYPGEOMDIST, WEIBULL, EXPONDIST, GAMMA, GAMMALN, GAMMADIST, GAMMAINV, CHISQDIST, LEGACY.CHIDIST, CHISQINV, LEGACY.CHIINV, LEGACY.TDIST, TINV, FDIST, LEGACY.FDIST |
-| Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2, FISHER, FISHERINV |
+| [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Bitwise | BITAND, BITOR, BITXOR, BITLSHIFT, BITRSHIFT |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| Finance | CUMIPMT, CUMPRINC, DB, DDB, EFFECT, FV, FVSCHEDULE, IPMT, IRR, ISPMT, MIRR, NOMINAL, NPER, NPV, PDURATION, PMT, PPMT, PV, RATE, RRI, SLN, SYD, VDB, XIRR, XNPV |
+| [Finance](#finance) | Cash flow, depreciation, schedules and returns |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
-| Compatibility (`COM.MICROSOFT.`) | BINOM.DIST, BINOM.INV, CEILING, CEILING.MATH, CEILING.PRECISE, CHISQ.DIST, CHISQ.DIST.RT, CHISQ.INV, CHISQ.INV.RT, CONCAT, ERF.PRECISE, ERFC.PRECISE, FLOOR, FLOOR.MATH, FLOOR.PRECISE, HYPGEOM.DIST, IFS, ISO.CEILING, MAXIFS, MINIFS, NEGBINOM.DIST, NETWORKDAYS.INTL, PERCENTILE.EXC, PERCENTILE.INC, PERCENTRANK.EXC, PERCENTRANK.INC, QUARTILE.EXC, QUARTILE.INC, RANK.AVG, RANK.EQ, SWITCH, TEXTJOIN, WORKDAY.INTL, XLOOKUP, XMATCH |
+| Other `COM.MICROSOFT.` aliases | CEILING, CEILING.MATH, CEILING.PRECISE, CONCAT, FLOOR, FLOOR.MATH, FLOOR.PRECISE, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, SWITCH, TEXTJOIN, WORKDAY.INTL, XLOOKUP, XMATCH |
 | Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
 
 Scalar comparisons accept cells, literals, arithmetic and concatenation, plus
@@ -577,16 +575,16 @@ Scalar selectors require loss permission for direct areas or unions.
 
 | Formulas | Sample and selector rules |
 | --- | --- |
-| `MEDIAN` | At least one nonempty argument. Takes the middle value or averages the middle pair. Empty numeric samples yield `#NUM!`. |
+| `MEDIAN` | At least one nonempty argument. Empty numeric samples yield `#NUM!`. |
 | `MODE` | Chooses the smallest tied mode with `MODE.MULT` and returns `#N/A` when no number repeats. Counts logicals as 1/0 and omitted arguments as zero. Ranges, names, arrays and separate reference unions skip text and blanks. Direct text yields `#VALUE!`. Live samples use `LET` and may use `SEQUENCE`. Three-dimensional samples and embedded unions require loss permission. |
-| `NORMDIST`, `NORMINV`, `STANDARDIZE` | Normal density, cumulative probabilities, inverse quantiles and standard scores. Includes the `LEGACY.NORMSDIST` and `LEGACY.NORMSINV` forms and the `COM.MICROSOFT.NORM` distribution and inverse variants. An absent `NORMDIST` flag selects cumulative probability and an explicit empty flag selects density. Scaling protects wide differences and inverse cancellation. |
-| `LOGNORMDIST`, `LOGINV` | Lognormal density, cumulative probabilities and inverse quantiles, including the `COM.MICROSOFT.LOGNORM` forms. Absent mean and deviation default to zero and one. An explicit empty deviation is zero. Cumulative probabilities are zero at nonpositive inputs. Density at those inputs and inverse probabilities outside the open interval (0, 1) yield `#NUM!`. Density scales in the log domain. |
-| `POISSON`, `COM.MICROSOFT.POISSON.DIST` | Mass and cumulative probabilities at a nonnegative count and positive mean. Counts use Calc’s approximate floor. An absent `POISSON` flag selects cumulative probability and an explicit empty flag selects mass. Large counts use scaled probability formulas. |
-| `BINOMDIST`, `COM.MICROSOFT.BINOM.DIST` | Four arguments choose mass or lower cumulative probability. Counts use Calc's approximate floor. Successes must lie between zero and the trial count, and probability between zero and one. Zero trials and endpoint probabilities have exact results. |
+| `NORMDIST`, `NORMINV`, `STANDARDIZE`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`, `COM.MICROSOFT.NORM.DIST`, `COM.MICROSOFT.NORM.INV`, `COM.MICROSOFT.NORM.S.DIST`, `COM.MICROSOFT.NORM.S.INV` | Normal density, cumulative probability, quantiles and standard scores. An absent `NORMDIST` flag selects cumulative probability. An empty flag selects density. |
+| `LOGNORMDIST`, `LOGINV`, `COM.MICROSOFT.LOGNORM.DIST`, `COM.MICROSOFT.LOGNORM.INV` | Absent mean and deviation default to zero and one. An empty deviation is zero. Cumulative probability is zero at nonpositive inputs. Density at those inputs and inverse probabilities outside (0, 1) yield `#NUM!`. |
+| `POISSON`, `COM.MICROSOFT.POISSON.DIST` | Nonnegative count and positive mean. An absent `POISSON` flag selects cumulative probability. An empty flag selects mass. |
+| `BINOMDIST`, `COM.MICROSOFT.BINOM.DIST` | Four arguments choose mass or lower cumulative probability. Successes range from zero to the trial count and probability from zero to one. Zero trials and endpoint probabilities give exact results. |
 | `BINOM.DIST.RANGE` | One success count gives its mass. Two counts give their inclusive interval. An explicit empty upper bound supplies zero. Excel evaluates the interval natively. Pinned Calc may fail to import that XLSX interval formula. |
-| `CRITBINOM`, `COM.MICROSOFT.BINOM.INV` | Smallest success count whose cumulative probability reaches the threshold. The trial count uses Calc's approximate floor. Success and threshold probabilities accept zero and one. Zero trials or either probability at zero yield zero. Other endpoint cases yield the trial count. |
-| `NEGBINOMDIST`, `COM.MICROSOFT.NEGBINOM.DIST` | Mass or cumulative probability for failures before the specified success. Counts use Calc's approximate floor. The legacy mass function requires a count sum greater than one and retains Calc's signed-count behavior. The four-argument form requires nonnegative failures and positive successes. Both accept probability endpoints. Excel can retain small positive probabilities that Calc rounds to zero. |
-| `HYPGEOMDIST`, `COM.MICROSOFT.HYPGEOM.DIST` | Sampling without replacement. The fifth argument selects cumulative probability and is optional for `HYPGEOMDIST`. Counts use Calc's approximate floor. Valid but impossible outcomes have zero mass. The finite-product fallback for large populations covers sample or success groups, or their complements, of up to 512. |
+| `CRITBINOM`, `COM.MICROSOFT.BINOM.INV` | Smallest success count whose cumulative probability reaches the threshold. Zero trials or either probability at zero give zero. Other probability endpoints give the trial count. |
+| `NEGBINOMDIST`, `COM.MICROSOFT.NEGBINOM.DIST` | The legacy mass function accepts Calc's signed counts with a sum greater than one. The four-argument form requires nonnegative failures and positive successes. Both accept probability endpoints. Excel can retain small positive probabilities that Calc rounds to zero. |
+| `HYPGEOMDIST`, `COM.MICROSOFT.HYPGEOM.DIST` | The fifth argument selects cumulative probability and is optional for `HYPGEOMDIST`. Valid but impossible outcomes have zero mass. For large populations the fallback covers sample or success groups, or their complements, of up to 512. |
 | `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative values and positive shape and scale. At zero the density is the reciprocal scale for shape one, zero for larger shapes, and `#NUM!` for smaller shapes. Log-domain scaling preserves small probabilities and wide finite densities. |
 | `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Density and cumulative probability with a positive rate. Negative values yield zero. An omitted `EXPONDIST` selector requests cumulative probability. An explicit empty selector requests density. Small probabilities and finite tail densities use scaled arithmetic. |
 | `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts negative nonintegers and positive values. Log gamma requires a positive value. Both preserve live arguments and exact domain boundaries. Gamma reduces the distance from negative integer poles, and log gamma preserves small values around one and two. |
@@ -606,9 +604,9 @@ Scalar selectors require loss permission for direct areas or unions.
 | `PHI`, `GAUSS` | Standard normal density and centered cumulative probability. Very large finite inputs round to zero for density and to signed one-half for the centered probability. Excel rounds subnormal results to zero. |
 | `CONFIDENCE`, `COM.MICROSOFT.CONFIDENCE.NORM`, `COM.MICROSOFT.CONFIDENCE.T` | Normal and Student’s t margins. Sample size uses Calc’s approximate floor. Alpha must lie in (0, 1), deviation must be positive and the rounded sample size must be at least one. Student’s t at size one yields `#DIV/0!`. Lower-tail inversion and scaling preserve small probabilities and wide finite margins. |
 | `SMALL`, `LARGE` | Two nonempty arguments. Scalar rank can use a reduction such as `SUM(area)`. `SMALL` floors rank and `LARGE` rounds it away from zero. Invalid ranks and empty numeric samples yield `#NUM!`. |
-| `PERCENTILE`, `QUARTILE` | Ranges, unions and rectangular constants, including the prefixed inclusive and exclusive variants. Scalar selectors. Quartile indices round down before validation. |
-| `RANK`, `RANK.EQ`, `RANK.AVG` | Ranges, unions and rectangular constants. Scalar value and order. Omitted or zero order is descending. Other orders are ascending. `RANK.AVG` averages ties. The others use the first tied rank. Direct sample text stays text. |
-| `PERCENTRANK`, `PERCENTRANK.INC`, `PERCENTRANK.EXC` | Ranges, rectangular constants and unions of separate areas. Scalar value and precision. `LET` rounds to three significant digits by default. Explicit precision floors to an integer of at least one. Interpolates between distinct neighbors, uses the first exact tie and returns 1 for a singleton match. Three-dimensional samples and embedded unions require loss permission. |
+| `PERCENTILE`, `QUARTILE`, `COM.MICROSOFT.PERCENTILE.INC`, `COM.MICROSOFT.PERCENTILE.EXC`, `COM.MICROSOFT.QUARTILE.INC`, `COM.MICROSOFT.QUARTILE.EXC` | Ranges, unions and rectangular constants with scalar selectors. Quartile indices round down before validation. |
+| `RANK`, `COM.MICROSOFT.RANK.EQ`, `COM.MICROSOFT.RANK.AVG` | Ranges, unions and rectangular constants. Scalar value and order. Omitted or zero order is descending. Other orders are ascending. `RANK.AVG` averages ties. The others use the first tied rank. Direct sample text stays text. |
+| `PERCENTRANK`, `COM.MICROSOFT.PERCENTRANK.INC`, `COM.MICROSOFT.PERCENTRANK.EXC` | Ranges, rectangular constants and unions of separate areas. Scalar value and precision. Precision defaults to three significant digits and otherwise floors to an integer of at least one. Interpolates between distinct neighbors, uses the first exact tie and returns 1 for a singleton match. Three-dimensional samples and embedded unions require loss permission. |
 | `GEOMEAN`, `HARMEAN` | Ranges, rectangular constants and explicit unions via `LET`. Both need at least one number and check sample errors before the domain. Direct text yields `#VALUE!`. `GEOMEAN` accepts nonnegative samples and returns zero if any value is zero. `HARMEAN` needs positive samples and scales reciprocals to avoid overflow. Three-dimensional samples and embedded unions require loss permission. |
 | `TRIMMEAN` | Ranges, rectangular constants, unions and contiguous sheet spans. Trims equally at both ends. The scalar cutoff is in [0, 1). `LET` checks a live cutoff before reading the sample. Cross-sheet unions use `TOCOL` and `VSTACK`. Stacks over the XLSX row limit and three-dimensional union members require loss permission. |
 | `STDEV`, `VAR`, `STDEVP`, `VARP` | Nonempty arguments. Sample variants use `n-1` with at least two numbers. Population variants use `n` with at least one number and give zero for a singleton. |
@@ -616,9 +614,10 @@ Scalar selectors require loss permission for direct areas or unions.
 | `STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `AVERAGEA`, `MINA`, `MAXA` | Ranges, rectangular constants and unions, with the A-function text and logical rules above. |
 | `SKEW`, `SKEWP`, `KURT` | At least three numbers for sample and population skewness and four for adjusted excess kurtosis. `SKEWP` maps to `SKEW.P`. Excel gives `#DIV/0!` for inadequate counts or zero spread. |
 
-Excel can round subnormal binomial and hypergeometric tails to zero. At very
-large counts, Excel can differ from Calc or return `#NUM!`. Hypergeometric
-calculations over arrays use `MAP` and can return `#NAME?` in pinned Calc.
+Calc's approximate floor applies to counts in the Poisson, binomial mass and
+quantile, negative binomial and hypergeometric formulas above. At very large
+counts Excel can differ from Calc or return `#NUM!`. Hypergeometric arrays use
+`MAP` and can return `#NAME?` in pinned Calc.
 
 Calc can include referenced logicals, reject direct numeric text, return zero
 for empty deviation ranges and give `#VALUE!` for invalid `SMALL`/`LARGE` ranks.
