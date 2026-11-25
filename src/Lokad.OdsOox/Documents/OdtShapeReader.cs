@@ -194,15 +194,16 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 await xml.SkipElementAsync().ConfigureAwait(false);
                 return null;
             }
-            if (OdfConnector.Read(xml, memory, retained - 65536, context) is not { } source)
+            var source = OdfConnector.Read(xml, memory, retained - 65536, context, out var freeform);
+            if (source is null && freeform is null)
             {
                 xml.Unsupported("The saved connector route has no qualified native geometry and is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
                 return null;
             }
-            Admit(source.SiteMemory);
+            Admit(source?.SiteMemory ?? freeform?.Path.RetainedBytes ?? 0);
             var format = shape.Format;
-            if (format.HasConnectorRoutingDistances)
+            if (source is not null && format.HasConnectorRoutingDistances)
             { xml.Unsupported("Connector routing distances have no native edit-time mapping; the saved route and supported attachments are retained."); }
             if (format.HasVisibleBorder || format.Background is not (null or "transparent") || format.ImageCrop is { IsEmpty: false }
                 || format.ImageOpacity is not (null or 100000) || format.FlipHorizontal == true || format.FlipVertical == true)
@@ -225,9 +226,19 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 }
             }
 
-            var route = source.Route;
-            return Member(shape, metadata, Bounds(route.Left, route.Top, route.Width, route.Height),
-                new WordConnector(source, format, format.Shadow.Resolve(context)));
+            var shadow = format.Shadow.Resolve(context);
+            if (source is { } native)
+            {
+                var route = native.Route;
+                return Member(shape, metadata, Bounds(route.Left, route.Top, route.Width, route.Height),
+                    new WordConnector(native, format, shadow));
+            }
+            if (freeform is { } path)
+            {
+                return Member(shape, metadata, Bounds(path.X, path.Y, path.Width, path.Height),
+                    new WordPrimitive("line", null, format, shadow, false, false, null) { Path = path.Path });
+            }
+            throw new InvalidOperationException("A connector requires native or freeform geometry.");
         }
 
         async Task<WordDrawingMember?> ReadPrimitiveAsync(ShapeHeader shape, bool grouped)

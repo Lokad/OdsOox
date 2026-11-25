@@ -101,7 +101,7 @@ public sealed class SpreadsheetConnectorTests
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
         var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, diagnostics));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Contains("no qualified native geometry", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Contains("without connector routing or endpoint attachments", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
         input.Position = 0;
         diagnostics.Diagnostics.Clear();
         using var output = await Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
@@ -109,7 +109,28 @@ public sealed class SpreadsheetConnectorTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
         Assert.Empty(drawing.Descendants(Drawing + "cxnSp"));
-        Assert.Equal(2, drawing.Descendants(Drawing + "sp").Count());
+        var freeform = Assert.Single(drawing.Descendants(Drawing + "sp"), shape => shape.Descendants(A + "custGeom").Any());
+        var path = Assert.Single(freeform.Descendants(A + "path"));
+        Assert.Equal("none", (string?)path.Attribute("fill"));
+        var control = Assert.Single(path.Elements(A + "cubicBezTo")).Elements(A + "pt").First();
+        Assert.Equal("5000", (string?)control.Attribute("x"));
+        Assert.Equal("3", (string?)control.Attribute("y"));
+        Assert.Equal("Route description", (string?)Assert.Single(freeform.Descendants(Drawing + "cNvPr")).Attribute("descr"));
+    }
+
+    [Theory]
+    [InlineData("M5000 6000C10000 6000 15000 8000 15000 10000Z")]
+    [InlineData("M5000 6000C10000 6000 15000 8000 15000 10000 M15000 10000C16000 10000 15000 10000 15000 10000")]
+    public async Task ClosedOrDisconnectedCurvesRemainUnsupported(string path)
+    {
+        using var input = Source(Connector("curve", path, "right", "1"), Rectangles, false);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = await Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Contains("is omitted", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        Assert.Empty(drawing.Descendants(A + "custGeom"));
+        Assert.Empty(drawing.Descendants(Drawing + "cxnSp"));
     }
 
     [Theory]

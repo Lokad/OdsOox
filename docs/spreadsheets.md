@@ -863,8 +863,10 @@ five segments, and open routes of one to four cubic segments that fit a curved
 DrawingML preset. Bends match within 0.01 mm and cubic control points within 0.02 mm
 per axis. Attachments resolve to matching side midpoints on ordinary rectangles
 on the same worksheet.
-Unsupported routes require loss permission and are omitted. Unresolved
-attachments require loss permission and leave the saved route visible.
+With loss permission, a single open cubic path outside the presets stays editable
+as a freeform without connector routing or endpoint attachments. Other unsupported
+routes are omitted with a warning. Unresolved attachments require loss permission
+and leave the saved route visible.
 Excel can recompute bends after an edit. Tested Calc versions can drop
 connector links or the drawing during XLSX import.
 

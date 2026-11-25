@@ -601,7 +601,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 if (box is null || data is null) { context.Invalid("A drawing path requires a view box and coordinate sequence."); }
                 result = new OdfDrawingPath(source, data, memory, owned, context).Read(box);
             }
-            if (result is not null) { owned = checked(owned + 128L + result.Commands.Count * 8L + result.Points.Count * 16L); context.Grow(memory, checked(65536 + owned)); }
+            if (result is not null) { owned = checked(owned + result.RetainedBytes); context.Grow(memory, checked(65536 + owned)); }
             return result;
         }
     }
@@ -621,7 +621,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var name = r.GetAttribute("name", Draw) ?? "Connector";
         var format = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw)).Shape;
         var order = ReadOrder(r);
-        if (OdfConnector.Read(xml, memory, 0, context) is not { } geometry)
+        var geometry = OdfConnector.Read(xml, memory, 0, context, out var freeform);
+        if (geometry is null && freeform is null)
         {
             xml.Unsupported("The saved connector route has no qualified native geometry and is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false);
@@ -630,7 +631,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         if (format.Stroke is null || format.Stroke == "solid" && format.StrokeColor is null)
         { xml.Unsupported("An unspecified connector stroke has no qualified default; no stroke is used."); }
 
-        var retained = checked(65536 + name.Length * 8L + geometry.SiteMemory);
+        var retained = checked(65536 + name.Length * 8L + (geometry?.SiteMemory ?? freeform?.Path.RetainedBytes ?? 0));
         context.Grow(memory, retained);
         string? title = null, description = null;
         if (!r.IsEmptyElement)
@@ -654,10 +655,19 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             }
         }
 
-        var route = geometry.Route;
+        var shadow = format.Shadow.Resolve(context);
+        if (freeform is { } path)
+        {
+            var shape = new SpreadsheetShapeContent("line", null, format with { Wrap = null }, FontSet.Initial, [])
+                { Path = path.Path, Shadow = shadow };
+            add(new(shape, name, title, description, null, null, path.X, path.Y, path.Width, path.Height, order, false, false));
+            return;
+        }
+        if (geometry is not { } native) { throw new InvalidOperationException("A connector requires native or freeform geometry."); }
+        var route = native.Route;
         var width = OdfDrawingLength.Round(route.Width, false, context);
         var height = OdfDrawingLength.Round(route.Height, false, context);
-        var content = new SpreadsheetConnectorContent(geometry, format) { Shadow = format.Shadow.Resolve(context) };
+        var content = new SpreadsheetConnectorContent(native, format) { Shadow = shadow };
         add(new(content, name, title, description, null, null, route.Left, route.Top, width, height, order,
             route.FlipHorizontal, route.FlipVertical));
     }

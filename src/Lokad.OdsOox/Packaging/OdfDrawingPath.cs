@@ -14,7 +14,10 @@ internal readonly record struct DrawingPathSegment(DrawingPathCommand Command, i
     };
 }
 internal sealed record DrawingPathGeometry(long Width, long Height, bool Fill, bool MixedClosure,
-    IReadOnlyList<DrawingPathSegment> Commands, IReadOnlyList<DrawingPathPoint> Points);
+    IReadOnlyList<DrawingPathSegment> Commands, IReadOnlyList<DrawingPathPoint> Points)
+{
+    public long RetainedBytes => 128L + Commands.Count * 8L + Points.Count * 16L;
+}
 
 // Decimal coordinates stay exact through source parsing and relative moves.
 // The caller owns the scratch reservation through consumption of the parsed geometry.
@@ -71,7 +74,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         foreach (var point in points)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            visit((decimal)point.X.Value / point.X.Denominator, (decimal)point.Y.Value / point.Y.Denominator);
+            visit(Value(point.X), Value(point.Y));
         }
     }
 
@@ -84,7 +87,40 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         else { Vertices(); fill = source == "polygon"; mixed = false; }
         if (bounds.Width == 0 || bounds.Height == 0)
         { context.Unsupported("A drawing path with a zero-size view box has no qualified native mapping and is omitted."); return null; }
-        var width = (Int128)bounds.Width * lattice; var height = (Int128)bounds.Height * lattice;
+        return BuildGeometry(bounds.Width, bounds.Height, 0, 0, fill, mixed);
+    }
+
+    // The connector route is already parsed and validated as one open cubic subpath.
+    public ConnectorFreeform? ConnectorFreeform()
+    {
+        var left = Value(points[0].X); var right = left;
+        var top = Value(points[0].Y); var bottom = top;
+        foreach (var point in points)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var x = Value(point.X); var y = Value(point.Y);
+            left = Math.Min(left, x); right = Math.Max(right, x);
+            top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+        }
+        if (left == right && top == bottom) { return null; }
+        // A control-point box keeps the full path in its viewport, including overshoot.
+        var x0 = (long)decimal.Floor(left); var y0 = (long)decimal.Floor(top);
+        var width = (long)decimal.Ceiling(right) - x0;
+        var height = (long)decimal.Ceiling(bottom) - y0;
+        const long emus = DrawingConnectorRoute.EmusPerPathUnit;
+        return new(OdfDrawingLength.Round(x0 * (decimal)emus, true, context),
+            OdfDrawingLength.Round(y0 * (decimal)emus, true, context),
+            OdfDrawingLength.Round(width * (decimal)emus, false, context),
+            OdfDrawingLength.Round(height * (decimal)emus, false, context),
+            BuildGeometry(Math.Max(1, width), Math.Max(1, height), x0, y0, false, false));
+    }
+
+    private static decimal Value(Number value) => (decimal)value.Value / value.Denominator;
+
+    private DrawingPathGeometry BuildGeometry(long boxWidth, long boxHeight, long left, long top, bool fill, bool mixed)
+    {
+        var width = (Int128)boxWidth * lattice; var height = (Int128)boxHeight * lattice;
+        var xOffset = (Int128)left * lattice; var yOffset = (Int128)top * lattice;
         Int128 divisor = 1;
         if (lattice != 1 || width > ViewportMaximum || height > ViewportMaximum)
         {
@@ -92,7 +128,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             foreach (var point in points)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                divisor = Gcd(divisor, Scaled(point.X)); divisor = Gcd(divisor, Scaled(point.Y));
+                divisor = Gcd(divisor, Scaled(point.X) - xOffset); divisor = Gcd(divisor, Scaled(point.Y) - yOffset);
             }
         }
         width /= divisor; height /= divisor;
@@ -108,7 +144,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         Int128 Scaled(Number value) => value.Value * (lattice / value.Denominator);
         DrawingPathPoint Convert(Point point)
         {
-            var x = Scaled(point.X) / divisor; var y = Scaled(point.Y) / divisor;
+            var x = (Scaled(point.X) - xOffset) / divisor; var y = (Scaled(point.Y) - yOffset) / divisor;
             if (x < Minimum || x > Maximum || y < Minimum || y > Maximum) { Limit(); }
             return new((long)x, (long)y);
         }

@@ -6,6 +6,7 @@ namespace Lokad.OdsOox;
 internal readonly record struct OdfConnectorSite(string Shape, uint? GluePoint);
 internal readonly record struct NativeConnectorSite(uint ShapeId, uint Index);
 internal readonly record struct ConnectorRectangle(uint Id, long X, long Y, long Width, long Height);
+internal readonly record struct ConnectorFreeform(long X, long Y, long Width, long Height, DrawingPathGeometry Path);
 
 internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfConnectorSite? StartSite, OdfConnectorSite? EndSite)
 {
@@ -21,8 +22,10 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
         return identity;
     }
 
-    public static OdfConnector? Read(XmlPart xml, IMemoryReservation memory, long retained, ConversionContext context)
+    public static OdfConnector? Read(XmlPart xml, IMemoryReservation memory, long retained, ConversionContext context,
+        out ConnectorFreeform? freeform)
     {
+        freeform = null;
         var reader = xml.Reader;
         var kind = reader.GetAttribute("type", Draw)?.Trim() ?? "standard";
         if (kind is not ("line" or "lines" or "standard" or "curve")) { context.Invalid("The connector route type is invalid."); }
@@ -32,12 +35,14 @@ internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfCon
         var endSite = Site("end-shape", "end-glue-point");
         if (reader.GetAttribute("viewBox", Svg) is { } box) { _ = OdfDrawingCoordinates.ViewBox(box, context); }
         var route = (start is not null || startSite is not null) && (end is not null || endSite is not null)
-            ? DrawingConnectorRoute.Read(kind, path, start, end, memory, retained, context) : null;
-        if (route is not { } geometry) { return null; }
+            ? DrawingConnectorRoute.Read(kind, path, start, end, memory, retained, context, out freeform) : null;
+        if (route is null && freeform is null) { return null; }
+        if (freeform is not null)
+        { xml.Unsupported("The saved curve is retained as an editable freeform without connector routing or endpoint attachments."); }
         xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "text-style-name"), (Draw, "z-index"), (Draw, "type"),
             (Draw, "start-shape"), (Draw, "end-shape"), (Draw, "start-glue-point"), (Draw, "end-glue-point"), (Draw, "id"), (XmlNamespace, "id"),
             (Svg, "x1"), (Svg, "y1"), (Svg, "x2"), (Svg, "y2"), (Svg, "viewBox"), (Svg, "d"));
-        return new(geometry, startSite, endSite);
+        return route is { } geometry ? new(geometry, startSite, endSite) : null;
 
         DrawingPathPoint? Coordinate(string x, string y)
         {
@@ -113,28 +118,36 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
         => Math.Abs(left.X - right.X) <= tolerance && Math.Abs(left.Y - right.Y) <= tolerance;
 
     public static DrawingConnectorRoute? Read(string kind, string? path, DrawingPathPoint? start, DrawingPathPoint? end,
-        IMemoryReservation memory, long retained, ConversionContext context)
+        IMemoryReservation memory, long retained, ConversionContext context, out ConnectorFreeform? freeform)
     {
+        freeform = null;
         if (kind is not ("line" or "standard" or "curve")) { return null; }
         var curved = kind == "curve";
         var points = new DrawingPathPoint[curved ? 13 : 6];
         var count = 0;
         var fits = true;
+        DrawingPathPoint lastPoint = default;
         if (path is not null)
         {
             var segment = curved ? DrawingPathCommand.Cubic : DrawingPathCommand.Line;
-            if (!new OdfDrawingPath("connector", path, memory, retained, context).VisitOpenPath(segment, Add)
-                || !fits || count < 2 || start is { } first && !Near(first, points[0], EmusPerPathUnit)
-                || end is { } last && !Near(last, points[count - 1], EmusPerPathUnit))
+            var parser = new OdfDrawingPath("connector", path, memory, retained, context);
+            if (!parser.VisitOpenPath(segment, Add)
+                || count < 2 || start is { } first && !Near(first, points[0], EmusPerPathUnit)
+                || end is { } last && !Near(last, lastPoint, EmusPerPathUnit))
             { return null; }
+            if (curved)
+            {
+                var preset = fits ? DrawingConnectorCurve.Fit(points.AsSpan(0, count)) : null;
+                if (preset is null) { freeform = parser.ConnectorFreeform(); }
+                return preset;
+            }
+            if (!fits) { return null; }
         }
         else if (kind == "line" && start is { } first && end is { } last && first != last)
         {
             points[0] = first; points[1] = last; count = 2;
         }
         else { return null; }
-
-        if (curved) { return DrawingConnectorCurve.Fit(points.AsSpan(0, count)); }
 
         var a = points[0]; var b = points[count - 1];
         var minimum = a; var maximum = a;
@@ -175,9 +188,11 @@ internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, Dr
 
         void Add(decimal x, decimal y)
         {
-            if (!fits) { return; }
+            if (!fits && !curved) { return; }
             var point = new DrawingPathPoint(OdfDrawingLength.Round(x * EmusPerPathUnit, true, context),
                 OdfDrawingLength.Round(y * EmusPerPathUnit, true, context));
+            lastPoint = point;
+            if (!fits) { return; }
             if (!curved && count > 0 && points[count - 1] == point) { return; }
             if (!curved && count >= 2 && IsBetween(points[count - 2], points[count - 1], point)) { points[count - 1] = point; }
             else if (count == points.Length) { fits = false; }

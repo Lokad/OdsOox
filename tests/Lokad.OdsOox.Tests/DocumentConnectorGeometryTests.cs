@@ -12,6 +12,10 @@ public sealed class DocumentConnectorGeometryTests
     private const string Upright = "M5000 6000V7400H10000V8900H15000V10000";
     private const string VerticalCurve = "M5000 6000C5000 7000 7500 8000 10000 8000S15000 9000 15000 10000";
     private const string OvershootCurve = "M5000 6000C4000 6000 3000 6500 3000 7000S6500 8000 10000 8000 17000 8500 17000 9000 16000 10000 15000 10000";
+    private const string FreeformCurve = """
+        M5000 6000 C4700.25 5500.25 5500 6300 6000 6500 6300 6700 6600 6200 7000 6300
+        7500 6200 7900 6900 8500 7200 8700 7800 9600 8100 10000 8000 10500 8500 14500 9000 15000 10000
+        """;
     private const string Paint = """
         <style:style style:name="G" style:family="graphic">
           <style:graphic-properties draw:fill="solid" draw:fill-color="#ddeeff" draw:stroke="none"/>
@@ -155,6 +159,39 @@ public sealed class DocumentConnectorGeometryTests
         await ConversionAdmissionAssertions.SweepAsync(input.ToArray(),
             (source, target, budget, sink, token) => TextDocumentConverter.ConvertAsync(source, target,
                 new(UnsupportedContentHandling.Strict), budget, sink, token), false, 32 * 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task FreeformInANestedGroupPreservesAllCubicSegmentsAndFractionalPoints()
+    {
+        using var input = Input(Route("curve", FreeformCurve, "1"), "", true);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Contains("without connector routing or endpoint attachments", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        Assert.Empty(doc.Descendants(Wps + "cNvCnPr"));
+        var shape = Assert.Single(doc.Descendants(Wps + "wsp"), e => e.Descendants(A + "custGeom").Any());
+        Assert.Equal(Wpg + "grpSp", shape.Parent?.Name);
+        var path = Assert.Single(shape.Descendants(A + "path"));
+        Assert.Equal("41200", (string?)path.Attribute("w"));
+        Assert.Equal("18000", (string?)path.Attribute("h"));
+        var segments = path.Elements(A + "cubicBezTo").ToArray();
+        Assert.Equal(5, segments.Length);
+        var first = segments[0].Elements(A + "pt").First();
+        var last = segments[^1].Elements(A + "pt").Last();
+        Assert.Equal(("1", "1"), ((string?)first.Attribute("x"), (string?)first.Attribute("y")));
+        Assert.Equal(("41200", "18000"), ((string?)last.Attribute("x"), (string?)last.Attribute("y")));
+        Assert.Equal("Connector description", (string?)shape.Element(Wps + "cNvPr")?.Attribute("descr"));
+    }
+
+    [Fact]
+    public async Task FreeformPathStorageIsRefundedAfterRefusalAndCancellation()
+    {
+        using var input = Input(Route("curve", FreeformCurve, "1"), "", true);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(),
+            (source, target, budget, sink, token) => TextDocumentConverter.ConvertAsync(source, target,
+                new(UnsupportedContentHandling.AllowLossy), budget, sink, token), 32 * 1024 * 1024);
     }
 
     private static string Route(string kind, string path, string endSite)

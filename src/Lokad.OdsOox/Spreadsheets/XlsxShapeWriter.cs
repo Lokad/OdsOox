@@ -25,7 +25,7 @@ internal static class XlsxShapeWriter
         if (placement.End is null) { await XlsxDrawingWriter.WriteBoundsAsync(writer, drawing, grouped).ConfigureAwait(false); }
         await End().ConfigureAwait(false);
         if (shape.Arc is { } arc) { await PartialEllipse(arc).ConfigureAwait(false); }
-        else if (shape.Path is { } path) { await Path(path).ConfigureAwait(false); }
+        else if (shape.Path is { } path) { await DrawingShapeWriter.WritePathAsync(writer, path, context).ConfigureAwait(false); }
         else if (shape.CornerRadius is { } radius) { await DrawingShapeWriter.WriteRoundedAsync(writer, radius).ConfigureAwait(false); }
         else { await DrawingShapeWriter.WritePresetAsync(writer, shape.Preset).ConfigureAwait(false); }
         var paint = shape.Format;
@@ -145,32 +145,6 @@ internal static class XlsxShapeWriter
             await DrawingShapeWriter.WritePointAsync(writer, "moveTo", "l", "t").ConfigureAwait(false); await DrawingShapeWriter.WritePointAsync(writer, "lnTo", "r", "t").ConfigureAwait(false);
             await DrawingShapeWriter.WritePointAsync(writer, "lnTo", "r", "b").ConfigureAwait(false); await DrawingShapeWriter.WritePointAsync(writer, "lnTo", "l", "b").ConfigureAwait(false);
             await Start(A, "close").ConfigureAwait(false); await End().ConfigureAwait(false);
-            await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-        }
-        async Task Path(DrawingPathGeometry path)
-        {
-            await Start(A, "custGeom").ConfigureAwait(false);
-            foreach (var name in new[] { "avLst", "gdLst", "ahLst", "cxnLst" })
-            { await Start(A, name).ConfigureAwait(false); await End().ConfigureAwait(false); }
-            await Start(A, "rect").ConfigureAwait(false); await Attr("l", "0").ConfigureAwait(false); await Attr("t", "0").ConfigureAwait(false);
-            await Attr("r", "w").ConfigureAwait(false); await Attr("b", "h").ConfigureAwait(false); await End().ConfigureAwait(false);
-            await Start(A, "pathLst").ConfigureAwait(false); await Start(A, "path").ConfigureAwait(false);
-            await Number("w", path.Width).ConfigureAwait(false); await Number("h", path.Height).ConfigureAwait(false);
-            // An open path has no enclosed fill region. Keep the shape's fill
-            // declaration separately, without painting an invented closing edge.
-            if (!path.Fill) { await Attr("fill", "none").ConfigureAwait(false); }
-            foreach (var command in path.Commands)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                var name = command.Command switch { DrawingPathCommand.Move => "moveTo", DrawingPathCommand.Line => "lnTo", DrawingPathCommand.Quadratic => "quadBezTo", DrawingPathCommand.Cubic => "cubicBezTo", DrawingPathCommand.Close => "close", _ => throw new InvalidOperationException("Unexpected drawing path command.") };
-                await Start(A, name).ConfigureAwait(false);
-                for (var index = 0; index < command.PointCount; index++)
-                {
-                    var point = path.Points[command.PointStart + index]; await Start(A, "pt").ConfigureAwait(false);
-                    await Number("x", point.X).ConfigureAwait(false); await Number("y", point.Y).ConfigureAwait(false); await End().ConfigureAwait(false);
-                }
-                await End().ConfigureAwait(false);
-            }
             await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         }
         async Task Font(string kind, FontSpec font)

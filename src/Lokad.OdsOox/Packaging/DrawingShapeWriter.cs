@@ -103,6 +103,40 @@ internal static class DrawingShapeWriter
         await End(writer).ConfigureAwait(false);
     }
 
+    public static async Task WritePathAsync(XmlWriter writer, DrawingPathGeometry path, ConversionContext context)
+    {
+        await Start(writer, "custGeom").ConfigureAwait(false);
+        foreach (var name in new[] { "avLst", "gdLst", "ahLst", "cxnLst" })
+        { await Start(writer, name).ConfigureAwait(false); await End(writer).ConfigureAwait(false); }
+        await Start(writer, "rect").ConfigureAwait(false);
+        await Attr(writer, "l", "0").ConfigureAwait(false); await Attr(writer, "t", "0").ConfigureAwait(false);
+        await Attr(writer, "r", "w").ConfigureAwait(false); await Attr(writer, "b", "h").ConfigureAwait(false); await End(writer).ConfigureAwait(false);
+        await Start(writer, "pathLst").ConfigureAwait(false); await Start(writer, "path").ConfigureAwait(false);
+        await Number(writer, "w", path.Width).ConfigureAwait(false); await Number(writer, "h", path.Height).ConfigureAwait(false);
+        if (!path.Fill) { await Attr(writer, "fill", "none").ConfigureAwait(false); }
+        foreach (var command in path.Commands)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var element = command.Command switch
+            {
+                DrawingPathCommand.Move => "moveTo", DrawingPathCommand.Line => "lnTo",
+                DrawingPathCommand.Quadratic => "quadBezTo", DrawingPathCommand.Cubic => "cubicBezTo",
+                DrawingPathCommand.Close => "close", _ => throw new InvalidOperationException("Unexpected drawing path command.")
+            };
+            await Start(writer, element).ConfigureAwait(false);
+            for (var index = 0; index < command.PointCount; index++)
+            {
+                var point = path.Points[command.PointStart + index];
+                await Start(writer, "pt").ConfigureAwait(false);
+                await Number(writer, "x", point.X).ConfigureAwait(false);
+                await Number(writer, "y", point.Y).ConfigureAwait(false);
+                await End(writer).ConfigureAwait(false);
+            }
+            await End(writer).ConfigureAwait(false);
+        }
+        await End(writer).ConfigureAwait(false); await End(writer).ConfigureAwait(false); await End(writer).ConfigureAwait(false);
+    }
+
     public static async Task WritePointAsync(XmlWriter writer, string kind, string x, string y)
     {
         await Start(writer, kind).ConfigureAwait(false); await Start(writer, "pt").ConfigureAwait(false);

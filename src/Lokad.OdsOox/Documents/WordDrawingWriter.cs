@@ -246,7 +246,8 @@ internal static class WordDrawingWriter
                     if (shape.FlipVertical) { await TextAttr("flipV", "1").ConfigureAwait(false); }
                     await BoundsAsync("off", "ext", x, y, box).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
-                    if (shape.CornerRadius is > 0 and var radius) { await DrawingShapeWriter.WriteRoundedAsync(writer, radius).ConfigureAwait(false); }
+                    if (shape.Path is { } path) { await DrawingShapeWriter.WritePathAsync(writer, path, context).ConfigureAwait(false); }
+                    else if (shape.CornerRadius is > 0 and var radius) { await DrawingShapeWriter.WriteRoundedAsync(writer, radius).ConfigureAwait(false); }
                     else { await DrawingShapeWriter.WritePresetAsync(writer, shape.Preset).ConfigureAwait(false); }
                     await DrawingShapeWriter.WritePaintAsync(writer, shape.Preset, shape.Format.Shape, shape.Shadow, context).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
