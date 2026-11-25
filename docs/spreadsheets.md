@@ -1096,74 +1096,57 @@ the profile.
 
 ### Print layout
 
-Table/master/page layouts resolve inheritance in their declaring part.
-Supported options include common paper sizes and orientation, physical
-margins, page order and centering, grid and headings, comments at end,
-first-page numbering and contiguous row/column titles. Print areas are
-same-sheet absolute unions. Excluded data remains, and missing margins
-use zero inches.
+Table, master and page layouts inherit within their declaring part. Print areas use absolute
+same-sheet unions, keeping all cells on the sheet. Native print options cover common paper sizes,
+orientation, margins (zero when omitted), order, centering, grid, headings, comments at end,
+first-page numbering and contiguous row or column titles.
 
-Row/column `fo:break-before` and `fo:break-after` preserve page breaks,
-inheritance, `auto` resets and repeated occurrences. Adjacent declarations
-share a full-axis break. Grid edges create no empty page. Column-flow breaks
-require loss permission. Excel retains up to 1,024 breaks per axis. The XSD
-permits this, and the SDK rejects counts above 1,022 rows or 1,023 columns.
-Fitting can suppress these breaks at print time. Later style edits leave them fixed.
+Row and column `fo:break-before` and `fo:break-after` honor inheritance, `auto` resets and repeats.
+Adjacent declarations share a full-axis break. Grid edges create no empty page. Column-flow
+breaks require loss permission. Excel and the XSD allow 1,024 breaks per axis. The SDK allows
+up to 1,022 row and 1,023 column breaks. Fitting can suppress breaks. Later style edits leave breaks fixed.
 
-Scaling supports integer 10–400%, independent axis fitting and fitting to a
-single page. Other total-page limits fall back to 100%. Fractional or out-of-range
-percentages require loss permission for rounding or clamping. First-page and
-fitting counts go up to 32,767. Custom dimensions require loss permission.
-The native attributes survive, Excel ignores them and SDK/XSD validators disagree.
-Side-specific layouts, automatic master sequences and independent print-only
-display or graphics policies require loss permission. Conversion leaves pagination
-to the editor.
+The editor paginates using integer 10–400% scaling, independent axis fitting or one-page fitting.
+Other total-page limits fall back to 100%. First-page and fitting counts reach 32,767. Percentage
+rounding or clamping, side-specific layouts, automatic master sequences and separate print display
+or graphics policies require loss permission. Custom dimensions serialize with loss permission.
+Excel ignores them and validators disagree.
 
-Printed headers and footers keep aligned regions, rich multiline text,
-first/even variants, explicit empties and fallback to ordinary content.
-Fixed areas and gaps reserve margins. Page number/count, sheet name, file
-name/path and unformatted current date/time stay live. Fixed, formatted,
-adjusted or unmapped fields and explicit date/time values retain caches with
-a warning. Script-specific fonts on live names and dates use Latin fallback
-with loss permission. Fractional
-font sizes, automatic color, images, tables, dynamic sizing/spacing, borders
-and backgrounds require loss permission. Empty background-image resets are
-supported. Encoded stories have a 255-unit UTF-16 limit.
+Headers and footers keep aligned regions, rich multiline text, first/even variants, explicit
+empties and fallback to ordinary content. Fixed areas and gaps reserve margins. Live fields cover
+page number/count, sheet name, file name/path and unformatted current date/time. Fixed, formatted,
+adjusted or unrecognized fields and explicit date/time values retain diagnosed caches. Live names
+and dates use Latin fonts with loss permission when script-specific fonts are authored. Fractional
+font sizes, automatic color, images, tables, dynamic sizing or spacing, borders and backgrounds
+require loss permission. Empty background-image resets are accepted. Encoded stories are limited
+to 255 UTF-16 units.
 
-Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`
-and disabled `PrinterPaperFromSetup` use native defaults. Other values
-require loss permission.
+Native defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and
+disabled `PrinterPaperFromSetup`. Other values require loss permission.
 
 ### Saved views
 
-Views keep active and selected sheets/cells, scroll origins, frozen axes,
-percentage zoom, preview mode and grid/header/zero/outline/tab flags.
-Frozen counts are relative to the visible origin. Default zoom is 100%
-normal and 60% preview. Values outside 10–400% clamp with a warning.
-Movable splits retain active-pane scrolling with loss permission. Dynamic
-fitting and unmapped settings also require loss permission. Conflicting zero
-display and print-zero policies keep the saved view and data in lossy mode.
+Views keep active and selected sheets and cells, scroll origins, visible-origin freeze counts,
+zoom, preview, and grid, header, zero, outline and tab flags. Explicit views override workbook
+defaults. Without saved views, the defaults supply one native view. Zoom defaults to 100% normally
+and 60% for preview. Values outside 10–400% clamp with a warning. Movable splits keep active-pane
+scrolling with loss permission. Dynamic fitting and unmapped settings also require loss permission.
+Conflicting view and print-zero flags keep the saved view and data in lossy mode.
 
-Explicit views override document grid/header/zero/outline/tab defaults.
-Defaults create one native view if none are stored. Configuration flags
-are unique typed Booleans, with diagnostics naming each unmapped key or registry.
-`ShowPageBreaks` records guide visibility even for blank sheets, independently
-of views, preview mode, manual breaks, scaling and pagination. Excel can
-initialize current guide display during pagination queries. Calc drops the
-native hide flag on resave. View-scoped declarations require loss permission.
+Configuration flags use unique typed Booleans. Diagnostics name unmapped keys or registries.
+`ShowPageBreaks` stores guide visibility even on blank sheets, independently of views, preview,
+manual breaks and scaling. Excel can initialize guide display during pagination queries. Calc drops
+the hide flag on resave. View-scoped declarations require loss permission.
 
-`GridColor` accepts a 24-bit RGB integer or `-1` for automatic color.
-View overrides include an explicit automatic reset. A shared indexed palette
-holds up to 64 distinct grid colors. Visibility, cell RGB and automatic
-foregrounds are independent. Other alpha colors require loss permission.
+`GridColor` accepts 24-bit RGB or `-1` for automatic color, including a view reset. The shared
+palette holds up to 64 distinct grid colors. Visibility, cell RGB and automatic foregrounds are
+independent. Other alpha colors require loss permission.
 
-`VisibleAreaLeft/Top/Width/Height` define the embedded window on the first
-view's sheet. Resolution uses twip-rounded widths and cached heights of
-declared rows/columns, including repeated blanks and hidden dimensions. RTL
-mirrors horizontal coordinates about the sheet origin. Missing or zero dimensions
-use defaults. Partial cells snap with a warning. Unknown geometry or rectangles
-outside the sheet's coordinate space require loss permission. Rectangles beyond
-worksheet bounds fail. The metadata preserves a cell window for the host renderer.
+`VisibleAreaLeft/Top/Width/Height` give the host an embedded cell window on the first view's
+sheet. Mapping uses twip-rounded widths and cached heights, including repeated blanks and hidden
+dimensions. RTL mirrors horizontal coordinates from the sheet origin. Missing or zero dimensions
+use defaults. Partial cells snap with a warning. Unknown geometry or coordinates outside the
+sheet's coordinate space require loss permission. Rectangles beyond worksheet bounds fail.
 
 ### Workbook settings
 

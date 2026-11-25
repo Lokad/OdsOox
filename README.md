@@ -9,7 +9,7 @@ limited support profile; it does not promise universal Office compatibility or v
 | Conversion | Supported content | Detailed limits |
 | --- | --- | --- |
 | ODS → XLSX | Typed cells, styles, formulas and names, merges, print/view settings, protection, pictures, shapes, drawing groups, text boxes, editable charts, notes, validation, filters and properties | [Spreadsheet profile](docs/spreadsheets.md) |
-| ODT → DOCX | Styled text, embedded fonts, document structure, pictures, editable shapes, groups and text frames, notes, comments, tracked insertions/deletions, fields, properties and tables of contents | [Document profile](docs/documents.md) |
+| ODT → DOCX | Styled text, embedded fonts, document structure, pictures, editable shapes, groups and text frames, notes, comments, tracked insertions, deletions and inline formatting changes, fields, properties and tables of contents | [Document profile](docs/documents.md) |
 
 Both families preserve [document properties and complete theme color palettes](docs/properties.md).
 
@@ -31,8 +31,8 @@ await SpreadsheetConverter.ConvertAsync(
     memoryBudget, diagnostics, cancellationToken);
 ```
 
-For text documents, call `TextDocumentConverter.ConvertAsync` with
-`TextDocumentConversionOptions` and ODT/DOCX streams; the other arguments have the same contracts.
+For text documents, pass ODT/DOCX streams and `TextDocumentConversionOptions` to
+`TextDocumentConverter.ConvertAsync`.
 
 Input must be readable and start at the document beginning; seekable input must be positioned at
 zero. To buffer non-seekable input under the borrowed budget, pass `NonSeekableInputHandling.Buffer`

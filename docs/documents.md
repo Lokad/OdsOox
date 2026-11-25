@@ -834,56 +834,46 @@ Zero maximum footnote-area height is unbounded. Finite caps are unsupported.
 
 ## Comments
 
-Main-story annotations become native point or range comments, including ranges across paragraphs
-and tables. Each repeated occurrence gets its own body and ID. Bodies use the ordinary text/list
-writer, retaining supported spans, links, bookmarks, fields and PNG/JPEG/SVG pictures. Author, initials
-and typed date remain authored values. Character styles are resolved to direct formatting in
-comments; subsequent edits to those native styles do not restyle the comment text. Absent
-attribution stays empty/absent. The Word-compatible profile bounds authors to 255 UTF-16 units,
-initials to nine and dates to four-digit positive years;
-excess values fail without truncation. End-of-day hour 24 maps to the equivalent next-day midnight;
-date offsets/fractions are retained, without timezone guesses
-or a promise that editors display them identically.
+Main-story comments include points and ranges that cross paragraphs and tables. Each repeated
+occurrence gets its own body and ID. Comment paragraphs and lists retain supported spans, links,
+bookmarks, fields and PNG/JPEG/SVG pictures. Resolved character formatting stays fixed when
+native styles are edited.
 
-Named range pairs must be unique; point names need not be. An unmatched end is ignored under ODF
-rules. Ranges crossing independent stories are invalid. Repeats crossing a range boundary require
-diagnosed fallback: extra starts become points and extra ends are omitted. Comments in notes,
-headers/footers or other comments, block content beyond paragraphs/lists, box geometry, initially
-open boxes and authored date display captions require diagnosed omission.
+Authors, initials and typed dates retain their authored values or absence. Limits are 255 UTF-16
+units for authors, nine for initials and four-digit positive years. Excess values fail. Hour 24
+maps to the next midnight, preserving fractions and offsets.
+
+Range pairs must be unique and stay in one story. Point names may repeat, and unmatched ends are
+ignored. Across repeat boundaries, extra starts become points and extra ends are omitted with a
+warning. Comments within notes, headers, footers or other comments require loss permission, as do
+other block content, box geometry, initially open boxes and date display captions.
 
 ## Tracked changes
 
-Insertions and paragraph-based deletions in the main story and note bodies retain authored
-creator/date attribution and editable native revisions. Paragraph marks preserve current joins and
-restored breaks, including whole paragraphs and repeated cells. Deleted text remains inactive;
-supported spans, links, fields and PNG/JPEG/SVG pictures survive. Attribution follows
-the [comment metadata limits](#comments).
+Insertions and paragraph-based deletions in the main story and notes keep editable revisions and
+[authored attribution](#comments). Paragraph marks keep joins and restored breaks across whole
+paragraphs and repeated cells. Inactive deleted content retains supported spans, links, fields and
+PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty current story.
 
-One source change can produce several native records for runs and paragraph marks; editing them
-individually does not preserve the source change as one atomic operation. The authored
-`text:track-changes` flag controls future edits, independently of existing history; its ODF default
-is true. Change marks without declarations in their enclosing text scope are ignored under ODF rules.
-Editors may add their required caret paragraph when the entire current story is empty.
-Writer's empty `RedlineProtectionKey` uses the native default of unlocked change tracking.
-A nonempty key enables recording even when `text:track-changes` is absent or false. Strict
-conversion rejects the key. Lossy conversion keeps recording enabled and warns that the lock was omitted.
+Character-format changes with a prior text style use native run-property revisions within one
+ordinary paragraph. Rejecting a revision restores the prior run properties. A source change can
+split into independently editable native records for runs and paragraph marks.
 
-`ShowRedlineChanges` leaves text and attribution available for accept/reject operations and
-controls only revision markup. The default is shown.
+`text:track-changes` controls future recording and defaults to true. `ShowRedlineChanges` controls
+markup visibility independently and defaults to shown. Empty `RedlineProtectionKey` leaves
+tracking unlocked. A nonempty key enables recording and requires loss permission to omit its lock.
+Marks without a declaration in their text scope are ignored.
 
-Writer character-format changes with a prior text style use native run-property revisions.
-Word can accept the current formatting or restore the complete prior run properties.
-Each retained range stays within one ordinary paragraph. Unsupported formatting history, comments on
-changes, tracking in comments/header/footer scopes, mixed or overlapping histories and
-structural changes require diagnosed fallback. Deleted bookmark, note and variable bindings
-require omission. Ranges must balance within an independent story. Ranges crossing repeats,
-overlapping paragraph-mark attributions and empty or unattached definitions require fallback.
+Ranges must balance within a story. Crossing repeats, overlapping paragraph-mark attribution,
+empty or unattached definitions, unsupported formatting history, comments on changes, tracking
+inside comments or page stories, mixed or overlapping histories, and structural changes require
+diagnosed fallback. Deleted bookmark, note and variable bindings are omitted with a warning.
 
 ## Fields, properties and indexes
 
-Fields retain authored caches independently of live instructions. Live fields request reader
-recalculation. Fixed fields keep native locks where mapped. Malformed flags or typed values
-and nested markup in character-only fields fail.
+Fields keep authored caches alongside live instructions. Live fields request recalculation and
+mapped fixed fields stay locked. Malformed flags or typed values and nested markup in
+character-only fields fail.
 
 | Source field | Native mapping and limits |
 | --- | --- |
@@ -895,40 +885,40 @@ and nested markup in character-only fields fail.
 | Static string user variable | Native docVars and DOCVARIABLE, including getters across stories |
 | Basic sequence | SEQ increment/repeat/nonnegative reset and Arabic/Roman/Latin formats; named value/page/direction references use bookmarks and REF/PAGEREF |
 
-Page/reference fields work in body, spans, links, lists, cells, stories and notes. Referenced repeated
-identities need diagnosed first-copy resolution. Temporal styles support two/four-digit years,
-numeric/textual months, days/weekdays, hours/minutes/whole seconds and AM/PM. Picture literals and
-field arguments keep distinct escaping. Nonzero adjustments, alternate calendars, elapsed/fractional
-seconds, automatic ordering, conditional styles and apostrophes in picture literals require cached
-fallback. Typed temporal values retain XML lexical validation without spreadsheet year/serial bounds;
-they are not stored as a second hidden native value.
+Page and reference fields work in body content, spans, links, lists, cells, secondary stories and
+notes. References to repeated identities use the first copy with a warning. Gregorian pictures
+support two- or four-digit years, numeric or textual months, days, weekdays, hours, minutes,
+whole seconds and AM/PM. Adjustments, alternate calendars, elapsed or fractional seconds,
+automatic ordering, conditional styles and apostrophes in picture literals require cached
+fallback. Typed temporal values follow XML lexical rules. The authored cache supplies the stored
+display value. Picture literals and field arguments use their own escaping.
 
 Optional `meta.xml` follows the shared [document-property mappings and limits](properties.md).
 Bound fields retain their independent cached display; property preservation does not recalculate it.
 
-Simple variables recognize literal strings; sequences recognize basic expressions in known
-ODF/OpenOffice namespaces. Numeric/date/time/computed variables, chapter-dependent sequences,
-caption/chapter projections and interactive input require cached fallback. Updates outside the
-main body or in omitted structures invalidate affected live definitions. Simple getters outside
-the body or before an assignment also need fallback. Missing/duplicate declarations and type
-conflicts fail. Editing a SET updates bound REF values; inserting a new SET does not rebuild the
-source assignment graph. Source caches, hidden setters and case-safe aliases remain independent.
+Simple variables accept literal strings. Sequences accept basic expressions in known
+ODF/OpenOffice namespaces. Numeric, temporal and computed variables, chapter-dependent
+sequences, caption or chapter projections, and interactive input use cached fallback. Updates
+outside the main body or in omitted structures invalidate affected definitions. Simple getters
+outside the body or before an assignment also use the cache. Missing or duplicate declarations
+and type conflicts fail. Editing a SET updates its bound REF fields. Inserting a SET leaves
+existing bindings attached to their original setters. Hidden setters and case-safe aliases keep
+bindings separate from the display cache.
 
-Document-wide heading-based tables of contents become complex TOC fields with outline bounds,
-applied-outline selection and hyperlinks. A document-wide index driven solely by named paragraph
-styles uses a Word style-selection field with comma-separated names and levels. It includes
-the automatic styles and contextual variants of each selected style. Word regeneration depends
-on its field list separator. Style classes, mixed heading/style selection, ambiguous style names,
-levels outside the contents depth or Word's nine levels, and selected styles in secondary stories
-require loss permission. Selecting `Normal` also requires loss permission because Word includes
-unstyled paragraphs. The name-and-level list must fit Word's 255-character field argument.
-Marks, chapter scope and explicit entry templates also require loss permission.
+Document-wide TOCs use headings or named paragraph styles. Heading fields retain outline bounds,
+applied-outline selection and hyperlinks. Style fields include automatic and contextual variants.
+Their comma-separated names and levels must fit Word's 255-character field argument. Regeneration
+uses Word's list separator.
 
-Titles stay outside the field. The converter keeps exact saved text, tabs, formatting, links and
-nested fields, including stale entries. Fields start unlocked and clean. Empty saved bodies use a
-one-twip field carrier. For unsupported generation rules, lossy conversion keeps the supported
-saved content as ordinary document content. Other index families, nested/story/cell indexes and
-non-paragraph caches are outside generation support. Index protection follows section protection.
+Mixed heading and style selection, style classes, ambiguous names, `Normal`, selected styles in
+secondary stories, and levels outside the contents depth or Word's nine levels need loss permission.
+So do marks, chapter scope, explicit entry templates, other index families, nested/story/cell indexes
+and non-paragraph caches. Word's `Normal` selection includes unstyled paragraphs.
+
+TOC titles stay outside the field. Saved text, tabs, formatting, links and nested fields survive,
+including stale entries. Fields start unlocked and clean, with a one-twip carrier for empty saved
+bodies. Unsupported generation uses the supported cache as ordinary content. Index protection
+follows section protection.
 
 ## Loss policy and working set
 
