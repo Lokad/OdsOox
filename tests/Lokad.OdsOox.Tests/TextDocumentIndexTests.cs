@@ -93,6 +93,24 @@ public sealed class TextDocumentIndexTests
             Assert.Equal("TOC \\t \"Entry,1\" \\h", Assert.Single(DocumentFields.Read(path).Values).Instruction));
     }
 
+    [Fact]
+    public async Task ARepairedDisplayNameKeepsItsLiveNamedSelection()
+    {
+        using var input = Package(NamedToc(Selector("Entry", "1")) + "<text:p text:style-name=\"Entry\">entry</text:p>", "",
+            "<office:styles><style:style style:name=\"Entry\" style:family=\"paragraph\" style:display-name=\"Entry, label\"/></office:styles>");
+        var sink = new DiagnosticSink();
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Single(sink.Diagnostics);
+        await TextDocumentHeadingTests.Inspect(output.ToArray(), path =>
+        {
+            var field = Assert.Single(DocumentFields.Read(path).Values);
+            Assert.Equal("TOC \\t \"Entry， label (S0),1\" \\h", field.Instruction);
+            Assert.Equal("saved entry", field.Result);
+        });
+    }
+
     [Theory]
     [InlineData("Group", "2", "Entry", "style class")]
     [InlineData("Entry", "3", "Entry", "exceeds the declared")]

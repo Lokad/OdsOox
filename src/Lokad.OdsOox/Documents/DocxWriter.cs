@@ -104,6 +104,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         }
         foreach (var part in properties.Parts)
         { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
+        tables.PrepareWordNames(budget);
         await WritePartAsync("word/styles.xml", async writer =>
         {
             var sourcePart = context.Part; context.Part = styles.DefaultSourcePart;
@@ -124,8 +125,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 styles.AutomaticIndentCharacters(defaults), context).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
-            if (styles.HasAsianFormatting) { await AsianStyleAsync(null, "Default (East Asian)", styles.Default.Run).ConfigureAwait(false); }
-            if (styles.HasContextualSpacing) { await ContextualStyleAsync(null, ContextualStyleName(null), null).ConfigureAwait(false); }
+            if (styles.HasAsianFormatting) { await AsianStyleAsync(null, styles.WordAsianName(null), styles.Default.Run).ConfigureAwait(false); }
+            if (styles.HasContextualSpacing) { await ContextualStyleAsync(null, styles.WordContextualName(null), null).ConfigureAwait(false); }
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -133,7 +134,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", definition.Key.Paragraph ? "paragraph" : "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
-                await Value(writer, "name", definition.DisplayName).ConfigureAwait(false);
+                await Value(writer, "name", styles.WordName(definition)).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
                 if (definition.Key.Paragraph)
@@ -161,9 +162,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 var styleRun = definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
                 await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
-                if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, definition.DisplayName + " (East Asian)", format.Run).ConfigureAwait(false); }
-                if (styles.HasContextualSpacing && definition.Key.Paragraph && definition.Key.Scope == TextStyleScope.Named)
-                { await ContextualStyleAsync(definition.Id, ContextualStyleName(definition.DisplayName), next).ConfigureAwait(false); }
+                if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, styles.WordAsianName(definition), format.Run).ConfigureAwait(false); }
+                if (styles.HasContextualVariant(definition))
+                { await ContextualStyleAsync(definition.Id, styles.WordContextualName(definition), next).ConfigureAwait(false); }
             }
             if (pages.LineNumbering?.Font is { } lineFont)
             {
@@ -783,7 +784,6 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
     public static string AsianStyleId(string? id) => id is null ? "ADefault" : "A" + id;
     public static string ContextualStyleId(string? id) => id is null ? "CDefault" : "C" + id;
-    public static string ContextualStyleName(string? name) => (name ?? "Default") + " (contextual spacing)";
     public static Task Attribute(XmlWriter writer, string name, string value) => writer.WriteAttributeStringAsync("w", name, Main, value);
     public static async Task Value(XmlWriter writer, string name, string value)
     {

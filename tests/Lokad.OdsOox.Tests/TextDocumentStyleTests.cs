@@ -182,11 +182,11 @@ public sealed class TextDocumentStyleTests
     public async Task AuthoredStyleDisplayNamesPreserveAttributeWhitespace()
     {
         using var input = Package("<text:p text:style-name=\"P\">x</text:p>", """
-            <style:style style:name="P" style:family="paragraph" style:display-name="Style&#13;&#10;&#9;世界"/>
+            <style:style style:name="P" style:family="paragraph" style:display-name="Style&#10;世界"/>
             """, "");
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
         var style = Read(zip, "word/styles.xml").Descendants(W + "style").Single();
-        Assert.Equal("Style\r\n\t世界", Val(style, "name"));
+        Assert.Equal("Style\n世界", Val(style, "name"));
     }
 
     [Fact]

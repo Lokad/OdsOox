@@ -147,6 +147,28 @@ internal sealed class DocumentTableStyles : IDisposable
         return value;
     }
 
+    public void PrepareWordNames(IMemoryBudget budget)
+    {
+        // The source table name has its own caption. These labels are for generated styles.
+        if (!instances.Any(value => !WordStyleNames.Fits(value.Name))) { return; }
+        using var scratch = context.Reserve(budget, 65536);
+        var names = new WordStyleNames(scratch, context);
+        foreach (var value in instances)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (WordStyleNames.Fits(value.Name)) { names.Add(value.Name); }
+        }
+        for (var i = 0; i < instances.Count; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var value = instances[i];
+            if (WordStyleNames.Fits(value.Name)) { continue; }
+            var name = names.Replacement(value.Name, value.Id, "", "Table");
+            Admit(512 + name.Length * 4L);
+            instances[i] = value with { Name = name };
+        }
+    }
+
     private WordTablePatch Resolve(Definition definition)
     {
         if (definition.Resolved is { } known) { return known; }

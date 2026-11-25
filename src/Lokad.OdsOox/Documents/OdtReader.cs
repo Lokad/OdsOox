@@ -165,6 +165,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         Revisions.Prepare();
         styles.Prepare(settings.TabsRelativeToIndent);
         pages.LineNumbering?.Prepare(styles, context);
+        styles.PrepareWordNames(budget);
         Notes.Prepare(styles);
         numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering,
             settings.ListLabelAlignmentIgnoresDirection(properties.Generator), settings.TabAtListIndent,

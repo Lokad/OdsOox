@@ -378,6 +378,7 @@ internal sealed class TextStyles : IDisposable
         }
     }
     private long retained;
+    private Dictionary<string, string>? repairedWordNames;
     private bool? declaredRelativeTabs;
     private bool hasTabOrigin;
     public bool RelativeTabs { get; private set; } = true;
@@ -482,6 +483,73 @@ internal sealed class TextStyles : IDisposable
                 { UseContextualSpacing(); }
                 context.Part = part;
             }
+        }
+    }
+
+    public string WordName(TextStyleDefinition value) => repairedWordNames?.GetValueOrDefault(value.Id) ?? value.DisplayName;
+    public string WordAsianName(TextStyleDefinition? value) => value is null ? "Default" + WordStyleNames.AsianSuffix
+        : repairedWordNames?.GetValueOrDefault(DocxWriter.AsianStyleId(value.Id)) ?? value.DisplayName + WordStyleNames.AsianSuffix;
+    public string WordContextualName(TextStyleDefinition? value) => value is null ? "Default" + WordStyleNames.ContextualSuffix
+        : repairedWordNames?.GetValueOrDefault(DocxWriter.ContextualStyleId(value.Id)) ?? value.DisplayName + WordStyleNames.ContextualSuffix;
+    public bool HasContextualVariant(TextStyleDefinition value) => HasContextualSpacing && value.Key.Paragraph && value.Key.Scope == TextStyleScope.Named;
+
+    public void PrepareWordNames(IMemoryBudget budget)
+    {
+        if (!Definitions.Any(value => !WordStyleNames.Fits(value.DisplayName)
+            || HasAsianFormatting && !FitsVariant(value.DisplayName, WordStyleNames.AsianSuffix)
+            || HasContextualVariant(value) && !FitsVariant(value.DisplayName, WordStyleNames.ContextualSuffix))) { return; }
+
+        using var scratch = context.Reserve(budget, 65536);
+        var names = new WordStyleNames(scratch, context);
+        if (HasAsianFormatting) { names.Add(WordAsianName(null)); }
+        if (HasContextualSpacing) { names.Add(WordContextualName(null)); }
+        foreach (var value in Definitions)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var name = value.DisplayName;
+            if (!WordStyleNames.Fits(name)) { continue; }
+            names.Add(name);
+            if (HasAsianFormatting && FitsVariant(name, WordStyleNames.AsianSuffix)) { names.Add(WordAsianName(value)); }
+            if (HasContextualVariant(value) && FitsVariant(name, WordStyleNames.ContextualSuffix)) { names.Add(WordContextualName(value)); }
+        }
+
+        var part = context.Part;
+        try
+        {
+            foreach (var value in Definitions)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var renamed = !WordStyleNames.Fits(value.DisplayName);
+                if (renamed)
+                {
+                    context.Part = value.Part;
+                    context.Unsupported("Word cannot preserve the declared text style name. Lossy conversion uses a distinct native name and keeps the style bindings.");
+                    RetainName(value.Id, names.Replacement(value.DisplayName, value.Id, "", value.Key.Name));
+                }
+                if (HasAsianFormatting) { PrepareVariant(value, renamed, DocxWriter.AsianStyleId(value.Id), WordStyleNames.AsianSuffix); }
+                if (HasContextualVariant(value)) { PrepareVariant(value, renamed, DocxWriter.ContextualStyleId(value.Id), WordStyleNames.ContextualSuffix); }
+            }
+        }
+        finally { context.Part = part; }
+
+        static bool FitsVariant(string name, string suffix) => name.Length <= WordStyleNames.MaximumLength - suffix.Length;
+
+        void PrepareVariant(TextStyleDefinition value, bool renamed, string id, string suffix)
+        {
+            var primary = WordName(value);
+            if (!renamed && FitsVariant(primary, suffix)) { return; }
+            if (FitsVariant(primary, suffix))
+            {
+                var generated = primary + suffix;
+                if (names.Add(generated)) { RetainName(id, generated); return; }
+            }
+            RetainName(id, names.Replacement(value.DisplayName, id, suffix, value.Key.Name));
+        }
+
+        void RetainName(string id, string name)
+        {
+            Retain(512 + name.Length * 4L);
+            (repairedWordNames ??= new(StringComparer.Ordinal)).Add(id, name);
         }
     }
 

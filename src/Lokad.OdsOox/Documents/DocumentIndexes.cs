@@ -148,18 +148,19 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             var nativeNameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
             var nativeNames = new Dictionary<TextStyleDefinition, List<string>>();
             long catalogBytes = 65536;
-            if (styles.HasContextualSpacing) { Count(DocxWriter.ContextualStyleName(null)); }
+            if (styles.HasContextualSpacing) { Count(styles.WordContextualName(null)); }
             foreach (var style in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (!style.Key.Paragraph) { continue; }
-                Count(style.DisplayName);
+                var nativeName = styles.WordName(style);
+                Count(nativeName);
                 var source = styles.CommonParagraphStyle(style);
                 if (source is not null && style.Key.Scope != TextStyleScope.StylesAutomatic)
-                { Add(source, style.DisplayName); }
-                if (styles.HasContextualSpacing && style.Key.Scope == TextStyleScope.Named)
+                { Add(source, nativeName); }
+                if (styles.HasContextualVariant(style))
                 {
-                    var contextual = DocxWriter.ContextualStyleName(style.DisplayName);
+                    var contextual = styles.WordContextualName(style);
                     Count(contextual);
                     Add(style, contextual);
                 }

@@ -167,6 +167,11 @@ Native named paragraph styles retain parent links and inherited vertical margins
 Explicit resets and local automatic margins override the parent. Other paragraph
 and character properties retain resolved values.
 
+Word text style names must be nonempty, fit within 253 UTF-16 units, and omit
+surrounding whitespace, tabs, carriage returns and ASCII commas. Lossy conversion
+uses a distinct compatible name and keeps the style bindings. Generated style
+labels fit the same limits. Table captions retain their authored names.
+
 Declared faces and direct script-specific names retain roman, swiss, modern, script,
 decorative and fixed/variable pitch hints. Direct hints need a name on the same
 property element. Matching names merge complementary hints. With loss permission,
