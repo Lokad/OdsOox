@@ -218,6 +218,22 @@ internal static class WordDrawingWriter
                     await End().ConfigureAwait(false); await End().ConfigureAwait(false);
                     groups.Push((group, box, 0));
                     break;
+                case WordConnector connector:
+                    await Shape("wsp").ConfigureAwait(false);
+                    await IdentityAsync(member, Shape).ConfigureAwait(false);
+                    await Shape("cNvCnPr").ConfigureAwait(false);
+                    await DrawingShapeWriter.WriteConnectorSitesAsync(writer, connector.StartSite, connector.EndSite).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    await Shape("spPr").ConfigureAwait(false);
+                    var route = connector.Source.Route;
+                    // Group members rotate around the center of their unrotated bounds.
+                    var halfDifference = route.QuarterTurn ? (route.Width - route.Height) / 2 : 0;
+                    await DrawingShapeWriter.WriteConnectorGeometryAsync(writer, route, x + halfDifference, y - halfDifference).ConfigureAwait(false);
+                    await DrawingShapeWriter.WritePaintAsync(writer, "line", connector.Format.Shape, connector.Shadow, context).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    await WriteLabelPropertiesAsync(connector.Format, false).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    break;
                 case WordPrimitive shape:
                     await Shape("wsp").ConfigureAwait(false);
                     if (grouped) { await IdentityAsync(member, Shape).ConfigureAwait(false); }

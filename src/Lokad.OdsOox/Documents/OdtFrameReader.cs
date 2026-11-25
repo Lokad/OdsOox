@@ -195,7 +195,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             if (equation is not null && equationParagraph is not null)
             {
                 if (anchor != "as-char" || format.Anchor is not (null or "as-char") || !supported
-                    || format with { WrapContour = null, WrapContourOutside = null } != new GraphicFormat { Anchor = format.Anchor }
+                    || format with { WrapContour = null, WrapContourOutside = null, HasConnectorRoutingDistances = false } != new GraphicFormat { Anchor = format.Anchor }
                     || width.HasValue || height.HasValue || x != 0 || y != 0 || transformText is not null)
                 { context.Unsupported("The equation's frame placement or formatting has no native mapping; the equation is kept inline using Word math layout."); }
                 if (name is not null || title is not null || description is not null)

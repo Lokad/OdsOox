@@ -104,41 +104,15 @@ internal static class XlsxDrawingWriter
             await Start("cxnSp").ConfigureAwait(false); await Start("nvCxnSpPr").ConfigureAwait(false);
             await WriteIdentityAsync(writer, item).ConfigureAwait(false);
             await Start("cNvCxnSpPr").ConfigureAwait(false);
-            await WriteSite("stCxn", item.StartSite).ConfigureAwait(false);
-            await WriteSite("endCxn", item.EndSite).ConfigureAwait(false);
+            await DrawingShapeWriter.WriteConnectorSitesAsync(writer, item.StartSite, item.EndSite).ConfigureAwait(false);
             await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-            await Start("spPr").ConfigureAwait(false); await Drawing("xfrm").ConfigureAwait(false);
-            var route = connector.Route;
-            var drawing = item.Picture;
-            if (route.QuarterTurn) { await Number("rot", 5400000).ConfigureAwait(false); }
-            if (drawing.FlipHorizontal) { await Attr("flipH", "1").ConfigureAwait(false); }
-            if (drawing.FlipVertical) { await Attr("flipV", "1").ConfigureAwait(false); }
-            // The anchor locates the rotated bounds. The transform keeps the
-            // preset's unrotated width and height for its relative guides.
-            if (route.QuarterTurn) { drawing = drawing with { Width = drawing.Height, Height = drawing.Width }; }
-            await WriteBoundsAsync(writer, drawing, false).ConfigureAwait(false);
-            await End().ConfigureAwait(false);
-            await Drawing("prstGeom").ConfigureAwait(false); await Attr("prst", route.Preset).ConfigureAwait(false);
-            await Drawing("avLst").ConfigureAwait(false);
-            await Guide("adj1", route.Adjustment1).ConfigureAwait(false);
-            await Guide("adj2", route.Adjustment2).ConfigureAwait(false);
-            await Guide("adj3", route.Adjustment3).ConfigureAwait(false);
-            await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Start("spPr").ConfigureAwait(false);
+            // The absolute anchor locates the rotated bounds. The transform keeps the unrotated preset axes.
+            await DrawingShapeWriter.WriteConnectorGeometryAsync(writer, connector.Source.Route, 0, 0).ConfigureAwait(false);
             await DrawingShapeWriter.WritePaintAsync(writer, "line", connector.Format, connector.Shadow, context).ConfigureAwait(false);
             await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-
-            Task Drawing(string tag) => writer.WriteStartElementAsync("a", tag, A);
-            Task Guide(string name, int? value) => value is { } number
-                ? DrawingShapeWriter.WriteGuideAsync(writer, name, "val " + number.ToString(CultureInfo.InvariantCulture)) : Task.CompletedTask;
-            async Task WriteSite(string tag, NativeConnectorSite? site)
-            {
-                if (site is not { } bound) { return; }
-                await Drawing(tag).ConfigureAwait(false);
-                await Number("id", bound.ShapeId).ConfigureAwait(false);
-                await Number("idx", bound.Index).ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-            }
         }
+
         Task Start(string name) => writer.WriteStartElementAsync("xdr", name, Xdr);
         Task End() => writer.WriteEndElementAsync();
         Task Attr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);

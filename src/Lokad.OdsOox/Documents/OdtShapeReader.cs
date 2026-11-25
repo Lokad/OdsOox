@@ -34,7 +34,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 xml.Unsupported("This document shape anchor has no qualified native mapping and the drawing is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false); return null;
             }
-            var root = header.Kind == "g" ? await ReadGroupAsync(header).ConfigureAwait(false) : await ReadPrimitiveAsync(header).ConfigureAwait(false);
+            var root = header.Kind == "g" ? await ReadGroupAsync(header).ConfigureAwait(false) : await ReadPrimitiveAsync(header, false).ConfigureAwait(false);
             if (root is null) { return null; }
             var box = root.Box;
             var format = pageLimit is not null ? header.Format with { FlowWithText = false } : header.Format;
@@ -79,7 +79,8 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 else if (await ReadAlternativeAsync(xml, current.Metadata).ConfigureAwait(false)) { }
                 else if (r.NodeType == XmlNodeType.Element)
                 {
-                    if (!IsDrawing(r) || r.GetAttribute("anchor-type", Text) is not null
+                    var isConnector = xml.Is(Draw, "connector");
+                    if ((!IsDrawing(r) && !isConnector) || r.GetAttribute("anchor-type", Text) is not null
                         || r.GetAttribute("anchor-page-number", Text) is not null)
                     {
                         xml.Unsupported("This document drawing group member has no qualified group mapping and is omitted.");
@@ -117,7 +118,9 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                     }
                     else
                     {
-                        var member = await ReadPrimitiveAsync(ReadHeader()).ConfigureAwait(false);
+                        var memberHeader = ReadHeader();
+                        var member = isConnector ? await ReadConnectorAsync(memberHeader).ConfigureAwait(false)
+                            : await ReadPrimitiveAsync(memberHeader, true).ConfigureAwait(false);
                         if (member is not null) { current.Add(member); } else { retained = before; }
                     }
                 }
@@ -145,10 +148,87 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             }
             var box = new WordDrawingBox(Coordinate(group.Left), Coordinate(group.Top),
                 Coordinate(group.Right - group.Left), Coordinate(group.Bottom - group.Top));
+            ResolveConnectors(group);
             return Member(group.Header, group.Metadata, box, new WordGroup(group.Members));
         }
 
-        async Task<WordDrawingMember?> ReadPrimitiveAsync(ShapeHeader shape)
+        void ResolveConnectors(PendingGroup group)
+        {
+            if (!group.HasConnectors) { return; }
+            using var bindingMemory = context.Reserve(budget, checked(4096 + group.IdentifiedMembers * 256L));
+            var rectangles = new Dictionary<string, ConnectorRectangle>(group.IdentifiedMembers, StringComparer.Ordinal);
+            foreach (var member in group.Members)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (member.SourceId is not { } identity) { continue; }
+                var box = member.Box;
+                var rectangle = member.Content is WordPrimitive { Preset: "rect", CornerRadius: null or 0, FlipHorizontal: false, FlipVertical: false }
+                    ? new ConnectorRectangle(member.Id, box.X, box.Y, box.Width, box.Height) : default;
+                if (!rectangles.TryAdd(identity, rectangle))
+                { context.Invalid("A connection shape identifier is duplicated in its drawing group."); }
+            }
+            for (var index = 0; index < group.Members.Count; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var member = group.Members[index];
+                if (member.Content is not WordConnector connector) { continue; }
+                var source = connector.Source;
+                group.Members[index] = member with
+                {
+                    Content = connector with
+                    {
+                        StartSite = OdfConnector.Bind(source.StartSite, source.Route.Start, rectangles, context),
+                        EndSite = OdfConnector.Bind(source.EndSite, source.Route.End, rectangles, context)
+                    }
+                };
+            }
+        }
+
+        async Task<WordDrawingMember?> ReadConnectorAsync(ShapeHeader shape)
+        {
+            if (r.GetAttribute("transform", Draw) is not null)
+            {
+                xml.Unsupported("A transformed connector has no qualified native geometry and is omitted.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+                return null;
+            }
+            if (OdfConnector.Read(xml, memory, retained - 65536, context) is not { } source)
+            {
+                xml.Unsupported("The saved connector route has no qualified native geometry and is omitted.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+                return null;
+            }
+            Admit(source.SiteMemory);
+            var format = shape.Format;
+            if (format.HasConnectorRoutingDistances)
+            { xml.Unsupported("Connector routing distances have no native edit-time mapping; the saved route and supported attachments are retained."); }
+            if (format.HasVisibleBorder || format.Background is not (null or "transparent") || format.ImageCrop is { IsEmpty: false }
+                || format.ImageOpacity is not (null or 100000) || format.FlipHorizontal == true || format.FlipVertical == true)
+            { xml.Unsupported("Unmapped frame or picture effects on the connector are omitted."); }
+            if (format.Shape.Stroke is null || format.Shape.Stroke == "solid" && format.Shape.StrokeColor is null)
+            { xml.Unsupported("An unspecified connector stroke has no qualified default; no stroke is used."); }
+
+            var metadata = new AlternativeText();
+            if (!r.IsEmptyElement)
+            {
+                var depth = r.Depth;
+                while (await xml.ReadAsync().ConfigureAwait(false))
+                {
+                    if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
+                    if (await ReadAlternativeAsync(xml, metadata).ConfigureAwait(false)) { }
+                    else if (xml.Is(Text, "p") && r.IsEmptyElement) { xml.CheckAttributes(); }
+                    else if (r.NodeType == XmlNodeType.Element)
+                    { xml.Unsupported("This connector child has no native mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                    else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a connector."); }
+                }
+            }
+
+            var route = source.Route;
+            return Member(shape, metadata, Bounds(route.Left, route.Top, route.Width, route.Height),
+                new WordConnector(source, format, format.Shadow.Resolve(context)));
+        }
+
+        async Task<WordDrawingMember?> ReadPrimitiveAsync(ShapeHeader shape, bool grouped)
         {
             var line = shape.Kind == "line";
             var oval = shape.Kind is "circle" or "ellipse";
@@ -193,6 +273,10 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             }
             List<(string Namespace, string Name)> attributes =
                 [(Draw, "name"), (Draw, "style-name"), (Draw, "text-style-name"), (Draw, "z-index"), (Text, "anchor-type"), (Text, "anchor-page-number")];
+            var canConnect = grouped && shape.Kind == "rect";
+            var identity = canConnect ? OdfConnector.ShapeId(r, context) : null;
+            if (identity is not null) { Admit(identity.Length * 8L); }
+            if (canConnect) { attributes.AddRange([(OdfConnector.XmlNamespace, "id"), (Draw, "id")]); }
             if (line) { attributes.AddRange([(Svg, "x1"), (Svg, "y1"), (Svg, "x2"), (Svg, "y2")]); }
             else if (radial && shape.Kind == "circle") { attributes.AddRange([(Svg, "cx"), (Svg, "cy"), (Svg, "r")]); }
             else if (radial) { attributes.AddRange([(Svg, "cx"), (Svg, "cy"), (Svg, "rx"), (Svg, "ry")]); }
@@ -248,7 +332,8 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             {
                 format = format.PreserveWordTextWidth(xml, "Nonwrapping shape text can resize its containing shape in Word. Lossy conversion retains the authored shape width and allows text to wrap.");
             }
-            return Member(shape, metadata, box, new WordPrimitive(preset, radius, format, format.Shadow.Resolve(context), flipH, flipV, label));
+            return Member(shape, metadata, box, new WordPrimitive(preset, radius, format, format.Shadow.Resolve(context), flipH, flipV, label))
+                with { SourceId = identity };
         }
 
         async Task<XmlSnapshotBuffer?> ReadPrimitiveContentAsync(XmlPart source, AlternativeText metadata, GraphicFormat format, string? style)
@@ -332,7 +417,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         ShapeHeader ReadHeader()
         {
             var kind = r.LocalName;
-            var name = r.GetAttribute("name", Draw) ?? (kind == "g" ? "Group" : "Shape");
+            var name = r.GetAttribute("name", Draw) ?? (kind switch { "g" => "Group", "connector" => "Connector", _ => "Shape" });
             Admit(checked(1024 + name.Length * 8L));
             var style = styles.Find(r.GetAttribute("style-name", Draw), stylesDocument);
             var orderText = r.GetAttribute("z-index", Draw);
@@ -384,11 +469,24 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         public long Top { get; private set; } = long.MaxValue;
         public long Right { get; private set; } = long.MinValue;
         public long Bottom { get; private set; } = long.MinValue;
+        public bool HasConnectors { get; private set; }
+        public int IdentifiedMembers { get; private set; }
         public void Add(WordDrawingMember member)
         {
             var box = member.Box;
-            Left = Math.Min(Left, box.X); Top = Math.Min(Top, box.Y);
-            Right = Math.Max(Right, (long)box.X + box.Width); Bottom = Math.Max(Bottom, (long)box.Y + box.Height);
+            if (member.Content is WordConnector connector)
+            {
+                HasConnectors = true;
+                var route = connector.Source.Route;
+                Left = Math.Min(Left, route.Minimum.X); Top = Math.Min(Top, route.Minimum.Y);
+                Right = Math.Max(Right, route.Maximum.X); Bottom = Math.Max(Bottom, route.Maximum.Y);
+            }
+            else
+            {
+                Left = Math.Min(Left, box.X); Top = Math.Min(Top, box.Y);
+                Right = Math.Max(Right, (long)box.X + box.Width); Bottom = Math.Max(Bottom, (long)box.Y + box.Height);
+            }
+            if (member.SourceId is not null) { IdentifiedMembers++; }
             Members.Add(member);
         }
     }

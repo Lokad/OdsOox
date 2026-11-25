@@ -10,7 +10,6 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
-    private const string Xml = "http://www.w3.org/XML/1998/namespace";
 
     public static bool IsDrawingElement(XmlReader reader) => reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == Draw
         && reader.LocalName is "g" or "frame" or "rect" or "ellipse" or "circle" or "line" or "polygon" or "polyline" or "path" or "regular-polygon" or "connector";
@@ -202,8 +201,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var endText = r.GetAttribute("end-cell-address", OdfPackage.Table);
         var transformText = r.GetAttribute("transform", Draw);
         var canConnect = source == "rect" && !grouped && column == 0 && transformText is null;
-        var shapeId = canConnect ? r.GetAttribute("id", Xml) ?? r.GetAttribute("id", Draw) : null;
-        if (shapeId is "") { context.Invalid("A connection shape identifier must not be empty."); }
+        var shapeId = canConnect ? OdfConnector.ShapeId(r, context) : null;
         long owned = checked(name.Length * 8L + (endText?.Length ?? 0) * 16L + (transformText?.Length ?? 0) * 8L);
         owned = checked(owned + (shapeId?.Length ?? 0) * 8L);
         context.Grow(memory, checked(65536 + owned));
@@ -280,7 +278,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         if (source is "circle" or "ellipse") { attributes.AddRange([(Draw, "kind"), (Draw, "start-angle"), (Draw, "end-angle")]); }
         attributes.Add((Draw, "text-style-name"));
         if (source == "rect") { attributes.Add((Draw, "corner-radius")); }
-        if (canConnect) { attributes.AddRange([(Xml, "id"), (Draw, "id")]); }
+        if (canConnect) { attributes.AddRange([(OdfConnector.XmlNamespace, "id"), (Draw, "id")]); }
         if (source == "regular-polygon") { attributes.AddRange([(Draw, "corners"), (Draw, "concave"), (Draw, "sharpness")]); }
         else if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
         xml.CheckAttributes(attributes.ToArray());
@@ -620,31 +618,19 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         }
 
         using var memory = context.Reserve(budget, 65536);
-        var kind = r.GetAttribute("type", Draw)?.Trim() ?? "standard";
-        if (kind is not ("line" or "lines" or "standard" or "curve")) { context.Invalid("The connector route type is invalid."); }
-        var start = Coordinate("x1", "y1"); var end = Coordinate("x2", "y2");
-        var svgPath = r.GetAttribute("d", Svg);
-        var startSite = Site("start-shape", "start-glue-point");
-        var endSite = Site("end-shape", "end-glue-point");
-        if (r.GetAttribute("viewBox", Svg) is { } box) { _ = OdfDrawingCoordinates.ViewBox(box, context); }
         var name = r.GetAttribute("name", Draw) ?? "Connector";
         var format = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw)).Shape;
         var order = ReadOrder(r);
-        var route = (start is not null || startSite is not null) && (end is not null || endSite is not null)
-            ? SpreadsheetConnectorRoute.Read(kind, svgPath, start, end, memory, context) : null;
-        if (route is not { } geometry)
+        if (OdfConnector.Read(xml, memory, 0, context) is not { } geometry)
         {
             xml.Unsupported("The saved connector route has no qualified native geometry and is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false);
             return;
         }
-        xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "text-style-name"), (Draw, "z-index"), (Draw, "type"),
-            (Draw, "start-shape"), (Draw, "end-shape"), (Draw, "start-glue-point"), (Draw, "end-glue-point"), (Draw, "id"), (Xml, "id"),
-            (Svg, "x1"), (Svg, "y1"), (Svg, "x2"), (Svg, "y2"), (Svg, "viewBox"), (Svg, "d"));
         if (format.Stroke is null || format.Stroke == "solid" && format.StrokeColor is null)
         { xml.Unsupported("An unspecified connector stroke has no qualified default; no stroke is used."); }
 
-        var retained = checked(65536 + name.Length * 8L + (startSite?.Shape.Length ?? 0) * 8L + (endSite?.Shape.Length ?? 0) * 8L);
+        var retained = checked(65536 + name.Length * 8L + geometry.SiteMemory);
         context.Grow(memory, retained);
         string? title = null, description = null;
         if (!r.IsEmptyElement)
@@ -668,43 +654,12 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             }
         }
 
-        var left = Math.Min(geometry.Start.X, geometry.End.X); var top = Math.Min(geometry.Start.Y, geometry.End.Y);
-        var width = OdfDrawingLength.Round(Math.Abs(geometry.End.X - geometry.Start.X), false, context);
-        var height = OdfDrawingLength.Round(Math.Abs(geometry.End.Y - geometry.Start.Y), false, context);
-        var reverseX = geometry.End.X < geometry.Start.X; var reverseY = geometry.End.Y < geometry.Start.Y;
-        var content = new SpreadsheetConnectorContent(geometry, startSite, endSite, format) { Shadow = format.Shadow.Resolve(context) };
-        add(new(content, name, title, description, null, null, left, top, width, height, order,
-            geometry.QuarterTurn ? reverseY : reverseX, geometry.QuarterTurn ? !reverseX : reverseY));
-
-        DrawingPathPoint? Coordinate(string x, string y)
-        {
-            var xText = r.GetAttribute(x, Svg); var yText = r.GetAttribute(y, Svg);
-            if (xText is null && yText is null) { return null; }
-            if (!OdfDrawingLength.TryReadValue(xText, context, out var xValue, "A connector endpoint")
-                || !OdfDrawingLength.TryReadValue(yText, context, out var yValue, "A connector endpoint"))
-            {
-                context.Unsupported("Connector endpoints with incomplete or relative coordinates have no native position.");
-                return null;
-            }
-            return new(OdfDrawingLength.Round(xValue, true, context), OdfDrawingLength.Round(yValue, true, context));
-        }
-
-        SpreadsheetConnectorSite? Site(string shapeAttribute, string glueAttribute)
-        {
-            var shape = r.GetAttribute(shapeAttribute, Draw);
-            var glue = r.GetAttribute(glueAttribute, Draw);
-            if (shape is null)
-            {
-                if (glue is not null) { context.Invalid("A connector glue point requires a target shape."); }
-                return null;
-            }
-            if (shape.Length == 0) { context.Invalid("A connector target shape identifier must not be empty."); }
-            if (glue is null) { return new(shape, null); }
-            if (!uint.TryParse(glue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
-            { context.Invalid("A connector glue point must be a nonnegative integer."); }
-            return new(shape, index);
-        }
-
+        var route = geometry.Route;
+        var width = OdfDrawingLength.Round(route.Width, false, context);
+        var height = OdfDrawingLength.Round(route.Height, false, context);
+        var content = new SpreadsheetConnectorContent(geometry, format) { Shadow = format.Shadow.Resolve(context) };
+        add(new(content, name, title, description, null, null, route.Left, route.Top, width, height, order,
+            route.FlipHorizontal, route.FlipVertical));
     }
 
     private uint ReadOrder(XmlReader r)

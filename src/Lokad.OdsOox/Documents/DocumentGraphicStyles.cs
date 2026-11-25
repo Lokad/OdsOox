@@ -16,6 +16,7 @@ internal sealed record GraphicFormat
     public bool? FlipVertical { get; init; }
     public int? ImageOpacity { get; init; }
     public OdfImageCrop? ImageCrop { get; init; }
+    public bool HasConnectorRoutingDistances { get; init; }
     public OdfDrawingShadow Shadow { get; init; }
     public int? Left { get; init; }
     public int? Right { get; init; }
@@ -48,6 +49,7 @@ internal sealed record GraphicFormat
         Behind = child.Behind ?? Behind, FlowWithText = child.FlowWithText ?? FlowWithText,
         FlipHorizontal = child.FlipHorizontal ?? FlipHorizontal, FlipVertical = child.FlipVertical ?? FlipVertical,
         ImageOpacity = child.ImageOpacity ?? ImageOpacity, ImageCrop = child.ImageCrop ?? ImageCrop,
+        HasConnectorRoutingDistances = HasConnectorRoutingDistances || child.HasConnectorRoutingDistances,
         Shadow = Shadow.Overlay(child.Shadow),
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         CenterLabel = child.CenterLabel ?? CenterLabel, Shape = Shape.Overlay(child.Shape), LabelStyle = LabelStyle.Overlay(child.LabelStyle),

@@ -536,8 +536,12 @@ rectangles and imported rectangles built from width and height guides.
 
 Empty or collapsed groups, independent child anchors, group style effects, transformed shapes
 and other contours require loss permission.
-Connectors require loss permission. Their routing distances have no effect on straight lines
-or other supported shapes.
+
+Drawing groups preserve straight connectors and saved orthogonal routes of up to five segments.
+Endpoints can attach to matching side midpoints on ordinary rectangles in the same group.
+Word reroutes after edits. Explicit routing distances and unresolved attachments require loss
+permission and keep the saved route. Standalone connectors and unsupported routes require loss
+permission and are omitted. Tested Writer DOCX imports lose the live attachments.
 
 Editable text frames support fixed width, fixed or content-sized height, and inline or floating
 placement. Word can also fit unbounded, nonwrapping body text frames to their text width. The result uses

@@ -15,6 +15,45 @@ internal static class DrawingShapeWriter
         await End(writer).ConfigureAwait(false); await End(writer).ConfigureAwait(false);
     }
 
+    public static async Task WriteConnectorSitesAsync(XmlWriter writer, NativeConnectorSite? start, NativeConnectorSite? end)
+    {
+        await Site("stCxn", start).ConfigureAwait(false);
+        await Site("endCxn", end).ConfigureAwait(false);
+
+        async Task Site(string element, NativeConnectorSite? site)
+        {
+            if (site is not { } bound) { return; }
+            await Start(writer, element).ConfigureAwait(false);
+            await Number(writer, "id", bound.ShapeId).ConfigureAwait(false);
+            await Number(writer, "idx", bound.Index).ConfigureAwait(false);
+            await End(writer).ConfigureAwait(false);
+        }
+    }
+
+    public static async Task WriteConnectorGeometryAsync(XmlWriter writer, DrawingConnectorRoute route, long x, long y)
+    {
+        await Start(writer, "xfrm").ConfigureAwait(false);
+        if (route.QuarterTurn) { await Number(writer, "rot", 5400000).ConfigureAwait(false); }
+        if (route.FlipHorizontal) { await Attr(writer, "flipH", "1").ConfigureAwait(false); }
+        if (route.FlipVertical) { await Attr(writer, "flipV", "1").ConfigureAwait(false); }
+        await Start(writer, "off").ConfigureAwait(false);
+        await Number(writer, "x", x).ConfigureAwait(false); await Number(writer, "y", y).ConfigureAwait(false);
+        await End(writer).ConfigureAwait(false);
+        await Start(writer, "ext").ConfigureAwait(false);
+        await Number(writer, "cx", route.QuarterTurn ? route.Height : route.Width).ConfigureAwait(false);
+        await Number(writer, "cy", route.QuarterTurn ? route.Width : route.Height).ConfigureAwait(false);
+        await End(writer).ConfigureAwait(false); await End(writer).ConfigureAwait(false);
+        await Start(writer, "prstGeom").ConfigureAwait(false); await Attr(writer, "prst", route.Preset).ConfigureAwait(false);
+        await Start(writer, "avLst").ConfigureAwait(false);
+        await Guide("adj1", route.Adjustment1).ConfigureAwait(false);
+        await Guide("adj2", route.Adjustment2).ConfigureAwait(false);
+        await Guide("adj3", route.Adjustment3).ConfigureAwait(false);
+        await End(writer).ConfigureAwait(false); await End(writer).ConfigureAwait(false);
+
+        Task Guide(string name, int? value) => value is { } number
+            ? WriteGuideAsync(writer, name, "val " + number.ToString(CultureInfo.InvariantCulture)) : Task.CompletedTask;
+    }
+
     public static async Task WritePaintAsync(XmlWriter writer, string preset, DrawingShapeFormat paint, DrawingShadow? shadow, ConversionContext context)
     {
         if (preset != "line" && paint.Fill == "solid" && paint.FillColor is { } fill) { await WriteSolidAsync(writer, fill, paint.FillOpacity ?? 100000).ConfigureAwait(false); }

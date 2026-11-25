@@ -107,7 +107,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             {
                 if (!OdfLexical.IsLength(reader.Value.AsSpan().Trim(" \t\r\n"), context.CancellationToken))
                 { context.Invalid("The connector spacing distance is invalid."); }
-                // Only connectors use these distances. Those elements already require loss permission.
+                value = value with { HasConnectorRoutingDistances = true };
             }
             else if (ns == Style && name == "run-through")
             {

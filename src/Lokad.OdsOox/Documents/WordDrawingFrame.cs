@@ -39,7 +39,10 @@ internal readonly record struct WordWrapPoint(int X, int Y)
     public const int GridSize = 21600;
 }
 internal readonly record struct WordDrawingBox(int X, int Y, int Width, int Height);
-internal sealed record WordDrawingMember(uint Id, string Name, string? Title, string? Description, WordDrawingBox Box, WordDrawingContent Content);
+internal sealed record WordDrawingMember(uint Id, string Name, string? Title, string? Description, WordDrawingBox Box, WordDrawingContent Content)
+{
+    public string? SourceId { get; init; }
+}
 internal abstract record WordDrawingContent;
 internal sealed record WordPrimitive(string Preset, long? CornerRadius, GraphicFormat Format, DrawingShadow? Shadow,
     bool FlipHorizontal, bool FlipVertical, XmlSnapshotBuffer? Label) : WordDrawingContent
@@ -50,6 +53,11 @@ internal sealed record WordPrimitive(string Preset, long? CornerRadius, GraphicF
 internal enum WordTextBoxSizing { Fixed, FitHeight, FitWidth, FitText }
 internal sealed record WordPicture(ImageFrame Frame) : WordDrawingContent;
 internal sealed record WordGroup(IReadOnlyList<WordDrawingMember> Members) : WordDrawingContent;
+internal sealed record WordConnector(OdfConnector Source, GraphicFormat Format, DrawingShadow? Shadow) : WordDrawingContent
+{
+    public NativeConnectorSite? StartSite { get; init; }
+    public NativeConnectorSite? EndSite { get; init; }
+}
 
 internal sealed class WordShapeFrame(IMemoryReservation memory, WordDrawingMember drawing, IReadOnlyList<WordDrawingFrame> embeddedFrames) : WordDrawingFrame(memory)
 {

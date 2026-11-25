@@ -1,0 +1,186 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal readonly record struct OdfConnectorSite(string Shape, uint? GluePoint);
+internal readonly record struct NativeConnectorSite(uint ShapeId, uint Index);
+internal readonly record struct ConnectorRectangle(uint Id, long X, long Y, long Width, long Height);
+
+internal readonly record struct OdfConnector(DrawingConnectorRoute Route, OdfConnectorSite? StartSite, OdfConnectorSite? EndSite)
+{
+    private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    public const string XmlNamespace = "http://www.w3.org/XML/1998/namespace";
+    public long SiteMemory => 8L * ((StartSite?.Shape.Length ?? 0) + (long)(EndSite?.Shape.Length ?? 0));
+
+    public static string? ShapeId(XmlReader reader, ConversionContext context)
+    {
+        var identity = reader.GetAttribute("id", XmlNamespace) ?? reader.GetAttribute("id", Draw);
+        if (identity is "") { context.Invalid("A connection shape identifier must not be empty."); }
+        return identity;
+    }
+
+    public static OdfConnector? Read(XmlPart xml, IMemoryReservation memory, long retained, ConversionContext context)
+    {
+        var reader = xml.Reader;
+        var kind = reader.GetAttribute("type", Draw)?.Trim() ?? "standard";
+        if (kind is not ("line" or "lines" or "standard" or "curve")) { context.Invalid("The connector route type is invalid."); }
+        var start = Coordinate("x1", "y1"); var end = Coordinate("x2", "y2");
+        var path = reader.GetAttribute("d", Svg);
+        var startSite = Site("start-shape", "start-glue-point");
+        var endSite = Site("end-shape", "end-glue-point");
+        if (reader.GetAttribute("viewBox", Svg) is { } box) { _ = OdfDrawingCoordinates.ViewBox(box, context); }
+        var route = (start is not null || startSite is not null) && (end is not null || endSite is not null)
+            ? DrawingConnectorRoute.Read(kind, path, start, end, memory, retained, context) : null;
+        if (route is not { } geometry) { return null; }
+        xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "text-style-name"), (Draw, "z-index"), (Draw, "type"),
+            (Draw, "start-shape"), (Draw, "end-shape"), (Draw, "start-glue-point"), (Draw, "end-glue-point"), (Draw, "id"), (XmlNamespace, "id"),
+            (Svg, "x1"), (Svg, "y1"), (Svg, "x2"), (Svg, "y2"), (Svg, "viewBox"), (Svg, "d"));
+        return new(geometry, startSite, endSite);
+
+        DrawingPathPoint? Coordinate(string x, string y)
+        {
+            var xText = reader.GetAttribute(x, Svg); var yText = reader.GetAttribute(y, Svg);
+            if (xText is null && yText is null) { return null; }
+            if (!OdfDrawingLength.TryReadValue(xText, context, out var xValue, "A connector endpoint")
+                || !OdfDrawingLength.TryReadValue(yText, context, out var yValue, "A connector endpoint"))
+            {
+                context.Unsupported("Connector endpoints with incomplete or relative coordinates have no native position.");
+                return null;
+            }
+            return new(OdfDrawingLength.Round(xValue, true, context), OdfDrawingLength.Round(yValue, true, context));
+        }
+
+        OdfConnectorSite? Site(string shapeAttribute, string glueAttribute)
+        {
+            var shape = reader.GetAttribute(shapeAttribute, Draw);
+            var glue = reader.GetAttribute(glueAttribute, Draw);
+            if (shape is null)
+            {
+                if (glue is not null) { context.Invalid("A connector glue point requires a target shape."); }
+                return null;
+            }
+            if (shape.Length == 0) { context.Invalid("A connector target shape identifier must not be empty."); }
+            if (glue is null) { return new(shape, null); }
+            if (!uint.TryParse(glue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
+            { context.Invalid("A connector glue point must be a nonnegative integer."); }
+            return new(shape, index);
+        }
+    }
+
+    public static NativeConnectorSite? Bind(OdfConnectorSite? source, DrawingPathPoint point,
+        IReadOnlyDictionary<string, ConnectorRectangle> rectangles, ConversionContext context)
+    {
+        if (source is not { } site) { return null; }
+        if (rectangles.TryGetValue(site.Shape, out var rect) && rect.Width > 0 && rect.Height > 0)
+        {
+            var match = -1;
+            for (var i = 0; i < 4; i++)
+            {
+                if (site.GluePoint is { } requested && requested != (uint)i) { continue; }
+                var anchor = i switch
+                {
+                    0 => new DrawingPathPoint(rect.X + rect.Width / 2, rect.Y),
+                    1 => new DrawingPathPoint(rect.X + rect.Width, rect.Y + rect.Height / 2),
+                    2 => new DrawingPathPoint(rect.X + rect.Width / 2, rect.Y + rect.Height),
+                    _ => new DrawingPathPoint(rect.X, rect.Y + rect.Height / 2)
+                };
+                if (!DrawingConnectorRoute.Near(anchor, point)) { continue; }
+                if (match >= 0) { match = -1; break; }
+                match = i;
+            }
+            if (match >= 0) { return new(rect.Id, (uint)((4 - match) % 4)); }
+        }
+        context.Unsupported("A connector endpoint cannot bind to a matching rectangle connection site; the saved route is retained without that attachment.");
+        return null;
+    }
+}
+
+internal readonly record struct DrawingConnectorRoute(DrawingPathPoint Start, DrawingPathPoint End, string Preset,
+    bool QuarterTurn, int? Adjustment1, int? Adjustment2, int? Adjustment3, DrawingPathPoint Minimum, DrawingPathPoint Maximum)
+{
+    // LibreOffice saves connector path coordinates in hundredths of a millimeter.
+    private const long EmusPerPathUnit = 360;
+    public long Left => Math.Min(Start.X, End.X);
+    public long Top => Math.Min(Start.Y, End.Y);
+    public long Width => Math.Abs(End.X - Start.X);
+    public long Height => Math.Abs(End.Y - Start.Y);
+    public bool FlipHorizontal => QuarterTurn ? End.Y < Start.Y : End.X < Start.X;
+    public bool FlipVertical => QuarterTurn ? End.X >= Start.X : End.Y < Start.Y;
+    public static bool Near(DrawingPathPoint left, DrawingPathPoint right)
+        => Math.Abs(left.X - right.X) <= EmusPerPathUnit && Math.Abs(left.Y - right.Y) <= EmusPerPathUnit;
+
+    public static DrawingConnectorRoute? Read(string kind, string? path, DrawingPathPoint? start, DrawingPathPoint? end,
+        IMemoryReservation memory, long retained, ConversionContext context)
+    {
+        if (kind is not ("line" or "standard")) { return null; }
+        var points = new DrawingPathPoint[6];
+        var count = 0;
+        var fits = true;
+        if (path is not null)
+        {
+            if (!new OdfDrawingPath("connector", path, memory, retained, context).VisitOpenLinearPath(Add)
+                || !fits || count < 2 || start is { } first && !Near(first, points[0]) || end is { } last && !Near(last, points[count - 1]))
+            { return null; }
+        }
+        else if (kind == "line" && start is { } first && end is { } last && first != last)
+        {
+            points[0] = first; points[1] = last; count = 2;
+        }
+        else { return null; }
+
+        var a = points[0]; var b = points[count - 1];
+        var minimum = a; var maximum = a;
+        for (var index = 1; index < count; index++)
+        {
+            minimum = new(Math.Min(minimum.X, points[index].X), Math.Min(minimum.Y, points[index].Y));
+            maximum = new(Math.Max(maximum.X, points[index].X), Math.Max(maximum.Y, points[index].Y));
+        }
+        if (kind == "line")
+        {
+            return count == 2 ? new(a, b, "straightConnector1", false, null, null, null, minimum, maximum) : null;
+        }
+        if (count < 3 || b.X == a.X || b.Y == a.Y) { return null; }
+        var verticalFirst = points[1].X == a.X;
+        for (var index = 1; index < count; index++)
+        {
+            var horizontal = ((index & 1) != 0) != verticalFirst;
+            if (horizontal ? points[index].Y != points[index - 1].Y : points[index].X != points[index - 1].X)
+            { return null; }
+        }
+        // The adjustable guides are, in order, the first X bend, the
+        // middle Y bend, and the last X bend in the horizontal-first preset.
+        var adj1 = count >= 4 ? Guide(points[1], verticalFirst) : null;
+        var adj2 = count >= 5 ? Guide(points[2], !verticalFirst) : null;
+        var adj3 = count == 6 ? Guide(points[3], verticalFirst) : null;
+        if (count >= 4 && adj1 is null || count >= 5 && adj2 is null || count == 6 && adj3 is null) { return null; }
+        return new(a, b, "bentConnector" + (count - 1).ToString(CultureInfo.InvariantCulture), verticalFirst, adj1, adj2, adj3, minimum, maximum);
+
+        int? Guide(DrawingPathPoint point, bool vertical)
+        {
+            var signedLength = vertical ? b.Y - a.Y : b.X - a.X;
+            var offset = vertical ? point.Y - a.Y : point.X - a.X;
+            var scaled = decimal.Round(100000m * offset / signedLength, 0, MidpointRounding.AwayFromZero);
+            if (scaled < int.MinValue || scaled > int.MaxValue || Math.Abs(scaled * signedLength / 100000m - offset) > EmusPerPathUnit)
+            { return null; }
+            return (int)scaled;
+        }
+
+        void Add(decimal x, decimal y)
+        {
+            if (!fits) { return; }
+            var point = new DrawingPathPoint(OdfDrawingLength.Round(x * EmusPerPathUnit, true, context),
+                OdfDrawingLength.Round(y * EmusPerPathUnit, true, context));
+            if (count > 0 && points[count - 1] == point) { return; }
+            if (count >= 2 && IsBetween(points[count - 2], points[count - 1], point)) { points[count - 1] = point; }
+            else if (count == points.Length) { fits = false; }
+            else { points[count++] = point; }
+        }
+
+        static bool IsBetween(DrawingPathPoint a, DrawingPathPoint b, DrawingPathPoint c)
+            => a.X == b.X && b.X == c.X && Between(a.Y, b.Y, c.Y)
+                || a.Y == b.Y && b.Y == c.Y && Between(a.X, b.X, c.X);
+        static bool Between(long a, long b, long c) => Math.Min(a, c) <= b && b <= Math.Max(a, c);
+    }
+}
