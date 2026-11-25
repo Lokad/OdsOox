@@ -11,10 +11,24 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
+    private List<string>? defaultHyphenationLimits;
+    private bool hasAutomaticHyphenation;
     public bool HasParagraphBorderSpacing { get; private set; }
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
     public void UseTextOpacity() => styles.UseTextOpacity();
     public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => styles.ResolveFonts(run, aliases, document);
+
+    public void CheckDefaultHyphenationLimits()
+    {
+        if (!hasAutomaticHyphenation || defaultHyphenationLimits is null) { return; }
+        var part = context.Part;
+        context.Part = styles.DefaultSourcePart;
+        try
+        {
+            foreach (var diagnostic in defaultHyphenationLimits) { context.Unsupported(diagnostic); }
+        }
+        finally { context.Part = part; }
+    }
 
     public async Task ReadContainerAsync(XmlPart xml, bool document, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
     {
@@ -136,7 +150,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                     if (seenText) { context.Invalid("Text properties are duplicated."); }
                     seenText = true;
                     (run, aliases, textHyphenation) = ReadText(xml, document, scope == TextStyleScope.Named && !isDefault,
-                        family == "paragraph", defaultGraphic: false);
+                        family == "paragraph", defaultGraphic: false, defaultParagraph: isDefault && family == "paragraph");
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (family == "paragraph" && xml.Is(Style, "paragraph-properties"))
@@ -202,13 +216,17 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(
-        XmlPart xml, bool document, bool relativeSizes, bool paragraph, bool defaultGraphic)
+        XmlPart xml, bool document, bool relativeSizes, bool paragraph, bool defaultGraphic, bool defaultParagraph)
     {
         var hyphenation = new WordHyphenation();
         if (xml.Reader.GetAttribute("hyphenate", Fo) is { } automaticHyphenation)
         {
             if (!OdfLexical.TryBoolean(automaticHyphenation.AsSpan().Trim(" \t\r\n"), out var enabled)) { context.Invalid("The automatic hyphenation policy is not an ODF boolean."); }
-            if (paragraph) { hyphenation = hyphenation with { Enabled = enabled }; }
+            if (paragraph)
+            {
+                hyphenation = hyphenation with { Enabled = enabled };
+                hasAutomaticHyphenation |= enabled;
+            }
             else { context.Unsupported("Hyphenation in character, table or label styles has no paragraph-wide native mapping and is omitted."); }
         }
         if (xml.Reader.GetAttribute("hyphenation-no-caps", Loext) is { } caps)
@@ -253,6 +271,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (ns == Fo && name == "hyphenate") { continue; }
             if (ns == OdfPackage.Text && name is "display" or "condition") { continue; }
             if (ns == Loext && name is "hyphenation-no-caps" or "hyphenation-zone") { continue; }
+            if (defaultParagraph && hyphenation.Enabled != true && IsProducerHyphenationDefault(ns, name, value))
+            {
+                // A later paragraph style can enable hyphenation and use the default limits.
+                (defaultHyphenationLimits ??= []).Add(xml.DescribeUnsupported("This text property has no preservation mapping."));
+                continue;
+            }
             if (name == "opacity" && ns is Loext or Draw) { continue; }
             if (ns == Fo && name == "font-family") { format = format with { Font = FontName(value) }; }
             else if (ns == Style && name == "font-name") { aliases = aliases with { Latin = Required(value) }; }
@@ -345,6 +369,20 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         if (format.HasAsianFormatting) { styles.UseAsianFormatting(); }
         if (format.HasComplexFormatting || aliases.Complex is not null) { styles.UseComplexFormatting(); }
         return (format, aliases, hyphenation);
+
+        static bool IsProducerHyphenationDefault(string ns, string name, string value)
+        {
+            var span = value.AsSpan().Trim(" \t\r\n");
+            if (ns == Loext && name == "hyphenation-no-last-word") { return OdfLexical.TryBoolean(span, out var skip) && !skip; }
+            var expected = (ns, name) switch
+            {
+                (Fo, "hyphenation-remain-char-count" or "hyphenation-push-char-count") => 2,
+                (Loext, "hyphenation-compound-remain-char-count" or "hyphenation-compound-push-char-count") => 2,
+                (Loext, "hyphenation-word-char-count") => 5,
+                _ => 0
+            };
+            return expected != 0 && int.TryParse(span, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var count) && count == expected;
+        }
 
         void ReadHints(string? family, string? alias, string suffix)
         {

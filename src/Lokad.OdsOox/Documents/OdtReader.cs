@@ -139,6 +139,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (package.Contains("styles.xml"))
         { await ReadStylePartAsync("styles.xml", true, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
+        styleReader.CheckDefaultHyphenationLimits();
         if (settings.HasUrlHyphenationPolicy && styles.AutomaticHyphenation)
         {
             var part = context.Part; context.Part = "settings.xml";

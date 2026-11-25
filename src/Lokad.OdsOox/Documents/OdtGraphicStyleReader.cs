@@ -48,7 +48,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                     if (textSeen) { context.Invalid("Graphic text properties are duplicated."); }
                     textSeen = true;
                     var (run, aliases, hyphenation) = properties.ReadText(xml, document, false, true,
-                        defaultGraphic: isDefault && document && scope == TextStyleScope.Named);
+                        defaultGraphic: isDefault && document && scope == TextStyleScope.Named, defaultParagraph: false);
                     textHyphenation = hyphenation;
                     label = label with { Run = properties.ResolveFonts(run, aliases, document) };
                     await properties.ReadEmptyAsync(xml).ConfigureAwait(false);

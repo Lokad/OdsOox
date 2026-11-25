@@ -230,9 +230,10 @@ across enabled paragraphs:
 | `loext:hyphenation-zone` | `no-limit`, omitted (both native zero), or 1–31,680 twips. Word substitutes 360 twips for zero and drops it on reexport. Positive zones require mode 12 or 14 in Word. |
 
 Conflicts omit only the affected policy in lossy mode. Unused styles and generated
-paragraphs do not select policies. Character, table and list-label policies,
-character-count limits and other controls require loss permission. Break positions
-depend on the reader's dictionaries.
+paragraphs do not select policies. Character, table and list-label policies and
+unmapped hyphenation limits require loss permission. Writer's ordinary default
+paragraph limits are accepted when no paragraph or drawing label style enables
+automatic hyphenation. Break positions depend on the reader's dictionaries.
 
 `HyphenateURLs` is inactive without automatic hyphenation. When paragraph styles
 enable it, either flag value requires loss permission. The fallback keeps text,

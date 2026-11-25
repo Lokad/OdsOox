@@ -7,6 +7,11 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class DocumentHyphenationTests
 {
+    private const string DefaultLimits = """
+        fo:hyphenation-remain-char-count="+002" fo:hyphenation-push-char-count="2"
+        loext:hyphenation-no-last-word="0" loext:hyphenation-word-char-count="5"
+        loext:hyphenation-compound-remain-char-count="2" loext:hyphenation-compound-push-char-count="2"
+        """;
     private const string UrlParagraph = """
         <text:p text:style-name="Url">Read <text:a xlink:type="simple" xlink:href="https://example.com/">https://example.com/internationalization</text:a>.</text:p>
         """;
@@ -151,6 +156,51 @@ public sealed class DocumentHyphenationTests
         });
         Assert.Single(sink.Diagnostics);
     }
+
+    [Fact]
+    public async Task DisabledDefaultLimitsMatchOmissionAcrossParagraphs()
+    {
+        const string body = "<text:p>internationalization</text:p><text:p text:style-name=\"P\">configuration</text:p>";
+        using var input = Package(body, Style("P", null, null), DefaultStyle(DefaultLimits));
+        using var omitted = Package(body, Style("P", null, null), DefaultStyle(""));
+        Assert.Equal(await ConvertBytes(omitted), await ConvertBytes(input));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AStyleThatEnablesHyphenationKeepsTheDefaultLimitDiagnostics(bool graphic)
+    {
+        var style = graphic
+            ? "<style:style style:name=\"P\" style:family=\"graphic\"><style:text-properties fo:hyphenate=\"true\"/></style:style>"
+            : Style("P", null, "true");
+        const string body = "<text:p>internationalization</text:p>";
+        using var input = Package(body, style, DefaultStyle(DefaultLimits));
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains("hyphenation-remain-char-count", error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        using var omitted = Package(body, style, DefaultStyle(""));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await ConvertBytes(omitted), await Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(6, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, warning => Assert.Equal("styles.xml", warning.Part));
+    }
+
+    [Fact]
+    public async Task ACustomLimitOnTheDisabledDefaultRemainsDiagnosed()
+    {
+        using var input = Package("<text:p>internationalization</text:p>", "", DefaultStyle("fo:hyphenation-remain-char-count=\"3\""));
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("hyphenation-remain-char-count", error.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    private static string DefaultStyle(string limits) =>
+        "<office:styles xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\">"
+        + "<style:default-style style:family=\"paragraph\"><style:text-properties fo:hyphenate=\"false\" "
+        + limits + "/></style:default-style></office:styles>";
 
     [Fact]
     public async Task HyphenationStylesAndSettingsRefundRefusalAndCancellation()

@@ -40,7 +40,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                     if (family == DocumentTableFamily.Cell && xml.Is(Style, "text-properties"))
                     {
                         var (font, fontAliases, _) = properties.ReadText(xml, document, scope == TextStyleScope.Named && !isDefault,
-                            false, defaultGraphic: false);
+                            false, defaultGraphic: false, defaultParagraph: false);
                         aliases = fontAliases;
                         patch = patch with { Text = patch.Text with { Run = font } };
                     }

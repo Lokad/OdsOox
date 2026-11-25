@@ -133,7 +133,9 @@ internal sealed class XmlPart : IAsyncDisposable
         return mapped;
     }
 
-    public void Unsupported(string message)
+    public void Unsupported(string message) => context.Unsupported(DescribeUnsupported(message));
+
+    public string DescribeUnsupported(string message)
     {
         var name = Reader.LocalName;
         var ns = Reader.NamespaceURI;
@@ -149,7 +151,7 @@ internal sealed class XmlPart : IAsyncDisposable
         }
         else { source = "element " + source; }
         if (identity is not null) { source += " with config:name \"" + Bound(identity, 128) + "\""; }
-        context.Unsupported(message + " Source " + source + ".");
+        return message + " Source " + source + ".";
 
         static string ExpandedName(string ns, string name) => "{" + Bound(ns, 128) + "}" + Bound(name, 64);
         static string Bound(string value, int maximum)
