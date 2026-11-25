@@ -132,7 +132,10 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         var mode = xml.Reader.GetAttribute("layout-grid-mode", Style)?.Trim();
         if (mode is not (null or "none" or "line" or "both"))
         { context.Invalid("The page layout grid mode is invalid."); }
-        var patch = new PagePatch { LinePitch = mode switch { null => null, "line" => ReadLineGrid(xml), _ => 0 } };
+        var patch = new PagePatch
+        {
+            LinePitch = mode switch { null => null, "none" or "line" => ReadLayoutGrid(xml, mode == "line"), _ => 0 }
+        };
         int? all = null;
         int? gutter = null, legacyGutter = null;
         bool? writingRight = null;
@@ -146,7 +149,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         {
             var r = xml.Reader; var name = r.LocalName; var value = r.Value.Trim(); var ns = r.NamespaceURI;
             if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
-            if (mode == "line" && ns == Style && name is "layout-grid-mode" or "layout-grid-base-height" or "layout-grid-ruby-height"
+            if (mode is "none" or "line" && ns == Style && name is "layout-grid-mode" or "layout-grid-base-height" or "layout-grid-ruby-height"
                 or "layout-grid-lines" or "layout-grid-color" or "layout-grid-display" or "layout-grid-print"
                 or "layout-grid-ruby-below" or "layout-grid-base-width" or "layout-grid-snap-to") { continue; }
             if (ns == Fo && name is "page-width" or "page-height")
@@ -208,8 +211,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 if (vertical is null) { context.Invalid("Page vertical alignment is invalid."); }
                 patch = patch with { Vertical = vertical };
             }
-            else if (ns == Style && name is "num-prefix" or "num-suffix" && value.Length == 0
-                || ns == Style && name == "layout-grid-mode" && value == "none") { }
+            else if (ns == Style && name is "num-prefix" or "num-suffix" && value.Length == 0) { }
             else if (ns == Style && name == "footnote-max-height")
             {
                 if (value.Length < 3 || OdfLexical.SignedDecimal(value.AsSpan(0, value.Length - 2), context.CancellationToken) != DecimalSyntax.Valid)
@@ -279,7 +281,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         }
     }
 
-    private int ReadLineGrid(XmlPart xml)
+    private int ReadLayoutGrid(XmlPart xml, bool enabled)
     {
         var reader = xml.Reader;
         var baseHeight = Length("layout-grid-base-height");
@@ -298,6 +300,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             if (digits.IndexOfAnyExcept("0123456789") >= 0 || digits.IndexOfAnyInRange('1', '9') < 0)
             { context.Invalid("The layout grid line count must be a positive integer."); }
         }
+        if (!enabled) { return 0; }
         if (baseHeight is not { } body || rubyHeight is not { } ruby)
         {
             xml.Unsupported("A line grid requires explicit base and ruby heights for native preservation. Lossy conversion omits the grid.");
@@ -314,8 +317,15 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         { xml.Unsupported("Visible or printed line grid rules have no native mapping. Lossy conversion preserves the line pitch without the rules."); }
         return (int)pitch;
 
-        decimal? Length(string name) => reader.GetAttribute(name, Style) is { } value
-            ? properties.UnroundedLength(value.Trim(), 20, false, out _) : null;
+        decimal? Length(string name)
+        {
+            if (reader.GetAttribute(name, Style) is not { } value) { return null; }
+            if (enabled) { return properties.UnroundedLength(value.Trim(), 20, false, out _); }
+            // A disabled grid has no native coordinate to convert or limit.
+            if (!OdfLexical.IsLength(value.AsSpan().Trim(), context.CancellationToken))
+            { context.Invalid("A layout grid length is invalid."); }
+            return null;
+        }
         bool Flag(string name)
         {
             if (reader.GetAttribute(name, Style) is not { } value) { return false; }

@@ -120,6 +120,49 @@ public sealed class DocumentLineGridTests
         await AssertInvalid(input, "styles.xml");
     }
 
+    [Fact]
+    public async Task DisabledGridOptionsUseTheSameBytesAsAnExplicitReset()
+    {
+        const string none = """style:layout-grid-mode="none" """;
+        const string cached = """
+            style:layout-grid-base-height="9999999999999999999999999999999pt" style:layout-grid-ruby-height="4pt"
+            style:layout-grid-base-width="22px" style:layout-grid-lines="7" style:layout-grid-color="#a533b8"
+            style:layout-grid-snap-to="true" style:layout-grid-ruby-below="true"
+            style:layout-grid-display="1" style:layout-grid-print="true"
+            """;
+        using var baseline = Package(none, "", Plain);
+        using var input = Package(cached + " " + none, "", Plain);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(
+            await DocumentSettingsTests.Convert(baseline, UnsupportedContentHandling.Strict, sink),
+            await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("""style:layout-grid-base-width=".px" """)]
+    [InlineData("""style:layout-grid-color="#f" """)]
+    [InlineData("""style:layout-grid-lines="0" """)]
+    [InlineData("""style:layout-grid-print="maybe" """)]
+    public async Task MalformedDisabledGridPropertiesFailInBothPolicies(string properties)
+    {
+        using var input = Package(properties + """style:layout-grid-mode="none" """, "", Plain);
+        await AssertInvalid(input, "styles.xml");
+    }
+
+    [Fact]
+    public async Task DisablingTheGridDoesNotAdmitUnknownGridAttributes()
+    {
+        using var input = Package("""style:layout-grid-mode="none" style:layout-grid-unknown="true" """, "", Plain);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains("layout-grid-unknown", error.Diagnostic.Message);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+    }
+
     [Theory]
     [InlineData("fo:line-height", "14pt", "exact", "280", true)]
     [InlineData("fo:line-height", "150%", "auto", "360", true)]
@@ -178,7 +221,7 @@ public sealed class DocumentLineGridTests
             <style:style style:name="Free" style:family="paragraph" style:master-page-name="FreePage"/>
             </office:styles>
             <office:automatic-styles><style:page-layout style:name="NoGrid">
-              <style:page-layout-properties style:layout-grid-mode="none"/>
+              <style:page-layout-properties style:layout-grid-mode="none" style:layout-grid-base-height="0.278in"/>
             </style:page-layout></office:automatic-styles>
             <office:master-styles><style:master-page style:name="FreePage" style:page-layout-name="NoGrid"/></office:master-styles>
             """);

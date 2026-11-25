@@ -696,7 +696,8 @@ break/restart controls. Ordinary paragraph page breaks keep the current section.
 geometry changes, page-number resets and table boundaries retain section handling.
 Horizontal Writer line-only grids with Word-compatible metrics and explicit base and
 zero ruby heights become editable section grids. Paragraph snap settings inherit and
-can be reset. Centered grids, reserved ruby baselines, and visible or printed rules
+can be reset. Explicitly disabled layouts clear inherited grids and omit validated cached
+dimensions, colors and flags. Centered grids, reserved ruby baselines, and visible or printed rules
 require loss permission. On snapped body paragraphs, exact spacing, proportional
 spacing other than 100%, and minimum spacing above the grid pitch also require it.
 Lossy conversion retains the physical margins, authored spacing and any representable
