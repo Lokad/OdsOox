@@ -136,6 +136,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         int? gutter = null, legacyGutter = null;
         bool? writingRight = null;
         OdtPageBorderSide box = default, top = default, left = default, bottom = default, right = default;
+        OdfShadow? shadow = null;
         if (!xml.Reader.MoveToFirstAttribute()) { return patch; }
         do
         {
@@ -161,6 +162,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 }
             }
             else if (ReadBorderSide(ns, name, value)) { }
+            else if (ns == Style && name == "shadow")
+            { shadow = OdfShadow.Read(value, "page shadow", context); }
             else if (ns == Fo && name == "background-color")
             {
                 if (value == "transparent") { patch = patch with { Background = new WordBackground(null) }; }
@@ -210,8 +213,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         xml.Reader.MoveToElement();
         if (gutter is not null && legacyGutter is not null && gutter != legacyGutter)
         { context.Unsupported("Conflicting standard and legacy page gutter widths use the standard value."); }
-        var borders = box != default || top != default || left != default || bottom != default || right != default
-            ? new OdtPageBorders(box.Overlay(top), box.Overlay(left), box.Overlay(bottom), box.Overlay(right)) : null;
+        var borders = box != default || top != default || left != default || bottom != default || right != default || shadow is not null
+            ? new OdtPageBorders(box.Overlay(top), box.Overlay(left), box.Overlay(bottom), box.Overlay(right)) { Shadow = shadow } : null;
         return new PagePatch { Left = all, Right = all, Top = all, Bottom = all }.Overlay(patch) with
         { Gutter = gutter ?? legacyGutter, RightGutter = writingRight, Borders = borders };
 

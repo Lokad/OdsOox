@@ -8,6 +8,10 @@ internal readonly record struct OdfShadow(bool Active, string? Color, decimal X,
     private const string Space = " \t\r\n";
     private const NumberStyles DecimalStyle = NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign;
 
+    public bool IsPhysicalUnblurred => Active && !Multiple && !Relative && Blur == 0;
+    public bool IsEqualBlackLowerRight =>
+        IsPhysicalUnblurred && !ProfileColor && Color == "000000" && X > 0 && X == Y;
+
     public static OdfShadow Read(string value, string subject, ConversionContext context)
     {
         var source = value.AsSpan().Trim(Space);

@@ -84,8 +84,7 @@ internal sealed record WordParagraphBorders(bool InvertSpacing, WordParagraphBor
     private static int NativeShadowInset(OdfShadow? shadow, WordParagraphBorderSide top, WordParagraphBorderSide left,
         WordParagraphBorderSide bottom, WordParagraphBorderSide right)
     {
-        if (shadow is not { Active: true, Color: "000000", Multiple: false, ProfileColor: false, Relative: false, Blur: 0 } value ||
-            value.X <= 0 || value.X != value.Y ||
+        if (shadow is not { IsEqualBlackLowerRight: true } value ||
             !Matches(top, value.X) || !Matches(left, value.X) || !Matches(bottom, value.X) || !Matches(right, value.X))
         { return 0; }
         return (int)decimal.Round(value.X / EmusPerTwip, 0, MidpointRounding.AwayFromZero);

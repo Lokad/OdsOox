@@ -26,9 +26,11 @@ internal readonly record struct OdtPageBorderSide(WordBorder? Stroke, decimal? P
 internal sealed record OdtPageBorders(OdtPageBorderSide Top, OdtPageBorderSide Left, OdtPageBorderSide Bottom, OdtPageBorderSide Right)
 {
     private static readonly WordBorder Invisible = new("none", 0, null);
+    public OdfShadow? Shadow { get; init; }
 
     public OdtPageBorders Overlay(OdtPageBorders child) =>
-        new(Top.Overlay(child.Top), Left.Overlay(child.Left), Bottom.Overlay(child.Bottom), Right.Overlay(child.Right));
+        new(Top.Overlay(child.Top), Left.Overlay(child.Left), Bottom.Overlay(child.Bottom), Right.Overlay(child.Right))
+        { Shadow = child.Shadow ?? Shadow };
 
     public PageGeometry Apply(PageGeometry page, ConversionContext context)
     {
@@ -43,36 +45,54 @@ internal sealed record OdtPageBorders(OdtPageBorderSide Top, OdtPageBorderSide L
         if (pixels) { context.Unsupported(OdtDoubleBorderWidths.PixelDiagnostic); }
         if (clamped) { context.Unsupported(OdtDoubleBorderWidths.GenericWidthDiagnostic); }
 
+        var physical = Shadow is { IsPhysicalUnblurred: true } value ? value : default;
+        var nativeShadow = physical.IsEqualBlackLowerRight
+            && ShadowMatches(Right, right, physical.X) && ShadowMatches(Bottom, bottom, physical.Y);
+        if (Shadow is { Active: true } && !nativeShadow
+            && (!physical.Active || physical.X != 0 || physical.Y != 0))
+        {
+            context.Unsupported("Word page shadows require equal black lower-right offsets matching the right and bottom border widths. Lossy conversion omits the shadow and retains any single unblurred physical insets.");
+        }
+        var shadowTop = Math.Max(0, -physical.Y) / 635;
+        var shadowLeft = Math.Max(0, -physical.X) / 635;
+        var shadowBottom = Math.Max(0, physical.Y) / 635;
+        var shadowRight = Math.Max(0, physical.X) / 635;
         var horizontal = top is not null || bottom is not null;
         var vertical = left is not null || right is not null;
-        var leftInset = RoundTwips(Left.Inset);
-        var rightInset = RoundTwips(Right.Inset);
+        var leftInset = RoundTwips(Left.Inset + shadowLeft);
+        var rightInset = RoundTwips(Right.Inset + shadowRight);
         if (page.Mirrored && leftInset != rightInset)
         { context.Unsupported("Unequal physical page border or padding insets mirror with the margins in Word. The first-page insets are retained."); }
         WordPageBorders? borders = null;
         if (horizontal || vertical)
         {
-            var topOffset = new BorderOffset(top, vertical, Top.Padding.GetValueOrDefault(), page.Top);
-            var leftOffset = new BorderOffset(left, horizontal, Left.Padding.GetValueOrDefault(), page.Left);
-            var bottomOffset = new BorderOffset(bottom, vertical, Bottom.Padding.GetValueOrDefault(), page.Bottom);
-            var rightOffset = new BorderOffset(right, horizontal, Right.Padding.GetValueOrDefault(), page.Right);
+            var topOffset = new BorderOffset(top, vertical, Top.Padding.GetValueOrDefault(), page.Top + shadowTop);
+            var leftOffset = new BorderOffset(left, horizontal, Left.Padding.GetValueOrDefault(), page.Left + shadowLeft);
+            // A page-relative native shadow is inside the distance from the page edge.
+            var bottomOffset = new BorderOffset(bottom, vertical, Bottom.Padding.GetValueOrDefault(), page.Bottom + (nativeShadow ? 0 : shadowBottom));
+            var rightOffset = new BorderOffset(right, horizontal, Right.Padding.GetValueOrDefault(), page.Right + (nativeShadow ? 0 : shadowRight));
             var textError = Math.Max(Math.Max(topOffset.Error(false), leftOffset.Error(false)), Math.Max(bottomOffset.Error(false), rightOffset.Error(false)));
             var pageError = Math.Max(Math.Max(topOffset.Error(true), leftOffset.Error(true)), Math.Max(bottomOffset.Error(true), rightOffset.Error(true)));
             var fromPage = (!page.Mirrored || page.Left == page.Right) && pageError < textError;
             if ((fromPage ? pageError : textError) != 0)
             { context.Unsupported("The page border distances cannot share one exact native offset in the range of 0 to 31 points. The closest distances and authored body insets are retained."); }
-            borders = new(fromPage, topOffset.Edge(fromPage), leftOffset.Edge(fromPage), bottomOffset.Edge(fromPage), rightOffset.Edge(fromPage));
+            borders = new(fromPage, nativeShadow, topOffset.Edge(fromPage), leftOffset.Edge(fromPage), bottomOffset.Edge(fromPage), rightOffset.Edge(fromPage));
         }
         return page with
         {
-            Top = Add(page.Top, RoundTwips(Top.Inset)), Left = Add(page.Left, leftInset),
-            Bottom = Add(page.Bottom, RoundTwips(Bottom.Inset)), Right = Add(page.Right, rightInset), Borders = borders
+            Top = Add(page.Top, RoundTwips(Top.Inset + shadowTop)), Left = Add(page.Left, leftInset),
+            Bottom = Add(page.Bottom, RoundTwips(Bottom.Inset + shadowBottom)), Right = Add(page.Right, rightInset), Borders = borders
         };
 
         int Add(int margin, long inset)
         {
             if (inset > 31680 - margin)
-            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page borders and padding exceed Word's margin range."); }
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                    shadowTop + shadowLeft + shadowBottom + shadowRight > 0
+                        ? "Page borders, padding and shadows exceed Word's margin range."
+                        : "Page borders and padding exceed Word's margin range.");
+            }
             return margin + (int)inset;
         }
 
@@ -92,9 +112,19 @@ internal sealed record OdtPageBorders(OdtPageBorderSide Top, OdtPageBorderSide L
         }
     }
 
+    private static bool ShadowMatches(OdtPageBorderSide side, WordBorder? stroke, decimal offset)
+    {
+        if (stroke is not { Style: "single" or "dashed" or "dotted" or "double" }) { return false; }
+        var size = stroke.Size * (stroke.Style == "double" ? 3 : 1);
+        if (size * 1587.5m != offset) { return false; }
+        return side.Stroke is { Style: "double" } && side.Widths is { Absolute: true } widths
+            ? widths.Exact && widths.UnroundedTwips == offset / 635
+            : side.Stroke is { SourceWidth: { Exact: true } width } && width.Emus == offset;
+    }
+
     private static long RoundTwips(decimal value) => (long)decimal.Round(value, 0, MidpointRounding.AwayFromZero);
 
-    private readonly record struct BorderOffset(WordBorder? Stroke, bool Perpendicular, decimal Padding, int Margin)
+    private readonly record struct BorderOffset(WordBorder? Stroke, bool Perpendicular, decimal Padding, decimal Margin)
     {
         private bool Needed => Stroke is not null || Perpendicular;
         private decimal Distance(bool fromPage) => fromPage ? Margin : Padding;
@@ -107,7 +137,7 @@ internal sealed record OdtPageBorders(OdtPageBorderSide Top, OdtPageBorderSide L
 
 internal readonly record struct WordPageBorderEdge(WordBorder Stroke, int Space);
 
-internal sealed record WordPageBorders(bool FromPage,
+internal sealed record WordPageBorders(bool FromPage, bool Shadow,
     WordPageBorderEdge? Top, WordPageBorderEdge? Left, WordPageBorderEdge? Bottom, WordPageBorderEdge? Right)
 {
     public async Task WriteAsync(XmlWriter writer)
@@ -115,13 +145,13 @@ internal sealed record WordPageBorders(bool FromPage,
         await Start(writer, "pgBorders").ConfigureAwait(false);
         await Attribute(writer, "offsetFrom", FromPage ? "page" : "text").ConfigureAwait(false);
         await Attribute(writer, "zOrder", "back").ConfigureAwait(false);
-        await SideAsync("top", Top).ConfigureAwait(false);
-        await SideAsync("left", Left).ConfigureAwait(false);
-        await SideAsync("bottom", Bottom).ConfigureAwait(false);
-        await SideAsync("right", Right).ConfigureAwait(false);
+        await SideAsync("top", Top, null).ConfigureAwait(false);
+        await SideAsync("left", Left, null).ConfigureAwait(false);
+        await SideAsync("bottom", Bottom, Shadow ? true : null).ConfigureAwait(false);
+        await SideAsync("right", Right, Shadow ? true : null).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
 
-        Task SideAsync(string name, WordPageBorderEdge? edge) =>
-            edge is { } value ? value.Stroke.WriteAsync(writer, name, value.Space, null) : Task.CompletedTask;
+        Task SideAsync(string name, WordPageBorderEdge? edge, bool? shadow) =>
+            edge is { } value ? value.Stroke.WriteAsync(writer, name, value.Space, shadow) : Task.CompletedTask;
     }
 }
