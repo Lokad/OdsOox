@@ -290,7 +290,7 @@ reference and editor requirements follow below.
 | Group | Names |
 | --- | --- |
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
-| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, MODE, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, NORMDIST, NORMINV, STANDARDIZE, LOGNORMDIST, LOGINV, CONFIDENCE, PHI, GAUSS, POISSON, WEIBULL, EXPONDIST, GAMMA, GAMMALN, GAMMADIST |
+| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, MODE, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, NORMDIST, NORMINV, STANDARDIZE, LOGNORMDIST, LOGINV, CONFIDENCE, PHI, GAUSS, POISSON, BINOMDIST, BINOM.DIST.RANGE, WEIBULL, EXPONDIST, GAMMA, GAMMALN, GAMMADIST |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2, FISHER, FISHERINV |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
@@ -303,7 +303,7 @@ reference and editor requirements follow below.
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
-| Compatibility (`COM.MICROSOFT.`) | CEILING, CEILING.MATH, CEILING.PRECISE, CONCAT, ERF.PRECISE, ERFC.PRECISE, FLOOR, FLOOR.MATH, FLOOR.PRECISE, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, PERCENTILE.EXC, PERCENTILE.INC, PERCENTRANK.EXC, PERCENTRANK.INC, QUARTILE.EXC, QUARTILE.INC, RANK.AVG, RANK.EQ, SWITCH, TEXTJOIN, WORKDAY.INTL, XLOOKUP, XMATCH |
+| Compatibility (`COM.MICROSOFT.`) | BINOM.DIST, CEILING, CEILING.MATH, CEILING.PRECISE, CONCAT, ERF.PRECISE, ERFC.PRECISE, FLOOR, FLOOR.MATH, FLOOR.PRECISE, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, PERCENTILE.EXC, PERCENTILE.INC, PERCENTRANK.EXC, PERCENTRANK.INC, QUARTILE.EXC, QUARTILE.INC, RANK.AVG, RANK.EQ, SWITCH, TEXTJOIN, WORKDAY.INTL, XLOOKUP, XMATCH |
 | Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
 
 Scalar comparisons accept cells, literals, arithmetic and concatenation, plus
@@ -581,6 +581,8 @@ Scalar selectors require loss permission for direct areas or unions.
 | `NORMDIST`, `NORMINV`, `STANDARDIZE` | Normal density, cumulative probabilities, inverse quantiles and standard scores. Includes the `LEGACY.NORMSDIST` and `LEGACY.NORMSINV` forms and the `COM.MICROSOFT.NORM` distribution and inverse variants. An absent `NORMDIST` flag selects cumulative probability and an explicit empty flag selects density. Scaling protects wide differences and inverse cancellation. |
 | `LOGNORMDIST`, `LOGINV` | Lognormal density, cumulative probabilities and inverse quantiles, including the `COM.MICROSOFT.LOGNORM` forms. Absent mean and deviation default to zero and one. An explicit empty deviation is zero. Cumulative probabilities are zero at nonpositive inputs. Density at those inputs and inverse probabilities outside the open interval (0, 1) yield `#NUM!`. Density scales in the log domain. |
 | `POISSON`, `COM.MICROSOFT.POISSON.DIST` | Mass and cumulative probabilities at a nonnegative count and positive mean. Counts use Calc’s approximate floor. An absent `POISSON` flag selects cumulative probability and an explicit empty flag selects mass. Large counts use scaled probability formulas. |
+| `BINOMDIST`, `COM.MICROSOFT.BINOM.DIST` | Four arguments choose mass or lower cumulative probability. Counts use Calc's approximate floor. Successes must lie between zero and the trial count, and probability between zero and one. Zero trials and endpoint probabilities have exact results. |
+| `BINOM.DIST.RANGE` | One success count gives its mass. Two counts give their inclusive interval. An explicit empty upper bound supplies zero. Excel evaluates the interval natively. Pinned Calc may fail to import that XLSX interval formula. |
 | `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative values and positive shape and scale. At zero the density is the reciprocal scale for shape one, zero for larger shapes, and `#NUM!` for smaller shapes. Log-domain scaling preserves small probabilities and wide finite densities. |
 | `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Density and cumulative probability with a positive rate. Negative values yield zero. An omitted `EXPONDIST` selector requests cumulative probability. An explicit empty selector requests density. Small probabilities and finite tail densities use scaled arithmetic. |
 | `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts negative nonintegers and positive values. Log gamma requires a positive value. Both preserve live arguments and exact domain boundaries. Gamma reduces the distance from negative integer poles, and log gamma preserves small values around one and two. |
@@ -599,6 +601,9 @@ Scalar selectors require loss permission for direct areas or unions.
 | `AVEDEV`, `DEVSQ` | Mean absolute and summed squared deviations from the mean, respectively. Both use population sample and coercion rules, including zero for a singleton. |
 | `STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `AVERAGEA`, `MINA`, `MAXA` | Ranges, rectangular constants and unions, with the A-function text and logical rules above. |
 | `SKEW`, `SKEWP`, `KURT` | At least three numbers for sample and population skewness and four for adjusted excess kurtosis. `SKEWP` maps to `SKEW.P`. Excel gives `#DIV/0!` for inadequate counts or zero spread. |
+
+Excel can round subnormal binomial tails to zero. At very large trial counts,
+its results can differ from Calc or return `#NUM!`.
 
 Calc can include referenced logicals, reject direct numeric text, return zero
 for empty deviation ranges and give `#VALUE!` for invalid `SMALL`/`LARGE` ranks.

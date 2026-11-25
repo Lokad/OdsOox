@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula
         or "LOGNORMDIST" or "LOGINV" or "COM.MICROSOFT.LOGNORM.DIST" or "COM.MICROSOFT.LOGNORM.INV"
         or "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T" or "PHI" or "GAUSS"
         or "POISSON" or "COM.MICROSOFT.POISSON.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
+        or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" or "BINOM.DIST.RANGE"
         or "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST" or "GAMMA" or "GAMMALN" or "COM.MICROSOFT.GAMMALN.PRECISE"
         or "GAMMADIST" or "COM.MICROSOFT.GAMMA.DIST" or "FISHER" or "FISHERINV" || IsErrorFunction(name);
 
@@ -30,8 +31,8 @@ internal sealed partial class OpenFormula
                 or "ERFC" or "COM.MICROSOFT.ERF.PRECISE" or "COM.MICROSOFT.ERFC.PRECISE" or "FISHER" or "FISHERINV" => (1, 1),
             "COM.MICROSOFT.NORM.S.DIST" => (2, 2),
             "COM.MICROSOFT.NORM.DIST" or "COM.MICROSOFT.LOGNORM.DIST" or "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
-                or "COM.MICROSOFT.GAMMA.DIST" => (4, 4),
-            "NORMDIST" or "GAMMADIST" => (3, 4),
+                or "COM.MICROSOFT.GAMMA.DIST" or "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST" => (4, 4),
+            "NORMDIST" or "GAMMADIST" or "BINOM.DIST.RANGE" => (3, 4),
             "LOGNORMDIST" => (1, 4),
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => (1, 3),
             "POISSON" or "EXPONDIST" => (2, 3),
@@ -63,6 +64,10 @@ internal sealed partial class OpenFormula
             "PHI" => $"IF(ABS({value})>64,0,_xlfn.NORM.S.DIST({value},FALSE()))",
             "POISSON" or "COM.MICROSOFT.POISSON.DIST"
                 => CompilePoisson(scope, value, Read(1, "mean"), count == 2 ? "1" : Read(2, "c"), pointwise),
+            "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST"
+                => CompileBinomial(scope, value, Read(1, "trials"), Read(2, "chance"), Read(3, "cum"), pointwise),
+            "BINOM.DIST.RANGE"
+                => CompileBinomialRange(scope, value, Read(1, "chance"), Read(2, "first"), count == 4 ? Read(3, "last") : null, pointwise),
             "WEIBULL" or "COM.MICROSOFT.WEIBULL.DIST"
                 => CompileWeibull(scope, value, Read(1, "shape"), Read(2, "scale"), Read(3, "c")),
             "EXPONDIST" or "COM.MICROSOFT.EXPON.DIST"
