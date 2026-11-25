@@ -858,6 +858,15 @@ Raster pictures accept standard color mode, 100% gamma, zero brightness,
 contrast and channel adjustments, and disabled inversion. Active color
 adjustments require loss permission.
 
+Worksheet-level connectors retain straight lines and saved orthogonal routes
+of two to five segments through editable DrawingML presets. Attachments resolve
+to matching side midpoints on ordinary rectangles on the same worksheet.
+Presets round bends to 0.001% of an endpoint span, within 0.01 mm of the source.
+Unsupported routes require loss permission and are omitted. Unresolved
+attachments require loss permission and leave the saved route visible.
+Excel can recompute bends after an edit. Tested Calc versions can drop
+connector links or the drawing during XLSX import.
+
 Shape, picture and note shadows retain inherited visibility, RGB, opacity
 and signed physical offsets. Visible shadows need both offsets and color.
 Hidden shadows store no inactive parameters. DrawingML uses EMUs and

@@ -50,27 +50,41 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             context.CancellationToken.ThrowIfCancellationRequested();
             if (commands[index].Command != DrawingPathCommand.Line) { return false; }
         }
+        VisitPoints(visit);
+        return true;
+    }
+
+    public bool VisitOpenLinearPath(Action<decimal, decimal> visit)
+    {
+        if (!Curve(out _, out _) || points.Count < 2) { return false; }
+        for (var index = 1; index < commands.Count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (commands[index].Command != DrawingPathCommand.Line) { return false; }
+        }
+        VisitPoints(visit);
+        return true;
+    }
+
+    private void VisitPoints(Action<decimal, decimal> visit)
+    {
         foreach (var point in points)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             visit((decimal)point.X.Value / point.X.Denominator, (decimal)point.Y.Value / point.Y.Denominator);
         }
-        return true;
     }
 
     public DrawingPathGeometry? Read(string box)
     {
-        Span<long> bounds = stackalloc long[4]; var remaining = box.AsSpan().Trim(Whitespace);
-        for (var index = 0; index < bounds.Length; index++) { bounds[index] = Integer(OdfDrawingCoordinates.Take(ref remaining)); }
-        if (!remaining.IsEmpty || bounds[2] < 0 || bounds[3] < 0)
-        { context.Invalid("A drawing path view box requires four integers and nonnegative dimensions."); }
-        originX = bounds[0]; originY = bounds[1];
+        var bounds = OdfDrawingCoordinates.ViewBox(box, context);
+        originX = bounds.X; originY = bounds.Y;
         bool fill, mixed;
         if (source == "path") { if (!Curve(out fill, out mixed)) { return null; } }
         else { Vertices(); fill = source == "polygon"; mixed = false; }
-        if (bounds[2] == 0 || bounds[3] == 0)
+        if (bounds.Width == 0 || bounds.Height == 0)
         { context.Unsupported("A drawing path with a zero-size view box has no qualified native mapping and is omitted."); return null; }
-        var width = (Int128)bounds[2] * lattice; var height = (Int128)bounds[3] * lattice;
+        var width = (Int128)bounds.Width * lattice; var height = (Int128)bounds.Height * lattice;
         Int128 divisor = 1;
         if (lattice != 1 || width > ViewportMaximum || height > ViewportMaximum)
         {
@@ -129,7 +143,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             }
             else if (command == '\0') { Invalid(); }
             var relative = command is >= 'a' and <= 'z'; var kind = char.ToUpperInvariant(command);
-            if (IsContour && kind is 'A' or 'C' or 'S' or 'Q' or 'T')
+            if ((IsContour || source == "connector") && kind is 'A' or 'C' or 'S' or 'Q' or 'T')
             { fill = mixed = false; return false; }
             if (kind == 'A')
             {
