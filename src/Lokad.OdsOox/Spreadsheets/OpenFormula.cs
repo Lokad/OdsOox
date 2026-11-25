@@ -181,6 +181,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when ComposesNativeArguments(call.Name) || ComposesNumeralArguments(call.Name)
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
+                        "MUNIT" => CompileMatrixUnit(call),
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
                         "CHAR" or "CODE" => CompileByteCharacter(call),
@@ -463,7 +464,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
-                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
+                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT"
                     || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function)
                     || IsNumeralFunction(function);
