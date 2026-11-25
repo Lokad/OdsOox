@@ -57,13 +57,15 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         return true;
     }
 
-    public bool VisitOpenPath(DrawingPathCommand segment, Action<decimal, decimal> visit)
+    public bool VisitOpenPath(DrawingPathCommand? segment, Action<decimal, decimal> visit)
     {
         if (!Curve(segment, out _, out _) || commands.Count < 2) { return false; }
         for (var index = 1; index < commands.Count; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (commands[index].Command != segment) { return false; }
+            var command = commands[index].Command;
+            if (command is DrawingPathCommand.Move or DrawingPathCommand.Close || segment is { } expected && command != expected)
+            { return false; }
         }
         VisitPoints(visit);
         return true;
@@ -90,7 +92,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         return BuildGeometry(bounds.Width, bounds.Height, 0, 0, fill, mixed);
     }
 
-    // The connector route is already parsed and validated as one open cubic subpath.
+    // The connector route is already parsed and validated as one open subpath.
     public ConnectorFreeform? ConnectorFreeform()
     {
         var left = Value(points[0].X); var right = left;
@@ -179,7 +181,8 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             }
             else if (command == '\0') { Invalid(); }
             var relative = command is >= 'a' and <= 'z'; var kind = char.ToUpperInvariant(command);
-            if ((IsContour || openSegment is not null) && kind is 'A' or 'Q' or 'T'
+            if ((IsContour || source == "connector") && kind == 'A'
+                || (IsContour || openSegment is not null) && kind is 'Q' or 'T'
                 || (IsContour || openSegment == DrawingPathCommand.Line) && kind is 'C' or 'S')
             { fill = mixed = false; return false; }
             if (kind == 'A')

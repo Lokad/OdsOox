@@ -8,6 +8,7 @@ public sealed class DocumentConnectorGeometryTests
     private static readonly XNamespace A = SpreadsheetImageTests.A;
     private static readonly XNamespace Wps = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
     private static readonly XNamespace Wpg = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
+    private static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
     private const string Bends = "M5000 6000h-2500v1650h12800v2350h-300";
     private const string Upright = "M5000 6000V7400H10000V8900H15000V10000";
     private const string VerticalCurve = "M5000 6000C5000 7000 7500 8000 10000 8000S15000 9000 15000 10000";
@@ -192,6 +193,65 @@ public sealed class DocumentConnectorGeometryTests
         await ConversionAdmissionAssertions.SweepAsync(input.ToArray(),
             (source, target, budget, sink, token) => TextDocumentConverter.ConvertAsync(source, target,
                 new(UnsupportedContentHandling.AllowLossy), budget, sink, token), 32 * 1024 * 1024);
+    }
+
+    [Theory]
+    [InlineData("paragraph", "standard", Bends, "anchor", "margin", "lnTo")]
+    [InlineData("as-char", "curve", FreeformCurve, "inline", null, "cubicBezTo")]
+    [InlineData("page", "lines", "M5000 6000H8000L15000 10000", "anchor", "page", "lnTo")]
+    public async Task StandaloneConnectorPathUsesTheExistingWordAnchor(string anchor, string kind, string path,
+        string targetAnchor, string? horizontalReference, string segment)
+    {
+        using var input = StandaloneInput(anchor, kind, path);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Contains("standalone connector", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var frame = Assert.Single(doc.Descendants(Wp + targetAnchor));
+        Assert.Equal(horizontalReference, (string?)frame.Element(Wp + "positionH")?.Attribute("relativeFrom"));
+        Assert.Equal("Connector description", (string?)frame.Element(Wp + "docPr")?.Attribute("descr"));
+        Assert.Empty(frame.Descendants(Wps + "cNvCnPr"));
+        Assert.NotEmpty(Assert.Single(frame.Descendants(A + "path")).Elements(A + segment));
+    }
+
+    [Fact]
+    public async Task StandaloneFixedLineWithoutAStoredPathRetainsItsDirection()
+    {
+        using var input = StandaloneInput("paragraph", "line", "");
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Contains("standalone connector", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        Assert.Equal("line", (string?)Assert.Single(doc.Descendants(A + "prstGeom")).Attribute("prst"));
+        Assert.Equal("1", (string?)Assert.Single(doc.Descendants(A + "xfrm")).Attribute("flipH"));
+    }
+
+    [Fact]
+    public async Task StrictModeRejectsStandaloneConnectorRoutingLoss()
+    {
+        using var input = StandaloneInput("paragraph", "standard", Bends);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, diagnostics));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("without connector routing or endpoint attachments", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream StandaloneInput(string anchor, string kind, string path)
+    {
+        var page = anchor == "page" ? """text:anchor-page-number="1" """ : "";
+        var geometry = path.Length == 0
+            ? """svg:x1="150mm" svg:y1="60mm" svg:x2="50mm" svg:y2="100mm" """
+            : $"""svg:x1="50mm" svg:y1="60mm" svg:x2="150mm" svg:y2="100mm" svg:d="{path}" """;
+        var connector = $"""
+            <draw:connector draw:name="Route" draw:style-name="Route" draw:type="{kind}" text:anchor-type="{anchor}" {page} {geometry}>
+              <svg:desc>Connector description</svg:desc>
+            </draw:connector>
+            """;
+        var body = anchor == "page" ? connector + "<text:p>Body</text:p>" : "<text:p>" + connector + "</text:p>";
+        return TextDocumentConversionTests.Package(body, Paint, "");
     }
 
     private static string Route(string kind, string path, string endSite)

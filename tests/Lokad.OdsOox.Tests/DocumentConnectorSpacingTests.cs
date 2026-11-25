@@ -50,7 +50,7 @@ public sealed class DocumentConnectorSpacingTests
         var error = await Assert.ThrowsAsync<ConversionException>(
             () => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, diagnostics));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Contains("inline document element and its content", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Contains("saved connector route has no qualified native geometry", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
         diagnostics.Diagnostics.Clear();
         input.Position = 0;
         var fallback = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, diagnostics);

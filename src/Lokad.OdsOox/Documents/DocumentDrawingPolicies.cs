@@ -75,7 +75,7 @@ internal sealed class DocumentDrawingPolicies(DrawingPolicies policies, Document
         => OdtShapeReader.IsDrawing(xml.Reader) || xml.Is(OdfPackage.Office, "annotation")
             || xml.Is("urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0", "scene")
             || xml.Reader.NamespaceURI == Draw && xml.Reader.LocalName is
-                "caption" or "connector" or "control" or "measure" or "page-thumbnail" or "path" or "polygon" or "polyline" or "regular-polygon";
+                "caption" or "control" or "measure" or "page-thumbnail" or "path" or "polygon" or "polyline" or "regular-polygon";
 
     public void Dispose() => memory.Dispose();
     private readonly record struct StyleAnchor(string? Name, bool StylesDocument, DrawingPolicies Policies, bool Frame);

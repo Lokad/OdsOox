@@ -621,7 +621,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var name = r.GetAttribute("name", Draw) ?? "Connector";
         var format = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw)).Shape;
         var order = ReadOrder(r);
-        var geometry = OdfConnector.Read(xml, memory, 0, context, out var freeform);
+        var geometry = OdfConnector.Read(xml, memory, 0, context, false, out var freeform);
         if (geometry is null && freeform is null)
         {
             xml.Unsupported("The saved connector route has no qualified native geometry and is omitted.");
