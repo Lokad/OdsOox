@@ -7,11 +7,13 @@ internal sealed partial class OpenFormula
     private const string NativeTextAfter = "_xlfn.TEXTAFTER";
     private const int DelimiterSearchBits = 15; // An XLSX cell holds at most 32,767 characters.
 
-    private bool InTextDelimiter() => frames.Exists(static frame => frame.Mapped?.Name is TextBefore or TextAfter);
+    private bool InTextDelimiter() => frames.Exists(static frame => frame.Mapped?.Name is TextBefore or TextAfter or TextSplit);
+    private bool InTextSplit() => frames.Exists(static frame => frame.Mapped?.Name == TextSplit);
 
     private string EncodeDelimiterArray(string array)
     {
-        if (!array.Contains('[')) { return array; }
+        var escapeClosing = array.Contains(']') && InTextSplit();
+        if (!array.Contains('[') && !escapeClosing) { return array; }
         // Calc's XLSX importer can misread bracket literals inside LET.
         // Reconstruct the rectangle from its original element expressions.
         var elements = ReadSortConstant(array).ToArray();
@@ -22,7 +24,7 @@ internal sealed partial class OpenFormula
         string Element((int Start, int Length, int Row, int Column) value)
         {
             var text = array.Substring(value.Start, value.Length);
-            return text.Replace("[", "\"&CHAR(91)&\"", StringComparison.Ordinal);
+            return EscapeDelimiterBrackets(text, escapeClosing);
         }
 
         static string Stack(string function, string[] values)
@@ -32,6 +34,12 @@ internal sealed partial class OpenFormula
                 > 255 => Stack(function, values.Chunk(255).Select(chunk => Stack(function, chunk)).ToArray()),
                 _ => function + "(" + string.Join(',', values) + ")"
             };
+    }
+
+    private static string EscapeDelimiterBrackets(string literal, bool escapeClosing)
+    {
+        var escaped = literal.Replace("[", "\"&CHAR(91)&\"", StringComparison.Ordinal);
+        return escapeClosing ? escaped.Replace("]", "\"&CHAR(93)&\"", StringComparison.Ordinal) : escaped;
     }
 
     private string? CompileTextDelimiter(MappedCall call)
@@ -112,8 +120,7 @@ internal sealed partial class OpenFormula
         {
             // Encode position, authored delimiter order and end in each key.
             // Flattening in row order puts the earliest match first.
-            var delims = scope.Bind("delims", $"_xlfn.TOROW({PreserveSingletonMatrix(pattern)},0,TRUE())");
-            var searchable = scope.Bind("searchable", $"IF({fold},LOWER({delims}),{delims})");
+            var (delims, searchable) = BindDelimiterPatterns(scope, pattern, fold);
             var haystack = scope.Bind("haystack", $"IF({fold},LOWER({text}),{text})");
             var widths = scope.Bind("widths", $"LEN({delims})");
             var positions = scope.Bind("positions", $"{NativeSequence}({length}+1)");
@@ -123,7 +130,7 @@ internal sealed partial class OpenFormula
             var end = scope.Bind("end", $"{positions}+{widths}-1");
             var key = scope.Bind("key", $"(({positions}*{stride})+{priorities})*{unit}+{end}");
             var terminal = scope.Bind("terminal", $"(({length}+1)*{stride}+1)*{unit}+{length}+1");
-            var matches = $"EXACT(MID({haystack},{positions},{widths}),{searchable})*({widths}>0)";
+            var matches = DelimiterMatch(haystack, positions, widths, searchable);
             var candidates = scope.Bind("candidates", $"IF({positions}>{length},IF({priorities}=1,{terminal},NA()),IF({matches},{key},NA()))");
             var keys = scope.Bind("keys", $"_xlfn.TOCOL({PreserveSingletonMatrix(candidates)},2)");
             var tail = scope.Bind("tail", $"ROWS({keys})");
@@ -206,9 +213,7 @@ internal sealed partial class OpenFormula
         string ReadText(int index, string stem, string raw)
         {
             if (!Present(index) || DelimiterOperandIsText(arguments[index])) { return raw; }
-            var numeric = BindCalcNumberText(scope, stem, raw, pointwise: false);
-            return scope.Bind(stem + "text",
-                $"IF(ISBLANK({raw}),\"\",IF(ISLOGICAL({raw}),IF({raw},\"1\",\"0\"),IF(ISNUMBER({raw}),{numeric},{raw}&\"\")))");
+            return BindDelimiterText(scope, stem, raw);
         }
 
         string ReadOccurrence()
@@ -240,13 +245,34 @@ internal sealed partial class OpenFormula
         int? LiteralTextLength(int index)
         {
             if (!Present(index)) { return null; }
-            var (start, end) = Unwrap(arguments[index]);
-            if (end != start + 1) { return null; }
-            var token = tokens[start];
-            return token.AuthoredTextLength ?? (token.Text.StartsWith('"') ? token.Text.Length - 2 : null);
+            return DelimiterLiteralLength(arguments[index]);
         }
 
         bool Present(int index) => index < arguments.Count && arguments[index].Start != arguments[index].End;
+    }
+
+    private static (string Delimiters, string Searchable) BindDelimiterPatterns(LetScope scope, string pattern, string fold)
+    {
+        var delimiters = scope.Bind("delims", $"_xlfn.TOROW({PreserveSingletonMatrix(pattern)},0,TRUE())");
+        return (delimiters, scope.Bind("searchable", $"IF({fold},LOWER({delimiters}),{delimiters})"));
+    }
+
+    private static string DelimiterMatch(string haystack, string positions, string widths, string searchable)
+        => $"EXACT(MID({haystack},{positions},{widths}),{searchable})*({widths}>0)";
+
+    private static string BindDelimiterText(LetScope scope, string stem, string raw)
+    {
+        var numeric = BindCalcNumberText(scope, stem, raw, pointwise: false);
+        return scope.Bind(stem + "text",
+            $"IF(ISBLANK({raw}),\"\",IF(ISLOGICAL({raw}),IF({raw},\"1\",\"0\"),IF(ISNUMBER({raw}),{numeric},{raw}&\"\")))");
+    }
+
+    private int? DelimiterLiteralLength((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        if (end != start + 1) { return null; }
+        var token = tokens[start];
+        return token.AuthoredTextLength ?? (token.Text.StartsWith('"') ? token.Text.Length - 2 : null);
     }
 
     private bool DelimiterOperandIsText((int Start, int End) argument)

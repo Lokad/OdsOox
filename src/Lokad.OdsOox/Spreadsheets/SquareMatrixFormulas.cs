@@ -9,7 +9,7 @@ internal sealed partial class OpenFormula
     private static readonly SearchValues<string> MatrixOperandFunctionNames = SearchValues.Create(
         ["MDETERM", "MINVERSE", "MMULT", "TRANSPOSE", "FREQUENCY(", Filter + "(", Sequence + "(", Sort + "(", SortBy + "(", Unique + "(",
             Take + "(", Drop + "(", Expand + "(", ChooseRows + "(", ChooseColumns + "(", HStack + "(", VStack + "(",
-            ToCol + "(", ToRow + "(", WrapCols + "(", WrapRows + "(", TextBefore + "(", TextAfter + "("],
+            ToCol + "(", ToRow + "(", WrapCols + "(", WrapRows + "(", TextBefore + "(", TextAfter + "(", TextSplit + "("],
         StringComparison.OrdinalIgnoreCase);
     private bool composeMatrix;
     private string? arrayRequiringMatrixFunction;
@@ -17,7 +17,7 @@ internal sealed partial class OpenFormula
     private static bool HasMatrixOperands(string? name)
         => name is "MDETERM" or "MINVERSE" or "MMULT" or "TRANSPOSE" or "FREQUENCY" or Filter or Sort or SortBy or Unique
             or Take or Drop or Expand or ChooseRows or ChooseColumns or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows
-            or TextBefore or TextAfter;
+            or TextBefore or TextAfter or TextSplit;
 
     private string? CompileSquareMatrix(MappedCall call)
     {

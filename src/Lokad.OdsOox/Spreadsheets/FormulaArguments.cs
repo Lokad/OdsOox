@@ -173,7 +173,7 @@ internal sealed partial class OpenFormula
         if (mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer)
         {
             var probability = IsDistributionFunction(selectionConsumer.Name);
-            referenceTest = ConditionalReferenceTest(call, selectionConsumer.Name == "TYPE" || IsNumeralFunction(selectionConsumer.Name) || probability);
+            referenceTest = ConditionalReferenceTest(call, selectionConsumer.Name is "TYPE" or TextSplit || IsNumeralFunction(selectionConsumer.Name) || probability);
             if (probability && referenceTest is not null && call.Arguments.All(IsScalarTest)) { extent = (1, 1); }
         }
         var numericRadixFallback = call.Name == "IFERROR" && (expression.Contains(BaseBindingPrefix, StringComparison.Ordinal)
@@ -182,7 +182,7 @@ internal sealed partial class OpenFormula
             && call.Arguments.All(IsNumericOperand);
         var selector = frames.Exists(static frame => frame.Mapped is
             { Name: Take or Drop or Expand or ChooseRows or ChooseColumns or ToCol or ToRow or WrapCols or WrapRows
-                or TextBefore or TextAfter, Arguments.Count: > 0 });
+                or TextBefore or TextAfter or TextSplit, Arguments.Count: > 0 });
         if (selector && call.Name is "IF" or "IFERROR" or "CHOOSE"
             && call.Arguments.Count > 0 && call.Arguments.All(argument => argument.Start != argument.End && IsScalarOrSingletonArray(argument)))
         { extent = (1, 1); }
@@ -193,9 +193,21 @@ internal sealed partial class OpenFormula
         var branchValues = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
             && frames.Exists(static frame => frame.Mapped?.Name is HStack or VStack or ToCol or ToRow or WrapCols or WrapRows)
             && call.Arguments.Count >= 2 && call.Arguments.Skip(call.Name is "IF" or "CHOOSE" ? 1 : 0).All(ArrayOperandProducesValues);
-        var delimiterBranchText = frames.Exists(static frame => frame.Mapped?.Name is TextBefore or TextAfter)
+        var delimiterBranchText = frames.Exists(static frame => frame.Mapped?.Name is TextBefore or TextAfter or TextSplit)
             && (call is { Name: "IF", Arguments.Count: 3 } && call.Arguments.Skip(1).All(DelimiterOperandIsText)
                 || call is { Name: "IFERROR" or "IFNA", Arguments.Count: 2 } && call.Arguments.All(DelimiterOperandIsText));
+        int? splitTextBound = null;
+        if (InTextSplit())
+        {
+            var branches = call.Name switch { "IF" when call.Arguments.Count == 3 => 1, "IFERROR" or "IFNA" when call.Arguments.Count == 2 => 0, _ => -1 };
+            if (branches >= 0)
+            {
+                var values = call.Arguments.Skip(branches).ToArray();
+                delimiterBranchText |= values.All(SplitDelimiterIsText);
+                var lengths = values.Select(TextSplitMaximumLength).ToArray();
+                if (lengths.All(static length => length is not null)) { splitTextBound = lengths.Max(); }
+            }
+        }
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
             || unboundSumProduct || call.FinanceSelectionFailure is not null
@@ -208,7 +220,7 @@ internal sealed partial class OpenFormula
         var matrixValue = call.Name switch
         {
             "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or Expand
-                or ChooseRows or ChooseColumns or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows
+                or ChooseRows or ChooseColumns or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows or TextSplit
                 => MatrixValueKind.Constructed,
             "MINVERSE" => MatrixValueKind.Inverse,
             "TRANSPOSE" => MatrixValueKind.Transposed,
@@ -221,7 +233,8 @@ internal sealed partial class OpenFormula
             {
                 GeneratedLet = call.GeneratedLet, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
                 SingleSheetSelector = singleSheetSelector,
-                ReturnsText = returnsText, MaterializedValues = branchValues, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
+                ReturnsText = returnsText, TextSplitLengthBound = splitTextBound,
+                MaterializedValues = branchValues, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
                 SortReturnsNumeric = call.SortReturnsNumeric,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
