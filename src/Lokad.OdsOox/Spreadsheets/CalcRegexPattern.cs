@@ -22,6 +22,7 @@ internal sealed class CalcRegexPattern(string source, int maximumLength, Cancell
     private int position;
 
     public string Expression => target.ToString();
+    public (int Count, string Names) ReplacementCaptures => (captures, string.Join(',', names.Order(StringComparer.Ordinal)));
     public bool RepeatedMatchesQualified { get; private set; }
     public bool ExceedsLengthBound => target.Length > maximumLength;
 

@@ -168,6 +168,8 @@ internal sealed partial class OpenFormula
             && IsFinanceIndexSelection(call);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeMatrix || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
+        var regexChoices = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE" && InRegexChoiceOperand()
+            ? ReadRegexChoices(call) : null;
         var typeOperand = frames.Exists(static frame => frame.Mapped?.Name == "TYPE");
         var conditionalType = call.Name == "IF" && typeOperand
             ? ClassifyConditionalType(call) : null;
@@ -233,6 +235,7 @@ internal sealed partial class OpenFormula
             _ => MatrixValueKind.None
         };
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || returnsLogical || conditionalType is not null
+            || regexChoices is not null
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference || branchValues)
         {
@@ -241,6 +244,7 @@ internal sealed partial class OpenFormula
                 GeneratedLet = call.GeneratedLet, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
                 SingleSheetSelector = singleSheetSelector,
                 ReturnsText = returnsText, ReturnsLogical = returnsLogical, ConditionalType = conditionalType, TextSplitLengthBound = splitTextBound,
+                RegexChoices = regexChoices,
                 MaterializedValues = branchValues, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
                 SortReturnsNumeric = call.SortReturnsNumeric,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,

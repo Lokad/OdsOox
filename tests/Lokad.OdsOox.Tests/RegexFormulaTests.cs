@@ -48,6 +48,52 @@ public sealed class RegexFormulaTests
     }
 
     [Theory]
+    [InlineData("IF([.D1];\"[0-9]+\";\"A\")")]
+    [InlineData("IFERROR(IF([.D1];\"[0-9]+\";1/0);\"A\")")]
+    [InlineData("IFNA(IF([.D1];\"[0-9]+\";NA());\"A\")")]
+    [InlineData("CHOOSE([.D1];\"[0-9]+\";\"A\")")]
+    public async Task KeepsAuthoredPatternChoicesLive(string pattern)
+    {
+        var formula = await ConvertFormula("\"A12\";" + pattern);
+        Assert.Contains("EXACT(", formula, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.REGEXEXTRACT(", formula, StringComparison.Ordinal);
+        var selector = formula.IndexOf("D1", StringComparison.Ordinal);
+        Assert.True(selector >= 0);
+        Assert.Equal(selector, formula.LastIndexOf("D1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task UsesTheSelectedPatternsCaptureGroupsForReplacements()
+    {
+        var formula = await ConvertFormula(""""""
+            "abcdefghijk";IF([.D1];"(a)";"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)");IF([.E1];"$11";"<$0>")
+            """""");
+        Assert.Contains("${1}1", formula, StringComparison.Ordinal);
+        Assert.Contains("${11}", formula, StringComparison.Ordinal);
+        Assert.Contains("<${0}>", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChecksLiteralBranchErrorsAfterEvaluatedOperandErrors()
+    {
+        var formula = await ConvertFormula(""""""
+            "a1";IF([.D1];"a";#DIV/0!);IF([.E1];"X";NA())
+            """""");
+        var eager = formula.IndexOf("IF(ISERROR(_xlpm.rx.0.replaceraw)", StringComparison.Ordinal);
+        var literal = formula.IndexOf("CHOOSE(_xlpm.rx.0.patternraw,#DIV/0!", StringComparison.Ordinal);
+        Assert.True(eager >= 0 && literal > eager);
+    }
+
+    [Fact]
+    public async Task ASharedPatternTranslationStillEvaluatesTheSelector()
+    {
+        var formula = await ConvertFormula("\"a1\";IF([.D1];\"\\d\";\"[:digit:]\")");
+        Assert.DoesNotContain("EXACT(", formula, StringComparison.Ordinal);
+        Assert.Contains("D1", formula, StringComparison.Ordinal);
+        Assert.Contains("ISERROR(", formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("\"text\"", ConversionFailure.InvalidInput)]
     [InlineData("[.D1:.D2];\"[0-9]+\"", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];[.E1]", ConversionFailure.UnsupportedContent)]
@@ -55,6 +101,8 @@ public sealed class RegexFormulaTests
     [InlineData("[.D1];\"(?i)STRASSE\"", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];\"[a-z&&[^b]]\"", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];\"a*?\";\"Z\";\"g\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("[.D1];IF([.E1];[.F1];\"A\")", ConversionFailure.UnsupportedContent)]
+    [InlineData("[.D1];IF([.E1];\"(?i)STRASSE\";\"A\")", ConversionFailure.UnsupportedContent)]
     public async Task RejectsUnqualifiedFormulasInStrictMode(string arguments, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + Alias + "(" + arguments + ")", "string", "cache"), "");

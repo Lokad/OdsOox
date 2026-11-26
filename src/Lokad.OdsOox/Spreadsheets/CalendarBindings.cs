@@ -15,6 +15,7 @@ internal sealed partial class OpenFormula
         // An array consumer can need the scalar expression error before checking dimensions.
         public string? ArrayEagerError { get; init; }
         public string? ReferenceResult { get; init; }
+        public string? LiteralErrorResult { get; init; }
     }
     private readonly record struct LetDeclaration(string Name, string Value)
     {
@@ -307,14 +308,17 @@ internal sealed partial class OpenFormula
             var alternate = Branch(whenFalse, call.Arguments[2], "0");
             var result = "IF(" + selection + "," + chosen + "," + alternate + ")";
             if (classifyType) { result = $"IFERROR({result},16)"; }
-            var reference = trackReference ? ComposeReferenceResult() : null;
+            var reference = trackReference ? SelectTest(
+                whenTrue?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[1], includeAreas: true),
+                whenFalse?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[2], includeAreas: true)) : null;
+            var literalError = trackReference ? SelectTest(
+                whenTrue?.Program.LiteralErrorResult ?? (IsLiteralOperandError(call.Arguments[1]) ? "TRUE()" : "FALSE()"),
+                whenFalse?.Program.LiteralErrorResult ?? (IsLiteralOperandError(call.Arguments[2]) ? "TRUE()" : "FALSE()")) : null;
             return LetOpen.Length + declarations.Sum(d => d.Name.Length + d.Value.Length + 2) + result.Length + 1 <= MaxFormulaLength
-                ? new(declarations, result) { ReferenceResult = reference } : null;
+                ? new(declarations, result) { ReferenceResult = reference, LiteralErrorResult = literalError } : null;
 
-            string? ComposeReferenceResult()
+            string? SelectTest(string yes, string no)
             {
-                var yes = whenTrue?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[1], includeAreas: true);
-                var no = whenFalse?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[2], includeAreas: true);
                 if (yes == no) { return yes == "FALSE()" ? null : yes; }
                 return $"IF({selection},{yes},{no})";
             }

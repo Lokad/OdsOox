@@ -558,6 +558,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
+                composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
                 composedBranch |= ComposesNumeralArguments(function) && HasNumeralSyntax();
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesNumeralArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
@@ -1042,6 +1043,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReferenceIntersectionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public string? AuthoredLiteral { get; init; }
+        public RegexChoices? RegexChoices { get; init; }
         public int? TextSplitLengthBound { get; init; }
         public bool ReturnsLogical { get; init; }
         public LetProgram? ConditionalType { get; init; }
