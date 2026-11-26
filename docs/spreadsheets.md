@@ -356,8 +356,7 @@ Positions and dimensions take scalar operands. Empty offsets default to zero.
 Omitted or empty dimensions keep the anchor size. Explicit dimensions must be
 positive after Calc's near-integer rounding. Out-of-grid positions or dimensions
 produce a reference error. Direct reference and literal coercion errors follow
-Calc's reverse argument order. Named formulas,
-validation, authored arrays and `OFFSET` formulas needing multiple generated
+Calc's reverse argument order. Validation, authored arrays and formulas needing multiple generated
 scopes require loss permission. Calc-specific saved error codes still require
 loss permission independently of the live formula.
 
@@ -849,8 +848,9 @@ Relative names rebase rows and columns from an existing sheet and cell at each
 use. Sheet qualifiers can fix a sheet or refer to the base sheet, with omission
 following the caller. Local names keep their scope. Guarded reference-form `INDEX`
 uses caller coordinates for cells, rectangles and whole axes. Out-of-grid results
-yield `#REF!`. Relative sheet displacement and relative three-dimensional areas
-are unsupported.
+yield `#REF!`. Named `OFFSET` uses the caller's coordinates for relative axes and
+keeps explicit fixed sheets. It checks grid bounds before resolving a relative
+anchor. Relative sheet displacement and relative three-dimensional areas are unsupported.
 
 Caches preserve numeric, Boolean, string, empty and missing states. Rich string
 caches require loss permission. Workbooks with formulas request automatic full

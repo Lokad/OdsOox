@@ -863,8 +863,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             var enclosing = frames.FindLast(static frame => HasMatrixOperands(frame.Mapped?.Name)).Mapped;
             if (enclosing is not null)
             { return UnsupportedReference("A relative reference in a defined " + enclosing.Name + " expression has no qualified mapping."); }
-            if (IsReferenceQuery(consumer?.Name)) { area = new(first.Value, inheritedEnd); }
-            return NamedReference(first.Value, inheritedEnd, split >= 0);
+            var offsetDefinition = InOffsetDefinition();
+            if (IsReferenceQuery(consumer?.Name) || offsetDefinition) { area = new(first.Value, inheritedEnd); }
+            return NamedReference(first.Value, inheritedEnd, split >= 0, offsetDefinition);
         }
         if (mappedFunctions != 0 || InComparisonIndexSource()) { area = new(first.Value, inheritedEnd); }
         var sheet = first.Value.Sheet;

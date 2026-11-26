@@ -6,8 +6,8 @@ internal sealed partial class OpenFormula
     {
         var arguments = call.Arguments;
         if (arguments.Count is < 3 or > 5 || arguments[0].Start == arguments[0].End) { Invalid(); }
-        if (namedDefinition || validationRange || validationScalar || InAuthoredArrayCalculation())
-        { return UnsupportedReference("OFFSET is supported in ordinary worksheet formulas."); }
+        if (validationRange || validationScalar || InAuthoredArrayCalculation())
+        { return UnsupportedReference("OFFSET is supported in ordinary worksheet formulas and defined expressions."); }
 
         var (first, last) = Unwrap(arguments[0]);
         if (last != first + 1 || !(tokens[first].Area is { } area && SameWorksheet(area)

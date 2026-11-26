@@ -4,6 +4,37 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class OffsetFormulaTests
 {
+    [Fact]
+    public async Task NamedOffsetKeepsCallerBoundsAndWorksheetScope()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell table:formula="of:=SUM(Moving)" office:value-type="float" office:value="17"/></table:table-row>
+              <table:named-expressions>
+                <table:named-expression table:name="Moving" table:base-cell-address="$Entry.$B$6"
+                  table:expression="of:=OFFSET([$Data.C6];0;0)"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Moving" table:base-cell-address="$Entry.$B$6"
+                table:expression="of:=OFFSET([.A6:.A7];0;0)"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var names = workbook.Descendants(s + "definedName").Where(name => (string?)name.Attribute("name") == "Moving").ToArray();
+            Assert.Equal(2, names.Length);
+            var global = Assert.Single(names, name => name.Attribute("localSheetId") is null);
+            var local = Assert.Single(names, name => (string?)name.Attribute("localSheetId") == "0");
+            Assert.Equal("OFFSET(INDIRECT(IF(OR(COLUMN()<=1,ROW()>1048575),\"\",\"RC[-1]:R[1]C[-1]\"),FALSE()),0,0)", global.Value);
+            Assert.Equal("OFFSET(INDEX('Data'!$A$1:$XFD$1048576,ROW(),IF(COLUMN()+1>16384,16385,COLUMN()+1)),0,0)", local.Value);
+            Assert.Equal("SUM(Moving)", Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(s + "f")?.Value);
+        });
+    }
+
     [Theory]
     [InlineData("SUM(OFFSET([.B2:.C3];1;0;;2))", "SUM(OFFSET(B2:C3,1,0,,2))")]
     [InlineData("ISREF(OFFSET([.B2];0;0;-2;1))", "ISREF(OFFSET(B2,0,0,0,1))")]
