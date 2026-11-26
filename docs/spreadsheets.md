@@ -1100,85 +1100,88 @@ the profile.
 
 ### Print layout
 
-Table, master and page layouts inherit within their declaring part. Print areas use absolute
-same-sheet unions, keeping all cells on the sheet. Native print options cover common paper sizes,
-orientation, margins (zero when omitted), order, centering, grid, headings, comments at end,
-first-page numbering and contiguous row or column titles.
+Table, master and page layouts inherit within their declaring part. Absolute
+same-sheet print unions keep all cells. Native options cover common paper sizes,
+orientation, margins (default zero), order, centering, grid, headings, end
+comments, first-page numbering and contiguous print titles.
 
-Row and column `fo:break-before` and `fo:break-after` honor inheritance, `auto` resets and repeats.
-Adjacent declarations share a full-axis break. Grid edges create no empty page. Column-flow
-breaks require loss permission. Excel and the XSD allow 1,024 breaks per axis. The SDK allows
-up to 1,022 row and 1,023 column breaks. Fitting can suppress breaks. Later style edits leave breaks fixed.
+`fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`.
+Adjacent row or column declarations share a full-axis break. Grid edges create
+no empty page. Column-flow breaks require loss permission. Excel and the XSD
+allow 1,024 breaks per axis. The SDK allows 1,022 row and 1,023 column breaks.
+Fitting can suppress breaks. Later style edits leave them fixed.
 
-The editor paginates using integer 10–400% scaling, independent axis fitting or one-page fitting.
-Other total-page limits fall back to 100%. First-page and fitting counts reach 32,767. Percentage
-rounding or clamping, side-specific layouts, automatic master sequences and separate print display
-or graphics policies require loss permission. Custom dimensions serialize with loss permission.
-Excel ignores them and validators disagree.
+Editors paginate with integer 10–400% scaling, independent axis fitting or
+one-page fitting. Other totals fall back to 100%. First-page and fitting counts
+reach 32,767. Rounding or clamping percentages, side-specific layouts, automatic
+master sequences and separate print display or graphics policies require loss
+permission. Custom dimensions serialize with loss permission. Excel ignores
+them and validators disagree.
 
-Headers and footers keep aligned regions, rich multiline text, first/even variants, explicit
-empties and fallback to ordinary content. Fixed areas and gaps reserve margins. Live fields cover
-page number/count, sheet name, file name/path and unformatted current date/time. An explicit zero
-offset keeps a current-page field live. Fixed, formatted or unrecognized fields, other adjustments
-and explicit date/time values retain diagnosed caches. Live names
-and dates use Latin fonts with loss permission when script-specific fonts are authored. Fractional
-font sizes, automatic color, images, tables, dynamic sizing or spacing, borders and backgrounds
-require loss permission. Empty background-image resets are accepted. Encoded stories are limited
-to 255 UTF-16 units.
+Headers and footers retain alignment, rich multiline text, first/even variants,
+explicit empties and ordinary fallback. Fixed areas and gaps reserve margins.
+Live fields cover page number/count, sheet name, file name/path and unformatted
+current date/time. A zero offset keeps the current page live. Other offsets,
+fixed, formatted or unrecognized fields and explicit date/time values keep
+diagnosed caches. Script-specific fonts fall back to Latin for live names and dates
+with loss permission. Fractional sizes, automatic color, images, tables, dynamic
+sizing or spacing, borders and backgrounds also require loss permission. Empty
+background-image resets are accepted. Encoded stories allow 255 UTF-16 units.
 
-Native defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and
-disabled `PrinterPaperFromSetup`. Other values require loss permission.
+Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and disabled
+`PrinterPaperFromSetup` use native defaults. Other values require loss permission.
 
 ### Saved views
 
-Views keep active and selected sheets and cells, scroll origins, visible-origin freeze counts,
-zoom, preview, and grid, header, zero, outline and tab flags. Explicit views override workbook
-defaults. Without saved views, the defaults supply one native view. Zoom defaults to 100% normally
-and 60% for preview. Values outside 10–400% clamp with a warning. Movable splits keep active-pane
-scrolling with loss permission. Dynamic fitting and unmapped settings also require loss permission.
-Conflicting view and print-zero flags keep the saved view and data in lossy mode.
+Views retain active and selected sheets/cells, scrolling, visible-origin freezes,
+zoom, preview, and grid, header, zero, outline and tab flags. Explicit views
+override workbook defaults, which supply one view in their absence. Zoom
+defaults to 100%, or 60% in preview, and clamps to 10–400% with a warning.
+Movable splits retain active-pane scrolling with loss permission. Dynamic fitting
+and unmapped settings also require it. Conflicting view and print-zero flags
+keep the view and data in lossy mode.
 
-Configuration flags use unique typed Booleans. Diagnostics name unmapped keys or registries.
-`ShowPageBreaks` stores guide visibility even on blank sheets, independently of views, preview,
-manual breaks and scaling. Excel can initialize guide display during pagination queries. Calc drops
-the hide flag on resave. View-scoped declarations require loss permission.
+Configuration flags use unique typed Booleans. Diagnostics name unmapped keys
+or registries. `ShowPageBreaks` stores guide visibility on all sheets, independent
+of views, preview, manual breaks and scaling. Excel can initialize guides during
+pagination queries. Calc drops the hide flag on resave. View-scoped flags
+require loss permission.
 
-`GridColor` accepts 24-bit RGB or `-1` for automatic color, including a view reset. The shared
-palette holds up to 64 distinct grid colors. Visibility, cell RGB and automatic foregrounds are
-independent. Other alpha colors require loss permission.
+`GridColor` accepts 24-bit RGB or automatic `-1`, including a view reset. The
+shared palette allows 64 grid colors. Visibility, cell RGB and automatic
+foregrounds are independent. Other alpha colors require loss permission.
 
-`VisibleAreaLeft/Top/Width/Height` give the host an embedded cell window on the first view's
-sheet. Mapping uses twip-rounded widths and cached heights, including repeated blanks and hidden
-dimensions. RTL mirrors horizontal coordinates from the sheet origin. Missing or zero dimensions
-use defaults. Partial cells snap with a warning. Unknown geometry or coordinates outside the
-sheet's coordinate space require loss permission. Rectangles beyond worksheet bounds fail.
+`VisibleAreaLeft/Top/Width/Height` define the embedded cell window on the first
+view's sheet. Twip-rounded widths and cached heights account for repeated blanks
+and hidden dimensions. RTL mirrors horizontal coordinates from the sheet origin.
+Missing or zero dimensions use defaults. Partial cells snap with a warning.
+Unknown or out-of-space geometry requires loss permission. Rectangles beyond
+worksheet bounds fail.
 
 ### Workbook settings
 
 `ScriptConfiguration` keeps workbook (`*doc*`) and sheet `CodeName` independently
-of display names. Empty and unassigned identities stay absent. Identifiers use
-Office's 31-unit UTF-16 limit. Incompatible or case-insensitively colliding names
-are omitted with a warning. Missing sheet bindings, duplicates and malformed
-scalars fail. Macro projects remain outside the conversion profile.
+of display names. Empty or unassigned identities stay absent. Identifiers have
+a 31-unit UTF-16 limit. Incompatible names or case-insensitive collisions warn
+and are omitted. Missing sheet bindings, duplicates and malformed scalars fail.
+Macro projects are unsupported.
 
 `LinkUpdateMode` stores never-update (0), automatic (2) or application-selected
-(3). Forced prompting (1) requires loss permission and uses the application
-policy. Conversion never fetches or updates links. Pinned Calc reports
-application-selected mode on import regardless of the stored policy.
+(3). Forced prompt (1) uses the application policy with loss permission. Links
+remain unopened during conversion. Pinned Calc reports application-selected mode
+on import regardless of the stored setting.
 
-`ImagePreferredDPI` accepts nonpositive integers as disabled. Positive
-resolution preferences require loss permission. The native save defaults
-disable `EmbedFonts`, `IsDocumentShared` and `EmbedOnlyUsedFonts` and keep
-all three font script selectors enabled. Opposite values and embedded
-spreadsheet font assets require loss permission. See [editor save settings](properties.md#editor-save-settings)
-and [package previews](properties.md#package-thumbnails).
+`ImagePreferredDPI` uses nonpositive integers for disabled resolution. Positive
+values require loss permission. Native save defaults disable `EmbedFonts`,
+`IsDocumentShared` and `EmbedOnlyUsedFonts` and enable all three script selectors.
+Opposite values and embedded font assets require loss permission.
+[Editor save settings](properties.md#editor-save-settings) and [package previews](properties.md#package-thumbnails).
 
-`LoadReadonly` preserves the read-only recommendation independently of the
-password-to-modify verifier, sheet protection and calculation. A nonzero legacy
-16-bit `ModifyPasswordHash` preserves the verifier and uses `Unknown` for
-Office's required reservation name. Zero leaves the verifier unset. Other forms
-require loss permission and retain the recommendation. These settings leave
-cell contents unencrypted.
+`LoadReadonly` keeps the read-only recommendation separately from the modify
+verifier, sheet protection and calculation. Nonzero legacy 16-bit
+`ModifyPasswordHash` keeps the verifier with reservation name `Unknown`. Zero
+omits it. Other forms require loss permission and retain the recommendation.
+Cells remain unencrypted.
 
 ## Properties
 
