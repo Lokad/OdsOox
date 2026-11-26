@@ -45,6 +45,21 @@ internal sealed partial class OpenFormula
     private static string PreserveSingletonMatrix(string matrix)
         => $"IF(IFERROR(ROWS({matrix})*COLUMNS({matrix}),1)=1,IF(_xlfn.SEQUENCE(1)>0,{matrix},0),{matrix})";
 
+    private static string NumericLogicals(string operand) => $"IF(ISLOGICAL({operand}),--{operand},{operand})";
+
+    private string BindIsScalarArrayOperand(LetScope scope, string name, (int Start, int End) argument, string value, string reference)
+    {
+        var (first, last) = Unwrap(argument);
+        if (reference == "TRUE()" || last == first + 1 && tokens[first].ConstantArray) { return "FALSE()"; }
+        if (IsScalarTest(argument)) { return "TRUE()"; }
+
+        // A scalar error is evaluated with the arguments. References and
+        // arrays can carry errors that the operation never reads.
+        var isArray = $"OR(IFERROR(ROWS({value})*COLUMNS({value})>1,FALSE()),IFERROR(TYPE({value})=64,FALSE()))";
+        var test = reference == "FALSE()" ? $"NOT({isArray})" : $"IF({isArray},FALSE(),NOT(IFERROR({reference},FALSE())))";
+        return scope.Bind(name, test);
+    }
+
     private string BindReductionOperand(LetScope scope, string stem, (int Start, int End) argument, LetOperand? generated)
     {
         if (generated is not { } operand) { return scope.Bind(stem, TokenText(argument)); }

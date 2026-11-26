@@ -23,8 +23,8 @@ internal sealed partial class OpenFormula
         var include = arguments[1];
         var data = Bind("data", source);
         var mask = Bind("mask", include);
-        var isScalarData = IsScalarValue("scalardata", source, data, ReferenceSelectionTest(source, includeAreas: true));
-        var isScalarMask = IsScalarValue("scalarmask", include, mask, ReferenceSelectionTest(include, includeAreas: true));
+        var isScalarData = BindIsScalarArrayOperand(scope, "scalardata", source, data, ReferenceSelectionTest(source, includeAreas: true));
+        var isScalarMask = BindIsScalarArrayOperand(scope, "scalarmask", include, mask, ReferenceSelectionTest(include, includeAreas: true));
         List<string> errors = [];
         AddScalarError("dataerror", isScalarData, data);
         AddScalarError("includeerror", isScalarMask, mask);
@@ -48,7 +48,7 @@ internal sealed partial class OpenFormula
             var reference = ReferenceSelectionTest(missing, includeAreas: true);
             if (reference is not ("TRUE()" or "FALSE()"))
             { reference = scope.Bind("fallbackref", $"IFERROR({reference},FALSE())"); }
-            AddScalarError("fallbackerror", IsScalarValue("scalarfallback", missing, fallback, reference), fallback);
+            AddScalarError("fallbackerror", BindIsScalarArrayOperand(scope, "scalarfallback", missing, fallback, reference), fallback);
             var value = reference switch
             {
                 "TRUE()" => fallback,
@@ -82,21 +82,6 @@ internal sealed partial class OpenFormula
         {
             if (isScalar != "FALSE()") { errors.Add(scope.Bind(name, $"IF({isScalar},{value},0)")); }
         }
-
-        string IsScalarValue(string name, (int Start, int End) argument, string value, string reference)
-        {
-            var (first, last) = Unwrap(argument);
-            if (reference == "TRUE()" || last == first + 1 && tokens[first].ConstantArray) { return "FALSE()"; }
-            if (IsScalarTest(argument)) { return "TRUE()"; }
-
-            // A scalar error is evaluated with the arguments. References and
-            // arrays can carry errors that the selector never reads.
-            var isArray = $"OR(IFERROR(ROWS({value})*COLUMNS({value})>1,FALSE()),IFERROR(TYPE({value})=64,FALSE()))";
-            var test = reference == "FALSE()" ? $"NOT({isArray})" : $"IF({isArray},FALSE(),NOT(IFERROR({reference},FALSE())))";
-            return scope.Bind(name, test);
-        }
-
-        static string NumericLogicals(string operand) => $"IF(ISLOGICAL({operand}),--{operand},{operand})";
 
         string RepresentBlanksAsText((int Start, int End) argument, string operand, string value)
         {

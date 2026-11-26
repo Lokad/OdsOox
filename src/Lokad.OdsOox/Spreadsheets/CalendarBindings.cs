@@ -88,6 +88,9 @@ internal sealed partial class OpenFormula
     }
 
     private LetOperand? GeneratedLetArithmetic((int Start, int End) argument)
+        => GeneratedLetArithmetic(argument, includeConstructedMatrices: false);
+
+    private LetOperand? GeneratedLetArithmetic((int Start, int End) argument, bool includeConstructedMatrices)
     {
         var (first, last) = Unwrap(argument);
         if (last - first < 2) { return null; }
@@ -114,7 +117,8 @@ internal sealed partial class OpenFormula
                 index = end - 1;
                 continue;
             }
-            if ((token.Numeric || textNumber || token.MatrixValue == MatrixValueKind.Transposed) && token.GeneratedLet is { } operand)
+            if ((token.Numeric || textNumber || token.MatrixValue == MatrixValueKind.Transposed
+                || includeConstructedMatrices && token.MatrixValue == MatrixValueKind.Constructed) && token.GeneratedLet is { } operand)
             {
                 declarations.AddRange(operand.Declarations);
                 if (trackErrors && operand.ArrayEagerError is null)

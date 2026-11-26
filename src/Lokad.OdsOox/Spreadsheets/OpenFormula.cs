@@ -202,6 +202,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
                         Filter => CompileFilter(call),
+                        SortBy => CompileSortBy(call),
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
                         "CHAR" or "CODE" => CompileByteCharacter(call),
@@ -579,6 +580,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 "MMULT" or "TRANSPOSE" or "FREQUENCY" => matrixFunction,
                 Filter => "FILTER",
+                SortBy => "SORTBY",
                 Sequence => "SEQUENCE",
                 _ => "A computed " + matrixFunction + " operand"
             };
@@ -921,7 +923,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
                 && call.Name is not ("IF" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
-                    or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup)
+                    or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy)
                 && call.Arguments.Count == (IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
