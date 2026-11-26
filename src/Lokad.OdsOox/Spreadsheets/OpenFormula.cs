@@ -172,6 +172,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "XNPV" => CompileXnpv(call),
                         "FVSCHEDULE" => CompileFutureValueSchedule(call),
                         "SEARCH" => CompileSearch(call),
+                        "FIND" => CompileFind(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
@@ -192,11 +193,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IFERROR" => CompileComposedIfError(call),
                         "ISNUMBER" when InnermostMappedCall() is { Name: Unique, Arguments.Count: 0 } => CompileUniqueNumericPredicate(call),
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
+                        "CHOOSE" when InFindOperand() => CompileFindChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
                         _ when ComposesNativeArguments(call.Name) || ComposesNumeralArguments(call.Name)
                             || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
+                        "IFNA" when InFindOperand() => CompileComposedIfError(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "MDETERM" or "MINVERSE" => CompileSquareMatrix(call),
                         "MMULT" => CompileMatrixProduct(call),
@@ -429,8 +432,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var closesBracket = literal.Contains(']');
                 var colonComma = literal.Contains(":,", StringComparison.Ordinal);
                 var regex = (opensBracket || closesBracket || colonComma) && frames.Exists(static frame => frame.Mapped?.Name == LibreOfficeRegex);
-                var escapeClosing = closesBracket && (regex || InTextSplit());
-                if (escapeClosing || opensBracket && (regex || InTextDelimiter()) || regex && colonComma)
+                var find = (opensBracket || closesBracket) && InFindOperand();
+                var escapeClosing = closesBracket && (regex || find || InTextSplit());
+                if (escapeClosing || opensBracket && (regex || find || InTextDelimiter()) || regex && colonComma)
                 {
                     var escaped = regex ? EscapeRegexWorkbookLiteral(literal) : EscapeFormulaBrackets(literal, escapeClosing);
                     Add("(" + escaped + ")");
@@ -540,7 +544,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
-                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex
+                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND"
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function);
@@ -561,6 +565,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
+                composedBranch |= function == "CHOOSE" && InFindOperand();
                 composedBranch |= ComposesNumeralArguments(function) && HasNumeralSyntax();
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesNumeralArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative

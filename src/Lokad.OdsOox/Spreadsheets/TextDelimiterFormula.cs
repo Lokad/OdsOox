@@ -261,8 +261,11 @@ internal sealed partial class OpenFormula
         => $"EXACT(MID({haystack},{positions},{widths}),{searchable})*({widths}>0)";
 
     private static string BindDelimiterText(LetScope scope, string stem, string raw)
+        => BindCalcText(scope, stem, raw, pointwise: false);
+
+    private static string BindCalcText(LetScope scope, string stem, string raw, bool pointwise)
     {
-        var numeric = BindCalcNumberText(scope, stem, raw, pointwise: false);
+        var numeric = BindCalcNumberText(scope, stem, raw, pointwise);
         return scope.Bind(stem + "text",
             $"IF(ISBLANK({raw}),\"\",IF(ISLOGICAL({raw}),IF({raw},\"1\",\"0\"),IF(ISNUMBER({raw}),{numeric},{raw}&\"\")))");
     }

@@ -798,6 +798,9 @@ and 3-D criteria ranges require loss permission.
 `SEARCH` takes scalar needle, text and optional start. Literal mode escapes
 live wildcards. Wildcard mode shares the criteria tokens. Regex mode accepts
 literals and whole `\Q…\E` quotations. Other regex requires loss permission.
+`FIND` searches literal text case-sensitively and counts character positions
+from one. Empty needles return `#VALUE!`. Logicals coerce to `1` or `0` in
+text arguments. Authored array results apply these rules at each position.
 `LEN`, `LEFT`, `RIGHT`, `MID`, `REPLACE`, `FIND` and `SEARCH` request Excel
 Compatibility Version 2 so supplementary characters count once. Older Excel
 can count them twice.

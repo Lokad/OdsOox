@@ -16,6 +16,7 @@ internal sealed partial class OpenFormula
         public string? ArrayEagerError { get; init; }
         public string? ReferenceResult { get; init; }
         public string? LiteralErrorResult { get; init; }
+        public FindOperands? FindInputs { get; init; }
     }
     private readonly record struct LetDeclaration(string Name, string Value)
     {
@@ -27,7 +28,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool InLetComposition() => composeMatrix || frames.Exists(frame => frame.Mapped is { } call
-        && (call.Name is "DATE" or "DATEDIF" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate or LibreOfficeRegex
+        && (call.Name is "DATE" or "DATEDIF" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate or LibreOfficeRegex or "FIND"
             || IsBusinessDayFunction(call.Name) || IsCalcCalendarAddIn(call.Name)
             || call.Name is "MODE" or "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
             || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
@@ -277,7 +278,7 @@ internal sealed partial class OpenFormula
             whenTrue ??= GeneratedLetArithmetic(call.Arguments[1]);
             whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]);
         }
-        if (predicate is null && (whenTrue is null && whenFalse is null && !InRegexTextOperand()
+        if (predicate is null && (whenTrue is null && whenFalse is null && !InRegexTextOperand() && !InFindOperand()
                 || !IsScalarTest(call.Arguments[0]))) { return original; }
         call.GeneratedLet = ComposeConditional(call, predicate, whenTrue, whenFalse, classifyType: false);
         return original;
@@ -290,7 +291,7 @@ internal sealed partial class OpenFormula
         if (requiredBindings > MaxLetBindings) { return null; }
 
         var sheetSelection = !classifyType && InReferenceQueryBranch() && !InArrayCalculation();
-        var trackReference = !classifyType && InRegexTextOperand();
+        var trackReference = !classifyType && (InRegexTextOperand() || InFindOperand());
         var compact = CompactCalendarBindings(call);
         return Compose(compact) ?? (compact ? null : Compose(true));
 
@@ -362,26 +363,38 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private string CompileComposedIfError(MappedCall call)
+    private string? CompileComposedIfError(MappedCall call)
     {
-        var original = TokenText((call.Opening, tokens.Count)) + ")";
-        if (call.Arguments.Count != 2 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
+        var onlyNotAvailable = call.Name == "IFNA";
+        var function = onlyNotAvailable ? "_xlfn.IFNA" : "IFERROR";
+        var test = onlyNotAvailable ? "ISNA" : "ISERROR";
+        var original = onlyNotAvailable ? CompileNativeScalar(call, 2, function) : TokenText((call.Opening, tokens.Count)) + ")";
+        if (original is null || call.Arguments.Count != 2 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
         var value = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
         var fallback = GeneratedLetOperand(call.Arguments[1]) ?? GeneratedLetArithmetic(call.Arguments[1]);
-        if (value is null && fallback is null) { return original; }
+        var trackReference = InFindOperand();
+        if (value is null && fallback is null && !trackReference) { return original; }
         List<LetDeclaration> declarations = [];
         if (value is { } primary) { declarations.AddRange(primary.Program.Declarations); }
         var operand = value?.Result ?? Argument(call.Arguments[0]);
-        if (fallback is { } alternate)
+        if (fallback is not null || trackReference)
         {
             var name = CalendarPrefix(call, "_xlpm.fe.", true) + "value";
             declarations.Add(new(name, operand));
             operand = name;
-            AppendGuardedBindings(declarations, alternate.Program, $"ISERROR({name})");
+            if (fallback is { } alternate) { AppendGuardedBindings(declarations, alternate.Program, $"{test}({name})"); }
         }
         if (declarations.Count <= MaxLetBindings)
-        { call.GeneratedLet = new(declarations, $"IFERROR({operand},{fallback?.Result ?? Argument(call.Arguments[1])})"); }
+        {
+            var reference = trackReference ? $"IF({test}({operand}),{Reference(fallback, 1)},{Reference(value, 0)})" : null;
+            var literal = trackReference ? $"IF({test}({operand}),{Literal(fallback, 1)},{Literal(value, 0)})" : null;
+            call.GeneratedLet = new(declarations, $"{function}({operand},{fallback?.Result ?? Argument(call.Arguments[1])})")
+                { ReferenceResult = reference, LiteralErrorResult = literal };
+        }
         return original;
+
+        string Reference(LetOperand? source, int index) => source?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[index], includeAreas: true);
+        string Literal(LetOperand? source, int index) => source?.Program.LiteralErrorResult ?? (IsLiteralOperandError(call.Arguments[index]) ? "TRUE()" : "FALSE()");
     }
 
     private string CompileComposedNative(MappedCall call, string name, string original)

@@ -13,7 +13,7 @@ public sealed class UnicodeTextPositionTests
     [InlineData("RIGHT([.B1];[.C1])", "RIGHT(B1,C1)")]
     [InlineData("MID([.B1];[.C1];1)", "MID(B1,C1,1)")]
     [InlineData("REPLACE([.B1];[.C1];1;\"z\")", "REPLACE(B1,C1,1,\"z\")")]
-    [InlineData("FIND([.B1];[.C1];[.D1])+2", "FIND(B1,C1,D1)+2")]
+    [InlineData("FIND(\"a\";\"a😀a\";1.9999999999999998)", "FIND(\"a\",\"a😀a\")")]
     public async Task TextPositionFunctionsRequestVersionTwoAndKeepTheirLiveOperands(string authored, string expected)
     {
         using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "float", "42"), "");
