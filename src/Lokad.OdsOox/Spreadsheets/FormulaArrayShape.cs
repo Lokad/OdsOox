@@ -42,6 +42,9 @@ internal sealed partial class OpenFormula
 
     private static string ScalarResultError(string value) => $"IF(IFERROR(ROWS({value})*COLUMNS({value}),1)=1,{value},0)";
 
+    private static string PreserveSingletonMatrix(string matrix)
+        => $"IF(IFERROR(ROWS({matrix})*COLUMNS({matrix}),1)=1,IF(_xlfn.SEQUENCE(1)>0,{matrix},0),{matrix})";
+
     private string BindReductionOperand(LetScope scope, string stem, (int Start, int End) argument, LetOperand? generated)
     {
         if (generated is not { } operand) { return scope.Bind(stem, TokenText(argument)); }

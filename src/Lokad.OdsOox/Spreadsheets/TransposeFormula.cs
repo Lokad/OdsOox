@@ -57,8 +57,7 @@ internal sealed partial class OpenFormula
         // Excel can collapse a singleton transpose to a scalar, including a
         // scalar error. Calc keeps the one-element matrix visible to consumers.
         var matrix = scope.Bind("matrix", result);
-        var singleton = $"IFERROR(ROWS({matrix})*COLUMNS({matrix}),1)=1";
-        var translated = scope.Finish(call, $"IF({singleton},IF(_xlfn.SEQUENCE(1)>0,{matrix},0),{matrix})");
+        var translated = scope.Finish(call, PreserveSingletonMatrix(matrix));
         CheckNesting(translated, call.Name);
         return translated;
     }

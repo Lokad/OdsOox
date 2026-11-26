@@ -76,6 +76,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         requiresSingleCellArray = false;
         arrayRequiringMatrixFunction = null;
         transposesPossibleBlanks = false;
+        filtersPossibleBlanks = false;
         ordinaryIndexArithmetic = false;
         hasPermutationProduct = false;
         this.authoredArray = authoredArray;
@@ -199,6 +200,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "MUNIT" => CompileMatrixUnit(call),
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
+                        Filter => CompileFilter(call),
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
                         "CHAR" or "CODE" => CompileByteCharacter(call),
@@ -572,11 +574,18 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (operand || frames.Count != 1) { Invalid(); }
         if (arrayRequiringMatrixFunction is { } matrixFunction && hasUnreducedArea)
         {
-            var subject = matrixFunction is "MMULT" or "TRANSPOSE" or "FREQUENCY" ? matrixFunction : "A computed " + matrixFunction + " operand";
+            var subject = matrixFunction switch
+            {
+                "MMULT" or "TRANSPOSE" or "FREQUENCY" => matrixFunction,
+                Filter => "FILTER",
+                _ => "A computed " + matrixFunction + " operand"
+            };
             return Unsupported(subject + " requires array evaluation, which would change a neighboring range or name's scalar intersection.");
         }
         if (transposesPossibleBlanks)
         { context.Unsupported("TRANSPOSE can return blank cells from this operand. The live target formula represents these as empty text."); }
+        if (filtersPossibleBlanks)
+        { context.Unsupported("FILTER can return blank cells from its data or fallback. The live target formula represents these as empty text."); }
         ReducePower(frames[0], ref callSequence);
         ReduceScalarComparison(frames[0], wholeFormula: true);
         if (unqualifiedCaseComparison)
