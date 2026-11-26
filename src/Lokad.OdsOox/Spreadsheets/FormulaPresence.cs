@@ -126,7 +126,7 @@ internal sealed partial class OpenFormula
             var operand = TokenText((start, end));
             // A direct cell can be inspected without moving its reference through
             // a guarded LET binding, which Calc evaluates as a value.
-            if (end == start + 1 && IsFormulaPresenceReferenceAtom(tokens[start]))
+            if (end == start + 1 && IsReferenceAtom(tokens[start]))
             { return new(new([], FormulaPresenceCode(operand, operand)), false); }
 
             var value = NextVariableBalanceBinding();
@@ -144,14 +144,14 @@ internal sealed partial class OpenFormula
         return generated.Result;
     }
 
-    private static bool IsFormulaPresenceReferenceAtom(Token token)
+    private static bool IsReferenceAtom(Token token)
         => token.Area is not null || IsName(token.Text[0] == '\'' ? token.Text[(token.Text.LastIndexOf('!') + 1)..] : token.Text);
 
     private bool IsNamedFormulaPresenceIndexSource(MappedCall call)
     {
         if (call.WorksheetIndex != WorksheetIndexUse.FormulaStatus) { return false; }
         var (start, end) = Unwrap(call.Arguments[0]);
-        return end == start + 1 && tokens[start].Area is null && IsFormulaPresenceReferenceAtom(tokens[start]);
+        return end == start + 1 && tokens[start].Area is null && IsReferenceAtom(tokens[start]);
     }
 
     private static string FormulaPresenceCode(string value, string reference)

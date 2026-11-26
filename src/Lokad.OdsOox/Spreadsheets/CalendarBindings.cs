@@ -21,7 +21,7 @@ internal sealed partial class OpenFormula
         public string Result => Negative ? "-(" + Program.Result + ")" : Program.Result;
     }
 
-    private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
+    private bool InLetComposition() => composeDeterminant || frames.Exists(frame => frame.Mapped is { } call
         && (call.Name is "DATE" or "DATEDIF" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate
             || IsBusinessDayFunction(call.Name) || IsCalcCalendarAddIn(call.Name)
             || call.Name is "MODE" or "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
@@ -32,7 +32,7 @@ internal sealed partial class OpenFormula
             || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || IsDistributionFunction(call.Name)
             || ComposesNativeArguments(call.Name)
             || ComposesNumeralArguments(call.Name) || IsNumeralFunction(call.Name)
-            || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT"));
+            || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT" or "MDETERM"));
 
     private static bool ComposesNativeArguments(string name)
         => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN"

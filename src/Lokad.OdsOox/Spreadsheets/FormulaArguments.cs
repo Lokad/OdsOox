@@ -162,7 +162,7 @@ internal sealed partial class OpenFormula
         // reference handling there without changing the admission of array operands.
         var financeIndexSelection = call.Name == "INDEX" && expression.StartsWith("INDEX(", StringComparison.Ordinal)
             && IsFinanceIndexSelection(call);
-        var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
+        var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeDeterminant || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
         string? referenceTest = null;
         if (mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer)
@@ -179,7 +179,7 @@ internal sealed partial class OpenFormula
             || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation || numericRadixFallback || IsSignedRadixFunction(call.Name) && call.Name.EndsWith("DEC", StringComparison.Ordinal)
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"
-                or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE",
+                or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE" or "MDETERM",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
@@ -568,7 +568,7 @@ internal sealed partial class OpenFormula
             call.GeneratedLet = program with { Result = $"({program.Result}=1)" };
             return $"({test}=1)";
         }
-        var atom = end == start + 1 && IsFormulaPresenceReferenceAtom(tokens[start]);
+        var atom = end == start + 1 && IsReferenceAtom(tokens[start]);
         // INDEX with zero positions keeps the operand's extent and gives Excel a
         // reference-capable argument even when the expression evaluates to a value.
         if (!atom && !operand.StartsWith("INDEX(", StringComparison.Ordinal)) { operand = $"INDEX({operand},0,0)"; }
