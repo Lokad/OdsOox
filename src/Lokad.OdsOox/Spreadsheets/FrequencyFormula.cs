@@ -7,6 +7,8 @@ internal sealed partial class OpenFormula
         RequireArguments(call, 2);
         var data = call.Arguments[0];
         var bins = call.Arguments[1];
+        if (call.HasNestedReferenceOperator)
+        { return UnsupportedReference("FREQUENCY requires reference lists to occupy a complete argument."); }
         if (HasThreeDimensionalMatrixOperand(data) || HasThreeDimensionalMatrixOperand(bins))
         { return UnsupportedReference("FREQUENCY has no qualified mapping for three-dimensional worksheet ranges."); }
         if (namedDefinition || validationRange)
@@ -17,8 +19,10 @@ internal sealed partial class OpenFormula
         arrayRequiringMatrixFunction ??= call.Name;
         requiresSingleCellArray = true;
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.fr.", nested: true), nested: true);
-        var limits = BindNumbers(bins, "b");
-        var values = BindNumbers(data, "d");
+        var limits = BindSequence(bins, "b");
+        if (limits is null) { return null; }
+        var values = BindSequence(data, "d");
+        if (values is null) { return null; }
         var binErrors = scope.Bind("be", $"ISERROR({limits})");
         var hasBinError = scope.Bind("beany", $"SUMPRODUCT(--{binErrors})>0");
         var columns = scope.Bind("cols", $"IFERROR(COLUMNS({limits}),1)");
@@ -56,6 +60,48 @@ internal sealed partial class OpenFormula
         var result = scope.Finish(call, $"IF(OR({invalidBins},{dataError}),{frequency},IF({binCount}=0,_xlfn.SEQUENCE(1,1,{count},0),IF({emptyData},0*{ordered},{ordered})))");
         CheckNesting(result, call.Name);
         return result;
+
+        string? BindSequence((int Start, int End) argument, string stem)
+        {
+            if (tokens.FindIndex(argument.Start, argument.End - argument.Start, static token => token.UnionOperator) < 0)
+            { return BindNumbers(argument, stem); }
+
+            List<string> columns = [];
+            List<string> errors = [];
+            long cells = 0;
+            foreach (var (begin, end, nestedUnion) in SampleMembers(argument))
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (nestedUnion || end != begin + 1 || tokens[begin].Area is not { } area)
+                { return UnsupportedReference("FREQUENCY requires separate bracketed worksheet references in a reference list."); }
+                var height = area.First.Row == 0 ? SheetGeometry.MaxRows : Math.Abs(area.Last.Row - area.First.Row) + 1;
+                var width = area.First.Column == 0 ? SheetGeometry.MaxColumns : Math.Abs(area.Last.Column - area.First.Column) + 1;
+                cells += (long)height * width;
+                if (cells > SheetGeometry.MaxRows)
+                { return UnsupportedReference("A stacked FREQUENCY reference list exceeds the XLSX array row bound."); }
+
+                var member = stem + Dimension(columns.Count + 1);
+                var numbers = BindNumbers((begin, end), member);
+                var clean = $"IFERROR({numbers},\"\")";
+                if (IsSingleCell(area))
+                {
+                    errors.Add(numbers);
+                    columns.Add(clean);
+                    continue;
+                }
+                var rows = BindOperandExtent(scope, member + "r", "ROWS", numbers, null);
+                var cols = BindOperandExtent(scope, member + "c", "COLUMNS", numbers, null);
+                var error = BindFirstColumnError(scope, numbers, rows, cols, $"SUMPRODUCT(--ISERROR({numbers}))>0", "0", member);
+                errors.Add(scope.Bind(member + "e", error));
+                columns.Add($"_xlfn.TOCOL({clean},0,TRUE())");
+            }
+
+            // Inspect each member in source order before stacking its values.
+            // A scalar error passed through VSTACK can obscure the original error in Calc.
+            var firstError = scope.Bind(stem + "error", FirstExpressionError(errors));
+            var stacked = "_xlfn.VSTACK(" + string.Join(',', columns) + ")";
+            return scope.Bind(stem, $"IF(ISERROR({firstError}),{firstError},{stacked})");
+        }
 
         string BindNumbers((int Start, int End) argument, string stem)
         {

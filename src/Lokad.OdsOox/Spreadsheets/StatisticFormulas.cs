@@ -48,28 +48,8 @@ internal sealed partial class OpenFormula
     private List<StatisticSample>? StatisticSamples(string function, (int Start, int End) argument)
     {
         List<StatisticSample> samples = [];
-        Stack<(int Start, int End)> pending = new();
-        pending.Push(argument);
-        while (pending.TryPop(out var part))
+        foreach (var (start, end, nestedUnion) in SampleMembers(argument))
         {
-            var (start, end) = Unwrap(part);
-            var memberEnd = end;
-            var depth = 0;
-            var nestedUnion = false;
-            for (var index = end - 1; index >= start; index--)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                var token = tokens[index];
-                if (token.Text == ")") { depth++; }
-                else if (token.Text.EndsWith('(')) { depth--; }
-                else if (token.UnionOperator)
-                {
-                    if (depth != 0) { nestedUnion = true; continue; }
-                    pending.Push((index + 1, memberEnd));
-                    memberEnd = index;
-                }
-            }
-            if (memberEnd != end) { pending.Push((start, memberEnd)); continue; }
             if (nestedUnion)
             { Unsupported(function + " requires separate sample areas. A union embedded in another sample expression is omitted."); return null; }
 
@@ -97,6 +77,34 @@ internal sealed partial class OpenFormula
         }
         if (samples.Count == 1) { samples[0] = samples[0] with { Expression = StatisticData(argument, coerceText: false) }; }
         return samples;
+    }
+
+    private IEnumerable<(int Start, int End, bool NestedUnion)> SampleMembers((int Start, int End) argument)
+    {
+        Stack<(int Start, int End)> pending = new();
+        pending.Push(argument);
+        while (pending.TryPop(out var part))
+        {
+            var (start, end) = Unwrap(part);
+            var memberEnd = end;
+            var depth = 0;
+            var nestedUnion = false;
+            for (var index = end - 1; index >= start; index--)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var token = tokens[index];
+                if (token.Text == ")") { depth++; }
+                else if (token.Text.EndsWith('(')) { depth--; }
+                else if (token.UnionOperator)
+                {
+                    if (depth != 0) { nestedUnion = true; continue; }
+                    pending.Push((index + 1, memberEnd));
+                    memberEnd = index;
+                }
+            }
+            if (memberEnd != end) { pending.Push((start, memberEnd)); continue; }
+            yield return (start, end, nestedUnion);
+        }
     }
 
     private string? CompileTrimmedMean(MappedCall call, string fraction)

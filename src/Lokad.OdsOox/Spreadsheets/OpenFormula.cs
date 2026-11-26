@@ -309,8 +309,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 else if (c is '~' or ':' or '!' && ReferenceQueryConsumer(throughIndex: false) is { } referenceQuery)
                 { referenceQuery.HasNestedReferenceOperator = true; }
-                else if (c == '~' && ReferenceQueryConsumer(throughIndex: true) is { Name: "AREAS" } areaQuery)
-                { areaQuery.HasNestedReferenceOperator = true; }
+                else if (c == '~' && consumer?.Name != "FREQUENCY"
+                    && ReferenceQueryConsumer(throughIndex: true, includeFrequency: true) is { Name: "AREAS" or "FREQUENCY" } listQuery)
+                { listQuery.HasNestedReferenceOperator = true; }
                 if (consumer is not null && IsNumeralFunction(consumer.Name) && c is ':' or '!' && !ReducesArea())
                 { return Unsupported(consumer.Name + " requires bracketed areas. Explicit range and intersection operators have no qualified mapping."); }
                 if (consumer is not null && InFormulaPresenceBranch())
@@ -327,8 +328,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InExtendedLookupScalarArgument() && !ReducesArea())
                 { return Unsupported("Extended lookup keys and fallbacks require scalar values. Explicit reference operators have no qualified mapping."); }
-                // Reference queries consume the list operator before emitting XLSX.
-                if (c == '~' && !IsReferenceQuery(consumer?.Name))
+                // These consumers read the list operator before emitting XLSX.
+                if (c == '~' && consumer?.Name != "FREQUENCY" && !IsReferenceQuery(consumer?.Name))
                 {
                     if (consumer is not null && HasMatrixOperands(consumer.Name))
                     { return Unsupported(consumer.Name + " requires a rectangular operand. Reference unions have no qualified mapping."); }

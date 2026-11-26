@@ -611,8 +611,11 @@ The first duplicate bin takes the count for that boundary. Referenced blanks
 and text are skipped, logicals count as 1/0, and bin errors precede data
 errors. An empty bin sequence returns one count. Authored arrays keep their
 fixed result rectangles. Recalculation uses `LET` and dynamic array functions.
-Explicit horizontal bins, 3-D references and unions require loss permission,
-as do calls inside defined expressions or validation rules.
+Either argument may be a list of bracketed worksheet references. Areas
+are read in source order, including repeated areas and areas on different
+sheets. A list exceeding one XLSX column requires loss permission. So do
+standalone horizontal bins, 3-D areas, computed members of a reference
+list, and calls inside defined expressions or validation rules.
 
 Excel numeric aggregates usually skip referenced blanks, text and logicals.
 Direct logicals and numeric text coerce, and errors propagate. Functions ending

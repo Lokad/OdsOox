@@ -50,10 +50,28 @@ public sealed class FrequencyFormulaTests
     }
 
     [Theory]
+    [InlineData("FREQUENCY([.A2]~[.C2];[.B2:.B3])", "_xlfn.VSTACK(IFERROR(")]
+    [InlineData("ROWS(FREQUENCY([.A2:.A4];(([.B2:.C3]~[.B2])~[.B4])))", "_xlfn.TOCOL(IFERROR(")]
+    public async Task ReferenceListsStayLiveWithoutNativeUnionSyntax(string source, string marker)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "17"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formula = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Contains(marker, formula.Value, StringComparison.Ordinal);
+            Assert.Contains("FREQUENCY(", formula.Value, StringComparison.Ordinal);
+            Assert.DoesNotContain("~", formula.Value, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
     [InlineData("FREQUENCY([.A2:.A4])", ConversionFailure.InvalidInput)]
     [InlineData("FREQUENCY([.A2:.A4];[.B2:.D2])", ConversionFailure.UnsupportedContent)]
     [InlineData("FREQUENCY([.A2:.A4];{1;2})", ConversionFailure.UnsupportedContent)]
-    [InlineData("FREQUENCY([.A2]~[.C2];[.B2:.B3])", ConversionFailure.UnsupportedContent)]
+    [InlineData("FREQUENCY(IF(TRUE();[.A2]~[.C2];[.B2]);[.B2:.B3])", ConversionFailure.UnsupportedContent)]
+    [InlineData("FREQUENCY([.A2]~42;[.B2:.B3])", ConversionFailure.UnsupportedContent)]
+    [InlineData("FREQUENCY([.A:.A]~[.A2];[.B2:.B3])", ConversionFailure.UnsupportedContent)]
     [InlineData("FREQUENCY([.$A$2:$Other.$A$4];[.B2:.B4])", ConversionFailure.UnsupportedContent)]
     [InlineData("SUM(FREQUENCY([.A2:.A4];[.B2:.B4]))+[.D2:.D4]", ConversionFailure.UnsupportedContent)]
     public async Task DiagnosesMalformedCallsAndUnqualifiedArrayContexts(string source, ConversionFailure failure)

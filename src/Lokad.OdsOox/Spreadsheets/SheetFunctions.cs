@@ -16,13 +16,16 @@ internal sealed partial class OpenFormula
     private bool InReferenceQueryBranch() => ReferenceQueryConsumer(throughIndex: false) is not null;
 
     private MappedCall? ReferenceQueryConsumer(bool throughIndex)
+        => ReferenceQueryConsumer(throughIndex, includeFrequency: false);
+
+    private MappedCall? ReferenceQueryConsumer(bool throughIndex, bool includeFrequency)
     {
         for (var index = frames.Count - 1; index >= 0; index--)
         {
             var frame = frames[index];
             if (!frame.Function) { continue; }
             var name = frame.Mapped?.Name;
-            if (IsReferenceQuery(name)) { return frame.Mapped; }
+            if (IsReferenceQuery(name) || includeFrequency && name == "FREQUENCY") { return frame.Mapped; }
             if (name is "IFERROR" or "IFNA" || name is "IF" or "CHOOSE" && frame.Separators > 0) { continue; }
             // INDEX consumes a reference in its first argument. Selection
             // positions may use scalar names independently of that reference.
