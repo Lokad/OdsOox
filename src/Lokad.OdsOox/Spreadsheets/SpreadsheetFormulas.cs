@@ -97,10 +97,11 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         void Unmapped(string message) { compiler.MatchingEnabled = false; context.Unsupported(message); }
     }
 
-    public CompiledValidationFormula? CompileValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
+    public CompiledValidationFormula? CompileValidationFormula(string source, string basis, ValidationFormulaKind kind,
+        Func<string, string?> resolveName, Func<string, string>? defineOffsetGeometry = null)
     {
         if (!TryValidationBase(basis, out _)) { return null; }
-        var expression = compiler.TranslateValidationFormula(source, basis, kind, resolveName);
+        var expression = compiler.TranslateValidationFormula(source, basis, kind, resolveName, defineOffsetGeometry);
         if (expression is not null && compiler.RelativeBaseSheet is { } sheet) { RequireBase(sheet); }
         return expression;
     }

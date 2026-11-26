@@ -24,7 +24,8 @@ internal sealed partial class OpenFormula
             var argument = arguments[index];
             if (HasCalcArrayArgument(argument))
             { return UnsupportedReference("OFFSET positions and dimensions require scalar operands."); }
-            translated[index] = CompilePosition(argument, index);
+            if (CompilePosition(argument, index) is not { } position) { return null; }
+            translated[index] = position;
         }
 
         var expression = NativeCall(call.Name, translated);
@@ -42,7 +43,7 @@ internal sealed partial class OpenFormula
                 : a.Column != 0 && a.Column == b.Column && a.FixedColumn == b.FixedColumn;
         }
 
-        string CompilePosition((int Start, int End) argument, int index)
+        string? CompilePosition((int Start, int End) argument, int index)
         {
             var dimension = index > 2;
             if (argument.Start == argument.End) { return dimension ? "" : "0"; }
@@ -80,7 +81,6 @@ internal sealed partial class OpenFormula
             }
 
             // Keep OFFSET outside LET so its consumers receive a reference.
-            usesOffsetArgumentScope = true;
             var scope = new LetScope(CalendarPrefix(call, "_xlpm.of." + Dimension(index) + ".", nested: true), false);
             if (operand is { } generated)
             {
@@ -94,6 +94,13 @@ internal sealed partial class OpenFormula
             var value = scope.Bind("v", OffsetLogicals(raw, $"1*({raw})"));
             var result = OffsetPosition(value, dimension, bound, scope);
             var formula = scope.Finish(result, logical: false, out _);
+            if (validationOffsetList)
+            {
+                if (NameValidationOffsetGeometry(formula) is not { } helper) { return null; }
+                laterErrors.Add($"ISERROR({helper})");
+                return helper;
+            }
+            usesOffsetArgumentScope = true;
             laterErrors.Add(operand?.Program.OffsetErrorProbe ?? $"ISERROR({formula})");
             return formula;
         }

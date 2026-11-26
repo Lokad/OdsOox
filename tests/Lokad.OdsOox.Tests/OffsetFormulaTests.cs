@@ -106,16 +106,94 @@ public sealed class OffsetFormulaTests
     }
 
     [Fact]
-    public async Task OffsetListWithLetGeometryRequiresLossPermission()
+    public async Task ComputedOffsetListUsesEachBindingSheetForItsGeometry()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """
             <table:content-validations>
-              <table:content-validation table:name="List"
-                table:condition="of:cell-content-is-in-list(OFFSET([.A1];0;0;IF([$Entry.$D$1]&gt;2;3;2);1))"/>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$D$2"
+                table:condition="of:cell-content-is-in-list(OFFSET([.A2];0;0;IF([.A$8]&gt;2;3;2);1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Choices">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:table-row table:number-rows-repeated="2">
+                <table:table-cell table:number-columns-repeated="3"/>
+                <table:table-cell table:number-columns-repeated="2" table:content-validation-name="List"/>
+              </table:table-row>
+            </table:table>
+            <table:table table:name="Reserve">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:table-row>
+                <table:table-cell table:number-columns-repeated="4"/>
+                <table:table-cell table:content-validation-name="List"/>
+              </table:table-row>
+            </table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            const string helper = "_OdsOox.ValidationRange1.Geometry1";
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var definitions = workbook.Descendants(s + "definedName").ToArray();
+            Assert.Equal(["1", "2"], definitions.Select(name => (string?)name.Attribute("localSheetId")));
+            Assert.All(definitions, definition =>
+            {
+                Assert.Equal(helper, (string?)definition.Attribute("name"));
+                Assert.StartsWith("_xlfn.LET(", definition.Value);
+                Assert.Contains("INDIRECT(IF(COLUMN()<=3,\"\",\"R8C[-3]\"),FALSE())", definition.Value);
+            });
+            var choices = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            var reserve = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet3.xml");
+            var shared = Assert.Single(choices.Descendants(s + "dataValidation"));
+            Assert.Equal("D2:E3", (string?)shared.Attribute("sqref"));
+            Assert.Equal($"OFFSET(A2,0,0,{helper},1)", shared.Element(s + "formula1")?.Value);
+            var single = Assert.Single(reserve.Descendants(s + "dataValidation"));
+            Assert.Equal("E2", (string?)single.Attribute("sqref"));
+            Assert.Equal($"OFFSET(B2,0,0,{helper},1)", single.Element(s + "formula1")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task AbsoluteComputedOffsetListKeepsAnInlineReferenceToTheScalarName()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$B$1"
+                table:condition="of:cell-content-is-in-list(OFFSET([$Data.$A$1];0;0;IF([$Entry.$C$1]&gt;2;3;2);1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Choices"><table:table-row>
+              <table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            const string helper = "_OdsOox.ValidationRange1.Geometry1";
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var name = Assert.Single(workbook.Descendants(s + "definedName"));
+            Assert.Equal("1", (string?)name.Attribute("localSheetId"));
+            Assert.Equal(helper, (string?)name.Attribute("name"));
+            Assert.Contains("'Entry'!$C$1", name.Value);
+            var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            var rule = Assert.Single(sheet.Descendants(s + "dataValidation"));
+            Assert.Equal($"OFFSET('Data'!$A$1,0,0,{helper},1)", rule.Element(s + "formula1")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task ComputedOffsetListWithRelativeGeometryOnAFixedSheetRequiresLossPermission()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$A$1"
+                table:condition="of:cell-content-is-in-list(OFFSET([.A1];0;0;IF([$Data.A$8]&gt;2;3;2);1))"/>
             </table:content-validations>
             <table:table table:name="Entry"><table:table-row>
               <table:table-cell table:content-validation-name="List"/>
             </table:table-row></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
             """);
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
     }

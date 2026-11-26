@@ -6,6 +6,8 @@ namespace Lokad.OdsOox;
 internal enum ValidationFormulaKind { ListReference, OffsetList, CellReference, ScalarExpression, DateExpression }
 internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.LocalValidationOffset First, OpenFormula.LocalValidationOffset Last)
 {
+    public bool UsesRangeSyntax => First != Last || First.FixedRow && First.Row == 0 || First.FixedColumn && First.Column == 0;
+
     public bool Fits(ValidationRange binding) => FitsEndpoint(First, binding) && FitsEndpoint(Last, binding);
 
     public string? Address(string sheet, ValidationRange binding)
@@ -13,9 +15,8 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
         if (!Fits(binding)) { return null; }
         var first = Endpoint(First);
         var last = First == Last ? first : Endpoint(Last);
-        var wholeAxis = First.FixedRow && First.Row == 0 || First.FixedColumn && First.Column == 0;
         var prefix = Sheet is not null && !string.Equals(Sheet, sheet, StringComparison.OrdinalIgnoreCase) ? OpenFormula.QuoteSheet(Sheet) + "!" : "";
-        return prefix + (First == Last && !wholeAxis ? first : first + ":" + last);
+        return prefix + (UsesRangeSyntax ? first + ":" + last : first);
 
         string Endpoint(OpenFormula.LocalValidationOffset offset)
         {
@@ -34,6 +35,7 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
 }
 internal readonly record struct CompiledValidationFormula(string Expression, bool UsesNumberCodePoints,
     WorksheetFormulaFeatures WorksheetFeatures, ValidationListRange? ListRange, IReadOnlyList<ValidationListRange>? OffsetRanges);
+internal readonly record struct ValidationGeometryName(string Name, string Expression);
 
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
 {
@@ -41,6 +43,8 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public string? PendingExpression { get; set; }
     public ValidationListRange? ListRange { get; set; }
     public IReadOnlyList<ValidationListRange>? OffsetRanges { get; set; }
+    public IReadOnlyList<ValidationGeometryName>? OffsetGeometry { get; set; }
+    public HashSet<int>? OffsetScopes { get; set; }
     public string? Basis { get; set; } = basis;
     public bool Scoped { get; } = scoped;
     public ValidationFormulaKind Kind { get; } = kind;
@@ -166,6 +170,7 @@ internal sealed partial class SpreadsheetValidations
             source = "IF(ISBLANK(" + self + ");" + (allowEmpty ? "TRUE()" : "FALSE()") + ";" + predicate + ")";
         }
         Dictionary<string, ReferencedValidationSource>? aliases = null;
+        List<ValidationGeometryName>? geometry = null;
         var compiled = formulas.CompileValidationFormula(source, basis, reference.Kind, identifier =>
         {
             // Keep name lookup at the rule's base without moving caller-relative
@@ -179,7 +184,7 @@ internal sealed partial class SpreadsheetValidations
                 aliases.Add(identifier, alias);
             }
             return SourceFormula(alias);
-        });
+        }, reference.Kind == ValidationFormulaKind.OffsetList ? DefineOffsetGeometry : null);
         var expression = compiled?.Expression;
         if (expression is not null)
         {
@@ -190,8 +195,18 @@ internal sealed partial class SpreadsheetValidations
         reference.WorksheetFeatures = compiled?.WorksheetFeatures ?? WorksheetFormulaFeatures.None;
         reference.ListRange = compiled?.ListRange;
         reference.OffsetRanges = compiled?.OffsetRanges;
+        reference.OffsetGeometry = geometry;
         reference.Expression = expression; reference.PendingExpression = null;
         characters = checked(characters - sourceLength);
+
+        string DefineOffsetGeometry(string expression)
+        {
+            geometry ??= [];
+            var name = reference.Name + ".Geometry" + (geometry.Count + 1).ToString(CultureInfo.InvariantCulture);
+            Retain(name.Length + (long)expression.Length + 32);
+            geometry.Add(new(name, expression));
+            return name;
+        }
     }
 
     public void CompleteReferences()
@@ -264,8 +279,21 @@ internal sealed partial class SpreadsheetValidations
         if (source is ReferencedValidationSource { ListRange: { } list } && list.Address(sheet, binding) is { } address)
         { return address; }
         source.Used = true;
-        if (source is ReferencedValidationSource { OffsetRanges: { } ranges } offset)
-        { return BindOffsetList(offset.Expression ?? throw new InvalidOperationException("A bound OFFSET list was not compiled."), ranges, sheet, binding); }
+        if (source is ReferencedValidationSource offset && (offset.OffsetRanges is not null || offset.OffsetGeometry is not null))
+        {
+            if (offset.OffsetGeometry is not null)
+            {
+                var index = workbook.IndexOfSheet(sheet);
+                if (index < 0) { context.Invalid("A validation binding's worksheet does not exist."); }
+                if (offset.OffsetScopes?.Contains(index) != true)
+                {
+                    Retain(32);
+                    (offset.OffsetScopes ??= []).Add(index);
+                }
+            }
+            var expression = offset.Expression ?? throw new InvalidOperationException("A bound OFFSET list was not compiled.");
+            return offset.OffsetRanges is { } ranges ? BindOffsetList(expression, ranges, sheet, binding) : expression;
+        }
         return SourceFormula(source);
     }
 
@@ -285,22 +313,35 @@ internal sealed partial class SpreadsheetValidations
             context.CancellationToken.ThrowIfCancellationRequested();
             addresses[i] = ranges[i].Address(sheet, binding) ?? throw new InvalidOperationException("An OFFSET list has an unvalidated binding.");
         }
+        return ReplaceOffsetReferences(expression, context, index => addresses[index])!;
+    }
+
+    internal static string? ReplaceOffsetReferences(string expression, ConversionContext context, Func<int, string?> resolve)
+    {
+        var marker = expression.IndexOf(OffsetReferenceStart);
+        if (marker < 0) { return expression; }
         var formula = new StringBuilder(expression.Length);
         var start = 0;
-        var marker = expression.IndexOf(OffsetReferenceStart);
         while (marker >= 0)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var end = expression.IndexOf(OffsetReferenceEnd, marker + 1);
             var index = int.Parse(expression.AsSpan(marker + 1, end - marker - 1), CultureInfo.InvariantCulture);
-            formula.Append(expression.AsSpan(start, marker - start)).Append(addresses[index]);
-            Bound(formula.Length, 8192, "A rebased OFFSET list exceeds the XLSX formula-length bound.");
+            if (resolve(index) is not { } address) { return null; }
+            formula.Append(expression.AsSpan(start, marker - start)).Append(address);
+            CheckLength();
             start = end + 1;
             marker = expression.IndexOf(OffsetReferenceStart, start);
         }
         formula.Append(expression.AsSpan(start));
-        Bound(formula.Length, 8192, "A rebased OFFSET list exceeds the XLSX formula-length bound.");
+        CheckLength();
         return formula.ToString();
+
+        void CheckLength()
+        {
+            if (formula.Length > 8192)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A rebased OFFSET list exceeds the XLSX formula-length bound."); }
+        }
     }
 
     private string SourceFormula(ValidationSource source)
@@ -326,7 +367,18 @@ internal sealed partial class SpreadsheetValidations
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (!reference.Used && reference.Parent?.Used != true) { continue; }
-            if (reference.OffsetRanges is not null) { continue; }
+            if (reference is { OffsetScopes: { } scopes, OffsetGeometry: { } geometry })
+            {
+                foreach (var scopeIndex in scopes)
+                {
+                    foreach (var helper in geometry)
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        yield return new(helper.Name, scopeIndex, helper.Expression);
+                    }
+                }
+            }
+            if (reference.OffsetRanges is not null || reference.OffsetGeometry is not null) { continue; }
             var expression = reference.Expression;
             if (expression is null) { context.Invalid("A bound validation source was not compiled."); }
             int? scope = null;
@@ -349,8 +401,10 @@ internal sealed partial class OpenFormula
     private bool validationDateExpression;
     private bool validationOffsetList;
     private List<ValidationListRange>? validationOffsetRanges;
+    private Func<string, string>? defineValidationOffsetGeometry;
 
-    public CompiledValidationFormula? TranslateValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
+    public CompiledValidationFormula? TranslateValidationFormula(string source, string basis, ValidationFormulaKind kind,
+        Func<string, string?> resolveName, Func<string, string>? defineOffsetGeometry)
     {
         if (kind == ValidationFormulaKind.DateExpression && !DateCalendarSupported)
         {
@@ -359,6 +413,7 @@ internal sealed partial class OpenFormula
         }
         validationRange = true;
         validationOffsetList = kind == ValidationFormulaKind.OffsetList;
+        defineValidationOffsetGeometry = defineOffsetGeometry;
         validationScalar = kind != ValidationFormulaKind.ListReference && !validationOffsetList;
         validationDateExpression = kind == ValidationFormulaKind.DateExpression;
         validationName = SpreadsheetValidations.RequiresExpressionCompilation(kind) ? resolveName : null;
@@ -369,11 +424,6 @@ internal sealed partial class OpenFormula
             if (validationOffsetList && (end != start + 1 || !tokens[start].Text.StartsWith("OFFSET(", StringComparison.Ordinal)))
             {
                 context.Unsupported("An OFFSET list must return a direct reference; the rule is omitted.");
-                return null;
-            }
-            if (validationOffsetList && usesOffsetArgumentScope)
-            {
-                context.Unsupported("An OFFSET list requiring LET for its positions or dimensions has no qualified native mapping.");
                 return null;
             }
             if (validationName is not null && end == start + 1 && tokens[start].Text.StartsWith('"'))
@@ -388,7 +438,29 @@ internal sealed partial class OpenFormula
         {
             validationRange = false; validationScalar = false; validationDateExpression = false;
             validationOffsetList = false; validationOffsetRanges = null; validationName = null;
+            defineValidationOffsetGeometry = null;
         }
+    }
+
+    private string? NameValidationOffsetGeometry(string formula)
+    {
+        if (HasMultipleOffsetScopes(formula))
+        { return UnsupportedReference("An OFFSET list argument with multiple LET scopes has no qualified native mapping."); }
+        var expression = SpreadsheetValidations.ReplaceOffsetReferences(formula, context, index =>
+        {
+            var range = validationOffsetRanges![index];
+            if (range.Sheet is not null) { return null; }
+            var last = range.UsesRangeSyntax ? range.Last : (LocalValidationOffset?)null;
+            var address = range.First.R1C1() + (last is { } end ? ":" + end.R1C1() : "");
+            return "INDIRECT(" + BoundNamedOffsetAddress(address, range.First, last) + ",FALSE())";
+        });
+        if (expression is null)
+        { return UnsupportedReference("An OFFSET list requiring LET and relative coordinates on a fixed worksheet has no qualified native mapping."); }
+        if (expression.Length > MaxFormulaLength) { Limit("An OFFSET list argument exceeds the XLSX formula-length bound."); }
+        CheckNesting(expression, "OFFSET list argument");
+        // Excel cannot evaluate LET inside formula1. Names on the binding sheet
+        // retain its caller worksheet while the native range formula stays inline.
+        return defineValidationOffsetGeometry!(expression);
     }
 
     private string BindValidationOffsetReference(string? sheet, LocalValidationOffset first, LocalValidationOffset last)

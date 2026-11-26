@@ -1131,9 +1131,11 @@ including invalid entries.
 
 An inline `OFFSET` list keeps live positions and sizes when at least one axis
 has a fixed size of one. Relative references use each binding's first cell and
-must fit its full rectangle. A binding that crosses the grid needs loss
-permission, as do positions or sizes translated with `LET` and other validation
-conditions containing `OFFSET`.
+must fit its full rectangle. Geometry translated with `LET` uses scalar names
+on the binding sheet. Multiple `LET` scopes in one argument and relative
+coordinates on a fixed sheet inside a `LET` argument need loss permission.
+Bindings that cross the grid and other `OFFSET` validation conditions also
+need loss permission.
 
 Typed rules also encode blank behavior.
 Explicit bases name existing cells and sheets. The default is A1 on the first
