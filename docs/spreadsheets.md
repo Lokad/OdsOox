@@ -736,60 +736,45 @@ reject nested `LET`.
 
 ### Criteria and lookup formulas
 
-Criteria functions use explicit worksheet ranges and literal predicates.
-Supported predicates include numbers, logicals, numeric comparisons, empty
-strings and whole-cell text equality or inequality. Single-cell array formulas
-distinguish number, text and logical types, blank matches and selected errors.
-Defined names, including validation helpers, require fixed worksheets and axes.
+Criteria take explicit ranges and literal numbers, logicals, numeric
+comparisons, empty strings or whole-cell text equality and inequality.
+Names and validation helpers need fixed sheets and axes. Single-cell
+arrays distinguish numeric, text, logical, blank and error matches.
 
-- `SUMIF` and `AVERAGEIF` size the value area from its top-left cell and the
-  criteria range, clipped to the grid. An omitted value area uses the criteria range.
-- `COUNTIFS`, `SUMIFS` and `AVERAGEIFS` AND up to 127 criteria pairs across
-  ranges with identical dimensions. `COM.MICROSOFT.MINIFS` and `COM.MICROSOFT.MAXIFS`
-  use the same range and predicate rules.
-- Conditional averages skip blanks, text (including empty and numeric strings)
-  and logical values. They propagate selected errors and give `#DIV/0!` without
-  a selected number. Calc can count logicals. `LET` evaluates the matching mask once.
-- `MINIFS` and `MAXIFS` skip blanks and text, count logicals as 1/0 and propagate
-  selected errors. They return zero when the selection has no number or logical.
+| Functions | Range and result rules |
+| --- | --- |
+| `SUMIF`, `AVERAGEIF` | Size the value area from its top-left cell and the criteria range, clipped to the grid. Default to the criteria range. |
+| `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS`, `COM.MICROSOFT.MAXIFS` | AND up to 127 pairs over ranges of equal shape. |
+| Conditional averages | Skip blanks, text and logicals. Propagate selected errors. No selected number gives `#DIV/0!`. Calc can count logicals. `LET` shares the match mask. |
+| `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. No selected number or logical gives zero. |
 
-`SEARCH` takes scalar needle, text and optional start. Literal mode escapes
-wildcards in live needles. Wildcard mode uses Excel's `*`, `?`, `~*`, `~?` and
-`~~`. Regex mode supports literal patterns and whole `\Q…\E` quotations.
-Active and dynamic regex require loss permission. Excel Compatibility Version 2
-supplies Unicode positions. Older Excel can count supplementary characters as two.
+Text criteria and lookup keys compare whole cells case-insensitively.
 
-Text criteria and lookup keys share these case-insensitive, whole-cell policies:
-
-| Source mode | Supported text |
+| Source mode | Supported text criteria and keys |
 | --- | --- |
 | Default ODF regex | Escaped punctuation is literal; regex operators require loss permission |
 | Literal | Punctuation is literal |
 | Wildcard | `*`, `?`, `~*`, `~?`, `~~`; active wildcards require **Microsoft 365** or equivalent `REGEXTEST` support |
 
-Logicals become `TRUE`/`FALSE`, and numbers use editor text conversion. Other
-tilde escapes, locale-dependent coercion, dynamic criteria, ordered text and
-three-dimensional criteria ranges are unsupported.
+Logicals become `TRUE`/`FALSE`. Numbers use editor text conversion. Other
+tilde escapes, locale-dependent coercion, dynamic criteria, ordered text
+and 3-D criteria ranges require loss permission.
 
-`MATCH`, `VLOOKUP` and `HLOOKUP` need explicit exact mode, bounded worksheet
-rectangles and literal numeric, logical or text keys. `MATCH` needs a row or
-column vector, including one cell. Single-cell array formulas choose the first
-typed match. They retain blank, empty-string, logical and error results across
-composed and repeated calls. Numeric and logical keys match numeric and logical
-values. Text keys match text.
+`SEARCH` takes scalar needle, text and optional start. Literal mode escapes
+live wildcards. Wildcard mode shares the criteria tokens. Regex mode accepts
+literals and whole `\Q…\E` quotations. Other regex requires loss permission.
+Excel Compatibility Version 2 counts supplementary characters once. Older
+Excel can count them twice.
 
-`VLOOKUP` and `HLOOKUP` accept live scalar result indexes. Fractional indexes
-round down. `LET` checks live table bounds and errors on invalid indexes.
-Direct multi-cell indexes require loss permission. Numeric text uses editor
-coercion. Unsupported lookup cases include keys needing numeric, logical, error
-or date coercion (including empty and digit-leading text), approximate and dynamic
-lookup, whole axes, three-dimensional areas and named lookup definitions.
+| Lookup | Qualified arguments and limits |
+| --- | --- |
+| `MATCH`, `VLOOKUP`, `HLOOKUP` | Explicit exact mode, bounded rectangles and literal numeric, logical or text keys. `MATCH` takes a row, column or cell. Single-cell arrays choose the first typed match and retain blank, empty-string, logical and error results through composition and repetition. Numbers and logicals share a match class. Text matches text. |
+| `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
+| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Live keys, bounded vectors and equal search/return dimensions for `XLOOKUP`. Exact or nearest matches use literal forward, reverse or binary mode. Binary search needs sorted keys. Wildcards, regex, named vectors and spills need loss permission. |
 
-`COM.MICROSOFT.XMATCH` and `COM.MICROSOFT.XLOOKUP` keep live keys and bounded
-row or column vectors in native scalar formulas. `XLOOKUP` needs equal search
-and return dimensions. Exact and nearest matches use literal forward, reverse
-or binary search modes. Binary search needs sorted keys. Wildcards, regex,
-named vectors and spill results require loss permission.
+Legacy lookups require loss permission for approximate or dynamic lookup,
+whole axes, 3-D areas, named lookup definitions and keys needing numeric,
+logical, error or date coercion, including empty or digit-leading text.
 
 ### Defined names and saved results
 
