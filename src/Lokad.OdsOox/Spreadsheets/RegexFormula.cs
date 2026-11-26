@@ -222,6 +222,11 @@ internal sealed partial class OpenFormula
     private static string RegexWorkbookString(string value)
     {
         var literal = "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
-        return literal.Contains('[') || literal.Contains(']') ? "(" + EscapeFormulaBrackets(literal, escapeClosing: true) + ")" : literal;
+        return literal.Contains('[') || literal.Contains(']') || literal.Contains(":,", StringComparison.Ordinal)
+            ? "(" + EscapeRegexWorkbookLiteral(literal) + ")" : literal;
     }
+
+    // Calc's XLSX LET importer can misread a colon followed by a comma in a string binding.
+    private static string EscapeRegexWorkbookLiteral(string literal) => EscapeFormulaBrackets(literal, escapeClosing: true)
+        .Replace(":,", "\"&CHAR(58)&\",", StringComparison.Ordinal);
 }

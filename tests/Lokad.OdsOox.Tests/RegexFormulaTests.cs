@@ -94,12 +94,72 @@ public sealed class RegexFormulaTests
     }
 
     [Theory]
+    [InlineData("[a-z&&[^b]]+", "(?:(?=")]
+    [InlineData("[[a-z]--[b]]+", "(?s:.))+")]
+    [InlineData("[[a]||[b]]", "\\|\\|")]
+    [InlineData("[\\Q^\\Ea]", "\\^a")]
+    public async Task WritesLiveSingleCharacterSetOperations(string pattern, string translated)
+    {
+        var formula = await ConvertFormula("[.D1];\"" + pattern + "\"");
+        Assert.Contains("D1", formula, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.REGEXEXTRACT(", formula, StringComparison.Ordinal);
+        Assert.Contains(translated, formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(99, true)]
+    [InlineData(100, false)]
+    public async Task AppliesTheIcuSetNestingBoundary(int depth, bool supported)
+    {
+        var arguments = "\"a\";\"" + new string('[', depth) + "a" + new string(']', depth) + "\"";
+        if (supported)
+        {
+            Assert.Contains("_xlfn.REGEXEXTRACT(", await ConvertFormula(arguments), StringComparison.Ordinal);
+        }
+        else
+        {
+            using var input = Input(Cell("of:=" + Alias + "(" + arguments + ")", "string", "cache"), "");
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        }
+    }
+
+    [Theory]
+    [InlineData(84, 0, true)]
+    [InlineData(84, 1, true)]
+    [InlineData(84, 2, false)]
+    [InlineData(85, 0, false)]
+    public async Task AppliesTheExcelSetGroupNestingBoundary(int sets, int captures, bool supported)
+    {
+        var pattern = new string('(', captures) + string.Concat(Enumerable.Repeat("[^a", sets))
+            + "b" + new string(']', sets) + new string(')', captures);
+        var arguments = "\"c\";\"" + pattern + "\"";
+        if (supported)
+        {
+            Assert.Contains("_xlfn.REGEXEXTRACT(", await ConvertFormula(arguments), StringComparison.Ordinal);
+        }
+        else
+        {
+            using var input = Input(Cell("of:=" + Alias + "(" + arguments + ")", "string", "cache"), "");
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        }
+    }
+
+    [Fact]
+    public async Task PreservesLiteralColonAndCommaInARegexBinding()
+    {
+        var formula = await ConvertFormula("\"a:,Z\";\"[:,]+\"");
+        Assert.Contains("\"a\"&CHAR(58)&\",Z\"", formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("\"text\"", ConversionFailure.InvalidInput)]
     [InlineData("[.D1:.D2];\"[0-9]+\"", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];[.E1]", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];\"[0-9]+\";[.E1]", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];\"(?i)STRASSE\"", ConversionFailure.UnsupportedContent)]
-    [InlineData("[.D1];\"[a-z&&[^b]]\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("[.D1];\"[a-z&&]\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("[.D1];\"[[a]--]\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("[.D1];\"[&&a]\"", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];\"a*?\";\"Z\";\"g\"", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];IF([.E1];[.F1];\"A\")", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];IF([.E1];\"(?i)STRASSE\";\"A\")", ConversionFailure.UnsupportedContent)]

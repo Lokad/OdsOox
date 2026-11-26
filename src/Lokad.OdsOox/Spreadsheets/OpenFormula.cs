@@ -428,11 +428,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var literal = source[start..position];
                 var opensBracket = literal.Contains('[');
                 var closesBracket = literal.Contains(']');
-                var regex = (opensBracket || closesBracket) && frames.Exists(static frame => frame.Mapped?.Name == LibreOfficeRegex);
+                var colonComma = literal.Contains(":,", StringComparison.Ordinal);
+                var regex = (opensBracket || closesBracket || colonComma) && frames.Exists(static frame => frame.Mapped?.Name == LibreOfficeRegex);
                 var escapeClosing = closesBracket && (regex || InTextSplit());
-                if (escapeClosing || opensBracket && (regex || InTextDelimiter()))
+                if (escapeClosing || opensBracket && (regex || InTextDelimiter()) || regex && colonComma)
                 {
-                    Add("(" + EscapeFormulaBrackets(literal, escapeClosing) + ")");
+                    var escaped = regex ? EscapeRegexWorkbookLiteral(literal) : EscapeFormulaBrackets(literal, escapeClosing);
+                    Add("(" + escaped + ")");
                     tokens[^1] = tokens[^1] with { ReturnsText = true, ComputedExtent = (1, 1), AuthoredLiteral = literal };
                 }
                 else { Add(literal); }

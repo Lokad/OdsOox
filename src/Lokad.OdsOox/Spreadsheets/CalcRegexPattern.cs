@@ -5,7 +5,7 @@ namespace Lokad.OdsOox;
 
 // Compile the portion of ICU's pattern dialect with a qualified Excel mapping.
 // Never evaluate authored regexes in the converter.
-internal sealed class CalcRegexPattern(string source, int maximumLength, CancellationToken cancellationToken)
+internal sealed partial class CalcRegexPattern(string source, int maximumLength, CancellationToken cancellationToken)
 {
     private const string Word = @"\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\x{200C}\x{200D}";
     private const string Space = @"\x{09}-\x{0D}\x{85}\p{Z}";
@@ -15,6 +15,7 @@ internal sealed class CalcRegexPattern(string source, int maximumLength, Cancell
     private const string FinalEnd = @"(?=(?:" + BeforeNewline + @")\z|\z)";
     private const string LineEnd = "(?=" + BeforeNewline + @"|\z)";
     private const string LineStart = @"(?:\A|(?:(?<=[\n" + Line + @"])|(?<=\r)(?!\n))(?!\z))";
+    private const int MaximumIcuParseDepth = 99;
 
     private readonly StringBuilder target = new(source.Length);
     private readonly HashSet<string> names = new(StringComparer.Ordinal);
@@ -66,7 +67,7 @@ internal sealed class CalcRegexPattern(string source, int maximumLength, Cancell
                     consumes = quantifiable = false;
                     break;
                 case '[':
-                    if (!ReadSet()) { return false; }
+                    if (!ReadSet(parents.Count)) { return false; }
                     break;
                 case '\\':
                     if (!ReadEscape(inSet: false, out _, out consumes)) { return false; }
@@ -186,6 +187,7 @@ internal sealed class CalcRegexPattern(string source, int maximumLength, Cancell
             if (!Take(':')) { return false; }
             target.Append("(?:");
         }
+        if (parents.Count == MaximumIcuParseDepth) { return false; }
         parents.Push(branch);
         branch = child;
         return true;
@@ -217,44 +219,6 @@ internal sealed class CalcRegexPattern(string source, int maximumLength, Cancell
         while (position < source.Length && char.IsAsciiDigit(source[position])) { position++; }
         return int.TryParse(source.AsSpan(start, position - start), NumberStyles.None, CultureInfo.InvariantCulture, out value)
             && value <= 65535;
-    }
-
-    private bool ReadSet()
-    {
-        if (Take(':')) { return ReadPosix(); }
-        target.Append('[');
-        if (Take('^')) { target.Append('^'); }
-        var start = position;
-        while (position < source.Length && source[position] != ']')
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!ReadSetItem(out var lower)) { return false; }
-            if (position + 1 < source.Length && source[position] == '-' && source[position + 1] != ']')
-            {
-                if (lower < 0 || source[position + 1] == '-') { return false; }
-                position++;
-                target.Append('-');
-                if (!ReadSetItem(out var upper) || upper < lower) { return false; }
-            }
-        }
-        if (position == start || !Take(']')) { return false; }
-        target.Append(']');
-        return true;
-    }
-
-    private bool ReadSetItem(out int point)
-    {
-        var value = source[position++];
-        point = -1;
-        if (value == '\\') { return ReadEscape(inSet: true, out point, out _); }
-        if (value == '[') { return Take(':') && ReadPosix(); }
-        if (value == ']' || value == '&' && position < source.Length && source[position] == '&') { return false; }
-        if (!Rune.TryGetRuneAt(source, position - 1, out var rune)) { return false; }
-        point = rune.Value;
-        if (value is '-' or '^') { target.Append('\\'); }
-        target.Append(source.AsSpan(position - 1, rune.Utf16SequenceLength));
-        position += rune.Utf16SequenceLength - 1;
-        return true;
     }
 
     private bool ReadEscape(bool inSet, out int point, out bool consumes)
@@ -317,18 +281,23 @@ internal sealed class CalcRegexPattern(string source, int maximumLength, Cancell
 
     private bool ReadHexEscape(char escape, out int point)
     {
-        if (escape != 'x' || !Take('{'))
-        {
-            if (!ReadHex(source, ref position, escape switch { 'u' => 4, 'U' => 8, _ => 2 }, out point)) { return false; }
-        }
-        else
-        {
-            var end = source.IndexOf('}', position);
-            var length = end - position;
-            point = 0;
-            if (length is < 1 or > 6 || !ReadHex(source, ref position, length, out point) || !Take('}')) { return false; }
-        }
+        if (!TryReadHexEscape(escape, ref position, out point)) { return false; }
         AppendHex(target, point);
+        return true;
+    }
+
+    private bool TryReadHexEscape(char escape, ref int index, out int point)
+    {
+        if (escape != 'x' || index == source.Length || source[index] != '{')
+        {
+            return ReadHex(source, ref index, escape switch { 'u' => 4, 'U' => 8, _ => 2 }, out point);
+        }
+        index++;
+        var end = source.IndexOf('}', index);
+        var length = end - index;
+        point = 0;
+        if (length is < 1 or > 6 || !ReadHex(source, ref index, length, out point)) { return false; }
+        index++;
         return true;
     }
 
@@ -338,18 +307,6 @@ internal sealed class CalcRegexPattern(string source, int maximumLength, Cancell
         if (length > value.Length - start || !int.TryParse(value.AsSpan(start, length), NumberStyles.AllowHexSpecifier,
                 CultureInfo.InvariantCulture, out point) || !Rune.IsValid(point)) { return false; }
         start += length;
-        return true;
-    }
-
-    private bool ReadPosix()
-    {
-        var negated = Take('^');
-        var end = source.IndexOf(":]", position, StringComparison.Ordinal);
-        if (end < 0) { return false; }
-        var property = SharedRegexProperty(source[position..end]);
-        if (property is null) { return false; }
-        target.Append(negated ? @"\P{" : @"\p{").Append(property).Append('}');
-        position = end + 2;
         return true;
     }
 

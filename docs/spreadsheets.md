@@ -436,11 +436,12 @@ Unicode assignments and decimal separators.
 
 `ORG.LIBREOFFICE.REGEX` keeps scalar worksheet text and match positions live.
 Excel requires Microsoft 365 regex functions. Authored patterns support case-sensitive
-literals, classes and ranges, common Unicode properties, groups, alternation, quantifiers
-and anchors. Authored replacements support numbered and named captures. `IF`, `IFERROR`,
-`IFNA` and `CHOOSE` can select among authored patterns and replacements. Later matches
-require a consuming pattern or the empty pattern. Unbounded pattern or replacement
-text and unqualified ICU syntax require loss permission.
+literals, ranges, nested unions, intersections and differences, common Unicode properties,
+groups, alternation, quantifiers and anchors. Authored replacements support numbered
+and named captures. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select among authored
+patterns and replacements. Later matches require a consuming pattern or the empty
+pattern. Unqualified syntax, patterns that exceed Excel's regex nesting limit, and
+unbounded pattern or replacement text require loss permission.
 
 `CHAR` and `CODE` use Calc's UTF-8 rules on scalars. `CHAR` truncates numbers in
 [0, 256) and maps bytes above 127 to U+FFFD. Excel uses Microsoft 365 regex
