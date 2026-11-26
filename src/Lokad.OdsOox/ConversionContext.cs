@@ -7,6 +7,7 @@ internal sealed class ConversionContext(UnsupportedContentHandling unsupportedCo
 {
     public CancellationToken CancellationToken { get; } = cancellationToken;
     public bool AllowsLossy => unsupportedContent == UnsupportedContentHandling.AllowLossy;
+    internal long WarningsReported { get; private set; }
     public string Part { get; set; } = "";
     public string? Sheet { get; set; }
     public string? Cell { get; set; }
@@ -28,6 +29,7 @@ internal sealed class ConversionContext(UnsupportedContentHandling unsupportedCo
         }
         diagnostics.Report(new(ConversionDiagnosticCode.UnsupportedContent,
             ConversionDiagnosticSeverity.Warning, message, Part.Length <= 128 ? Part : Part[..128], Sheet, Cell));
+        WarningsReported++;
     }
 
     public IMemoryReservation Reserve(IMemoryBudget budget, long bytes)

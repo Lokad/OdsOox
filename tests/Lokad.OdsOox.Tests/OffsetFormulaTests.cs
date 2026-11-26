@@ -4,6 +4,136 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class OffsetFormulaTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("table:base-cell-address=\"$Entry.$A$1\"")]
+    public async Task IdenticalOffsetSourcesShareNamesAcrossIndependentRules(string basis)
+    {
+        const string condition = "of:cell-content-is-in-list(OFFSET(ListHead;0;0;2;1))";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Unused" {{basis}} table:condition="{{condition}}"/>
+              <table:content-validation table:name="Allow" {{basis}} table:condition="{{condition}}">
+                <table:help-message table:display="true"><text:p>Choose a value.</text:p></table:help-message>
+              </table:content-validation>
+              <table:content-validation table:name="Reject" {{basis}} table:condition="{{condition}}" table:allow-empty-cell="false">
+                <table:error-message table:display="true" table:message-type="warning"><text:p>Value required.</text:p></table:error-message>
+              </table:content-validation>
+              <table:content-validation table:name="AlsoReject" {{basis}} table:condition="{{condition}}" table:allow-empty-cell="false">
+                <table:error-message table:display="true" table:message-type="warning"><text:p>Value required.</text:p></table:error-message>
+              </table:content-validation>
+              <table:content-validation table:name="OtherBase" table:base-cell-address="$Data.$A$1" table:condition="{{condition}}"/>
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell table:content-validation-name="Allow"/></table:table-row>
+              <table:table-row><table:table-cell table:content-validation-name="Reject"/></table:table-row>
+              <table:table-row><table:table-cell table:content-validation-name="AlsoReject"/></table:table-row>
+              <table:table-row><table:table-cell table:content-validation-name="OtherBase"/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="ListHead" table:cell-range-address="$Data.$A$1" table:base-cell-address="$Entry.$A$1"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Data">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="ListHead" table:cell-range-address="$Data.$B$1" table:base-cell-address="$Data.$A$1"/>
+              </table:named-expressions>
+            </table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var hidden = workbook.Descendants(s + "definedName").Where(name => (string?)name.Attribute("hidden") == "1").ToArray();
+            Assert.Equal(4, hidden.Length);
+            var entrySource = Assert.Single(hidden, name => (string?)name.Attribute("localSheetId") == "0" && name.Value.StartsWith("OFFSET(", StringComparison.Ordinal));
+            var dataSource = Assert.Single(hidden, name => (string?)name.Attribute("localSheetId") == "1" && name.Value.StartsWith("OFFSET(", StringComparison.Ordinal));
+            Assert.Single(hidden, name => (string?)name.Attribute("localSheetId") == "0" && name.Value == "'Entry'!ListHead");
+            Assert.Single(hidden, name => (string?)name.Attribute("localSheetId") == "1" && name.Value == "'Data'!ListHead");
+            var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+            var rules = sheet.Descendants(s + "dataValidation").ToArray();
+            Assert.Equal(["A1", "A2", "A3", "A4"], rules.Select(rule => (string?)rule.Attribute("sqref")));
+            Assert.Equal(["1", "0", "0", "1"], rules.Select(rule => (string?)rule.Attribute("allowBlank")));
+            Assert.Equal("Choose a value.", (string?)rules[0].Attribute("prompt"));
+            Assert.Equal("warning", (string?)rules[1].Attribute("errorStyle"));
+            Assert.Equal("Value required.", (string?)rules[1].Attribute("error"));
+            var entryFormula = "'Entry'!" + (string?)entrySource.Attribute("name");
+            Assert.All(rules[..3], rule => Assert.Equal(entryFormula, rule.Element(s + "formula1")?.Value));
+            Assert.Equal("'Data'!" + (string?)dataSource.Attribute("name"), rules[3].Element(s + "formula1")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task SharedOffsetSourceChecksTheBoundsOfEveryBinding()
+    {
+        const string condition = "of:cell-content-is-in-list(OFFSET([.B1];0;0;2;1))";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Safe" table:condition="{{condition}}"/>
+              <table:content-validation table:name="Overflows" table:condition="{{condition}}"/>
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row>
+                <table:table-cell table:number-columns-repeated="16381"/>
+                <table:table-cell table:number-columns-repeated="2" table:content-validation-name="Safe"
+                  office:value-type="float" office:value="17"/>
+              </table:table-row>
+              <table:table-row>
+                <table:table-cell table:number-columns-repeated="16382"/>
+                <table:table-cell table:number-columns-repeated="2" table:content-validation-name="Overflows"
+                  office:value-type="float" office:value="19"/>
+              </table:table-row>
+            </table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("XFC2", warning.Cell);
+        Assert.Contains("outside the worksheet grid", warning.Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
+        var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+        var s = SpreadsheetPrintTests.S;
+        var rule = Assert.Single(sheet.Descendants(s + "dataValidation"));
+        Assert.Equal("XFB1:XFC1", (string?)rule.Attribute("sqref"));
+        Assert.Equal("OFFSET(XFC1,0,0,2,1)", rule.Element(s + "formula1")?.Value);
+        Assert.Equal(["17", "17", "19", "19"], sheet.Descendants(s + "v").Select(value => value.Value));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task RepeatedOffsetSourcesReportWarningsForEveryLossyCompilation()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:case-sensitive="true"/>
+            <table:content-validations>
+              <table:content-validation table:name="One" table:base-cell-address="$Entry.$B$1"
+                table:condition="of:cell-content-is-in-list(OFFSET([$Entry.$A$1];0;0;IF(&quot;a&quot;&lt;&quot;B&quot;;2;1);1))"/>
+              <table:content-validation table:name="Two" table:base-cell-address="$Entry.$B$1"
+                table:condition="of:cell-content-is-in-list(OFFSET([$Entry.$A$1];0;0;IF(&quot;a&quot;&lt;&quot;B&quot;;2;1);1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="One"/>
+              <table:table-cell table:content-validation-name="Two"/>
+            </table:table-row></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic =>
+        {
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity);
+            Assert.Contains("case-sensitive mapping", diagnostic.Message, StringComparison.Ordinal);
+        });
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
+        var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+        Assert.Equal(2, sheet.Descendants(SpreadsheetPrintTests.S + "dataValidation").Count());
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task RelativeOffsetListRebasesOneFormulaForARepeatedBinding()
     {

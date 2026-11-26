@@ -7,7 +7,10 @@ internal abstract record ValidationOperand;
 internal sealed record InlineValidationOperand(string Value) : ValidationOperand;
 internal sealed record LocalValidationOperand(OpenFormula.LocalValidationOffset Offset) : ValidationOperand;
 internal sealed record ClockValidationOperand(string Clock, char Operator, OpenFormula.LocalValidationOffset Offset) : ValidationOperand;
-internal sealed record ReferencedValidationOperand(ValidationSource Source) : ValidationOperand;
+internal sealed record ReferencedValidationOperand(ValidationSource Source) : ValidationOperand
+{
+    public ValidationSource ResolvedSource => Source is ReferencedValidationSource { SharedOffsetSource: { } shared } ? shared : Source;
+}
 internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second);
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList);
@@ -36,7 +39,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         { formulas.UseValidationValues(); }
         return true;
 
-        static bool Ready(ValidationOperand? operand) => operand is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: null } };
+        static bool Ready(ValidationOperand? operand) => operand is not ReferencedValidationOperand { ResolvedSource: ReferencedValidationSource { Expression: null } };
     }
 
     public async Task ReadAsync(XmlPart xml)

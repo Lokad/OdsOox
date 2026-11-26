@@ -50,6 +50,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public ValidationFormulaKind Kind { get; } = kind;
     public bool? PredicateAllowEmpty { get; } = predicateAllowEmpty;
     public ReferencedValidationSource? Parent { get; set; }
+    public ReferencedValidationSource? SharedOffsetSource { get; set; }
     public bool UsesNumberCodePoints { get; set; }
     public WorksheetFormulaFeatures WorksheetFeatures { get; set; }
 }
@@ -60,6 +61,7 @@ internal sealed partial class SpreadsheetValidations
     internal const char OffsetReferenceStart = '\u0001';
     internal const char OffsetReferenceEnd = '\u0002';
     private readonly List<ReferencedValidationSource> references = [];
+    private Dictionary<(string Expression, string Basis), ReferencedValidationSource>? offsetSources;
     private bool referencesPrepared;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
     public WorksheetFormulaFeatures WorksheetFeatures
@@ -128,7 +130,7 @@ internal sealed partial class SpreadsheetValidations
         var reference = new ReferencedValidationSource(name, expression, baseSheet, scoped, kind, predicateAllowEmpty)
         { PendingExpression = pending, ListRange = listRange };
         references.Add(reference);
-        if (basis is not null && pending is not null) { CompileExpression(reference, pending, basis); }
+        if (basis is not null && pending is not null) { CompilePendingExpression(reference, pending, basis); }
         return reference;
 
         ReferencedValidationSource? Unsupported()
@@ -156,17 +158,43 @@ internal sealed partial class SpreadsheetValidations
         return formulas.ReadLocalValidationOffset(value[1..^1].ToString(), basis);
     }
 
+    private void CompilePendingExpression(ReferencedValidationSource reference, string source, string basis)
+    {
+        if (reference.Kind == ValidationFormulaKind.OffsetList)
+        {
+            var key = (source, basis);
+            if (offsetSources is not null && offsetSources.TryGetValue(key, out var shared))
+            {
+                // Keep the original operand's identity for worksheet binding and rule equality.
+                reference.SharedOffsetSource = shared;
+            }
+            else
+            {
+                var warnings = context.WarningsReported;
+                CompileExpression(reference, source, basis);
+                // A lossy translation can emit a formula and a warning. Each such rule
+                // must compile at its original position and report its own diagnostics.
+                if (reference.Expression is not null && context.WarningsReported == warnings)
+                {
+                    Retain(source.Length + (long)basis.Length + 32);
+                    (offsetSources ??= []).Add(key, reference);
+                }
+            }
+        }
+        else { CompileExpression(reference, source, basis); }
+        reference.PendingExpression = null;
+        characters = checked(characters - source.Length);
+    }
+
     private void CompileExpression(ReferencedValidationSource reference, string source, string basis)
     {
-        var sourceLength = source.Length;
         if (reference.PredicateAllowEmpty is { } allowEmpty)
         {
             // Excel's IgnoreBlank can skip named scalar criteria even for nonblank
             // input. Encode both blank policies explicitly, with lazy IF evaluation.
             var predicate = "IFERROR(IF(" + source + ";TRUE();FALSE());FALSE())";
             var self = formulas.ValidationSelfReference(basis);
-            if (self is null)
-            { reference.PendingExpression = null; characters = checked(characters - sourceLength); return; }
+            if (self is null) { return; }
             source = "IF(ISBLANK(" + self + ");" + (allowEmpty ? "TRUE()" : "FALSE()") + ";" + predicate + ")";
         }
         Dictionary<string, ReferencedValidationSource>? aliases = null;
@@ -196,8 +224,7 @@ internal sealed partial class SpreadsheetValidations
         reference.ListRange = compiled?.ListRange;
         reference.OffsetRanges = compiled?.OffsetRanges;
         reference.OffsetGeometry = geometry;
-        reference.Expression = expression; reference.PendingExpression = null;
-        characters = checked(characters - sourceLength);
+        reference.Expression = expression;
 
         string DefineOffsetGeometry(string expression)
         {
@@ -228,7 +255,7 @@ internal sealed partial class SpreadsheetValidations
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (reference.PendingExpression is not { } source) { continue; }
                 if (reference.Scoped) { reference.Basis = workbook.Names[0]; }
-                CompileExpression(reference, source, basis);
+                CompilePendingExpression(reference, source, basis);
             }
         }
         finally { context.Sheet = sheet; context.Cell = cell; }
@@ -240,7 +267,7 @@ internal sealed partial class SpreadsheetValidations
             InlineValidationOperand inline => inline.Value,
             LocalValidationOperand local => local.Offset.Formula(caller),
             ClockValidationOperand clock => clock.Clock + clock.Operator + clock.Offset.Formula(caller),
-            ReferencedValidationOperand reference => BoundSourceFormula(reference.Source, sheet, binding),
+            ReferencedValidationOperand reference => BoundSourceFormula(reference.ResolvedSource, sheet, binding),
             _ => throw new InvalidOperationException("Unknown validation operand.")
         };
 
@@ -299,7 +326,7 @@ internal sealed partial class SpreadsheetValidations
 
     public bool CanBind(ValidationCondition condition, ValidationRange binding)
     {
-        if (condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { OffsetRanges: { } ranges } }) { return true; }
+        if (condition.First is not ReferencedValidationOperand { ResolvedSource: ReferencedValidationSource { OffsetRanges: { } ranges } }) { return true; }
         if (ranges.All(range => range.Fits(binding))) { return true; }
         context.Unsupported("An OFFSET list has a relative reference outside the worksheet grid for this binding.");
         return false;
