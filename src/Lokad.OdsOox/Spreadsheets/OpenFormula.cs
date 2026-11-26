@@ -207,6 +207,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         Take or Drop => CompileSlice(call),
                         Expand => CompileExpand(call),
                         HStack or VStack => CompileStack(call),
+                        ToCol or ToRow => CompileFlatten(call),
                         ChooseRows or ChooseColumns => CompileArraySelection(call),
                         Unique => CompileUnique(call),
                         Sort => CompileSort(call),
@@ -472,7 +473,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (explicitRange && !scalarCell) { RecordMatrixSiblingArea(direct: true); }
                 Add(reference, area, numeric: false);
                 if (scalarCell) { tokens[^1] = tokens[^1] with { ScalarCell = true }; }
-                if (explicitRange && InnermostMappedCall()?.Name is "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE")
+                if (explicitRange && InnermostMappedCall()?.Name is "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE" or ToCol or ToRow)
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
                 operand = false; continue;
             }
@@ -593,6 +594,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 Expand => "EXPAND",
                 HStack => "HSTACK",
                 VStack => "VSTACK",
+                ToCol => "TOCOL",
+                ToRow => "TOROW",
                 ChooseRows => "CHOOSEROWS",
                 ChooseColumns => "CHOOSECOLS",
                 Unique => "UNIQUE",
@@ -940,7 +943,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
                 && call.Name is not ("IF" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
-                    or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns or HStack or VStack)
+                    or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns
+                    or HStack or VStack or ToCol or ToRow)
                 && call.Arguments.Count == (IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
             if (noLaterStackErrorInspector && call.Name is HStack or VStack)
             { call.StackEagerFrom ??= call.Arguments.Count; }

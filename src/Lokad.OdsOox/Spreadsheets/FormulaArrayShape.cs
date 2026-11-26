@@ -62,6 +62,33 @@ internal sealed partial class OpenFormula
 
     private static string NumericLogicals(string operand) => $"IF(ISLOGICAL({operand}),--{operand},{operand})";
 
+    private bool ArrayOperandProducesValues((int Start, int End) argument)
+    {
+        if (ProducesValues(argument)) { return true; }
+        var (start, end) = Unwrap(argument);
+        if (start == end) { return false; }
+        if (end == start + 1) { return tokens[start].MaterializedValues; }
+
+        // A predicate can read a range and still produce only logical values.
+        if (tokens[start].Text is not ("ISBLANK(" or "ISERROR(" or "ISERR(" or "ISNA(" or "ISNUMBER("
+            or "ISTEXT(" or "ISNONTEXT(" or "ISLOGICAL(")) { return false; }
+        var depth = 1;
+        for (var index = start + 1; index < end; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index].Text;
+            if (token.EndsWith('(')) { depth++; }
+            else if (token == ")" && --depth == 0) { return index == end - 1; }
+        }
+        return false;
+    }
+
+    private static string ProjectMatrix(string matrix, string rows, string columns, string height, string width)
+        => $"_xlfn.CHOOSECOLS(_xlfn.CHOOSEROWS({matrix},IF({rows}<={height},{rows},1)),IF({columns}<={width},{columns},1))";
+
+    private static string BroadcastMatrixCell(string matrix, string rows, string columns, string height, string width)
+        => $"IF((({height}=1)+({rows}<={height}))*(({width}=1)+({columns}<={width})),{ProjectMatrix(matrix, rows, columns, height, width)},#VALUE!)";
+
     private string BindIsScalarArrayOperand(LetScope scope, string name, (int Start, int End) argument, string value, string reference)
     {
         var (first, last) = Unwrap(argument);

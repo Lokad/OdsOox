@@ -50,7 +50,7 @@ internal sealed partial class OpenFormula
             // Read the value before stacking. Calc's direct single-reference
             // path can replace a referenced error with zero or lose the rest.
             var values = NumericLogicals(raw);
-            if (!StackOperandProducesValues(argument))
+            if (!ArrayOperandProducesValues(argument))
             {
                 possibleBlanks = true;
                 values = $"IF(ISBLANK({raw}),\"\",{values})";
@@ -74,27 +74,6 @@ internal sealed partial class OpenFormula
         var formula = scope.Count == 0 ? guarded : scope.Finish(call, guarded);
         CheckNesting(formula, name);
         return formula;
-    }
-
-    private bool StackOperandProducesValues((int Start, int End) argument)
-    {
-        if (ProducesValues(argument)) { return true; }
-        var (start, end) = Unwrap(argument);
-        if (start == end) { return false; }
-        if (end == start + 1) { return tokens[start].MaterializedValues; }
-
-        // A predicate can read a range and still produce only logical values.
-        if (tokens[start].Text is not ("ISBLANK(" or "ISERROR(" or "ISERR(" or "ISNA(" or "ISNUMBER("
-            or "ISTEXT(" or "ISNONTEXT(" or "ISLOGICAL(")) { return false; }
-        var depth = 1;
-        for (var index = start + 1; index < end; index++)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            var token = tokens[index].Text;
-            if (token.EndsWith('(')) { depth++; }
-            else if (token == ")" && --depth == 0) { return index == end - 1; }
-        }
-        return false;
     }
 
     private static bool ContainsLogicalConstant(string array)

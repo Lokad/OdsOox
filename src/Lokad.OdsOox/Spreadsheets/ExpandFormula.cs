@@ -107,10 +107,7 @@ internal sealed partial class OpenFormula
             string Project(ExpansionControl operand, string label)
             {
                 if (!operand.Matrix) { return operand.Value; }
-                var rowPresent = $"({rowPositions}<={operand.Rows})";
-                var columnPresent = $"({columnPositions}<={operand.Columns})";
-                var selected = ProjectMatrix(operand.Value, rowPositions, columnPositions, operand.Rows, operand.Columns);
-                return scope.Bind(stem + label, $"IF((({operand.Rows}=1)+{rowPresent})*(({operand.Columns}=1)+{columnPresent}),{selected},#VALUE!)");
+                return scope.Bind(stem + label, BroadcastMatrixCell(operand.Value, rowPositions, columnPositions, operand.Rows, operand.Columns));
             }
         }
 
@@ -155,9 +152,6 @@ internal sealed partial class OpenFormula
             if (matrix) { value = scope.Bind(stem + "matrix", PreserveSingletonMatrix(value)); }
             return new(value, operandRows, operandColumns, matrix);
         }
-
-        static string ProjectMatrix(string matrix, string rows, string columns, string height, string width)
-            => $"_xlfn.CHOOSECOLS(_xlfn.CHOOSEROWS({matrix},IF({rows}<={height},{rows},1)),IF({columns}<={width},{columns},1))";
 
         Token? AreaToken(int index)
         {

@@ -181,7 +181,7 @@ internal sealed partial class OpenFormula
             || expression.Contains(ValueBindingPrefix, StringComparison.Ordinal))
             && call.Arguments.All(IsNumericOperand);
         var selector = frames.Exists(static frame => frame.Mapped is
-            { Name: Take or Drop or Expand or ChooseRows or ChooseColumns, Arguments.Count: > 0 });
+            { Name: Take or Drop or Expand or ChooseRows or ChooseColumns or ToCol or ToRow, Arguments.Count: > 0 });
         if (selector && call.Name is "IF" or "IFERROR" or "CHOOSE"
             && call.Arguments.Count > 0 && call.Arguments.All(argument => argument.Start != argument.End && IsScalarOrSingletonArray(argument)))
         { extent = (1, 1); }
@@ -190,8 +190,8 @@ internal sealed partial class OpenFormula
                 or "PRODUCT" or "SUMSQ" or "SUMPRODUCT" or "ROWS" or "COLUMNS" or "TYPE" or "MDETERM")
             && extent != (1, 1) && call.Arguments.Any(HasCalcArrayArgument);
         var branchValues = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
-            && frames.Exists(static frame => frame.Mapped?.Name is HStack or VStack)
-            && call.Arguments.Count >= 2 && call.Arguments.Skip(call.Name is "IF" or "CHOOSE" ? 1 : 0).All(StackOperandProducesValues);
+            && frames.Exists(static frame => frame.Mapped?.Name is HStack or VStack or ToCol or ToRow)
+            && call.Arguments.Count >= 2 && call.Arguments.Skip(call.Name is "IF" or "CHOOSE" ? 1 : 0).All(ArrayOperandProducesValues);
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
             || unboundSumProduct || call.FinanceSelectionFailure is not null
@@ -203,7 +203,8 @@ internal sealed partial class OpenFormula
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
         var matrixValue = call.Name switch
         {
-            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or Expand or ChooseRows or ChooseColumns or HStack or VStack
+            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or Expand
+                or ChooseRows or ChooseColumns or HStack or VStack or ToCol or ToRow
                 => MatrixValueKind.Constructed,
             "MINVERSE" => MatrixValueKind.Inverse,
             "TRANSPOSE" => MatrixValueKind.Transposed,
