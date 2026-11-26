@@ -209,6 +209,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         HStack or VStack => CompileStack(call),
                         ToCol or ToRow => CompileFlatten(call),
                         WrapCols or WrapRows => CompileWrap(call),
+                        TextBefore or TextAfter => CompileTextDelimiter(call),
                         ChooseRows or ChooseColumns => CompileArraySelection(call),
                         Unique => CompileUnique(call),
                         Sort => CompileSort(call),
@@ -390,7 +391,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (c == '{')
             {
                 var statistic = InnermostMappedCall();
-                if (authoredArray || statistic is not null
+                if (authoredArray || frames.Exists(static frame => frame.Mapped is { Name: TextBefore or TextAfter, Arguments.Count: 1 })
+                    || statistic is not null
                     && (statistic.Name is "TYPE" or "AREAS" or "SUMPRODUCT" or "MODE" or "XOR" || HasMatrixOperands(statistic.Name) || IsNumeralFunction(statistic.Name) && InArrayCalculation()
                         || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                         && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
@@ -401,7 +403,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     var array = ReadConstantArray(source, ref position, statistic?.Name ?? "An authored array formula", ConstantArrayKind.Statistic);
                     if (array is null) { return null; }
-                    Add(array);
+                    Add(InTextDelimiter() ? EncodeDelimiterArray(array) : array);
                     tokens[^1] = tokens[^1] with { ConstantArray = true };
                     operand = false; continue;
                 }
@@ -418,7 +420,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (!closed) { Invalid(); }
                 if (position - start > 8192) { Limit("A formula string exceeds the XLSX formula-length bound."); }
-                Add(source[start..position]); operand = false; continue;
+                var literal = source[start..position];
+                if (literal.Contains('[') && InTextDelimiter())
+                {
+                    Add("(" + literal.Replace("[", "\"&CHAR(91)&\"", StringComparison.Ordinal) + ")");
+                    tokens[^1] = tokens[^1] with { ReturnsText = true, ComputedExtent = (1, 1), AuthoredTextLength = literal.Length - 2 };
+                }
+                else { Add(literal); }
+                operand = false; continue;
             }
             if (char.IsAsciiDigit(c) || c == '.' && position + 1 < source.Length && char.IsAsciiDigit(source[position + 1]))
             {
@@ -475,7 +484,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 Add(reference, area, numeric: false);
                 if (scalarCell) { tokens[^1] = tokens[^1] with { ScalarCell = true }; }
                 if (explicitRange && InnermostMappedCall()?.Name is "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE"
-                    or ToCol or ToRow or WrapCols or WrapRows)
+                    or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter)
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
                 operand = false; continue;
             }
@@ -600,6 +609,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 ToRow => "TOROW",
                 WrapCols => "WRAPCOLS",
                 WrapRows => "WRAPROWS",
+                TextBefore => "TEXTBEFORE",
+                TextAfter => "TEXTAFTER",
                 ChooseRows => "CHOOSEROWS",
                 ChooseColumns => "CHOOSECOLS",
                 Unique => "UNIQUE",
@@ -948,7 +959,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
                 && call.Name is not ("IF" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns
-                    or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows)
+                    or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter)
                 && call.Arguments.Count == (IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
             if (noLaterStackErrorInspector && call.Name is HStack or VStack)
             { call.StackEagerFrom ??= call.Arguments.Count; }
@@ -1017,6 +1028,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool UnionOperator { get; init; }
         public bool ReferenceIntersectionOperator { get; init; }
         public bool ReturnsText { get; init; }
+        public int? AuthoredTextLength { get; init; }
         public bool MaterializedValues { get; init; }
         public MatrixValueKind MatrixValue { get; init; }
         public bool SortReturnsNumeric { get; init; }

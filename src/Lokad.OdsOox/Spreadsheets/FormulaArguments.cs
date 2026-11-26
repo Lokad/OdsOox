@@ -181,7 +181,8 @@ internal sealed partial class OpenFormula
             || expression.Contains(ValueBindingPrefix, StringComparison.Ordinal))
             && call.Arguments.All(IsNumericOperand);
         var selector = frames.Exists(static frame => frame.Mapped is
-            { Name: Take or Drop or Expand or ChooseRows or ChooseColumns or ToCol or ToRow or WrapCols or WrapRows, Arguments.Count: > 0 });
+            { Name: Take or Drop or Expand or ChooseRows or ChooseColumns or ToCol or ToRow or WrapCols or WrapRows
+                or TextBefore or TextAfter, Arguments.Count: > 0 });
         if (selector && call.Name is "IF" or "IFERROR" or "CHOOSE"
             && call.Arguments.Count > 0 && call.Arguments.All(argument => argument.Start != argument.End && IsScalarOrSingletonArray(argument)))
         { extent = (1, 1); }
@@ -192,6 +193,9 @@ internal sealed partial class OpenFormula
         var branchValues = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
             && frames.Exists(static frame => frame.Mapped?.Name is HStack or VStack or ToCol or ToRow or WrapCols or WrapRows)
             && call.Arguments.Count >= 2 && call.Arguments.Skip(call.Name is "IF" or "CHOOSE" ? 1 : 0).All(ArrayOperandProducesValues);
+        var delimiterBranchText = frames.Exists(static frame => frame.Mapped?.Name is TextBefore or TextAfter)
+            && (call is { Name: "IF", Arguments.Count: 3 } && call.Arguments.Skip(1).All(DelimiterOperandIsText)
+                || call is { Name: "IFERROR" or "IFNA", Arguments.Count: 2 } && call.Arguments.All(DelimiterOperandIsText));
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
             || unboundSumProduct || call.FinanceSelectionFailure is not null
@@ -199,8 +203,8 @@ internal sealed partial class OpenFormula
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"
                 or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE" or "MDETERM",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
-        var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate
-            || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
+        var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter
+            || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal) || delimiterBranchText;
         var matrixValue = call.Name switch
         {
             "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or Expand

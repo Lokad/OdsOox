@@ -34,32 +34,25 @@ internal sealed partial class OpenFormula
     }
 
     private static string BindCalcNumberText(LetScope scope, string raw, bool pointwise)
+        => BindCalcNumberText(scope, "", raw, pointwise);
+
+    private static string BindCalcNumberText(LetScope scope, string stem, string raw, bool pointwise)
     {
         const string integerLimit = "POWER(2,53)";
         const string chunk = "1E8";
-        var prefix = scope.Prefix;
-        var number = prefix + "number";
-        var magnitude = prefix + "mag";
-        var bounded = prefix + "bound";
-        var quotient = prefix + "blocks";
-        var leading = prefix + "lead";
-        var tail = prefix + "tail";
-        var sign = prefix + "sign";
-        var scientific = prefix + "sci";
-
-        scope.Bind("number", $"IF(ISNUMBER({raw}),{raw},0)");
-        scope.Bind("mag", $"ABS({number})");
-        scope.Bind("bound", pointwise
+        var number = scope.Bind(stem + "number", $"IF(ISNUMBER({raw}),{raw},0)");
+        var magnitude = scope.Bind(stem + "mag", $"ABS({number})");
+        var bounded = scope.Bind(stem + "bound", pointwise
             ? $"IF({Difference(magnitude, integerLimit)}<0,{magnitude},{integerLimit})"
             : $"MIN({magnitude},{integerLimit})");
-        var floor = BindNonnegativeFloor(scope, "n", bounded, pointwise);
-        scope.Bind("blocks", $"QUOTIENT({bounded},{chunk})");
+        var floor = BindNonnegativeFloor(scope, stem + "n", bounded, pointwise);
+        var quotient = scope.Bind(stem + "blocks", $"QUOTIENT({bounded},{chunk})");
         var remainderSign = Difference(bounded, $"{quotient}*{chunk}");
-        scope.Bind("lead", pointwise ? $"{quotient}-({remainderSign}<0)" : $"{quotient}+MIN(0,{remainderSign})");
-        scope.Bind("tail", $"STANDARDIZE({bounded},{leading}*{chunk},1)");
-        scope.Bind("sign", $"IF({number}<0,\"-\",\"\")");
+        var leading = scope.Bind(stem + "lead", pointwise ? $"{quotient}-({remainderSign}<0)" : $"{quotient}+MIN(0,{remainderSign})");
+        var tail = scope.Bind(stem + "tail", $"STANDARDIZE({bounded},{leading}*{chunk},1)");
+        var sign = scope.Bind(stem + "sign", $"IF({number}<0,\"-\",\"\")");
         var separator = "MID(TEXT(1.5,\"0.0\"),2,1)";
-        scope.Bind("sci", $"SUBSTITUTE(TEXT({number},\"0.##############E+000\"),{separator}&\"E\",\"E\")");
+        var scientific = scope.Bind(stem + "sci", $"SUBSTITUTE(TEXT({number},\"0.##############E+000\"),{separator}&\"E\",\"E\")");
 
         // Excel's ordinary text conversion can round a 16-digit integer. Both chunks fit its precision.
         var exactInteger = pointwise
