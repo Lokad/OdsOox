@@ -16,7 +16,7 @@ internal sealed partial class OpenFormula
 
         var rowArgument = CountArgument(1);
         var columnArgument = CountArgument(2);
-        if (rowArgument is { } row && !IsSliceCount(row) || columnArgument is { } column && !IsSliceCount(column))
+        if (rowArgument is { } row && !IsScalarOrSingletonArray(row) || columnArgument is { } column && !IsScalarOrSingletonArray(column))
         { return UnsupportedReference(name + " requires scalar row and column counts."); }
 
         arrayRequiringMatrixFunction ??= call.Name;
@@ -93,14 +93,5 @@ internal sealed partial class OpenFormula
         }
 
         static string Clamp(string count, string extent) => count == extent ? count : $"SIGN({count})*MIN(ABS({count}),{extent})";
-    }
-
-    private bool IsSliceCount((int Start, int End) argument)
-    {
-        if (IsCalcScalarArgument(argument)) { return true; }
-        var (first, last) = Unwrap(argument);
-        if (last != first + 1) { return false; }
-        if (tokens[first].ComputedExtent is (1, 1)) { return true; }
-        return SortConstant(argument) is { } literal && ReadSortConstant(literal).Last() is { Row: 1, Column: 1 };
     }
 }

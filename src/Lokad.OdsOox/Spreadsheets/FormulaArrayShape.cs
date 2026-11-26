@@ -15,6 +15,21 @@ internal sealed partial class OpenFormula
         return (Math.Abs(area.Last.Row - area.First.Row) + 1, Math.Abs(area.Last.Column - area.First.Column) + 1);
     }
 
+    private bool IsScalarOrSingletonArray((int Start, int End) argument)
+    {
+        if (IsCalcScalarArgument(argument)) { return true; }
+        var (first, last) = Unwrap(argument);
+        return last == first + 1
+            && (tokens[first].ComputedExtent is (1, 1) || ConstantArrayExtent(argument) is (1, 1));
+    }
+
+    private (int Rows, int Columns)? ConstantArrayExtent((int Start, int End) argument)
+    {
+        if (SortConstant(argument) is not { } constant) { return null; }
+        var last = ReadSortConstant(constant).Last();
+        return (last.Row, last.Column);
+    }
+
     private (int Rows, int Columns)? StaticIndexExtent(MappedCall call)
     {
         if (call.Arguments.Count != 3 || StaticOperandExtent(call.Arguments[0]) is not { } extent

@@ -179,11 +179,12 @@ internal sealed partial class OpenFormula
             || expression.Contains(SignedRadixBindingPrefix, StringComparison.Ordinal)
             || expression.Contains(ValueBindingPrefix, StringComparison.Ordinal))
             && call.Arguments.All(IsNumericOperand);
-        var sliceCount = frames.Exists(static frame => frame.Mapped is { Name: Take or Drop, Arguments.Count: > 0 });
-        if (sliceCount && call.Name is "IF" or "IFERROR" or "CHOOSE"
-            && call.Arguments.Count > 0 && call.Arguments.All(argument => argument.Start != argument.End && IsSliceCount(argument)))
+        var selector = frames.Exists(static frame => frame.Mapped is
+            { Name: Take or Drop or ChooseRows or ChooseColumns, Arguments.Count: > 0 });
+        if (selector && call.Name is "IF" or "IFERROR" or "CHOOSE"
+            && call.Arguments.Count > 0 && call.Arguments.All(argument => argument.Start != argument.End && IsScalarOrSingletonArray(argument)))
         { extent = (1, 1); }
-        var mayReturnArray = composeMatrix && (sliceCount || frames.Exists(static frame => frame.Mapped?.Name == Sequence))
+        var mayReturnArray = composeMatrix && (selector || frames.Exists(static frame => frame.Mapped?.Name == Sequence))
             && call.Name is not ("SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK"
                 or "PRODUCT" or "SUMSQ" or "SUMPRODUCT" or "ROWS" or "COLUMNS" or "TYPE" or "MDETERM")
             && extent != (1, 1) && call.Arguments.Any(HasCalcArrayArgument);
@@ -198,7 +199,8 @@ internal sealed partial class OpenFormula
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
         var matrixValue = call.Name switch
         {
-            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop => MatrixValueKind.Constructed,
+            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or ChooseRows or ChooseColumns
+                => MatrixValueKind.Constructed,
             "MINVERSE" => MatrixValueKind.Inverse,
             "TRANSPOSE" => MatrixValueKind.Transposed,
             _ => MatrixValueKind.None
