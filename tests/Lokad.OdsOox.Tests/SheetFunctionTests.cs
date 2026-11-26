@@ -102,10 +102,38 @@ public sealed class SheetFunctionTests
         });
     }
 
+    [Fact]
+    public async Task ErrorFallbacksKeepReferencesInLiveSheetQueries()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Entry">
+              <table:table-row>
+                <table:table-cell table:formula="of:=SHEET(IFERROR([.A2];[.B2]))"
+                  office:value-type="float" office:value="1"/>
+                <table:table-cell table:formula="of:=SHEETS(CHOOSE(2;[.A2];IFNA(NA();[.A2:$Tail.B2])))"
+                  office:value-type="float" office:value="2"/>
+              </table:table-row>
+            </table:table>
+            <table:table table:name="Tail"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formulas = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Select(f => f.Value).ToArray();
+            Assert.Equal(2, formulas.Length);
+            Assert.Contains("ISERROR(A2)", formulas[0], StringComparison.Ordinal);
+            Assert.Contains("_xlfn.SHEET(IF(", formulas[0], StringComparison.Ordinal);
+            Assert.Contains("ISNA(NA())", formulas[1], StringComparison.Ordinal);
+            Assert.Contains("_xlfn.SHEETS(CHOOSE(", formulas[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("_xlfn.IFNA(", formulas[1], StringComparison.Ordinal);
+            Assert.All(formulas, formula => Assert.Contains(GeneratedIndices, formula, StringComparison.Ordinal));
+        });
+    }
+
     [Theory]
     [InlineData("SHEET(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("SHEETS([.A2]~[.B2])", ConversionFailure.UnsupportedContent)]
-    [InlineData("SHEET(IFERROR(NA();[.B2]))", ConversionFailure.UnsupportedContent)]
+    [InlineData("SHEET(IFERROR([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]
+    [InlineData("SHEETS(IFNA([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]
     public async Task RejectsMalformedCallsAndUnqualifiedReferenceSelections(string formula, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + formula, "float", "17"), "");

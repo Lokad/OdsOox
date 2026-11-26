@@ -11,6 +11,110 @@ internal sealed partial class OpenFormula
     private static bool IsSheetFunction(string? name) => name is "SHEET" or "SHEETS";
     private bool InSheetFunction() => frames.Exists(static frame => IsSheetFunction(frame.Mapped?.Name));
 
+    private sealed record SheetSelection(LetProgram? Program);
+
+    private bool InSheetReferenceBranch()
+    {
+        for (var index = frames.Count - 1; index >= 0; index--)
+        {
+            var frame = frames[index];
+            if (!frame.Function) { continue; }
+            var name = frame.Mapped?.Name;
+            if (IsSheetFunction(name)) { return true; }
+            if (name is "IFERROR" or "IFNA" || name is "IF" or "CHOOSE" && frame.Separators > 0) { continue; }
+            return false;
+        }
+        return false;
+    }
+
+    private (SheetSelection? Selection, bool Scalar) CompileSheetSelection(MappedCall call)
+    {
+        if (call.Name is not ("IF" or "CHOOSE" or "IFERROR" or "IFNA") || !InSheetFunction())
+        { return default; }
+
+        var errorSelector = call.Name is "IFERROR" or "IFNA";
+        var arguments = call.Arguments;
+        var primary = arguments[0];
+        var scalar = arguments.All(IsScalar);
+        if (!InSheetReferenceBranch()) { return (null, scalar); }
+        var projected = arguments.Select(SheetOperand).ToArray();
+        if (!errorSelector && projected.All(selection => selection is null)) { return (null, scalar); }
+
+        var eligible = call.Name switch
+        {
+            "IF" => arguments.Count is 2 or 3,
+            "CHOOSE" => arguments.Count >= 2,
+            _ => arguments.Count == 2
+        };
+        if (!eligible || primary.Start == primary.End || !IsScalar(primary) || InArrayCalculation()
+            || projected.Any(selection => selection is { Program: null })
+            || errorSelector && arguments[1].Start == arguments[1].End)
+        { return (new(null), scalar); }
+
+        // Native IFERROR and IFNA lose the selected reference in Excel. Bind
+        // the test, leaving its actual branches in reference-producing positions.
+        var selector = CalendarPrefix(call, "_xlpm.sh.", true) + "pick";
+        List<LetDeclaration> bindings = [];
+        var test = Read(0, null);
+        var condition = call.Name switch
+        {
+            "IFERROR" => $"--ISERROR({test})",
+            "IFNA" => $"--ISNA({test})",
+            "IF" => $"IF({test},1,0)",
+            _ => $"TRUNC({test})"
+        };
+        bindings.Add(new(selector, condition));
+        string result;
+        if (call.Name == "CHOOSE")
+        {
+            var choices = new string[arguments.Count - 1];
+            for (var i = 1; i < arguments.Count; i++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                choices[i - 1] = Read(i, Guard(i));
+            }
+            result = $"CHOOSE({selector},{string.Join(',', choices)})";
+        }
+        else
+        {
+            var selected = Read(1, Guard(1));
+            var alternate = errorSelector ? test : arguments.Count == 3 ? Read(2, Guard(0)) : "FALSE()";
+            result = $"IF({selector},{selected},{alternate})";
+        }
+        return (new(bindings.Count <= MaxLetBindings ? new(bindings, result) : null), scalar);
+
+        string Guard(int position) => $"IFERROR({selector}={Dimension(position)},FALSE())";
+
+        string Read(int index, string? guard)
+        {
+            var argument = arguments[index];
+            var generated = projected[index]?.Program is { } program ? new LetOperand(program, false) : GeneratedLetOperand(argument);
+            if (generated is not { } operand) { return Argument(argument); }
+            if (guard is null) { bindings.AddRange(operand.Program.Declarations); }
+            else { AppendGuardedBindings(bindings, operand.Program, guard); }
+            return operand.Result;
+        }
+
+        bool IsScalar((int Start, int End) argument)
+        {
+            if (argument.Start == argument.End) { return true; }
+            var (first, last) = Unwrap(argument);
+            return last == first + 1 && tokens[first].ScalarSheetSelector || IsScalarTest(argument);
+        }
+    }
+
+    private SheetSelection? SheetOperand((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        return last == first + 1 ? tokens[first].SheetSelection : null;
+    }
+
+    private string CompileSheetIfNa(MappedCall call)
+    {
+        RequireArguments(call, 2);
+        return NativeCall("_xlfn.IFNA", call.Arguments.Select(Argument));
+    }
+
     private string CompileSheetChoice(MappedCall call)
     {
         var original = TokenText((call.Opening, tokens.Count)) + ")";
@@ -67,20 +171,25 @@ internal sealed partial class OpenFormula
             for (var tokenIndex = first; tokenIndex < last; tokenIndex++)
             {
                 var candidate = tokens[tokenIndex];
-                if (candidate.MayReturnReference && (candidate.Text.StartsWith("IFERROR(", StringComparison.Ordinal)
-                    || candidate.Text.StartsWith("_xlfn.IFNA(", StringComparison.Ordinal)))
-                { return UnsupportedReference(call.Name + " has no qualified mapping for references selected by IFERROR or IFNA."); }
+                var unsupported = candidate.SheetSelection is { } projectedSelection
+                    ? last != first + 1 || projectedSelection.Program is null
+                    : candidate.MayReturnReference && (candidate.Text.StartsWith("IFERROR(", StringComparison.Ordinal)
+                        || candidate.Text.StartsWith("_xlfn.IFNA(", StringComparison.Ordinal));
+                if (unsupported)
+                { return UnsupportedReference(call.Name + " has no qualified mapping for this IFERROR or IFNA reference selection."); }
             }
-            if (GeneratedLetOperand(argument) is { } selection)
+            var selection = token.SheetSelection?.Program is { } program ? new LetOperand(program, false) : GeneratedLetOperand(argument);
+            if (selection is { } projected)
             {
                 // Lift the selector's existing bindings, while leaving its
                 // reference-producing result in the native functions' arguments.
-                foreach (var declaration in selection.Program.Declarations)
+                foreach (var declaration in projected.Program.Declarations)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
                     scope.BindName(declaration.Name, declaration.Value);
                 }
-                var reference = selection.Result;
+                var reference = projected.Result;
+                if (token.SheetSelection is not null) { return BoundReference(reference); }
                 return Finish($"IFERROR({UnboundReference(reference)},{ReferenceError(reference)})");
             }
 
@@ -92,15 +201,7 @@ internal sealed partial class OpenFormula
                 CheckNesting(unbound, call.Name);
                 return unbound;
             }
-            var nativeValue = scope.Bind("result", nativeCall);
-            string result;
-            if (count)
-            {
-                var firstSheet = scope.Bind("first", $"IF({nativeValue}=1,1,_xlfn.SHEET({operand}))");
-                result = $"IF({nativeValue}=1,1,{AuthoredSpan(firstSheet, nativeValue)})";
-            }
-            else { result = ExcludeGeneratedSheet(nativeValue); }
-            return Finish($"IFERROR({result},{ReferenceError(operand)})");
+            return BoundReference(operand);
         }
 
         var value = scope.Bind("value", operand, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
@@ -111,6 +212,23 @@ internal sealed partial class OpenFormula
             scalar = ExcludeGeneratedSheet(index);
         }
         return Finish($"IF(ISERROR({value}),{value},{scalar})");
+
+        string BoundReference(string reference)
+        {
+            var nativeValue = scope.Bind("result", $"{native}({reference})");
+            string result;
+            if (count)
+            {
+                var firstSheet = scope.Bind("first", $"IF({nativeValue}=1,1,_xlfn.SHEET({reference}))");
+                result = $"IF({nativeValue}=1,1,{AuthoredSpan(firstSheet, nativeValue)})";
+            }
+            else { result = ExcludeGeneratedSheet(nativeValue); }
+            // Only the native call needs a reference. The error path examines
+            // the selected value, so it can share a binding after lookup fails.
+            var error = token.SheetSelection is null ? reference
+                : scope.Bind("fallback", $"IF(ISERROR({nativeValue}),{reference},0)");
+            return Finish($"IFERROR({result},{ReferenceError(error)})");
+        }
 
         string Finish(string result)
         {

@@ -165,6 +165,7 @@ internal sealed partial class OpenFormula
         var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeMatrix || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
         string? referenceTest = null;
+        var (sheetSelection, scalarSheetSelector) = CompileSheetSelection(call);
         if (mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer)
         {
             var probability = IsDistributionFunction(selectionConsumer.Name);
@@ -196,7 +197,8 @@ internal sealed partial class OpenFormula
         {
             tokens[^1] = tokens[^1] with
             {
-                GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, MatrixValue = matrixValue,
+                GeneratedLet = call.GeneratedLet, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
+                ReturnsText = returnsText, MatrixValue = matrixValue,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest

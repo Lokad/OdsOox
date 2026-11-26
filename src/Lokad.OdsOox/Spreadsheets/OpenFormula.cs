@@ -192,6 +192,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
                         _ when ComposesNativeArguments(call.Name) || ComposesNumeralArguments(call.Name)
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
+                        "IFNA" when InSheetReferenceBranch() => CompileSheetIfNa(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "MDETERM" or "MINVERSE" => CompileSquareMatrix(call),
                         "MMULT" => CompileMatrixProduct(call),
@@ -971,6 +972,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public CashFlowKind PeriodicCashFlow { get; init; }
         public PeriodicSelection? CashFlowSelection { get; init; }
         public LetProgram? GeneratedLet { get; init; }
+        public SheetSelection? SheetSelection { get; init; }
+        public bool ScalarSheetSelector { get; init; }
         public FormulaPresenceStatus? PresenceStatus { get; init; }
         public ComparisonSelection? ComparisonSelection { get; init; }
         public ComparisonIndex? ComparisonIndex { get; init; }
