@@ -866,41 +866,38 @@ Unrecognized error tokens fail under either policy.
 
 ### Hyperlinks
 
-Whole-cell links keep URI or internal cell/range/name targets, titles and
-supported text formatting. Relative external links rebase from the package
-to the outer document base. The converter opens no targets. Package-member
-links, self-queries and XML base overrides are unsupported. Numeric and
-formula cells keep their values and separate labels.
+Whole-cell links preserve URI and internal cell/range/name targets, titles
+and supported formatting. Relative URIs rebase to the outer document.
+Targets stay unopened. Numeric and formula cells keep values and labels.
 
-Partial or differing anchors require loss permission and can use the first
-usable target for the whole cell. Other unmapped targets are omitted. Labels
-survive. Missing, malformed or nested anchors fail. A missing simple-link type
-is accepted. Repeated links share ranges, with up to 65,530 link records per
-sheet.
+Partial or differing anchors can use the first usable target for the cell
+with loss permission. Package-member links, self-queries, XML base overrides
+and other unmapped targets are omitted with labels preserved. Anchors must
+be present, valid and unnested. The simple-link type is optional. Repeats
+share ranges, up to 65,530 link records per sheet.
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG assets retain original bytes, including recognized
-unreferenced members. Integrity checks do not decode pixels or resolve SVG
-resources. SVG requires safe XML and an SVG root. The first supported frame
-alternative wins. Preferred SVG uses Office 2019+ binding and the first later
-PNG/JPEG fallback when supplied. Older consumers may omit SVG-only pictures.
+Manifest PNG, JPEG and SVG bytes survive, including recognized unreferenced
+members. Validation checks containers and safe SVG roots without decoding
+pixels or resolving resources. The first supported alternative wins. SVG
+uses Office 2019+ binding and the first later PNG/JPEG fallback if supplied.
+Older editors may omit SVG-only pictures.
 
-Sheet frames anchor absolutely. Cell frames use one or two cells, with explicit
-endpoints overriding extents. Repeats translate relative axes and get distinct
-IDs. Stack ties use source order. Names, alternative text and inherited
-mirrors survive. Fixed dimensions or explicit endpoints are required. Lossy
-fallback can use raster dimensions and aspect ratio. Without geometry or raster
-fallback, SVG-only frames are omitted with a warning.
+Sheet frames anchor absolutely. Cell frames anchor to one or two cells.
+Explicit endpoints override extents. Repeats shift relative axes and get
+distinct IDs. Stack ties follow source order. Names, alt text and inherited
+mirrors survive. With loss permission, missing geometry uses raster
+dimensions and aspect ratio or omits an SVG-only frame.
 
-Opacity inherits and resets in 0.001% steps from 0 to 100%, multiplying pixel
-alpha. PNG/JPEG with physical density and without EXIF support signed crops
-at 0.001% of source size, plus `fo:clip="auto"` resets. Crops with no visible
-area fail. SVG, EXIF or missing density require loss permission to omit
-the crop. Absolute fixed pictures on LTR sheets keep ordered translations
-and rotations. Other anchors, group membership, scaling and shear require
-loss permission for transforms. External images, embedded objects and picture
-links are unsupported. Missing members and malformed containers fail.
+Opacity inherits with resets and multiplies pixel alpha from 0 to 100% in 0.001% steps.
+PNG/JPEG with physical density and without EXIF retain signed crops at 0.001%
+of source size. `fo:clip="auto"` resets. Empty crops fail. SVG, EXIF or missing
+density require loss permission to omit crops. Ordered translations and
+rotations survive for fixed absolute pictures on LTR sheets. Other anchors,
+groups, scaling and shear require loss permission for transforms. External
+images, embedded objects and picture links require loss permission. Missing
+members and malformed containers fail.
 
 ### Shapes and groups
 
@@ -1107,12 +1104,11 @@ settings also require loss permission.
 
 ### Notes
 
-Annotations become legacy Excel notes with authors, Unicode and rich text,
-repeated attachments, physical boxes, visibility, paragraph alignment and
-shadows. Empty notes leave cell values alone. Notes can coexist with
-worksheet pictures. Dates, initials, ranges, lists, clickable text,
-unsupported geometry and effects, and multiple notes per cell require
-loss permission. The first note's supported content survives.
+Legacy Excel notes retain authors, Unicode rich text, repeated attachments,
+physical boxes, visibility, alignment and shadows alongside cell values and
+pictures. Dates, initials, ranges, lists, links, unmapped geometry/effects
+and multiple notes per cell require loss permission. The first note survives
+within that profile.
 
 ## Validation and filters
 

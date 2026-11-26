@@ -509,24 +509,22 @@ noncontiguous headers and weights without a total width require loss permission.
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG assets retain original bytes, including recognized
-unreferenced entries. Package IRIs support escapes and ordinary dot segments.
-Container integrity and SVG XML are validated without decoding images or
-resolving SVG resources. The first supported frame alternative wins. A preferred
-SVG uses Office 2019+ binding, with the first later PNG/JPEG as fallback if present.
+Manifest PNG, JPEG and SVG bytes survive, including recognized unreferenced
+members. Package IRIs accept escapes and ordinary dot segments. Validation
+checks containers and SVG XML without decoding pixels or resolving resources.
+The first supported alternative wins. SVG uses Office 2019+ binding and the
+first later PNG/JPEG fallback if supplied.
 
-Pictures support inline and paragraph/character/page anchors, fixed dimensions,
+Pictures support inline and paragraph/character/page anchors, fixed sizes,
 selected reference areas, alignment, offsets, square/top-bottom/run-through
-wrapping, stacking order, mirrors,
-metadata and whole-image links. Repeats get distinct IDs. A standalone
-first-page frame before body blocks attaches to the first paragraph or a
-one-twip carrier. Other standalone page frames require explicit page sequences.
-Office 2019+ can display SVG without a matching raster fallback.
+wrapping, stacking, mirrors, metadata and whole-image links. Repeats get
+distinct IDs. A standalone first-page frame before body blocks uses the first
+paragraph or a one-twip carrier. Later standalone page frames need explicit
+page sequences.
 
-`ImagePreferredDPI` is a signed 32-bit setting for the physical size of newly
-inserted Writer pictures. Zero and negative values use the default. Positive
-values require loss permission. The fallback preserves existing pictures and
-uses Word's normal insertion size.
+`ImagePreferredDPI` controls the size of new Writer pictures. Zero and negative
+32-bit values use the default. Positive values require loss permission and use
+Word's insertion size while preserving existing pictures.
 
 | Picture effect | Supported subset |
 | --- | --- |
@@ -541,10 +539,10 @@ uses Word's normal insertion size.
 
 External, base64 and other media, picture text, frame objects, conditional
 mirrors and dynamic wrap require loss permission. Missing frame dimensions
-use diagnosed intrinsic-size/aspect fallback from PNG/JFIF density or 96 dpi.
-SVG-only frames without dimensions require omission. Missing package members
-and malformed containers fail. EXIF orientation and color management remain
-outside the profile.
+use intrinsic size and aspect ratio from PNG/JFIF density or 96 dpi with loss
+permission. SVG-only frames without dimensions are omitted. Missing package
+members and malformed containers fail. EXIF orientation and color management
+are outside the profile.
 
 ### Shapes and text frames
 
@@ -769,33 +767,32 @@ requires loss permission and Word uses its application preference.
 
 ### Headers and footers
 
-Native headers/footers keep ordinary/left/first variants and story-local image/link relationships.
-Missing variants fall back to ordinary; absent/disabled definitions clear previous-section inheritance.
-Disabled cached content remains in unused parts. First-page activation follows master changes;
-continuous column sections inherit prior stories. Content reuses paragraphs, lists, tables,
-pictures, headings and navigation with declaring-part styles and separate heading counters.
+Native headers and footers retain ordinary/left/first variants and local links
+and images. Missing variants use the ordinary story. Absent or disabled stories
+clear inheritance, with disabled content preserved in unused parts. First-page
+activation follows master changes. Continuous column sections inherit prior
+stories. Paragraphs, lists, tables, pictures, headings and navigation use
+declaring-part styles and separate heading counters.
 
-Fixed/minimum story heights, body gaps, indents and dynamic spacing use margins/borderless table
-containers and explicit one-twip carriers. This adds native structure, not the ODF editing model.
-Nonzero outer margins, borders/backgrounds/padding, page/column controls, notes and variable updates
-in stories require loss permission. Automatic next-master changes selecting different stories are
-unsupported. Extents/minima must leave positive content/body height.
+Fixed and minimum story heights, body gaps, indents and dynamic spacing use
+native margins, borderless tables and one-twip carriers. Extents must leave
+positive content and body height. Nonzero outer margins, borders, backgrounds,
+padding, page or column controls, notes and variable updates in stories require
+loss permission. Automatic next-master changes to different stories are unsupported.
 
 ### Footnotes and endnotes
 
-Body notes keep editable native references, separate parts, custom marks,
-supported numbering formats and starts, continuous numbering and footnote
-page restarts. Defaults are decimal footnotes at the page bottom and
-lower-Roman endnotes at the document end, both starting at one. Repeated
-notes get distinct IDs and bodies. Custom marks leave the counter unchanged.
-Cross-story links remain editable.
+Body notes keep editable references and cross-story links, separate parts,
+custom marks, supported number formats and starts, continuous numbering and
+footnote page restarts. Defaults start at one, with decimal footnotes at the
+page bottom and lower-Roman endnotes at the document end. Repeats get distinct
+IDs and bodies. Custom marks leave the counter unchanged.
 
 `text:citation-body-style-name` styles the body reference and
-`text:citation-style-name` styles the citation in the note. Existing
-paragraphs use their own inherited styles. The unpreserved
-`text:default-style-name` applies only when inserting new notes.
+`text:citation-style-name` styles the note mark. Existing paragraphs keep
+inherited styles. The unmapped `text:default-style-name` governs new notes.
 Files with a LibreOffice `meta:generator` use a zero-based start offset.
-Per-page restarts begin at one. Other inputs use the declared first number.
+Page restarts begin at one. Other inputs use the declared first number.
 
 `NoGapAfterNoteNumber=true` uses native spacing. A visible automatic hanging
 number gap requires loss permission and retains the note, indent and authored
