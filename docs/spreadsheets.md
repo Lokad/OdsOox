@@ -1150,6 +1150,12 @@ Movable splits retain active-pane scrolling with loss permission. Dynamic fittin
 and unmapped settings also require it. Conflicting view and print-zero flags
 keep the view and data in lossy mode.
 
+Hidden worksheets retain their cells and references and can be unhidden in the
+editor. When an active sheet is hidden, the view opens on the next visible tab
+or the preceding visible tab if none follows. Without a saved choice, the view
+opens on the first visible tab. An all-hidden workbook requires loss permission
+and opens with its first sheet visible.
+
 Configuration flags use unique typed Booleans. Diagnostics name unmapped keys
 or registries. `ShowPageBreaks` stores guide visibility on all sheets, independent
 of views, preview, manual breaks and scaling. Excel can initialize guides during

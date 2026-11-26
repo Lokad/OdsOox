@@ -120,6 +120,7 @@ internal sealed class SheetNames : IDisposable
     private HashSet<string>? chartReferences;
     private readonly Dictionary<int, PrintTitles> titles = [];
     private readonly Dictionary<int, string> areas = [];
+    private readonly List<int> hidden = [];
     private long areaBytes;
     private long referenceBytes;
     private long chartReferenceBytes;
@@ -128,6 +129,20 @@ internal sealed class SheetNames : IDisposable
     public IReadOnlyList<string> Names => names;
     public bool ContainsSheet(string name) => unique.ContainsKey(name);
     public int IndexOfSheet(string name) => unique.TryGetValue(name, out var index) ? index : -1;
+    public bool IsHidden(int index) => hidden.BinarySearch(index) >= 0;
+
+    public void Hide(int index)
+    {
+        if (hidden.Count == hidden.Capacity)
+        {
+            var capacity = hidden.Capacity == 0 ? 4 : checked(hidden.Capacity * 2);
+            Admit(names.Capacity, capacity);
+            hidden.Capacity = capacity;
+        }
+        hidden.Add(index);
+    }
+
+    public void ShowFirst() => hidden.RemoveAt(0);
     public int AddAuxiliary(string prefix, ref int candidate)
     {
         string name;
@@ -231,7 +246,9 @@ internal sealed class SheetNames : IDisposable
     }
     public string? PrintArea(int sheet) => areas.GetValueOrDefault(sheet);
 
-    private void Admit(int capacity) => context.Grow(reservation, checked(8192 + capacity * 512L + areaBytes + referenceBytes + chartReferenceBytes));
+    private void Admit(int capacity) => Admit(capacity, hidden.Capacity);
+    private void Admit(int capacity, int hiddenCapacity) => context.Grow(reservation,
+        checked(8192 + capacity * 512L + hiddenCapacity * 8L + areaBytes + referenceBytes + chartReferenceBytes));
 
     public void Dispose() => reservation.Dispose();
 }

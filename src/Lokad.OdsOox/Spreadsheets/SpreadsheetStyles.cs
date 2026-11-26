@@ -42,6 +42,7 @@ internal sealed record StylePatch
     public bool? BreakBefore { get; init; }
     public bool? BreakAfter { get; init; }
     public OdfWritingMode? Direction { get; init; }
+    public bool? TableVisible { get; init; }
     public bool? AutomaticDirection { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
@@ -65,6 +66,7 @@ internal sealed record StylePatch
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
         BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter,
         Direction = child.Direction ?? Direction, AutomaticDirection = child.AutomaticDirection ?? AutomaticDirection,
+        TableVisible = child.TableVisible ?? TableVisible,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape)
@@ -107,6 +109,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public IReadOnlyList<CellFormat> Formats => nativeFormats?.Values ?? formats.Values;
     public IReadOnlyList<NamedCellStyle> NamedStyles => namedStyles;
     public bool HasScriptFonts { get; private set; }
+    public bool MayHideTables { get; private set; }
     public SpreadsheetNumberFormats Numbers { get; }
     public SpreadsheetPrintStyles Printing { get; }
     public SpreadsheetConditions Conditions { get; }
@@ -151,6 +154,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         EnsureMutable();
         Retain(checked(key.Name.Length + (parent?.Length ?? 0) + (displayName?.Length ?? 0) + PatchCharacters(patch)));
         HasScriptFonts |= patch.Font.HasScriptProfiles;
+        MayHideTables |= patch.TableVisible == false;
         if (!definitions.TryAdd(key, new(parent, displayName, patch))) { context.Invalid("A style name is duplicated in its family and scope."); }
     }
 
@@ -160,6 +164,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (headerFamilies.Contains(family)) { context.Invalid("Default styles must precede master-page header/footer content."); }
         Retain(PatchCharacters(patch));
         HasScriptFonts |= patch.Font.HasScriptProfiles;
+        MayHideTables |= patch.TableVisible == false;
         if (!defaults.TryAdd(family, patch)) { context.Invalid("A default style is duplicated for its family."); }
     }
 

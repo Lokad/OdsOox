@@ -16,6 +16,10 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private readonly Dictionary<string, ScriptIdentity> codeNameOwners = new(StringComparer.OrdinalIgnoreCase);
     private WorkbookView? defaults;
     private long bytes;
+    private int firstVisibleSheet;
+    private int lastVisibleSheet;
+    private int viewportSheet;
+    private bool viewportSheetSelected;
     public IReadOnlyList<WorkbookView> Views => views;
     public IReadOnlyList<int> GridColors => gridColors;
     public bool? AutomaticCalculation { get; private set; }
@@ -387,24 +391,43 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     public void RequireView()
     {
         if (views.Count != 0) { return; }
-        Retain(0); views.Add(new());
+        Retain(0);
+        views.Add(new() { ActiveSheet = firstVisibleSheet == 0 ? null : firstVisibleSheet });
     }
 
-    public void Match(string name, int index)
+    public void Match(string name, int index, bool visible)
     {
+        if (visible)
+        {
+            if (firstVisibleSheet == 0) { firstVisibleSheet = index; }
+            lastVisibleSheet = index;
+        }
         if (scripts.TryGetValue(name, out var script)) { script.Matched = true; }
         foreach (var view in views)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (view.Active == name) { view.ActiveIndex = index - 1; view.ActiveMatched = true; }
+            if (view.Active == name) { view.ActiveMatched = true; }
+            if (visible && view.ActiveSheet is null && (view.Active is null || view.ActiveMatched))
+            { view.ActiveSheet = index; }
             if (view.Tables.TryGetValue(name, out var table)) { table.Matched = true; }
         }
     }
-    public SpreadsheetViewport? BeginViewport(string name, int index, SpreadsheetStyles styles, bool rightToLeft)
+    public SpreadsheetViewport? BeginViewport(int index, bool visible, SpreadsheetStyles styles, bool rightToLeft)
     {
-        if (!Viewport.HasArea || (views.Count != 0 && views[0].Active is { } active ? name != active : index != 1)) { return null; }
+        if (!Viewport.HasArea) { return null; }
+        var selected = views.Count == 0 ? firstVisibleSheet : views[0].ActiveSheet;
+        if (selected is { } active ? active != index : !styles.MayHideTables || !visible && index != 1) { return null; }
+        // A hidden active tab at the end of the workbook can fall back to its
+        // predecessor. Keep that candidate's geometry until the view is resolved.
+        viewportSheet = index;
+        viewportSheetSelected = selected == index;
         Viewport.Begin(styles, rightToLeft);
         return Viewport;
+    }
+    public void CompleteViewport(int rows)
+    {
+        Viewport.Complete(rows);
+        if (viewportSheetSelected) { Viewport.Apply(); }
     }
     public void ValidateZeros(bool printZeros)
     {
@@ -416,8 +439,17 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         }
         void Different() => context.Unsupported("Zero display and printing policies differ, but the native consumer couples them; lossy conversion retains the view policy and cell data.");
     }
-    public void Validate()
+    public void Validate(SheetNames sheets)
     {
+        if (firstVisibleSheet == 0)
+        {
+            context.Part = "content.xml";
+            context.Sheet = null;
+            context.Cell = null;
+            context.Unsupported("XLSX requires a visible worksheet. The first authored worksheet is made visible.");
+            sheets.ShowFirst();
+            firstVisibleSheet = lastVisibleSheet = 1;
+        }
         if (views.Count != 0 || scripts.Count != 0) { context.Part = "settings.xml"; context.Sheet = null; context.Cell = null; }
         foreach (var (name, script) in scripts)
         {
@@ -429,11 +461,18 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (view.Active is not null && !view.ActiveMatched) { context.Sheet = view.Active; context.Invalid("A workbook view refers to a missing active worksheet."); }
+            view.ActiveSheet ??= lastVisibleSheet;
             foreach (var (name, table) in view.Tables)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (!table.Matched) { context.Sheet = name; context.Invalid("A sheet view refers to a missing worksheet."); }
             }
+        }
+        if (!viewportSheetSelected && views.Count != 0 && views[0].ActiveSheet == viewportSheet)
+        {
+            context.Sheet = sheets.Names[viewportSheet - 1];
+            try { Viewport.Apply(); }
+            finally { context.Sheet = null; }
         }
     }
     private void PrepareZoom(ViewProperties properties)
@@ -495,7 +534,7 @@ internal sealed class WorkbookView : ViewProperties
     public Dictionary<string, SheetView> Tables { get; } = new(StringComparer.Ordinal);
     public bool TablesSeen { get; set; }
     public string? Active { get; set; }
-    public int ActiveIndex { get; set; }
+    public int? ActiveSheet { get; set; }
     public bool ActiveMatched { get; set; }
     public bool Preview { get; set; }
     public bool Zeros { get; set; } = true;

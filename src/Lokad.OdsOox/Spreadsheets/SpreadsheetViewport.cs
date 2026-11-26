@@ -12,6 +12,8 @@ internal sealed class SpreadsheetViewport(ConversionContext context)
     private int seen, left, top, width, height;
     private Axis? horizontal, vertical;
     private double? defaultWidth;
+    private Projection projection;
+    private ViewportRange projectedRange;
     public ViewportRange? Range { get; private set; }
     public bool HasArea => width != 0 && height != 0;
 
@@ -39,6 +41,7 @@ internal sealed class SpreadsheetViewport(ConversionContext context)
 
     public void Begin(SpreadsheetStyles styles, bool rightToLeft)
     {
+        horizontal = vertical = null;
         var start = rightToLeft ? -(long)left - width : left;
         if (start < 0 || top < 0 || width < 0 || height < 0) { return; }
         defaultWidth = styles.Layout(StyleFamily.Column, null).Width;
@@ -65,26 +68,42 @@ internal sealed class SpreadsheetViewport(ConversionContext context)
 
     public void Complete(int rows)
     {
+        if (horizontal is not { } x || vertical is not { } y) { projection = Projection.Invalid; return; }
+        y.Add(SheetGeometry.MaxRows - rows, null, false);
+        if (x.Unknown || y.Unknown) { projection = Projection.Unknown; return; }
+        if (!x.Complete || !y.Complete) { projection = Projection.OutOfBounds; return; }
+        projection = x.Exact && y.Exact ? Projection.Exact : Projection.Cropped;
+        projectedRange = new(x.First + 1, y.First + 1, x.Last, y.Last);
+    }
+
+    public void Apply()
+    {
         var part = context.Part;
         context.Part = "settings.xml";
         try
         {
-            if (horizontal is not { } x || vertical is not { } y)
-            { context.Unsupported("The embedded viewport lies outside the sheet's coordinate space or has negative dimensions; its range is omitted."); return; }
-            y.Add(SheetGeometry.MaxRows - rows, null, false);
-            if (x.Unknown || y.Unknown)
-            { context.Unsupported("The embedded viewport needs source column widths and cached row heights; its range is omitted where physical geometry is unspecified."); return; }
-            if (!x.Complete || !y.Complete)
+            switch (projection)
             {
-                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
-                    "The embedded viewport exceeds the XLSX worksheet bounds.");
+                case Projection.Invalid:
+                    context.Unsupported("The embedded viewport lies outside the sheet's coordinate space or has negative dimensions; its range is omitted.");
+                    return;
+                case Projection.Unknown:
+                    context.Unsupported("The embedded viewport needs source column widths and cached row heights; its range is omitted where physical geometry is unspecified.");
+                    return;
+                case Projection.OutOfBounds:
+                    context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                        "The embedded viewport exceeds the XLSX worksheet bounds.");
+                    return;
+                case Projection.Cropped:
+                    context.Unsupported("A partial-cell embedded viewport cannot retain its crop in XLSX; its boundaries are snapped to whole cells.");
+                    break;
             }
-            if (!x.Exact || !y.Exact)
-            { context.Unsupported("A partial-cell embedded viewport cannot retain its crop in XLSX; its boundaries are snapped to whole cells."); }
-            Range = new(x.First + 1, y.First + 1, x.Last, y.Last);
+            Range = projectedRange;
         }
         finally { context.Part = part; }
     }
+
+    private enum Projection { Invalid, Unknown, OutOfBounds, Cropped, Exact }
 
     private sealed class Axis(long startMm, long endMm)
     {

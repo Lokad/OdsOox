@@ -6,16 +6,17 @@ namespace Lokad.OdsOox;
 internal static class XlsxViewWriter
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    public static async Task WorkbookAsync(XmlWriter writer, SpreadsheetSettings settings, ConversionContext context)
+    public static async Task WorkbookAsync(XmlWriter writer, SpreadsheetSettings settings, SheetNames sheets, ConversionContext context)
     {
-        settings.Validate();
+        settings.Validate(sheets);
         if (settings.Views.Count == 0) { return; }
         await writer.WriteStartElementAsync(null, "bookViews", Main).ConfigureAwait(false);
         foreach (var view in settings.Views)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             await writer.WriteStartElementAsync(null, "workbookView", Main).ConfigureAwait(false);
-            await Attribute("activeTab", view.ActiveIndex.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            if (view.ActiveSheet is not { } index) { throw new InvalidOperationException("The workbook view has no visible worksheet."); }
+            await Attribute("activeTab", (index - 1).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
             await Attribute("showSheetTabs", view.Tabs ? "1" : "0").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
@@ -41,7 +42,7 @@ internal static class XlsxViewWriter
             await writer.WriteStartElementAsync(null, "sheetView", Main).ConfigureAwait(false);
             await Integer("workbookViewId", id).ConfigureAwait(false);
             if (rightToLeft == true) { await Flag("rightToLeft", true).ConfigureAwait(false); }
-            await Flag("tabSelected", view.Active is null ? index == 1 : view.Active == name).ConfigureAwait(false);
+            await Flag("tabSelected", view.ActiveSheet == index).ConfigureAwait(false);
             await Flag("showGridLines", (view.Grid ?? true) && (table?.Grid ?? true)).ConfigureAwait(false);
             if (view.GridColorIndex is { } color)
             {

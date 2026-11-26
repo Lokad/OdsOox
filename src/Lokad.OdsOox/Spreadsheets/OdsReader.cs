@@ -101,6 +101,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 context.Sheet = name;
                 context.Cell = null;
                 var layout = styles.Layout(StyleFamily.Table, xml.Reader.GetAttribute("style-name", Table));
+                if (layout.TableVisible == false) { sheets.Hide(index); }
                 var print = styles.Printing.Resolve(layout.MasterPage, layout.PrintStart);
                 pageRightToLeft = print?.Layout.RightToLeft ?? false;
                 bool? rightToLeft = layout.Direction switch
@@ -163,7 +164,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     {
         context.Part = "content.xml";
         using var conditions = new SheetConditions(styles, geometry, budget, context);
-        var viewport = settings.BeginViewport(sheets.Names[sheet - 1], sheet, styles, rightToLeft);
+        var viewport = settings.BeginViewport(sheet, !sheets.IsHidden(sheet), styles, rightToLeft);
         var depth = xml.Reader.Depth;
         var rowNumber = 1;
         var declaredColumns = 0;
@@ -291,7 +292,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
         geometry.Complete(rowNumber - 1);
         if (!rowsStarted) { viewport?.Columns(geometry.Columns, declaredColumns); await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false); }
-        viewport?.Complete(rowNumber - 1);
+        if (viewport is not null) { settings.CompleteViewport(rowNumber - 1); }
         await output.WriteEndElementAsync().ConfigureAwait(false);
         await protection.WriteAsync(output).ConfigureAwait(false);
         if (filter is not null) { await filter.WriteAsync(output).ConfigureAwait(false); }

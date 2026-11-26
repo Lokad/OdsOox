@@ -233,9 +233,32 @@ public sealed class SpreadsheetViewportTests
             new XElement(style + "table-properties", new XAttribute(style + "writing-mode", "rl-tb"))));
         content.Descendants(table + "table").Single().SetAttributeValue(table + "style-name", "Right");
     });
-    private static MemoryStream Source(string properties)
+    [Fact]
+    public async Task HiddenActiveSheetAtEndUsesPreviousVisibleSheetGeometry()
     {
-        var input = Input(Settings("").Replace("<c:config-item-map-indexed", properties + "<c:config-item-map-indexed", StringComparison.Ordinal), 8, Defaults);
+        var active = "<c:config-item-map-entry>" + Item("ActiveTable", "string", "Hidden") + "</c:config-item-map-entry>";
+        using var input = Source(Rect(1270, 635, 2540, 1270), active);
+        Mutate(input, (content, _) =>
+        {
+            XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0", table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+            var root = content.Root ?? throw new InvalidDataException();
+            root.AddFirst(new XElement(O + "automatic-styles",
+                new XElement(style + "style", new XAttribute(style + "name", "Hidden"), new XAttribute(style + "family", "table"),
+                    new XElement(style + "table-properties", new XAttribute(table + "display", false)))));
+            content.Descendants(table + "table").Single().AddAfterSelf(new XElement(table + "table",
+                new XAttribute(table + "name", "Hidden"), new XAttribute(table + "style-name", "Hidden"),
+                new XElement(table + "table-column"), new XElement(table + "table-row", new XElement(table + "table-cell"))));
+        });
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal("B2:C3", Range(zip));
+    }
+
+    private static MemoryStream Source(string properties) => Source(properties, "");
+
+    private static MemoryStream Source(string properties, string views)
+    {
+        var input = Input(Settings(views).Replace("<c:config-item-map-indexed", properties + "<c:config-item-map-indexed", StringComparison.Ordinal), 8, Defaults);
         Mutate(input, (content, _) =>
         {
             XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";

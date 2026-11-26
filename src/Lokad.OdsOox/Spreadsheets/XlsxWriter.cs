@@ -19,8 +19,9 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
 
     public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, bool? rightToLeft, Func<XmlWriter, SheetHyperlinks, SheetDrawings, SheetComments, Task> writeSheet)
     {
-        if (rightToLeft is not null) { settings.RequireView(); }
-        settings.Match(name, index);
+        var visible = !workbook.IsHidden(index);
+        if (rightToLeft is not null || index == 1 && !visible) { settings.RequireView(); }
+        settings.Match(name, index, visible);
         settings.ValidateZeros(print?.Layout.Zeros ?? true);
         using var hyperlinks = new SheetHyperlinks(workbook, budget, context);
         using var pictures = new SheetDrawings(images, budget, context);
@@ -438,7 +439,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "updateLinks", null, value).ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await XlsxViewWriter.WorkbookAsync(writer, settings, context).ConfigureAwait(false);
+            await XlsxViewWriter.WorkbookAsync(writer, settings, workbook, context).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "sheets", Main).ConfigureAwait(false);
             for (var index = 0; index < sheets.Count; index++)
             {
@@ -447,6 +448,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "name", null, EscapeName(sheets[index])).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "sheetId", null, Invariant(index + 1)).ConfigureAwait(false);
                 if (index >= authoredSheets) { await writer.WriteAttributeStringAsync(null, "state", null, "veryHidden").ConfigureAwait(false); }
+                else if (workbook.IsHidden(index + 1)) { await writer.WriteAttributeStringAsync(null, "state", null, "hidden").ConfigureAwait(false); }
                 await writer.WriteAttributeStringAsync("r", "id", Relationships, "rId" + Invariant(index + 1)).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }

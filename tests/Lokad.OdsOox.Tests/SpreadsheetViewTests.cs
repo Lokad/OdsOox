@@ -16,6 +16,10 @@ public sealed class SpreadsheetViewTests
     {
         var output = SpreadsheetStyleTests.Package(styles, "", "<table:table table:name=\"Grid\"><table:table-column/>"
             + string.Concat(Enumerable.Repeat("<table:table-row><table:table-cell office:value-type=\"string\"><text:p>data</text:p></table:table-cell></table:table-row>", rows)) + "</table:table>");
+        return WithSettings(output, settings);
+    }
+    internal static MemoryStream WithSettings(MemoryStream output, string settings)
+    {
         using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
         {
             using (var stream = zip.CreateEntry("settings.xml").Open()) { stream.Write(Encoding.UTF8.GetBytes(settings)); }

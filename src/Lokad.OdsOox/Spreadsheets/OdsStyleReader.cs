@@ -295,7 +295,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 else if (property == "table-properties" && ns == Style && name == "writing-mode") { patch = patch with { Direction = WritingMode(xml, context) }; }
                 else if (property == "table-properties" && ns == Style && name == "page-number") { patch = patch with { PrintStart = SpreadsheetPrintStyles.Start(value, true, context) }; }
                 else if (property == "table-properties" && ns == OdfPackage.Table && name == "display")
-                { if (!Boolean(value)) { context.Unsupported("Hidden worksheet styles have no mapping in this print-layout profile; the sheet remains visible."); } }
+                { patch = patch with { TableVisible = Boolean(value) }; }
                 else { UnsupportedProperty(); }
             } while (xml.Reader.MoveToNextAttribute());
             xml.Reader.MoveToElement();
