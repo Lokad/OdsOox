@@ -21,9 +21,10 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference(name + " cannot linearize this data into an intermediate vector within the XLSX grid."); }
 
         var arrayContext = InAuthoredArrayCalculation();
-        if (arrayContext && (ReachesGridEdge(1) || ReachesGridEdge(2)))
+        if (arrayContext && (ArrayControlReachesGridEdge(call, 1) || ArrayControlReachesGridEdge(call, 2)))
         { return UnsupportedReference(name + " flags that reach the grid edge have no qualified used-area mapping."); }
-        if (!arrayContext && (IsBareRange(1) && IsConstructedFlag(2) || IsBareRange(2) && IsConstructedFlag(1)))
+        if (!arrayContext && (ArrayControlHasBareRange(call, 1) && ArrayControlIsConstructed(call, 2)
+            || ArrayControlHasBareRange(call, 2) && ArrayControlIsConstructed(call, 1)))
         { return UnsupportedReference(name + " cannot combine an implicitly intersected range with a flag array."); }
 
         arrayRequiringMatrixFunction ??= call.Name;
@@ -40,14 +41,8 @@ internal sealed partial class OpenFormula
         var earlyFault = eager.Count == 0 ? "0" : scope.Bind("eager", FirstExpressionError(eager));
         // A bare cell is read as a scalar before Calc can filter the data.
         // The same cell written as an explicit area can carry a filterable error.
-        var reference = ReferenceSelectionTest(source, includeAreas: true);
-        var referenceFault = "0";
         var materialized = ArrayOperandProducesValues(source);
-        if (AreaToken(0) is { ScalarCell: true, ExplicitRange: false }) { referenceFault = data; }
-        else if (reference != "FALSE()" && AreaToken(0) is null && !materialized)
-        {
-            referenceFault = scope.Bind("ref", $"IF(AND(IFERROR({reference},FALSE()),IFERROR(ROWS({data})*COLUMNS({data}),1)=1),{data},0)");
-        }
+        var referenceFault = BindSingletonReferenceFault(scope, call, "ref", data, materialized);
         var scalarFault = scalar == "FALSE()" ? "0" : scope.Bind("bad", $"IF({scalar},{InvalidSort},0)");
         var hasBlank = !materialized && scalar != "TRUE()";
         if (hasBlank && modeValue is null or 0 or 2)
@@ -138,7 +133,7 @@ internal sealed partial class OpenFormula
             var direction = Project(stem + "s", scan);
             return (setting, direction, BindFault(stem + "f", setting, direction), rows, columns);
 
-            string Project(string label, FlattenFlag flag)
+            string Project(string label, ArrayControl flag)
                 => flag.Matrix ? scope.Bind(label, BroadcastMatrixCell(flag.Value, rows, columns, flag.Rows, flag.Columns)) : flag.Value;
         }
 
@@ -197,7 +192,7 @@ internal sealed partial class OpenFormula
             return guards.Count == 0 ? "0" : scope.Bind(stem, FirstExpressionError(guards));
         }
 
-        FlattenFlag ReadFlag(int index, string stem, bool ignore)
+        ArrayControl ReadFlag(int index, string stem, bool ignore)
         {
             var defaults = ignore ? "0" : "FALSE()";
             if (index >= arguments.Count || arguments[index].Start == arguments[index].End) { return new(defaults, "1", "1", false); }
@@ -207,20 +202,7 @@ internal sealed partial class OpenFormula
             if (!ignore && TrySortLiteral(argument, out var direction))
             { return new(direction != 0 ? "TRUE()" : "FALSE()", "1", "1", false); }
 
-            if (!arrayContext && IsBareRange(index) && AreaToken(index) is { } token)
-            {
-                var intersection = BindWorksheetCellIntersection(scope, stem, token);
-                return new(Coerce(stem, intersection.Value, false, ignore), "1", "1", false);
-            }
-            var literal = ConstantArrayExtent(argument);
-            var extent = StaticOperandExtent(argument) ?? literal;
-            var matrix = literal is not null || !IsScalarOrSingletonArray(argument);
-            var raw = BindArrayOperand(scope, stem + "raw", argument);
-            BindArrayOperandScalarState(scope, stem, argument, raw, eager);
-            var rows = matrix ? BindOperandExtent(scope, stem + "h", "ROWS", raw, extent?.Rows) : "1";
-            var columns = matrix ? BindOperandExtent(scope, stem + "w", "COLUMNS", raw, extent?.Columns) : "1";
-            var value = Coerce(stem, raw, matrix, ignore);
-            return new(matrix ? scope.Bind(stem + "arr", PreserveSingletonMatrix(value)) : value, rows, columns, matrix);
+            return BindArrayControl(scope, call, index, stem, arrayContext, eager, (raw, matrix) => Coerce(stem, raw, matrix, ignore));
         }
 
         string Coerce(string stem, string raw, bool matrix, bool ignore)
@@ -243,25 +225,5 @@ internal sealed partial class OpenFormula
             => left == right || right == "1" ? left : left == "1" ? right : scope.Bind(label, $"MAX({left},{right})");
 
         static string Guard(string fault, string valid) => fault == "0" ? valid : $"IF(ISERROR({fault}),{fault},{valid})";
-
-        Token? AreaToken(int index)
-        {
-            if (index >= arguments.Count) { return null; }
-            var (start, end) = Unwrap(arguments[index]);
-            return end == start + 1 && tokens[start].Area is not null ? tokens[start] : null;
-        }
-
-        bool IsBareRange(int index) => AreaToken(index) is { ScalarCell: false };
-
-        bool IsConstructedFlag(int index)
-            => index < arguments.Count && arguments[index] is { } argument && argument.Start != argument.End
-                && !IsBareRange(index) && (ConstantArrayExtent(argument) is not null || !IsScalarOrSingletonArray(argument));
-
-        bool ReachesGridEdge(int index)
-            => AreaToken(index) is { ScalarCell: false, Area: { } area }
-                && (area.First.Shape != 0 || Math.Max(area.First.Row, area.Last.Row) == SheetGeometry.MaxRows
-                    || Math.Max(area.First.Column, area.Last.Column) == SheetGeometry.MaxColumns);
     }
-
-    private readonly record struct FlattenFlag(string Value, string Rows, string Columns, bool Matrix);
 }

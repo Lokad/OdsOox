@@ -89,6 +89,58 @@ internal sealed partial class OpenFormula
     private static string BroadcastMatrixCell(string matrix, string rows, string columns, string height, string width)
         => $"IF((({height}=1)+({rows}<={height}))*(({width}=1)+({columns}<={width})),{ProjectMatrix(matrix, rows, columns, height, width)},#VALUE!)";
 
+    private Token? ArrayAreaToken(MappedCall call, int index)
+    {
+        if (index >= call.Arguments.Count) { return null; }
+        var (start, end) = Unwrap(call.Arguments[index]);
+        return end == start + 1 && tokens[start].Area is not null ? tokens[start] : null;
+    }
+
+    private bool ArrayControlHasBareRange(MappedCall call, int index)
+        => ArrayAreaToken(call, index) is { ScalarCell: false };
+
+    private bool ArrayControlIsConstructed(MappedCall call, int index)
+        => index < call.Arguments.Count && call.Arguments[index] is { } argument && argument.Start != argument.End
+            && !ArrayControlHasBareRange(call, index) && (ConstantArrayExtent(argument) is not null || !IsScalarOrSingletonArray(argument));
+
+    private bool ArrayControlReachesGridEdge(MappedCall call, int index)
+        => ArrayAreaToken(call, index) is { ScalarCell: false, Area: { } area }
+            && (area.First.Shape != 0 || Math.Max(area.First.Row, area.Last.Row) == SheetGeometry.MaxRows
+                || Math.Max(area.First.Column, area.Last.Column) == SheetGeometry.MaxColumns);
+
+    private ArrayControl BindArrayControl(LetScope scope, MappedCall call, int index, string stem, bool arrayContext,
+        List<string> eager, Func<string, bool, string> convert)
+    {
+        if (!arrayContext && ArrayAreaToken(call, index) is { ScalarCell: false } token)
+        {
+            var intersection = BindWorksheetCellIntersection(scope, stem, token);
+            return new(convert(intersection.Value, false), "1", "1", false);
+        }
+
+        var argument = call.Arguments[index];
+        var constant = ConstantArrayExtent(argument);
+        var extent = StaticOperandExtent(argument) ?? constant;
+        var matrix = constant is not null || !IsScalarOrSingletonArray(argument);
+        var raw = BindArrayOperand(scope, stem + "raw", argument);
+        BindArrayOperandScalarState(scope, stem, argument, raw, eager);
+        var rows = matrix ? BindOperandExtent(scope, stem + "h", "ROWS", raw, extent?.Rows) : "1";
+        var columns = matrix ? BindOperandExtent(scope, stem + "w", "COLUMNS", raw, extent?.Columns) : "1";
+        var value = convert(raw, matrix);
+        return new(matrix ? scope.Bind(stem + "arr", PreserveSingletonMatrix(value)) : value, rows, columns, matrix);
+    }
+
+    private string BindSingletonReferenceFault(LetScope scope, MappedCall call, string stem, string data, bool materialized)
+    {
+        var source = ArrayAreaToken(call, 0);
+        if (source is { ScalarCell: true, ExplicitRange: false }) { return data; }
+        if (source is not null || materialized) { return "0"; }
+        var reference = ReferenceSelectionTest(call.Arguments[0], includeAreas: true);
+        return reference == "FALSE()" ? "0"
+            : scope.Bind(stem, $"IF(AND(IFERROR({reference},FALSE()),IFERROR(ROWS({data})*COLUMNS({data}),1)=1),{data},0)");
+    }
+
+    private readonly record struct ArrayControl(string Value, string Rows, string Columns, bool Matrix);
+
     private string BindIsScalarArrayOperand(LetScope scope, string name, (int Start, int End) argument, string value, string reference)
     {
         var (first, last) = Unwrap(argument);
