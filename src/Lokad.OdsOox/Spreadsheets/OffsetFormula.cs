@@ -17,8 +17,9 @@ internal sealed partial class OpenFormula
     {
         var arguments = call.Arguments;
         if (arguments.Count is < 3 or > 5 || arguments[0].Start == arguments[0].End) { Invalid(); }
-        if (validationRange && !validationOffsetList || InAuthoredArrayCalculation())
-        { return UnsupportedReference("OFFSET is supported in ordinary worksheet formulas and defined expressions."); }
+        var array = authoredArray || frames.Exists(static frame => frame.Mapped?.Name == "SUMPRODUCT");
+        if (validationRange && !validationOffsetList || InAuthoredArrayCalculation() && !array)
+        { return UnsupportedReference("This array or validation context has no qualified OFFSET mapping."); }
 
         var (first, last) = Unwrap(arguments[0]);
         var name = last == first + 1 && tokens[first].DefinedName;
@@ -41,10 +42,33 @@ internal sealed partial class OpenFormula
             translated[index] = position;
         }
 
+        var checkGeometry = array && (translated[1] != "0" || translated[2] != "0"
+            || translated.Length >= 4 && translated[3].Length != 0 || translated.Length == 5 && translated[4].Length != 0);
+        var computedReference = last == first + 1 && tokens[first].OffsetReference;
+        if (array && !checkGeometry && computedReference)
+        {
+            // Zero displacement and inherited size preserve a computed reference.
+            // A second reference operation can change a selector's error on import.
+            call.OffsetChoice = tokens[first].OffsetChoice;
+            return Argument(arguments[0]);
+        }
         var expression = WriteOffsetReference(call, anchor, reference =>
         {
             translated[0] = reference;
-            return NativeCall(call.Name, translated);
+            var native = NativeCall(call.Name, translated);
+            if (!checkGeometry) { return native; }
+            // Inspect reference identity before interpreting an error as invalid
+            // geometry. OFFSET can address cells that themselves contain errors.
+            var errors = laterErrors.Count == 0 ? "" : $",NOT({NativeCall("OR", laterErrors)})";
+            if (computedReference)
+            {
+                // An evaluated selector error precedes geometry coercion in Calc.
+                // Return it before another OFFSET can replace it with a type error.
+                var invalid = $"NOT(ISREF({native}))";
+                if (errors.Length != 0) { invalid = $"AND({invalid}{errors})"; }
+                return $"IF(ISREF({reference}),IF({invalid},#VALUE!,{native}),{reference})";
+            }
+            return $"IF(AND(ISREF({reference}),NOT(ISREF({native})){errors}),#VALUE!,{native})";
         });
         CheckNesting(expression, call.Name);
         return expression;
@@ -113,6 +137,51 @@ internal sealed partial class OpenFormula
             laterErrors.Add(operand?.Program.OffsetErrorProbe ?? $"ISERROR({formula})");
             return formula;
         }
+    }
+
+    private bool IsCompleteOffset((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        return last == first + 1 && tokens[first].OffsetReference;
+    }
+
+    private string CompileOffsetArraySum(MappedCall call)
+    {
+        // Calc counts Boolean cells in authored arrays. Use the same coercion
+        // as SUMPRODUCT and bind each source once before inspecting its values.
+        var scope = new LetScope(CalendarPrefix(call, "_xlpm.oa.", nested: true), InLetComposition());
+        var operands = new string[call.Arguments.Count];
+        for (var index = 0; index < operands.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var argument = call.Arguments[index];
+            var text = TokenText(argument);
+            operands[index] = IsCompleteOffset(argument)
+                ? CoerceSumProductOperand(scope.Bind("a" + Dimension(index), text)) : text;
+        }
+        var expression = scope.Finish(call, NativeCall(call.Name, operands));
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
+
+    private string PreserveOffsetArrayResult(string expression)
+    {
+        var (first, last) = Unwrap((0, tokens.Count));
+        if (last != first + 1) { return expression; }
+        var token = tokens[first];
+        // Calc stores the selected logical values of an authored matrix as
+        // numbers. Apply that conversion only at the result boundary.
+        if (token.OffsetArrayPredicate) { expression = $"1*({expression})"; }
+        else if (token.OffsetReference)
+        {
+            var scope = new LetScope("_xlpm.oa.", false);
+            var values = scope.Bind("values", expression);
+            expression = scope.Finish($"IF(ISLOGICAL({values}),{values}*1,{values})", logical: false, out _);
+        }
+        else { return expression; }
+        if (expression.Length > MaxFormulaLength) { Limit("An OFFSET array result exceeds the XLSX 8192-character bound."); }
+        CheckNesting(expression, "OFFSET array result");
+        return expression;
     }
 
     private string BindOffsetInput(LetScope scope, LetOperand? operand, string text)

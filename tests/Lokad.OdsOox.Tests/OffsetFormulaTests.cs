@@ -572,6 +572,41 @@ public sealed class OffsetFormulaTests
     }
 
     [Fact]
+    public async Task OffsetInSumProductUsesTheSharedTypedFactorCoercion()
+    {
+        const string authored = "SUMPRODUCT(OFFSET([.C1:.C3];0;0);[.D1:.D3])";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell($"of:={authored}", "float", "17"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formula = Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(SpreadsheetPrintTests.S + "f")!;
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Contains("SUMPRODUCT(IF(ISTEXT(", formula.Value, StringComparison.Ordinal);
+            var anchor = "OFFSET(C1:C3,0,0)";
+            Assert.Equal(2, formula.Value.Split(anchor, StringSplitOptions.None).Length);
+        });
+    }
+
+    [Theory]
+    [InlineData("[.B3]", "IF(AND(ISREF(B3),NOT(ISREF(OFFSET(B3,-5,0)))),#VALUE!,OFFSET(B3,-5,0))")]
+    [InlineData("INDEX([.B3:.B5];8;1)", "IF(ISREF(INDEX(B3:B5,8,1)),IF(NOT(ISREF(OFFSET(INDEX(B3:B5,8,1),-5,0))),#VALUE!,OFFSET(INDEX(B3:B5,8,1),-5,0)),INDEX(B3:B5,8,1))")]
+    public async Task AuthoredOffsetGuardsReferenceIdentityBeforeReportingInvalidGeometry(string anchor, string expected)
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell table:formula="of:=SUM(OFFSET({{anchor}};-5;0))"
+                table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"
+                office:value-type="float" office:value="17"/></table:table-row>
+            </table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formula = Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(SpreadsheetPrintTests.S + "f")!;
+            Assert.Contains(expected, formula.Value, StringComparison.Ordinal);
+            Assert.Contains("SUM(IF(ISTEXT(", formula.Value, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task EightLiveCoordinatesKeepNestedOffsetsWithinTheFormulaLimit()
     {
         const string authored = "SUM(OFFSET(OFFSET([.B2:.C3];[.A2];[.A3];[.A4];[.A5]);[.A6];[.A7];[.A8];[.A9]))";

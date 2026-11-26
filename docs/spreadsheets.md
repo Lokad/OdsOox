@@ -350,7 +350,7 @@ Positions round toward zero within signed bounds. Worksheet comparisons preserve
 Calc's approximate rounding for numbers and ordinary decimal text. In other contexts
 Excel can select a different position for decimal text close to an integer.
 
-Worksheet and defined `OFFSET` formulas keep a live rectangular reference.
+Worksheet, defined and authored-array `OFFSET` formulas keep live references.
 Anchors can be names, nested `OFFSET`, explicit same-sheet ranges or
 intersections, or reference-form `INDEX`, `IF` and `CHOOSE`. `INDEX` accepts
 same-sheet reference lists and keeps two-argument row-vector selection.
@@ -360,11 +360,17 @@ permission. Selector positions follow Calc's near-integer rounding.
 
 Geometry takes scalar operands. Empty offsets default to zero.
 Omitted or empty dimensions keep the anchor size. Explicit dimensions must be
-positive after Calc's near-integer rounding. Out-of-grid positions or dimensions
-produce a reference error. Direct reference and literal coercion errors follow
-Calc's reverse argument order. Authored arrays and formulas needing multiple
-generated scopes require loss permission. Calc-specific saved error codes retain
-their separate loss policy. See [validation](#validation) for list sources.
+positive after Calc's near-integer rounding. Direct reference and literal
+coercion errors follow Calc's reverse argument order.
+
+Authored arrays preserve their fixed rectangles and saved values. Live Boolean
+results become 1 or 0 in the rectangle. `SUM` in an authored array and
+`SUMPRODUCT` count Boolean cells reached through `OFFSET` and ignore text.
+Arrays and `SUMPRODUCT` return a value error for invalid geometry and preserve
+errors in valid referenced cells. Unqualified array consumers and formulas
+needing multiple generated scopes require loss permission. See
+[validation](#validation) for list sources and [saved results](#defined-names-and-saved-results)
+for Calc-specific cache errors.
 
 ### Finance
 

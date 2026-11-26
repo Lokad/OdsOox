@@ -50,6 +50,36 @@ public sealed class AuthoredArrayFormulaTests
     }
 
     [Fact]
+    public async Task OffsetKeepsTheAuthoredRectangleAndProjectsItsValuesOnce()
+    {
+        using var source = Sheet(Row(Cell("""
+            table:formula="of:=OFFSET([.B1:.B2];0;0)" table:number-matrix-columns-spanned="1"
+            table:number-matrix-rows-spanned="2" office:value-type="float" office:value="23"
+            """) + Cell("office:value-type=\"boolean\" office:boolean-value=\"true\""))
+            + Row(Cell("office:value-type=\"string\" office:string-value=\"cached\"") + Cell(Literal)));
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var cells = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c").ToDictionary(cell => (string)cell.Attribute("r")!);
+            var formula = Assert.Single(cells.Values.SelectMany(cell => cell.Elements(S + "f")));
+            Assert.Equal("A1:A2", (string?)formula.Attribute("ref"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Equal("_xlfn.LET(_xlpm.oa.values,OFFSET(B1:B2,0,0),IF(ISLOGICAL(_xlpm.oa.values),_xlpm.oa.values*1,_xlpm.oa.values))", formula.Value);
+            Assert.Equal("23", cells["A1"].Element(S + "v")?.Value);
+            Assert.Equal("cached", Assert.Single(cells["A2"].Descendants(S + "t")).Value);
+        });
+    }
+
+    [Fact]
+    public async Task AuthoredOffsetRequiresScalarGeometry()
+    {
+        using var source = Sheet(Row(Cell("""
+            table:formula="of:=OFFSET([.B1];[.C1:.C2];0)" table:number-matrix-columns-spanned="1"
+            table:number-matrix-rows-spanned="2" office:value-type="float" office:value="23"
+            """)) + Row(Cell(Literal)));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
     public async Task RepeatedAnchorsApplyOnlyToTheirOwnNonoverlappingRanges()
     {
         const string horizontal = NumericFormula + " table:number-matrix-columns-spanned=\"2\" table:number-matrix-rows-spanned=\"1\"";

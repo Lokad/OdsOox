@@ -104,6 +104,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var hasComparisonSyntax = !namedDefinition && !validationScalar && !validationRange
             && source.AsSpan(position).IndexOfAny('=', '<', '>') >= 0;
         bool? hasPowerSyntax = null;
+        bool? hasOffsetSyntax = null;
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
         bool? hasComposedTextSyntax = null;
@@ -183,6 +184,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "SUBTOTAL" => CompileSubtotal(call),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "SUM" when call.HasOrdinaryIndex => CompileWorksheetSum(call),
+                        "SUM" when authoredArray && call.Arguments.Any(IsCompleteOffset) => CompileOffsetArraySum(call),
                         "ABS" when call.HasOrdinaryIndex => CompileWorksheetAbs(call),
                         "DATE" => CompileDate(call),
                         "DAYS" => CompileDays(call),
@@ -557,7 +559,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND"
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function)
-                    || IsNumeralFunction(function) || IsReferenceQuery(function);
+                    || IsNumeralFunction(function) || IsReferenceQuery(function)
+                    || function == "SUM" && authoredArray && (hasOffsetSyntax ??= HasFunctionSyntax(source, "OFFSET("));
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -700,6 +703,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
         CellFormula? Complete(CellFormula converted)
         {
+            if (authoredArray) { converted = converted with { Expression = PreserveOffsetArrayResult(converted.Expression) }; }
             if (usesOffsetArgumentScope && HasMultipleOffsetScopes(converted.Expression))
             { return Unsupported("OFFSET with multiple generated formula scopes has no qualified XLSX mapping."); }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
@@ -1107,6 +1111,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ScalarCell { get; init; }
         public bool MayReturnReference { get; init; }
         public bool OffsetReference { get; init; }
+        public bool OffsetArrayPredicate { get; init; }
         public OffsetChoice? OffsetChoice { get; init; }
         public bool DefinedName { get; init; }
         public string? ReferenceTest { get; init; }

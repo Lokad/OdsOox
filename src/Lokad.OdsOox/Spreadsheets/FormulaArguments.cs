@@ -15,6 +15,7 @@ internal sealed partial class OpenFormula
         public int? StackEagerFrom { get; set; }
         public bool FinanceIndex { get; init; }
         public bool OffsetSelector { get; init; }
+        public bool OffsetArrayPredicate { get; set; }
         public OffsetChoice? OffsetChoice { get; set; }
         public WorksheetIndexUse WorksheetIndex { get; init; }
         public bool HasOrdinaryIndex { get; set; }
@@ -242,7 +243,7 @@ internal sealed partial class OpenFormula
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || returnsLogical || conditionalType is not null
             || regexChoices is not null
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
-            || extent is not null || financeIndexSelection || mayReturnReference || branchValues)
+            || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate)
         {
             tokens[^1] = tokens[^1] with
             {
@@ -255,7 +256,8 @@ internal sealed partial class OpenFormula
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest,
-                OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice
+                OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice,
+                OffsetArrayPredicate = call.OffsetArrayPredicate
             };
         }
         if (cashFlowSelection is not null)
@@ -618,7 +620,10 @@ internal sealed partial class OpenFormula
         }
         // ISREF accepts value and error expressions while preserving their live operands.
         if (call.Name == "ISREF" || IsLiteralOperandError(argument) || IsValueExpression(argument))
-        { return "ISREF(" + TokenText(argument) + ")"; }
+        {
+            call.OffsetArrayPredicate = authoredArray && call.Name == "ISREF" && IsCompleteOffset(argument);
+            return "ISREF(" + TokenText(argument) + ")";
+        }
         // OpenFormula does not propagate errors from this predicate. Excel can
         // signal an invalid argument when a reference-valued expression fails.
         var (start, end) = Unwrap(argument);
