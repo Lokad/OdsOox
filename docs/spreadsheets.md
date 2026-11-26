@@ -297,7 +297,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
 | [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
-| Matrices | MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
+| Matrices | FREQUENCY, MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Bitwise | BITAND, BITOR, BITXOR, BITLSHIFT, BITRSHIFT |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
@@ -604,6 +604,15 @@ loss permission. XLSX's single row-hidden flag can lose the distinction on impor
 Lossy conversion omits the affected formula and keeps its saved value.
 
 ### Statistical formulas
+
+`FREQUENCY` keeps live worksheet or array values and a column of inclusive
+bin limits. Results follow the authored bin order with an overflow count.
+The first duplicate bin takes the count for that boundary. Referenced blanks
+and text are skipped, logicals count as 1/0, and bin errors precede data
+errors. An empty bin sequence returns one count. Authored arrays keep their
+fixed result rectangles. Recalculation uses `LET` and dynamic array functions.
+Explicit horizontal bins, 3-D references and unions require loss permission,
+as do calls inside defined expressions or validation rules.
 
 Excel numeric aggregates usually skip referenced blanks, text and logicals.
 Direct logicals and numeric text coerce, and errors propagate. Functions ending

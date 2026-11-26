@@ -198,6 +198,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "MMULT" => CompileMatrixProduct(call),
                         "MUNIT" => CompileMatrixUnit(call),
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
+                        "FREQUENCY" => CompileFrequency(call),
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
                         "CHAR" or "CODE" => CompileByteCharacter(call),
@@ -570,7 +571,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (operand || frames.Count != 1) { Invalid(); }
         if (arrayRequiringMatrixFunction is { } matrixFunction && hasUnreducedArea)
         {
-            var subject = matrixFunction is "MMULT" or "TRANSPOSE" ? matrixFunction : "A computed " + matrixFunction + " operand";
+            var subject = matrixFunction is "MMULT" or "TRANSPOSE" or "FREQUENCY" ? matrixFunction : "A computed " + matrixFunction + " operand";
             return Unsupported(subject + " requires array evaluation, which would change a neighboring range or name's scalar intersection.");
         }
         if (transposesPossibleBlanks)
