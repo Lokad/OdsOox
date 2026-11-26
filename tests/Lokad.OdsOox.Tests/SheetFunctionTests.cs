@@ -175,8 +175,29 @@ public sealed class SheetFunctionTests
     }
 
     [Theory]
+    [InlineData("SHEET([.A2]~[.A2])", "#VALUE!")]
+    [InlineData("SHEETS(([.A2]~[.B2])![.A2])", "#NULL!")]
+    [InlineData("SHEETS(([.A2]~[.C2]):[.B2])", "MAX(")]
+    public async Task ReferenceListsRetainMultiplicityAndMeasureTheirEnvelope(string formula, string expected)
+    {
+        using var input = Input(Cell("of:=" + formula, "float", "1"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var expression = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f")).Value;
+            Assert.Contains(expected, expression, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task ReferenceListProductsRespectTheFormulaLengthBound()
+    {
+        var list = string.Join('~', Enumerable.Repeat("[.A2]", 32));
+        using var input = Input(Cell($"of:=SHEET(({list})!({list}))", "float", "1"), "");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedInput);
+    }
+
+    [Theory]
     [InlineData("SHEET(1;2)", ConversionFailure.InvalidInput)]
-    [InlineData("SHEETS([.A2]~[.B2])", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEETS(IF(TRUE();[.A2]:[.B2];[.C2]);[.D2])", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEET(IFERROR([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEETS(IFNA([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]

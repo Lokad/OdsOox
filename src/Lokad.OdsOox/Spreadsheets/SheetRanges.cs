@@ -14,16 +14,25 @@ internal sealed partial class OpenFormula
         List<string> counts = [], uncertainSizes = [];
         foreach (var argument in call.Arguments)
         {
-            if (tokens.FindIndex(argument.Start, argument.End - argument.Start, static token => token.SheetIntersectionOperator) >= 0)
+            var intersection = tokens.FindIndex(argument.Start, argument.End - argument.Start,
+                static token => token.SheetIntersectionOperator) >= 0;
+            var concatenation = tokens.FindIndex(argument.Start, argument.End - argument.Start, static token => token.Text == "~") >= 0;
+            if (intersection || concatenation)
             {
-                var intersection = CompileSheetIntersection(scope, argument, count, ref sequence);
-                if (intersection is null)
+                var result = CompileSheetReferenceOperators(scope, argument, count, intersection, concatenation, ref sequence);
+                if (result is null)
                 {
-                    return UnsupportedReference(call.Name
-                        + " requires complete range and intersection expressions with live grid bounds.");
+                    return UnsupportedReference(call.Name + (concatenation
+                        ? " requires complete reference expressions with live grid bounds for intersections."
+                        : " requires complete range and intersection expressions with live grid bounds."));
                 }
-                if (!count) { return Finish(intersection); }
-                counts.Add(intersection);
+                if (!count) { return Finish(result); }
+                if (concatenation)
+                {
+                    result = scope.Bind("areas" + Dimension(++sequence), result);
+                    uncertainSizes.Add(result);
+                }
+                counts.Add(result);
                 continue;
             }
             var endpoints = SheetRangeEndpoints(argument);
@@ -110,11 +119,11 @@ internal sealed partial class OpenFormula
         }
 
         static string NativeSheetQuery(string name, SheetReference reference) => $"_xlfn.{name}({reference.Formula})";
-
-        static string Extreme(string name, List<string> values)
-            => values.Count <= 255 ? NativeCall(name, values)
-                : NativeCall(name, values.Chunk(255).Select(chunk => NativeCall(name, chunk)));
     }
+
+    private static string Extreme(string name, List<string> values)
+        => values.Count <= 255 ? NativeCall(name, values)
+            : NativeCall(name, values.Chunk(255).Select(chunk => NativeCall(name, chunk)));
 
     private SheetReference ReadSheetReference(LetScope scope, int first, int last)
     {

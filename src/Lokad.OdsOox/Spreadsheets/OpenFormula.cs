@@ -303,8 +303,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && consumer is { Name: "SHEET" or "SHEETS" })
                 {
-                    if (c == '~')
-                    { return Unsupported(consumer.Name + " requires bracketed references. Explicit reference operators have no qualified mapping."); }
                     consumer.HasExplicitSheetOperator = true;
                 }
                 else if (c is '~' or ':' or '!' && InSheetReferenceBranch()
@@ -326,7 +324,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InExtendedLookupScalarArgument() && !ReducesArea())
                 { return Unsupported("Extended lookup keys and fallbacks require scalar values. Explicit reference operators have no qualified mapping."); }
-                if (c == '~')
+                // Sheet queries consume the list operator before emitting XLSX.
+                if (c == '~' && !IsSheetFunction(consumer?.Name))
                 {
                     if (consumer is not null && HasMatrixOperands(consumer.Name))
                     { return Unsupported(consumer.Name + " requires a rectangular operand. Reference unions have no qualified mapping."); }

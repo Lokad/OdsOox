@@ -510,10 +510,14 @@ each authored span count, including repetitions and overlaps.
 cross-sheet ranges built from live selectors. Empty intersections return
 `#NULL!`. Intersections that need the grid bounds of a native 3-D range
 require loss permission.
+`~` preserves each area, including duplicates. Ranges over lists cover
+every endpoint. List intersections retain each nonempty pair. A single
+surviving area supplies the index or count. Multiple areas passed to a
+sheet query return `#VALUE!`.
 In scalar formulas, `IFERROR` and `IFNA` can select a cell, area or name for
 either function, including through scalar `IF` and `CHOOSE` branches. The
-primary error test needs a statically known scalar. Reference lists,
-array error tests and primary operands with unknown extent require loss permission.
+primary error test needs a statically known scalar. Array error tests and
+primary operands with unknown extent require loss permission.
 
 #### Arithmetic and rounding
 
