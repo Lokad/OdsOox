@@ -297,7 +297,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
 | [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
-| Matrices | MDETERM, MUNIT |
+| Matrices | MDETERM, MINVERSE, MUNIT |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Bitwise | BITAND, BITOR, BITXOR, BITLSHIFT, BITRSHIFT |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
@@ -513,6 +513,7 @@ additional range and array contexts.
 | `MOD` | Calc's approximate floor and subtraction keep the divisor's sign on the remainder. A zero divisor gives `#DIV/0!`. Non-finite or out-of-range results give `#VALUE!`. Blanks and explicitly empty arguments use zero. Supports worksheet intersection and elementwise `SUMPRODUCT` within editor numeric limits. |
 | `MUNIT` | Builds an identity matrix from a scalar dimension. Calc numeric coercion and near-integer flooring apply. Dimensions with unqualified array shapes require loss permission. |
 | `MDETERM` | Square matrices of numbers and logicals. Text and blanks yield `#VALUE!`. Computed matrices require worksheet array evaluation and cannot share a scalar formula with an implicitly intersected range or name. Defined expressions and validation bounds require scalar operands with fixed references. Extreme or near-singular results can differ by editor. |
+| `MINVERSE` | Same operand and evaluation limits as `MDETERM`. Supplies the inverse to array consumers and fixed result ranges. A native singular-inverse error becomes `#VALUE!` when the editor computes a zero determinant. |
 | `GCD`, `LCM` | Live scalars, worksheet ranges, reference unions, names and integer constant arrays. Ranges skip text and blanks. Scalars coerce numeric and logical values, and omitted arguments use zero. Negative inputs give `#VALUE!`. LCM divides before multiplying, with live intermediates rounded to the editor's number format. Ranges, names and calls with more than two operands require native `REDUCE` or `LAMBDA` support. |
 | `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP` | Calc coercion and worksheet intersection, including elementwise `SUMPRODUCT`. Blank cells and empty literal cells supply zero. Formula-produced empty text, negative square roots, nonpositive logarithm inputs and invalid bases give `#VALUE!`. A one-argument `LOG` uses base ten. An empty argument in two-argument `LOG` supplies zero. |
 | `FACT`, `FACTDOUBLE` | One scalar operand with Calc-style rounding near integers. Rounded values above 170 and 300, respectively, yield `#VALUE!`. `FACT` also rejects negatives. |

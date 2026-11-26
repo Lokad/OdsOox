@@ -5,7 +5,7 @@ internal sealed partial class OpenFormula
     private bool InArrayCalculation() => arrayFormula || InAuthoredArrayCalculation();
 
     private bool InAuthoredArrayCalculation() => authoredArray || frames.Exists(static frame => frame.Mapped is { } parent
-        && (parent.Name is "SUMPRODUCT" or "MODE" or "MDETERM" || IsPairedStatistic(parent.Name)
+        && (parent.Name is "SUMPRODUCT" or "MODE" || IsSquareMatrixFunction(parent.Name) || IsPairedStatistic(parent.Name)
             || parent is { Name: "XNPV", Arguments.Count: > 0 } or { Name: "XIRR", Arguments.Count: < 2 }));
 
     private (int Rows, int Columns)? StaticOperandExtent((int Start, int End) argument)

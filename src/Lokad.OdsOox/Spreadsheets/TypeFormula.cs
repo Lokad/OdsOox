@@ -20,6 +20,15 @@ internal sealed partial class OpenFormula
             operand = generated.Result;
         }
 
+        if (last == first + 1 && token.ReturnsNumericMatrix)
+        {
+            // A legacy Excel formula can reduce a LET result before TYPE sees it.
+            // A successful inverse has numeric entries, including for a 1-by-1 matrix.
+            var matrixType = scope.Finish(call, $"IF(ISERROR(INDEX({operand},1,1)),16,64)");
+            CheckNesting(matrixType, call.Name);
+            return matrixType;
+        }
+
         var scalarType = ScalarType(operand);
         var classification = $"TYPE({operand})";
         var multipleCells = area is not null && !IsSingleCell(area);

@@ -162,7 +162,7 @@ internal sealed partial class OpenFormula
         // reference handling there without changing the admission of array operands.
         var financeIndexSelection = call.Name == "INDEX" && expression.StartsWith("INDEX(", StringComparison.Ordinal)
             && IsFinanceIndexSelection(call);
-        var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeDeterminant || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
+        var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeSquareMatrix || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
         string? referenceTest = null;
         if (mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer)
@@ -183,12 +183,13 @@ internal sealed partial class OpenFormula
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
-        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || call.ProductFactor is not null
+        var returnsNumericMatrix = call.Name == "MINVERSE";
+        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || returnsNumericMatrix || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference)
         {
             tokens[^1] = tokens[^1] with
             {
-                GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ProductFactor = call.ProductFactor,
+                GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ReturnsNumericMatrix = returnsNumericMatrix, ProductFactor = call.ProductFactor,
                 PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest

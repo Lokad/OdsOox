@@ -44,7 +44,8 @@ internal sealed partial class OpenFormula
             && !expression.Contains(ErrorFunctionBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(FisherTransformBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(CompactPermutationBindingPrefix, StringComparison.Ordinal)
-            && !expression.Contains(DeterminantBindingPrefix, StringComparison.Ordinal)) { return false; }
+            && !expression.Contains(DeterminantBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(InverseBindingPrefix, StringComparison.Ordinal)) { return false; }
         var first = expression.IndexOf(LetOpen, StringComparison.Ordinal);
         return first >= 0 && expression.AsSpan(first + LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal);
     }

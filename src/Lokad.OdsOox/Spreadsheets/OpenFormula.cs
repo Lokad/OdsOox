@@ -72,7 +72,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         deferredDateValueCharacters = 0;
         unqualifiedCaseComparison = false;
         requiresSingleCellArray = false;
-        requiresDeterminantArray = false;
+        arrayRequiringMatrixFunction = null;
         ordinaryIndexArithmetic = false;
         hasPermutationProduct = false;
         this.authoredArray = authoredArray;
@@ -83,7 +83,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         expandedNumbers = false;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
-        composeDeterminant = source.AsSpan(position).Contains("MDETERM", StringComparison.OrdinalIgnoreCase);
+        composeSquareMatrix = source.AsSpan(position).ContainsAny(SquareMatrixNames);
         var recalculate = false;
         if (position < source.Length && source[position] == '=')
         {
@@ -188,7 +188,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when ComposesNativeArguments(call.Name) || ComposesNumeralArguments(call.Name)
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
-                        "MDETERM" => CompileDeterminant(call),
+                        "MDETERM" or "MINVERSE" => CompileSquareMatrix(call),
                         "MUNIT" => CompileMatrixUnit(call),
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
@@ -310,8 +310,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("Extended lookup keys and fallbacks require scalar values. Explicit reference operators have no qualified mapping."); }
                 if (c == '~')
                 {
-                    if (consumer is { Name: "MDETERM" })
-                    { return Unsupported("MDETERM requires a rectangular operand. Reference unions have no qualified mapping."); }
+                    if (consumer is { Name: "MDETERM" or "MINVERSE" })
+                    { return Unsupported(consumer.Name + " requires a rectangular operand. Reference unions have no qualified mapping."); }
                     if (consumer is { Name: "TYPE" })
                     { return Unsupported("TYPE has no qualified mapping for reference unions."); }
                     if (consumer is not null && IsNumeralFunction(consumer.Name))
@@ -330,7 +330,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (c is ':' or '!' && InScalarStatisticArgument() && !ReducesArea())
                 { return Unsupported("Scalar statistic arguments have no qualified mapping for explicit reference operators."); }
-                if (c is ':' or '!' or '~') { RecordDeterminantSiblingArea(direct: false); }
+                if (c is ':' or '!' or '~') { RecordMatrixSiblingArea(direct: false); }
                 if (c == '!') { op = " "; }
                 Add(op);
                 if (c == '~') { tokens[^1] = tokens[^1] with { UnionOperator = true }; }
@@ -354,7 +354,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 var statistic = InnermostMappedCall();
                 if (authoredArray || statistic is not null
-                    && (statistic.Name is "TYPE" or "SUMPRODUCT" or "MODE" or "XOR" or "MDETERM" || IsNumeralFunction(statistic.Name) && InArrayCalculation()
+                    && (statistic.Name is "TYPE" or "SUMPRODUCT" or "MODE" or "XOR" || IsSquareMatrixFunction(statistic.Name) || IsNumeralFunction(statistic.Name) && InArrayCalculation()
                         || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                         && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
                         || statistic.Name is "MULTINOMIAL" or "GCD" or "LCM" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
@@ -434,7 +434,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
                 var reference = Reference(source[start..position++], out var area, out var explicitRange, out var scalarCell);
                 if (reference is null) { return null; }
-                if (explicitRange && !scalarCell) { RecordDeterminantSiblingArea(direct: true); }
+                if (explicitRange && !scalarCell) { RecordMatrixSiblingArea(direct: true); }
                 Add(reference, area, numeric: false);
                 if (scalarCell) { tokens[^1] = tokens[^1] with { ScalarCell = true }; }
                 if (explicitRange && InnermostMappedCall()?.Name is "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE")
@@ -480,8 +480,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
-                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MDETERM" or "MUNIT"
-                    || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
+                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT"
+                    || IsSquareMatrixFunction(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function)
                     || IsNumeralFunction(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
@@ -524,7 +524,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (!IsName(identifier)) { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
-            RecordDeterminantSiblingArea(direct: true);
+            RecordMatrixSiblingArea(direct: true);
             if (InExtendedLookupScalarArgument() && !ReducesArea())
             { return Unsupported("Extended lookup keys and fallbacks have no qualified mapping for named operands."); }
             if (validationName is not null && sheet is null)
@@ -545,8 +545,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             operand = false;
         }
         if (operand || frames.Count != 1) { Invalid(); }
-        if (requiresDeterminantArray && hasUnreducedArea)
-        { return Unsupported("A computed MDETERM operand requires array evaluation, which would change a neighboring range or name's scalar intersection."); }
+        if (arrayRequiringMatrixFunction is { } matrixFunction && hasUnreducedArea)
+        { return Unsupported("A computed " + matrixFunction + " operand requires array evaluation, which would change a neighboring range or name's scalar intersection."); }
         ReducePower(frames[0], ref callSequence);
         ReduceScalarComparison(frames[0], wholeFormula: true);
         if (unqualifiedCaseComparison)
@@ -583,9 +583,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         return new(formula, recalculate, WritesArrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
-        void RecordDeterminantSiblingArea(bool direct)
+        void RecordMatrixSiblingArea(bool direct)
         {
-            if (!composeDeterminant || hasUnreducedArea || InAuthoredArrayCalculation()) { return; }
+            if (!composeSquareMatrix || hasUnreducedArea || InAuthoredArrayCalculation()) { return; }
             // A direct reducer argument can consume a reference without changing
             // an implicit intersection in arithmetic wrapped around that reference.
             if (direct && frames[^1].Start == tokens.Count)
@@ -732,8 +732,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (validationRange && !validationScalar) { area = new(first.Value, inheritedEnd); }
         if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
         {
-            if (frames.Exists(static frame => frame.Mapped?.Name == "MDETERM"))
-            { return UnsupportedReference("A relative reference in a defined MDETERM expression has no qualified mapping."); }
+            var enclosing = frames.FindLast(static frame => IsSquareMatrixFunction(frame.Mapped?.Name)).Mapped;
+            if (enclosing is not null)
+            { return UnsupportedReference("A relative reference in a defined " + enclosing.Name + " expression has no qualified mapping."); }
             return NamedReference(first.Value, inheritedEnd, split >= 0);
         }
         if (mappedFunctions != 0 || InComparisonIndexSource()) { area = new(first.Value, inheritedEnd); }
@@ -932,6 +933,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public double? AuthoredNumber { get; init; }
         public bool UnionOperator { get; init; }
         public bool ReturnsText { get; init; }
+        public bool ReturnsNumericMatrix { get; init; }
         public bool ScalarCell { get; init; }
         public bool MayReturnReference { get; init; }
         public string? ReferenceTest { get; init; }
