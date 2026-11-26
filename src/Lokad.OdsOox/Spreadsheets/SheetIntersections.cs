@@ -14,9 +14,12 @@ internal sealed partial class OpenFormula
         public string? SurvivingCount { get; init; }
     }
 
-    private string? CompileSheetReferenceOperators(LetScope scope, (int Start, int End) argument, bool count,
-        bool measureGrid, bool hasList, ref int sequence)
+    private enum ReferenceQuery { SheetIndex, SheetCount, AreaCount }
+
+    private string? CompileReferenceOperators(LetScope scope, (int Start, int End) argument, ReferenceQuery query,
+        bool measureGrid, bool preserveAreas, ref int sequence)
     {
+        var areaCount = query == ReferenceQuery.AreaCount;
         var next = sequence;
         Stack<ReferenceAreas> operands = new();
         Stack<string> operators = new();
@@ -40,12 +43,12 @@ internal sealed partial class OpenFormula
             {
                 if (token.Text == "NA(" && i + 1 < argument.End && tokens[i + 1].Text == ")")
                 {
-                    operands.Push(Single(ErrorBox("#N/A"), null));
+                    operands.Push(Single(StatusBox("#N/A"), null));
                     i++;
                 }
                 else
                 {
-                    var end = measureGrid ? i + 1 : FindAtomEnd(i);
+                    var end = measureGrid && !areaCount ? i + 1 : FindAtomEnd(i);
                     if (ReadOperand(i, end) is not { } operand) { return null; }
                     operands.Push(Single(operand, null));
                     i = end - 1;
@@ -57,7 +60,8 @@ internal sealed partial class OpenFormula
         if (expectOperand || !ReducePending(0) || operators.Count != 0 || operands.Count != 1)
         { return null; }
         var regions = operands.Pop();
-        var result = hasList ? Project(regions) : MeasureSheets(regions.Areas[0].Sheets);
+        var result = areaCount ? $"IF({regions.Validity}>0,{regions.SurvivingCount ?? CountAreas(regions.Areas)},#VALUE!)"
+            : preserveAreas ? Project(regions) : MeasureSheets(regions.Areas[0].Sheets);
         sequence = next;
         return result;
 
@@ -89,14 +93,22 @@ internal sealed partial class OpenFormula
         ReferenceBox? ReadOperand(int index, int end)
         {
             var token = tokens[index];
-            if (IsError(token.Text)) { return ErrorBox(token.Text); }
-            var invalid = hasList ? "0" : "#VALUE!";
-            if (token.NumericLiteral || token.Text.StartsWith('"')) { return ErrorBox(invalid); }
+            if (IsError(token.Text)) { return StatusBox(token.Text); }
+            var invalid = preserveAreas ? "0" : "#VALUE!";
+            if (token.NumericLiteral || token.Text.StartsWith('"')
+                || areaCount && (token.ConstantArray || NumericLogicalLiteral(index, end) is not null))
+            { return StatusBox(invalid); }
             if (measureGrid && !(token.ScalarCell || token.Area is not null || token.SingleSheetSelector)
                 || HasUnqualifiedSheetSelection(index, end)) { return null; }
             var operand = ReadSheetReference(scope, index, end);
             var reference = operand.Formula;
             var stem = Dimension(++next);
+            if (areaCount && !measureGrid)
+            {
+                var sizeOnly = $"_xlfn.SHEETS({reference})";
+                if (!operand.Direct) { sizeOnly = $"IFERROR({sizeOnly},{ReferenceError(reference, invalid)})"; }
+                return StatusBox(scope.Bind("n" + stem, sizeOnly));
+            }
             var position = $"_xlfn.SHEET({reference})";
             var singleSheet = operand.SingleSheet || measureGrid && !operand.Direct;
             var size = singleSheet && operand.Direct ? "1" : $"_xlfn.SHEETS({reference})";
@@ -138,7 +150,7 @@ internal sealed partial class OpenFormula
             var operation = operators.Pop();
             var right = operands.Pop();
             var left = operands.Pop();
-            if (hasList)
+            if (preserveAreas)
             {
                 if (ReduceList(operation, left, right) is not { } result) { return false; }
                 operands.Push(result);
@@ -225,6 +237,7 @@ internal sealed partial class OpenFormula
             areas.AddRange(right.Areas);
             var status = scope.Bind("list" + stem, $"IF({valid},1,#VALUE!)");
             if (operation == "~") { return new(areas, status); }
+            if (areaCount && !measureGrid) { return Single(StatusBox("1"), status); }
 
             var sheets = Envelope("s" + stem, areas, static a => a.Sheets);
             var oneSheet = areas.All(a => string.Equals(a.Worksheet, areas[0].Worksheet, StringComparison.OrdinalIgnoreCase));
@@ -253,7 +266,7 @@ internal sealed partial class OpenFormula
 
         string Project(ReferenceAreas regions)
         {
-            var invalid = count ? "0" : "#VALUE!";
+            var invalid = query == ReferenceQuery.SheetCount ? "0" : "#VALUE!";
             var single = regions.Areas.Count == 1;
             var value = invalid;
             if (single || regions.Areas.Any(static a => a.Present is not null))
@@ -271,13 +284,13 @@ internal sealed partial class OpenFormula
 
         string MeasureSheets(ReferenceBounds bounds)
         {
-            if (!count) { return AuthoredIndex(bounds.First); }
+            if (query == ReferenceQuery.SheetIndex) { return AuthoredIndex(bounds.First); }
             var size = scope.Bind("length" + Dimension(++next), $"{bounds.Last}-{bounds.First}+1");
             return AuthoredSpan(bounds.First, size);
         }
 
         static ReferenceAreas Single(ReferenceBox box, string? status) => new([box], status);
 
-        static ReferenceBox ErrorBox(string error) => new(new(error, error), new(new("1", "1"), new("1", "1")), null);
+        static ReferenceBox StatusBox(string state) => new(new(state, state), new(new("1", "1"), new("1", "1")), null);
     }
 }

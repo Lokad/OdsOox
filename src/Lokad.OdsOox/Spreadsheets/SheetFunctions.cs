@@ -8,28 +8,33 @@ internal sealed partial class OpenFormula
     internal const string GeneratedSheetCountName = "_OdsOox.GeneratedSheetCount";
     internal const string GeneratedSheetIndicesName = "_OdsOox.GeneratedSheetIndices";
 
-    private static bool IsSheetFunction(string? name) => name is "SHEET" or "SHEETS";
-    private bool InSheetFunction() => frames.Exists(static frame => IsSheetFunction(frame.Mapped?.Name));
+    private static bool IsReferenceQuery(string? name) => name is "SHEET" or "SHEETS" or "AREAS";
+    private bool InReferenceQuery() => frames.Exists(static frame => IsReferenceQuery(frame.Mapped?.Name));
 
     private sealed record SheetSelection(LetProgram? Program);
 
-    private bool InSheetReferenceBranch()
+    private bool InReferenceQueryBranch() => ReferenceQueryConsumer(throughIndex: false) is not null;
+
+    private MappedCall? ReferenceQueryConsumer(bool throughIndex)
     {
         for (var index = frames.Count - 1; index >= 0; index--)
         {
             var frame = frames[index];
             if (!frame.Function) { continue; }
             var name = frame.Mapped?.Name;
-            if (IsSheetFunction(name)) { return true; }
+            if (IsReferenceQuery(name)) { return frame.Mapped; }
             if (name is "IFERROR" or "IFNA" || name is "IF" or "CHOOSE" && frame.Separators > 0) { continue; }
-            return false;
+            // INDEX consumes a reference in its first argument. Selection
+            // positions may use scalar names independently of that reference.
+            if (throughIndex && tokens[frame.Opening].Text == "INDEX(" && frame.Separators == 0) { continue; }
+            return null;
         }
-        return false;
+        return null;
     }
 
     private (SheetSelection? Selection, bool Scalar, bool SingleSheet) CompileSheetSelection(MappedCall call)
     {
-        if (call.Name is not ("IF" or "CHOOSE" or "IFERROR" or "IFNA") || !InSheetFunction())
+        if (call.Name is not ("IF" or "CHOOSE" or "IFERROR" or "IFNA") || !InReferenceQuery())
         { return default; }
 
         var errorSelector = call.Name is "IFERROR" or "IFNA";
@@ -46,7 +51,7 @@ internal sealed partial class OpenFormula
         var array = InArrayCalculation();
         var singleSheet = eligible && primary.Start != primary.End && !array && scalarPrimary
             && (scalar || arguments.Skip(1).All(IsSingleSheet));
-        if (!InSheetReferenceBranch()) { return (null, scalar, singleSheet); }
+        if (!InReferenceQueryBranch()) { return (null, scalar, singleSheet); }
         var projected = arguments.Select(SheetOperand).ToArray();
         if (!errorSelector && projected.All(selection => selection is null)) { return (null, scalar, singleSheet); }
         if (!eligible || primary.Start == primary.End || !scalarPrimary || array
@@ -179,7 +184,7 @@ internal sealed partial class OpenFormula
     private string? CompileSheetFunction(MappedCall call)
     {
         var count = call.Name == "SHEETS";
-        if (call.HasExplicitSheetOperator || count && call.Arguments.Count > 1)
+        if (call.HasExplicitReferenceOperator || count && call.Arguments.Count > 1)
         { return CompileSheetSpanQuery(call, count); }
         var native = "_xlfn." + call.Name;
         var omitted = call.Arguments is [{ Start: var start, End: var end }] && start == end;
@@ -272,6 +277,57 @@ internal sealed partial class OpenFormula
             if (!count) { return ExcludeGeneratedSheet(value); }
             var firstSheet = $"_xlfn.SHEET({reference})";
             return $"IF({value}=1,1,{AuthoredSpan(firstSheet, value)})";
+        }
+    }
+
+    private string? CompileAreaCount(MappedCall call)
+    {
+        RequireArguments(call, 1);
+        if (call.HasNestedReferenceOperator)
+        { return UnsupportedReference("AREAS requires reference operators to occupy its complete argument."); }
+        var scope = CalendarScope(call, "Areas");
+        var argument = call.Arguments[0];
+        if (call.HasExplicitReferenceOperator)
+        {
+            var intersects = tokens.FindIndex(argument.Start, argument.End - argument.Start,
+                static token => token.ReferenceIntersectionOperator) >= 0;
+            var sequence = 0;
+            var result = CompileReferenceOperators(scope, argument, ReferenceQuery.AreaCount, intersects, preserveAreas: true, ref sequence);
+            return result is null ? UnsupportedReference("AREAS requires complete reference expressions with live grid bounds for intersections.")
+                : Finish(result);
+        }
+
+        var (first, last) = Unwrap(argument);
+        var token = tokens[first];
+        if (last == first + 1 && (token.ConstantArray || token.NumericLiteral || token.Text.StartsWith('"'))) { return "#VALUE!"; }
+        if (HasUnqualifiedSheetSelection(first, last)) { return UnqualifiedSheetSelection(call); }
+        if (!IsSheetRangeEndpoint(first, last) || !(token.MayReturnReference || token.Area is not null || token.ScalarCell))
+        {
+            var value = scope.Bind("value", Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+            return Finish(IsScalarTest(argument) ? ReferenceError(value, "#VALUE!") : ValueError(value));
+        }
+
+        var reference = ReadSheetReference(scope, first, last);
+        var formula = reference.Formula;
+        // A qualified selector produces at most one area, including a native 3-D reference.
+        var sheets = $"_xlfn.SHEETS({formula})";
+        if (reference.Direct) { return Finish($"IF({sheets}>0,1,#VALUE!)"); }
+        var valid = scope.Bind("valid", $"IFERROR({sheets}>0,FALSE())");
+        var fallback = scope.Bind("value", $"IF({valid},0,{formula})");
+        return Finish($"IF({valid},1,{ValueError(fallback)})");
+
+        string ValueError(string value)
+        {
+            // Array values fail as a single argument, regardless of cell errors in their elements.
+            var scalar = scope.Bind("scalar", $"IF(IFERROR(ROWS({value})+COLUMNS({value})=2,TRUE()),{value},0)");
+            return ReferenceError(scalar, "#VALUE!");
+        }
+
+        string Finish(string result)
+        {
+            var output = scope.Count == 0 ? result : scope.Finish(call, result);
+            CheckNesting(output, call.Name);
+            return output;
         }
     }
 

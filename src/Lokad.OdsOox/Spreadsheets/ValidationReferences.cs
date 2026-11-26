@@ -342,7 +342,7 @@ internal sealed partial class OpenFormula
         return consumer >= 0 && (frames[consumer].Mapped is { } aggregate
             && (IsSequenceAggregate(aggregate.Name) || IsPairedStatistic(aggregate.Name) || IsStatisticDataArgument(aggregate)
                 || IsCriteriaFunction(aggregate.Name)
-                || aggregate.Name == "ISREF" || IsSheetFunction(aggregate.Name)
+                || aggregate.Name == "ISREF" || IsReferenceQuery(aggregate.Name)
                 || aggregate.Name == "INDEX" && aggregate.Arguments.Count == 0
                 || aggregate.Name == "SUBTOTAL" && aggregate.Arguments.Count != 0
                 || aggregate.Name == TextJoin && aggregate.Arguments.Count != 1 || aggregate.Name == Concat || IsExtendedLookupVector(aggregate))

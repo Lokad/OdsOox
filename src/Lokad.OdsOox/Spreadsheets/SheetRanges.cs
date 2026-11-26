@@ -7,7 +7,7 @@ internal sealed partial class OpenFormula
     private string? CompileSheetSpanQuery(MappedCall call, bool count)
     {
         RequireArguments(call, count ? call.Arguments.Count : 1);
-        if (call.HasNestedSheetReferenceOperator)
+        if (call.HasNestedReferenceOperator)
         { return UnsupportedReference(call.Name + " requires reference operators to occupy a complete reference argument."); }
         var scope = CalendarScope(call, "Span");
         var sequence = 0;
@@ -15,11 +15,12 @@ internal sealed partial class OpenFormula
         foreach (var argument in call.Arguments)
         {
             var intersection = tokens.FindIndex(argument.Start, argument.End - argument.Start,
-                static token => token.SheetIntersectionOperator) >= 0;
+                static token => token.ReferenceIntersectionOperator) >= 0;
             var concatenation = tokens.FindIndex(argument.Start, argument.End - argument.Start, static token => token.Text == "~") >= 0;
             if (intersection || concatenation)
             {
-                var result = CompileSheetReferenceOperators(scope, argument, count, intersection, concatenation, ref sequence);
+                var result = CompileReferenceOperators(scope, argument, count ? ReferenceQuery.SheetCount : ReferenceQuery.SheetIndex,
+                    intersection, concatenation, ref sequence);
                 if (result is null)
                 {
                     return UnsupportedReference(call.Name + (concatenation

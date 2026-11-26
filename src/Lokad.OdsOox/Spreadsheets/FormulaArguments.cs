@@ -15,8 +15,8 @@ internal sealed partial class OpenFormula
         public bool FinanceIndex { get; init; }
         public WorksheetIndexUse WorksheetIndex { get; init; }
         public bool HasOrdinaryIndex { get; set; }
-        public bool HasExplicitSheetOperator { get; set; }
-        public bool HasNestedSheetReferenceOperator { get; set; }
+        public bool HasExplicitReferenceOperator { get; set; }
+        public bool HasNestedReferenceOperator { get; set; }
         public bool IndexHasArea { get; set; }
         public string? FinanceSelectionFailure { get; set; }
         public string? ComparisonIndexReference { get; set; }
@@ -179,7 +179,7 @@ internal sealed partial class OpenFormula
             || expression.Contains(ValueBindingPrefix, StringComparison.Ordinal))
             && call.Arguments.All(IsNumericOperand);
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
-            || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || IsSheetFunction(call.Name)
+            || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
             || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call.HasArrayDepreciation || numericRadixFallback || IsSignedRadixFunction(call.Name) && call.Name.EndsWith("DEC", StringComparison.Ordinal)
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"

@@ -34,7 +34,7 @@ internal sealed partial class OpenFormula
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
             || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || IsDistributionFunction(call.Name)
             || ComposesNativeArguments(call.Name)
-            || ComposesNumeralArguments(call.Name) || IsNumeralFunction(call.Name) || IsSheetFunction(call.Name)
+            || ComposesNumeralArguments(call.Name) || IsNumeralFunction(call.Name) || IsReferenceQuery(call.Name)
             || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT" || HasMatrixOperands(call.Name)));
 
     private static bool ComposesNativeArguments(string name)
@@ -271,7 +271,7 @@ internal sealed partial class OpenFormula
         var requiredBindings = 1 + (predicate?.Program.Declarations.Count ?? 0) + BranchBindings(whenTrue) + BranchBindings(whenFalse);
         if (requiredBindings > MaxLetBindings) { return original; }
 
-        var sheetSelection = InSheetReferenceBranch() && !InArrayCalculation();
+        var sheetSelection = InReferenceQueryBranch() && !InArrayCalculation();
         var compact = CompactCalendarBindings(call);
         call.GeneratedLet = Compose(compact) ?? (compact ? null : Compose(true));
         return original;

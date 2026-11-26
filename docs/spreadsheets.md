@@ -304,7 +304,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | [Finance](#finance) | Cash flow, depreciation, schedules and returns |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE, SHEET, SHEETS |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE, SHEET, SHEETS, AREAS |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
@@ -514,10 +514,14 @@ require loss permission.
 every endpoint. List intersections retain each nonempty pair. A single
 surviving area supplies the index or count. Multiple areas passed to a
 sheet query return `#VALUE!`.
-In scalar formulas, `IFERROR` and `IFNA` can select a cell, area or name for
-either function, including through scalar `IF` and `CHOOSE` branches. The
-primary error test needs a statically known scalar. Array error tests and
-primary operands with unknown extent require loss permission.
+`AREAS` counts the surviving areas of one reference argument. A 3-D range
+counts as one area, and `~` retains duplicate and overlapping members
+across sheets. A scalar value gives `#VALUE!`. Referenced cell contents
+leave the count unchanged. Defined names used as `AREAS` reference
+operands require loss permission.
+In scalar formulas, `IFERROR` and `IFNA` can select a reference for these
+queries, including through scalar `IF` and `CHOOSE` branches. Array error
+tests and primary operands with unknown extent require loss permission.
 
 #### Arithmetic and rounding
 

@@ -197,7 +197,30 @@ public sealed class SheetFunctionTests
     }
 
     [Theory]
+    [InlineData("AREAS([.A2:.B3])", "_xlfn.SHEETS(A2:B3)")]
+    [InlineData("AREAS([.A2]~[.A2])", ",2,#VALUE!)")]
+    [InlineData("AREAS(([.A2]~[.B2])![.A2])", "#NULL!")]
+    [InlineData("AREAS(IFNA(NA();[.A2]))", "_xlfn.SHEETS(IF(")]
+    [InlineData("AREAS({1;2})", "#VALUE!")]
+    public async Task AreaCountsReuseReferenceGeometryWithoutGeneratedSheetIndexes(string formula, string expected)
+    {
+        using var input = Input(Cell("of:=" + formula, "float", "1"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var expression = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f")).Value;
+            Assert.Contains(expected, expression, StringComparison.Ordinal);
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            Assert.Empty(workbook.Descendants(S + "definedName"));
+        });
+    }
+
+    [Theory]
     [InlineData("SHEET(1;2)", ConversionFailure.InvalidInput)]
+    [InlineData("AREAS()", ConversionFailure.InvalidInput)]
+    [InlineData("AREAS([.A2];[.B2])", ConversionFailure.InvalidInput)]
+    [InlineData("AREAS(IF(TRUE();[.A2]~[.B2];[.C2]))", ConversionFailure.UnsupportedContent)]
+    [InlineData("AREAS(INDEX([.A2]~[.B2];1;1))", ConversionFailure.UnsupportedContent)]
+    [InlineData("AREAS(INDEX(NamedArea;1;1))", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEETS(IF(TRUE();[.A2]:[.B2];[.C2]);[.D2])", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEET(IFERROR([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEETS(IFNA([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]
