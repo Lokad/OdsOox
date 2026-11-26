@@ -107,7 +107,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
     public string? CompileInlineValidationFormula(string source)
     {
         Admit();
-        return compiler.Translate(source, OpenFormula.Namespace, 0, false, null)?.Expression;
+        return compiler.Translate(source, OpenFormula.Namespace, 0, false, null, authoredArray: false)?.Expression;
     }
 
     public OpenFormula.LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis)
@@ -132,19 +132,15 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         strings = checked(strings + sheet.Length * 4L + 256); Admit(); bases.Add(sheet);
     }
 
-    public CellFormula? ReadCell(XmlPart xml)
+    public CellFormula? ReadCell(XmlPart xml, string? source, MatrixExtent? matrix)
     {
-        var value = xml.Reader.GetAttribute("formula", OdfPackage.Table);
-        if (value is null) { return null; }
+        if (source is null) { return null; }
         Admit();
-        var formula = Translate(xml, value, false);
-        if (formula is { } parsed)
-        {
-            if (earlyCalendar) { CalendarConflict(); }
-            HasCells = true;
-            UsesNumberCodePoints |= parsed.UsesNumberCodePoints;
-        }
-        return formula;
+        if (Translate(xml, source, definition: false, authoredArray: matrix is not null) is not { } parsed) { return null; }
+        if (earlyCalendar) { CalendarConflict(); }
+        HasCells = true;
+        UsesNumberCodePoints |= parsed.UsesNumberCodePoints;
+        return parsed with { Matrix = matrix };
     }
 
     public void RecordCalendar(string canonical)
@@ -203,9 +199,9 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
                     {
                         context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A named range exceeds the XLSX formula-length bound.");
                     }
-                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, 3, true, xml.Reader.GetAttribute("base-cell-address", table));
+                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, 3, true, xml.Reader.GetAttribute("base-cell-address", table), authoredArray: false);
                 }
-                else { formula = Translate(xml, expression, true); }
+                else { formula = Translate(xml, expression, definition: true, authoredArray: false); }
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
                 if (formula is { } compiled)
                 {
@@ -236,7 +232,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         }
     }
 
-    private CellFormula? Translate(XmlPart xml, string source, bool definition)
+    private CellFormula? Translate(XmlPart xml, string source, bool definition, bool authoredArray)
     {
         if (definition)
         {
@@ -252,10 +248,10 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
             var prefixed = end + 1 < source.Length && source[end] == ':' && source[end + 1] == '=';
             var uri = prefixed ? xml.Reader.LookupNamespace(source[start..end]) : OpenFormula.Namespace;
             return compiler.Translate(source, uri, prefixed ? end + 1 : start, true,
-                xml.Reader.GetAttribute("base-cell-address", OdfPackage.Table));
+                xml.Reader.GetAttribute("base-cell-address", OdfPackage.Table), authoredArray: false);
         }
         var colon = source.IndexOf(':');
-        return compiler.Translate(source, colon <= 0 ? null : xml.Reader.LookupNamespace(source[..colon]), colon + 1, false, null);
+        return compiler.Translate(source, colon <= 0 ? null : xml.Reader.LookupNamespace(source[..colon]), colon + 1, false, null, authoredArray);
     }
 
     private async Task RequireEmptyAsync(XmlPart xml)

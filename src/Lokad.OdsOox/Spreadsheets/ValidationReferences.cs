@@ -289,7 +289,7 @@ internal sealed partial class OpenFormula
         validationName = SpreadsheetValidations.IsValidationExpression(kind) ? resolveName : null;
         try
         {
-            if (Translate(source, Namespace, 0, true, basis) is not { } expression) { return null; }
+            if (Translate(source, Namespace, 0, true, basis, authoredArray: false) is not { } expression) { return null; }
             var (start, end) = Unwrap((0, tokens.Count));
             if (validationName is not null && end == start + 1 && tokens[start].Text.StartsWith('"'))
             {

@@ -279,8 +279,15 @@ Excel can flush subnormal inputs and results to zero.
 
 XLSX limits formulas to 8,192 characters, 64 nested functions and 255 arguments
 per function, including generated syntax. Invalid grammar or bounds fail under
-either loss policy. Array support covers the documented constants and single-cell
-contexts. General matrix and spill formulas and label references are unsupported.
+either loss policy. Dynamic spills and label references require loss permission.
+
+An authored array formula with both dimensions keeps its fixed result rectangle,
+including one-cell arrays. Supported expressions and typed constant arrays keep
+their array evaluation context and stored cell values. A rectangle can crop the
+result, repeat a singleton axis or show `#N/A` beyond the result. Overlaps with
+other formulas or merges, including overlapping repeated anchors, fail under
+either policy. Calc can display logical XLSX array results as numbers and give
+them a numeric `TYPE` code.
 
 The tables in this section list supported functions and their argument, reference
 and editor limits. A prefix in the first column applies to every name in that row.

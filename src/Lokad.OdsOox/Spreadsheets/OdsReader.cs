@@ -320,9 +320,22 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 {
                     context.Invalid("A covered cell cannot itself span other cells.");
                 }
-                row.AddPlacement(new(column, repeat, columns, rows, covered));
+                var sourceFormula = xml.Reader.GetAttribute("formula", Table);
+                var matrixColumns = xml.Reader.GetAttribute("number-matrix-columns-spanned", Table);
+                var matrixRows = xml.Reader.GetAttribute("number-matrix-rows-spanned", Table);
+                MatrixExtent? matrix = null;
+                if (matrixColumns is not null || matrixRows is not null)
+                {
+                    if (matrixColumns is null || matrixRows is null || sourceFormula is null)
+                    { context.Invalid("An array anchor requires a formula and both matrix dimensions."); }
+                    if (covered || columns != 1 || rows != 1)
+                    { context.Invalid("An array anchor cannot be part of a merge."); }
+                    matrix = new(Repetitions(matrixColumns, MaxColumns), Repetitions(matrixRows, MaxRows));
+                }
+                row.AddPlacement(new(column, repeat, columns, rows, covered, sourceFormula is not null, matrix));
                 bindings.Add(xml.Reader.GetAttribute("content-validation-name", Table), column, repeat, rowNumber, rowRepeat);
-                await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, comments, sheet).ConfigureAwait(false);
+                var formula = formulas.ReadCell(xml, sourceFormula, matrix);
+                await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, comments, sheet, formula).ConfigureAwait(false);
                 column = checked(column + repeat);
                 row.NextColumn = column;
                 context.Cell = null;
@@ -336,9 +349,9 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows, SheetDrawings pictures, SheetComments comments, string sheet)
+    private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows,
+        SheetDrawings pictures, SheetComments comments, string sheet, CellFormula? formula)
     {
-        var formula = formulas.ReadCell(xml);
         if (formula is { } compiled) { row.Retain(compiled.Expression.Length); }
         var type = xml.Reader.GetAttribute("value-type", Office);
         var extendedType = xml.Reader.GetAttribute("value-type", CalcExtension);
@@ -392,7 +405,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
             (Office, "string-value"), (Office, "date-value"), (Office, "time-value"), (Office, "currency"), (Table, "number-columns-repeated"),
-            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"), (Table, "formula"), (Table, "content-validation-name"), (Table, "protected"), (CalcExtension, "value-type"));
+            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "number-matrix-columns-spanned"), (Table, "number-matrix-rows-spanned"),
+            (Table, "style-name"), (Table, "formula"), (Table, "content-validation-name"), (Table, "protected"), (CalcExtension, "value-type"));
         var text = new CellTextBuilder(row, context, 32767);
         var keepRuns = true;
         var paragraphs = 0;

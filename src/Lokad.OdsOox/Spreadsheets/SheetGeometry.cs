@@ -13,7 +13,8 @@ internal sealed class SheetGeometry : IDisposable
     private readonly List<StyleColumn> styledColumns = [];
     private readonly List<int> rowBreaks = [];
     private readonly List<int> columnBreaks = [];
-    private MergeCoverage? coverage;
+    private RowCoverage? coverage;
+    private RowCoverage? matrixCoverage;
     private long coverageBytes;
     private long breakBytes;
     public IReadOnlyList<MergeRange> Merges => merges;
@@ -137,6 +138,10 @@ internal sealed class SheetGeometry : IDisposable
                 context.CancellationToken.ThrowIfCancellationRequested();
                 context.Cell = XlsxWriter.Address(placement.Column, firstRow);
                 var end = placement.Column + placement.Repeat - 1;
+                if (placement.Matrix is { } matrix)
+                { AddMatrix(placement, matrix, end, firstRow, lastRow); }
+                else if ((placement.HasFormula || placement.Covered) && IntersectsMatrix(placement.Column, end, firstRow))
+                { Invalid("An array result cell cannot contain another formula or belong to a merge."); }
                 if (placement.Covered)
                 {
                     if (Query(placement.Column, end).Minimum < lastRow) { Invalid("A covered cell has no spanning merge anchor."); }
@@ -153,12 +158,8 @@ internal sealed class SheetGeometry : IDisposable
                         var lastColumn = column + placement.Columns - 1;
                         var mergeLastRow = firstRow + placement.Rows - 1;
                         if (Query(column, lastColumn).Maximum >= firstRow) { Invalid("Spanning cells overlap another merge."); }
-                        if (coverage is null)
-                        {
-                            coverageBytes = MaxColumns * 4L * sizeof(int);
-                            Admit(merges.Capacity, columns.Capacity);
-                            coverage = new MergeCoverage();
-                        }
+                        if (IntersectsMatrix(column, lastColumn, firstRow)) { Invalid("A merge overlaps an array formula's result range."); }
+                        coverage ??= CreateCoverage();
                         AddMerge(new(column, firstRow, lastColumn, mergeLastRow));
                         coverage.Assign(column, lastColumn, mergeLastRow);
                     }
@@ -173,6 +174,23 @@ internal sealed class SheetGeometry : IDisposable
             {
                 Invalid("A row omits covered cells required by a spanning merge.");
             }
+        }
+
+        void AddMatrix(CellPlacement placement, MatrixExtent matrix, int end, int firstRow, int lastRow)
+        {
+            if (placement.Repeat > 1 && matrix.Columns > 1 || repeat > 1 && matrix.Rows > 1)
+            { Invalid("Repeated array anchors overlap their own result ranges."); }
+            if (matrix.Columns > MaxColumns - end + 1 || matrix.Rows > MaxRows - lastRow + 1)
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                    "An array formula's result range exceeds the XLSX coordinate bounds.");
+            }
+            var lastColumn = end + matrix.Columns - 1;
+            if (IntersectsMatrix(placement.Column, lastColumn, firstRow)) { Invalid("Array formula result ranges overlap."); }
+            if (Query(placement.Column, lastColumn).Maximum >= firstRow) { Invalid("An array formula's result range overlaps a merge."); }
+            if (!matrix.SpansCells) { return; }
+            matrixCoverage ??= CreateCoverage();
+            matrixCoverage.Assign(placement.Column, lastColumn, lastRow + matrix.Rows - 1);
         }
     }
 
@@ -197,12 +215,20 @@ internal sealed class SheetGeometry : IDisposable
 
     private (int Minimum, int Maximum) Query(int first, int last) => coverage?.Query(first, last) ?? (0, 0);
 
+    private bool IntersectsMatrix(int first, int last, int row) => matrixCoverage?.Query(first, last).Maximum >= row;
+
+    private RowCoverage CreateCoverage()
+    {
+        coverageBytes += MaxColumns * 4L * sizeof(int);
+        Admit(merges.Capacity, columns.Capacity);
+        return new RowCoverage();
+    }
+
     private void Invalid(string message) => context.Invalid(message);
     public void Dispose() => reservation.Dispose();
 
-    // Created only for actual merges. Fixed-width min/max expiry intervals avoid an object per
-    // covered cell or expansion over the merge's height. Range operations are O(log C).
-    private sealed class MergeCoverage
+    // Min/max row expiry intervals avoid storage per covered cell or per spanned row.
+    private sealed class RowCoverage
     {
         private readonly int[] minimum = new int[MaxColumns * 2];
         private readonly int[] maximum = new int[MaxColumns * 2];

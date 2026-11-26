@@ -6,6 +6,7 @@ namespace Lokad.OdsOox;
 internal readonly record struct CellFormula(string Expression, bool Recalculate, bool Array)
 {
     public bool UsesNumberCodePoints { get; init; }
+    public MatrixExtent? Matrix { get; init; }
 }
 internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
 
@@ -31,8 +32,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private int permutationBindings;
     private int compactPermutationBindings;
     private bool hasPermutationProduct;
+    private bool authoredArray;
     private bool arrayFormula;
     private bool requiresSingleCellArray;
+    private bool WritesArrayFormula => authoredArray || arrayFormula || requiresSingleCellArray;
     private bool usesSearch;
     private bool usesGeneratedText;
     private bool usesNumberCodePoints;
@@ -51,7 +54,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     public int NullYear { get; set; } = 1930;
     public string? RelativeBaseSheet => nameBase?.Sheet;
 
-    public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress)
+    public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress, bool authoredArray)
     {
         tokens.Clear();
         frames.Clear();
@@ -72,6 +75,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         requiresDeterminantArray = false;
         ordinaryIndexArithmetic = false;
         hasPermutationProduct = false;
+        this.authoredArray = authoredArray;
         arrayFormula = false;
         usesSearch = false;
         usesGeneratedText = false;
@@ -346,20 +350,24 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 operand = false;
                 continue;
             }
-            if (c == '{' && InnermostMappedCall() is { } statistic
-                && (statistic.Name is "TYPE" or "SUMPRODUCT" or "MODE" or "XOR" or "MDETERM" || IsNumeralFunction(statistic.Name) && InArrayCalculation()
-                    || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
-                    && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
-                    || statistic.Name is "MULTINOMIAL" or "GCD" or "LCM" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
-                    || statistic is { Name: "IRR" or "MIRR", Arguments.Count: 0 } or { Name: "XIRR", Arguments.Count: < 2 }
-                    || statistic is { Name: "FVSCHEDULE", Arguments.Count: 1 }
-                    || InCashFlowIndexSource(statistic)))
+            if (c == '{')
             {
-                var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
-                if (array is null) { return null; }
-                Add(array);
-                tokens[^1] = tokens[^1] with { ConstantArray = true };
-                operand = false; continue;
+                var statistic = InnermostMappedCall();
+                if (authoredArray || statistic is not null
+                    && (statistic.Name is "TYPE" or "SUMPRODUCT" or "MODE" or "XOR" or "MDETERM" || IsNumeralFunction(statistic.Name) && InArrayCalculation()
+                        || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
+                        && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
+                        || statistic.Name is "MULTINOMIAL" or "GCD" or "LCM" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
+                        || statistic is { Name: "IRR" or "MIRR", Arguments.Count: 0 } or { Name: "XIRR", Arguments.Count: < 2 }
+                        || statistic is { Name: "FVSCHEDULE", Arguments.Count: 1 }
+                        || InCashFlowIndexSource(statistic)))
+                {
+                    var array = ReadConstantArray(source, ref position, statistic?.Name ?? "An authored array formula", ConstantArrayKind.Statistic);
+                    if (array is null) { return null; }
+                    Add(array);
+                    tokens[^1] = tokens[^1] with { ConstantArray = true };
+                    operand = false; continue;
+                }
             }
             if (c == '"')
             {
@@ -545,9 +553,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (deferredIndexCharacters > 0 && (characters > MaxFormulaLength || tokens.Exists(static token => token is { IndexComparison: not null, Text.Length: 0 }))
             && ComposeIndexComparisons(out var indexArray) is { } indexFormula)
-        { return new(indexFormula, recalculate, arrayFormula || requiresSingleCellArray || indexArray); }
+        { return new(indexFormula, recalculate, WritesArrayFormula || indexArray); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
-        { return new(sharedFormula, recalculate, arrayFormula || requiresSingleCellArray || packedComparisons); }
+        { return new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons); }
         if (characters > MaxFormulaLength && deferredDateValueCharacters == 0)
         { Limit("A formula exceeds the XLSX 8192-character bound."); }
         if (usesGeneratedText) { ComposeTextConcatenation(0); }
@@ -572,7 +580,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
         if (formula.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
-        return new(formula, recalculate, arrayFormula || requiresSingleCellArray) { UsesNumberCodePoints = usesNumberCodePoints };
+        return new(formula, recalculate, WritesArrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
         void RecordDeterminantSiblingArea(bool direct)

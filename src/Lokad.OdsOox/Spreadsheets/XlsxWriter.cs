@@ -334,7 +334,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                     if (formula.Array)
                     {
                         await writer.WriteAttributeStringAsync(null, "t", null, "array").ConfigureAwait(false);
-                        await writer.WriteAttributeStringAsync(null, "ref", null, address).ConfigureAwait(false);
+                        var reference = formula.Matrix is { SpansCells: true } matrix
+                            ? address + ":" + Address(cell.Column + repeat + matrix.Columns - 1, number + matrix.Rows - 1)
+                            : address;
+                        await writer.WriteAttributeStringAsync(null, "ref", null, reference).ConfigureAwait(false);
                     }
                     if (formula.Recalculate) { await writer.WriteAttributeStringAsync(null, "ca", null, "1").ConfigureAwait(false); }
                     await WriteTextAsync(writer, formula.Expression).ConfigureAwait(false);
