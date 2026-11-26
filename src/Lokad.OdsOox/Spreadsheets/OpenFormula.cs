@@ -188,6 +188,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IF" or "IFERROR" when ConditionalMirrHasArea(call) => UnsupportedReference("MIRR has no qualified mapping for conditional payment areas."),
                         "IF" => CompileComposedIf(call),
                         "IFERROR" => CompileComposedIfError(call),
+                        "CHOOSE" when InSheetFunction() => CompileSheetChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
                         _ when ComposesNativeArguments(call.Name) || ComposesNumeralArguments(call.Name)
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
@@ -508,7 +509,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
-                composedBranch |= function == "CHOOSE" && ReferenceSelectionConsumer() is not null;
+                composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InSheetFunction());
                 composedBranch |= ComposesNumeralArguments(function) && HasNumeralSyntax();
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;

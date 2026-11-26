@@ -404,7 +404,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         }
         var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;
         var generatedSheetCount = sheets.Count - authoredSheets;
-        var needsIndices = worksheetFeatures.HasFlag(WorksheetFormulaFeatures.NameLookup);
+        var needsIndices = worksheetFeatures.HasFlag(WorksheetFormulaFeatures.SheetIndices);
         var indices = needsIndices && generatedSheetCount != 0 ? new GeneratedSheetIndices(sheets, authoredSheets, context) : null;
         foreach (var source in validationSources)
         {

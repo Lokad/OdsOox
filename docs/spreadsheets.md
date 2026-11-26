@@ -497,11 +497,11 @@ and unions. Both accept live worksheet `INDEX` positions in scalar worksheet
 formulas with default calendar settings. `ISFORMULA` intersects at the caller for
 zero positions. `ISREF` checks geometry even when a selected cell contains an error.
 
-`SHEET` returns the current sheet index, the first sheet of a reference or the
-index of a case-insensitive text name. `SHEETS` counts the sheets in a reference
-or, with no argument, the authored workbook sheets. Text lookups exclude
-generated helper sheets. The editors use workbook tab positions for indexes
-and spans, so moving tabs across helper sheets can change those results.
+`SHEET` returns the authored index of the current sheet, the first sheet in a
+reference or a case-insensitive text name. `SHEETS` counts authored sheets in
+a reference or, with no argument, the workbook. Indexes, counts and lookups
+exclude generated helper sheets even after tabs move. Three-dimensional
+references follow the editor's endpoint updates when sheets move.
 Invalid types and missing names return `#VALUE!`. Operand errors propagate.
 Explicit reference operators and references selected by `IFERROR` or `IFNA`
 require loss permission.

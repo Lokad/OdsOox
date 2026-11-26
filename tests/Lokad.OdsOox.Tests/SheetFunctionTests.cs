@@ -29,13 +29,25 @@ public sealed class SheetFunctionTests
             """);
         await SpreadsheetCommentTests.Check(input, zip =>
         {
-            var formulas = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Select(f => f.Value);
-            Assert.Equal(["_xlfn.SHEET()", "_xlfn.SHEET('Data 2'!$A$1)",
-                "_xlfn.SHEETS('Start:Data 2'!$A$1:$B$2)", "2*(_xlfn.SHEETS()-" + GeneratedCount + ")"], formulas);
-            var name = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml").Descendants(S + "definedName"));
-            Assert.Equal(GeneratedCount, (string?)name.Attribute("name"));
-            Assert.Equal("1", (string?)name.Attribute("hidden"));
-            Assert.Equal("0", name.Value);
+            var formulas = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Select(f => f.Value).ToArray();
+            Assert.Equal(4, formulas.Length);
+            Assert.Contains("_xlfn.SHEET()", formulas[0], StringComparison.Ordinal);
+            Assert.Contains("_xlfn.SHEET('Data 2'!$A$1)", formulas[1], StringComparison.Ordinal);
+            Assert.Contains("_xlfn.SHEETS('Start:Data 2'!$A$1:$B$2)", formulas[2], StringComparison.Ordinal);
+            Assert.Contains("_xlfn.SHEET('Start:Data 2'!$A$1:$B$2)", formulas[2], StringComparison.Ordinal);
+            foreach (var formula in formulas.Take(3))
+            {
+                Assert.Contains(GeneratedIndices, formula, StringComparison.Ordinal);
+                Assert.Contains("SUMPRODUCT(", formula, StringComparison.Ordinal);
+            }
+            Assert.Equal("2*(_xlfn.SHEETS()-" + GeneratedCount + ")", formulas[3]);
+            var names = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+            Assert.Equal([GeneratedCount, GeneratedIndices], names.Select(n => (string?)n.Attribute("name")));
+            Assert.All(names, n =>
+            {
+                Assert.Equal("1", (string?)n.Attribute("hidden"));
+                Assert.Equal("0", n.Value);
+            });
         });
     }
 
@@ -53,7 +65,7 @@ public sealed class SheetFunctionTests
                 <table:table-cell table:content-validation-name="Pick" office:value-type="string" office:string-value="x"/>
                 <table:table-cell table:content-validation-name="Bound" office:value-type="float" office:value="1"/>
                 <table:table-cell table:formula="of:=UNICODE([.$A$1])" office:value-type="float" office:value="120"/>
-                <table:table-cell table:formula="of:=SHEET([.$A$1]&amp;&quot;&quot;)" office:value-type="float" office:value="1"/>
+                <table:table-cell table:formula="of:=SHEET([.$A$1])" office:value-type="float" office:value="1"/>
               </table:table-row>
             </table:table>
             <table:named-expressions>
@@ -74,6 +86,19 @@ public sealed class SheetFunctionTests
             var firstHelper = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
             Assert.Equal(["_xlfn.SHEET('_OdsOoxValidation'!$A$1)", "_xlfn.SHEET('_OdsOoxNumberCodePoints'!$A$1)"],
                 firstHelper.Descendants(S + "f").Select(f => f.Value));
+        });
+    }
+
+    [Fact]
+    public async Task WorksheetSpanCountSharesTheGeneratedChoiceSelector()
+    {
+        using var input = Input(Cell("of:=SHEETS(CHOOSE(IF([.A2]<2;1;2);[.A3];[.A4]))", "float", "1"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var expression = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f")).Value;
+            Assert.StartsWith("_xlfn.LET(", expression, StringComparison.Ordinal);
+            Assert.Equal(0, expression.LastIndexOf("_xlfn.LET(", StringComparison.Ordinal));
+            Assert.Contains("_xlfn.SHEETS(CHOOSE(", expression, StringComparison.Ordinal);
         });
     }
 
