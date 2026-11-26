@@ -130,6 +130,22 @@ public sealed class SheetFunctionTests
     }
 
     [Theory]
+    [InlineData("SHEET(IF([.A2]<2;MOD(3;2);[.C2]))", "_xlfn.SHEET(IF(")]
+    [InlineData("SHEETS(IFNA(NA();IF([.A2]<2;MOD(3;2);[.C2])))", "_xlfn.SHEETS(IF(")]
+    public async Task ReusesComputedBranchesInLiveSheetQueries(string formula, string nativeQuery)
+    {
+        using var input = Input(Cell("of:=" + formula, "float", "1"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var expression = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f")).Value;
+            Assert.Contains(nativeQuery, expression, StringComparison.Ordinal);
+            Assert.Contains("C2", expression, StringComparison.Ordinal);
+            Assert.StartsWith("_xlfn.LET(", expression, StringComparison.Ordinal);
+            Assert.Equal(0, expression.LastIndexOf("_xlfn.LET(", StringComparison.Ordinal));
+        });
+    }
+
+    [Theory]
     [InlineData("SHEET(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("SHEETS([.A2]~[.B2])", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEET(IFERROR([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]

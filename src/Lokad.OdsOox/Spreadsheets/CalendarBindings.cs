@@ -15,7 +15,10 @@ internal sealed partial class OpenFormula
         // An array consumer can need the scalar expression error before checking dimensions.
         public string? ArrayEagerError { get; init; }
     }
-    private readonly record struct LetDeclaration(string Name, string Value);
+    private readonly record struct LetDeclaration(string Name, string Value)
+    {
+        public string? GuardBinding { get; init; }
+    }
     private readonly record struct LetOperand(LetProgram Program, bool Negative)
     {
         public string Result => Negative ? "-(" + Program.Result + ")" : Program.Result;
@@ -265,9 +268,10 @@ internal sealed partial class OpenFormula
             whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]);
         }
         if (predicate is null && (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0]))) { return original; }
-        if (1 + (predicate?.Program.Declarations.Count ?? 0) + BranchBindings(whenTrue) + BranchBindings(whenFalse) > MaxLetBindings)
-        { return original; }
+        var requiredBindings = 1 + (predicate?.Program.Declarations.Count ?? 0) + BranchBindings(whenTrue) + BranchBindings(whenFalse);
+        if (requiredBindings > MaxLetBindings) { return original; }
 
+        var sheetSelection = InSheetReferenceBranch() && !InArrayCalculation();
         var compact = CompactCalendarBindings(call);
         call.GeneratedLet = Compose(compact) ?? (compact ? null : Compose(true));
         return original;
@@ -278,6 +282,7 @@ internal sealed partial class OpenFormula
         {
             var prefix = CalendarPrefix(call, shortNames ? CompactCalendarBindingPrefix : CalendarBindingPrefix, true);
             var selection = prefix + (shortNames ? "s" : "selected");
+            var optionalBindings = MaxLetBindings - requiredBindings;
             List<LetDeclaration> declarations = [];
             if (predicate is { } condition) { declarations.AddRange(condition.Program.Declarations); }
             declarations.Add(new(selection, "IF(" + (predicate?.Result ?? Argument(call.Arguments[0])) + ",1,0)"));
@@ -294,8 +299,10 @@ internal sealed partial class OpenFormula
                 // An invalid predicate selects neither branch and still reaches the
                 // final IF as its original error.
                 declarations.Add(new(guard, "IFERROR(" + selection + "=" + selected + ",FALSE())"));
-                AppendGuardedBindings(declarations, branch.Program, guard);
-                return branch.Result;
+                AppendGuardedBindings(declarations, branch.Program, guard, sheetSelection);
+                return sheetSelection
+                    ? BindRepeatedSheetValue(declarations, argument, branch.Result, guard, prefix + "v" + selected, ref optionalBindings)
+                    : branch.Result;
             }
         }
     }
@@ -363,7 +370,11 @@ internal sealed partial class OpenFormula
     }
 
     private static void AppendGuardedBindings(List<LetDeclaration> declarations, LetProgram program, string guard)
+        => AppendGuardedBindings(declarations, program, guard, guardIsBinding: false);
+
+    private static void AppendGuardedBindings(List<LetDeclaration> declarations, LetProgram program, string guard, bool guardIsBinding)
     {
+        HashSet<string>? zeroWhenInactive = guardIsBinding ? [] : null;
         foreach (var declaration in program.Declarations)
         {
             // DATEVALUE shares constants and guards its raw input. Its derived
@@ -373,7 +384,15 @@ internal sealed partial class OpenFormula
                 if (!declarations.Exists(item => item.Name == declaration.Name)) { declarations.Add(declaration); }
             }
             else if (IsDerivedDateValueBinding(declaration)) { declarations.Add(declaration); }
-            else { declarations.Add(new(declaration.Name, $"IF({guard},{declaration.Value},0)")); }
+            else
+            {
+                // An earlier local guard already becomes zero when the outer
+                // branch is skipped. Reuse it for declarations it protects.
+                declarations.Add(declaration.GuardBinding is { } inner && zeroWhenInactive?.Contains(inner) == true
+                    ? declaration
+                    : new(declaration.Name, $"IF({guard},{declaration.Value},0)") { GuardBinding = guardIsBinding ? guard : null });
+                zeroWhenInactive?.Add(declaration.Name);
+            }
         }
     }
 

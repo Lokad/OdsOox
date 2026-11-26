@@ -51,6 +51,11 @@ internal sealed partial class OpenFormula
             || errorSelector && arguments[1].Start == arguments[1].End)
         { return (new(null), scalar); }
 
+        var operands = arguments.Select((argument, index) => projected[index]?.Program is { } program
+            ? new LetOperand(program, false) : GeneratedLetOperand(argument)).ToArray();
+        var optionalBindings = MaxLetBindings - 1 - operands.Sum(operand => operand?.Program.Declarations.Count ?? 0);
+        if (optionalBindings < 0) { return (new(null), scalar); }
+
         // Native IFERROR and IFNA lose the selected reference in Excel. Bind
         // the test, leaving its actual branches in reference-producing positions.
         var selector = CalendarPrefix(call, "_xlpm.sh.", true) + "pick";
@@ -71,28 +76,39 @@ internal sealed partial class OpenFormula
             for (var i = 1; i < arguments.Count; i++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                choices[i - 1] = Read(i, Guard(i));
+                choices[i - 1] = Read(i, i);
             }
             result = $"CHOOSE({selector},{string.Join(',', choices)})";
         }
         else
         {
-            var selected = Read(1, Guard(1));
-            var alternate = errorSelector ? test : arguments.Count == 3 ? Read(2, Guard(0)) : "FALSE()";
+            var selected = Read(1, 1);
+            var alternate = errorSelector ? test : arguments.Count == 3 ? Read(2, 0) : "FALSE()";
             result = $"IF({selector},{selected},{alternate})";
         }
-        return (new(bindings.Count <= MaxLetBindings ? new(bindings, result) : null), scalar);
+        return (new(new(bindings, result)), scalar);
 
-        string Guard(int position) => $"IFERROR({selector}={Dimension(position)},FALSE())";
-
-        string Read(int index, string? guard)
+        string Read(int index, int? position)
         {
             var argument = arguments[index];
-            var generated = projected[index]?.Program is { } program ? new LetOperand(program, false) : GeneratedLetOperand(argument);
-            if (generated is not { } operand) { return Argument(argument); }
-            if (guard is null) { bindings.AddRange(operand.Program.Declarations); }
-            else { AppendGuardedBindings(bindings, operand.Program, guard); }
-            return operand.Result;
+            if (operands[index] is not { } operand) { return Argument(argument); }
+            if (position is not { } branch)
+            {
+                bindings.AddRange(operand.Program.Declarations);
+                return operand.Result;
+            }
+            var suffix = Dimension(branch);
+            var condition = $"IFERROR({selector}={suffix},FALSE())";
+            if (optionalBindings == 0)
+            {
+                AppendGuardedBindings(bindings, operand.Program, condition);
+                return operand.Result;
+            }
+            var guard = selector + "g" + suffix;
+            bindings.Add(new(guard, condition));
+            optionalBindings--;
+            AppendGuardedBindings(bindings, operand.Program, guard, guardIsBinding: true);
+            return BindRepeatedSheetValue(bindings, argument, operand.Result, guard, selector + "v" + suffix, ref optionalBindings);
         }
 
         bool IsScalar((int Start, int End) argument)
@@ -101,6 +117,24 @@ internal sealed partial class OpenFormula
             var (first, last) = Unwrap(argument);
             return last == first + 1 && tokens[first].ScalarSheetSelector || IsScalarTest(argument);
         }
+    }
+
+    private string BindRepeatedSheetValue(List<LetDeclaration> bindings, (int Start, int End) argument,
+        string value, string guard, string name, ref int optionalBindings)
+    {
+        // The sheet query uses the selected expression for both lookup and
+        // error handling. A value branch can share that work through a binding.
+        if (optionalBindings == 0) { return value; }
+        var (first, last) = Unwrap(argument);
+        if (last != first + 1 || tokens[first] is not { MayReturnReference: false, Numeric: true })
+        { return value; }
+
+        var guarded = $"IF({guard},{value},0)";
+        var declarationLength = name.Length + guarded.Length + 2;
+        if (declarationLength + name.Length * 2 >= value.Length * 2) { return value; }
+        bindings.Add(new(name, guarded) { GuardBinding = guard });
+        optionalBindings--;
+        return name;
     }
 
     private SheetSelection? SheetOperand((int Start, int End) argument)
@@ -189,7 +223,8 @@ internal sealed partial class OpenFormula
                     scope.BindName(declaration.Name, declaration.Value);
                 }
                 var reference = projected.Result;
-                if (token.SheetSelection is not null) { return BoundReference(reference); }
+                if (token.SheetSelection is not null || projected.Program.Declarations.Count <= MaxLetBindings - (count ? 3 : 2))
+                { return BoundReference(reference, shareError: true); }
                 return Finish($"IFERROR({UnboundReference(reference)},{ReferenceError(reference)})");
             }
 
@@ -201,7 +236,7 @@ internal sealed partial class OpenFormula
                 CheckNesting(unbound, call.Name);
                 return unbound;
             }
-            return BoundReference(operand);
+            return BoundReference(operand, shareError: false);
         }
 
         var value = scope.Bind("value", operand, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
@@ -213,7 +248,7 @@ internal sealed partial class OpenFormula
         }
         return Finish($"IF(ISERROR({value}),{value},{scalar})");
 
-        string BoundReference(string reference)
+        string BoundReference(string reference, bool shareError)
         {
             var nativeValue = scope.Bind("result", $"{native}({reference})");
             string result;
@@ -225,8 +260,7 @@ internal sealed partial class OpenFormula
             else { result = ExcludeGeneratedSheet(nativeValue); }
             // Only the native call needs a reference. The error path examines
             // the selected value, so it can share a binding after lookup fails.
-            var error = token.SheetSelection is null ? reference
-                : scope.Bind("fallback", $"IF(ISERROR({nativeValue}),{reference},0)");
+            var error = shareError ? scope.Bind("fallback", $"IF(ISERROR({nativeValue}),{reference},0)") : reference;
             return Finish($"IFERROR({result},{ReferenceError(error)})");
         }
 
