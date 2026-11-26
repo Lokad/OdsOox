@@ -245,7 +245,7 @@ internal sealed partial class OpenFormula
 
             var element = source.AsSpan(first, position - first - 1).Trim(whitespace);
             if (element.IsEmpty) { Invalid(); }
-            var standardLogical = authoredArray || function is "MODE" or "XOR" || IsSquareMatrixFunction(function);
+            var standardLogical = authoredArray || function is "MODE" or "XOR" || HasMatrixOperands(function);
             var isTrue = element.Equals("TRUE()", StringComparison.OrdinalIgnoreCase)
                 || standardLogical && element.Equals("TRUE", StringComparison.OrdinalIgnoreCase);
             var isFalse = element.Equals("FALSE()", StringComparison.OrdinalIgnoreCase)

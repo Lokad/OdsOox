@@ -318,7 +318,7 @@ internal sealed partial class OpenFormula
         for (var index = frames.Count - 1; index >= 0; index--)
         {
             var function = frames[index].Mapped?.Name;
-            if (function is "SUMPRODUCT" or "MULTINOMIAL" || IsSquareMatrixFunction(function)) { return true; }
+            if (function is "SUMPRODUCT" or "MULTINOMIAL" || HasMatrixOperands(function)) { return true; }
             if (function is Ifs or Switch or XLookup or XMatch || function is not null &&
                 (IsBitwiseOperation(function) || IsMappedScalarFunction(function))) { break; }
         }

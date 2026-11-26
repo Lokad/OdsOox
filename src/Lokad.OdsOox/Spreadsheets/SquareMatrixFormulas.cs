@@ -6,22 +6,18 @@ internal sealed partial class OpenFormula
 {
     private const string DeterminantBindingPrefix = "_xlpm.det.";
     private const string InverseBindingPrefix = "_xlpm.inv.";
-    private static readonly SearchValues<string> SquareMatrixNames = SearchValues.Create(["MDETERM", "MINVERSE"], StringComparison.OrdinalIgnoreCase);
-    private bool composeSquareMatrix;
+    private static readonly SearchValues<string> MatrixOperandFunctionNames = SearchValues.Create(["MDETERM", "MINVERSE", "MMULT"], StringComparison.OrdinalIgnoreCase);
+    private bool composeMatrix;
     private string? arrayRequiringMatrixFunction;
 
-    private static bool IsSquareMatrixFunction(string? name) => name is "MDETERM" or "MINVERSE";
+    private static bool HasMatrixOperands(string? name) => name is "MDETERM" or "MINVERSE" or "MMULT";
 
     private string? CompileSquareMatrix(MappedCall call)
     {
         RequireArguments(call, 1);
         var argument = call.Arguments[0];
-        for (var index = argument.Start; index < argument.End; index++)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            if (tokens[index].Area is { } area && !SameWorksheet(area))
-            { return UnsupportedReference(call.Name + " has no qualified mapping for three-dimensional worksheet ranges."); }
-        }
+        if (HasThreeDimensionalMatrixOperand(argument))
+        { return UnsupportedReference(call.Name + " has no qualified mapping for three-dimensional worksheet ranges."); }
 
         var (start, end) = Unwrap(argument);
         var singleToken = end == start + 1;
@@ -53,7 +49,7 @@ internal sealed partial class OpenFormula
         var nested = InLetComposition();
         var scope = new LetScope(CalendarPrefix(call, inverse ? InverseBindingPrefix : DeterminantBindingPrefix, nested), nested);
         var matrix = scope.Bind("matrix", operand, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
-        var result = $"IF(SUMPRODUCT(ISBLANK({matrix})+ISTEXT({matrix}))>0,#VALUE!,{call.Name}(1*{matrix}))";
+        var result = $"IF({CountBlankOrTextMatrixCells(matrix)}>0,#VALUE!,{call.Name}(1*{matrix}))";
         if (inverse)
         {
             var value = scope.Bind("value", result);
@@ -65,4 +61,16 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, call.Name);
         return expression;
     }
+
+    private bool HasThreeDimensionalMatrixOperand((int Start, int End) argument)
+    {
+        for (var index = argument.Start; index < argument.End; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (tokens[index].Area is { } area && !SameWorksheet(area)) { return true; }
+        }
+        return false;
+    }
+
+    private static string CountBlankOrTextMatrixCells(string matrix) => $"SUMPRODUCT(ISBLANK({matrix})+ISTEXT({matrix}))";
 }

@@ -162,7 +162,7 @@ internal sealed partial class OpenFormula
         // reference handling there without changing the admission of array operands.
         var financeIndexSelection = call.Name == "INDEX" && expression.StartsWith("INDEX(", StringComparison.Ordinal)
             && IsFinanceIndexSelection(call);
-        var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeSquareMatrix || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
+        var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeMatrix || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
         string? referenceTest = null;
         if (mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer)
