@@ -15,7 +15,7 @@ internal sealed partial class OpenFormula
         if (frame.Comparison == -1) { return; }
         if (frame.Comparison < 0) { unqualifiedCaseComparison |= CaseSensitive == true; return; }
         var supportedContext = !(frame.Union || namedDefinition && !InOffsetDefinition()
-            || validationScalar || validationRange || InArrayCalculation());
+            || validationRange && !validationOffsetList || InArrayCalculation());
         if (!supportedContext && CaseSensitive != true) { return; }
         var leftArgument = (frame.Start, frame.Comparison);
         var rightArgument = (frame.Comparison + 1, tokens.Count);

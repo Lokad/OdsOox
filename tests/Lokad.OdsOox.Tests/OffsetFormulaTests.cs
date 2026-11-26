@@ -5,6 +5,122 @@ namespace Lokad.OdsOox.Tests;
 public sealed class OffsetFormulaTests
 {
     [Fact]
+    public async Task RelativeOffsetListRebasesOneFormulaForARepeatedBinding()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$D$2"
+                table:condition="of:cell-content-is-in-list(OFFSET([.A2];0;0;3;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Other">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:table-row table:number-rows-repeated="2">
+                <table:table-cell table:number-columns-repeated="3"/>
+                <table:table-cell table:number-columns-repeated="2" table:content-validation-name="List"/>
+              </table:table-row>
+            </table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            var rule = Assert.Single(sheet.Descendants(s + "dataValidation"));
+            Assert.Equal("D2:E3", (string?)rule.Attribute("sqref"));
+            Assert.Equal("OFFSET(A2,0,0,3,1)", rule.Element(s + "formula1")?.Value);
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            Assert.Empty(workbook.Descendants(s + "definedName"));
+        });
+    }
+
+    [Fact]
+    public async Task RelativeOffsetListChecksTheLastRepeatedCellForGridOverflow()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$A$1"
+                table:condition="of:cell-content-is-in-list(OFFSET([.B1];0;0;2;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:number-columns-repeated="16382"/>
+              <table:table-cell table:number-columns-repeated="2" table:content-validation-name="List"
+                office:value-type="float" office:value="17"/>
+            </table:table-row></table:table>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("outside the worksheet grid", warning.Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
+        var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+        var s = SpreadsheetPrintTests.S;
+        Assert.Empty(sheet.Descendants(s + "dataValidation"));
+        Assert.Equal(["XFC1", "XFD1"], sheet.Descendants(s + "c").Select(cell => (string?)cell.Attribute("r")));
+        Assert.Equal(["17", "17"], sheet.Descendants(s + "v").Select(value => value.Value));
+    }
+
+    [Fact]
+    public async Task OffsetListsRequireOneAxisAfterApplyingDimensions()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$A$1"
+                table:condition="of:cell-content-is-in-list(OFFSET([$Entry.$A$1:.$B$2];0;0))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
+    public async Task AbsoluteOffsetListUsesTheFirstSheetAsTheDefaultBase()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List"
+                table:condition="of:cell-content-is-in-list(OFFSET([$Data.$A$1];0;0;2;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Data"><table:table-row>
+              <table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var definition = Assert.Single(workbook.Descendants(s + "definedName"));
+            Assert.Equal("0", (string?)definition.Attribute("localSheetId"));
+            Assert.Equal("OFFSET('Data'!$A$1,0,0,2,1)", definition.Value);
+            var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            var rule = Assert.Single(sheet.Descendants(s + "dataValidation"));
+            Assert.Equal("'Entry'!_OdsOox.ValidationRange1", rule.Element(s + "formula1")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task OffsetListWithLetGeometryRequiresLossPermission()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List"
+                table:condition="of:cell-content-is-in-list(OFFSET([.A1];0;0;IF([$Entry.$D$1]&gt;2;3;2);1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
     public async Task NamedOffsetKeepsCallerBoundsAndWorksheetScope()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

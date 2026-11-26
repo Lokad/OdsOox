@@ -62,6 +62,8 @@ internal sealed partial class OpenFormula
         if (lastSheet is null) { return null; }
         if (!string.Equals(firstSheet, lastSheet, StringComparison.OrdinalIgnoreCase))
         { return UnsupportedReference("Relative named ranges crossing worksheets have no implemented native reference mapping."); }
+        if (validationOffsetList)
+        { return BindValidationOffsetReference(first.FixedSheet ? first.Sheet : null, ValidationOffset(first, origin), ValidationOffset(last, origin)); }
         if ((validationDateExpression || offsetDefinition) && firstSheet == "!")
         {
             if (functions >= 64) { Limit("A rebased named reference exceeds the XLSX 64-function nesting bound."); }

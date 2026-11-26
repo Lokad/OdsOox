@@ -356,9 +356,9 @@ Positions and dimensions take scalar operands. Empty offsets default to zero.
 Omitted or empty dimensions keep the anchor size. Explicit dimensions must be
 positive after Calc's near-integer rounding. Out-of-grid positions or dimensions
 produce a reference error. Direct reference and literal coercion errors follow
-Calc's reverse argument order. Validation, authored arrays and formulas needing multiple generated
-scopes require loss permission. Calc-specific saved error codes still require
-loss permission independently of the live formula.
+Calc's reverse argument order. Authored arrays and formulas needing multiple
+generated scopes require loss permission. Calc-specific saved error codes retain
+their separate loss policy. See [validation](#validation) for list sources.
 
 ### Finance
 
@@ -1132,6 +1132,12 @@ including invalid entries.
 | Live lists | One area or supported name, including relative, whole-axis and cross-sheet references. Single-cell and one-axis sources use inline ranges if every binding fits. Excel enforces those ranges with blanks. Named lists with blanks can bypass membership. |
 | Live bounds | One cell, supported name or scalar expression. Dates and rolling clock bounds need the default epoch. Date expressions rebase local references and accept either bound order. Excel can store edited January/February 1900 dates as raw numbers. Readers can differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | `is-true-formula` accepts scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. Blank acceptance is part of the expression, with native `allowBlank` off. Blank-only constraints use a custom rule. Pinned Calc can reject allowed blanks and some caller-sheet names. |
+
+An inline `OFFSET` list keeps live positions and sizes when at least one axis
+has a fixed size of one. Relative references use each binding's first cell and
+must fit its full rectangle. A binding that crosses the grid needs loss
+permission, as do positions or sizes translated with `LET` and other validation
+conditions containing `OFFSET`.
 
 Typed rules also encode blank behavior.
 Explicit bases name existing cells and sheets. The default is A1 on the first

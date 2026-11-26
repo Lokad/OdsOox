@@ -16,9 +16,11 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     {
         if (name is null) { return; }
         var rule = definitions.Resolve(name);
-        if (rule.Condition is null || !definitions.TryUseNativeValues(rule.Condition))
+        if (rule.Condition is not { } condition || !definitions.TryUseNativeValues(condition))
         { context.Unsupported("The cell's content-validation rule is outside the supported validation profile and its binding is omitted."); return; }
         var key = (column, column + columns - 1, rule);
+        var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
+        if (!definitions.CanBind(condition, range)) { return; }
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
         {
             ranges[previous] = ranges[previous] with { LastRow = row + rows - 1 };
@@ -28,7 +30,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (reservation is null) { reservation = context.Reserve(budget, bytes); }
         else { context.Grow(reservation, bytes); }
         lastRanges[key] = ranges.Count;
-        ranges.Add(new(column, key.Item2, row, row + rows - 1, rule));
+        ranges.Add(range);
     }
 
     public async Task WriteAsync(XmlWriter writer, string sheet)

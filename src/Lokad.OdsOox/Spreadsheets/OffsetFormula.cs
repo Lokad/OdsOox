@@ -6,13 +6,15 @@ internal sealed partial class OpenFormula
     {
         var arguments = call.Arguments;
         if (arguments.Count is < 3 or > 5 || arguments[0].Start == arguments[0].End) { Invalid(); }
-        if (validationRange || validationScalar || InAuthoredArrayCalculation())
+        if (validationRange && !validationOffsetList || InAuthoredArrayCalculation())
         { return UnsupportedReference("OFFSET is supported in ordinary worksheet formulas and defined expressions."); }
 
         var (first, last) = Unwrap(arguments[0]);
         if (last != first + 1 || !(tokens[first].Area is { } area && SameWorksheet(area)
             || tokens[first] is { MayReturnReference: true } anchor && anchor.Text.StartsWith("OFFSET(", StringComparison.Ordinal)))
         { return UnsupportedReference("OFFSET requires a single-sheet worksheet reference or another OFFSET as its anchor."); }
+        if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
+        { return UnsupportedReference("An OFFSET list must return one row or column; the rule is omitted."); }
 
         var translated = new string[arguments.Count];
         translated[0] = Argument(arguments[0]);
@@ -28,6 +30,17 @@ internal sealed partial class OpenFormula
         var expression = NativeCall(call.Name, translated);
         CheckNesting(expression, call.Name);
         return expression;
+
+        bool KnownOne(int slot)
+        {
+            if (arguments.Count > slot && arguments[slot].Start != arguments[slot].End)
+            { return TrySignedNumericLiteral(arguments[slot], out var literal) && literal == 1; }
+            if (tokens[first].Area is not { } rectangle) { return false; }
+            var a = rectangle.First;
+            var b = rectangle.Last;
+            return slot == 3 ? a.Row != 0 && a.Row == b.Row && a.FixedRow == b.FixedRow
+                : a.Column != 0 && a.Column == b.Column && a.FixedColumn == b.FixedColumn;
+        }
 
         string CompilePosition((int Start, int End) argument, int index)
         {
