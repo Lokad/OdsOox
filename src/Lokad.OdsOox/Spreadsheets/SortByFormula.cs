@@ -20,9 +20,9 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("A SORTBY result that may keep logical values without sorting has no qualified mapping in this type predicate."); }
         var keys = new SortKey[keyCount];
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.sb.", nested: true), nested: true);
-        var data = Bind("data", arguments[0]);
+        var data = BindSortOperand(scope, "data", arguments[0]);
         var eagerErrors = new List<string>(arguments.Count);
-        var scalarData = CheckScalarOperand("values", arguments[0], data);
+        var scalarData = BindSortScalarState(scope, "values", arguments[0], data, eagerErrors);
         var materializedData = ProducesValues(arguments[0]);
         var uncertainKeys = false;
         var nativeArguments = 1;
@@ -34,8 +34,8 @@ internal sealed partial class OpenFormula
             var orderIndex = 2 * index + 2;
             var stem = "k" + Dimension(index);
             var missing = argument.Start == argument.End;
-            var key = missing ? "0" : Bind(stem, argument);
-            var scalar = missing ? "TRUE()" : CheckScalarOperand(stem, argument, key);
+            var key = missing ? "0" : BindSortOperand(scope, stem, argument);
+            var scalar = missing ? "TRUE()" : BindSortScalarState(scope, stem, argument, key, eagerErrors);
             var rows = BindOperandExtent(scope, stem + "h", "ROWS", key, null);
             var columns = BindOperandExtent(scope, stem + "w", "COLUMNS", key, null);
             var order = orderIndex == arguments.Count ? "1" : BindOrder(stem, arguments[orderIndex]);
@@ -89,17 +89,6 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, "SORTBY");
         return expression;
 
-        string Bind(string stem, (int Start, int End) argument)
-            => scope.Bind(stem, Argument(argument), GeneratedLetOperand(argument)
-                ?? GeneratedLetArithmetic(argument, includeConstructedMatrices: true));
-
-        string CheckScalarOperand(string stem, (int Start, int End) argument, string value)
-        {
-            var scalar = BindIsScalarArrayOperand(scope, stem + "scalar", argument, value, ReferenceSelectionTest(argument, includeAreas: true));
-            if (scalar != "FALSE()") { eagerErrors.Add(scope.Bind(stem + "err", $"IF({scalar},{value},0)")); }
-            return scalar;
-        }
-
         string? BindOrder(string stem, (int Start, int End) argument)
         {
             if (argument.Start == argument.End) { return "1"; }
@@ -120,9 +109,21 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private string BindSortOperand(LetScope scope, string stem, (int Start, int End) argument)
+        => scope.Bind(stem, Argument(argument), GeneratedLetOperand(argument)
+            ?? GeneratedLetArithmetic(argument, includeConstructedMatrices: true));
+
+    private string BindSortScalarState(LetScope scope, string stem, (int Start, int End) argument, string value, List<string> eagerErrors)
+    {
+        var scalar = BindIsScalarArrayOperand(scope, stem + "scalar", argument, value, ReferenceSelectionTest(argument, includeAreas: true));
+        if (scalar != "FALSE()") { eagerErrors.Add(scope.Bind(stem + "err", $"IF({scalar},{value},0)")); }
+        return scalar;
+    }
+
     private bool IsQualifiedSortKey((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
+        if (end == start + 1 && tokens[start].SortReturnsNumeric) { return true; }
         if (end == start + 1 && tokens[start] is { ConstantArray: true } token)
         { return token.Text.StartsWith('{') && token.Text.AsSpan().IndexOfAny('"', '#') < 0; }
         var opening = tokens[start].Text.AsSpan();

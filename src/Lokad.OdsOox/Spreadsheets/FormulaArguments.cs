@@ -26,6 +26,7 @@ internal sealed partial class OpenFormula
         public int FinanceIntersectionCount { get; set; }
         public bool HasArrayDepreciation { get; set; }
         public LetProgram? GeneratedLet { get; set; }
+        public bool SortReturnsNumeric { get; set; }
         public FormulaPresenceStatus? PresenceStatus { get; set; }
         public PermutationArgument? FirstPermutation { get; set; }
         public List<PermutationArgument>? SharedPermutations { get; set; }
@@ -193,7 +194,7 @@ internal sealed partial class OpenFormula
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
         var matrixValue = call.Name switch
         {
-            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence => MatrixValueKind.Constructed,
+            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort => MatrixValueKind.Constructed,
             "MINVERSE" => MatrixValueKind.Inverse,
             "TRANSPOSE" => MatrixValueKind.Transposed,
             _ => MatrixValueKind.None
@@ -206,6 +207,7 @@ internal sealed partial class OpenFormula
                 GeneratedLet = call.GeneratedLet, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
                 SingleSheetSelector = singleSheetSelector,
                 ReturnsText = returnsText, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
+                SortReturnsNumeric = call.SortReturnsNumeric,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest

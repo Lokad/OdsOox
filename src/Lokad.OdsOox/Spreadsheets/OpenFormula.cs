@@ -202,6 +202,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
                         Filter => CompileFilter(call),
+                        Sort => CompileSort(call),
                         SortBy => CompileSortBy(call),
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
@@ -580,6 +581,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 "MMULT" or "TRANSPOSE" or "FREQUENCY" => matrixFunction,
                 Filter => "FILTER",
+                Sort => "SORT",
                 SortBy => "SORTBY",
                 Sequence => "SEQUENCE",
                 _ => "A computed " + matrixFunction + " operand"
@@ -991,6 +993,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReferenceIntersectionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public MatrixValueKind MatrixValue { get; init; }
+        public bool SortReturnsNumeric { get; init; }
         public bool MayReturnArray { get; init; }
         public bool ScalarCell { get; init; }
         public bool MayReturnReference { get; init; }
