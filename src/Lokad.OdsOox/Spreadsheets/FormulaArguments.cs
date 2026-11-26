@@ -218,12 +218,15 @@ internal sealed partial class OpenFormula
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
             || unboundSumProduct || call.FinanceSelectionFailure is not null
+            || call is { Name: "IF", GeneratedLet: not null, Arguments.Count: 3 }
+                && IsNumericOperand(call.Arguments[1]) && IsNumericOperand(call.Arguments[2])
             || call.HasArrayDepreciation || numericRadixFallback || IsSignedRadixFunction(call.Name) && call.Name.EndsWith("DEC", StringComparison.Ordinal)
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"
                 or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE" or "MDETERM",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter or LibreOfficeRegex
-            || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal) || delimiterBranchText;
+            || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal) || delimiterBranchText
+            || call.GeneratedLet is not null && IsNativeTextProducer(call.Name);
         var returnsLogical = typeOperand && IsLogicalFunction(call.Name);
         var matrixValue = call.Name switch
         {

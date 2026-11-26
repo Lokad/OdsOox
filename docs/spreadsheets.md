@@ -429,6 +429,10 @@ reads rows in order, treats omitted operands as empty text and nests the prefix
 above 253 arguments. `CONCATENATE` keeps native order and can share a `LET` scope
 for generated scalar operands such as `UNICHAR`.
 
+Scalar text formulas can share a `LET` scope across live `IF` operands, including
+numeric character offsets, concatenation and reductions such as `SUM(LEN(...), LEN(...))`.
+`EXACT` retains a logical result after recalculation in Excel and Calc.
+
 `CLEAN` takes one scalar and removes Unicode control and unassigned characters.
 Blank references become empty text, logicals become `1` or `0`, and errors
 propagate. It requires `LET` and Unicode regex replacement. The editor determines

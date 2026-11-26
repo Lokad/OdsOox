@@ -566,7 +566,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
                 composedBranch |= function == "CHOOSE" && InFindOperand();
-                composedBranch |= ComposesNumeralArguments(function) && HasNumeralSyntax();
+                composedBranch |= ComposesNumeralArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
+                composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesNumeralArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;

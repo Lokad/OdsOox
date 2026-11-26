@@ -17,6 +17,7 @@ internal sealed partial class OpenFormula
         public string? ReferenceResult { get; init; }
         public string? LiteralErrorResult { get; init; }
         public FindOperands? FindInputs { get; init; }
+        public bool LogicalResult { get; init; }
     }
     private readonly record struct LetDeclaration(string Name, string Value)
     {
@@ -44,11 +45,16 @@ internal sealed partial class OpenFormula
         => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN"
             or "SIN" or "COS" or "TAN" or "ATAN" or "ATAN2" or "ISERROR" or "ISERR" or "ISNA"
             or "ISNUMBER" or "ISTEXT" or "ISLOGICAL" or "ISBLANK" or "ISNONTEXT"
-            or "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK" or "PRODUCT" or "SUMSQ";
+            || IsNativeReductionFunction(name);
+
+    private static bool IsNativeReductionFunction(string name)
+        => name is "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK" or "PRODUCT" or "SUMSQ";
 
     private static bool ComposesNumeralArguments(string name)
-        => name is "LEN" or "LEFT" or "RIGHT" or "MID" or "LOWER" or "UPPER" or "TRIM" or "EXACT"
-            or "REPLACE" or "REPT" or "SUBSTITUTE" or "FIND";
+        => name is "LEN" or "EXACT" or "FIND" || IsNativeTextProducer(name);
+
+    private static bool IsNativeTextProducer(string name)
+        => name is "LEFT" or "RIGHT" or "MID" or "LOWER" or "UPPER" or "TRIM" or "REPLACE" or "REPT" or "SUBSTITUTE";
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));
@@ -249,6 +255,7 @@ internal sealed partial class OpenFormula
     {
         if (program.Declarations.Count > MaxLetBindings) { return null; }
         var formula = RenderProgram(program);
+        if (program.LogicalResult) { formula = AsLogical(formula); }
         if (prefixLength + formula.Length > MaxFormulaLength) { return null; }
         CheckNesting(formula, name);
         return formula;
@@ -410,9 +417,15 @@ internal sealed partial class OpenFormula
             arguments[index] = generated?.Result ?? TokenText(argument);
         }
         if (declarations.Count is > 0 and <= MaxLetBindings)
-        { call.GeneratedLet = new(declarations, NativeCall(name, arguments)); }
+        {
+            call.GeneratedLet = new(declarations, NativeCall(name, arguments)) { LogicalResult = IsLogicalFunction(name) };
+            usesGeneratedText |= IsNativeTextProducer(name);
+        }
         return original;
     }
+
+    // Calc can display a logical returned by LET as a number.
+    private static string AsLogical(string expression) => $"({expression}*1=1)";
 
     private static void AppendGuardedBindings(List<LetDeclaration> declarations, LetProgram program, string guard)
         => AppendGuardedBindings(declarations, program, guard, guardIsBinding: false);
@@ -578,8 +591,6 @@ internal sealed partial class OpenFormula
                 declarations?.Add(declaration);
                 emitted++;
             }
-
-            static string AsLogical(string expression) => $"({expression}*1=1)";
         }
 
         private readonly record struct Binding(string Name, string Expression, LetOperand? Operand);
