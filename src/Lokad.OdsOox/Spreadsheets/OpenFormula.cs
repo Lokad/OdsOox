@@ -213,6 +213,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         WrapCols or WrapRows => CompileWrap(call),
                         TextBefore or TextAfter => CompileTextDelimiter(call),
                         TextSplit => CompileTextSplit(call),
+                        LibreOfficeRegex => CompileRegex(call),
                         ChooseRows or ChooseColumns => CompileArraySelection(call),
                         Unique => CompileUnique(call),
                         Sort => CompileSort(call),
@@ -425,11 +426,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!closed) { Invalid(); }
                 if (position - start > 8192) { Limit("A formula string exceeds the XLSX formula-length bound."); }
                 var literal = source[start..position];
-                var escapeClosing = literal.Contains(']') && InTextSplit();
-                if (escapeClosing || literal.Contains('[') && InTextDelimiter())
+                var opensBracket = literal.Contains('[');
+                var closesBracket = literal.Contains(']');
+                var regex = (opensBracket || closesBracket) && frames.Exists(static frame => frame.Mapped?.Name == LibreOfficeRegex);
+                var escapeClosing = closesBracket && (regex || InTextSplit());
+                if (escapeClosing || opensBracket && (regex || InTextDelimiter()))
                 {
-                    Add("(" + EscapeDelimiterBrackets(literal, escapeClosing) + ")");
-                    tokens[^1] = tokens[^1] with { ReturnsText = true, ComputedExtent = (1, 1), AuthoredTextLength = literal.Length - 2 };
+                    Add("(" + EscapeFormulaBrackets(literal, escapeClosing) + ")");
+                    tokens[^1] = tokens[^1] with { ReturnsText = true, ComputedExtent = (1, 1), AuthoredLiteral = literal };
                 }
                 else { Add(literal); }
                 operand = false; continue;
@@ -534,7 +538,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
-                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence
+                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function);
@@ -1037,7 +1041,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool UnionOperator { get; init; }
         public bool ReferenceIntersectionOperator { get; init; }
         public bool ReturnsText { get; init; }
-        public int? AuthoredTextLength { get; init; }
+        public string? AuthoredLiteral { get; init; }
         public int? TextSplitLengthBound { get; init; }
         public bool ReturnsLogical { get; init; }
         public LetProgram? ConditionalType { get; init; }

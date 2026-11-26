@@ -220,7 +220,7 @@ internal sealed partial class OpenFormula
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"
                 or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE" or "MDETERM",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
-        var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter
+        var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter or LibreOfficeRegex
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal) || delimiterBranchText;
         var returnsLogical = typeOperand && IsLogicalFunction(call.Name);
         var matrixValue = call.Name switch

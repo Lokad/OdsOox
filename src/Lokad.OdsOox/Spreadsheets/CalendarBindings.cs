@@ -14,6 +14,7 @@ internal sealed partial class OpenFormula
     {
         // An array consumer can need the scalar expression error before checking dimensions.
         public string? ArrayEagerError { get; init; }
+        public string? ReferenceResult { get; init; }
     }
     private readonly record struct LetDeclaration(string Name, string Value)
     {
@@ -25,7 +26,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool InLetComposition() => composeMatrix || frames.Exists(frame => frame.Mapped is { } call
-        && (call.Name is "DATE" or "DATEDIF" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate
+        && (call.Name is "DATE" or "DATEDIF" or "DAYS360" or "YEARFRAC" or "EDATE" or "EOMONTH" or "DATEVALUE" or "TIMEVALUE" or Concatenate or LibreOfficeRegex
             || IsBusinessDayFunction(call.Name) || IsCalcCalendarAddIn(call.Name)
             || call.Name is "MODE" or "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE"
             || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
@@ -91,6 +92,9 @@ internal sealed partial class OpenFormula
         => GeneratedLetArithmetic(argument, includeConstructedMatrices: false);
 
     private LetOperand? GeneratedLetArithmetic((int Start, int End) argument, bool includeConstructedMatrices)
+        => GeneratedLetArithmetic(argument, includeConstructedMatrices, includeTextConcatenation: false);
+
+    private LetOperand? GeneratedLetArithmetic((int Start, int End) argument, bool includeConstructedMatrices, bool includeTextConcatenation)
     {
         var (first, last) = Unwrap(argument);
         if (last - first < 2) { return null; }
@@ -117,7 +121,7 @@ internal sealed partial class OpenFormula
                 index = end - 1;
                 continue;
             }
-            if ((token.Numeric || textNumber || token.MatrixValue == MatrixValueKind.Transposed
+            if ((token.Numeric || textNumber || includeTextConcatenation && token.ReturnsText || token.MatrixValue == MatrixValueKind.Transposed
                 || includeConstructedMatrices && token.MatrixValue == MatrixValueKind.Constructed) && token.GeneratedLet is { } operand)
             {
                 declarations.AddRange(operand.Declarations);
@@ -135,6 +139,7 @@ internal sealed partial class OpenFormula
                 }
             }
             else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.NumericLiteral
+                || includeTextConcatenation && (token.Text == "&" || token.ReturnsText || token.Text.StartsWith('"'))
                 || IsError(token.Text) || textNumber && (token.ConstantArray || token.Text.StartsWith('"')
                     || token.Text is "=" or "<>" or "<" or "<=" or ">" or ">="))
             { expression.Append(token.Text); }
@@ -271,7 +276,8 @@ internal sealed partial class OpenFormula
             whenTrue ??= GeneratedLetArithmetic(call.Arguments[1]);
             whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]);
         }
-        if (predicate is null && (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0]))) { return original; }
+        if (predicate is null && (whenTrue is null && whenFalse is null && !InRegexTextOperand()
+                || !IsScalarTest(call.Arguments[0]))) { return original; }
         call.GeneratedLet = ComposeConditional(call, predicate, whenTrue, whenFalse, classifyType: false);
         return original;
     }
@@ -283,6 +289,7 @@ internal sealed partial class OpenFormula
         if (requiredBindings > MaxLetBindings) { return null; }
 
         var sheetSelection = !classifyType && InReferenceQueryBranch() && !InArrayCalculation();
+        var trackReference = !classifyType && InRegexTextOperand();
         var compact = CompactCalendarBindings(call);
         return Compose(compact) ?? (compact ? null : Compose(true));
 
@@ -300,8 +307,17 @@ internal sealed partial class OpenFormula
             var alternate = Branch(whenFalse, call.Arguments[2], "0");
             var result = "IF(" + selection + "," + chosen + "," + alternate + ")";
             if (classifyType) { result = $"IFERROR({result},16)"; }
+            var reference = trackReference ? ComposeReferenceResult() : null;
             return LetOpen.Length + declarations.Sum(d => d.Name.Length + d.Value.Length + 2) + result.Length + 1 <= MaxFormulaLength
-                ? new(declarations, result) : null;
+                ? new(declarations, result) { ReferenceResult = reference } : null;
+
+            string? ComposeReferenceResult()
+            {
+                var yes = whenTrue?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[1], includeAreas: true);
+                var no = whenFalse?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[2], includeAreas: true);
+                if (yes == no) { return yes == "FALSE()" ? null : yes; }
+                return $"IF({selection},{yes},{no})";
+            }
 
             string Branch(LetOperand? operand, (int Start, int End) argument, string selected)
             {

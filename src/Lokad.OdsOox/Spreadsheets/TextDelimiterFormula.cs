@@ -24,7 +24,7 @@ internal sealed partial class OpenFormula
         string Element((int Start, int Length, int Row, int Column) value)
         {
             var text = array.Substring(value.Start, value.Length);
-            return EscapeDelimiterBrackets(text, escapeClosing);
+            return EscapeFormulaBrackets(text, escapeClosing);
         }
 
         static string Stack(string function, string[] values)
@@ -36,7 +36,7 @@ internal sealed partial class OpenFormula
             };
     }
 
-    private static string EscapeDelimiterBrackets(string literal, bool escapeClosing)
+    private static string EscapeFormulaBrackets(string literal, bool escapeClosing)
     {
         var escaped = literal.Replace("[", "\"&CHAR(91)&\"", StringComparison.Ordinal);
         return escapeClosing ? escaped.Replace("]", "\"&CHAR(93)&\"", StringComparison.Ordinal) : escaped;
@@ -272,7 +272,8 @@ internal sealed partial class OpenFormula
         var (start, end) = Unwrap(argument);
         if (end != start + 1) { return null; }
         var token = tokens[start];
-        return token.AuthoredTextLength ?? (token.Text.StartsWith('"') ? token.Text.Length - 2 : null);
+        var literal = token.AuthoredLiteral ?? token.Text;
+        return literal.StartsWith('"') ? literal.Length - 2 : null;
     }
 
     private bool DelimiterOperandIsText((int Start, int End) argument)
