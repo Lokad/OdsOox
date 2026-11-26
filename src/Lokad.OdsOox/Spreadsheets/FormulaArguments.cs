@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula
         public int Opening { get; } = opening;
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
+        public int? StackEagerFrom { get; set; }
         public bool FinanceIndex { get; init; }
         public WorksheetIndexUse WorksheetIndex { get; init; }
         public bool HasOrdinaryIndex { get; set; }
@@ -188,6 +189,9 @@ internal sealed partial class OpenFormula
             && call.Name is not ("SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK"
                 or "PRODUCT" or "SUMSQ" or "SUMPRODUCT" or "ROWS" or "COLUMNS" or "TYPE" or "MDETERM")
             && extent != (1, 1) && call.Arguments.Any(HasCalcArrayArgument);
+        var branchValues = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
+            && frames.Exists(static frame => frame.Mapped?.Name is HStack or VStack)
+            && call.Arguments.Count >= 2 && call.Arguments.Skip(call.Name is "IF" or "CHOOSE" ? 1 : 0).All(StackOperandProducesValues);
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
             || unboundSumProduct || call.FinanceSelectionFailure is not null
@@ -199,20 +203,20 @@ internal sealed partial class OpenFormula
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
         var matrixValue = call.Name switch
         {
-            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or Expand or ChooseRows or ChooseColumns
+            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or Expand or ChooseRows or ChooseColumns or HStack or VStack
                 => MatrixValueKind.Constructed,
             "MINVERSE" => MatrixValueKind.Inverse,
             "TRANSPOSE" => MatrixValueKind.Transposed,
             _ => MatrixValueKind.None
         };
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
-            || extent is not null || financeIndexSelection || mayReturnReference)
+            || extent is not null || financeIndexSelection || mayReturnReference || branchValues)
         {
             tokens[^1] = tokens[^1] with
             {
                 GeneratedLet = call.GeneratedLet, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
                 SingleSheetSelector = singleSheetSelector,
-                ReturnsText = returnsText, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
+                ReturnsText = returnsText, MaterializedValues = branchValues, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
                 SortReturnsNumeric = call.SortReturnsNumeric,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,

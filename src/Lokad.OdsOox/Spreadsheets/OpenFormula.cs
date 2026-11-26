@@ -107,6 +107,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasNumeralSyntax = null;
         bool? hasErrorOrFisherSyntax = null;
         var hasUnreducedArea = false;
+        var lastStackErrorInspector = LastStackErrorInspector(source, position);
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -119,7 +120,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
-                FinishArgument(frame);
+                FinishArgument(frame, position > lastStackErrorInspector);
                 if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "INDEX(")
                 {
                     // Excel needs a position argument. Zero on both axes preserves the source reference.
@@ -205,6 +206,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         Filter => CompileFilter(call),
                         Take or Drop => CompileSlice(call),
                         Expand => CompileExpand(call),
+                        HStack or VStack => CompileStack(call),
                         ChooseRows or ChooseColumns => CompileArraySelection(call),
                         Unique => CompileUnique(call),
                         Sort => CompileSort(call),
@@ -267,7 +269,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, wholeFormula: false);
-                FinishArgument(frame);
+                FinishArgument(frame, position > lastStackErrorInspector);
                 frame = RememberScalarArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
                 Add(","); position++;
@@ -589,6 +591,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 Take => "TAKE",
                 Drop => "DROP",
                 Expand => "EXPAND",
+                HStack => "HSTACK",
+                VStack => "VSTACK",
                 ChooseRows => "CHOOSEROWS",
                 ChooseColumns => "CHOOSECOLS",
                 Unique => "UNIQUE",
@@ -928,7 +932,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         && name.AsSpan().IndexOfAny("[]:*?/\\") < 0 && !name.Any(c => c < ' ');
     internal static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
 
-    private void FinishArgument(Frame frame)
+    private void FinishArgument(Frame frame, bool noLaterStackErrorInspector)
     {
         if (usesGeneratedText && !frame.Union) { ComposeTextConcatenation(frame.Start); }
         if (frame.Mapped is null) { frame.ComparisonSelectionArguments?.Add((frame.Start, tokens.Count)); }
@@ -936,8 +940,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
                 && call.Name is not ("IF" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
-                    or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns)
+                    or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns or HStack or VStack)
                 && call.Arguments.Count == (IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
+            if (noLaterStackErrorInspector && call.Name is HStack or VStack)
+            { call.StackEagerFrom ??= call.Arguments.Count; }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }
@@ -1003,6 +1009,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool UnionOperator { get; init; }
         public bool ReferenceIntersectionOperator { get; init; }
         public bool ReturnsText { get; init; }
+        public bool MaterializedValues { get; init; }
         public MatrixValueKind MatrixValue { get; init; }
         public bool SortReturnsNumeric { get; init; }
         public bool MayReturnArray { get; init; }
