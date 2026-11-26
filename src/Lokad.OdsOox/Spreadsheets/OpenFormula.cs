@@ -189,6 +189,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IF" or "IFERROR" when ConditionalMirrHasArea(call) => UnsupportedReference("MIRR has no qualified mapping for conditional payment areas."),
                         "IF" => CompileComposedIf(call),
                         "IFERROR" => CompileComposedIfError(call),
+                        "ISNUMBER" when InnermostMappedCall() is { Name: Unique, Arguments.Count: 0 } => CompileUniqueNumericPredicate(call),
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
                         _ when ComposesNativeArguments(call.Name) || ComposesNumeralArguments(call.Name)
@@ -202,6 +203,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
                         Filter => CompileFilter(call),
+                        Unique => CompileUnique(call),
                         Sort => CompileSort(call),
                         SortBy => CompileSortBy(call),
                         "UNICODE" => CompileUnicodeCodePoint(call),
@@ -581,6 +583,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 "MMULT" or "TRANSPOSE" or "FREQUENCY" => matrixFunction,
                 Filter => "FILTER",
+                Unique => "UNIQUE",
                 Sort => "SORT",
                 SortBy => "SORTBY",
                 Sequence => "SEQUENCE",

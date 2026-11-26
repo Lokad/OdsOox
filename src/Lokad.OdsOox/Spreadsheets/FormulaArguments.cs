@@ -194,7 +194,7 @@ internal sealed partial class OpenFormula
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
         var matrixValue = call.Name switch
         {
-            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort => MatrixValueKind.Constructed,
+            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique => MatrixValueKind.Constructed,
             "MINVERSE" => MatrixValueKind.Inverse,
             "TRANSPOSE" => MatrixValueKind.Transposed,
             _ => MatrixValueKind.None

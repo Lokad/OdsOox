@@ -19,7 +19,7 @@ internal sealed partial class OpenFormula
         var text = scope.Prefix + "text";
         var result = scope.Prefix + "result";
         var raw = BindGuardedScalarOperand(scope, argument, out var error);
-        var numberText = BindCleanNumberText(scope, raw);
+        var numberText = BindCalcNumberText(scope, raw, pointwise: false);
         var operandText = $"IF(ISBLANK({raw}),\"\",IF(ISLOGICAL({raw}),IF({raw},\"1\",\"0\"),IF(ISNUMBER({raw}),{numberText},{raw}&\"\")))";
         scope.Bind("text", operandText);
 
@@ -33,7 +33,7 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private static string BindCleanNumberText(LetScope scope, string raw)
+    private static string BindCalcNumberText(LetScope scope, string raw, bool pointwise)
     {
         const string integerLimit = "POWER(2,53)";
         const string chunk = "1E8";
@@ -49,19 +49,26 @@ internal sealed partial class OpenFormula
 
         scope.Bind("number", $"IF(ISNUMBER({raw}),{raw},0)");
         scope.Bind("mag", $"ABS({number})");
-        scope.Bind("bound", $"MIN({magnitude},{integerLimit})");
-        var floor = BindNonnegativeFloor(scope, "n", bounded);
+        scope.Bind("bound", pointwise
+            ? $"IF({Difference(magnitude, integerLimit)}<0,{magnitude},{integerLimit})"
+            : $"MIN({magnitude},{integerLimit})");
+        var floor = BindNonnegativeFloor(scope, "n", bounded, pointwise);
         scope.Bind("blocks", $"QUOTIENT({bounded},{chunk})");
-        scope.Bind("lead", $"{quotient}+MIN(0,{Difference(bounded, $"{quotient}*{chunk}")})");
+        var remainderSign = Difference(bounded, $"{quotient}*{chunk}");
+        scope.Bind("lead", pointwise ? $"{quotient}-({remainderSign}<0)" : $"{quotient}+MIN(0,{remainderSign})");
         scope.Bind("tail", $"STANDARDIZE({bounded},{leading}*{chunk},1)");
         scope.Bind("sign", $"IF({number}<0,\"-\",\"\")");
         var separator = "MID(TEXT(1.5,\"0.0\"),2,1)";
         scope.Bind("sci", $"SUBSTITUTE(TEXT({number},\"0.##############E+000\"),{separator}&\"E\",\"E\")");
 
         // Excel's ordinary text conversion can round a 16-digit integer. Both chunks fit its precision.
-        var exactInteger = $"AND({Difference(magnitude, integerLimit)}<0,{Difference(magnitude, floor)}=0)";
+        var exactInteger = pointwise
+            ? $"({Difference(magnitude, integerLimit)}<0)*({Difference(magnitude, floor)}=0)"
+            : $"AND({Difference(magnitude, integerLimit)}<0,{Difference(magnitude, floor)}=0)";
         var integerText = $"IF({leading}>0,{sign}&TEXT({leading},\"0\")&TEXT({tail},\"00000000\"),TEXT({number},\"0\"))";
-        var useScientific = $"OR({Difference(magnitude, "1E-14")}<0,{Difference(magnitude, "1E15")}>=0)";
+        var belowScientific = $"{Difference(magnitude, "1E-14")}<0";
+        var aboveScientific = $"{Difference(magnitude, "1E15")}>=0";
+        var useScientific = pointwise ? $"({belowScientific})+({aboveScientific})" : $"OR({belowScientific},{aboveScientific})";
 
         // The largest five doubles use their round-trip text so rounding cannot turn them into overflow.
         var upperText = "\"" + LargestNumberTexts[^1] + "\"";

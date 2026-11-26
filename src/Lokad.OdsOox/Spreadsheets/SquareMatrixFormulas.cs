@@ -7,12 +7,13 @@ internal sealed partial class OpenFormula
     private const string DeterminantBindingPrefix = "_xlpm.det.";
     private const string InverseBindingPrefix = "_xlpm.inv.";
     private static readonly SearchValues<string> MatrixOperandFunctionNames = SearchValues.Create(
-        ["MDETERM", "MINVERSE", "MMULT", "TRANSPOSE", "FREQUENCY(", Filter + "(", Sequence + "(", Sort + "(", SortBy + "("],
+        ["MDETERM", "MINVERSE", "MMULT", "TRANSPOSE", "FREQUENCY(", Filter + "(", Sequence + "(", Sort + "(", SortBy + "(", Unique + "("],
         StringComparison.OrdinalIgnoreCase);
     private bool composeMatrix;
     private string? arrayRequiringMatrixFunction;
 
-    private static bool HasMatrixOperands(string? name) => name is "MDETERM" or "MINVERSE" or "MMULT" or "TRANSPOSE" or "FREQUENCY" or Filter or Sort or SortBy;
+    private static bool HasMatrixOperands(string? name)
+        => name is "MDETERM" or "MINVERSE" or "MMULT" or "TRANSPOSE" or "FREQUENCY" or Filter or Sort or SortBy or Unique;
 
     private string? CompileSquareMatrix(MappedCall call)
     {
