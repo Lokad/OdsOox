@@ -198,6 +198,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "MDETERM" or "MINVERSE" => CompileSquareMatrix(call),
                         "MMULT" => CompileMatrixProduct(call),
                         "MUNIT" => CompileMatrixUnit(call),
+                        Sequence => CompileSequence(call),
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
                         Filter => CompileFilter(call),
@@ -505,7 +506,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
-                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT"
+                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function);
@@ -578,6 +579,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 "MMULT" or "TRANSPOSE" or "FREQUENCY" => matrixFunction,
                 Filter => "FILTER",
+                Sequence => "SEQUENCE",
                 _ => "A computed " + matrixFunction + " operand"
             };
             return Unsupported(subject + " requires array evaluation, which would change a neighboring range or name's scalar intersection.");
@@ -641,9 +643,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     frame--;
                     remaining = remaining[1..].TrimStart();
                 }
-                if (frames[frame].Function && !remaining.IsEmpty && remaining[0] is ')' or ';' && ReducesArea()) { return; }
+                if (frames[frame].Function && !remaining.IsEmpty && remaining[0] is ')' or ';'
+                    && (ReducesArea() || InSequenceIndexSource(frame))) { return; }
             }
             hasUnreducedArea = true;
+        }
+
+        bool InSequenceIndexSource(int frame)
+        {
+            if (tokens[frames[frame].Opening].Text != "INDEX(" || frames[frame].Separators != 0) { return false; }
+            var parent = frames.FindLastIndex(frame - 1, static candidate => candidate.Function);
+            return parent >= 0 && frames[parent].Mapped?.Name == Sequence;
         }
         bool HasNumeralSyntax() => hasNumeralSyntax ??= source.Contains("ROMAN(", StringComparison.OrdinalIgnoreCase)
             || source.Contains("ARABIC(", StringComparison.OrdinalIgnoreCase)
@@ -979,6 +989,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReferenceIntersectionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public MatrixValueKind MatrixValue { get; init; }
+        public bool MayReturnArray { get; init; }
         public bool ScalarCell { get; init; }
         public bool MayReturnReference { get; init; }
         public string? ReferenceTest { get; init; }
