@@ -106,6 +106,44 @@ public sealed class OffsetFormulaTests
     }
 
     [Fact]
+    public async Task OffsetListResolvesItsNamedAnchorOnTheValidationBaseSheet()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$B$1"
+                table:condition="of:cell-content-is-in-list(OFFSET(ListHead;0;0;2;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="ListHead" table:cell-range-address="$Data.$A$1" table:base-cell-address="$Entry.$B$1"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Data">
+              <table:table-row><table:table-cell table:content-validation-name="List"/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="ListHead" table:cell-range-address="$Data.$B$1" table:base-cell-address="$Data.$A$1"/>
+              </table:named-expressions>
+            </table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var names = workbook.Descendants(s + "definedName").ToLookup(name => (string?)name.Attribute("name"));
+            var source = Assert.Single(names["_OdsOox.ValidationRange1"]);
+            Assert.Equal("0", (string?)source.Attribute("localSheetId"));
+            Assert.Equal("OFFSET('Entry'!_OdsOox.ValidationRange2,0,0,2,1)", source.Value);
+            var anchor = Assert.Single(names["_OdsOox.ValidationRange2"]);
+            Assert.Equal("0", (string?)anchor.Attribute("localSheetId"));
+            Assert.Equal("'Entry'!ListHead", anchor.Value);
+            var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            var rule = Assert.Single(sheet.Descendants(s + "dataValidation"));
+            Assert.Equal("'Entry'!_OdsOox.ValidationRange1", rule.Element(s + "formula1")?.Value);
+        });
+    }
+
+    [Fact]
     public async Task ComputedOffsetListUsesEachBindingSheetForItsGeometry()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

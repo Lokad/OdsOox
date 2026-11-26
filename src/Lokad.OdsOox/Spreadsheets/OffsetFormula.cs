@@ -11,9 +11,9 @@ internal sealed partial class OpenFormula
 
         var (first, last) = Unwrap(arguments[0]);
         if (last != first + 1 || !(tokens[first].Area is { } area && SameWorksheet(area)
-            || tokens[first].DefinedName && !namedDefinition && !validationRange
+            || tokens[first].DefinedName && (!namedDefinition || validationOffsetList)
             || tokens[first] is { MayReturnReference: true } anchor && anchor.Text.StartsWith("OFFSET(", StringComparison.Ordinal)))
-        { return UnsupportedReference("OFFSET requires a single-sheet reference or another OFFSET as its anchor. Worksheet formulas also accept a defined name."); }
+        { return UnsupportedReference("OFFSET requires a single-sheet reference or another OFFSET as its anchor. Worksheet formulas and list rules also accept a defined name."); }
         if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
         { return UnsupportedReference("An OFFSET list must return one row or column; the rule is omitted."); }
 

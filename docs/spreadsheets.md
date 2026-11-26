@@ -1130,8 +1130,10 @@ including invalid entries.
 | Custom | `is-true-formula` accepts scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. Blank acceptance is part of the expression, with native `allowBlank` off. Blank-only constraints use a custom rule. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
 An inline `OFFSET` list keeps live positions and sizes when at least one axis
-has a fixed size of one. Relative references use each binding's first cell and
-must fit its full rectangle. Geometry translated with `LET` uses scalar names
+has a fixed size of one. With a named anchor, a dimension must explicitly
+specify one. Unqualified names resolve from the rule's base sheet. Relative
+references use each binding's first cell and must fit its full rectangle.
+Geometry translated with `LET` uses scalar names
 on the binding sheet. Multiple `LET` scopes in one argument and relative
 coordinates on a fixed sheet inside a `LET` argument need loss permission.
 Bindings that cross the grid and other `OFFSET` validation conditions also

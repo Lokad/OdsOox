@@ -611,7 +611,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var resolved = validationName(identifier);
                 if (resolved is null) { return null; }
                 Add(resolved);
-                tokens[^1] = tokens[^1] with { MayReturnReference = true };
+                tokens[^1] = tokens[^1] with { MayReturnReference = true, DefinedName = true };
                 operand = false;
                 continue;
             }
