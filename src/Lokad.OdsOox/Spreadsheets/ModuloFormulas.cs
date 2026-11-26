@@ -115,11 +115,16 @@ internal sealed partial class OpenFormula
 
     private static string BindCalcApproximateDifference(LetScope scope, string minuend, string subtrahend, string? approximate,
         bool comparison)
+        => BindCalcApproximateDifference(scope, minuend, subtrahend, approximate, comparison, unscaledComparison: false);
+
+    private static string BindCalcApproximateDifference(LetScope scope, string minuend, string subtrahend, string? approximate,
+        bool comparison, bool unscaledComparison)
     {
         const string scaleForComparison = "POWER(2,128)";
         // A comparison uses only the sign. Scale tiny positive magnitudes by an
         // exact power of two so the residual does not underflow in Excel.
-        var comparisonScale = comparison ? scope.Bind("g", $"IF(({minuend}<1E-280)*({subtrahend}<1E-280),{scaleForComparison},1)") : null;
+        var comparisonScale = comparison && !unscaledComparison
+            ? scope.Bind("g", $"IF(({minuend}<1E-280)*({subtrahend}<1E-280),{scaleForComparison},1)") : null;
         var difference = scope.Bind("x", comparisonScale is null ? $"STANDARDIZE({minuend},{subtrahend},1)"
             : $"STANDARDIZE({minuend}*{comparisonScale},{subtrahend}*{comparisonScale},1)");
         var left = comparison ? minuend : scope.Bind("l", $"ABS({minuend})");
@@ -127,11 +132,11 @@ internal sealed partial class OpenFormula
             && literal == Math.Truncate(literal) && Math.Abs(literal) <= int.MaxValue ? (int)Math.Abs(literal) : null;
         var right = comparison ? subtrahend
             : literalMagnitude is { } magnitude ? Dimension(magnitude) : scope.Bind("r", $"ABS({subtrahend})");
-        var order = comparisonScale is null ? Compare(left, right) : $"SIGN({difference})";
+        var order = comparison ? $"SIGN({difference})" : Compare(left, right);
         var smaller = scope.Bind("s", $"IF({order}<0,{left},{right})");
         var absolute = $"ABS({difference})";
         string close;
-        if (comparisonScale is null)
+        if (!comparison)
         {
             // Scale both tolerance terms before computing the decimal decade of a tiny value.
             var scale = scope.Bind("t", $"IF({smaller}<1E-294,1E100,1)");
@@ -144,12 +149,15 @@ internal sealed partial class OpenFormula
         {
             // An unscaled difference with an extremely tiny peer is already outside
             // either tolerance. Avoid computing that peer's subnormal decimal decade.
-            var separated = scope.Bind("j", $"({comparisonScale}=1)*({smaller}<1E-294)");
+            var separated = scope.Bind("j", comparisonScale is null ? $"({smaller}<1E-294)" : $"({comparisonScale}=1)*({smaller}<1E-294)");
             var sample = scope.Bind("h", $"IF(({smaller}=0)+{separated},1,{smaller})");
             var exponent = BindFloorLog10(scope, sample);
-            var shift = scope.Bind("t", $"IF({comparisonScale}=1,0,38)");
-            var decade = scope.Bind("k", $"POWER(10,{exponent}+{shift})*5E-15*({comparisonScale}/POWER(10,{shift}))");
-            close = $"(1-{separated})*(({absolute}<({sample}*{comparisonScale})*POWER(2,-48))+({absolute}<{decade}))";
+            var shift = comparisonScale is null ? "0" : scope.Bind("t", $"IF({comparisonScale}=1,0,38)");
+            var tolerance = comparisonScale is null ? $"POWER(10,{exponent})*5E-15"
+                : $"POWER(10,{exponent}+{shift})*5E-15*({comparisonScale}/POWER(10,{shift}))";
+            var decade = scope.Bind("k", tolerance);
+            var scaledSample = comparisonScale is null ? sample : $"({sample}*{comparisonScale})";
+            close = $"(1-{separated})*(({absolute}<{scaledSample}*POWER(2,-48))+({absolute}<{decade}))";
         }
         // Calc's approximate subtraction keeps distinct integers below 2^53 exact.
         var leftIntegral = RepresentableInteger("l", left);

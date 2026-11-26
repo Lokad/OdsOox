@@ -117,4 +117,22 @@ public sealed class TextFormulaScopeTests
             Assert.Equal("IF(B1,TRUE(),FALSE())", cell.Element(SpreadsheetPrintTests.S + "f")?.Value);
         });
     }
+
+    [Theory]
+    [InlineData("IF([.B1]>3;EXACT(LEFT(IF([.B1]>3;\"ab\";\"ba\");1);\"a\");)", "float", "0", ",)")]
+    [InlineData("IF(3<[.B1];LEFT(IF([.B1]>3;NA();\"ba\");1))", "boolean", "false", ",1))")]
+    public async Task MixedIfKeepsItsNativeResultAndSharesOnlyTheBranch(string authored, string cacheType, string cacheValue, string ending)
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, cacheType, cacheValue), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.StartsWith("IF(", formula, StringComparison.Ordinal);
+            Assert.Contains("STANDARDIZE(", formula, StringComparison.Ordinal);
+            Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+            Assert.EndsWith(ending, formula, StringComparison.Ordinal);
+            Assert.Equal("0", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
 }

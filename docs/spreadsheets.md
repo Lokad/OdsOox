@@ -330,8 +330,9 @@ and supported error handlers.
 logical `FALSE`, and an explicitly empty branch supplies numeric zero. Scalar
 logical and rounding functions can share generated scopes for conditional text
 operands. Composed `AND` and `OR` preserve eager errors and native range handling.
-Calc can still report an import error when a mixed-type `IF` has an omitted arm
-and separate generated scopes for its condition and selected value.
+Mixed-type `IF` can keep a native outer conditional when its condition compares
+one cell with a numeric literal of magnitude at least `1E-280` and one arm uses a
+generated scope. This preserves the selected value's type in Calc.
 
 `COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches and
 use the editor's coercion and errors. `IFS` allows 127 pairs and treats an omitted

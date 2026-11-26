@@ -192,17 +192,71 @@ internal sealed partial class OpenFormula
         var lhs = scope.Bind("a", operands.Left.Number);
         var rhs = scope.Bind("b", operands.Right.Number);
         var (available, difference) = BindComparisonDifference(scope, lhs, rhs);
-        return scope.Finish($"IF({available},{difference}{op}0,{fallback})", logical: true, out program);
+        var formula = scope.Finish($"IF({available},{difference}{op}0,{fallback})", logical: true, out program);
+        if (program is not null && InnermostMappedCall() is { Name: "IF", Arguments.Count: 0 }
+            && operands.Left.Cell != operands.Right.Cell
+            && TryFiniteNumber(operands.Left.Cell ? operands.Right.Raw : operands.Left.Raw, out var literal)
+            && Math.Abs(literal) >= 1E-280)
+        { program = program with { LiteralComparison = new(operands, op, fallback) }; }
+        return formula;
     }
 
     private static (string Available, string Difference) BindComparisonDifference(LetScope scope, string lhs, string rhs)
+        => BindComparisonDifference(scope, lhs, rhs, unscaledComparison: false);
+
+    private static (string Available, string Difference) BindComparisonDifference(LetScope scope, string lhs, string rhs, bool unscaledComparison)
     {
         var sign = scope.Bind("p", $"SIGN({lhs})");
         var magnitudeLeft = scope.Bind("m", $"ABS({lhs})");
         var magnitudeRight = scope.Bind("n", $"ABS({rhs})");
         // Comparing magnitudes avoids overflow for large operands of opposite signs.
-        var difference = BindCalcApproximateDifference(scope, magnitudeLeft, magnitudeRight, null, comparison: true);
+        var difference = BindCalcApproximateDifference(scope, magnitudeLeft, magnitudeRight, null, comparison: true, unscaledComparison);
         return ($"{sign}*SIGN({rhs})>0", $"{difference}*{sign}");
+    }
+
+    private string? InlineLiteralComparison(LiteralComparison comparison, int limit)
+    {
+        if (limit <= 0) { return null; }
+        var scope = new LetScope(ScalarComparisonBindingPrefix, nested: true);
+        var left = scope.Bind("a", comparison.Operands.Left.Number);
+        var right = scope.Bind("b", comparison.Operands.Right.Number);
+        // One magnitude is at least 1E-280, so the scale in the comparison is always one.
+        var (available, difference) = BindComparisonDifference(scope, left, right, unscaledComparison: true);
+        _ = scope.Finish($"IF({available},{difference}{comparison.Operator}0,{comparison.Fallback})", logical: true, out var scoped);
+        if (scoped is null) { return null; }
+        var substitutions = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var declaration in scoped.Declarations)
+        {
+            var expanded = Expand(declaration.Value);
+            if (expanded is null) { return null; }
+            substitutions.Add(declaration.Name, "(" + expanded + ")");
+        }
+        return Expand(scoped.Result);
+
+        string? Expand(string expression)
+        {
+            var output = new StringBuilder(expression.Length);
+            var names = substitutions.GetAlternateLookup<ReadOnlySpan<char>>();
+            for (var position = 0; position < expression.Length;)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var start = position;
+                if (expression[position] is '"' or '\'')
+                {
+                    SkipQuoted(expression, ref position);
+                    output.Append(expression.AsSpan(start, position - start));
+                }
+                else if (expression.AsSpan(position).StartsWith(ScalarComparisonBindingPrefix, StringComparison.Ordinal))
+                {
+                    while (position < expression.Length && IdentifierCharacter(expression[position])) { position++; }
+                    if (!names.TryGetValue(expression.AsSpan(start, position - start), out var value)) { return null; }
+                    output.Append(value);
+                }
+                else { output.Append(expression[position++]); }
+                if (output.Length > limit) { return null; }
+            }
+            return output.ToString();
+        }
     }
 
     private string? ShareScalarComparisons(out bool usesArray)
@@ -373,5 +427,6 @@ internal sealed partial class OpenFormula
         public bool CanCompareText => Left.CanBeText && Right.CanBeText;
     }
     private sealed record DeferredComparison(ComparisonOperands Operands, string Operator);
+    private sealed record LiteralComparison(ComparisonOperands Operands, string Operator, string Fallback);
     private enum ScalarResult { Unknown, Logical, Value, Error }
 }

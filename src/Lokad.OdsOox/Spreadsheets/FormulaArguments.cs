@@ -775,6 +775,11 @@ internal sealed partial class OpenFormula
 
     private void CheckNesting(string expression, string name)
     {
+        if (!FitsNesting(expression)) { Limit("A translated " + name + " formula exceeds the XLSX 64-function nesting bound."); }
+    }
+
+    private bool FitsNesting(string expression)
+    {
         List<bool> groups = []; var nested = functions;
         for (var index = 0; index < expression.Length;)
         {
@@ -789,7 +794,7 @@ internal sealed partial class OpenFormula
             {
                 var function = index > 0 && (char.IsAsciiLetterOrDigit(expression[index - 1]) || expression[index - 1] is '_' or '.');
                 groups.Add(function);
-                if (function && ++nested > 64) { Limit("A translated " + name + " formula exceeds the XLSX 64-function nesting bound."); }
+                if (function && ++nested > 64) { return false; }
             }
             else if (c == ')')
             {
@@ -799,6 +804,7 @@ internal sealed partial class OpenFormula
             index++;
         }
         if (groups.Count != 0) { throw new InvalidOperationException("Unbalanced generated formula expression."); }
+        return true;
     }
 
     private static string NumericPredicate(string range, string value, string comparison)

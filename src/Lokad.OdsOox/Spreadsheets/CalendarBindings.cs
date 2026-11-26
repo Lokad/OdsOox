@@ -18,6 +18,7 @@ internal sealed partial class OpenFormula
         public string? LiteralErrorResult { get; init; }
         public FindOperands? FindInputs { get; init; }
         public bool LogicalResult { get; init; }
+        public LiteralComparison? LiteralComparison { get; init; }
     }
     private readonly record struct LetDeclaration(string Name, string Value)
     {
@@ -285,11 +286,30 @@ internal sealed partial class OpenFormula
         {
             if (call.Arguments.Count >= 2) { whenTrue ??= GeneratedLetArithmetic(call.Arguments[1]); }
             if (call.Arguments.Count == 3) { whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]); }
+            if (KeepMixedConditional() is { } mixed) { return mixed; }
         }
         if (predicate is null && (whenTrue is null && whenFalse is null && !InRegexTextOperand() && !InFindOperand()
                 || !IsScalarTest(call.Arguments[0]))) { return original; }
         call.GeneratedLet = ComposeConditional(call, predicate, whenTrue, whenFalse, classifyType: false);
         return original;
+
+        string? KeepMixedConditional()
+        {
+            if (predicate is not { Negative: false, Program.LiteralComparison: { } comparison } || call.Arguments.Count < 2) { return null; }
+            var logicalTrue = ReturnsLogical(call.Arguments[1], whenTrue);
+            var logicalFalse = call.Arguments.Count == 2 || ReturnsLogical(call.Arguments[2], whenFalse);
+            if (logicalTrue == logicalFalse) { return null; }
+
+            var tail = original.AsSpan("IF(".Length + TokenText(call.Arguments[0]).Length);
+            var scope = tail.IndexOf(LetOpen, StringComparison.Ordinal);
+            if (scope < 0 || tail[(scope + LetOpen.Length)..].Contains(LetOpen, StringComparison.Ordinal)) { return null; }
+            var available = MaxFormulaLength - call.PrefixLength - "IF(".Length - tail.Length;
+            var condition = InlineLiteralComparison(comparison, available);
+            if (condition is null) { return null; }
+            // A native outer IF preserves the selected result type in Calc.
+            var formula = string.Concat("IF(", condition, tail);
+            return FitsNesting(formula) ? formula : null;
+        }
     }
 
     private LetProgram? ComposeConditional(MappedCall call, LetOperand? predicate, LetOperand? whenTrue, LetOperand? whenFalse,
