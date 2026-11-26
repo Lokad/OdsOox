@@ -160,7 +160,8 @@ internal sealed class SheetNames : IDisposable
         // Helper-like identities must stay unavailable even when the original worksheet is
         // missing. Retain distinct referenced identities, never processed formula/link history.
         if (name.Length > 31 || !(name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
-                || name.StartsWith(NumberCodePoints.SheetPrefix, StringComparison.OrdinalIgnoreCase))
+                || name.StartsWith(NumberCodePoints.SheetPrefix, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(SpreadsheetFormulas.OffsetAnchorSheetPrefix, StringComparison.OrdinalIgnoreCase))
             || unique.ContainsKey(name) || referenced.Contains(name)) { return; }
         referenceBytes = checked(referenceBytes + 512);
         Admit(names.Capacity);

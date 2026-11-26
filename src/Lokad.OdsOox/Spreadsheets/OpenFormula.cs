@@ -87,6 +87,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         worksheetFeatures = WorksheetFormulaFeatures.None;
         expandedNumbers = false;
         usesOffsetArgumentScope = false;
+        definedOffsetAnchors = null;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);

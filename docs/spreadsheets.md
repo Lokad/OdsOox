@@ -843,13 +843,17 @@ digits and underscores within 255 characters, excluding native reference and
 reserved names. Unprefixed expressions default to OpenFormula. A leading `=` is
 optional. Duplicate scoped names fail.
 
-Relative names rebase rows and columns from an existing sheet and cell at each
-use. Sheet qualifiers can fix a sheet or refer to the base sheet, with omission
-following the caller. Local names keep their scope. Guarded reference-form `INDEX`
-uses caller coordinates for cells, rectangles and whole axes. Out-of-grid results
-yield `#REF!`. Named `OFFSET` uses the caller's coordinates for relative axes and
-keeps explicit fixed sheets. It checks grid bounds before resolving a relative
-anchor. Relative sheet displacement and relative three-dimensional areas are unsupported.
+Relative names rebase from an existing sheet and cell. Fixed qualifiers retain
+their sheet and omitted qualifiers follow the caller. Reference-form `INDEX`
+supports cells, rectangles and whole axes. Guarded `INDEX` and `OFFSET` return
+`#REF!` when relative coordinates leave the grid. Relative sheet displacement
+and relative 3-D areas are unsupported.
+
+`OFFSET` definitions accept local and workbook names as live anchors, including
+forward references. A hidden worksheet may preserve a shadowed workbook name
+while keeping authored sheet counts and indices. Ambiguous workbook fallback
+from an explicitly qualified sheet and dependencies on omitted anchors require
+loss permission to drop the affected definitions.
 
 Caches preserve numeric, Boolean, string, empty and missing states. Rich string
 caches require loss permission. Workbooks with formulas request automatic full

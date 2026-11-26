@@ -5,18 +5,18 @@ namespace Lokad.OdsOox;
 
 internal readonly record struct DefinedFormula(string Name, int? Sheet, string Expression);
 
-internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters filters, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed partial class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters filters, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private readonly OpenFormula compiler = new(sheets, filters, context);
     private readonly List<DefinedFormula> definitions = [];
-    private readonly HashSet<(int? Sheet, string Name)> names = [];
+    private readonly Dictionary<(int? Sheet, string Name), AuthoredName> names = [];
     private readonly HashSet<string> bases = new(StringComparer.OrdinalIgnoreCase);
     private IMemoryReservation? reservation;
     private long strings;
     private bool earlyCalendar;
     private bool validationValues;
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
-    public bool HasName(int sheet, string name) => names.Contains((sheet, name.ToUpperInvariant()));
+    public bool HasName(int sheet, string name) => names.ContainsKey((sheet, name.ToUpperInvariant()));
     public string? ValidationSelfReference(string basis) => compiler.ValidationSelfReference(basis);
     public bool HasCells { get; private set; }
     public bool NeedsUnicodeTextPositions => compiler.NeedsUnicodeTextPositions;
@@ -165,7 +165,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("The database-range name has no native defined-name mapping; its name is omitted."); return; }
         strings = checked(strings + (name.Length + (long)expression.Length) * 4);
         Admit();
-        if (!names.Add((null, name.ToUpperInvariant())))
+        if (!names.TryAdd((null, name.ToUpperInvariant()), new(names.Count, definitions.Count)))
         { context.Unsupported("A database-range name collides with a native defined name; the database alias is omitted."); return; }
         definitions.Add(new(name, null, expression));
     }
@@ -190,7 +190,9 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
                 if (string.IsNullOrEmpty(name)) { context.Invalid("A named expression/range requires a name."); }
                 strings = checked(strings + name.Length * 4L);
                 Admit();
-                if (!names.Add((sheet, name.ToUpperInvariant()))) { context.Invalid("A named expression/range is duplicated in its scope."); }
+                var key = (sheet, name.ToUpperInvariant());
+                var order = names.Count;
+                if (!names.TryAdd(key, new(order, null))) { context.Invalid("A named expression/range is duplicated in its scope."); }
                 var range = xml.Is(table, "named-range");
                 var expression = xml.Reader.GetAttribute(range ? "cell-range-address" : "expression", table);
                 if (string.IsNullOrEmpty(expression)) { context.Invalid("A named expression/range requires an expression/address."); }
@@ -206,13 +208,15 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
                 }
                 else { formula = Translate(xml, expression, definition: true, authoredArray: false); }
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
-                if (formula is { } compiled)
+                if (formula is { } compiled && (compiler.DefinedOffsetAnchors is not { } anchors
+                    || RetainOffsetAnchors(anchors, xml.Reader.GetAttribute("base-cell-address", table), sheet, order)))
                 {
                     UsesNumberCodePoints |= compiled.UsesNumberCodePoints;
                     WorksheetFeatures |= compiled.WorksheetFeatures;
                     if (compiler.RelativeBaseSheet is { } basis) { RequireBase(basis); }
                     strings = checked(strings + compiled.Expression.Length * 4L);
                     Admit();
+                    names[key] = new(order, definitions.Count);
                     definitions.Add(new(name, sheet, compiled.Expression));
                 }
                 await RequireEmptyAsync(xml).ConfigureAwait(false);

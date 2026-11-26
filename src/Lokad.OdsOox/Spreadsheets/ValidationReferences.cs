@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace Lokad.OdsOox;
 
@@ -57,9 +56,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
 
 internal sealed partial class SpreadsheetValidations
 {
-    // These delimiters cannot occur in XML input. They are consumed before writing formula1.
-    internal const char OffsetReferenceStart = '\u0001';
-    internal const char OffsetReferenceEnd = '\u0002';
+    private const string RebasedOffsetListLimit = "A rebased OFFSET list exceeds the XLSX formula-length bound.";
     private readonly List<ReferencedValidationSource> references = [];
     private Dictionary<(string Expression, string Basis), ReferencedValidationSource>? offsetSources;
     private bool referencesPrepared;
@@ -340,35 +337,7 @@ internal sealed partial class SpreadsheetValidations
             context.CancellationToken.ThrowIfCancellationRequested();
             addresses[i] = ranges[i].Address(sheet, binding) ?? throw new InvalidOperationException("An OFFSET list has an unvalidated binding.");
         }
-        return ReplaceOffsetReferences(expression, context, index => addresses[index])!;
-    }
-
-    internal static string? ReplaceOffsetReferences(string expression, ConversionContext context, Func<int, string?> resolve)
-    {
-        var marker = expression.IndexOf(OffsetReferenceStart);
-        if (marker < 0) { return expression; }
-        var formula = new StringBuilder(expression.Length);
-        var start = 0;
-        while (marker >= 0)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            var end = expression.IndexOf(OffsetReferenceEnd, marker + 1);
-            var index = int.Parse(expression.AsSpan(marker + 1, end - marker - 1), CultureInfo.InvariantCulture);
-            if (resolve(index) is not { } address) { return null; }
-            formula.Append(expression.AsSpan(start, marker - start)).Append(address);
-            CheckLength();
-            start = end + 1;
-            marker = expression.IndexOf(OffsetReferenceStart, start);
-        }
-        formula.Append(expression.AsSpan(start));
-        CheckLength();
-        return formula.ToString();
-
-        void CheckLength()
-        {
-            if (formula.Length > 8192)
-            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A rebased OFFSET list exceeds the XLSX formula-length bound."); }
-        }
+        return OpenFormula.ReplaceOffsetReferences(expression, context, RebasedOffsetListLimit, index => addresses[index])!;
     }
 
     private string SourceFormula(ValidationSource source)
@@ -473,7 +442,7 @@ internal sealed partial class OpenFormula
     {
         if (HasMultipleOffsetScopes(formula))
         { return UnsupportedReference("An OFFSET list argument with multiple LET scopes has no qualified native mapping."); }
-        var expression = SpreadsheetValidations.ReplaceOffsetReferences(formula, context, index =>
+        var expression = ReplaceOffsetReferences(formula, context, "A rebased OFFSET list exceeds the XLSX formula-length bound.", index =>
         {
             var range = validationOffsetRanges![index];
             if (range.Sheet is not null) { return null; }
@@ -496,7 +465,7 @@ internal sealed partial class OpenFormula
         var range = new ValidationListRange(sheet, first, last);
         var index = validationOffsetRanges.IndexOf(range);
         if (index < 0) { index = validationOffsetRanges.Count; validationOffsetRanges.Add(range); }
-        return SpreadsheetValidations.OffsetReferenceStart + index.ToString(CultureInfo.InvariantCulture) + SpreadsheetValidations.OffsetReferenceEnd;
+        return OffsetReferenceMarker(index);
     }
 
     private ValidationListRange? ListRange(FormulaArea? area)

@@ -1,7 +1,18 @@
+using System.Globalization;
+using System.Text;
+
 namespace Lokad.OdsOox;
+
+internal readonly record struct DefinedOffsetAnchor(string Name, string? Sheet);
 
 internal sealed partial class OpenFormula
 {
+    // XML input cannot contain these delimiters. The owner replaces them before writing XML.
+    private const char OffsetReferenceStart = '\u0001';
+    private const char OffsetReferenceEnd = '\u0002';
+    private List<DefinedOffsetAnchor>? definedOffsetAnchors;
+    public IReadOnlyList<DefinedOffsetAnchor>? DefinedOffsetAnchors => definedOffsetAnchors;
+
     private string? CompileOffset(MappedCall call)
     {
         var arguments = call.Arguments;
@@ -11,14 +22,15 @@ internal sealed partial class OpenFormula
 
         var (first, last) = Unwrap(arguments[0]);
         if (last != first + 1 || !(tokens[first].Area is { } area && SameWorksheet(area)
-            || tokens[first].DefinedName && (!namedDefinition || validationOffsetList)
+            || tokens[first].DefinedName
             || tokens[first] is { MayReturnReference: true } anchor && anchor.Text.StartsWith("OFFSET(", StringComparison.Ordinal)))
         { return UnsupportedReference("OFFSET requires a single-sheet reference or another OFFSET as its anchor. Worksheet formulas and list rules also accept a defined name."); }
         if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
         { return UnsupportedReference("An OFFSET list must return one row or column; the rule is omitted."); }
 
         var translated = new string[arguments.Count];
-        translated[0] = Argument(arguments[0]);
+        translated[0] = tokens[first].DefinedName && namedDefinition && !validationOffsetList
+            ? DeferDefinedOffsetAnchor(tokens[first].Text) : Argument(arguments[0]);
         List<string> laterErrors = [];
         for (var index = translated.Length - 1; index > 0; index--)
         {
@@ -104,6 +116,49 @@ internal sealed partial class OpenFormula
             usesOffsetArgumentScope = true;
             laterErrors.Add(operand?.Program.OffsetErrorProbe ?? $"ISERROR({formula})");
             return formula;
+        }
+    }
+
+    private string DeferDefinedOffsetAnchor(string text)
+    {
+        var position = 0;
+        var sheet = text[0] == '\'' ? Quoted(text, ref position) : null;
+        var name = sheet is null ? text : text[(position + 1)..];
+        definedOffsetAnchors ??= [];
+        var marker = OffsetReferenceMarker(definedOffsetAnchors.Count);
+        definedOffsetAnchors.Add(new(name, sheet));
+        return marker;
+    }
+
+    private static string OffsetReferenceMarker(int index)
+        => OffsetReferenceStart + index.ToString(CultureInfo.InvariantCulture) + OffsetReferenceEnd;
+
+    internal static string? ReplaceOffsetReferences(string expression, ConversionContext context, string limitMessage,
+        Func<int, string?> resolve)
+    {
+        var marker = expression.IndexOf(OffsetReferenceStart);
+        if (marker < 0) { return expression; }
+        var formula = new StringBuilder(expression.Length);
+        var start = 0;
+        while (marker >= 0)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var end = expression.IndexOf(OffsetReferenceEnd, marker + 1);
+            var index = int.Parse(expression.AsSpan(marker + 1, end - marker - 1), CultureInfo.InvariantCulture);
+            if (resolve(index) is not { } address) { return null; }
+            formula.Append(expression.AsSpan(start, marker - start)).Append(address);
+            CheckLength();
+            start = end + 1;
+            marker = expression.IndexOf(OffsetReferenceStart, start);
+        }
+        formula.Append(expression.AsSpan(start));
+        CheckLength();
+        return formula.ToString();
+
+        void CheckLength()
+        {
+            if (formula.Length > MaxFormulaLength)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, limitMessage); }
         }
     }
 

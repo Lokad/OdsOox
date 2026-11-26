@@ -402,6 +402,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             codePointSheet = workbook.AddAuxiliary(NumberCodePoints.SheetPrefix, ref candidate);
             context.Sheet = null;
         }
+        var offsetAnchorSheet = formulas.BindOffsetAnchors(authoredSheets);
         var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;
         var generatedSheetCount = sheets.Count - authoredSheets;
         var needsIndices = worksheetFeatures.HasFlag(WorksheetFormulaFeatures.SheetIndices);
@@ -415,6 +416,18 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         {
             await WritePartAsync("xl/worksheets/sheet" + Invariant(codePointIndex) + ".xml",
                 writer => NumberCodePoints.WriteAsync(writer, context, codePointIndex == authoredSheets + 1 ? indices : null)).ConfigureAwait(false);
+        }
+        if (offsetAnchorSheet is int offsetIndex)
+        {
+            await WritePartAsync("xl/worksheets/sheet" + Invariant(offsetIndex) + ".xml", async writer =>
+            {
+                await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
+                await writer.WriteStartElementAsync(null, "sheetData", Main).ConfigureAwait(false);
+                if (indices is not null && offsetIndex == authoredSheets + 1)
+                { await indices.WriteRemainingRowsAsync(writer, 0).ConfigureAwait(false); }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
         }
         await WritePartAsync("xl/workbook.xml", async writer =>
         {
@@ -486,17 +499,22 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await WriteTextAsync(writer, definition.Expression).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            foreach (var alias in formulas.OffsetAnchorAliases)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await WriteGeneratedNameAsync(alias.Name, alias.Expression, alias.Sheet).ConfigureAwait(false);
+            }
             if (codePointSheet is { } numberSheet)
             {
                 var range = OpenFormula.QuoteSheet(sheets[numberSheet - 1]) + "!$A$1:$A$" + Invariant(NumberCodePoints.Rows);
-                await WriteGeneratedNameAsync(NumberCodePoints.DefinedName, range).ConfigureAwait(false);
+                await WriteGeneratedNameAsync(NumberCodePoints.DefinedName, range, null).ConfigureAwait(false);
             }
             if (worksheetFeatures.HasFlag(WorksheetFormulaFeatures.WorkbookCount))
-            { await WriteGeneratedNameAsync(OpenFormula.GeneratedSheetCountName, Invariant(generatedSheetCount)).ConfigureAwait(false); }
+            { await WriteGeneratedNameAsync(OpenFormula.GeneratedSheetCountName, Invariant(generatedSheetCount), null).ConfigureAwait(false); }
             if (needsIndices)
             {
                 var range = indices is null ? "0" : OpenFormula.QuoteSheet(sheets[authoredSheets]) + "!$B$1:$B$" + Invariant(generatedSheetCount);
-                await WriteGeneratedNameAsync(OpenFormula.GeneratedSheetIndicesName, range).ConfigureAwait(false);
+                await WriteGeneratedNameAsync(OpenFormula.GeneratedSheetIndicesName, range, null).ConfigureAwait(false);
             }
 
             for (var index = 0; index < sheets.Count; index++)
@@ -560,13 +578,14 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
 
-            async Task WriteGeneratedNameAsync(string name, string expression)
+            async Task WriteGeneratedNameAsync(string name, string expression, int? sheet)
             {
                 if (!definitionsStarted) { await writer.WriteStartElementAsync(null, "definedNames", Main).ConfigureAwait(false); definitionsStarted = true; }
                 await writer.WriteStartElementAsync(null, "definedName", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "name", null, name).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false);
-                await writer.WriteStringAsync(expression).ConfigureAwait(false);
+                if (sheet is int scope) { await writer.WriteAttributeStringAsync(null, "localSheetId", null, Invariant(scope)).ConfigureAwait(false); }
+                await WriteTextAsync(writer, expression).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }).ConfigureAwait(false);

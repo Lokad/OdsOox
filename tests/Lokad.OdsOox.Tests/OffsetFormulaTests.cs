@@ -397,6 +397,100 @@ public sealed class OffsetFormulaTests
         });
     }
 
+    [Fact]
+    public async Task NamedOffsetBindsForwardNamesAndSharesOneWorkbookAliasAcrossShadowedSheets()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell table:formula="of:=SHEETS()" office:value-type="float" office:value="2"/></table:table-row>
+              <table:named-expressions>
+                <table:named-expression table:name="LocalMoving" table:base-cell-address="$Entry.$B$1"
+                  table:expression="of:=OFFSET('Data'.LocalGrid;0;0)"/>
+                <table:named-range table:name="LocalGrid" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Entry.$A$1"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Data">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="LocalGrid" table:base-cell-address="$Data.$A$1" table:cell-range-address="$Data.$A$1"/>
+              </table:named-expressions>
+            </table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="MovingFirst" table:base-cell-address="$Entry.$B$1"
+                table:expression="of:=OFFSET(localgrid;0;0)"/>
+              <table:named-expression table:name="MovingSecond" table:base-cell-address="$Data.$B$1"
+                table:expression="of:=OFFSET(LocalGrid;1;0)"/>
+              <table:named-range table:name="LocalGrid" table:base-cell-address="$Data.$A$2" table:cell-range-address="$Data.$A$2"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var helper = Assert.Single(workbook.Descendants(s + "sheet"), sheet => (string?)sheet.Attribute("state") == "veryHidden");
+            Assert.Equal("_OdsOoxNameScope", (string?)helper.Attribute("name"));
+            var names = workbook.Descendants(s + "definedName").Where(name => (string?)name.Attribute("name") != "LocalGrid")
+                .ToDictionary(name => (string)name.Attribute("name")!, StringComparer.Ordinal);
+            var alias = Assert.Single(names, name => name.Key.StartsWith("_OdsOox.OffsetAnchor", StringComparison.Ordinal)).Value;
+            Assert.Equal("2", (string?)alias.Attribute("localSheetId"));
+            Assert.Equal("1", (string?)alias.Attribute("hidden"));
+            Assert.Equal("LocalGrid", alias.Value);
+            Assert.Equal("OFFSET('Data'!LocalGrid,0,0)", names["LocalMoving"].Value);
+            Assert.Equal("OFFSET('_OdsOoxNameScope'!_OdsOox.OffsetAnchor1,0,0)", names["MovingFirst"].Value);
+            Assert.Equal("OFFSET('_OdsOoxNameScope'!_OdsOox.OffsetAnchor1,1,0)", names["MovingSecond"].Value);
+            Assert.Equal("1", names["_OdsOox.GeneratedSheetCount"].Value);
+            Assert.Equal("(_xlfn.SHEETS()-_OdsOox.GeneratedSheetCount)", Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(s + "f")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, "incompatible workbook-name fallback")]
+    [InlineData(true, "depends on an omitted defined expression")]
+    public async Task NamedOffsetOmitsDependentsWhenTheAnchorCannotRetainItsScope(bool omittedLocal, string reason)
+    {
+        var local = omittedLocal ? """
+            <table:named-expressions>
+              <table:named-expression table:name="Grid" table:base-cell-address="$Entry.$A$1"
+                table:expression="of:=NO_SUCH_FUNCTION()"/>
+            </table:named-expressions>
+            """ : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell table:formula="of:=SUM(OuterMoving)" office:value-type="float" office:value="17"/></table:table-row>
+              {{local}}
+            </table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="OuterMoving" table:base-cell-address="$Entry.$A$1"
+                table:expression="of:=OFFSET(InnerMoving;1;0)"/>
+              <table:named-expression table:name="InnerMoving" table:base-cell-address="$Entry.$A$1"
+                table:expression="of:=OFFSET('Entry'.Grid;0;0)"/>
+              <table:named-range table:name="Grid" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Entry.$A$1"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(omittedLocal ? 3 : 2, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic =>
+        {
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity);
+            Assert.Equal("content.xml", diagnostic.Part);
+        });
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains(reason, StringComparison.Ordinal));
+        Assert.Equal(omittedLocal ? 2 : 1, sink.Diagnostics.Count(diagnostic =>
+            diagnostic.Message.Contains("depends on an omitted defined expression", StringComparison.Ordinal)));
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
+        var s = SpreadsheetPrintTests.S;
+        var name = Assert.Single(SpreadsheetConversionTests.ReadXml(package, "xl/workbook.xml").Descendants(s + "definedName"));
+        Assert.Equal("Grid", (string?)name.Attribute("name"));
+        Assert.Null(name.Attribute("localSheetId"));
+        Assert.Equal("17", Assert.Single(SpreadsheetFormulaTests.Cells(package)).Element(s + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("SUM(OFFSET([.B2:.C3];1;0;;2))", "SUM(OFFSET(B2:C3,1,0,,2))")]
     [InlineData("ISREF(OFFSET([.B2];0;0;-2;1))", "ISREF(OFFSET(B2,0,0,0,1))")]
