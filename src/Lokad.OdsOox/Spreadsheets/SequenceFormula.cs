@@ -11,7 +11,7 @@ internal sealed partial class OpenFormula
         if (arguments.Count is < 1 or > 4 || arguments.Count == 1 && arguments[0].Start == arguments[0].End) { Invalid(); }
         if (namedDefinition || validationRange)
         { return UnsupportedReference("SEQUENCE has no qualified mapping in defined expressions or validation rules."); }
-        if (arguments.Any(argument => !IsSequenceScalar(argument) || HasThreeDimensionalMatrixOperand(argument)))
+        if (arguments.Any(argument => !IsCalcScalarArgument(argument) || HasThreeDimensionalMatrixOperand(argument)))
         { return UnsupportedReference("SEQUENCE requires arguments with a qualified scalar shape."); }
 
         arrayRequiringMatrixFunction ??= call.Name;
@@ -81,9 +81,9 @@ internal sealed partial class OpenFormula
         string At(string matrix, string index) => $"INDEX({matrix},INT({index}/{c})+1,MOD({index},{c})+1)";
     }
 
-    private bool IsSequenceScalar((int Start, int End) argument)
+    private bool IsCalcScalarArgument((int Start, int End) argument)
     {
-        if (IsScalarTest(argument) || IsSingleCellSequenceIndex(argument)) { return true; }
+        if (IsScalarTest(argument) || IsScalarCalcIndex(argument)) { return true; }
         var (first, last) = Unwrap(argument);
         if (last != first + 1) { return false; }
         var token = tokens[first];
@@ -91,7 +91,7 @@ internal sealed partial class OpenFormula
             && token.MatrixValue == MatrixValueKind.None && token.ComputedExtent is null or (1, 1);
     }
 
-    private bool IsSingleCellSequenceIndex((int Start, int End) argument)
+    private bool IsScalarCalcIndex((int Start, int End) argument)
     {
         if (IsSingleCellIndexOperand(argument)) { return true; }
         var (first, last) = Unwrap(argument);
@@ -101,8 +101,8 @@ internal sealed partial class OpenFormula
             && tokens[first + 3].TryNumericLiteral(out var row) && row > 0 && row == Math.Truncate(row);
     }
 
-    private bool HasSequenceArrayArgument((int Start, int End) argument)
-        => !IsSingleCellSequenceIndex(argument) && tokens.FindIndex(argument.Start, argument.End - argument.Start,
+    private bool HasCalcArrayArgument((int Start, int End) argument)
+        => !IsScalarCalcIndex(argument) && tokens.FindIndex(argument.Start, argument.End - argument.Start,
             static token => token.ConstantArray || token.MatrixValue != MatrixValueKind.None || token.MayReturnArray
                 || token.Area is { } area && !IsSingleCell(area)) >= 0;
 }

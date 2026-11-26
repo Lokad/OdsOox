@@ -12,7 +12,7 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("UNIQUE requires a rectangular operand outside defined expressions and validation rules."); }
         var direction = Optional(1);
         var exactlyOnce = Optional(2);
-        if (direction is { } byColumn && !IsSequenceScalar(byColumn) || exactlyOnce is { } once && !IsSequenceScalar(once))
+        if (direction is { } byColumn && !IsCalcScalarArgument(byColumn) || exactlyOnce is { } once && !IsCalcScalarArgument(once))
         { return UnsupportedReference("UNIQUE requires scalar direction and exactly-once flags."); }
 
         var source = arguments[0];
@@ -27,8 +27,8 @@ internal sealed partial class OpenFormula
         requiresSingleCellArray = true;
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.u.", nested: true), nested: true);
         var faults = new List<string>(5);
-        var data = BindSortOperand(scope, "data", source);
-        var scalar = BindSortScalarState(scope, "source", source, data, faults);
+        var data = BindArrayOperand(scope, "data", source);
+        var scalar = BindArrayOperandScalarState(scope, "source", source, data, faults);
         var axis = BindFlag("axis", direction);
         var exact = BindFlag("once", exactlyOnce);
         // After eager scalar expressions, Calc reads references from right to left.
@@ -80,7 +80,7 @@ internal sealed partial class OpenFormula
             if (argument is not { } value) { return "FALSE()"; }
             if (TrySortLiteral(value, out var literal)) { return literal == 0 ? "FALSE()" : "TRUE()"; }
             var raw = BindCalcScalarOperand(scope, name, value);
-            BindSortScalarState(scope, name, value, raw, faults);
+            BindArrayOperandScalarState(scope, name, value, raw, faults);
             return scope.Bind(name + "flag", $"{BindCalcScalarCoercion(scope, name, raw)}<>0");
         }
 
@@ -96,7 +96,7 @@ internal sealed partial class OpenFormula
     {
         RequireArguments(call, 1);
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.un.", nested: true), nested: true);
-        var operand = BindSortOperand(scope, "value", call.Arguments[0]);
+        var operand = BindArrayOperand(scope, "value", call.Arguments[0]);
         // Calc's numeric predicate includes logical cells. This result feeds
         // UNIQUE, which carries logical values in its result as numbers.
         call.SortReturnsNumeric = true;

@@ -18,7 +18,7 @@ internal sealed partial class OpenFormula
         var indexArgument = Optional(1);
         var orderArgument = Optional(2);
         var orientation = Optional(3);
-        if (orientation is { } flag && !IsSequenceScalar(flag))
+        if (orientation is { } flag && !IsCalcScalarArgument(flag))
         { return UnsupportedReference("SORT requires a scalar row or column selector."); }
 
         var literal = SortConstant(source);
@@ -37,8 +37,8 @@ internal sealed partial class OpenFormula
         requiresSingleCellArray = true;
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.st.", nested: true), nested: true);
         var eagerErrors = new List<string>(4);
-        var data = BindSortOperand(scope, "data", source);
-        var scalarData = BindSortScalarState(scope, "src", source, data, eagerErrors);
+        var data = BindArrayOperand(scope, "data", source);
+        var scalarData = BindArrayOperandScalarState(scope, "src", source, data, eagerErrors);
         var key = BindControl("key", indexArgument);
         var direction = BindControl("dir", orderArgument);
         var byColumns = byColumn is null && orientation is { } axis ? BindOrientation(axis) : byColumn == true ? "TRUE()" : "FALSE()";
@@ -104,8 +104,8 @@ internal sealed partial class OpenFormula
                 var integer = Dimension((int)value);
                 return (integer, integer, "1");
             }
-            var raw = BindSortOperand(scope, stem + "raw", operand);
-            var scalar = BindSortScalarState(scope, stem, operand, raw, eagerErrors);
+            var raw = BindArrayOperand(scope, stem + "raw", operand);
+            var scalar = BindArrayOperandScalarState(scope, stem, operand, raw, eagerErrors);
             var count = scalar == "TRUE()" || IsCellOperand(operand) ? "1"
                 : scope.Bind(stem + "count", $"IFERROR(ROWS({raw})*COLUMNS({raw}),1)");
             var numeric = $"IF(ISBLANK({raw}),0,{NumericLogicals(raw)})";
@@ -116,7 +116,7 @@ internal sealed partial class OpenFormula
         string BindOrientation((int Start, int End) argument)
         {
             var raw = BindCalcScalarOperand(scope, "axis", argument);
-            BindSortScalarState(scope, "axis", argument, raw, eagerErrors);
+            BindArrayOperandScalarState(scope, "axis", argument, raw, eagerErrors);
             var value = BindCalcScalarCoercion(scope, "axis", raw);
             return scope.Bind("bycol", $"{value}<>0");
         }

@@ -203,6 +203,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
                         Filter => CompileFilter(call),
+                        Take or Drop => CompileSlice(call),
                         Unique => CompileUnique(call),
                         Sort => CompileSort(call),
                         SortBy => CompileSortBy(call),
@@ -583,6 +584,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 "MMULT" or "TRANSPOSE" or "FREQUENCY" => matrixFunction,
                 Filter => "FILTER",
+                Take => "TAKE",
+                Drop => "DROP",
                 Unique => "UNIQUE",
                 Sort => "SORT",
                 SortBy => "SORTBY",

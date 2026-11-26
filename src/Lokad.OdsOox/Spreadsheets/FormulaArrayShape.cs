@@ -60,6 +60,17 @@ internal sealed partial class OpenFormula
         return scope.Bind(name, test);
     }
 
+    private string BindArrayOperand(LetScope scope, string stem, (int Start, int End) argument)
+        => scope.Bind(stem, Argument(argument), GeneratedLetOperand(argument)
+            ?? GeneratedLetArithmetic(argument, includeConstructedMatrices: true));
+
+    private string BindArrayOperandScalarState(LetScope scope, string stem, (int Start, int End) argument, string value, List<string> eagerErrors)
+    {
+        var scalar = BindIsScalarArrayOperand(scope, stem + "scalar", argument, value, ReferenceSelectionTest(argument, includeAreas: true));
+        if (scalar != "FALSE()") { eagerErrors.Add(scope.Bind(stem + "err", $"IF({scalar},{value},0)")); }
+        return scalar;
+    }
+
     private string BindReductionOperand(LetScope scope, string stem, (int Start, int End) argument, LetOperand? generated)
     {
         if (generated is not { } operand) { return scope.Bind(stem, TokenText(argument)); }
