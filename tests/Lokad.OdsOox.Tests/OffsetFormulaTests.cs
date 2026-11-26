@@ -507,6 +507,63 @@ public sealed class OffsetFormulaTests
         });
     }
 
+    [Theory]
+    [InlineData("INDEX([.A3:.C3];2)", "INDEX(A3:C3,2)")]
+    [InlineData("INDEX(([.A2:.A3]~[.C2:.C3]);1;1;2)", "INDEX((A2:A3,C2:C3),1,1,2)")]
+    [InlineData("CHOOSE(2;[.A2];OFFSET([.A4];1;0))", "CHOOSE(2,A2,OFFSET(A4,1,0))")]
+    [InlineData("IF([.A1];[.A2];[.A4])", "IF(A1,A2,A4)")]
+    [InlineData("(([.A2:.A5]![.A3:.A6]))", "(A2:A5 A3:A6)")]
+    public async Task OffsetSelectorAnchorsKeepReferencesAndGrouping(string authored, string expected)
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell($"of:=ISREF(OFFSET({authored};0;0))", "boolean", "true"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            Assert.Equal($"ISREF(OFFSET({expected},0,0))", cell.Element(SpreadsheetPrintTests.S + "f")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task OffsetKeepsTheErrorFromAnIfBranch()
+    {
+        const string formula = "ISREF(OFFSET(IF([.A1];[.A2];NA());1;0))";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell($"of:={formula}", "boolean", "true"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            Assert.Equal("ISREF(IF(A1,OFFSET(A2,1,0),NA()))", cell.Element(SpreadsheetPrintTests.S + "f")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task NestedNamedSelectorsKeepTheirReferenceOperationsInEachBranch()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Entry"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Selected" table:base-cell-address="$Entry.$A$1"
+                table:expression="of:=OFFSET(INDEX(CHOOSE(2;[$Data.$A$1:.$A$3];[$Entry.$A$1:.$A$3]);2;1);1;0)"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var expression = Assert.Single(workbook.Descendants(s + "definedName"));
+            Assert.Equal("CHOOSE(2,OFFSET(INDEX('Data'!$A$1:$A$3,2,1),1,0),OFFSET(INDEX('Entry'!$A$1:$A$3,2,1),1,0))", expression.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("IF([.A1]>0;[.A2];1)")]
+    [InlineData("([.A2]~[.C2])")]
+    public async Task OffsetRejectsSelectorsThatReturnScalarsOrDisjointAreas(string anchor)
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell($"of:=OFFSET({anchor};0;0)", "float", "17"), "");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
     [Fact]
     public async Task OffsetRejectsDirectScalarAnchors()
     {

@@ -21,16 +21,16 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("OFFSET is supported in ordinary worksheet formulas and defined expressions."); }
 
         var (first, last) = Unwrap(arguments[0]);
-        if (last != first + 1 || !(tokens[first].Area is { } area && SameWorksheet(area)
-            || tokens[first].DefinedName
-            || tokens[first] is { MayReturnReference: true } anchor && anchor.Text.StartsWith("OFFSET(", StringComparison.Ordinal)))
-        { return UnsupportedReference("OFFSET requires a single-sheet reference or another OFFSET as its anchor. Worksheet formulas and list rules also accept a defined name."); }
+        var name = last == first + 1 && tokens[first].DefinedName;
+        var possible = name ? new OffsetOperand(Argument(arguments[0]), null) : ReadOffsetReference(arguments[0], allowList: false);
+        if (possible is not { } anchor || validationOffsetList && !(last == first + 1 && (name || tokens[first].Area is not null || tokens[first].OffsetReference)))
+        { return UnsupportedReference("OFFSET requires a contiguous worksheet reference, a defined name or a reference-form INDEX, IF, CHOOSE or OFFSET anchor."); }
         if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
         { return UnsupportedReference("An OFFSET list must return one row or column; the rule is omitted."); }
 
         var translated = new string[arguments.Count];
-        translated[0] = tokens[first].DefinedName && namedDefinition && !validationOffsetList
-            ? DeferDefinedOffsetAnchor(tokens[first].Text) : Argument(arguments[0]);
+        if (name && namedDefinition && !validationOffsetList)
+        { anchor = new(DeferDefinedOffsetAnchor(tokens[first].Text), null); }
         List<string> laterErrors = [];
         for (var index = translated.Length - 1; index > 0; index--)
         {
@@ -41,7 +41,11 @@ internal sealed partial class OpenFormula
             translated[index] = position;
         }
 
-        var expression = NativeCall(call.Name, translated);
+        var expression = WriteOffsetReference(call, anchor, reference =>
+        {
+            translated[0] = reference;
+            return NativeCall(call.Name, translated);
+        });
         CheckNesting(expression, call.Name);
         return expression;
 
@@ -95,15 +99,7 @@ internal sealed partial class OpenFormula
 
             // Keep OFFSET outside LET so its consumers receive a reference.
             var scope = new LetScope(CalendarPrefix(call, "_xlpm.of." + Dimension(index) + ".", nested: true), false);
-            if (operand is { } generated)
-            {
-                foreach (var declaration in generated.Program.Declarations)
-                {
-                    context.CancellationToken.ThrowIfCancellationRequested();
-                    scope.BindName(declaration.Name, declaration.Value);
-                }
-            }
-            var raw = scope.Bind("raw", operand?.Result ?? text);
+            var raw = BindOffsetInput(scope, operand, text);
             var value = scope.Bind("v", OffsetLogicals(raw, $"1*({raw})"));
             var result = OffsetPosition(value, dimension, bound, scope);
             var formula = scope.Finish(result, logical: false, out _);
@@ -117,6 +113,19 @@ internal sealed partial class OpenFormula
             laterErrors.Add(operand?.Program.OffsetErrorProbe ?? $"ISERROR({formula})");
             return formula;
         }
+    }
+
+    private string BindOffsetInput(LetScope scope, LetOperand? operand, string text)
+    {
+        if (operand is { } generated)
+        {
+            foreach (var declaration in generated.Program.Declarations)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                scope.BindName(declaration.Name, declaration.Value);
+            }
+        }
+        return scope.Bind("raw", operand?.Result ?? text);
     }
 
     private string DeferDefinedOffsetAnchor(string text)

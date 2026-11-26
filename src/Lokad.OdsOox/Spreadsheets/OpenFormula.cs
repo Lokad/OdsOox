@@ -162,6 +162,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsQuotientFunction(call.Name) => CompileQuotientFunction(call),
                         _ when IsDirectedRounding(call.Name) => CompileDirectedRounding(call),
                         _ when IsScalarFinance(call.Name) => CompileScalarFinance(call),
+                        _ when call.OffsetSelector => CompileOffsetSelector(call),
                         "INDEX" when call.FinanceIndex && !call.IndexHasArea => TokenText((call.Opening, tokens.Count)) + ")",
                         "INDEX" when call.FinanceIndex || InScalarIndexContext() || IsFinanceIndexSelection(call) => CompileScalarIndex(call),
                         "INDEX" when CanProjectOrdinaryIndex(call, position) => CompileWorksheetIndexProjection(call,
@@ -543,6 +544,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var typeOperand = frames.Exists(static frame => frame.Mapped?.Name == "TYPE");
+                var offsetSelector = function is "INDEX" or "IF" or "CHOOSE" && InOffsetReferenceOperand();
                 var ordinaryIndex = function == "INDEX" ? ReadWorksheetIndexUse() : WorksheetIndexUse.Native;
                 var mappedIndex = function == "INDEX" && (ordinaryIndex != WorksheetIndexUse.Native || InScalarIndexContext()
                     || typeOperand || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 }
@@ -579,8 +581,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= hasComparisonSyntax && function is ("IF" or "IFERROR" or "AND" or "OR" or "ROUND" or "ROUNDUP" or "ROUNDDOWN" or "TRUNC" or "ATAN2")
                     && (hasComposedTextSyntax ??= HasComposedTextSyntax(source));
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesTextArguments(function));
-                var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
-                    ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
+                var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative || offsetSelector
+                    ? new MappedCall(function, tokens.Count, callSequence, characters)
+                    { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex, OffsetSelector = offsetSelector } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null)
                 {
@@ -1103,6 +1106,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool MayReturnArray { get; init; }
         public bool ScalarCell { get; init; }
         public bool MayReturnReference { get; init; }
+        public bool OffsetReference { get; init; }
+        public OffsetChoice? OffsetChoice { get; init; }
         public bool DefinedName { get; init; }
         public string? ReferenceTest { get; init; }
         public bool ScalarComparison { get; init; }

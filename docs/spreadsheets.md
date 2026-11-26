@@ -350,9 +350,15 @@ Positions round toward zero within signed bounds. Worksheet comparisons preserve
 Calc's approximate rounding for numbers and ordinary decimal text. In other contexts
 Excel can select a different position for decimal text close to an integer.
 
-Ordinary worksheet `OFFSET` formulas preserve a live rectangular reference.
-The anchor can be a single-sheet reference, a defined name or another `OFFSET`.
-Positions and dimensions take scalar operands. Empty offsets default to zero.
+Worksheet and defined `OFFSET` formulas keep a live rectangular reference.
+Anchors can be names, nested `OFFSET`, explicit same-sheet ranges or
+intersections, or reference-form `INDEX`, `IF` and `CHOOSE`. `INDEX` accepts
+same-sheet reference lists and keeps two-argument row-vector selection.
+`IF` and `CHOOSE` need scalar selectors and contiguous reference branches.
+`IF` also accepts `#N/A` branches. Scalar and disjoint anchors require loss
+permission. Selector positions follow Calc's near-integer rounding.
+
+Geometry takes scalar operands. Empty offsets default to zero.
 Omitted or empty dimensions keep the anchor size. Explicit dimensions must be
 positive after Calc's near-integer rounding. Out-of-grid positions or dimensions
 produce a reference error. Direct reference and literal coercion errors follow

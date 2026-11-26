@@ -1,0 +1,203 @@
+using System.Text;
+
+namespace Lokad.OdsOox;
+
+internal sealed partial class OpenFormula
+{
+    private readonly record struct OffsetOperand(string? Formula, OffsetChoice? Choice);
+    private sealed record OffsetChoice(string Function, string Selector, OffsetOperand[] Branches);
+
+    private bool InOffsetReferenceOperand()
+    {
+        if (validationOffsetList) { return false; }
+        for (var index = frames.Count - 1; index >= 0; index--)
+        {
+            var frame = frames[index];
+            if (!frame.Function) { continue; }
+            if (frame.Mapped?.Name == "OFFSET") { return frame.Separators == 0; }
+            if (frame.Mapped is not { OffsetSelector: true } selector
+                || (selector.Name == "INDEX" ? frame.Separators != 0 : frame.Separators == 0)) { return false; }
+        }
+        return false;
+    }
+
+    private string? CompileOffsetSelector(MappedCall call)
+    {
+        var arguments = call.Arguments;
+        if (call.Name == "INDEX")
+        {
+            if (arguments.Count is < 1 or > 4 || arguments[0].Start == arguments[0].End) { Invalid(); }
+            if (ReadOffsetReference(arguments[0], allowList: true) is not { } source)
+            { return UnsupportedReference("An INDEX anchor for OFFSET requires worksheet references on one sheet."); }
+            // With two arguments both editors can select along a row vector.
+            // Adding an explicit column would make that a row lookup instead.
+            var positions = new string[arguments.Count == 1 ? 3 : arguments.Count];
+            for (var index = 1; index < positions.Length; index++)
+            {
+                if (index >= arguments.Count) { positions[index] = "0"; continue; }
+                var operand = arguments[index];
+                if (operand.Start == operand.End)
+                { positions[index] = index == 3 ? "#VALUE!" : "0"; continue; }
+                if (HasCalcArrayArgument(operand))
+                { return UnsupportedReference("An INDEX anchor for OFFSET requires scalar positions."); }
+                positions[index] = OffsetSelectorOrdinal(call, operand, index,
+                    index == 2 ? short.MaxValue : int.MaxValue, index == 2 ? 16_385 : 1_048_577);
+            }
+            return WriteOffsetReference(call, source, reference =>
+            {
+                positions[0] = reference;
+                return NativeCall(call.Name, positions);
+            });
+        }
+
+        if (call.Name == "IF" ? arguments.Count > 3 : arguments.Count < 2)
+        { Invalid(); }
+        if (call.Name == "IF" && arguments.Count < 3 || arguments[0].Start == arguments[0].End || HasCalcArrayArgument(arguments[0]))
+        { return UnsupportedReference($"A {call.Name} anchor for OFFSET requires a scalar selector and complete reference branches."); }
+        var selector = call.Name == "CHOOSE"
+            ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count) : Argument(arguments[0]);
+        var branches = new OffsetOperand[arguments.Count - 1];
+        for (var index = 1; index < arguments.Count; index++)
+        {
+            if (ReadOffsetReference(arguments[index], allowList: false) is { } reference)
+            { branches[index - 1] = reference; continue; }
+            if (call.Name == "IF" && Argument(arguments[index]) is "NA()" or "#N/A")
+            { branches[index - 1] = new("NA()", null); continue; }
+            return UnsupportedReference($"A {call.Name} branch used by OFFSET must return a contiguous worksheet reference.");
+        }
+        var hasErrorBranch = call.Name == "IF" && (branches[0].Formula == "NA()" || branches[1].Formula == "NA()");
+        if (hasErrorBranch && branches[0].Formula == branches[1].Formula)
+        { return UnsupportedReference("An IF anchor for OFFSET requires a reference branch."); }
+        var choice = new OffsetChoice(call.Name, selector, branches);
+        // Calc can replace a selected NA() with a generic type error when
+        // an array-capable condition passes it into a reference argument.
+        if (namedDefinition || hasErrorBranch) { call.OffsetChoice = choice; }
+        return RenderOffsetChoice(choice);
+    }
+
+    private string WriteOffsetReference(MappedCall call, OffsetOperand input, Func<string, string> convert)
+    {
+        if (input.Choice is null) { return convert(Formula(input)); }
+        // Excel can return cell values from a selector inside a named reference.
+        // Apply the operation in each branch and leave the choice outside it.
+        var length = 0L;
+        var mapped = Map(input);
+        call.OffsetChoice = mapped.Choice;
+        return mapped.Choice is { } selection ? RenderOffsetChoice(selection) : Formula(mapped);
+
+        OffsetOperand Map(OffsetOperand operand)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (operand.Choice is not { } choice)
+            {
+                var formula = Formula(operand);
+                var leaf = formula == "NA()" ? formula : convert(formula);
+                AddLength(leaf.Length);
+                return new(leaf, null);
+            }
+            var expanded = new OffsetOperand[choice.Branches.Length];
+            AddLength(choice.Function.Length + choice.Selector.Length + expanded.Length + 2);
+            for (var index = 0; index < expanded.Length; index++) { expanded[index] = Map(choice.Branches[index]); }
+            return new(null, choice with { Branches = expanded });
+        }
+
+        void AddLength(int count)
+        {
+            length += count;
+            if (length > MaxFormulaLength) { Limit("A translated OFFSET selector exceeds the XLSX 8192-character bound."); }
+        }
+    }
+
+    private string RenderOffsetChoice(OffsetChoice choice)
+    {
+        var text = new StringBuilder();
+        Append(choice);
+        return text.ToString();
+
+        void Append(OffsetChoice selection)
+        {
+            text.Append(selection.Function).Append('(').Append(selection.Selector);
+            foreach (var branch in selection.Branches)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                text.Append(',');
+                if (branch.Choice is { } nested) { Append(nested); }
+                else { text.Append(Formula(branch)); }
+                if (text.Length + 1 > MaxFormulaLength)
+                { Limit("A translated OFFSET selector exceeds the XLSX 8192-character bound."); }
+            }
+            text.Append(')');
+        }
+    }
+
+    private static string Formula(OffsetOperand operand)
+        => operand.Formula ?? throw new InvalidOperationException("An OFFSET reference has no expression.");
+
+    private string OffsetSelectorOrdinal(MappedCall call, (int Start, int End) argument, int slot, int maximum, int bound)
+    {
+        var text = Argument(argument);
+        if (TrySignedNumericLiteral(argument, out var literal) && literal == Math.Truncate(literal))
+        { return literal > maximum ? "#VALUE!" : text; }
+
+        LetScope? scope = null;
+        if (text.Contains(LetOpen, StringComparison.Ordinal))
+        {
+            scope = new(CalendarPrefix(call, "_xlpm.os." + Dimension(slot) + ".", nested: true), false);
+            text = BindOffsetInput(scope, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument), text);
+            usesOffsetArgumentScope = true;
+        }
+        var knownNumeric = IsNumericOperand(argument);
+        var numeric = knownNumeric ? $"({text})" : OffsetLogicals(text, $"({text})*1");
+        if (scope is not null) { numeric = scope.Bind("number", numeric); }
+        var ordinal = OffsetPosition(numeric, dimension: false, Dimension(bound), scope);
+        if (slot != 0)
+        {
+            // Calc checks the signed ordinal width before the worksheet or area limit.
+            var limit = Dimension(maximum);
+            var scale = maximum == short.MaxValue ? "10000000000" : "100000";
+            var overflow = RoundAcrossInteger($"MIN({limit}+1,ABS({numeric}))", limit, scale);
+            ordinal = $"IF({overflow},#VALUE!,{ordinal})";
+        }
+        return scope is null ? ordinal : scope.Finish(ordinal, logical: false, out _);
+    }
+
+    private OffsetOperand? ReadOffsetReference((int Start, int End) argument, bool allowList)
+    {
+        var (first, last) = Unwrap(argument);
+        if (last == first + 1)
+        {
+            var token = tokens[first];
+            if (token.OffsetChoice is { } choice) { return new(null, choice); }
+            return token.OffsetReference || token.Area is { } area && SameWorksheet(area)
+                ? new(TokenText((first, last)), null) : null;
+        }
+        // Only explicit same-sheet operands form a portable reference list,
+        // range or intersection. A list needs its parentheses inside INDEX.
+        string? sheet = null;
+        string? operation = null;
+        var hasOperand = false;
+        var singleCells = true;
+        for (var index = first; index < last; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index];
+            if (token.GroupEnd > index || token.Text == ")") { continue; }
+            if (token.Area is { } reference && SameWorksheet(reference))
+            {
+                var identity = reference.First.Sheet ?? context.Sheet ?? "";
+                if (sheet is not null && !string.Equals(sheet, identity, StringComparison.OrdinalIgnoreCase)) { return null; }
+                sheet = identity;
+                singleCells &= IsSingleCell(reference);
+                if (hasOperand) { return null; }
+                hasOperand = true;
+                continue;
+            }
+            if (!hasOperand || token.Text is not (" " or ":") && !(allowList && token.UnionOperator)
+                || operation is not null && (operation != token.Text || operation == ":")) { return null; }
+            operation = token.Text;
+            hasOperand = false;
+        }
+        if (!hasOperand || operation is null || operation == ":" && !singleCells) { return null; }
+        return new("(" + TokenText((first, last)) + ")", null);
+    }
+}

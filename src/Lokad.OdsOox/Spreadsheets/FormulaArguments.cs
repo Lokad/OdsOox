@@ -14,6 +14,8 @@ internal sealed partial class OpenFormula
         public int PrefixLength { get; } = prefixLength;
         public int? StackEagerFrom { get; set; }
         public bool FinanceIndex { get; init; }
+        public bool OffsetSelector { get; init; }
+        public OffsetChoice? OffsetChoice { get; set; }
         public WorksheetIndexUse WorksheetIndex { get; init; }
         public bool HasOrdinaryIndex { get; set; }
         public bool HasExplicitReferenceOperator { get; set; }
@@ -252,7 +254,8 @@ internal sealed partial class OpenFormula
                 SortReturnsNumeric = call.SortReturnsNumeric,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
-                FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest
+                FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest,
+                OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice
             };
         }
         if (cashFlowSelection is not null)
