@@ -41,7 +41,6 @@ internal sealed partial class OpenFormula
                 + Search(native) + "+IF(" + pattern + "=\"\",--\"empty search\",0)))";
         }
         CheckNesting(expression, "SEARCH");
-        usesSearch = true;
         return expression;
 
         string Search(string pattern) => "SEARCH(" + pattern + ",(" + text + ")&\"\"" + start + ")";

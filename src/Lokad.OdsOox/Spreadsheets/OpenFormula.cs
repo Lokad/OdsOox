@@ -37,7 +37,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool arrayFormula;
     private bool requiresSingleCellArray;
     private bool WritesArrayFormula => authoredArray || arrayFormula || requiresSingleCellArray;
-    private bool usesSearch;
     private bool usesGeneratedText;
     private bool usesNumberCodePoints;
     private WorksheetFormulaFeatures worksheetFeatures;
@@ -82,7 +81,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         hasPermutationProduct = false;
         this.authoredArray = authoredArray;
         arrayFormula = false;
-        usesSearch = false;
         usesGeneratedText = false;
         usesNumberCodePoints = false;
         worksheetFeatures = WorksheetFormulaFeatures.None;
@@ -91,6 +89,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
         var recalculate = false;
+        var usesUnicodeTextPositions = false;
         if (position < source.Length && source[position] == '=')
         {
             position++;
@@ -527,6 +526,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (!explicitName && sheet is null && position < source.Length && source[position] == '(')
             {
                 var function = identifier.ToUpperInvariant();
+                usesUnicodeTextPositions |= function is "LEN" or "LEFT" or "RIGHT" or "MID" or "REPLACE" or "FIND" or "SEARCH";
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
@@ -647,15 +647,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (deferredIndexCharacters > 0 && (characters > MaxFormulaLength || tokens.Exists(static token => token is { IndexComparison: not null, Text.Length: 0 }))
             && ComposeIndexComparisons(out var indexArray) is { } indexFormula)
-        { return new(indexFormula, recalculate, WritesArrayFormula || indexArray) { WorksheetFeatures = worksheetFeatures }; }
+        { return Complete(new(indexFormula, recalculate, WritesArrayFormula || indexArray) { WorksheetFeatures = worksheetFeatures }); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
-        { return new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons) { WorksheetFeatures = worksheetFeatures }; }
+        { return Complete(new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons) { WorksheetFeatures = worksheetFeatures }); }
         if (characters > MaxFormulaLength && deferredDateValueCharacters == 0)
         { Limit("A formula exceeds the XLSX 8192-character bound."); }
         if (usesGeneratedText) { ComposeTextConcatenation(0); }
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
-        NeedsUnicodeTextPositions |= usesSearch;
         var formula = output.ToString();
         // Calc can misparse a validation name that performs arithmetic outside the DATEVALUE scope.
         if ((ordinaryIndexArithmetic || HasSeparateArithmeticScopes(formula) || validationDateExpression && deferredDateValueCharacters != 0)
@@ -674,11 +673,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
         if (formula.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
-        return new(formula, recalculate, WritesArrayFormula)
+        return Complete(new(formula, recalculate, WritesArrayFormula)
         {
             UsesNumberCodePoints = usesNumberCodePoints,
             WorksheetFeatures = worksheetFeatures
-        };
+        });
+
+        CellFormula Complete(CellFormula converted)
+        {
+            NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
+            return converted;
+        }
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
         void RecordMatrixSiblingArea(bool direct)

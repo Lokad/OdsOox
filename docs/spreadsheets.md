@@ -798,8 +798,9 @@ and 3-D criteria ranges require loss permission.
 `SEARCH` takes scalar needle, text and optional start. Literal mode escapes
 live wildcards. Wildcard mode shares the criteria tokens. Regex mode accepts
 literals and whole `\Q…\E` quotations. Other regex requires loss permission.
-Excel Compatibility Version 2 counts supplementary characters once. Older
-Excel can count them twice.
+`LEN`, `LEFT`, `RIGHT`, `MID`, `REPLACE`, `FIND` and `SEARCH` request Excel
+Compatibility Version 2 so supplementary characters count once. Older Excel
+can count them twice.
 
 | Lookup | Qualified arguments and limits |
 | --- | --- |
