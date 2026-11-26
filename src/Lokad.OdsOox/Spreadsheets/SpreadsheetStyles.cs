@@ -43,6 +43,7 @@ internal sealed record StylePatch
     public bool? BreakAfter { get; init; }
     public OdfWritingMode? Direction { get; init; }
     public bool? TableVisible { get; init; }
+    public string? TabColor { get; init; }
     public bool? AutomaticDirection { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
@@ -66,7 +67,7 @@ internal sealed record StylePatch
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
         BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter,
         Direction = child.Direction ?? Direction, AutomaticDirection = child.AutomaticDirection ?? AutomaticDirection,
-        TableVisible = child.TableVisible ?? TableVisible,
+        TableVisible = child.TableVisible ?? TableVisible, TabColor = child.TabColor ?? TabColor,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape)
@@ -620,7 +621,8 @@ internal sealed class SpreadsheetStyles : IDisposable
         return new(down.Style != "none" ? down : up, up.Style != "none", down.Style != "none");
     }
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
-    private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.DataStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
+    private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.DataStyle?.Name.Length ?? 0)
+        + (patch.MasterPage?.Length ?? 0) + (patch.TabColor?.Length ?? 0));
     public void Dispose() { Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 
     private sealed class Definition(string? parent, string? displayName, StylePatch patch)

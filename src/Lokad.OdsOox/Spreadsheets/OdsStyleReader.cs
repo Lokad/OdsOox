@@ -9,6 +9,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private const string LegacyTable = "http://openoffice.org/2009/table";
 
     public async Task ReadContainerAsync(XmlPart xml, bool stylesDocument)
     {
@@ -131,6 +132,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         };
         BorderSide? allBorders = null;
         long? allShapePadding = null;
+        string? legacyTabColor = null;
         var breakSeen = false;
         if (xml.Reader.MoveToFirstAttribute())
         {
@@ -296,6 +298,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 else if (property == "table-properties" && ns == Style && name == "page-number") { patch = patch with { PrintStart = SpreadsheetPrintStyles.Start(value, true, context) }; }
                 else if (property == "table-properties" && ns == OdfPackage.Table && name == "display")
                 { patch = patch with { TableVisible = Boolean(value) }; }
+                else if (property == "table-properties" && name == "tab-color" && ns is OdfPackage.Table or LegacyTable)
+                {
+                    var color = Color(value);
+                    if (ns == OdfPackage.Table) { patch = patch with { TabColor = color }; }
+                    else { legacyTabColor = color; }
+                }
                 else { UnsupportedProperty(); }
             } while (xml.Reader.MoveToNextAttribute());
             xml.Reader.MoveToElement();
@@ -310,10 +318,13 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             };
         }
         font = font.PreferAliases();
+        if (patch.TabColor is { } tabColor && legacyTabColor is not null && tabColor != legacyTabColor)
+        { context.Unsupported("The standard and legacy tab colors disagree. Lossy conversion retains the standard color."); }
         return patch with
         {
             Font = font, Left = patch.Left ?? allBorders, Right = patch.Right ?? allBorders,
             Top = patch.Top ?? allBorders, Bottom = patch.Bottom ?? allBorders,
+            TabColor = patch.TabColor ?? legacyTabColor,
             Shape = allShapePadding is null ? patch.Shape : patch.Shape with
             { Left = patch.Shape.Left ?? allShapePadding, Right = patch.Shape.Right ?? allShapePadding, Top = patch.Shape.Top ?? allShapePadding, Bottom = patch.Shape.Bottom ?? allShapePadding }
         };

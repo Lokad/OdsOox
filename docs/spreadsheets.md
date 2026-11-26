@@ -1156,6 +1156,10 @@ or the preceding visible tab if none follows. Without a saved choice, the view
 opens on the first visible tab. An all-hidden workbook requires loss permission
 and opens with its first sheet visible.
 
+Tab colors inherit with table styles and preserve explicit RGB, including black.
+The older OpenOffice attribute is accepted. Conflicting declarations require
+loss permission and keep the standard color.
+
 Configuration flags use unique typed Booleans. Diagnostics name unmapped keys
 or registries. `ShowPageBreaks` stores guide visibility on all sheets, independent
 of views, preview, manual breaks and scaling. Excel can initialize guides during

@@ -123,7 +123,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 using var bindings = new SheetValidations(validations, budget, context);
                 using var geometry = new SheetGeometry(budget, context);
                 var filter = filters.Match(sheets.Names[index - 1]);
-                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter, geometry, rightToLeft,
+                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter, geometry, rightToLeft, layout.TabColor,
                     (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings, filter, protection, geometry, rightToLeft == true)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";

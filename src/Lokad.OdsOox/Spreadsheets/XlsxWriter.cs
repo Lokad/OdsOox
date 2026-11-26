@@ -17,7 +17,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     private bool hasCircularChart;
     private readonly List<int> commentSheets = [];
 
-    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, bool? rightToLeft, Func<XmlWriter, SheetHyperlinks, SheetDrawings, SheetComments, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter,
+        SheetGeometry geometry, bool? rightToLeft, string? tabColor, Func<XmlWriter, SheetHyperlinks, SheetDrawings, SheetComments, Task> writeSheet)
     {
         var visible = !workbook.IsHidden(index);
         if (rightToLeft is not null || index == 1 && !visible) { settings.RequireView(); }
@@ -31,11 +32,17 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
             var codeName = settings.CodeName(name);
             var hasPageSetupProperties = print is not null || settings.PageBreakGuides is not null;
-            if (hasPageSetupProperties || filter?.Active == true || codeName is not null)
+            if (hasPageSetupProperties || filter?.Active == true || codeName is not null || tabColor is not null)
             {
                 await writer.WriteStartElementAsync(null, "sheetPr", Main).ConfigureAwait(false);
                 if (codeName is not null) { await writer.WriteAttributeStringAsync(null, "codeName", null, codeName).ConfigureAwait(false); }
                 if (filter?.Active == true) { await writer.WriteAttributeStringAsync(null, "filterMode", null, "1").ConfigureAwait(false); }
+                if (tabColor is not null)
+                {
+                    await writer.WriteStartElementAsync(null, "tabColor", Main).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "rgb", null, tabColor).ConfigureAwait(false);
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }
                 if (hasPageSetupProperties)
                 {
                     await writer.WriteStartElementAsync(null, "pageSetUpPr", Main).ConfigureAwait(false);
