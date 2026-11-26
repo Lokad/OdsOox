@@ -617,7 +617,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             }
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
             Add((sheet is { Length: > 0 } ? QuoteSheet(sheet) + "!" : "") + identifier);
-            tokens[^1] = tokens[^1] with { MayReturnReference = true };
+            tokens[^1] = tokens[^1] with { MayReturnReference = true, DefinedName = true };
             if (InnermostMappedCall() is { } current && (current is { Name: "NPV", Arguments.Count: > 0 } or { Name: "IRR" or "MIRR", Arguments.Count: 0 }
                 || current is { Name: "FVSCHEDULE", Arguments.Count: 1 } || InCashFlowIndexSource(current)))
             { tokens[^1] = tokens[^1] with { PeriodicCashFlow = CashFlowKind.Named }; }
@@ -1102,6 +1102,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool MayReturnArray { get; init; }
         public bool ScalarCell { get; init; }
         public bool MayReturnReference { get; init; }
+        public bool DefinedName { get; init; }
         public string? ReferenceTest { get; init; }
         public bool ScalarComparison { get; init; }
         public bool ScalarPower { get; init; }

@@ -351,7 +351,7 @@ Calc's approximate rounding for numbers and ordinary decimal text. In other cont
 Excel can select a different position for decimal text close to an integer.
 
 Ordinary worksheet `OFFSET` formulas preserve a live rectangular reference.
-The anchor can be a direct single-sheet reference or another `OFFSET`.
+The anchor can be a single-sheet reference, a defined name or another `OFFSET`.
 Positions and dimensions take scalar operands. Empty offsets default to zero.
 Omitted or empty dimensions keep the anchor size. Explicit dimensions must be
 positive after Calc's near-integer rounding. Out-of-grid positions or dimensions

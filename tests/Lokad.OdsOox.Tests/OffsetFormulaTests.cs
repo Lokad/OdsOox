@@ -233,6 +233,7 @@ public sealed class OffsetFormulaTests
     [InlineData("SUM(OFFSET([.B2:.C3];1;0;;2))", "SUM(OFFSET(B2:C3,1,0,,2))")]
     [InlineData("ISREF(OFFSET([.B2];0;0;-2;1))", "ISREF(OFFSET(B2,0,0,0,1))")]
     [InlineData("ISREF(OFFSET(OFFSET([.B2];;1);-1;))", "ISREF(OFFSET(OFFSET(B2,0,1),-1,0))")]
+    [InlineData("SUM(OFFSET(DataGrid;0;1;;1))", "SUM(OFFSET(DataGrid,0,1,,1))")]
     public async Task NativeOffsetKeepsTheReferenceAndOptionalDimensionSlots(string authored, string expected)
     {
         using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "float", "17"), "");
@@ -242,6 +243,13 @@ public sealed class OffsetFormulaTests
             Assert.Equal(expected, cell.Element(SpreadsheetPrintTests.S + "f")?.Value);
             Assert.Equal("17", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
         });
+    }
+
+    [Fact]
+    public async Task OffsetRejectsDirectScalarAnchors()
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=OFFSET(1;0;0)", "float", "17"), "");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
     }
 
     [Fact]
