@@ -160,6 +160,21 @@ public sealed class SheetFunctionTests
     }
 
     [Theory]
+    [InlineData("SHEETS([.A2:.B3]![.B2:.C4])", "ROWS(B2:C4)")]
+    [InlineData("SHEET(IF([.A2]<2;[.A3:.A4];[.B3:.B4]):[.C5]![.C3:.C4])", "ROWS(IF(")]
+    public async Task IntersectionsMeasureLiveGridBounds(string formula, string expected)
+    {
+        using var input = Input(Cell("of:=" + formula, "float", "1"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var expression = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f")).Value;
+            Assert.Contains(expected, expression, StringComparison.Ordinal);
+            Assert.Contains("#NULL!", expression, StringComparison.Ordinal);
+            Assert.Contains(GeneratedIndices, expression, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
     [InlineData("SHEET(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("SHEETS([.A2]~[.B2])", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEETS(IF(TRUE();[.A2]:[.B2];[.C2]);[.D2])", ConversionFailure.UnsupportedContent)]

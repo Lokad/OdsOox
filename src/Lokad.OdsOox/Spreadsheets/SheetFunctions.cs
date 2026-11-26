@@ -27,7 +27,7 @@ internal sealed partial class OpenFormula
         return false;
     }
 
-    private (SheetSelection? Selection, bool Scalar) CompileSheetSelection(MappedCall call)
+    private (SheetSelection? Selection, bool Scalar, bool SingleSheet) CompileSheetSelection(MappedCall call)
     {
         if (call.Name is not ("IF" or "CHOOSE" or "IFERROR" or "IFNA") || !InSheetFunction())
         { return default; }
@@ -35,26 +35,29 @@ internal sealed partial class OpenFormula
         var errorSelector = call.Name is "IFERROR" or "IFNA";
         var arguments = call.Arguments;
         var primary = arguments[0];
-        var scalar = arguments.All(IsScalar);
-        if (!InSheetReferenceBranch()) { return (null, scalar); }
-        var projected = arguments.Select(SheetOperand).ToArray();
-        if (!errorSelector && projected.All(selection => selection is null)) { return (null, scalar); }
-
+        var scalarPrimary = IsScalar(primary);
+        var scalar = scalarPrimary && arguments.Skip(1).All(IsScalar);
         var eligible = call.Name switch
         {
             "IF" => arguments.Count is 2 or 3,
             "CHOOSE" => arguments.Count >= 2,
             _ => arguments.Count == 2
         };
-        if (!eligible || primary.Start == primary.End || !IsScalar(primary) || InArrayCalculation()
+        var array = InArrayCalculation();
+        var singleSheet = eligible && primary.Start != primary.End && !array && scalarPrimary
+            && (scalar || arguments.Skip(1).All(IsSingleSheet));
+        if (!InSheetReferenceBranch()) { return (null, scalar, singleSheet); }
+        var projected = arguments.Select(SheetOperand).ToArray();
+        if (!errorSelector && projected.All(selection => selection is null)) { return (null, scalar, singleSheet); }
+        if (!eligible || primary.Start == primary.End || !scalarPrimary || array
             || projected.Any(selection => selection is { Program: null })
             || errorSelector && arguments[1].Start == arguments[1].End)
-        { return (new(null), scalar); }
+        { return (new(null), scalar, singleSheet); }
 
         var operands = arguments.Select((argument, index) => projected[index]?.Program is { } program
             ? new LetOperand(program, false) : GeneratedLetOperand(argument)).ToArray();
         var optionalBindings = MaxLetBindings - 1 - operands.Sum(operand => operand?.Program.Declarations.Count ?? 0);
-        if (optionalBindings < 0) { return (new(null), scalar); }
+        if (optionalBindings < 0) { return (new(null), scalar, singleSheet); }
 
         // Native IFERROR and IFNA lose the selected reference in Excel. Bind
         // the test, leaving its actual branches in reference-producing positions.
@@ -86,7 +89,7 @@ internal sealed partial class OpenFormula
             var alternate = errorSelector ? test : arguments.Count == 3 ? Read(2, 0) : "FALSE()";
             result = $"IF({selector},{selected},{alternate})";
         }
-        return (new(new(bindings, result)), scalar);
+        return (new(new(bindings, result)), scalar, singleSheet);
 
         string Read(int index, int? position)
         {
@@ -116,6 +119,14 @@ internal sealed partial class OpenFormula
             if (argument.Start == argument.End) { return true; }
             var (first, last) = Unwrap(argument);
             return last == first + 1 && tokens[first].ScalarSheetSelector || IsScalarTest(argument);
+        }
+
+        bool IsSingleSheet((int Start, int End) argument)
+        {
+            var (first, last) = Unwrap(argument);
+            if (last == first + 1 && (tokens[first].SingleSheetSelector
+                || tokens[first].Area is { } area && SameWorksheet(area))) { return true; }
+            return IsScalar(argument);
         }
     }
 
@@ -168,7 +179,7 @@ internal sealed partial class OpenFormula
     private string? CompileSheetFunction(MappedCall call)
     {
         var count = call.Name == "SHEETS";
-        if (call.HasExplicitSheetRange || count && call.Arguments.Count > 1)
+        if (call.HasExplicitSheetOperator || count && call.Arguments.Count > 1)
         { return CompileSheetSpanQuery(call, count); }
         var native = "_xlfn." + call.Name;
         var omitted = call.Arguments is [{ Start: var start, End: var end }] && start == end;

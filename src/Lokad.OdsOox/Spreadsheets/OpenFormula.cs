@@ -303,9 +303,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && consumer is { Name: "SHEET" or "SHEETS" })
                 {
-                    if (c != ':')
+                    if (c == '~')
                     { return Unsupported(consumer.Name + " requires bracketed references. Explicit reference operators have no qualified mapping."); }
-                    consumer.HasExplicitSheetRange = true;
+                    consumer.HasExplicitSheetOperator = true;
                 }
                 else if (c is '~' or ':' or '!' && InSheetReferenceBranch()
                     && frames.FindLast(static frame => IsSheetFunction(frame.Mapped?.Name)).Mapped is { } sheetQuery)
@@ -352,6 +352,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (c == '!') { op = " "; }
                 Add(op);
                 if (c == '~') { tokens[^1] = tokens[^1] with { UnionOperator = true }; }
+                if (c == '!' && IsSheetFunction(consumer?.Name))
+                { tokens[^1] = tokens[^1] with { SheetIntersectionOperator = true }; }
                 operand = true; continue;
             }
             if (!operand) { Invalid(); }
@@ -960,6 +962,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ExplicitRange { get; init; }
         public double? AuthoredNumber { get; init; }
         public bool UnionOperator { get; init; }
+        public bool SheetIntersectionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public MatrixValueKind MatrixValue { get; init; }
         public bool ScalarCell { get; init; }
@@ -981,6 +984,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public LetProgram? GeneratedLet { get; init; }
         public SheetSelection? SheetSelection { get; init; }
         public bool ScalarSheetSelector { get; init; }
+        public bool SingleSheetSelector { get; init; }
         public FormulaPresenceStatus? PresenceStatus { get; init; }
         public ComparisonSelection? ComparisonSelection { get; init; }
         public ComparisonIndex? ComparisonIndex { get; init; }

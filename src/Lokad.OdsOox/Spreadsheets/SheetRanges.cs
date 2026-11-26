@@ -14,6 +14,18 @@ internal sealed partial class OpenFormula
         List<string> counts = [], uncertainSizes = [];
         foreach (var argument in call.Arguments)
         {
+            if (tokens.FindIndex(argument.Start, argument.End - argument.Start, static token => token.SheetIntersectionOperator) >= 0)
+            {
+                var intersection = CompileSheetIntersection(scope, argument, count, ref sequence);
+                if (intersection is null)
+                {
+                    return UnsupportedReference(call.Name
+                        + " requires complete range and intersection expressions with live grid bounds.");
+                }
+                if (!count) { return Finish(intersection); }
+                counts.Add(intersection);
+                continue;
+            }
             var endpoints = SheetRangeEndpoints(argument);
             var range = endpoints.Count > 1;
             var uncertainRange = false;
@@ -26,7 +38,7 @@ internal sealed partial class OpenFormula
                     || tokens.FindIndex(first, last - first, static token => token.Text == ":") >= 0)
                 { return UnsupportedReference(call.Name + " requires the range to occupy a complete reference argument."); }
 
-                var reference = ReadReference(first, last);
+                var reference = ReadSheetReference(scope, first, last);
                 var stem = Dimension(++sequence);
                 if (range)
                 {
@@ -78,17 +90,6 @@ internal sealed partial class OpenFormula
         var total = scope.Bind("total", sum);
         return Finish($"IF(ISERROR({total}),{total},IF({Extreme("MIN", uncertainSizes)}>0,{total},#VALUE!))");
 
-        SheetReference ReadReference(int first, int last)
-        {
-            var token = tokens[first];
-            var direct = last == first + 1 && (token.Area is not null || token.ScalarCell);
-            var single = direct && (token.Area is not { } area || SameWorksheet(area));
-            var argument = (first, last);
-            var reference = GeneratedSheetOperand(argument) is { } projected
-                ? LiftSheetReference(scope, projected) : Argument(argument);
-            return new(reference, direct, single);
-        }
-
         static string ReadSize(SheetReference reference)
         {
             var size = NativeSheetQuery("SHEETS", reference);
@@ -113,6 +114,17 @@ internal sealed partial class OpenFormula
         static string Extreme(string name, List<string> values)
             => values.Count <= 255 ? NativeCall(name, values)
                 : NativeCall(name, values.Chunk(255).Select(chunk => NativeCall(name, chunk)));
+    }
+
+    private SheetReference ReadSheetReference(LetScope scope, int first, int last)
+    {
+        var token = tokens[first];
+        var direct = last == first + 1 && (token.Area is not null || token.ScalarCell);
+        var single = direct && (token.Area is not { } area || SameWorksheet(area));
+        var argument = (first, last);
+        var reference = GeneratedSheetOperand(argument) is { } projected
+            ? LiftSheetReference(scope, projected) : Argument(argument);
+        return new(reference, direct, single);
     }
 
     private List<(int First, int Last)> SheetRangeEndpoints((int Start, int End) argument)

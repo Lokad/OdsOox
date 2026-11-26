@@ -506,11 +506,14 @@ Invalid types and missing names return `#VALUE!`. Operand errors propagate.
 `:` ranges used as complete arguments follow the outermost live reference
 endpoints, including across sheets. Calc's multi-argument `SHEETS` form adds
 each authored span count, including repetitions and overlaps.
+`!` intersects bracketed single-sheet references, qualified selectors and
+cross-sheet ranges built from live selectors. Empty intersections return
+`#NULL!`. Intersections that need the grid bounds of a native 3-D range
+require loss permission.
 In scalar formulas, `IFERROR` and `IFNA` can select a cell, area or name for
 either function, including through scalar `IF` and `CHOOSE` branches. The
-primary error test needs a statically known scalar. Explicit intersections,
-reference lists, array error tests and primary operands with unknown extent
-require loss permission.
+primary error test needs a statically known scalar. Reference lists,
+array error tests and primary operands with unknown extent require loss permission.
 
 #### Arithmetic and rounding
 
