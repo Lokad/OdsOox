@@ -326,6 +326,13 @@ homogeneous `IF` branches. Mixed-type `IF` conditions can share comparisons of o
 repeated pair. Long logical formulas can share `INDEX` positions across lazy branches
 and supported error handlers.
 
+`IF` with only a condition returns a logical. A missing third argument supplies
+logical `FALSE`, and an explicitly empty branch supplies numeric zero. Scalar
+logical and rounding functions can share generated scopes for conditional text
+operands. Composed `AND` and `OR` preserve eager errors and native range handling.
+Calc can still report an import error when a mixed-type `IF` has an omitted arm
+and separate generated scopes for its condition and selected value.
+
 `COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches and
 use the editor's coercion and errors. `IFS` allows 127 pairs and treats an omitted
 condition as false. `SWITCH` allows 126 pairs plus an optional default. Other omissions

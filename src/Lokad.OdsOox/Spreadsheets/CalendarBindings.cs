@@ -50,10 +50,10 @@ internal sealed partial class OpenFormula
     private static bool IsNativeReductionFunction(string name)
         => name is "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK" or "PRODUCT" or "SUMSQ";
 
-    private static bool ComposesTextArguments(string name)
+    private static bool ComposesTextArguments(ReadOnlySpan<char> name)
         => name is "LEN" or "EXACT" or "FIND" || IsNativeTextProducer(name);
 
-    private static bool IsNativeTextProducer(string name)
+    private static bool IsNativeTextProducer(ReadOnlySpan<char> name)
         => name is "LEFT" or "RIGHT" or "MID" or "LOWER" or "UPPER" or "TRIM" or "REPLACE" or "REPT" or "SUBSTITUTE" or Concat or TextJoin;
 
     private bool CompactCalendarBindings(MappedCall call)
@@ -275,15 +275,16 @@ internal sealed partial class OpenFormula
 
     private string CompileComposedIf(MappedCall call)
     {
-        var original = TokenText((call.Opening, tokens.Count)) + ")";
-        if (call.Arguments.Count != 3 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
+        var original = TokenText((call.Opening, tokens.Count));
+        original += call.Arguments.Count == 1 && call.Arguments[0].Start != call.Arguments[0].End ? ",TRUE(),FALSE())" : ")";
+        if (call.Arguments.Count is < 1 or > 3 || call.Arguments[0].Start == call.Arguments[0].End) { return original; }
         var predicate = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
-        var whenTrue = GeneratedLetOperand(call.Arguments[1]);
-        var whenFalse = GeneratedLetOperand(call.Arguments[2]);
+        var whenTrue = call.Arguments.Count >= 2 ? GeneratedLetOperand(call.Arguments[1]) : null;
+        var whenFalse = call.Arguments.Count == 3 ? GeneratedLetOperand(call.Arguments[2]) : null;
         if (HasSeparateArithmeticScopes(original))
         {
-            whenTrue ??= GeneratedLetArithmetic(call.Arguments[1]);
-            whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]);
+            if (call.Arguments.Count >= 2) { whenTrue ??= GeneratedLetArithmetic(call.Arguments[1]); }
+            if (call.Arguments.Count == 3) { whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]); }
         }
         if (predicate is null && (whenTrue is null && whenFalse is null && !InRegexTextOperand() && !InFindOperand()
                 || !IsScalarTest(call.Arguments[0]))) { return original; }
@@ -299,6 +300,15 @@ internal sealed partial class OpenFormula
 
         var sheetSelection = !classifyType && InReferenceQueryBranch() && !InArrayCalculation();
         var trackReference = !classifyType && (InRegexTextOperand() || InFindOperand());
+        var trueArgument = call.Arguments.Count >= 2 ? call.Arguments[1] : default;
+        var falseArgument = call.Arguments.Count == 3 ? call.Arguments[2] : default;
+        var logicalTrue = call.Arguments.Count == 1 || ReturnsLogical(trueArgument, whenTrue);
+        var logicalFalse = call.Arguments.Count < 3 || ReturnsLogical(falseArgument, whenFalse);
+        var logicalResult = !classifyType && logicalTrue && logicalFalse;
+        // Calc treats a LET result as a number when a branch returns a logical.
+        // Keep the native IF for mixed results involving an omitted position.
+        if (!classifyType && (trueArgument.Start == trueArgument.End || falseArgument.Start == falseArgument.End)
+            && logicalTrue != logicalFalse) { return null; }
         var compact = CompactCalendarBindings(call);
         return Compose(compact) ?? (compact ? null : Compose(true));
 
@@ -312,18 +322,18 @@ internal sealed partial class OpenFormula
             List<LetDeclaration> declarations = [];
             if (predicate is { } condition) { declarations.AddRange(condition.Program.Declarations); }
             declarations.Add(new(selection, "IF(" + (predicate?.Result ?? Argument(call.Arguments[0])) + ",1,0)"));
-            var chosen = Branch(whenTrue, call.Arguments[1], "1");
-            var alternate = Branch(whenFalse, call.Arguments[2], "0");
+            var chosen = Branch(whenTrue, trueArgument, "1", call.Arguments.Count == 1 ? "TRUE()" : "0");
+            var alternate = Branch(whenFalse, falseArgument, "0", call.Arguments.Count < 3 ? "FALSE()" : "0");
             var result = "IF(" + selection + "," + chosen + "," + alternate + ")";
             if (classifyType) { result = $"IFERROR({result},16)"; }
             var reference = trackReference ? SelectTest(
-                whenTrue?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[1], includeAreas: true),
-                whenFalse?.Program.ReferenceResult ?? ReferenceSelectionTest(call.Arguments[2], includeAreas: true)) : null;
+                whenTrue?.Program.ReferenceResult ?? ReferenceSelectionTest(trueArgument, includeAreas: true),
+                whenFalse?.Program.ReferenceResult ?? ReferenceSelectionTest(falseArgument, includeAreas: true)) : null;
             var literalError = trackReference ? SelectTest(
-                whenTrue?.Program.LiteralErrorResult ?? (IsLiteralOperandError(call.Arguments[1]) ? "TRUE()" : "FALSE()"),
-                whenFalse?.Program.LiteralErrorResult ?? (IsLiteralOperandError(call.Arguments[2]) ? "TRUE()" : "FALSE()")) : null;
+                whenTrue?.Program.LiteralErrorResult ?? (IsLiteralOperandError(trueArgument) ? "TRUE()" : "FALSE()"),
+                whenFalse?.Program.LiteralErrorResult ?? (IsLiteralOperandError(falseArgument) ? "TRUE()" : "FALSE()")) : null;
             return LetOpen.Length + declarations.Sum(d => d.Name.Length + d.Value.Length + 2) + result.Length + 1 <= MaxFormulaLength
-                ? new(declarations, result) { ReferenceResult = reference, LiteralErrorResult = literalError } : null;
+                ? new(declarations, result) { ReferenceResult = reference, LiteralErrorResult = literalError, LogicalResult = logicalResult } : null;
 
             string? SelectTest(string yes, string no)
             {
@@ -331,9 +341,9 @@ internal sealed partial class OpenFormula
                 return $"IF({selection},{yes},{no})";
             }
 
-            string Branch(LetOperand? operand, (int Start, int End) argument, string selected)
+            string Branch(LetOperand? operand, (int Start, int End) argument, string selected, string omitted)
             {
-                if (operand is not { } branch) { return Argument(argument); }
+                if (operand is not { } branch) { return argument.Start == argument.End ? omitted : Argument(argument); }
                 if (classifyType && branch.Program.Declarations.Count == 0) { return branch.Result; }
                 var guard = prefix + (shortNames ? "b" : "branch") + selected;
                 // An invalid predicate selects neither branch and still reaches the
@@ -345,6 +355,13 @@ internal sealed partial class OpenFormula
                     : branch.Result;
             }
         }
+    }
+
+    private bool ReturnsLogical((int Start, int End) argument, LetOperand? operand)
+    {
+        if (operand is { Negative: false, Program.LogicalResult: true }) { return true; }
+        var (first, last) = Unwrap(argument);
+        return first != last && IsLogicalTypeOperand(first, last);
     }
 
     private bool IsScalarTest((int Start, int End) argument)
@@ -419,7 +436,10 @@ internal sealed partial class OpenFormula
         }
         if (declarations.Count is > 0 and <= MaxLetBindings)
         {
-            call.GeneratedLet = new(declarations, render?.Invoke(arguments) ?? NativeCall(name, arguments)) { LogicalResult = IsLogicalFunction(name) };
+            var result = (name is "AND" or "OR") && call.Arguments.Any(arg => ReturnsLogical(arg, GeneratedLetOperand(arg)))
+                ? OrderedLogicalResult(call, arguments, declarations)
+                : render?.Invoke(arguments) ?? NativeCall(name, arguments);
+            call.GeneratedLet = new(declarations, result) { LogicalResult = IsLogicalFunction(name) };
             usesGeneratedText |= IsNativeTextProducer(call.Name);
         }
         return original;
@@ -427,6 +447,67 @@ internal sealed partial class OpenFormula
 
     private string CompileComposedNative(MappedCall call, string name, string original)
         => CompileComposedNative(call, name, original, null, "");
+
+    private string OrderedLogicalResult(MappedCall call, string[] arguments, List<LetDeclaration> declarations)
+    {
+        var name = call.Name;
+        var neutral = name == "AND" ? "TRUE()" : "FALSE()";
+        var prefix = CalendarPrefix(call, "_xlpm.lc.", nested: true);
+        List<LetDeclaration> checks = [];
+        List<string> expressions = [];
+        List<string> nativeErrors = [];
+        List<string> stack = [];
+        var ordered = (string[])arguments.Clone();
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var argument = arguments[index];
+            if (argument.Length == 0 || argument is "TRUE()" or "FALSE()" || TryFiniteNumber(argument, out _)) { continue; }
+            var binding = prefix + Dimension(index);
+            var (first, last) = Unwrap(call.Arguments[index]);
+            var direct = last == first + 1;
+            var literal = direct && (tokens[first].AuthoredLiteral is not null || tokens[first].Text.StartsWith('"'));
+            var computed = direct && tokens[first] is { ReturnsText: true, MayReturnReference: false };
+            string logical;
+            if (literal) { logical = "#VALUE!"; }
+            else if (computed)
+            {
+                var raw = binding + "v";
+                checks.Add(new(raw, argument));
+                expressions.Add(raw);
+                logical = $"IF(ISTEXT({raw}),#VALUE!,{name}({raw},{neutral}))";
+            }
+            else
+            {
+                // An identity lets native evaluation ignore text and blanks in a range.
+                logical = $"{name}({argument},{neutral})";
+            }
+            checks.Add(new(binding, logical));
+            ordered[index] = binding;
+            stack.Add(binding);
+            (literal || computed || direct && tokens[first].Area is not null ? nativeErrors : expressions).Add(binding);
+        }
+        if (checks.Count < 2) { return NativeCall(name, arguments); }
+
+        const int ErrorGroupSize = 16;
+        // Outside an error handler Calc stops on a computed error before the
+        // native logical function reads references. The native stack reads backwards.
+        var inspected = frames.Exists(frame => frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text is
+            "IFERROR(" or "IFNA(" or "ISERROR(" or "ISERR(" or "ISNA(" or "ERROR.TYPE(");
+        var candidates = inspected ? stack.AsEnumerable().Reverse() : expressions.Concat(nativeErrors.AsEnumerable().Reverse());
+        var groups = candidates.Chunk(ErrorGroupSize).ToArray();
+        var failure = prefix + "error";
+        if (groups.Length > 1)
+        {
+            for (var index = 0; index < groups.Length; index++)
+            { checks.Add(new(prefix + "e" + Dimension(index), FirstExpressionError(groups[index]))); }
+        }
+        if (declarations.Count + checks.Count + 1 > MaxLetBindings) { return NativeCall(name, arguments); }
+        var errors = groups.Length == 1 ? groups[0] : checks.Skip(checks.Count - groups.Length).Select(binding => binding.Name).ToArray();
+        declarations.AddRange(checks);
+        declarations.Add(new(failure, FirstExpressionError(errors)));
+        return $"IF(ISERROR({failure}),{failure},{NativeCall(name, ordered)})";
+    }
 
     // Calc can display a logical returned by LET as a number.
     private static string AsLogical(string expression) => $"({expression}*1=1)";

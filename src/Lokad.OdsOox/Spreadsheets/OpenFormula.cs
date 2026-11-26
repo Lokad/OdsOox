@@ -103,6 +103,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasPowerSyntax = null;
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
+        bool? hasComposedTextSyntax = null;
         bool? hasTextNumberSyntax = null;
         bool? hasNumeralSyntax = null;
         bool? hasErrorOrFisherSyntax = null;
@@ -201,7 +202,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                             || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
-                        "IFNA" when InFindOperand() => CompileComposedIfError(call),
+                        "IFNA" when InFindOperand() || hasComparisonSyntax && (hasComposedTextSyntax ??= HasComposedTextSyntax(source))
+                            => CompileComposedIfError(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "MDETERM" or "MINVERSE" => CompileSquareMatrix(call),
                         "MMULT" => CompileMatrixProduct(call),
@@ -270,6 +272,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { tokens[frame.Opening] = tokens[frame.Opening] with { ComparisonSelection = selection }; }
                 if (indexSelection is not null)
                 { tokens[frame.Opening] = tokens[frame.Opening] with { ComparisonIndex = indexSelection }; }
+                if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "IF(")
+                { Add(",TRUE(),FALSE()"); }
                 Add(")"); position++; operand = false; continue;
             }
             if (c == ';')
@@ -568,6 +572,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function == "CHOOSE" && InFindOperand();
                 composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
+                composedBranch |= hasComparisonSyntax && function is ("IF" or "IFERROR" or "AND" or "OR" or "ROUND" or "ROUNDUP" or "ROUNDDOWN" or "TRUNC" or "ATAN2")
+                    && (hasComposedTextSyntax ??= HasComposedTextSyntax(source));
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesTextArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
@@ -950,6 +956,30 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         return false;
     }
 
+    private bool HasComposedTextSyntax(string formula)
+    {
+        Span<char> name = stackalloc char[TextJoin.Length];
+        for (var index = 0; index < formula.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var character = formula[index];
+            if (character is '"' or '\'')
+            {
+                SkipQuoted(formula, ref index);
+                index--;
+            }
+            else if (character == '(')
+            {
+                var start = index;
+                while (start > 0 && IdentifierCharacter(formula[start - 1])) { start--; }
+                var length = index - start;
+                if (length > 0 && length <= name.Length && formula.AsSpan(start, length).ToUpperInvariant(name) is var written
+                    && written > 0 && ComposesTextArguments(name[..written])) { return true; }
+            }
+        }
+        return false;
+    }
+
     private static void SkipQuoted(string expression, ref int index)
     {
         var quote = expression[index++];
@@ -984,7 +1014,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
-                && call.Name is not ("IF" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
+                && call.Name is not ("IF" or "AND" or "OR" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns
                     or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter or TextSplit)
                 && call.Arguments.Count == (IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }

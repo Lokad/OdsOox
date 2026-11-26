@@ -73,4 +73,48 @@ public sealed class TextFormulaScopeTests
             Assert.EndsWith("\"d\"))" + suffix.Replace(';', ',') + "))", formula, StringComparison.Ordinal);
         });
     }
+
+    [Fact]
+    public async Task LogicalCompositionChecksComputedErrorsBeforeReferenceErrors()
+    {
+        const string authored = "AND([.C1];EXACT(LEFT(IF([.B1]>3;NA();\"aa\");1);\"a\");EXACT(RIGHT(IF([.B1]>3;1/0;\"aa\");1);\"a\"))";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "boolean", "true"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+            Assert.Contains("_xlpm.lc.0.0,AND(C1,TRUE())", formula, StringComparison.Ordinal);
+            Assert.Contains(".error,IF(ISERROR(_xlpm.lc.0.1),_xlpm.lc.0.1,IF(ISERROR(_xlpm.lc.0.2),_xlpm.lc.0.2,IF(ISERROR(_xlpm.lc.0.0)",
+                formula, StringComparison.Ordinal);
+            Assert.EndsWith(")*1=1)", formula, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task ComposedIfUsesLogicalFalseForAnAbsentArm()
+    {
+        const string authored = "IF([.B1]>3;EXACT(LEFT(IF([.B1]>3;\"ax\";\"bq\");1);\"b\"))";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "boolean", "false"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+            Assert.EndsWith(",FALSE()))*1=1)", formula, StringComparison.Ordinal);
+            Assert.Equal("b", cell.Attribute("t")?.Value);
+            Assert.Equal("0", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task IfWithOnlyAPredicateWritesBothLogicalDefaults()
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=IF([.B1])", "boolean", "false"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            Assert.Equal("IF(B1,TRUE(),FALSE())", cell.Element(SpreadsheetPrintTests.S + "f")?.Value);
+        });
+    }
 }
