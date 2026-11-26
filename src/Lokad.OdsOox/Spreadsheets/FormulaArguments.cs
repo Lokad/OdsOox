@@ -180,7 +180,7 @@ internal sealed partial class OpenFormula
             || expression.Contains(ValueBindingPrefix, StringComparison.Ordinal))
             && call.Arguments.All(IsNumericOperand);
         var selector = frames.Exists(static frame => frame.Mapped is
-            { Name: Take or Drop or ChooseRows or ChooseColumns, Arguments.Count: > 0 });
+            { Name: Take or Drop or Expand or ChooseRows or ChooseColumns, Arguments.Count: > 0 });
         if (selector && call.Name is "IF" or "IFERROR" or "CHOOSE"
             && call.Arguments.Count > 0 && call.Arguments.All(argument => argument.Start != argument.End && IsScalarOrSingletonArray(argument)))
         { extent = (1, 1); }
@@ -199,7 +199,7 @@ internal sealed partial class OpenFormula
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
         var matrixValue = call.Name switch
         {
-            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or ChooseRows or ChooseColumns
+            "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or Expand or ChooseRows or ChooseColumns
                 => MatrixValueKind.Constructed,
             "MINVERSE" => MatrixValueKind.Inverse,
             "TRANSPOSE" => MatrixValueKind.Transposed,
