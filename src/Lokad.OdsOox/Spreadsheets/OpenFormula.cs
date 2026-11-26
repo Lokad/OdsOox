@@ -41,6 +41,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool usesNumberCodePoints;
     private WorksheetFormulaFeatures worksheetFeatures;
     private bool expandedNumbers;
+    private bool usesOffsetArgumentScope;
     private bool namedDefinition;
     private string? baseAddress;
     private ReferenceEnd? nameBase;
@@ -85,6 +86,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         usesNumberCodePoints = false;
         worksheetFeatures = WorksheetFormulaFeatures.None;
         expandedNumbers = false;
+        usesOffsetArgumentScope = false;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
@@ -164,6 +166,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "INDEX" when CanProjectOrdinaryIndex(call, position) => CompileWorksheetIndexProjection(call,
                             InnermostMappedCall(), preciseOrdinals: reuseIndexProjection && call.WorksheetIndex == WorksheetIndexUse.Scalar),
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
+                        "OFFSET" => CompileOffset(call),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "GCD" or "LCM" => CompileIntegerReduction(call),
                         "IRR" => CompileIrr(call),
@@ -546,7 +549,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
                 var financeIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
-                var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
+                var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF" or "OFFSET"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
                     or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND"
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
@@ -585,7 +588,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     mappedFunctions++;
                 }
                 Add(function + "(");
-                if (function is "INDEX" or "IF" or "IFERROR" or "IFNA" or "CHOOSE" or XLookup)
+                if (function is "INDEX" or "OFFSET" or "IF" or "IFERROR" or "IFNA" or "CHOOSE" or XLookup)
                 { tokens[^1] = tokens[^1] with { MayReturnReference = true }; }
                 position++;
                 var captureSelection = hasComparisonSyntax && ((function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation()
@@ -691,8 +694,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             WorksheetFeatures = worksheetFeatures
         });
 
-        CellFormula Complete(CellFormula converted)
+        CellFormula? Complete(CellFormula converted)
         {
+            if (usesOffsetArgumentScope && HasMultipleOffsetScopes(converted.Expression))
+            { return Unsupported("OFFSET with multiple generated formula scopes has no qualified XLSX mapping."); }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
             return converted;
         }
@@ -1017,7 +1022,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 && call.Name is not ("IF" or "AND" or "OR" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns
                     or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter or TextSplit)
-                && call.Arguments.Count == (IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
+                && call.Arguments.Count == (call.Name == "OFFSET" ? 5 : IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
             if (noLaterStackErrorInspector && call.Name is HStack or VStack)
             { call.StackEagerFrom ??= call.Arguments.Count; }
             call.Arguments.Add((frame.Start, tokens.Count));

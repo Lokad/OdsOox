@@ -19,6 +19,7 @@ internal sealed partial class OpenFormula
         public FindOperands? FindInputs { get; init; }
         public bool LogicalResult { get; init; }
         public LiteralComparison? LiteralComparison { get; init; }
+        public string? OffsetErrorProbe { get; init; }
     }
     private readonly record struct LetDeclaration(string Name, string Value)
     {
@@ -40,7 +41,7 @@ internal sealed partial class OpenFormula
             || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || IsDistributionFunction(call.Name)
             || ComposesNativeArguments(call.Name)
             || ComposesTextArguments(call.Name) || IsNumeralFunction(call.Name) || IsReferenceQuery(call.Name)
-            || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT" || HasMatrixOperands(call.Name)));
+            || call.Name is "IF" or "IFERROR" or "MOD" or "OFFSET" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT" || HasMatrixOperands(call.Name)));
 
     private static bool ComposesNativeArguments(string name)
         => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN"
@@ -291,6 +292,16 @@ internal sealed partial class OpenFormula
         if (predicate is null && (whenTrue is null && whenFalse is null && !InRegexTextOperand() && !InFindOperand()
                 || !IsScalarTest(call.Arguments[0]))) { return original; }
         call.GeneratedLet = ComposeConditional(call, predicate, whenTrue, whenFalse, classifyType: false);
+        if (call.GeneratedLet is { } program && predicate is { Program.LiteralComparison: { } comparison }
+            && InnermostMappedCall() is { Name: "OFFSET", Arguments.Count: > 0 }
+            && call.Arguments.Skip(1).All(IsConstantOffsetBranch))
+        {
+            // With constant numeric or logical arms, the condition's cell is
+            // the only possible error source. A later position can be checked
+            // without importing the same LET bindings a second time.
+            var cell = comparison.Operands.Left.Cell ? comparison.Operands.Left.Raw : comparison.Operands.Right.Raw;
+            call.GeneratedLet = program with { OffsetErrorProbe = $"ISERROR({cell})" };
+        }
         return original;
 
         string? KeepMixedConditional()
@@ -312,6 +323,13 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private bool IsConstantOffsetBranch((int Start, int End) argument)
+    {
+        if (argument.Start == argument.End || TrySignedNumericLiteral(argument, out _)) { return true; }
+        var (first, last) = Unwrap(argument);
+        return NumericLogicalLiteral(first, last) is not null;
+    }
+
     private LetProgram? ComposeConditional(MappedCall call, LetOperand? predicate, LetOperand? whenTrue, LetOperand? whenFalse,
         bool classifyType)
     {
@@ -327,7 +345,8 @@ internal sealed partial class OpenFormula
         var logicalResult = !classifyType && logicalTrue && logicalFalse;
         // Calc treats a LET result as a number when a branch returns a logical.
         // Keep the native IF for mixed results involving an omitted position.
-        if (!classifyType && (trueArgument.Start == trueArgument.End || falseArgument.Start == falseArgument.End)
+        var offsetPosition = InnermostMappedCall() is { Name: "OFFSET", Arguments.Count: > 0 };
+        if (!classifyType && !offsetPosition && (trueArgument.Start == trueArgument.End || falseArgument.Start == falseArgument.End)
             && logicalTrue != logicalFalse) { return null; }
         var compact = CompactCalendarBindings(call);
         return Compose(compact) ?? (compact ? null : Compose(true));
