@@ -20,7 +20,7 @@ internal sealed partial class OpenFormula
             operand = generated.Result;
         }
 
-        if (last == first + 1 && token.ReturnsNumericMatrix)
+        if (last == first + 1 && token.MatrixValue == MatrixValueKind.Inverse)
         {
             // A legacy Excel formula can reduce a LET result before TYPE sees it.
             // A successful inverse has numeric entries, including for a 1-by-1 matrix.

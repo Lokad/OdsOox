@@ -183,14 +183,20 @@ internal sealed partial class OpenFormula
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal);
-        var returnsNumericMatrix = call.Name == "MINVERSE";
-        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || returnsNumericMatrix || call.ProductFactor is not null
+        var matrixValue = call.Name switch
+        {
+            "MUNIT" or "MMULT" => MatrixValueKind.Constructed,
+            "MINVERSE" => MatrixValueKind.Inverse,
+            "TRANSPOSE" => MatrixValueKind.Transposed,
+            _ => MatrixValueKind.None
+        };
+        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || matrixValue != MatrixValueKind.None || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference)
         {
             tokens[^1] = tokens[^1] with
             {
-                GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ReturnsNumericMatrix = returnsNumericMatrix, ProductFactor = call.ProductFactor,
-                PresenceStatus = call.PresenceStatus,
+                GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, MatrixValue = matrixValue,
+                ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest
             };
