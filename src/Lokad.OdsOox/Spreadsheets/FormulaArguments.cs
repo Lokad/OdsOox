@@ -679,7 +679,9 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count > 254)
         { return UnsupportedReference("TEXTJOIN exceeds the XLSX limit of 252 text arguments."); }
         if (!ScalarArgument(call, call.Arguments[1])) { return null; }
-        return CheckSingleWorksheetAreas(call, "TEXTJOIN") ? FutureCall("TEXTJOIN", call.Arguments.Select(Argument)) : null;
+        if (!CheckSingleWorksheetAreas(call, "TEXTJOIN")) { return null; }
+        var expression = FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
+        return CompileComposedNative(call, "_xlfn.TEXTJOIN", expression);
     }
 
     private string? CompileConcat(MappedCall call)
@@ -687,13 +689,17 @@ internal sealed partial class OpenFormula
         const int NativeArguments = 253;
         if (!CheckSingleWorksheetAreas(call, "CONCAT")) { return null; }
         var arguments = call.Arguments.Select(argument => argument.Start == argument.End ? "\"\"" : Argument(argument)).ToArray();
-        if (arguments.Length <= NativeArguments) { return FutureCall("CONCAT", arguments); }
-        // Calc accepts up to 255 arguments. Group the initial two or three into
-        // one argument to retain the source order under the native arity limit.
-        var prefix = arguments.Length - NativeArguments + 1;
-        var expression = FutureCall("CONCAT", arguments.Skip(prefix).Prepend(FutureCall("CONCAT", arguments.Take(prefix))));
-        CheckNesting(expression, "CONCAT");
-        return expression;
+        var expression = Render(arguments);
+        if (arguments.Length > NativeArguments) { CheckNesting(expression, "CONCAT"); }
+        return CompileComposedNative(call, "_xlfn.CONCAT", expression, Render, omitted: "\"\"");
+
+        static string Render(string[] values)
+        {
+            if (values.Length <= NativeArguments) { return FutureCall("CONCAT", values); }
+            // Group the initial operands to retain their order under the native arity limit.
+            var prefix = values.Length - NativeArguments + 1;
+            return FutureCall("CONCAT", values.Skip(prefix).Prepend(FutureCall("CONCAT", values.Take(prefix))));
+        }
     }
 
     private string CompileConcatenate(MappedCall call)

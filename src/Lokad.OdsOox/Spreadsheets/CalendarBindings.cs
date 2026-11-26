@@ -38,7 +38,7 @@ internal sealed partial class OpenFormula
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
             || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || IsDistributionFunction(call.Name)
             || ComposesNativeArguments(call.Name)
-            || ComposesNumeralArguments(call.Name) || IsNumeralFunction(call.Name) || IsReferenceQuery(call.Name)
+            || ComposesTextArguments(call.Name) || IsNumeralFunction(call.Name) || IsReferenceQuery(call.Name)
             || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT" || HasMatrixOperands(call.Name)));
 
     private static bool ComposesNativeArguments(string name)
@@ -50,11 +50,11 @@ internal sealed partial class OpenFormula
     private static bool IsNativeReductionFunction(string name)
         => name is "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK" or "PRODUCT" or "SUMSQ";
 
-    private static bool ComposesNumeralArguments(string name)
+    private static bool ComposesTextArguments(string name)
         => name is "LEN" or "EXACT" or "FIND" || IsNativeTextProducer(name);
 
     private static bool IsNativeTextProducer(string name)
-        => name is "LEFT" or "RIGHT" or "MID" or "LOWER" or "UPPER" or "TRIM" or "REPLACE" or "REPT" or "SUBSTITUTE";
+        => name is "LEFT" or "RIGHT" or "MID" or "LOWER" or "UPPER" or "TRIM" or "REPLACE" or "REPT" or "SUBSTITUTE" or Concat or TextJoin;
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));
@@ -404,7 +404,8 @@ internal sealed partial class OpenFormula
         string Literal(LetOperand? source, int index) => source?.Program.LiteralErrorResult ?? (IsLiteralOperandError(call.Arguments[index]) ? "TRUE()" : "FALSE()");
     }
 
-    private string CompileComposedNative(MappedCall call, string name, string original)
+    private string CompileComposedNative(MappedCall call, string name, string original,
+        Func<string[], string>? render, string omitted)
     {
         var arguments = new string[call.Arguments.Count];
         List<LetDeclaration> declarations = [];
@@ -414,15 +415,18 @@ internal sealed partial class OpenFormula
             var argument = call.Arguments[index];
             var generated = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
             if (generated is { } operand) { declarations.AddRange(operand.Program.Declarations); }
-            arguments[index] = generated?.Result ?? TokenText(argument);
+            arguments[index] = generated?.Result ?? (argument.Start == argument.End ? omitted : TokenText(argument));
         }
         if (declarations.Count is > 0 and <= MaxLetBindings)
         {
-            call.GeneratedLet = new(declarations, NativeCall(name, arguments)) { LogicalResult = IsLogicalFunction(name) };
-            usesGeneratedText |= IsNativeTextProducer(name);
+            call.GeneratedLet = new(declarations, render?.Invoke(arguments) ?? NativeCall(name, arguments)) { LogicalResult = IsLogicalFunction(name) };
+            usesGeneratedText |= IsNativeTextProducer(call.Name);
         }
         return original;
     }
+
+    private string CompileComposedNative(MappedCall call, string name, string original)
+        => CompileComposedNative(call, name, original, null, "");
 
     // Calc can display a logical returned by LET as a number.
     private static string AsLogical(string expression) => $"({expression}*1=1)";

@@ -426,8 +426,8 @@ rectangular areas. Unions and three-dimensional ranges require loss permission.
 The editor controls text coercion and result length. `TEXTJOIN` allows a
 rectangular delimiter, scalar skip-empty flag and 252 text arguments. `CONCAT`
 reads rows in order, treats omitted operands as empty text and nests the prefix
-above 253 arguments. `CONCATENATE` keeps native order and can share a `LET` scope
-for generated scalar operands such as `UNICHAR`.
+above 253 arguments. `CONCAT`, `TEXTJOIN` and `CONCATENATE` can share a `LET`
+scope across generated arguments while retaining native operand order.
 
 Scalar text formulas can share a `LET` scope across live `IF` operands, including
 numeric character offsets, concatenation and reductions such as `SUM(LEN(...), LEN(...))`.

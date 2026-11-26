@@ -38,4 +38,39 @@ public sealed class TextFormulaScopeTests
             Assert.Contains(calculation, formula, StringComparison.Ordinal);
         });
     }
+
+    [Fact]
+    public async Task TextJoinComposesItsDelimiterAndFlagAlongsideARange()
+    {
+        const string authored = "COM.MICROSOFT.TEXTJOIN(LEFT(IF([.B1]>3;\"🍑x\";\"😀y\");1);IF([.B1]>3;TRUE();FALSE());[.C1:.D2];\"\")";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "string", "a😀b😀"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+            Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+            Assert.Contains("_xlfn.TEXTJOIN(LEFT(IF(", formula, StringComparison.Ordinal);
+            Assert.EndsWith(",TRUE(),FALSE()),C1:D2,\"\"))", formula, StringComparison.Ordinal);
+            Assert.Equal("a😀b😀", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task ConcatKeepsAnOmittedOperandInsideItsGroupedPrefix()
+    {
+        var suffix = string.Concat(Enumerable.Repeat(";\"x\"", 252));
+        var authored = "COM.MICROSOFT.CONCAT(IF([.B1]>3;\"a\";\"b\");;IF([.B1]>3;\"c\";\"d\")" + suffix + ")";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "string", "bd" + new string('x', 252)), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+            Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+            Assert.Contains("_xlfn.CONCAT(_xlfn.CONCAT(IF(", formula, StringComparison.Ordinal);
+            Assert.Contains("\"b\"),\"\",IF(", formula, StringComparison.Ordinal);
+            Assert.EndsWith("\"d\"))" + suffix.Replace(';', ',') + "))", formula, StringComparison.Ordinal);
+        });
+    }
 }

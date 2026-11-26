@@ -195,7 +195,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
                         "CHOOSE" when InFindOperand() => CompileFindChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
-                        _ when ComposesNativeArguments(call.Name) || ComposesNumeralArguments(call.Name)
+                        TextJoin => CompileTextJoin(call),
+                        Concat => CompileConcat(call),
+                        _ when ComposesNativeArguments(call.Name) || ComposesTextArguments(call.Name)
                             || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
@@ -238,8 +240,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call),
                         XMatch or XLookup => CompileExtendedLookup(call),
-                        TextJoin => CompileTextJoin(call),
-                        Concat => CompileConcat(call),
                         Concatenate => CompileConcatenate(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
                         "DATEVALUE" => CompileDateValue(call),
@@ -566,9 +566,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
                 composedBranch |= function == "CHOOSE" && InFindOperand();
-                composedBranch |= ComposesNumeralArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
+                composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
-                composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesNumeralArguments(function));
+                composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesTextArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
