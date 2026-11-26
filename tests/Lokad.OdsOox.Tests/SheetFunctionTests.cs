@@ -146,8 +146,23 @@ public sealed class SheetFunctionTests
     }
 
     [Theory]
+    [InlineData("SHEET(([.A2]:[.B2]):[.C2])", "MIN(_xlfn.SHEET(A2),_xlfn.SHEET(B2),_xlfn.SHEET(C2))")]
+    [InlineData("2*SHEETS([.A2];[.B2];[.A2];[.C2];[.D2])",
+        "2*SUM(_xlfn.SHEETS(A2),_xlfn.SHEETS(B2),_xlfn.SHEETS(A2),_xlfn.SHEETS(C2),_xlfn.SHEETS(D2))")]
+    public async Task MeasuresRangeEnvelopesAndCountsEveryVariadicReference(string formula, string expected)
+    {
+        using var input = Input(Cell("of:=" + formula, "float", "1"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var expression = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f")).Value;
+            Assert.Contains(expected, expression, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
     [InlineData("SHEET(1;2)", ConversionFailure.InvalidInput)]
     [InlineData("SHEETS([.A2]~[.B2])", ConversionFailure.UnsupportedContent)]
+    [InlineData("SHEETS(IF(TRUE();[.A2]:[.B2];[.C2]);[.D2])", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEET(IFERROR([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]
     [InlineData("SHEETS(IFNA([.A2:.B2];[.C2]))", ConversionFailure.UnsupportedContent)]
     public async Task RejectsMalformedCallsAndUnqualifiedReferenceSelections(string formula, ConversionFailure failure)

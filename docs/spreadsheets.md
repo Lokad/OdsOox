@@ -503,10 +503,14 @@ a reference or, with no argument, the workbook. Indexes, counts and lookups
 exclude generated helper sheets even after tabs move. Three-dimensional
 references follow the editor's endpoint updates when sheets move.
 Invalid types and missing names return `#VALUE!`. Operand errors propagate.
+`:` ranges used as complete arguments follow the outermost live reference
+endpoints, including across sheets. Calc's multi-argument `SHEETS` form adds
+each authored span count, including repetitions and overlaps.
 In scalar formulas, `IFERROR` and `IFNA` can select a cell, area or name for
 either function, including through scalar `IF` and `CHOOSE` branches. The
-primary error test needs a statically known scalar. Explicit reference operators,
-array error tests and primary operands with unknown extent require loss permission.
+primary error test needs a statically known scalar. Explicit intersections,
+reference lists, array error tests and primary operands with unknown extent
+require loss permission.
 
 #### Arithmetic and rounding
 

@@ -302,7 +302,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (consumer is { Name: "UNICODE" or "N" or "T" })
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && consumer is { Name: "SHEET" or "SHEETS" })
-                { return Unsupported(consumer.Name + " requires bracketed references. Explicit reference operators have no qualified mapping."); }
+                {
+                    if (c != ':')
+                    { return Unsupported(consumer.Name + " requires bracketed references. Explicit reference operators have no qualified mapping."); }
+                    consumer.HasExplicitSheetRange = true;
+                }
+                else if (c is '~' or ':' or '!' && InSheetReferenceBranch()
+                    && frames.FindLast(static frame => IsSheetFunction(frame.Mapped?.Name)).Mapped is { } sheetQuery)
+                { sheetQuery.HasNestedSheetReferenceOperator = true; }
                 if (consumer is not null && IsNumeralFunction(consumer.Name) && c is ':' or '!' && !ReducesArea())
                 { return Unsupported(consumer.Name + " requires bracketed areas. Explicit range and intersection operators have no qualified mapping."); }
                 if (consumer is not null && InFormulaPresenceBranch())
@@ -887,7 +894,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
-                && call.Name is not ("IF" or "CHOOSE" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
+                && call.Name is not ("IF" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup)
                 && call.Arguments.Count == (IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));

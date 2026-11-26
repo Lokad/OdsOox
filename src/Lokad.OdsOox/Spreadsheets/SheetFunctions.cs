@@ -168,6 +168,8 @@ internal sealed partial class OpenFormula
     private string? CompileSheetFunction(MappedCall call)
     {
         var count = call.Name == "SHEETS";
+        if (call.HasExplicitSheetRange || count && call.Arguments.Count > 1)
+        { return CompileSheetSpanQuery(call, count); }
         var native = "_xlfn." + call.Name;
         var omitted = call.Arguments is [{ Start: var start, End: var end }] && start == end;
         if (count && omitted)
@@ -202,36 +204,21 @@ internal sealed partial class OpenFormula
         {
             // Calc can dereference a computed reference when assigning a LET variable.
             // Try the native call on the original operand and classify errors only on failure.
-            for (var tokenIndex = first; tokenIndex < last; tokenIndex++)
-            {
-                var candidate = tokens[tokenIndex];
-                var unsupported = candidate.SheetSelection is { } projectedSelection
-                    ? last != first + 1 || projectedSelection.Program is null
-                    : candidate.MayReturnReference && (candidate.Text.StartsWith("IFERROR(", StringComparison.Ordinal)
-                        || candidate.Text.StartsWith("_xlfn.IFNA(", StringComparison.Ordinal));
-                if (unsupported)
-                { return UnsupportedReference(call.Name + " has no qualified mapping for this IFERROR or IFNA reference selection."); }
-            }
-            var selection = token.SheetSelection?.Program is { } program ? new LetOperand(program, false) : GeneratedLetOperand(argument);
-            if (selection is { } projected)
+            if (HasUnqualifiedSheetSelection(first, last)) { return UnqualifiedSheetSelection(call); }
+            if (GeneratedSheetOperand(argument) is { } projected)
             {
                 // Lift the selector's existing bindings, while leaving its
                 // reference-producing result in the native functions' arguments.
-                foreach (var declaration in projected.Program.Declarations)
-                {
-                    context.CancellationToken.ThrowIfCancellationRequested();
-                    scope.BindName(declaration.Name, declaration.Value);
-                }
-                var reference = projected.Result;
+                var reference = LiftSheetReference(scope, projected);
                 if (token.SheetSelection is not null || projected.Program.Declarations.Count <= MaxLetBindings - (count ? 3 : 2))
                 { return BoundReference(reference, shareError: true); }
-                return Finish($"IFERROR({UnboundReference(reference)},{ReferenceError(reference)})");
+                return Finish($"IFERROR({UnboundReference(reference)},{ReferenceError(reference, "#VALUE!")})");
             }
 
             if (operand.Contains(LetOpen, StringComparison.Ordinal))
             {
                 var fallback = scope.Bind("fallback", operand);
-                var error = scope.Finish(ReferenceError(fallback), logical: false, out _);
+                var error = scope.Finish(ReferenceError(fallback, "#VALUE!"), logical: false, out _);
                 var unbound = $"IFERROR({UnboundReference(operand)},{error})";
                 CheckNesting(unbound, call.Name);
                 return unbound;
@@ -251,17 +238,11 @@ internal sealed partial class OpenFormula
         string BoundReference(string reference, bool shareError)
         {
             var nativeValue = scope.Bind("result", $"{native}({reference})");
-            string result;
-            if (count)
-            {
-                var firstSheet = scope.Bind("first", $"IF({nativeValue}=1,1,_xlfn.SHEET({reference}))");
-                result = $"IF({nativeValue}=1,1,{AuthoredSpan(firstSheet, nativeValue)})";
-            }
-            else { result = ExcludeGeneratedSheet(nativeValue); }
+            var result = count ? AuthoredCount(scope, "first", reference, nativeValue, includeZero: false) : ExcludeGeneratedSheet(nativeValue);
             // Only the native call needs a reference. The error path examines
             // the selected value, so it can share a binding after lookup fails.
             var error = shareError ? scope.Bind("fallback", $"IF(ISERROR({nativeValue}),{reference},0)") : reference;
-            return Finish($"IFERROR({result},{ReferenceError(error)})");
+            return Finish($"IFERROR({result},{ReferenceError(error, "#VALUE!")})");
         }
 
         string Finish(string result)
@@ -274,8 +255,6 @@ internal sealed partial class OpenFormula
         string ExcludeGeneratedSheet(string index)
             => $"IF(ISNUMBER(MATCH({index},{GeneratedSheetIndicesName},0)),#VALUE!,{AuthoredIndex(index)})";
 
-        static string ReferenceError(string value) => $"IF(ISERROR({value}),{value},#VALUE!)";
-
         string UnboundReference(string reference)
         {
             var value = $"{native}({reference})";
@@ -283,6 +262,44 @@ internal sealed partial class OpenFormula
             var firstSheet = $"_xlfn.SHEET({reference})";
             return $"IF({value}=1,1,{AuthoredSpan(firstSheet, value)})";
         }
+    }
+
+    private bool HasUnqualifiedSheetSelection(int first, int last)
+    {
+        for (var index = first; index < last; index++)
+        {
+            var token = tokens[index];
+            if (token.SheetSelection is { } selection ? last != first + 1 || selection.Program is null
+                : token.MayReturnReference && (token.Text.StartsWith("IFERROR(", StringComparison.Ordinal)
+                    || token.Text.StartsWith("_xlfn.IFNA(", StringComparison.Ordinal)))
+            { return true; }
+        }
+        return false;
+    }
+
+    private string? UnqualifiedSheetSelection(MappedCall call)
+        => UnsupportedReference(call.Name + " has no qualified mapping for this IFERROR or IFNA reference selection.");
+
+    private LetOperand? GeneratedSheetOperand((int Start, int End) argument)
+        => SheetOperand(argument)?.Program is { } program ? new(program, false) : GeneratedLetOperand(argument);
+
+    private string LiftSheetReference(LetScope scope, LetOperand operand)
+    {
+        foreach (var declaration in operand.Program.Declarations)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            scope.BindName(declaration.Name, declaration.Value);
+        }
+        return operand.Result;
+    }
+
+    private static string ReferenceError(string value, string invalid) => $"IF(ISERROR({value}),{value},{invalid})";
+
+    private string AuthoredCount(LetScope scope, string stem, string reference, string size, bool includeZero)
+    {
+        var small = includeZero ? $"{size}<=1" : $"{size}=1";
+        var first = scope.Bind(stem, $"IF({small},1,_xlfn.SHEET({reference}))");
+        return $"IF({small},{(includeZero ? size : "1")},{AuthoredSpan(first, size)})";
     }
 
     private string AuthoredIndex(string index)
