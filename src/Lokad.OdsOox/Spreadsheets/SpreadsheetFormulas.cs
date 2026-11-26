@@ -21,6 +21,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
     public bool HasCells { get; private set; }
     public bool NeedsUnicodeTextPositions => compiler.NeedsUnicodeTextPositions;
     public bool UsesNumberCodePoints { get; private set; }
+    public WorksheetFormulaFeatures WorksheetFeatures { get; private set; }
 
     public async Task ReadCalculationSettingsAsync(XmlPart xml)
     {
@@ -140,6 +141,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         if (earlyCalendar) { CalendarConflict(); }
         HasCells = true;
         UsesNumberCodePoints |= parsed.UsesNumberCodePoints;
+        WorksheetFeatures |= parsed.WorksheetFeatures;
         return parsed with { Matrix = matrix };
     }
 
@@ -206,6 +208,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
                 if (formula is { } compiled)
                 {
                     UsesNumberCodePoints |= compiled.UsesNumberCodePoints;
+                    WorksheetFeatures |= compiled.WorksheetFeatures;
                     if (compiler.RelativeBaseSheet is { } basis) { RequireBase(basis); }
                     strings = checked(strings + compiled.Expression.Length * 4L);
                     Admit();

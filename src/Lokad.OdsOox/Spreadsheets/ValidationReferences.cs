@@ -28,7 +28,8 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
         }
     }
 }
-internal readonly record struct CompiledValidationFormula(string Expression, bool UsesNumberCodePoints, ValidationListRange? ListRange);
+internal readonly record struct CompiledValidationFormula(string Expression, bool UsesNumberCodePoints,
+    WorksheetFormulaFeatures WorksheetFeatures, ValidationListRange? ListRange);
 
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
 {
@@ -41,6 +42,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public bool? PredicateAllowEmpty { get; } = predicateAllowEmpty;
     public ReferencedValidationSource? Parent { get; set; }
     public bool UsesNumberCodePoints { get; set; }
+    public WorksheetFormulaFeatures WorksheetFeatures { get; set; }
 }
 
 internal sealed partial class SpreadsheetValidations
@@ -48,6 +50,19 @@ internal sealed partial class SpreadsheetValidations
     private readonly List<ReferencedValidationSource> references = [];
     private bool referencesPrepared;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
+    public WorksheetFormulaFeatures WorksheetFeatures
+    {
+        get
+        {
+            var features = WorksheetFormulaFeatures.None;
+            foreach (var reference in references)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (reference.Used) { features |= reference.WorksheetFeatures; }
+            }
+            return features;
+        }
+    }
 
     private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis)
     {
@@ -155,6 +170,7 @@ internal sealed partial class SpreadsheetValidations
         var expression = compiled?.Expression;
         if (expression is not null) { Retain(expression.Length + (compiled?.ListRange?.Sheet?.Length ?? 0)); }
         reference.UsesNumberCodePoints = compiled?.UsesNumberCodePoints == true;
+        reference.WorksheetFeatures = compiled?.WorksheetFeatures ?? WorksheetFormulaFeatures.None;
         reference.ListRange = compiled?.ListRange;
         reference.Expression = expression; reference.PendingExpression = null;
         characters = checked(characters - sourceLength);
@@ -297,7 +313,7 @@ internal sealed partial class OpenFormula
                 return null;
             }
             var list = kind == ValidationFormulaKind.ListReference && end == start + 1 ? ListRange(tokens[start].Area) : null;
-            return new(expression.Expression, expression.UsesNumberCodePoints, list);
+            return new(expression.Expression, expression.UsesNumberCodePoints, expression.WorksheetFeatures, list);
         }
         finally { validationRange = false; validationScalar = false; validationDateExpression = false; validationName = null; }
     }
@@ -326,7 +342,7 @@ internal sealed partial class OpenFormula
         return consumer >= 0 && (frames[consumer].Mapped is { } aggregate
             && (IsSequenceAggregate(aggregate.Name) || IsPairedStatistic(aggregate.Name) || IsStatisticDataArgument(aggregate)
                 || IsCriteriaFunction(aggregate.Name)
-                || aggregate.Name == "ISREF"
+                || aggregate.Name == "ISREF" || IsSheetFunction(aggregate.Name)
                 || aggregate.Name == "INDEX" && aggregate.Arguments.Count == 0
                 || aggregate.Name == "SUBTOTAL" && aggregate.Arguments.Count != 0
                 || aggregate.Name == TextJoin && aggregate.Arguments.Count != 1 || aggregate.Name == Concat || IsExtendedLookupVector(aggregate))

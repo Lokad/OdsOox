@@ -6,6 +6,7 @@ namespace Lokad.OdsOox;
 internal readonly record struct CellFormula(string Expression, bool Recalculate, bool Array)
 {
     public bool UsesNumberCodePoints { get; init; }
+    public WorksheetFormulaFeatures WorksheetFeatures { get; init; }
     public MatrixExtent? Matrix { get; init; }
 }
 internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
@@ -39,6 +40,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool usesSearch;
     private bool usesGeneratedText;
     private bool usesNumberCodePoints;
+    private WorksheetFormulaFeatures worksheetFeatures;
     private bool expandedNumbers;
     private bool namedDefinition;
     private string? baseAddress;
@@ -81,6 +83,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         usesSearch = false;
         usesGeneratedText = false;
         usesNumberCodePoints = false;
+        worksheetFeatures = WorksheetFormulaFeatures.None;
         expandedNumbers = false;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
@@ -205,6 +208,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "CLEAN" => CompileClean(call),
                         "NUMBERVALUE" => CompileNumberValue(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
+                        "SHEET" or "SHEETS" => CompileSheetFunction(call),
                         "TYPE" => CompileType(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call),
@@ -295,6 +299,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("CONCAT requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "UNICODE" or "N" or "T" })
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
+                if (c is '~' or ':' or '!' && consumer is { Name: "SHEET" or "SHEETS" })
+                { return Unsupported(consumer.Name + " requires bracketed references. Explicit reference operators have no qualified mapping."); }
                 if (consumer is not null && IsNumeralFunction(consumer.Name) && c is ':' or '!' && !ReducesArea())
                 { return Unsupported(consumer.Name + " requires bracketed areas. Explicit range and intersection operators have no qualified mapping."); }
                 if (consumer is not null && InFormulaPresenceBranch())
@@ -486,7 +492,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT"
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function)
-                    || IsNumeralFunction(function);
+                    || IsNumeralFunction(function) || IsSheetFunction(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -561,9 +567,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (deferredIndexCharacters > 0 && (characters > MaxFormulaLength || tokens.Exists(static token => token is { IndexComparison: not null, Text.Length: 0 }))
             && ComposeIndexComparisons(out var indexArray) is { } indexFormula)
-        { return new(indexFormula, recalculate, WritesArrayFormula || indexArray); }
+        { return new(indexFormula, recalculate, WritesArrayFormula || indexArray) { WorksheetFeatures = worksheetFeatures }; }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
-        { return new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons); }
+        { return new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons) { WorksheetFeatures = worksheetFeatures }; }
         if (characters > MaxFormulaLength && deferredDateValueCharacters == 0)
         { Limit("A formula exceeds the XLSX 8192-character bound."); }
         if (usesGeneratedText) { ComposeTextConcatenation(0); }
@@ -588,7 +594,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
         if (formula.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
-        return new(formula, recalculate, WritesArrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
+        return new(formula, recalculate, WritesArrayFormula)
+        {
+            UsesNumberCodePoints = usesNumberCodePoints,
+            WorksheetFeatures = worksheetFeatures
+        };
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
         void RecordMatrixSiblingArea(bool direct)
@@ -743,6 +753,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             var enclosing = frames.FindLast(static frame => HasMatrixOperands(frame.Mapped?.Name)).Mapped;
             if (enclosing is not null)
             { return UnsupportedReference("A relative reference in a defined " + enclosing.Name + " expression has no qualified mapping."); }
+            if (IsSheetFunction(consumer?.Name)) { area = new(first.Value, inheritedEnd); }
             return NamedReference(first.Value, inheritedEnd, split >= 0);
         }
         if (mappedFunctions != 0 || InComparisonIndexSource()) { area = new(first.Value, inheritedEnd); }

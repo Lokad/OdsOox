@@ -96,18 +96,20 @@ internal sealed partial class SpreadsheetValidations
         context.Sheet = null; return sourceSheets;
     }
 
-    public async Task WriteSourceAsync(XmlWriter writer, ValidationSourceSheet source)
+    public async Task WriteSourceAsync(XmlWriter writer, ValidationSourceSheet source, GeneratedSheetIndices? indices)
     {
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         await writer.WriteStartElementAsync(null, "worksheet", main).ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "sheetData", main).ConfigureAwait(false);
+        var lastRow = 0;
         for (var i = source.FirstList; i <= source.LastList; i++)
         {
             var list = lists[i]; if (!list.Used) { continue; }
             for (var j = 0; j < list.Entries.Count; j++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                var row = (list.FirstRow + j).ToString(CultureInfo.InvariantCulture);
+                lastRow = list.FirstRow + j;
+                var row = lastRow.ToString(CultureInfo.InvariantCulture);
                 await writer.WriteStartElementAsync(null, "row", main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, row).ConfigureAwait(false);
                 await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
@@ -120,9 +122,11 @@ internal sealed partial class SpreadsheetValidations
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
+                if (indices is not null) { await indices.WriteCellAsync(writer, lastRow).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }
+        if (indices is not null) { await indices.WriteRemainingRowsAsync(writer, lastRow).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

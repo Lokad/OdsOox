@@ -13,7 +13,7 @@ internal static class NumberCodePoints
     private const int DigitsPerDecade = 9;
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    public static async Task WriteAsync(XmlWriter writer, ConversionContext context)
+    public static async Task WriteAsync(XmlWriter writer, ConversionContext context, GeneratedSheetIndices? indices)
     {
         await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "sheetData", Main).ConfigureAwait(false);
@@ -25,8 +25,10 @@ internal static class NumberCodePoints
             await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
             await writer.WriteElementStringAsync(null, "v", Main, Threshold(index).ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            if (indices is not null) { await indices.WriteCellAsync(writer, index + 1).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        if (indices is not null) { await indices.WriteRemainingRowsAsync(writer, Rows).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

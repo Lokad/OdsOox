@@ -387,19 +387,26 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         var authoredSheets = workbook.Names.Count;
         var validationSources = validations.PrepareSources(workbook);
         var sheets = workbook.Names;
-        foreach (var source in validationSources)
-        {
-            await WritePartAsync("xl/worksheets/sheet" + Invariant(source.Index) + ".xml",
-                writer => validations.WriteSourceAsync(writer, source)).ConfigureAwait(false);
-        }
         int? codePointSheet = null;
         if (formulas.UsesNumberCodePoints || validations.UsesNumberCodePoints)
         {
             var candidate = 1;
             codePointSheet = workbook.AddAuxiliary(NumberCodePoints.SheetPrefix, ref candidate);
             context.Sheet = null;
-            await WritePartAsync("xl/worksheets/sheet" + Invariant(codePointSheet.Value) + ".xml",
-                writer => NumberCodePoints.WriteAsync(writer, context)).ConfigureAwait(false);
+        }
+        var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;
+        var generatedSheetCount = sheets.Count - authoredSheets;
+        var needsIndices = worksheetFeatures.HasFlag(WorksheetFormulaFeatures.NameLookup);
+        var indices = needsIndices && generatedSheetCount != 0 ? new GeneratedSheetIndices(sheets, authoredSheets, context) : null;
+        foreach (var source in validationSources)
+        {
+            await WritePartAsync("xl/worksheets/sheet" + Invariant(source.Index) + ".xml",
+                writer => validations.WriteSourceAsync(writer, source, source.Index == authoredSheets + 1 ? indices : null)).ConfigureAwait(false);
+        }
+        if (codePointSheet is { } codePointIndex)
+        {
+            await WritePartAsync("xl/worksheets/sheet" + Invariant(codePointIndex) + ".xml",
+                writer => NumberCodePoints.WriteAsync(writer, context, codePointIndex == authoredSheets + 1 ? indices : null)).ConfigureAwait(false);
         }
         await WritePartAsync("xl/workbook.xml", async writer =>
         {
@@ -472,13 +479,17 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
             if (codePointSheet is { } numberSheet)
             {
-                if (!definitionsStarted) { await writer.WriteStartElementAsync(null, "definedNames", Main).ConfigureAwait(false); definitionsStarted = true; }
-                await writer.WriteStartElementAsync(null, "definedName", Main).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "name", null, NumberCodePoints.DefinedName).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false);
-                await writer.WriteStringAsync("'" + sheets[numberSheet - 1] + "'!$A$1:$A$" + Invariant(NumberCodePoints.Rows)).ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                var range = OpenFormula.QuoteSheet(sheets[numberSheet - 1]) + "!$A$1:$A$" + Invariant(NumberCodePoints.Rows);
+                await WriteGeneratedNameAsync(NumberCodePoints.DefinedName, range).ConfigureAwait(false);
             }
+            if (worksheetFeatures.HasFlag(WorksheetFormulaFeatures.WorkbookCount))
+            { await WriteGeneratedNameAsync(OpenFormula.GeneratedSheetCountName, Invariant(generatedSheetCount)).ConfigureAwait(false); }
+            if (needsIndices)
+            {
+                var range = indices is null ? "0" : OpenFormula.QuoteSheet(sheets[authoredSheets]) + "!$B$1:$B$" + Invariant(generatedSheetCount);
+                await WriteGeneratedNameAsync(OpenFormula.GeneratedSheetIndicesName, range).ConfigureAwait(false);
+            }
+
             for (var index = 0; index < sheets.Count; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -539,6 +550,16 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+            async Task WriteGeneratedNameAsync(string name, string expression)
+            {
+                if (!definitionsStarted) { await writer.WriteStartElementAsync(null, "definedNames", Main).ConfigureAwait(false); definitionsStarted = true; }
+                await writer.WriteStartElementAsync(null, "definedName", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "name", null, name).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false);
+                await writer.WriteStringAsync(expression).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
         }).ConfigureAwait(false);
         await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, settings.GridColors, context).WriteAsync).ConfigureAwait(false);
         foreach (var part in properties.Parts)
