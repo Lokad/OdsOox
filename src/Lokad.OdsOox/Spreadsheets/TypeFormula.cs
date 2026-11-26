@@ -11,6 +11,12 @@ internal sealed partial class OpenFormula
         var area = last == first + 1 ? token.Area : null;
         if (area is not null && !SameWorksheet(area))
         { return UnsupportedReference("TYPE cannot dereference an area across multiple worksheets."); }
+        if (last == first + 1 && token.ConditionalType is { } conditional
+            && RenderCombinedScope(conditional, call.PrefixLength, call.Name) is { } typedConditional)
+        {
+            call.GeneratedLet = conditional;
+            return typedConditional;
+        }
 
         var scope = CalendarScope(call, "Type");
         var operand = Argument(argument);
@@ -27,6 +33,15 @@ internal sealed partial class OpenFormula
             var matrixType = scope.Finish(call, $"IF(ISERROR(INDEX({operand},1,1)),16,64)");
             CheckNesting(matrixType, call.Name);
             return matrixType;
+        }
+
+        var logical = IsLogicalTypeOperand(first, last);
+        if (area is null && !token.MayReturnReference && (logical || ArrayOperandProducesValues(argument)))
+        {
+            var valueClassification = ClassifyTypeValue(scope, operand, logical);
+            var valueType = scope.Count == 0 ? valueClassification : scope.Finish(call, valueClassification);
+            CheckNesting(valueType, call.Name);
+            return valueType;
         }
 
         var scalarType = ScalarType(operand);
@@ -59,11 +74,83 @@ internal sealed partial class OpenFormula
         // Calc returns 8 for a reference to a formula cell. That reference
         // still supplies its evaluated value to the ordinary type predicates.
         // Inspect the reference directly so Calc retains its logical type.
-        var kind = scope.Bind("kind", classification);
-        var formula = scope.Finish(call, $"IF({kind}=8,{scalarType},{kind})");
+        var formula = scope.Finish(call, ClassifyTypeReference(scope, classification, scalarType));
         CheckNesting(formula, call.Name);
         return formula;
-
-        static string ScalarType(string value) => $"IF(ISLOGICAL({value}),4,IF(ISTEXT({value}),2,1))";
     }
+
+    private static string ScalarType(string value) => $"IF(ISLOGICAL({value}),4,IF(ISTEXT({value}),2,1))";
+
+    private static string ClassifyTypeReference(LetScope scope, string classification, string asScalar)
+    {
+        var kind = scope.Bind("kind", classification);
+        return $"IF({kind}=8,{asScalar},{kind})";
+    }
+
+    private static string ClassifyTypeValue(LetScope scope, string operand, bool logical)
+    {
+        var type = $"TYPE({operand})";
+        if (!logical) { return type; }
+        // Calc can classify a computed logical as numeric. Keep the
+        // OpenFormula type while retaining the native array and error codes.
+        var kind = scope.Bind("kind", type);
+        return $"IF({kind}=1,4,{kind})";
+    }
+
+    private LetProgram? ClassifyConditionalType(MappedCall call)
+    {
+        var arguments = call.Arguments;
+        if (arguments.Count != 3 || arguments.Any(argument => argument.Start == argument.End)
+            || !IsCalcScalarArgument(arguments[0])) { return null; }
+        var yes = ReadArm(arguments[1], "yes");
+        var no = ReadArm(arguments[2], "no");
+        if (yes is null || no is null) { return null; }
+        var predicate = GeneratedLetOperand(arguments[0]) ?? GeneratedLetArithmetic(arguments[0]);
+        return ComposeConditional(call, predicate, yes, no, classifyType: true);
+
+        LetOperand? ReadArm((int Start, int End) argument, string name)
+        {
+            var (first, last) = Unwrap(argument);
+            if (last == first + 1 && tokens[first].ConditionalType is { } conditional) { return new(conditional, false); }
+            var logical = IsLogicalTypeOperand(first, last);
+            var cell = last == first + 1 && tokens[first].ScalarCell;
+            if (!cell && !logical && !ArrayOperandProducesValues(argument)) { return null; }
+            var scope = new LetScope(CalendarPrefix(call, "_xlpm.ct.", nested: true) + name + ".", nested: true);
+            var value = Argument(argument);
+            if (!cell && (GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument)) is { } generated)
+            {
+                foreach (var binding in generated.Program.Declarations) { scope.BindName(binding.Name, binding.Value); }
+                value = generated.Result;
+            }
+            var classification = cell ? ClassifyTypeReference(scope, $"TYPE({value})", ScalarType(value))
+                : ClassifyTypeValue(scope, value, logical);
+            scope.Finish(classification, logical: false, out var program);
+            return program is null ? null : new(program, false);
+        }
+    }
+
+    private bool IsLogicalTypeOperand(int first, int last)
+    {
+        var token = tokens[first];
+        if (token.Before || tokens[last - 1].After) { return false; }
+        if (last == first + 1) { return token.ReturnsLogical || token.ScalarComparison; }
+        if (ReadScalarResult(first, last) == ScalarResult.Logical) { return true; }
+        var predicate = token.Text.EndsWith('(') && IsLogicalFunction(token.Text.AsSpan(0, token.Text.Length - 1));
+        var depth = 0;
+        for (var index = first; index < last; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var text = tokens[index].Text;
+            if (text.EndsWith('(')) { depth++; }
+            else if (text == ")") { depth--; }
+            else if (depth == 0 && text is "=" or "<>" or "<" or "<=" or ">" or ">=") { return true; }
+            if (predicate && depth == 0) { predicate = index == last - 1; }
+        }
+        return predicate;
+    }
+
+    private static bool IsLogicalFunction(ReadOnlySpan<char> name)
+        => name is "TRUE" or "FALSE" or "AND" or "OR" or "NOT" or "XOR" or "EXACT" or "ISBLANK" or "ISERROR"
+            or "ISERR" or "ISNA" or "ISNUMBER" or "ISTEXT" or "ISNONTEXT" or "ISLOGICAL" or "ISFORMULA" or "ISREF"
+            or "ISEVEN" or "ISODD";
 }

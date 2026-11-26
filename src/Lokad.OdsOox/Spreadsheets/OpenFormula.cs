@@ -195,6 +195,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
                         _ when ComposesNativeArguments(call.Name) || ComposesNumeralArguments(call.Name)
+                            || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
@@ -523,9 +524,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
+                var typeOperand = frames.Exists(static frame => frame.Mapped?.Name == "TYPE");
                 var ordinaryIndex = function == "INDEX" ? ReadWorksheetIndexUse() : WorksheetIndexUse.Native;
                 var mappedIndex = function == "INDEX" && (ordinaryIndex != WorksheetIndexUse.Native || InScalarIndexContext()
-                    || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 } || IsCashFlowProjection(InnermostMappedCall()) || InArrayCalculation()
+                    || typeOperand || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 }
+                    || IsCashFlowProjection(InnermostMappedCall()) || InArrayCalculation()
                     && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
                 var financeIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
@@ -552,6 +555,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= ComposesNumeralArguments(function) && HasNumeralSyntax();
+                composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesNumeralArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative
                     ? new MappedCall(function, tokens.Count, callSequence, characters) { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
@@ -1035,6 +1039,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReturnsText { get; init; }
         public int? AuthoredTextLength { get; init; }
         public int? TextSplitLengthBound { get; init; }
+        public bool ReturnsLogical { get; init; }
+        public LetProgram? ConditionalType { get; init; }
         public bool MaterializedValues { get; init; }
         public MatrixValueKind MatrixValue { get; init; }
         public bool SortReturnsNumeric { get; init; }

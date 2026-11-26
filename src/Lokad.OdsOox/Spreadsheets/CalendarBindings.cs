@@ -272,13 +272,19 @@ internal sealed partial class OpenFormula
             whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]);
         }
         if (predicate is null && (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0]))) { return original; }
-        var requiredBindings = 1 + (predicate?.Program.Declarations.Count ?? 0) + BranchBindings(whenTrue) + BranchBindings(whenFalse);
-        if (requiredBindings > MaxLetBindings) { return original; }
-
-        var sheetSelection = InReferenceQueryBranch() && !InArrayCalculation();
-        var compact = CompactCalendarBindings(call);
-        call.GeneratedLet = Compose(compact) ?? (compact ? null : Compose(true));
+        call.GeneratedLet = ComposeConditional(call, predicate, whenTrue, whenFalse, classifyType: false);
         return original;
+    }
+
+    private LetProgram? ComposeConditional(MappedCall call, LetOperand? predicate, LetOperand? whenTrue, LetOperand? whenFalse,
+        bool classifyType)
+    {
+        var requiredBindings = 1 + (predicate?.Program.Declarations.Count ?? 0) + BranchBindings(whenTrue) + BranchBindings(whenFalse);
+        if (requiredBindings > MaxLetBindings) { return null; }
+
+        var sheetSelection = !classifyType && InReferenceQueryBranch() && !InArrayCalculation();
+        var compact = CompactCalendarBindings(call);
+        return Compose(compact) ?? (compact ? null : Compose(true));
 
         static int BranchBindings(LetOperand? branch) => branch is { } value ? value.Program.Declarations.Count + 1 : 0;
 
@@ -293,12 +299,14 @@ internal sealed partial class OpenFormula
             var chosen = Branch(whenTrue, call.Arguments[1], "1");
             var alternate = Branch(whenFalse, call.Arguments[2], "0");
             var result = "IF(" + selection + "," + chosen + "," + alternate + ")";
+            if (classifyType) { result = $"IFERROR({result},16)"; }
             return LetOpen.Length + declarations.Sum(d => d.Name.Length + d.Value.Length + 2) + result.Length + 1 <= MaxFormulaLength
                 ? new(declarations, result) : null;
 
             string Branch(LetOperand? operand, (int Start, int End) argument, string selected)
             {
                 if (operand is not { } branch) { return Argument(argument); }
+                if (classifyType && branch.Program.Declarations.Count == 0) { return branch.Result; }
                 var guard = prefix + (shortNames ? "b" : "branch") + selected;
                 // An invalid predicate selects neither branch and still reaches the
                 // final IF as its original error.

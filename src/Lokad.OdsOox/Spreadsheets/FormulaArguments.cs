@@ -168,6 +168,11 @@ internal sealed partial class OpenFormula
             && IsFinanceIndexSelection(call);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeMatrix || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
+        var typeOperand = frames.Exists(static frame => frame.Mapped?.Name == "TYPE");
+        var conditionalType = call.Name == "IF" && typeOperand
+            ? ClassifyConditionalType(call) : null;
+        var valueIndex = call.Name == "INDEX" && typeOperand && ArrayOperandProducesValues(call.Arguments[0]);
+        if (valueIndex) { mayReturnReference = false; }
         string? referenceTest = null;
         var (sheetSelection, scalarSheetSelector, singleSheetSelector) = CompileSheetSelection(call);
         if (mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer)
@@ -190,7 +195,7 @@ internal sealed partial class OpenFormula
             && call.Name is not ("SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK"
                 or "PRODUCT" or "SUMSQ" or "SUMPRODUCT" or "ROWS" or "COLUMNS" or "TYPE" or "MDETERM")
             && extent != (1, 1) && call.Arguments.Any(HasCalcArrayArgument);
-        var branchValues = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
+        var branchValues = valueIndex || call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
             && frames.Exists(static frame => frame.Mapped?.Name is HStack or VStack or ToCol or ToRow or WrapCols or WrapRows)
             && call.Arguments.Count >= 2 && call.Arguments.Skip(call.Name is "IF" or "CHOOSE" ? 1 : 0).All(ArrayOperandProducesValues);
         var delimiterBranchText = frames.Exists(static frame => frame.Mapped?.Name is TextBefore or TextAfter or TextSplit)
@@ -217,6 +222,7 @@ internal sealed partial class OpenFormula
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "CHAR" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal) || delimiterBranchText;
+        var returnsLogical = typeOperand && IsLogicalFunction(call.Name);
         var matrixValue = call.Name switch
         {
             "MUNIT" or "MMULT" or "FREQUENCY" or Sequence or Sort or Unique or Take or Drop or Expand
@@ -226,14 +232,15 @@ internal sealed partial class OpenFormula
             "TRANSPOSE" => MatrixValueKind.Transposed,
             _ => MatrixValueKind.None
         };
-        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
+        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || returnsLogical || conditionalType is not null
+            || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference || branchValues)
         {
             tokens[^1] = tokens[^1] with
             {
                 GeneratedLet = call.GeneratedLet, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
                 SingleSheetSelector = singleSheetSelector,
-                ReturnsText = returnsText, TextSplitLengthBound = splitTextBound,
+                ReturnsText = returnsText, ReturnsLogical = returnsLogical, ConditionalType = conditionalType, TextSplitLengthBound = splitTextBound,
                 MaterializedValues = branchValues, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
                 SortReturnsNumeric = call.SortReturnsNumeric,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,

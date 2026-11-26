@@ -477,10 +477,11 @@ position contributes false. Ordinary argument arithmetic uses scalar intersectio
 `ERROR.TYPE` classifies the seven standard errors and returns `#N/A` for other
 values. Direct multi-cell areas, unions and `ORG.OPENOFFICE.ERRORTYPE` require loss
 permission. `TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors
-and 64 for arrays. Formula references use their evaluated type. Scalar areas
-intersect the caller or return `#VALUE!` on a miss. Direct unions and multi-sheet
-ranges require loss permission. Calc can repeat an array type code in `SUMPRODUCT`
-where Excel uses one scalar code.
+and 64 for arrays. Computed predicates retain their logical type, including
+inside supported scalar `IF` branches. Formula references use their evaluated
+type. Scalar areas intersect the caller or return `#VALUE!` on a miss. Direct
+unions and multi-sheet ranges require loss permission. Calc can repeat an
+array type code in `SUMPRODUCT` where Excel uses one scalar code.
 
 `N` keeps numbers, maps logicals to 1/0 and returns zero for text and blanks.
 `T` keeps text and returns empty text for numbers, logicals and blanks. Both
