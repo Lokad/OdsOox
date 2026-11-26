@@ -364,8 +364,10 @@ positive after Calc's near-integer rounding. Direct reference and literal
 coercion errors follow Calc's reverse argument order.
 
 Authored arrays preserve their fixed rectangles and saved values. Live Boolean
-results become 1 or 0 in the rectangle. `SUM` in an authored array and
-`SUMPRODUCT` count Boolean cells reached through `OFFSET` and ignore text.
+results become 1 or 0 in the rectangle. Calc can retain empty-cell behavior when
+the array selects a physical blank. Excel recalculates that result as numeric
+zero. `SUM` in an authored array and `SUMPRODUCT` count Boolean cells reached
+through `OFFSET` and ignore text.
 Arrays and `SUMPRODUCT` return a value error for invalid geometry and preserve
 errors in valid referenced cells. Unqualified array consumers and formulas
 needing multiple generated scopes require loss permission. See
