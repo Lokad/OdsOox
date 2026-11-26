@@ -364,65 +364,65 @@ their separate loss policy. See [validation](#validation) for list sources.
 
 #### Scalar cash flow and depreciation
 
-Scalar annuity, rate, growth and depreciation functions support `INDEX` over
-one worksheet range under default calendar settings. A selected row, column
-or area intersects the caller. Multi-area selections require loss permission.
+Under default calendar settings, scalar finance functions accept `INDEX` over
+one worksheet range. Row, column and area results intersect the caller.
+Multi-area selections require loss permission.
 
 | Functions | Inputs, defaults and error behavior |
 | --- | --- |
-| `FV`, `PV`, `PMT` | Scalar rate, periods, amounts and timing. Omitted balance/timing uses zero. Nonzero timing pays at period start. `PMT` needs positive periods. Undefined powers and out-of-range results give `#NUM!`. Direct multi-cell areas and reference operators require loss permission. |
-| `IPMT`, `PPMT` | Same cash flow and timing rules. Fractional payment periods from 1 through the final payment are allowed. Other periods give `#VALUE!`. |
+| `FV`, `PV`, `PMT` | Scalar rates, periods, amounts and timing. Omitted balance and timing use zero. Nonzero timing pays at period start. `PMT` needs positive periods. Undefined powers or out-of-range results give `#NUM!`. Direct areas with multiple cells and reference operators require loss permission. |
+| `IPMT`, `PPMT` | Same cash flow and timing rules. Fractional payment periods are allowed from 1 through the final payment. Other periods give `#VALUE!`. |
 | `ISPMT` | Equal-principal interest. Allows signed and fractional periods. Period zero uses the full principal. Zero total periods give `#NUM!`. |
 | `SLN`, `SYD` | Signed and fractional lives and periods. Zero life gives `#DIV/0!` in `SLN`. Lives 0 and −1 give `#NUM!` in `SYD`. |
-| `DB`, `DDB` | `DB` rounds the rate to three decimals, accepts lives through 1,200 and defaults to 12 months in year one. `DDB` accepts fractional periods within the life, uses a default factor of 2 and respects salvage. Empty optional arguments give `#VALUE!`. |
+| `DB`, `DDB` | `DB` rounds the rate to three decimals, caps life at 1,200 and defaults to 12 months in year one. `DDB` defaults to factor 2, accepts fractional periods within the life and respects salvage. Empty optional arguments give `#VALUE!`. |
 | `VDB` | Fractional lives and interval boundaries, including negative salvage. Defaults to factor 2 and enabled straight-line switching. |
-| `CUMIPMT`, `CUMPRINC` | Inclusive payment range with Calc's approximate floor on both bounds. Rate and present value must be positive. Timing takes 0 or 1. Blank cells supply zero and empty arguments give `#VALUE!`. |
-| `EFFECT`, `NOMINAL` | Require an original period count of at least one, then approximate floor. `EFFECT` accepts a zero rate. `NOMINAL` needs a positive one and gives `#VALUE!` at zero. |
+| `CUMIPMT`, `CUMPRINC` | Inclusive payment bounds use Calc's approximate floor. Rate and present value must be positive. Timing is 0 or 1. Blank cells supply zero and empty arguments give `#VALUE!`. |
+| `EFFECT`, `NOMINAL` | At least one period before approximate flooring. `EFFECT` accepts a zero rate. `NOMINAL` requires a positive rate and gives `#VALUE!` at zero. |
 | `RRI`, `PDURATION` | `RRI` requires positive periods and a nonzero starting value. Zero ending value yields −100%. Opposite-sign balances need a whole reciprocal period count. `PDURATION` requires positive inputs and can return negative durations. |
 | `NPER` | Same scalar timing and cash flow rules as `PMT`. Equal and opposite balances give zero periods. Undefined real growth ratios give `#NUM!`. |
-| `RATE` | Same scalar inputs and timing. The guess selects among roots. Omitted guess starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined or non-convergent rates give `#NUM!`. Excel uses `REDUCE` and `LAMBDA`, and pinned Calc iterates with native `RATE`. Nested combined `LET` scopes such as in `FV` or `IF` require loss permission. |
+| `RATE` | Same cash flow and timing rules. The guess selects the root. An omitted guess starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined rates or non-convergence give `#NUM!`. Nested `LET` scopes such as `FV` or `IF` require loss permission. |
 
-`SLN` and `SYD` intersect columns at the caller row, rows at the caller column,
-and foreign-sheet rectangles at both coordinates. This includes whole axes.
-A miss yields `#VALUE!` before arithmetic or coercion. In `SUMPRODUCT` and
-paired statistics, including under `IFERROR` and `ISERROR`, they accept rectangles
-and live `INDEX` slices. Arithmetic (`+`, `-`, `*`, `/`, `%`) also accepts single
-cells and numeric or error literals, cropping unequal non-singleton axes.
-Depreciation broadcasts singleton axes and returns `#VALUE!` past shorter
-non-singleton operands. Reduced arguments must match shapes. Other array
-consumers require loss permission. Excel can reject extreme numeric text such as `1E308`.
+`SLN` and `SYD` intersect rows, columns and foreign-sheet rectangles at the
+caller's coordinates, including whole axes. A miss gives `#VALUE!` before
+coercion. `SUMPRODUCT` and paired statistics accept rectangles and live `INDEX`
+slices, including under `IFERROR` and `ISERROR`. Reduced arguments must match
+shapes. Depreciation broadcasts singleton axes and returns `#VALUE!` beyond
+shorter non-singleton operands. Arithmetic (`+`, `-`, `*`, `/`, `%`) crops
+unequal non-singleton axes and also accepts cells and numeric or error literals.
+Other array consumers require loss permission. Excel can reject numeric text
+such as `1E308`.
 
 #### Schedules and returns
 
 - `FVSCHEDULE` accepts scalar rates, constant arrays, areas, intersections and
-  `INDEX` selections. Ranges and arrays skip text, coerce logicals and return
-  `#VALUE!` for error entries. Scalar rates use numeric coercion and propagate
-  errors. Bare named schedules, unreduced computed areas and unions require loss permission.
-- `IRR` reads payments in column order, skipping blanks and text. Areas, named
-  sequences and `INDEX` selections allow up to 1,048,576 cells. A one-cell
-  named input returns `#VALUE!`. The guess selects the root. Up to 20 Newton
-  steps use `LET`, `SEQUENCE` and `FILTER`. Non-convergence returns `#NUM!`.
-  Mapping a saved Calc `Err:523` cache to `#NUM!` requires loss permission.
-- `MIRR` uses `IRR` payment order and accepts arithmetic on literal arrays.
-  Zero and logicals occupy one period each. Errors propagate. A missing sign
-  yields `#VALUE!`. Undefined discounts and fractional powers of negative ratios
-  yield `#NUM!`. Conditional or computed worksheet areas require loss permission.
-- `NPV` discounts from period one. Worksheet areas use row order and skip
-  blanks and text. Constant arrays use column order and require numbers or
-  logicals. Numbers and logicals each occupy one period, including zero and
-  false. Missing scalar payments count as zero. Scalar text yields `#VALUE!`.
-  Named areas and `INDEX` over explicit areas allow up to 1,048,576 cells.
-  Larger explicit areas and computed-area intersection require loss permission.
-  Recalculation uses `LET`, `SEQUENCE`, `FILTER` and `HSTACK`.
-- `XNPV` pairs at least two payments and dates in row order. Shapes may differ
-  if counts match. Dates truncate. Discounts use the first date and a 365-day
-  year. Text and blanks count as zero, logicals as 0/1. Rate errors propagate.
-  Invalid schedules or discounts yield `#VALUE!`. Recalculation uses `LET` and `SEQUENCE`.
-- `XIRR` shares the `XNPV` date basis and order. It needs both payment signs.
-  An omitted or empty-text guess uses 10%. A blank cell supplies zero. Invalid
-  schedules and non-convergence yield `#VALUE!`. Excel tries the guess and retry
-  grid with `REDUCE` and `LAMBDA`. Pinned Calc uses native iteration.
-  Nested `XIRR` requires loss permission.
+  `INDEX`. Ranges and arrays skip text, coerce logicals and turn errors into
+  `#VALUE!`. Scalars coerce numerically and propagate errors. Bare names,
+  unreduced computed areas and unions require loss permission.
+- `IRR` and `MIRR` read payments by column. `IRR` skips blanks and text and
+  accepts areas, named sequences and `INDEX` through 1,048,576 cells. A one-cell
+  name gives `#VALUE!`. The guess selects the root, with up to 20 Newton steps.
+  Non-convergence gives `#NUM!`. Mapping saved `Err:523` to `#NUM!` requires
+  loss permission.
+- `MIRR` accepts arithmetic on literal arrays. Zero and logicals each count as
+  one period. Errors propagate. A missing sign gives `#VALUE!`,
+  and undefined discounts or fractional powers of negative ratios give `#NUM!`.
+  Conditional or computed worksheet areas require loss permission.
+- `NPV` discounts from period one. Worksheet areas read by row and skip blanks
+  and text. Constant arrays read by column and require numbers or logicals, each
+  taking one period, including zero and false. Missing scalars count as zero and
+  scalar text gives `#VALUE!`. Named areas and `INDEX` over explicit areas allow
+  1,048,576 cells. Larger explicit areas and computed-area intersections require
+  loss permission.
+- `XNPV` and `XIRR` pair schedules by row and use truncated dates, the first
+  date and a 365-day year. `XNPV` needs at least two pairs and equal counts.
+  Text and blanks count as zero and logicals as 0/1. Rate errors propagate.
+  Invalid schedules or discounts give `#VALUE!`. `XIRR` needs both payment
+  signs. An omitted or empty-text guess uses 10%, a blank cell zero. Invalid
+  schedules and non-convergence give `#VALUE!`. Nested `XIRR` requires loss permission.
+
+Recalculation uses `LET`, `SEQUENCE` and `FILTER` for `IRR` and `NPV`, also
+`HSTACK` for `NPV`, and `LET` and `SEQUENCE` for `XNPV`. Excel uses `REDUCE`
+and `LAMBDA` for `RATE` and the `XIRR` retry grid. Pinned Calc uses native iteration.
 
 Multi-sheet areas and unions require loss permission in `IRR`, `NPV`,
 `XNPV` and `XIRR`.
@@ -650,17 +650,17 @@ Lossy conversion omits the affected formula and keeps its saved value.
 
 ### Statistical formulas
 
-`FREQUENCY` keeps live worksheet or array values and a column of inclusive
-bin limits. Results follow the authored bin order with an overflow count.
-The first duplicate bin takes the count for that boundary. Referenced blanks
-and text are skipped, logicals count as 1/0, and bin errors precede data
-errors. An empty bin sequence returns one count. Authored arrays keep their
-fixed result rectangles. Recalculation uses `LET` and dynamic array functions.
-Either argument may be a list of bracketed worksheet references. Areas
-are read in source order, including repeated areas and areas on different
-sheets. A list exceeding one XLSX column requires loss permission. So do
-standalone horizontal bins, 3-D areas, computed members of a reference
-list, and calls inside defined expressions or validation rules.
+`FREQUENCY` keeps live worksheet or array inputs and a column of inclusive bin
+limits. Counts follow authored order with overflow. The first duplicate bin
+takes its boundary's count.
+Referenced blanks and text are skipped, logicals count as 1/0 and bin errors
+precede data errors. Empty bins return one count. Fixed result rectangles stay
+fixed. `LET` and dynamic array functions recalculate the counts.
+
+Both arguments accept bracketed reference lists in source order, including repeats
+and cross-sheet areas. Lists exceeding one XLSX column, standalone horizontal
+bins, 3-D areas, computed list members, defined expressions and validation rules
+require loss permission.
 
 Excel numeric aggregates usually skip referenced blanks, text and logicals.
 Direct logicals and numeric text coerce, and errors propagate. Functions ending
@@ -670,22 +670,22 @@ Scalar selectors require loss permission for direct areas or unions.
 | Formulas | Sample and selector rules |
 | --- | --- |
 | `MEDIAN` | At least one nonempty argument. Empty numeric samples yield `#NUM!`. |
-| `MODE` | Chooses the smallest tied mode with `MODE.MULT` and returns `#N/A` when no number repeats. Counts logicals as 1/0 and omitted arguments as zero. Ranges, names, arrays and separate reference unions skip text and blanks. Direct text yields `#VALUE!`. Live samples use `LET` and may use `SEQUENCE`. Three-dimensional samples and embedded unions require loss permission. |
+| `MODE` | `MODE.MULT` selects the smallest tied mode or `#N/A` for no repeats. Logicals count as 1/0 and omitted arguments as zero. Ranges, names, arrays and unions of separate references skip text and blanks. Direct text gives `#VALUE!`. Live samples use `LET` and may use `SEQUENCE`. |
 | `NORMDIST`, `NORMINV`, `STANDARDIZE`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`, `COM.MICROSOFT.NORM.DIST`, `COM.MICROSOFT.NORM.INV`, `COM.MICROSOFT.NORM.S.DIST`, `COM.MICROSOFT.NORM.S.INV` | Normal density, cumulative probability, quantiles and standard scores. An absent `NORMDIST` flag selects cumulative probability. An empty flag selects density. |
 | `LOGNORMDIST`, `LOGINV`, `COM.MICROSOFT.LOGNORM.DIST`, `COM.MICROSOFT.LOGNORM.INV` | Absent mean and deviation default to zero and one. An empty deviation is zero. Cumulative probability is zero at nonpositive inputs. Density at those inputs and inverse probabilities outside (0, 1) yield `#NUM!`. |
 | `POISSON`, `COM.MICROSOFT.POISSON.DIST` | Nonnegative count and positive mean. An absent `POISSON` flag selects cumulative probability. An empty flag selects mass. |
 | `BINOMDIST`, `COM.MICROSOFT.BINOM.DIST` | Four arguments choose mass or lower cumulative probability. Successes range from zero to the trial count and probability from zero to one. Zero trials and endpoint probabilities give exact results. |
-| `BINOM.DIST.RANGE` | One success count gives its mass. Two counts give their inclusive interval. An explicit empty upper bound supplies zero. Excel evaluates the interval natively. Pinned Calc may fail to import that XLSX interval formula. |
+| `BINOM.DIST.RANGE` | Mass for one count or an inclusive interval for two. An explicit empty upper bound supplies zero. Excel computes the interval natively. Pinned Calc may fail to import it. |
 | `CRITBINOM`, `COM.MICROSOFT.BINOM.INV` | Smallest success count whose cumulative probability reaches the threshold. Zero trials or either probability at zero give zero. Other probability endpoints give the trial count. |
 | `NEGBINOMDIST`, `COM.MICROSOFT.NEGBINOM.DIST` | The legacy mass function accepts Calc's signed counts with a sum greater than one. The four-argument form requires nonnegative failures and positive successes. Both accept probability endpoints. Excel can retain small positive probabilities that Calc rounds to zero. |
 | `HYPGEOMDIST`, `COM.MICROSOFT.HYPGEOM.DIST` | The fifth argument selects cumulative probability and is optional for `HYPGEOMDIST`. Valid but impossible outcomes have zero mass. For large populations the fallback covers sample or success groups, or their complements, of up to 512. |
-| `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative values and positive shape and scale. At zero the density is the reciprocal scale for shape one, zero for larger shapes, and `#NUM!` for smaller shapes. Log-domain scaling preserves small probabilities and wide finite densities. |
-| `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Density and cumulative probability with a positive rate. Negative values yield zero. An omitted `EXPONDIST` selector requests cumulative probability. An explicit empty selector requests density. Small probabilities and finite tail densities use scaled arithmetic. |
-| `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts negative nonintegers and positive values. Log gamma requires a positive value. Both preserve live arguments and exact domain boundaries. Gamma reduces the distance from negative integer poles, and log gamma preserves small values around one and two. |
-| `ERF`, `ERFC`, `COM.MICROSOFT.ERF.PRECISE`, `COM.MICROSOFT.ERFC.PRECISE` | Error and complementary error functions. A second `ERF` argument sets the upper endpoint of a signed interval. An absent or empty endpoint uses the single-argument form. Narrow intervals and same-sign tails retain precision after recalculation. |
+| `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative values and positive shape and scale. At zero, density is `1/scale` for shape one, zero above one and `#NUM!` below one. Scaling retains small probabilities and wide finite densities. |
+| `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Positive rate. Negative values give zero. An omitted `EXPONDIST` selector gives cumulative probability and an empty selector gives density. Scaling retains small probabilities and finite tail densities. |
+| `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts positive values and negative nonintegers, with precise results near integer poles. Log gamma requires positive values and retains small results around one and two. |
+| `ERF`, `ERFC`, `COM.MICROSOFT.ERF.PRECISE`, `COM.MICROSOFT.ERFC.PRECISE` | Error and complementary error functions. A second `ERF` argument supplies a signed interval's upper endpoint. Absent or empty uses one argument. Recalculation retains precision in narrow intervals and same-sign tails. |
 | `FISHER`, `FISHERINV` | Fisher's correlation transform requires an input strictly between −1 and 1. Its inverse accepts any finite number. Both calculate pointwise in authored arrays. |
 | `GAMMADIST`, `COM.MICROSOFT.GAMMA.DIST` | Density and cumulative probability for positive shape and scale. Negative inputs give zero for `GAMMADIST` and `#NUM!` for the Microsoft alias. An omitted `GAMMADIST` selector requests cumulative probability. At zero, density is singular for shapes below one and gives `#DIV/0!`. Scaling preserves finite tails and resolves the distance from large means. |
-| `GAMMAINV`, `COM.MICROSOFT.GAMMA.INV` | Gamma quantiles for probabilities from zero inclusive to one exclusive and positive shape and scale. Log-domain refinement and scaling preserve small quantiles. From shape 8,192, a normal-quantile expansion supplies the result. |
+| `GAMMAINV`, `COM.MICROSOFT.GAMMA.INV` | Quantiles for probabilities in [0, 1) and positive shape and scale. Log refinement and scaling retain small quantiles. From shape 8,192, uses a normal-quantile expansion. |
 | `CHISQDIST`, `COM.MICROSOFT.CHISQ.DIST` | Left-tail probability or density. An omitted `CHISQDIST` selector requests cumulative probability. Degrees of freedom use Calc's approximate floor. Both return zero at the origin. On negative inputs, the OpenFormula spelling returns zero and the Microsoft spelling gives `#NUM!`. The Microsoft spelling also limits degrees of freedom to 10¹⁰. |
 | `LEGACY.CHIDIST`, `COM.MICROSOFT.CHISQ.DIST.RT` | Right-tail probability with the same degree flooring. The OpenFormula spelling gives one for nonpositive inputs. The Microsoft spelling gives `#NUM!` for negative inputs. At large degrees of freedom, the calculation uses a scaled gamma-tail approximation. |
 | `CHISQINV`, `LEGACY.CHIINV`, `COM.MICROSOFT.CHISQ.INV`, `COM.MICROSOFT.CHISQ.INV.RT` | Chi-square quantiles with Calc degree flooring. The left inverse returns zero at probability zero and accepts probabilities below one. The right inverse returns zero at probability one and requires a positive probability. Extreme tails use log-domain refinement. From 16,384 degrees of freedom, a normal-quantile expansion supplies the result. |
@@ -696,40 +696,42 @@ Scalar selectors require loss permission for direct areas or unions.
 | `BETADIST`, `COM.MICROSOFT.BETA.DIST` | Beta density and cumulative probability on [0, 1] or explicit bounds. Shapes must be positive and the lower bound must precede the upper bound. `BETADIST` defaults to cumulative probability. An explicit empty selector uses density. Outside the interval, `BETADIST` gives zero density and saturates cumulative probability. The Microsoft spelling gives `#NUM!`. |
 | `BETAINV`, `COM.MICROSOFT.BETA.INV` | Beta quantiles on [0, 1] or explicit increasing bounds. Shapes must be positive and probabilities must be in [0, 1]. Probabilities of zero and one return the respective bounds. Concentrated shapes are evaluated in the authored interval. |
 | `PHI`, `GAUSS` | Standard normal density and centered cumulative probability. Very large finite inputs round to zero for density and to signed one-half for the centered probability. Excel rounds subnormal results to zero. |
-| `CONFIDENCE`, `COM.MICROSOFT.CONFIDENCE.NORM`, `COM.MICROSOFT.CONFIDENCE.T` | Normal and Student’s t margins. Sample size uses Calc’s approximate floor. Alpha must lie in (0, 1), deviation must be positive and the rounded sample size must be at least one. Student’s t at size one yields `#DIV/0!`. Lower-tail inversion and scaling preserve small probabilities and wide finite margins. |
+| `CONFIDENCE`, `COM.MICROSOFT.CONFIDENCE.NORM`, `COM.MICROSOFT.CONFIDENCE.T` | Normal and Student’s t margins. Alpha in (0, 1), positive deviation and sample size at least one after Calc's approximate floor. Student’s t at size one gives `#DIV/0!`. Lower-tail inversion and scaling retain small probabilities and wide finite margins. |
 | `SMALL`, `LARGE` | Two nonempty arguments. Scalar rank can use a reduction such as `SUM(area)`. `SMALL` floors rank and `LARGE` rounds it away from zero. Invalid ranks and empty numeric samples yield `#NUM!`. |
 | `PERCENTILE`, `QUARTILE`, `COM.MICROSOFT.PERCENTILE.INC`, `COM.MICROSOFT.PERCENTILE.EXC`, `COM.MICROSOFT.QUARTILE.INC`, `COM.MICROSOFT.QUARTILE.EXC` | Ranges, unions and rectangular constants with scalar selectors. Quartile indices round down before validation. |
 | `RANK`, `COM.MICROSOFT.RANK.EQ`, `COM.MICROSOFT.RANK.AVG` | Ranges, unions and rectangular constants. Scalar value and order. Omitted or zero order is descending. Other orders are ascending. `RANK.AVG` averages ties. The others use the first tied rank. Direct sample text stays text. |
-| `PERCENTRANK`, `COM.MICROSOFT.PERCENTRANK.INC`, `COM.MICROSOFT.PERCENTRANK.EXC` | Ranges, rectangular constants and unions of separate areas. Scalar value and precision. Precision defaults to three significant digits and otherwise floors to an integer of at least one. Interpolates between distinct neighbors, uses the first exact tie and returns 1 for a singleton match. Three-dimensional samples and embedded unions require loss permission. |
-| `GEOMEAN`, `HARMEAN` | Ranges, rectangular constants and explicit unions via `LET`. Both need at least one number and check sample errors before the domain. Direct text yields `#VALUE!`. `GEOMEAN` accepts nonnegative samples and returns zero if any value is zero. `HARMEAN` needs positive samples and scales reciprocals to avoid overflow. Three-dimensional samples and embedded unions require loss permission. |
+| `PERCENTRANK`, `COM.MICROSOFT.PERCENTRANK.INC`, `COM.MICROSOFT.PERCENTRANK.EXC` | Ranges, rectangular constants and unions of separate areas. Value and precision are scalar. Precision defaults to three significant digits and otherwise floors to at least one. Interpolates between distinct neighbors, uses the first exact tie and returns 1 for a singleton match. |
+| `GEOMEAN`, `HARMEAN` | Ranges, rectangular constants and explicit unions via `LET`. Both need a number and check errors before the domain. Direct text gives `#VALUE!`. `GEOMEAN` accepts nonnegative samples and returns zero if any value is zero. `HARMEAN` needs positive samples and scales reciprocals. |
 | `TRIMMEAN` | Ranges, rectangular constants, unions and contiguous sheet spans. Trims equally at both ends. The scalar cutoff is in [0, 1). `LET` checks a live cutoff before reading the sample. Cross-sheet unions use `TOCOL` and `VSTACK`. Stacks over the XLSX row limit and three-dimensional union members require loss permission. |
 | `STDEV`, `VAR`, `STDEVP`, `VARP` | Nonempty arguments. Sample variants use `n-1` with at least two numbers. Population variants use `n` with at least one number and give zero for a singleton. |
 | `AVEDEV`, `DEVSQ` | Mean absolute and summed squared deviations from the mean, respectively. Both use population sample and coercion rules, including zero for a singleton. |
 | `STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `AVERAGEA`, `MINA`, `MAXA` | Ranges, rectangular constants and unions, with the A-function text and logical rules above. |
 | `SKEW`, `SKEWP`, `KURT` | At least three numbers for sample and population skewness and four for adjusted excess kurtosis. `SKEWP` maps to `SKEW.P`. Excel gives `#DIV/0!` for inadequate counts or zero spread. |
 
-Calc's approximate floor applies to counts in the Poisson, binomial mass and
-quantile, negative binomial and hypergeometric formulas above. At very large
-counts Excel can differ from Calc or return `#NUM!`. Hypergeometric arrays use
-`MAP` and can return `#NAME?` in pinned Calc.
+`MODE`, `PERCENTRANK`, `GEOMEAN` and `HARMEAN` require loss permission for
+3-D samples and embedded unions. Poisson, binomial mass and quantile, negative
+binomial and hypergeometric counts use Calc's approximate floor. Excel can
+disagree at large counts or return `#NUM!`. Hypergeometric arrays use `MAP`,
+which can return `#NAME?` in pinned Calc.
 
-Calc can include referenced logicals, reject direct numeric text, return zero
-for empty deviation ranges and give `#VALUE!` for invalid `SMALL`/`LARGE` ranks.
-Editors can disagree on empty samples and zero spread. Excel can round large
-midpoints or overflow on finite results. Calc can lose precision on nearby
-large values. Conversion keeps the saved cache independently of editor errors and precision.
+Recalculation differs by editor. Calc can include referenced logicals, reject
+direct numeric text, return zero for empty deviations and give `#VALUE!` for
+invalid `SMALL` or `LARGE` ranks. Empty samples and zero spread can differ.
+Excel can round large midpoints or overflow finite results. Calc can lose
+precision on nearby large values. Conversion retains the saved cache.
 
-Paired ranges must match both dimensions. `CORREL` and `PEARSON` give correlation,
-`COVAR` population covariance, and `SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST` and `STEYX`
-regression results. `FORECAST` needs a scalar prediction input. Live depreciation
-slices skip text or blank pairs and count logicals as 1/0. Mismatches, empty samples
-and fewer than three `STEYX` pairs give `#VALUE!` in this context. Ordinary ranges
-use Excel rules, including `#N/A` for mismatched shapes.
+Paired ranges must match both dimensions. `CORREL` and `PEARSON` measure
+correlation, `COVAR` population covariance, and `SLOPE`, `INTERCEPT`, `RSQ`,
+`FORECAST` and `STEYX` regression. `FORECAST` needs a scalar prediction.
+Ordinary ranges use Excel rules and give `#N/A` for mismatched shapes.
+With live depreciation slices, mismatches, empty samples and fewer than three
+`STEYX` pairs give `#VALUE!`.
 
-`SUMX2MY2`, `SUMX2PY2` and `SUMXMY2` accept rectangular constants and give `#VALUE!`
-for mismatched shapes. `SUMX2MY2` and `SUMX2PY2` skip text or blank pairs and count
-logicals as 1/0. `SUMXMY2` uses editor numeric-text coercion before squaring differences.
-Explicit unions and sheet spans require loss permission in all paired functions.
+Live depreciation slices, `SUMX2MY2` and `SUMX2PY2` skip text or blank pairs and
+count logicals as 1/0. The `SUMX` functions accept rectangular constants and
+give `#VALUE!` for mismatched shapes. `SUMXMY2` uses editor numeric-text coercion
+before squaring differences. All paired functions require loss permission for
+explicit unions and sheet spans.
 
 ### Calendar and duration formulas
 
