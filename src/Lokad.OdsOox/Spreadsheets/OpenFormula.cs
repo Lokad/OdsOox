@@ -13,7 +13,7 @@ internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
 
 // The two grammars have the same operator precedence. Tokens are translated without
 // evaluating expressions or changing their grouping. Explicit frames avoid recursive parsing.
-internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters filters, ConversionContext context)
+internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters filters, LookupRangeNames lookupNames, ConversionContext context)
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     private const int MaxFormulaLength = 8192;
@@ -614,6 +614,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 operand = true;
                 continue;
             }
+            if (sheet is null && !explicitName && identifier.LastIndexOf('.') is var qualifier && qualifier > 0
+                && ExtendedLookupCall() is { } lookup && IsExtendedLookupVector(lookup))
+            {
+                // Calc saves cross-sheet named operands as Sheet.Name when the sheet needs no quotes.
+                var sheetName = identifier[..qualifier];
+                if (ValidSheet(sheetName))
+                {
+                    sheet = sheetName;
+                    identifier = identifier[(qualifier + 1)..];
+                }
+            }
             if (!IsName(identifier)) { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
             if (ReferenceQueryConsumer(throughIndex: true)?.Name == "AREAS")
             { return Unsupported("Defined names in an AREAS reference operand can return unqualified reference lists; this formula is omitted."); }
@@ -818,23 +829,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         explicitRange = false;
         scalarCell = false;
         if (source == "#REF!") { return source; }
-        var split = -1;
-        var quoted = false;
-        for (var index = 0; index < source.Length; index++)
-        {
-            if (source[index] == '\'')
-            {
-                if (quoted && index + 1 < source.Length && source[index + 1] == '\'') { index++; continue; }
-                quoted = !quoted;
-            }
-            else if (!quoted && source[index] == '#') { return UnsupportedReference("External formula references are not implemented."); }
-            else if (!quoted && source[index] == ':')
-            {
-                if (split >= 0) { Invalid(); }
-                split = index;
-            }
-        }
-        if (quoted) { Invalid(); }
+        var problem = ReferenceSeparator(source, out var split);
+        if (problem == ReferenceProblem.External) { return UnsupportedReference("External formula references are not implemented."); }
+        if (problem != ReferenceProblem.None) { Invalid(); }
         explicitRange = split >= 0;
         var first = Endpoint(split < 0 ? source : source[..split]);
         var last = split < 0 ? first : Endpoint(source[(split + 1)..]);
@@ -901,47 +898,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
     private ReferenceEnd? Endpoint(string source)
     {
-        var position = 0;
-        string? sheet = null;
-        var fixedSheet = source.StartsWith('$');
-        if (fixedSheet) { position++; }
-        if (position < source.Length && source[position] == '\'')
+        var (address, problem) = ParseEndpoint(source);
+        switch (problem)
         {
-            sheet = Quoted(source, ref position);
-            if (position >= source.Length || source[position++] != '.') { Invalid(); }
+            case ReferenceProblem.Malformed: Invalid(); break;
+            case ReferenceProblem.InvalidSheet: return UnsupportedEndpoint("A referenced sheet or subtable has no supported XLSX identity.");
+            case ReferenceProblem.QuotedLength: Limit("A quoted name exceeds the XLSX formula-length bound."); break;
+            case ReferenceProblem.ColumnLimit: Limit("A formula reference exceeds the XLSX column bound."); break;
+            case ReferenceProblem.RowLimit: Limit("A formula reference exceeds the XLSX row bound."); break;
+            case ReferenceProblem.CoordinateLimit: Limit("A formula reference exceeds the XLSX coordinate bounds."); break;
         }
-        else
-        {
-            var dot = source.IndexOf('.', position);
-            if (dot >= 0) { sheet = source[position..dot]; position = dot + 1; }
-            else { position = 0; }
-        }
-        if (sheet?.Length == 0) { sheet = null; }
-        if (sheet is not null && !ValidSheet(sheet)) { return UnsupportedEndpoint("A referenced sheet or subtable has no supported XLSX identity."); }
-        var start = position;
-        var absolute = position < source.Length && source[position] == '$';
-        var fixedColumn = absolute;
-        if (absolute) { position++; }
-        var columnStart = position;
-        var column = 0;
-        while (position < source.Length && source[position] is >= 'A' and <= 'Z')
-        {
-            if (column > 16384) { Limit("A formula reference exceeds the XLSX column bound."); }
-            column = column * 26 + source[position++] - 'A' + 1;
-        }
-        var hasColumn = position != columnStart;
-        if (hasColumn) { absolute = position < source.Length && source[position] == '$'; if (absolute) { position++; } }
-        var rowStart = position;
-        var row = 0;
-        while (position < source.Length && char.IsAsciiDigit(source[position]))
-        {
-            if (row > 1_048_576) { Limit("A formula reference exceeds the XLSX row bound."); }
-            row = row * 10 + source[position++] - '0';
-        }
-        var hasRow = position != rowStart;
-        if (position != source.Length || !hasRow && !hasColumn || hasRow && source[rowStart] == '0') { Invalid(); }
-        if (column > 16384 || row > 1_048_576) { Limit("A formula reference exceeds the XLSX coordinate bounds."); }
-        return new(sheet, fixedSheet, column, fixedColumn, row, absolute, source[start..]);
+        return address;
     }
 
     public static bool IsName(string name)
@@ -1017,15 +984,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
     private string Quoted(string source, ref int position)
     {
-        var start = ++position;
-        while (position < source.Length)
-        {
-            if (source[position++] != '\'') { continue; }
-            if (position < source.Length && source[position] == '\'') { position++; continue; }
-            if (position - start > 8192) { Limit("A quoted name exceeds the XLSX formula-length bound."); }
-            return source[start..(position - 1)].Replace("''", "'", StringComparison.Ordinal);
-        }
-        Invalid(); return "";
+        var (name, problem) = ParseQuoted(source, ref position);
+        if (problem == ReferenceProblem.QuotedLength) { Limit("A quoted name exceeds the XLSX formula-length bound."); }
+        if (name is null) { Invalid(); return ""; }
+        return name;
     }
     private static bool ValidSheet(string name) => name.Length <= 31 && name.Length != 0 && name[0] != '\'' && name[^1] != '\''
         && name.AsSpan().IndexOfAny("[]:*?/\\") < 0 && !name.Any(c => c < ' ');

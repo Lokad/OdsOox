@@ -18,7 +18,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     private long criteria;
     private long hiddenSpans;
 
-    public async Task ReadAsync(OdfPackage package)
+    public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames)
     {
         context.Part = "content.xml";
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
@@ -34,7 +34,8 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
                 OdfPackage.CheckVersion(r.GetAttribute("version", Office), context);
             }
             else if (r.Depth == 1 && xml.Is(Office, "body") || r.Depth == 2 && xml.Is(Office, "spreadsheet")) { }
-            else if (r.Depth == 3 && xml.Is(Table, "table")) { await ReadRowVisibilityAsync(xml).ConfigureAwait(false); }
+            else if (r.Depth == 3 && xml.Is(Table, "table")) { await ReadSheetPlanAsync(xml, lookupNames).ConfigureAwait(false); }
+            else if (r.Depth == 3 && xml.Is(Table, "named-expressions")) { await lookupNames.ReadAsync(xml, null).ConfigureAwait(false); }
             else if (r.Depth == 3 && xml.Is(Table, "database-ranges"))
             {
                 if (++collections != 1) { context.Invalid("The database-range collection is duplicated."); }
@@ -46,7 +47,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         context.Sheet = null;
     }
 
-    private async Task ReadRowVisibilityAsync(XmlPart xml)
+    private async Task ReadSheetPlanAsync(XmlPart xml, LookupRangeNames lookupNames)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var sheet = xml.Reader.GetAttribute("name", Table);
@@ -60,6 +61,8 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
             if (reader.NodeType != XmlNodeType.Element) { continue; }
             if (xml.Is(Table, "table-rows") || xml.Is(Table, "table-header-rows")) { continue; }
+            if (reader.Depth == depth + 1 && sheet is not null && xml.Is(Table, "named-expressions"))
+            { await lookupNames.ReadAsync(xml, sheet).ConfigureAwait(false); continue; }
             if (xml.Is(Table, "table-row"))
             {
                 var repeat = OdsTextTokens.Repetitions(reader.GetAttribute("number-rows-repeated", Table), MaxRows, context);

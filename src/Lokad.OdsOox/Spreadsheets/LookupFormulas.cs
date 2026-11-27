@@ -19,11 +19,11 @@ internal sealed partial class OpenFormula
         if (!LiteralMode(firstMode + 1, 1, out var search) || search is not (-2 or -1 or 1 or 2))
         { return UnsupportedReference("Extended lookup search mode requires a literal -2, -1, 1 or 2."); }
 
-        var keys = Extent(1, vector: true);
+        var keys = Extent(1, vector: true, out var namedKeys);
         if (keys is null) { return null; }
         if (lookup)
         {
-            var results = Extent(2, vector: !authoredArray);
+            var results = Extent(2, vector: !authoredArray, out var namedResults);
             if (results is null) { return null; }
             // Calc treats a single search cell as a column. Only an authored
             // array declares where the extra return values belong.
@@ -33,7 +33,7 @@ internal sealed partial class OpenFormula
                 return UnsupportedReference(authoredArray ? "An XLOOKUP array requires matching lookup-axis lengths."
                     : "XLOOKUP requires search and return vectors with the same dimensions.");
             }
-            call.LookupArrayResult = keys != results;
+            call.LookupArrayResult = authoredArray && (keys != results || namedKeys || namedResults);
         }
         return FutureCall(lookup ? "XLOOKUP" : "XMATCH", call.Arguments.Select(Argument));
 
@@ -45,17 +45,29 @@ internal sealed partial class OpenFormula
             return index >= count || Empty(index) || TryNumericLiteral(call.Arguments[index], out value);
         }
 
-        (int Rows, int Columns)? Extent(int index, bool vector)
+        (int Rows, int Columns)? Extent(int index, bool vector, out bool named)
         {
             var (start, end) = Unwrap(call.Arguments[index]);
-            if (end != start + 1 || tokens[start].Area is not { First.Shape: 0, Last.Shape: 0 } area || !SameWorksheet(area)
-                || vector && area.First.Row != area.Last.Row && area.First.Column != area.Last.Column)
+            named = end == start + 1 && tokens[start].DefinedName;
+            (int Rows, int Columns)? extent = null;
+            if (named)
+            {
+                extent = lookupNames.Resolve(tokens[start].Text, context.Sheet);
+                if (extent is null)
+                {
+                    UnsupportedReference("An extended lookup name requires a fixed cell range in its visible scope.");
+                    return null;
+                }
+            }
+            else if (end == start + 1 && tokens[start].Area is { First.Shape: 0, Last.Shape: 0 } area && SameWorksheet(area))
+            { extent = (Math.Abs(area.Last.Row - area.First.Row) + 1, Math.Abs(area.Last.Column - area.First.Column) + 1); }
+            if (extent is null || vector && extent.Value.Rows != 1 && extent.Value.Columns != 1)
             {
                 UnsupportedReference(vector ? "Extended lookup ranges require one bounded worksheet row or column."
                     : "XLOOKUP returns require a bounded worksheet cell area.");
                 return null;
             }
-            return (Math.Abs(area.Last.Row - area.First.Row) + 1, Math.Abs(area.Last.Column - area.First.Column) + 1);
+            return extent;
         }
     }
 
@@ -72,14 +84,16 @@ internal sealed partial class OpenFormula
         _ => false
     };
 
-    private bool InExtendedLookupScalarArgument()
+    private bool InExtendedLookupScalarArgument() => ExtendedLookupCall() is { } call && !IsExtendedLookupVector(call);
+
+    private MappedCall? ExtendedLookupCall()
     {
-        if (mappedFunctions == 0) { return false; }
+        if (mappedFunctions == 0) { return null; }
         for (var index = frames.Count - 1; index >= 0; index--)
         {
-            if (frames[index].Mapped is { Name: XMatch or XLookup } call) { return !IsExtendedLookupVector(call); }
+            if (frames[index].Mapped is { Name: XMatch or XLookup } call) { return call; }
         }
-        return false;
+        return null;
     }
 
     private string? CompileLookup(MappedCall call)

@@ -30,6 +30,7 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     [InlineData("XMATCH(1;[.B1]~[.B2])", "one bounded worksheet row or column")]
     [InlineData("XMATCH(1+[.C1:.C2];[.B1:.B2])", "keys and fallbacks require scalar values")]
     [InlineData("XMATCH(KeyName;[.B1:.B2])", "named operands")]
+    [InlineData("XMATCH(1;MissingKeys)", "fixed cell range in its visible scope")]
     [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.D1])", "the same dimensions")]
     [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.D2])", "one bounded worksheet row or column")]
     [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.C2];ABS([.D1:.D2]))", "keys and fallbacks require scalar values")]
@@ -94,6 +95,75 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
             Assert.Null(expression.Attribute("t"));
             Assert.Null(expression.Attribute("ref"));
         });
+    }
+
+    [Fact]
+    public async Task ForwardLookupNamesUseTheAuthoredScopesAndStayLive()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Entry">
+              <table:table-row>
+                <table:table-cell table:formula="of:=COM.MICROSOFT.XLOOKUP(2;kEyS;[$Lists.$B$6:.$B$7])"/>
+                <table:table-cell table:formula="of:=COM.MICROSOFT.XMATCH(2;Lists.Keys)"/>
+                <table:table-cell table:formula="of:=COM.MICROSOFT.XMATCH(2;'Other Lists'.Keys)"/>
+                <table:table-cell table:formula="of:=COM.MICROSOFT.XLOOKUP(2;Pairs;Choices)" table:number-matrix-columns-spanned="2" table:number-matrix-rows-spanned="1"/>
+              </table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="Keys" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Lists.$A$6:.$A$7"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Lists"><table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="Keys" table:base-cell-address="$Lists.$A$1" table:cell-range-address="$Lists.$A$4:.$A$6"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Other Lists"><table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="Keys" table:base-cell-address="$'Other Lists'.$A$1" table:cell-range-address="$Lists.$A$4:.$A$6"/>
+              </table:named-expressions>
+            </table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Keys" table:base-cell-address="$Lists.$A$1" table:cell-range-address="$Lists.$A$4:.$A$7"/>
+              <table:named-range table:name="Pairs" table:base-cell-address="$Lists.$A$1" table:cell-range-address="$Lists.$A$4:.$A$7"/>
+              <table:named-range table:name="Choices" table:base-cell-address="$Lists.$A$1" table:cell-range-address="$Lists.$B$4:.$C$7"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formulas = SpreadsheetFormulaTests.Cells(zip).SelectMany(cell => cell.Elements(S + "f")).ToArray();
+            Assert.Equal(4, formulas.Length);
+            Assert.Equal("_xlfn.XLOOKUP(2,kEyS,'Lists'!$B$6:$B$7)", formulas[0].Value);
+            Assert.Equal("_xlfn.XMATCH(2,'Lists'!Keys)", formulas[1].Value);
+            Assert.Equal("_xlfn.XMATCH(2,'Other Lists'!Keys)", formulas[2].Value);
+            Assert.Contains("_xlfn.XLOOKUP(2,Pairs,Choices)", formulas[3].Value, StringComparison.Ordinal);
+            Assert.Equal("D1:E1", (string?)formulas[3].Attribute("ref"));
+            var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
+                .Where(name => (string?)name.Attribute("name") == "Keys");
+            Assert.Equal([null, "0", "1", "2"], names.Select(name => (string?)name.Attribute("localSheetId")).Order());
+        });
+    }
+
+    [Theory]
+    [InlineData("XMATCH(1;Shadowed)")]
+    [InlineData("XMATCH(1;Other.GlobalKeys)")]
+    [InlineData("XMATCH(1;WholeColumn)")]
+    [InlineData("XMATCH(1;RangeInTwoAxes)")]
+    public async Task LookupNamesRequireAVisibleBoundedVector(string formula)
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell table:formula="of:=COM.MICROSOFT.{formula}"/></table:table-row>
+              <table:named-expressions><table:named-expression table:name="Shadowed" table:base-cell-address="$Entry.$A$1" table:expression="of:=1"/></table:named-expressions>
+            </table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Shadowed" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Other.$A$1:.$A$2"/>
+              <table:named-range table:name="GlobalKeys" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Other.$A$1:.$A$2"/>
+              <table:named-range table:name="WholeColumn" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Other.$A:.$A"/>
+              <table:named-range table:name="RangeInTwoAxes" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Other.$A$1:.$B$2"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
     }
 }
 

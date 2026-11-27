@@ -35,6 +35,99 @@ internal sealed partial class OpenFormula
         public bool FixedAxes => (Column == 0 || FixedColumn) && (Row == 0 || FixedRow);
     }
 
+    private enum ReferenceProblem { None, Malformed, External, InvalidSheet, QuotedLength, ColumnLimit, RowLimit, CoordinateLimit }
+
+    private static ReferenceProblem ReferenceSeparator(string source, out int split)
+    {
+        split = -1;
+        var quoted = false;
+        for (var index = 0; index < source.Length; index++)
+        {
+            if (source[index] == '\'')
+            {
+                if (quoted && index + 1 < source.Length && source[index + 1] == '\'') { index++; continue; }
+                quoted = !quoted;
+            }
+            else if (!quoted && source[index] == '#') { return ReferenceProblem.External; }
+            else if (!quoted && source[index] == ':')
+            {
+                if (split >= 0) { return ReferenceProblem.Malformed; }
+                split = index;
+            }
+        }
+        return quoted ? ReferenceProblem.Malformed : ReferenceProblem.None;
+    }
+
+    private static (ReferenceEnd? Address, ReferenceProblem Problem) ParseEndpoint(string source)
+    {
+        var position = 0;
+        string? sheet = null;
+        var fixedSheet = source.StartsWith('$');
+        if (fixedSheet) { position++; }
+        if (position < source.Length && source[position] == '\'')
+        {
+            (sheet, var problem) = ParseQuoted(source, ref position);
+            if (problem != ReferenceProblem.None) { return (null, problem); }
+            if (position >= source.Length || source[position++] != '.') { return (null, ReferenceProblem.Malformed); }
+        }
+        else
+        {
+            var dot = source.IndexOf('.', position);
+            if (dot >= 0) { sheet = source[position..dot]; position = dot + 1; }
+            else { position = 0; }
+        }
+        if (sheet?.Length == 0) { sheet = null; }
+        if (sheet is not null && !ValidSheet(sheet)) { return (null, ReferenceProblem.InvalidSheet); }
+        var start = position;
+        var absolute = position < source.Length && source[position] == '$';
+        var fixedColumn = absolute;
+        if (absolute) { position++; }
+        var columnStart = position;
+        var column = 0;
+        while (position < source.Length && source[position] is >= 'A' and <= 'Z')
+        {
+            if (column > SheetGeometry.MaxColumns) { return (null, ReferenceProblem.ColumnLimit); }
+            column = column * 26 + source[position++] - 'A' + 1;
+        }
+        var hasColumn = position != columnStart;
+        if (hasColumn) { absolute = position < source.Length && source[position] == '$'; if (absolute) { position++; } }
+        var rowStart = position;
+        var row = 0;
+        while (position < source.Length && char.IsAsciiDigit(source[position]))
+        {
+            if (row > SheetGeometry.MaxRows) { return (null, ReferenceProblem.RowLimit); }
+            row = row * 10 + source[position++] - '0';
+        }
+        var hasRow = position != rowStart;
+        if (position != source.Length || !hasRow && !hasColumn || hasRow && source[rowStart] == '0')
+        { return (null, ReferenceProblem.Malformed); }
+        if (column > SheetGeometry.MaxColumns || row > SheetGeometry.MaxRows) { return (null, ReferenceProblem.CoordinateLimit); }
+        return (new(sheet, fixedSheet, column, fixedColumn, row, absolute, source[start..]), ReferenceProblem.None);
+    }
+
+    private static (string? Name, ReferenceProblem Problem) ParseQuoted(string source, ref int position)
+    {
+        var start = ++position;
+        while (position < source.Length)
+        {
+            if (source[position++] != '\'') { continue; }
+            if (position < source.Length && source[position] == '\'') { position++; continue; }
+            if (position - start > MaxFormulaLength) { return (null, ReferenceProblem.QuotedLength); }
+            return (source[start..(position - 1)].Replace("''", "'", StringComparison.Ordinal), ReferenceProblem.None);
+        }
+        return (null, ReferenceProblem.Malformed);
+    }
+
+    internal static (int Rows, int Columns)? FixedLookupRangeExtent(string source)
+    {
+        if (source.Length > MaxFormulaLength || ReferenceSeparator(source, out var split) != ReferenceProblem.None) { return null; }
+        var first = ParseEndpoint(split < 0 ? source : source[..split]).Address;
+        var last = split < 0 ? first : ParseEndpoint(source[(split + 1)..]).Address;
+        if (first is not { Shape: 0, Absolute: true } a || last is not { Shape: 0, FixedAxes: true } b
+            || b.Sheet is not null && (!b.FixedSheet || !string.Equals(a.Sheet, b.Sheet, StringComparison.OrdinalIgnoreCase))) { return null; }
+        return (Math.Abs(a.Row - b.Row) + 1, Math.Abs(a.Column - b.Column) + 1);
+    }
+
     internal readonly record struct LocalValidationOffset(int Row, int Column, bool FixedRow, bool FixedColumn)
     {
         public string R1C1() => Axis("R", Row, FixedRow) + Axis("C", Column, FixedColumn);
