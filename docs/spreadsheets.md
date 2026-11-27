@@ -857,10 +857,12 @@ key searches for blank cells.
 Numeric and logical values share a match class for literal keys, scalar key
 references and numeric reductions. For linear nearest searches, a later blank
 can take precedence over a nearest number. Binary searches skip blanks.
-Generated numeric formulas scan the vector in every mode. Text-key matching
-and computed error keys can differ between editors. Calc 26.8 can miss a
-present key or return a value outside the nearest-match bound in a sorted
-horizontal binary search.
+Generated numeric formulas scan the vector in every mode. Linear nearest
+searches for a literal text key consider text and physical blanks. A later
+blank can take precedence over the nearest text value. Text ordering follows
+the editor's collation. Other text-key matching and computed error keys can
+differ between editors. Calc 26.8 can miss a present key or return a value
+outside the nearest-match bound in a sorted horizontal binary search.
 For a key cell containing an error, `XLOOKUP` uses zero to decide whether to
 keep the key error or use the supplied fallback.
 

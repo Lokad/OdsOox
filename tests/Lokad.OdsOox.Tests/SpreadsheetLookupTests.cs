@@ -105,6 +105,23 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     }
 
     [Theory]
+    [InlineData("XLOOKUP(\"Éclair\";[.B1:.B3];[.C1:.C3];;1;1)")]
+    [InlineData("XMATCH((\"Éclair\");[.B1:.B3];-1;-1)")]
+    public async Task LiteralTextLookupsEvaluateTheWholeVectorInScalarFormulas(string lookup)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=COM.MICROSOFT." + lookup, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(package));
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Null(formula.Attribute("t"));
+        Assert.Null(formula.Attribute("ref"));
+        Assert.Contains("_xlfn._xlws.FILTER(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ISTEXT(B1:B3)", formula.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(-1, true)]
     [InlineData(2, false)]
     public async Task ErrorKeyNearestSearchOnlyConsidersBlankCellsInLinearMode(int search, bool includesBlank)

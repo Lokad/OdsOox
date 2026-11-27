@@ -69,14 +69,15 @@ internal sealed partial class OpenFormula
         var expression = native;
         var literal = TrySignedNumericLiteral(call.Arguments[0], out _) || key is "TRUE()" or "FALSE()";
         var opening = keyStart < keyEnd ? tokens[keyStart].Text : "";
+        var textNearest = match != 0 && Math.Abs(search) == 1 && keyEnd == keyStart + 1 && opening.StartsWith('"');
         var reduction = opening.EndsWith('(') && IsNativeReductionFunction(opening[..^1]) && IsCompleteNativeCall(keyStart, keyEnd);
-        if (reference || literal || reduction)
+        if (reference || literal || textNearest || reduction)
         {
             var sequence = $"_xlfn.SEQUENCE(ROWS({vector}),COLUMNS({vector}),1,1)";
-            var scope = authoredArray ? null : new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), false);
+            var scope = authoredArray || textNearest ? null : new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), false);
             var boundKey = reduction ? scope?.Bind("key", key) : null;
             var number = boundKey ?? $"({key})*1";
-            var position = NumericLookupPosition(scope, number, vector, sequence, (int)match, (int)search, lookup);
+            var position = Position(lookup);
             // A computed key is bound inside the position argument. XLOOKUP
             // can still return a reference, including a reference to a blank.
             if (boundKey is not null) { position = $"IF(ISERROR({number}),{number},{position})"; }
@@ -101,30 +102,34 @@ internal sealed partial class OpenFormula
                         ? fallback : $"IF(TRUE(),{fallback},INDEX({arguments[2]},1,1))";
                     miss = $"{coordinate}({operand})";
                 }
-                string numeric;
+                string selection;
                 if (scope is null)
                 {
                     // ROW and COLUMN need the geometry of the selected cell
                     // or slice. Derive it from the ordinal before handling a miss.
-                    var index = NumericLookupPosition(null, number, vector, sequence, (int)match, (int)search, lookup: false);
-                    numeric = ArrayCoordinates(coordinate, index, keys.Value.Columns == 1, resultExtent);
-                    if (fallback is not null) { numeric = $"_xlfn.IFNA({numeric},{miss})"; }
+                    var index = Position(lookup: false);
+                    selection = ArrayCoordinates(coordinate, index, keys.Value.Columns == 1, resultExtent);
+                    if (fallback is not null) { selection = $"_xlfn.IFNA({selection},{miss})"; }
                 }
                 else
                 {
                     var selected = scope.Bind("ordinal", position);
                     var result = $"IF({selected}=0,{miss},{coordinate}({Project(selected, null)}))";
-                    numeric = scope.Finish(result, logical: false, out _);
+                    selection = scope.Finish(result, logical: false, out _);
                 }
                 if (useNumeric is not null)
                 {
                     var failedKey = $"({key})*1";
                     if (errorHit is not null)
                     { failedKey = $"IF({errorHit},{failedKey},{miss})"; }
-                    numeric = $"IF(ISERROR({key}),{failedKey},IF({useNumeric},{numeric},{coordinate}({nativeLookup})))";
+                    selection = $"IF(ISERROR({key}),{failedKey},IF({useNumeric},{selection},{coordinate}({nativeLookup})))";
                 }
-                call.LookupCoordinate = numeric;
+                call.LookupCoordinate = selection;
             }
+
+            string Position(bool lookup) => textNearest
+                ? NearestTextLookupPosition(key, vector, sequence, (int)match, search < 0, lookup)
+                : NumericLookupPosition(scope, number, vector, sequence, (int)match, (int)search, lookup);
 
             string Project(string selected, string? onMiss) => onMiss is null ? FutureCall(name, [selected, sequence, arguments[2]])
                 : FutureCall(name, [selected, sequence, arguments[2], onMiss]);
@@ -231,9 +236,7 @@ internal sealed partial class OpenFormula
             // The authored output can bind the lookup itself. An inline
             // position keeps its expressions out of a nested LET initializer.
             var selected = Select(reverse, NumericComparisonPredicate(vector, best, "="));
-            var blank = Select(!reverse, blanks);
-            var later = LookupExtreme(!reverse, $"CHOOSE({{1,2}},{selected},{blank})");
-            selected = IfMissing(Exact(), later);
+            selected = ExactOrLaterBlank(Exact(), selected, Select(!reverse, blanks), reverse);
             return IfMissing(selected, missing);
         }
 
@@ -251,6 +254,28 @@ internal sealed partial class OpenFormula
         string Select(bool last, string test) => LookupExtreme(last, $"{sequence}/({test})");
         static string IfMissing(string expression, string fallback) => $"IFERROR({expression},{fallback})";
     }
+
+    private static string NearestTextLookupPosition(string key, string vector, string sequence, int match, bool reverse, bool lookup)
+    {
+        var text = $"ISTEXT({vector})";
+        var keys = $"_xlfn._xlws.FILTER({vector},{text},0)";
+        var positions = $"_xlfn._xlws.FILTER({sequence},{text},0)";
+        // Reorder the filtered keys and their paired ordinals together.
+        // A forward scan then sees equal candidates in traversal order.
+        if (reverse)
+        {
+            keys = $"_xlfn.SORTBY({keys},{positions},-1)";
+            positions = $"_xlfn.SORTBY({positions},{positions},-1)";
+        }
+        var blank = LookupExtreme(!reverse, $"{sequence}/ISBLANK({vector})");
+        var selected = ExactOrLaterBlank(TextPosition("0"), TextPosition(match.ToString(CultureInfo.InvariantCulture)), blank, reverse);
+        return $"IFERROR({selected},{(lookup ? "0" : "NA()")})";
+
+        string TextPosition(string mode) => $"IF(SUMPRODUCT(--{text})>0,_xlfn.XLOOKUP({key},{keys},{positions},,{mode},1),NA())";
+    }
+
+    private static string ExactOrLaterBlank(string exact, string nearest, string blank, bool reverse)
+        => $"IFERROR({exact},{LookupExtreme(!reverse, $"CHOOSE({{1,2}},{nearest},{blank})")})";
 
     private static string LookupComparison(int mode) => mode switch { -1 => "<=", 1 => ">=", _ => "=" };
 
