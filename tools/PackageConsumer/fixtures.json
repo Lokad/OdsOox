@@ -425,7 +425,8 @@
     "intents": [
       "lookups",
       "lookup-horizontal",
-      "regexLookups"
+      "regexLookups",
+      "sortedLookups"
     ]
   },
   {

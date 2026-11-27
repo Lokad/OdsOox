@@ -464,6 +464,8 @@ internal sealed partial class OpenFormula
     private string CompileComposedNative(MappedCall call, string name, string original,
         Func<string[], string>? render, string omitted)
     {
+        if (name is "ISBLANK" or "ISNUMBER" && call.Arguments.Count == 1 && LookupQuery(call) is { } lookup)
+        { return lookup; }
         var arguments = new string[call.Arguments.Count];
         List<LetDeclaration> declarations = [];
         for (var index = 0; index < arguments.Length; index++)

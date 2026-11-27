@@ -847,6 +847,7 @@ can count them twice.
 | Lookup | Qualified arguments and limits |
 | --- | --- |
 | `MATCH`, `VLOOKUP`, `HLOOKUP` | Explicit exact mode and bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings support live scalar keys. Regex settings support authored patterns and choices among them. |
+| Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Numeric and logical scalar keys over bounded sorted numeric ranges. `MATCH` modes `1` and omitted use ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` take `TRUE()`, `1`, or an omitted mode for ascending order. |
 | `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
 | `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes support forward, reverse and binary search. Wildcard and regular expression modes support forward and reverse search. Binary search needs sorted keys. |
 
@@ -880,16 +881,16 @@ area must match the search vector along the lookup axis. A single search cell us
 the vertical axis. Selected logicals become numbers in multi-value array results.
 Numeric reductions used as authored array keys can be evaluated more than once.
 
-Legacy live keys can use a fixed single-cell name. Numbers and logicals share a
+Legacy exact keys can use a fixed single-cell name. Numbers and logicals share a
 match class. Text keys search the input text of nonblank cells, including numbers
 and errors. `VLOOKUP` and `HLOOKUP` return selected logicals as numbers.
 Standalone results and conditional result branches display selected blanks as
 empty text in Excel. Direct type checks and arithmetic can distinguish a
 selected blank from a formula returning empty text.
 
-Approximate or editable match modes, whole axes, 3-D areas, named lookup
-definitions, editable regex keys and unqualified literal criteria require
-loss permission.
+Editable match modes, sorted text keys, whole axes, 3-D areas, named lookup
+definitions, editable regex keys and unqualified literal criteria require loss
+permission. Sorted lookup keys can use a numeric expression such as `N(A1)`.
 
 ### Defined names and saved results
 

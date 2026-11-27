@@ -438,11 +438,18 @@ internal sealed partial class OpenFormula
         var count = match ? 3 : 4;
         if (call.Arguments.Count < count - 1 || call.Arguments.Count > count
             || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
-        if (call.Arguments.Count != count)
-        { return UnsupportedReference("Only an explicit exact-match lookup mode is implemented."); }
-        var mode = Argument(call.Arguments[^1]);
-        if (mode != "FALSE()" && (!TryNumericLiteral(call.Arguments[^1], out var modeNumber) || modeNumber != 0))
-        { return UnsupportedReference("Only an explicit exact-match lookup mode is implemented."); }
+        var direction = 1;
+        if (call.Arguments.Count == count)
+        {
+            var mode = Argument(call.Arguments[^1]);
+            if (mode == "FALSE()" || TryNumericLiteral(call.Arguments[^1], out var exact) && exact == 0) { direction = 0; }
+            else if (match || mode != "TRUE()")
+            {
+                if (!TrySignedNumericLiteral(call.Arguments[^1], out var sorted) || sorted != 1 && !(match && sorted == -1))
+                { return UnsupportedReference("Lookup modes require an exact or supported sorted literal mode."); }
+                direction = (int)sorted;
+            }
+        }
         if (namedDefinition)
         { return UnsupportedReference("Array lookup expressions in named definitions have no implemented mapping."); }
         var source = StaticArea(call.Arguments[1]);
@@ -459,6 +466,7 @@ internal sealed partial class OpenFormula
         var horizontal = match ? top == bottom : call.Name == "HLOOKUP";
         var vector = match ? table : Vector();
         var extent = horizontal ? bottom - top + 1 : right - left + 1;
+        if (direction != 0) { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent, direction); }
         var key = Argument(call.Arguments[0]);
         string predicate; var predicateDepth = 2;
         if (key is "TRUE()" or "FALSE()" || TryNumericLiteral(call.Arguments[0], out _))
@@ -471,7 +479,7 @@ internal sealed partial class OpenFormula
             var text = RegexLiteral(call.Arguments[0]);
             if (text is null || MatchingSyntax == FormulaMatchSyntax.RegularExpression
                 && (text.Length == 0 || NeedsRegularExpressionLookup(text)))
-            { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent); }
+            { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent, 0); }
             var textPredicate = MatchingPredicate(vector, text, true, out predicateDepth);
             if (textPredicate is null) { return null; }
             predicate = textPredicate;
