@@ -16,7 +16,8 @@ internal sealed class LiteralValidationList(string name, string[] entries) : Val
     public int FirstRow { get; set; }
 }
 
-internal readonly record struct ValidationSourceSheet(int Index, int FirstList, int LastList, bool Projected);
+internal enum ValidationSourceKind { Literal, Projected, ProjectionLookup }
+internal readonly record struct ValidationSourceSheet(int Index, int FirstList, int LastList, ValidationSourceKind Kind);
 
 internal sealed partial class SpreadsheetValidations
 {
@@ -89,11 +90,12 @@ internal sealed partial class SpreadsheetValidations
                 if (sourceSheets.Count != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = i - 1 }; }
                 sheet = workbook.AddAuxiliary(SourceSheetPrefix, ref candidate); nextRow = 1;
                 // Source plans/list growth overlap are covered by the definition's per-list charge.
-                sourceSheets.Add(new(sheet, i, lists.Count - 1, Projected: false));
+                sourceSheets.Add(new(sheet, i, lists.Count - 1, ValidationSourceKind.Literal));
             }
             list.Sheet = sheet; list.FirstRow = nextRow; nextRow += list.Entries.Count;
         }
         PlanProjectionSheets(workbook, ref candidate);
+        PlanProjectionLookups(workbook, ref candidate);
         context.Sheet = null; return sourceSheets;
     }
 
@@ -102,8 +104,14 @@ internal sealed partial class SpreadsheetValidations
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         await writer.WriteStartElementAsync(null, "worksheet", main).ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "sheetData", main).ConfigureAwait(false);
-        var lastRow = 1;
-        if (source.Projected) { await WriteProjectionRowAsync(writer, source, indices).ConfigureAwait(false); }
+        int lastRow;
+        if (source.Kind == ValidationSourceKind.Projected)
+        {
+            await WriteProjectionRowAsync(writer, source, indices).ConfigureAwait(false);
+            lastRow = 1;
+        }
+        else if (source.Kind == ValidationSourceKind.ProjectionLookup)
+        { lastRow = await WriteProjectionLookupAsync(writer, source).ConfigureAwait(false); }
         else { lastRow = await WriteLiteralRowsAsync(writer, source, indices).ConfigureAwait(false); }
         if (indices is not null) { await indices.WriteRemainingRowsAsync(writer, lastRow).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);

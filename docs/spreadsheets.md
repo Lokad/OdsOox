@@ -1151,8 +1151,9 @@ including invalid entries.
 Direct rectangular sources use hidden worksheet formulas to project the
 live values in row-major order. They need automatic calculation, a
 `TOCOL`-capable editor and a result that fits one XLSX column per binding.
-Dropdowns display projected numbers in General format. A copied relative rule
-can retain the original source columns or return `#REF!` beyond the projected rows.
+Dropdowns display projected numbers in General format. Copies within the same
+worksheet use the destination coordinates when an existing projection covers the
+full source range. An uncovered source range returns `#REF!`.
 
 Computed lists accept `OFFSET` with one fixed dimension of one, and `INDEX`,
 `IF` and `CHOOSE` that return a cell, vector or direct rectangle. All three

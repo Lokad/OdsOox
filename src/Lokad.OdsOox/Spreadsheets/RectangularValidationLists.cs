@@ -10,7 +10,7 @@ internal sealed partial class SpreadsheetValidations
     private readonly Dictionary<string, Dictionary<Span, SortedSet<(int Row, int Index)>>> projectionColumns =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ProjectionBand> projectionBands = [];
-    private readonly Dictionary<(int Scope, ProjectionBand? Band, ListAxis Rows), ProjectionName> projectedNames = [];
+    private readonly Dictionary<(int Scope, ProjectionBand? Band, ValidationListRange Range), ProjectionName> projectedNames = [];
     private readonly Dictionary<(ReferencedValidationSource Source, int Scope), ProjectionBand[]> projectedSelectors = [];
 
     public bool HasRectangularProjections => projectionBands.Count != 0;
@@ -69,7 +69,7 @@ internal sealed partial class SpreadsheetValidations
             {
                 var slot = ~index - 1;
                 var item = slot / 2;
-                return slot % 2 == 0 ? ProjectionReference(bands[item], ListAxis.Rows(ranges[item]), workbook)
+                return slot % 2 == 0 ? ProjectionReferenceForCopy(bands[item], ranges[item], scope, workbook)
                     : qualifier + "!" + ProjectedPositionName(source, item);
             }
             if (source.OffsetRanges is not { } references) { throw new InvalidOperationException("A projected list selector has an unresolved reference."); }
@@ -133,12 +133,12 @@ internal sealed partial class SpreadsheetValidations
                 var lastRow = window.LastRowAt(row);
                 var band = RegisterProjection(window.Sheet, window.Columns, window.SourceRows(row, lastRow));
                 yield return new(part with { FirstRow = row, LastRow = lastRow },
-                    RegisterProjectionName(scope, sheet, band, rows));
+                    RegisterProjectionName(scope, sheet, band, source));
                 row = lastRow + 1;
             }
         }
 
-        BoundValidation InvalidReference(ValidationRange range) => new(range, RegisterProjectionName(scope, sheet, null, default));
+        BoundValidation InvalidReference(ValidationRange range) => new(range, RegisterProjectionName(scope, sheet, null, source));
     }
 
     private static ProjectionWindow PlanProjectionWindow(string sheet, Span columns, ListAxis rows, Span validRows)
@@ -200,14 +200,14 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
-    private string RegisterProjectionName(int scope, string sheet, ProjectionBand? band, ListAxis rows)
+    private string RegisterProjectionName(int scope, string sheet, ProjectionBand? band, ValidationListRange range)
     {
-        var key = (scope, band, rows);
+        var key = (scope, band, range);
         if (!projectedNames.TryGetValue(key, out var definition))
         {
             Retain(128 + sheet.Length);
             var name = "_OdsOox.ValidationProjection" + Invariant(projectedNames.Count + 1);
-            definition = new(name, OpenFormula.QuoteSheet(sheet) + "!" + name, scope, band, rows);
+            definition = new(name, OpenFormula.QuoteSheet(sheet) + "!" + name, scope, band, range);
             projectedNames.Add(key, definition);
         }
         return definition.Qualified;
@@ -225,7 +225,7 @@ internal sealed partial class SpreadsheetValidations
                 if (sheet != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = i - 1 }; }
                 sheet = workbook.AddAuxiliary(SourceSheetPrefix, ref candidate);
                 column = 1;
-                sourceSheets.Add(new(sheet, i, -1, Projected: true));
+                sourceSheets.Add(new(sheet, i, -1, ValidationSourceKind.Projected));
             }
             projectionBands[i].Sheet = sheet;
             projectionBands[i].Column = column;
@@ -248,7 +248,7 @@ internal sealed partial class SpreadsheetValidations
             var high = (source.Last - band.Rows.First + 1) * width;
             return sheet + "!$" + column + "$" + Invariant(low) + ":$" + column + "$" + Invariant(high);
         }
-        var (first, last, count) = rows.CallerFormula();
+        var (first, last, count) = rows.CallerFormula("ROW(INDIRECT(\"RC\",FALSE()))");
         var outside = $"OR({first}<{Invariant(band.Rows.First)},{last}>{Invariant(band.Rows.Last)})";
         var offset = $"IF({outside},-1,({first}-{Invariant(band.Rows.First)})*{Invariant(width)})";
         return $"OFFSET({start},{offset},0,{count}*{Invariant(width)},1)";
@@ -348,7 +348,7 @@ internal sealed partial class SpreadsheetValidations
         public int Column { get; set; }
     }
 
-    private sealed record ProjectionName(string Name, string Qualified, int Scope, ProjectionBand? Band, ListAxis Rows);
+    private sealed record ProjectionName(string Name, string Qualified, int Scope, ProjectionBand? Band, ValidationListRange Range);
 
     private readonly record struct ListAxis(int First, int Last, bool FirstFixed, bool LastFixed)
     {
@@ -391,15 +391,15 @@ internal sealed partial class SpreadsheetValidations
         public int LastCallerAt(int endpoint)
             => LastFixed ? int.MaxValue : endpoint - Last;
 
-        public (string First, string Last, string Count) CallerFormula()
+        public (string First, string Last, string Count) CallerFormula(string caller)
         {
-            const string caller = "ROW(INDIRECT(\"RC\",FALSE()))";
+            if (!Relative) { return (Invariant(First), Invariant(Last), Invariant(Last - First + 1)); }
             var first = FirstFixed ? Invariant(First) : Shift(First);
             var last = Shift(Last);
             return FirstFixed ? ($"MIN({first},{last})", $"MAX({first},{last})", $"(ABS({last}-{first})+1)")
                 : (first, last, Invariant(Last - First + 1));
 
-            static string Shift(int offset) => offset == 0 ? caller : caller + (offset > 0 ? "+" : "") + Invariant(offset);
+            string Shift(int offset) => offset == 0 ? caller : caller + (offset > 0 ? "+" : "") + Invariant(offset);
         }
     }
 }

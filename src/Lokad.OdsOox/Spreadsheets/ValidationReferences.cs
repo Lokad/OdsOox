@@ -468,8 +468,9 @@ internal sealed partial class SpreadsheetValidations
         foreach (var projected in projectedNames.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            yield return new(projected.Name, projected.Scope, ProjectionReference(projected.Band, projected.Rows, workbook));
+            yield return new(projected.Name, projected.Scope, ProjectionReferenceForCopy(projected.Band, projected.Range, projected.Scope, workbook));
         }
+        foreach (var lookup in ProjectionLookupNames(workbook)) { yield return lookup; }
     }
 }
 

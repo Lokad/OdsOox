@@ -264,8 +264,11 @@ public sealed class SpreadsheetValidationSourceTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
         var names = book.Descendants(S + "definedName").ToArray();
-        Assert.Equal(2, names.Length);
-        Assert.All(names, name => Assert.Contains("'_OdsOoxValidation'!$C$1:$C$4", name.Value, StringComparison.Ordinal));
+        var router = Assert.Single(names, name => name.Value.StartsWith("INDIRECT(", StringComparison.Ordinal));
+        Assert.Equal("0", (string?)router.Attribute("localSheetId"));
+        Assert.Equal(3, names.Length);
+        Assert.All(names.Except([router]), name => Assert.Equal(
+            $"IF('Entry'!$Y$1=1,'Entry'!{(string?)router.Attribute("name")},'_OdsOoxValidation'!$C$1:$C$4)", name.Value));
         var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
         Assert.Equal(["A1:A1048576", "C1:C4", "D1:D131072"], helper.Descendants(S + "f").Select(f => (string?)f.Attribute("ref")));
         var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
@@ -291,7 +294,10 @@ public sealed class SpreadsheetValidationSourceTests
         var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
         Assert.Equal(["A1:D1", "E1", "F1", "G1"], rules.Select(rule => (string?)rule.Attribute("sqref")));
         var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
-        Assert.Single(names, name => name.Value == "IF('Entry'!$Y$1=1,#REF!,'Other'!$A$1:$A$2)");
+        var router = Assert.Single(names, name => name.Value.StartsWith("INDIRECT(", StringComparison.Ordinal));
+        Assert.Equal(5, names.Length);
+        Assert.All(names.Except([router]), name => Assert.Equal(
+            $"IF('Entry'!$Y$1=1,'Entry'!{(string?)router.Attribute("name")},'Other'!$A$1:$A$2)", name.Value));
     }
 
     [Fact]
@@ -418,7 +424,7 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Fact]
-    public async Task RectangularListsShareTheHelperAndTheNativeName()
+    public async Task RectangularListsShareTheHelperAndKeepTheirOwnColumnOffsets()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """
             <table:content-validations>
@@ -444,9 +450,15 @@ public sealed class SpreadsheetValidationSourceTests
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
-        var name = Assert.Single(book.Descendants(S + "definedName"));
-        Assert.Equal("0", (string?)name.Attribute("localSheetId"));
-        Assert.StartsWith("OFFSET('_OdsOoxValidation'!$A$1,", name.Value);
+        var names = book.Descendants(S + "definedName").ToArray();
+        Assert.Equal(2, names.Length);
+        Assert.All(names, name =>
+        {
+            Assert.Equal("0", (string?)name.Attribute("localSheetId"));
+            Assert.Contains("OFFSET('_OdsOoxValidation'!$A$1,", name.Value, StringComparison.Ordinal);
+        });
+        Assert.Contains("COLUMN(INDIRECT(\"RC\",FALSE()))-3<>1", names[0].Value, StringComparison.Ordinal);
+        Assert.Contains("COLUMN(INDIRECT(\"RC\",FALSE()))-4<>1", names[1].Value, StringComparison.Ordinal);
         Assert.Equal("veryHidden", (string?)book.Descendants(S + "sheet").Last().Attribute("state"));
         var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml");
         var formula = Assert.Single(helper.Descendants(S + "f"));
@@ -459,7 +471,8 @@ public sealed class SpreadsheetValidationSourceTests
         var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
         Assert.Equal(["D1:D2", "E1:E2", "D4"], rules.Select(rule => (string?)rule.Attribute("sqref")));
         Assert.Equal(["1", "0", "1"], rules.Select(rule => (string?)rule.Attribute("allowBlank")));
-        Assert.All(rules, rule => Assert.Equal("'Entry'!" + (string?)name.Attribute("name"), rule.Element(S + "formula1")?.Value));
+        Assert.Equal(new[] { names[0], names[1], names[0] }.Select(name => "'Entry'!" + (string?)name.Attribute("name")),
+            rules.Select(rule => rule.Element(S + "formula1")?.Value));
     }
 
     [Fact]
@@ -483,6 +496,18 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal(["A1:A1048576", "C1:C131072"], arrays.Select(f => (string?)f.Attribute("ref")));
         Assert.Contains("'Other'!$A$1:$XFD$64", arrays[0].Value, StringComparison.Ordinal);
         Assert.Contains("'Other'!$A$64:$XFD$71", arrays[1].Value, StringComparison.Ordinal);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal("veryHidden", (string?)book.Descendants(S + "sheet").Last().Attribute("state"));
+        var lookup = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet4.xml");
+        var rows = lookup.Descendants(S + "row").ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(["1", "16384", "1", "64", "1", "_OdsOoxValidation"], rows[0].Elements(S + "c").Select(cell => cell.Value));
+        Assert.Equal(["1", "16384", "64", "71", "3", "_OdsOoxValidation"], rows[1].Elements(S + "c").Select(cell => cell.Value));
+        Assert.Empty(lookup.Descendants(S + "f"));
+        var names = book.Descendants(S + "definedName").ToArray();
+        var router = Assert.Single(names, name => name.Value.StartsWith("INDIRECT(", StringComparison.Ordinal));
+        Assert.Equal(3, names.Length);
+        Assert.All(names.Except([router]), name => Assert.Equal("'Entry'!" + (string?)router.Attribute("name"), name.Value));
         var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
         Assert.Equal(["A1:A63", "A64:A70"], rules.Select(rule => (string?)rule.Attribute("sqref")));
         Assert.Equal(2, rules.Select(rule => rule.Element(S + "formula1")?.Value).Distinct().Count());
