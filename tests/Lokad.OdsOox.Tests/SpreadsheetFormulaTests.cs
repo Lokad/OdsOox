@@ -1186,6 +1186,10 @@ public sealed class SpreadsheetFormulaTests
     internal static XDocument Read(ZipArchive zip, string name) => SpreadsheetConversionTests.ReadXml(zip, name);
 
     internal static void AssertMutationFailsOnlyIntent(string path, string expectations, string address, string field, string replacement, string affectedIntent)
+        => AssertMutationFailsOnlyIntent(path, expectations, address, field, _ => replacement, affectedIntent);
+
+    internal static void AssertMutationFailsOnlyIntent(string path, string expectations, string address, string field,
+        Func<string, string> mutate, string affectedIntent)
     {
         const string part = "xl/worksheets/sheet1.xml";
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -1193,7 +1197,7 @@ public sealed class SpreadsheetFormulaTests
             var xml = Read(zip, part);
             var cell = xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == address);
             var element = cell.Element(S + field) ?? throw new InvalidDataException();
-            element.Value = replacement;
+            element.Value = mutate(element.Value);
             zip.GetEntry(part)?.Delete();
             using var stream = zip.CreateEntry(part).Open();
             xml.Save(stream);

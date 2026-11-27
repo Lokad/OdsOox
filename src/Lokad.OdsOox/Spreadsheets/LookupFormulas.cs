@@ -43,7 +43,24 @@ internal sealed partial class OpenFormula
         // Calc reads a blank cell key as empty text. An omitted XLOOKUP key
         // still searches for a physically blank cell.
         var key = tokens[keyStart].Text;
-        var expression = FutureCall(name, call.Arguments.Skip(1).Select(Argument).Prepend($"IF(ISBLANK({key}),\"\",{key})"));
+        var arguments = call.Arguments.Select(Argument).ToArray();
+        arguments[0] = $"IF(ISBLANK({key}),\"\",{key})";
+        var expression = FutureCall(name, arguments);
+        if (lookup && count > 3 && !Empty(3))
+        {
+            // Calc searches for zero when the key cell contains an error. It
+            // keeps the key error on a hit and uses the fallback on a miss.
+            var vector = arguments[1];
+            var comparison = match switch { -1 => "<=", 1 => ">=", _ => "=" };
+            var test = NumericComparisonPredicate(vector, "0", comparison);
+            if (match != 0 && search is (-1 or 1)) { test += $"+ISBLANK({vector})"; }
+            // AGGREGATE tests the full vector, ignoring errors and nonmatches.
+            var hit = $"ISNUMBER(_xlfn.AGGREGATE(14,6,1/({test}),1))";
+            var miss = $"IF(ISERROR({key}),NOT({hit}),FALSE())";
+            // Delegate matching errors to XLOOKUP so reference consumers
+            // receive the lookup result and its original error type.
+            expression = $"IF({miss},{arguments[3]},{expression})";
+        }
         CheckNesting(expression, name);
         return expression;
 

@@ -12,14 +12,21 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Theory]
-    [InlineData("A2", "f", "_xlfn.XMATCH(IF(ISBLANK('Prices O''Brien'!D1),\"\",'Prices O''Brien'!D1),'Prices O''Brien'!A1:A3,,1)", "calculations")]
-    [InlineData("A5", "f", "_xlfn.IFNA(_xlfn.XLOOKUP(IF(ISBLANK('Prices O''Brien'!D1),\"\",'Prices O''Brien'!D1),'Prices O''Brien'!A1:A3,'Prices O''Brien'!B1:B3,'Prices O''Brien'!D3,0,-1),'Prices O''Brien'!D3)", "calculations")]
-    [InlineData("A7", "f", "_xlfn.IFNA(_xlfn.XMATCH(SUM('Prices O''Brien'!D2:D3),'Prices O''Brien'!A10:A12,1,2),0)", "calculations")]
-    [InlineData("A8", "f", "_xlfn.XLOOKUP(IF(ISBLANK('Prices O''Brien'!D2),\"\",'Prices O''Brien'!D2),'Prices O''Brien'!A7:A9,'Prices O''Brien'!B7:B9,'Prices O''Brien'!D3,-1,-1)", "calculations")]
-    [InlineData("A3", "v", "3", "content")]
-    public Task LiveModesAndResultsAreIndependentOfSavedValues(string address, string field, string replacement, string intent)
+    [InlineData("A2", "f", "calculations")]
+    [InlineData("A5", "f", "calculations")]
+    [InlineData("A7", "f", "calculations")]
+    [InlineData("A8", "f", "calculations")]
+    [InlineData("A3", "v", "content")]
+    public Task LiveModesAndResultsAreIndependentOfSavedValues(string address, string field, string intent)
         => fixture.WithCopyAsync((path, expected) =>
-            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expected, address, field, replacement, intent));
+            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expected, address, field, value => address switch
+            {
+                "A2" => value.Replace(",,-1)", ",,1)", StringComparison.Ordinal),
+                "A5" => $"_xlfn.IFNA({value},'Prices O''Brien'!D3)",
+                "A7" => value.Replace(",1,-2)", ",1,2)", StringComparison.Ordinal),
+                "A8" => value.Replace(",1,-1)", ",-1,-1)", StringComparison.Ordinal),
+                _ => "3"
+            }, intent));
 
     [Theory]
     [InlineData("XMATCH([.C1];[.B1:.B2];2)", "Wildcards and regular expressions")]
@@ -97,6 +104,20 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
         });
     }
 
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(2, false)]
+    public async Task ErrorKeyNearestSearchOnlyConsidersBlankCellsInLinearMode(int search, bool includesBlank)
+    {
+        var formula = $"of:=COM.MICROSOFT.XLOOKUP([.A2];[.B2:.B4];[.C2:.C4];\"missing\";1;{search})";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(formula, "float", "999"), "");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var translated = Assert.IsType<XElement>(Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(S + "f"));
+        Assert.Contains("*(B2:B4*1>=(0))", translated.Value, StringComparison.Ordinal);
+        Assert.Equal(includesBlank, translated.Value.Contains("+ISBLANK(B2:B4)", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task ForwardLookupNamesUseTheAuthoredScopesAndStayLive()
     {
@@ -143,7 +164,8 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
             Assert.Equal("_xlfn.XMATCH(2,'Other Lists'!Keys)", formulas[2].Value);
             Assert.Contains("_xlfn.XLOOKUP(2,Pairs,Choices)", formulas[3].Value, StringComparison.Ordinal);
             Assert.Equal("D1:E1", (string?)formulas[3].Attribute("ref"));
-            Assert.Equal("_xlfn.XLOOKUP(IF(ISBLANK('Lists'!KeyCell),\"\",'Lists'!KeyCell),Keys,'Lists'!$B$6:$B$7,'Other Lists'!Fallback)", formulas[4].Value);
+            Assert.StartsWith("IF(IF(ISERROR('Lists'!KeyCell),NOT(ISNUMBER(_xlfn.AGGREGATE(14,6,1/(((ISNUMBER(Keys)+ISLOGICAL(Keys))>0)*(Keys*1=(0))),1))),FALSE()),", formulas[4].Value, StringComparison.Ordinal);
+            Assert.EndsWith("'Other Lists'!Fallback,_xlfn.XLOOKUP(IF(ISBLANK('Lists'!KeyCell),\"\",'Lists'!KeyCell),Keys,'Lists'!$B$6:$B$7,'Other Lists'!Fallback))", formulas[4].Value, StringComparison.Ordinal);
             Assert.Equal("_xlfn.XLOOKUP(,Keys,'Lists'!$B$6:$B$7,'Other Lists'!Fallback)", formulas[5].Value);
             var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
                 .Where(name => (string?)name.Attribute("name") == "Keys");
