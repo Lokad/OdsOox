@@ -9,7 +9,6 @@ internal sealed partial class OpenFormula
 
     private bool InOffsetReferenceOperand()
     {
-        if (validationOffsetList) { return false; }
         for (var index = frames.Count - 1; index >= 0; index--)
         {
             var frame = frames[index];
@@ -23,6 +22,7 @@ internal sealed partial class OpenFormula
 
     private string? CompileOffsetSelector(MappedCall call)
     {
+        validationOffsetSelector |= validationOffsetList;
         var arguments = call.Arguments;
         if (call.Name == "INDEX")
         {

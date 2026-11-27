@@ -82,7 +82,8 @@ internal sealed partial class OpenFormula
         return range ? start + ":" + NameEndpoint(last, origin, lastSheet, useCallerCoordinates) : start;
     }
 
-    private static string BoundNamedOffsetAddress(string address, LocalValidationOffset first, LocalValidationOffset? last)
+    private static string BoundNamedOffsetAddress(string address, LocalValidationOffset first, LocalValidationOffset? last,
+        string rowCaller = "ROW()", string columnCaller = "COLUMN()")
     {
         // Prevent a relative R1C1 address outside the grid from wrapping on import.
         List<string> bounds = [];
@@ -95,8 +96,8 @@ internal sealed partial class OpenFormula
 
         void AddBounds(LocalValidationOffset offset)
         {
-            if (!offset.FixedRow) { AddAxis(offset.Row, "ROW()", 1_048_576); }
-            if (!offset.FixedColumn) { AddAxis(offset.Column, "COLUMN()", 16_384); }
+            if (!offset.FixedRow) { AddAxis(offset.Row, rowCaller, 1_048_576); }
+            if (!offset.FixedColumn) { AddAxis(offset.Column, columnCaller, 16_384); }
         }
 
         void AddAxis(int displacement, string caller, int upper)

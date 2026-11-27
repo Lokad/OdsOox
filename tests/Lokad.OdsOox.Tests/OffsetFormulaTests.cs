@@ -163,13 +163,68 @@ public sealed class OffsetFormulaTests
         });
     }
 
-    [Fact]
-    public async Task RelativeOffsetListChecksTheLastRepeatedCellForGridOverflow()
+    [Theory]
+    [InlineData("IF(TRUE();[.B2];[.B3])", "IF(TRUE(),OFFSET(")]
+    [InlineData("INDEX([.B2:.B3];2;1)", "OFFSET(INDEX(")]
+    [InlineData("CHOOSE(1;[.B2];[.B3])", "CHOOSE(1,OFFSET(")]
+    public async Task OffsetListSelectorUsesOneNamePerBindingSheet(string anchor, string expectedPrefix)
     {
-        using var input = SpreadsheetStyleTests.Package("", "", """
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Allow" table:base-cell-address="$Entry.$D$2"
+                table:condition="of:cell-content-is-in-list(OFFSET({{anchor}};0;0;2;1))"/>
+              <table:content-validation table:name="Reject" table:base-cell-address="$Entry.$D$2" table:allow-empty-cell="false"
+                table:condition="of:cell-content-is-in-list(OFFSET({{anchor}};0;0;2;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Choices">
+              <table:table-row table:number-rows-repeated="2">
+                <table:table-cell table:number-columns-repeated="3"/>
+                <table:table-cell table:content-validation-name="Allow"/>
+                <table:table-cell table:content-validation-name="Reject"/>
+              </table:table-row>
+            </table:table>
+            <table:table table:name="Reserve"><table:table-row>
+              <table:table-cell table:number-columns-repeated="4"/>
+              <table:table-cell table:content-validation-name="Allow"/>
+            </table:table-row></table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            const string name = "_OdsOox.ValidationRange1";
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var definitions = workbook.Descendants(s + "definedName").ToArray();
+            Assert.Equal(["1", "2"], definitions.Select(definition => (string?)definition.Attribute("localSheetId")));
+            Assert.All(definitions, definition =>
+            {
+                Assert.Equal(name, (string?)definition.Attribute("name"));
+                Assert.Equal("1", (string?)definition.Attribute("hidden"));
+                Assert.StartsWith(expectedPrefix, definition.Value);
+                Assert.Contains("RC[-2]", definition.Value, StringComparison.Ordinal);
+                Assert.Contains("R[1]C[-2]", definition.Value, StringComparison.Ordinal);
+            });
+            var choices = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            var rules = choices.Descendants(s + "dataValidation").ToArray();
+            Assert.Equal(["D1:D2", "E1:E2"], rules.Select(rule => (string?)rule.Attribute("sqref")));
+            Assert.Equal(["1", "0"], rules.Select(rule => (string?)rule.Attribute("allowBlank")));
+            Assert.All(rules, rule => Assert.Equal("'Choices'!" + name, rule.Element(s + "formula1")?.Value));
+            var reserve = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet3.xml");
+            var single = Assert.Single(reserve.Descendants(s + "dataValidation"));
+            Assert.Equal("E1", (string?)single.Attribute("sqref"));
+            Assert.Equal("'Reserve'!" + name, single.Element(s + "formula1")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("[.B1]")]
+    [InlineData("INDEX([.B1:.B2];1;1)")]
+    public async Task RelativeOffsetListChecksTheLastRepeatedCellForGridOverflow(string anchor)
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
             <table:content-validations>
               <table:content-validation table:name="List" table:base-cell-address="$Entry.$A$1"
-                table:condition="of:cell-content-is-in-list(OFFSET([.B1];0;0;2;1))"/>
+                table:condition="of:cell-content-is-in-list(OFFSET({{anchor}};0;0;2;1))"/>
             </table:content-validations>
             <table:table table:name="Entry"><table:table-row>
               <table:table-cell table:number-columns-repeated="16382"/>
@@ -188,8 +243,10 @@ public sealed class OffsetFormulaTests
         Assert.Contains("outside the worksheet grid", warning.Message, StringComparison.Ordinal);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
         var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+        var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
         var s = SpreadsheetPrintTests.S;
         Assert.Empty(sheet.Descendants(s + "dataValidation"));
+        Assert.Empty(workbook.Descendants(s + "definedName"));
         Assert.Equal(["XFC1", "XFD1"], sheet.Descendants(s + "c").Select(cell => (string?)cell.Attribute("r")));
         Assert.Equal(["17", "17"], sheet.Descendants(s + "v").Select(value => value.Value));
     }

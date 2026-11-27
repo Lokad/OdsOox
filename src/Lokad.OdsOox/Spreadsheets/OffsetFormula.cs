@@ -127,7 +127,7 @@ internal sealed partial class OpenFormula
             var value = scope.Bind("v", OffsetLogicals(raw, $"1*({raw})"));
             var result = OffsetPosition(value, dimension, bound, scope);
             var formula = scope.Finish(result, logical: false, out _);
-            if (validationOffsetList)
+            if (validationOffsetList && !validationOffsetSelector)
             {
                 if (NameValidationOffsetGeometry(formula) is not { } helper) { return null; }
                 laterErrors.Add($"ISERROR({helper})");
