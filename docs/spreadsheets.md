@@ -1154,19 +1154,19 @@ live values in row-major order. They need automatic calculation, a
 Dropdowns display projected numbers in General format. A copied relative rule
 can retain the original source columns or return `#REF!` beyond the projected rows.
 
-Computed lists accept `OFFSET` with one fixed dimension of one and
-`INDEX`, `IF` and `CHOOSE` that can only return a row or column. `INDEX`
-can select a single row or column from a rectangle, including positions
-chosen by `IF` or `CHOOSE` with positive numeric branches. Selector lists
-use a hidden name on each binding sheet and evaluate relative references
-at the validated cell. `OFFSET` anchors and one-axis `INDEX` selections
-can retain editable ranges and aliases. Unqualified names resolve from
-the rule's base sheet.
+Computed lists accept `OFFSET` with one fixed dimension of one and `INDEX`
+that selects at most one row or column. `INDEX` positions can use `IF` or
+`CHOOSE` with positive numeric branches. `IF` and `CHOOSE`
+list selectors can also return direct rectangles with fixed row and column
+coordinates. These branches use the worksheet projection above. Each binding
+sheet has its own selector name, and relative selector inputs follow the
+validated cell. `OFFSET` anchors and one-axis `INDEX` selections can retain
+editable ranges and aliases. Unqualified names resolve from the rule's base sheet.
 
 Each selector list or inline `OFFSET` position or size can use one `LET`
 scope. Inline `LET` arguments with relative coordinates on a fixed sheet,
-out-of-grid bindings and computed lists that can return a rectangle need
-loss permission.
+out-of-grid bindings, caller-relative rectangular branches and rectangular
+`INDEX` results need loss permission.
 
 Typed rules also encode blank behavior.
 Explicit bases name existing cells and sheets. The default is A1 on the first

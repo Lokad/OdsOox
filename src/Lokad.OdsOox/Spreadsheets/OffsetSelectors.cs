@@ -4,7 +4,10 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private readonly record struct OffsetOperand(string? Formula, OffsetChoice? Choice);
+    private readonly record struct OffsetOperand(string? Formula, OffsetChoice? Choice)
+    {
+        public ValidationListRange? Projection { get; init; }
+    }
     private sealed record OffsetChoice(string Function, string Selector, OffsetOperand[] Branches);
 
     private bool InOffsetReferenceOperand()
@@ -81,10 +84,30 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference($"An IF anchor for {role} requires a reference branch."); }
         call.VectorListReference = vector;
         var choice = new OffsetChoice(call.Name, selector, branches);
+        if (validationBareSelector && !vector)
+        { call.ProjectedListChoice = ProjectListBranches(choice, arguments); }
         // Calc can replace a selected NA() with a generic type error when
         // an array-capable condition passes it into a reference argument.
         if (namedDefinition || hasErrorBranch) { call.OffsetChoice = choice; }
-        return RenderOffsetChoice(choice);
+        return RenderOffsetChoice(choice, null);
+    }
+
+    private OffsetChoice? ProjectListBranches(OffsetChoice choice, List<(int Start, int End)> arguments)
+    {
+        var branches = (OffsetOperand[])choice.Branches.Clone();
+        for (var index = 1; index < arguments.Count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var (first, last) = Unwrap(arguments[index]);
+            if (branches[index - 1].Formula == "NA()" || IsVectorListReference(arguments[index])) { continue; }
+            if (last != first + 1) { return null; }
+            var token = tokens[first];
+            if (token.ProjectedListChoice is { } nested) { branches[index - 1] = new(null, nested); }
+            else if (token.Area is { } area && area.First.FixedAxes && area.Last.FixedAxes)
+            { branches[index - 1] = new() { Projection = ListGeometry(area) }; }
+            else { return null; }
+        }
+        return choice with { Branches = branches };
     }
 
     private bool IsVectorListReference((int Start, int End) argument)
@@ -108,7 +131,7 @@ internal sealed partial class OpenFormula
         var length = 0L;
         var mapped = Map(input);
         call.OffsetChoice = mapped.Choice;
-        return mapped.Choice is { } selection ? RenderOffsetChoice(selection) : Formula(mapped);
+        return mapped.Choice is { } selection ? RenderOffsetChoice(selection, null) : Formula(mapped);
 
         OffsetOperand Map(OffsetOperand operand)
         {
@@ -133,7 +156,7 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string RenderOffsetChoice(OffsetChoice choice)
+    private string RenderOffsetChoice(OffsetChoice choice, Func<ValidationListRange, string>? project)
     {
         var text = new StringBuilder();
         Append(choice);
@@ -146,7 +169,8 @@ internal sealed partial class OpenFormula
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 text.Append(',');
-                if (branch.Choice is { } nested) { Append(nested); }
+                if (project is not null && branch.Projection is { } range) { text.Append(project(range)); }
+                else if (branch.Choice is { } nested) { Append(nested); }
                 else { text.Append(Formula(branch)); }
                 if (text.Length + 1 > MaxFormulaLength)
                 { Limit("A translated OFFSET selector exceeds the XLSX 8192-character bound."); }

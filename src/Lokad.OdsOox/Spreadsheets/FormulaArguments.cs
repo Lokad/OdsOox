@@ -17,6 +17,7 @@ internal sealed partial class OpenFormula
         public bool OffsetSelector { get; init; }
         public bool OffsetArrayPredicate { get; set; }
         public OffsetChoice? OffsetChoice { get; set; }
+        public OffsetChoice? ProjectedListChoice { get; set; }
         public bool VectorListReference { get; set; }
         public WorksheetIndexUse WorksheetIndex { get; init; }
         public bool HasOrdinaryIndex { get; set; }
@@ -265,7 +266,8 @@ internal sealed partial class OpenFormula
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest,
                 OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice,
                 OffsetArrayPredicate = call.OffsetArrayPredicate,
-                VectorListReference = call.VectorListReference, PositiveListOrdinal = positiveListOrdinal
+                VectorListReference = call.VectorListReference, PositiveListOrdinal = positiveListOrdinal,
+                ProjectedListChoice = call.ProjectedListChoice
             };
         }
         if (cashFlowSelection is not null)

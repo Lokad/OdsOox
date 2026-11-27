@@ -11,7 +11,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     private readonly List<ValidationRange> ranges = [];
     private readonly Dictionary<(int First, int Last, ValidationRule Rule), int> lastRanges = [];
     private IMemoryReservation? reservation;
-    private bool hasRectangularLists;
+    private bool hasProjectedLists;
 
     public void Add(string? name, int column, int columns, int row, int rows)
     {
@@ -22,7 +22,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var key = (column, column + columns - 1, rule);
         var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
         if (!definitions.CanBind(condition, range)) { return; }
-        hasRectangularLists |= SpreadsheetValidations.RectangularList(condition) is not null;
+        hasProjectedLists |= SpreadsheetValidations.ProjectedList(condition) is not null;
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
         {
             ranges[previous] = ranges[previous] with { LastRow = row + rows - 1 };
@@ -38,7 +38,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     public async Task WriteAsync(XmlWriter writer, string sheet, bool automaticCalculation)
     {
         if (ranges.Count == 0) { return; }
-        if (hasRectangularLists)
+        if (hasProjectedLists)
         {
             using var scratch = context.Reserve(budget, checked(65536 + 128L * ranges.Count));
             var prepared = new List<BoundValidation>(ranges.Count);
@@ -48,11 +48,14 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                 foreach (var range in ranges)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
-                    if (range.Rule.Condition is { } condition && SpreadsheetValidations.RectangularList(condition) is { } source)
+                    var source = range.Rule.Condition is { } condition ? SpreadsheetValidations.ProjectedList(condition) : null;
+                    if (source?.RectangularList is { } rectangle)
                     {
-                        foreach (var binding in definitions.BindRectangularList(range, source, sheet, automaticCalculation)) { AddPrepared(binding); }
+                        foreach (var binding in definitions.BindRectangularList(range, rectangle, sheet, automaticCalculation)) { AddPrepared(binding); }
                     }
-                    else { AddPrepared(new(range, null)); }
+                    else if (source?.ProjectedListRanges is not { } branches
+                        || definitions.PrepareProjectedSelector(source, branches, range, sheet, automaticCalculation))
+                    { AddPrepared(new(range, null)); }
                 }
             }
             finally { context.Cell = caller; }

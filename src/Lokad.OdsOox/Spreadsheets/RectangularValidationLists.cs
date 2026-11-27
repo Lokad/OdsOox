@@ -11,12 +11,62 @@ internal sealed partial class SpreadsheetValidations
         new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ProjectionBand> projectionBands = [];
     private readonly Dictionary<(int Scope, ProjectionBand? Band, ListAxis Rows), ProjectionName> projectedNames = [];
+    private readonly Dictionary<(ReferencedValidationSource Source, int Scope), ProjectionBand[]> projectedSelectors = [];
 
     public bool HasRectangularProjections => projectionBands.Count != 0;
 
-    public static ValidationListRange? RectangularList(ValidationCondition condition)
+    public static ReferencedValidationSource? ProjectedList(ValidationCondition condition)
         => condition.First is ReferencedValidationOperand { ResolvedSource: ReferencedValidationSource source }
-            ? source.RectangularList : null;
+            && (source.RectangularList is not null || source.ProjectedListRanges is not null) ? source : null;
+
+    public bool PrepareProjectedSelector(ReferencedValidationSource source, IReadOnlyList<ValidationListRange> ranges,
+        ValidationRange binding, string sheet, bool automaticCalculation)
+    {
+        var scope = workbook.IndexOfSheet(sheet);
+        if (scope < 0) { context.Invalid("A validation binding's worksheet does not exist."); }
+        var key = (source, scope);
+        if (projectedSelectors.ContainsKey(key)) { return true; }
+        if (!automaticCalculation) { return Omit("A rectangular validation list requires automatic calculation; its binding is omitted."); }
+        foreach (var range in ranges)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if ((long)ListAxis.Columns(range).At(1).Length * ListAxis.Rows(range).At(1).Length > SheetGeometry.MaxRows)
+            { return Omit("A rectangular validation list branch exceeds the XLSX column height; its binding is omitted."); }
+        }
+        Retain(128 + 16L * ranges.Count);
+        var bands = new ProjectionBand[ranges.Count];
+        for (var index = 0; index < ranges.Count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var range = ranges[index];
+            bands[index] = RegisterProjection(range.Sheet ?? sheet, ListAxis.Columns(range).At(1), ListAxis.Rows(range).At(1));
+        }
+        projectedSelectors.Add(key, bands);
+        return true;
+
+        bool Omit(string message)
+        {
+            context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
+            context.Unsupported(message);
+            return false;
+        }
+    }
+
+    private string ProjectedSelectorFormula(ReferencedValidationSource source, IReadOnlyList<ValidationListRange> ranges,
+        int scope, SheetNames workbook)
+    {
+        var bands = projectedSelectors[(source, scope)];
+        if (source.Expression is not { } expression) { throw new InvalidOperationException("A projected list selector was not compiled."); }
+        return formulas.BindProjectedListSelector(expression, index =>
+        {
+            if (index < 0) { return ProjectionReference(bands[~index], ListAxis.Rows(ranges[~index]), workbook); }
+            if (source.OffsetRanges is not { } references) { throw new InvalidOperationException("A projected list selector has an unresolved reference."); }
+            var reference = references[index];
+            // Excel can reject reference branches when a named selector reads a
+            // relative R1C1 address. Resolve it through the binding worksheet.
+            return OpenFormula.RangeWithExplicitCaller(reference, reference.Sheet ?? workbook.Names[scope]);
+        });
+    }
 
     public IEnumerable<BoundValidation> BindRectangularList(ValidationRange binding, ValidationListRange source, string sheet,
         bool automaticCalculation)
@@ -159,21 +209,21 @@ internal sealed partial class SpreadsheetValidations
         if (sheet != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = projectionBands.Count - 1 }; }
     }
 
-    private static string ProjectionReference(ProjectionName definition, SheetNames workbook)
+    private static string ProjectionReference(ProjectionBand? band, ListAxis rows, SheetNames workbook)
     {
-        if (definition.Band is not { } band) { return "#REF!"; }
+        if (band is null) { return "#REF!"; }
         var column = XlsxWriter.ColumnName(band.Column);
         var sheet = OpenFormula.QuoteSheet(workbook.Names[band.Sheet - 1]);
         var start = sheet + "!$" + column + "$1";
         var width = band.Columns.Length;
-        if (!definition.Rows.Relative)
+        if (!rows.Relative)
         {
-            var rows = definition.Rows.At(1);
-            var low = (rows.First - band.Rows.First) * width + 1;
-            var high = (rows.Last - band.Rows.First + 1) * width;
+            var source = rows.At(1);
+            var low = (source.First - band.Rows.First) * width + 1;
+            var high = (source.Last - band.Rows.First + 1) * width;
             return sheet + "!$" + column + "$" + Invariant(low) + ":$" + column + "$" + Invariant(high);
         }
-        var (first, last, count) = definition.Rows.CallerFormula();
+        var (first, last, count) = rows.CallerFormula();
         var outside = $"OR({first}<{Invariant(band.Rows.First)},{last}>{Invariant(band.Rows.Last)})";
         var offset = $"IF({outside},-1,({first}-{Invariant(band.Rows.First)})*{Invariant(width)})";
         return $"OFFSET({start},{offset},0,{count}*{Invariant(width)},1)";

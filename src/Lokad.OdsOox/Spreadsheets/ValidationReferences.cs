@@ -40,7 +40,7 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
 }
 internal readonly record struct CompiledValidationFormula(string Expression, bool UsesNumberCodePoints,
     WorksheetFormulaFeatures WorksheetFeatures, ValidationListRange? ListRange, IReadOnlyList<ValidationListRange>? OffsetRanges,
-    bool ScopedOffsetExpression, ValidationListRange? RectangularList);
+    bool ScopedOffsetExpression, ValidationListRange? RectangularList, IReadOnlyList<ValidationListRange>? ProjectedListRanges);
 internal readonly record struct ValidationGeometryName(string Name, string Expression);
 
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
@@ -49,6 +49,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public string? PendingExpression { get; set; }
     public ValidationListRange? ListRange { get; set; }
     public ValidationListRange? RectangularList { get; set; }
+    public IReadOnlyList<ValidationListRange>? ProjectedListRanges { get; set; }
     public IReadOnlyList<ValidationListRange>? OffsetRanges { get; set; }
     public IReadOnlyList<ValidationGeometryName>? OffsetGeometry { get; set; }
     public HashSet<int>? OffsetScopes { get; set; }
@@ -230,17 +231,21 @@ internal sealed partial class SpreadsheetValidations
         var expression = compiled?.Expression;
         if (expression is not null)
         {
-            var offsetBytes = compiled?.OffsetRanges?.Sum(range => 32L + (range.Sheet?.Length ?? 0)) ?? 0;
-            Retain(expression.Length + (compiled?.ListRange?.Sheet?.Length ?? 0) + offsetBytes);
+            Retain(expression.Length + (compiled?.ListRange?.Sheet?.Length ?? 0)
+                + RangeBytes(compiled?.OffsetRanges) + RangeBytes(compiled?.ProjectedListRanges));
         }
         reference.UsesNumberCodePoints = compiled?.UsesNumberCodePoints == true;
         reference.WorksheetFeatures = compiled?.WorksheetFeatures ?? WorksheetFormulaFeatures.None;
         reference.ListRange = compiled?.ListRange;
         reference.RectangularList = compiled?.RectangularList;
+        reference.ProjectedListRanges = compiled?.ProjectedListRanges;
         reference.OffsetRanges = compiled?.OffsetRanges;
         reference.OffsetGeometry = geometry;
         reference.ScopedOffsetExpression = compiled?.ScopedOffsetExpression == true;
         reference.Expression = expression;
+
+        static long RangeBytes(IReadOnlyList<ValidationListRange>? ranges)
+            => ranges?.Sum(range => 32L + (range.Sheet?.Length ?? 0)) ?? 0;
 
         string DefineOffsetGeometry(string expression)
         {
@@ -404,7 +409,11 @@ internal sealed partial class SpreadsheetValidations
                         yield return new(helper.Name, scopeIndex, helper.Expression);
                     }
                     if (reference.ScopedOffsetExpression)
-                    { yield return new(reference.Name, scopeIndex, reference.Expression!); }
+                    {
+                        var formula = reference.ProjectedListRanges is { } projectedRanges
+                            ? ProjectedSelectorFormula(reference, projectedRanges, scopeIndex, workbook) : reference.Expression!;
+                        yield return new(reference.Name, scopeIndex, formula);
+                    }
                 }
             }
             if (reference.OffsetRanges is not null || reference.OffsetGeometry is not null || reference.ScopedOffsetExpression) { continue; }
@@ -425,7 +434,7 @@ internal sealed partial class SpreadsheetValidations
         foreach (var projected in projectedNames.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            yield return new(projected.Name, projected.Scope, ProjectionReference(projected, workbook));
+            yield return new(projected.Name, projected.Scope, ProjectionReference(projected.Band, projected.Rows, workbook));
         }
     }
 }
@@ -465,7 +474,8 @@ internal sealed partial class OpenFormula
                 context.Unsupported("An OFFSET list must return a direct reference; the rule is omitted.");
                 return null;
             }
-            if (validationBareSelector && !tokens[start].VectorListReference)
+            var projectedChoice = validationBareSelector ? tokens[start].ProjectedListChoice : null;
+            if (validationBareSelector && !tokens[start].VectorListReference && projectedChoice is null)
             {
                 context.Unsupported("A computed validation list must return one row or column; the rule is omitted.");
                 return null;
@@ -478,6 +488,19 @@ internal sealed partial class OpenFormula
             var area = kind == ValidationFormulaKind.ListReference && end == start + 1 && tokens[start].Area is { } range
                 ? ListGeometry(range) : (ValidationListRange?)null;
             var formula = expression.Expression;
+            List<ValidationListRange>? projectedRanges = null;
+            if (projectedChoice is not null)
+            {
+                var ranges = new List<ValidationListRange>();
+                projectedRanges = ranges;
+                formula = RenderOffsetChoice(projectedChoice, range =>
+                {
+                    var index = ranges.IndexOf(range);
+                    if (index < 0) { index = ranges.Count; ranges.Add(range); }
+                    // Projected ranges are resolved after the helper sheets have names.
+                    return OffsetReferenceMarker(~index);
+                });
+            }
             if (validationOffsetSelector)
             {
                 // Keep the complete list expression in one name. Excel may
@@ -487,11 +510,14 @@ internal sealed partial class OpenFormula
                     context.Unsupported("An OFFSET list selector with multiple formula scopes has no qualified native mapping.");
                     return null;
                 }
-                formula = RebaseValidationOffsetName(formula);
-                CheckNesting(formula, "OFFSET list");
+                if (projectedRanges is null)
+                {
+                    formula = RebaseValidationOffsetName(formula);
+                    CheckNesting(formula, "OFFSET list");
+                }
             }
             return new(formula, expression.UsesNumberCodePoints, expression.WorksheetFeatures, area is { IsVector: true } ? area : null,
-                validationOffsetRanges, validationOffsetSelector, area is { IsVector: false } ? area : null);
+                validationOffsetRanges, validationOffsetSelector, area is { IsVector: false } ? area : null, projectedRanges);
         }
         finally
         {
@@ -535,6 +561,14 @@ internal sealed partial class OpenFormula
             var range = validationOffsetRanges![index];
             return RangeWithExplicitCaller(range, range.Sheet);
         })!;
+
+    internal string BindProjectedListSelector(string expression, Func<int, string> resolve)
+    {
+        var result = ReplaceOffsetReferences(expression, context, RebasedOffsetListLimit, resolve)
+            ?? throw new InvalidOperationException("A projected list selector has an unresolved branch.");
+        CheckNesting(result, "Projected validation list");
+        return result;
+    }
 
     internal static string RangeWithExplicitCaller(ValidationListRange range, string? sheet)
     {

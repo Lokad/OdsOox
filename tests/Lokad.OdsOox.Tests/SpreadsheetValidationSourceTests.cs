@@ -92,7 +92,7 @@ public sealed class SpreadsheetValidationSourceTests
 
     [Theory]
     [InlineData("INDEX([.$A$1:.$B$2];0;IF([.$E$1]>0;1;0))", "one row or column")]
-    [InlineData("IF([.$E$1]>0;[.$A$1:.$B$2];[.$A$1:.$A$2])", "one row or column")]
+    [InlineData("IF([.$E$1]>0;[.A$1:.B$2];[.$A$1:.$A$2])", "one row or column")]
     [InlineData("INDEX([.$A$1:.$A$2];IF([.$E$1:.$E$2]>0;1;2);0)", "scalar positions")]
     public async Task ListSelectorsReportUnmappedShapes(string expression, string reason)
     {
@@ -107,6 +107,57 @@ public sealed class SpreadsheetValidationSourceTests
             rule => Assert.Contains(reason, rule.Message, StringComparison.Ordinal),
             binding => Assert.Equal("D1", binding.Cell));
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("IF([.E$1]>0;[$Other.$A$1:.$B$2];[$Other.$A$1:.$A$2])", "IF(INDEX('Entry'!$A$1:$XFD$1048576,")]
+    [InlineData("CHOOSE([.$E$1];[$Other.$A$1:.$A$2];IF([.$F$1]>0;[$Other.$A$1:.$B$2];NA()))", "CHOOSE(")]
+    public async Task RectangularSelectorsUsePhysicalRangesAndKeepNativeBranches(string source, string function)
+    {
+        using var input = Source(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var name = Assert.Single(book.Descendants(S + "definedName"));
+        Assert.Equal("0", (string?)name.Attribute("localSheetId"));
+        Assert.StartsWith(function, name.Value);
+        Assert.Contains("'_OdsOoxValidation'!$A$1:$A$4", name.Value, StringComparison.Ordinal);
+        Assert.Contains("'Other'!$A$1:$A$2", name.Value, StringComparison.Ordinal);
+        var dataValidation = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal("'Entry'!" + (string?)name.Attribute("name"), dataValidation.Element(S + "formula1")?.Value);
+        var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        var projection = Assert.Single(helper.Descendants(S + "f"));
+        Assert.Equal("A1:A4", (string?)projection.Attribute("ref"));
+        Assert.Equal("_xlfn.TOCOL(IF(ISBLANK('Other'!$A$1:$B$2),\"\",'Other'!$A$1:$B$2))", projection.Value);
+    }
+
+    [Theory]
+    [InlineData(true, "requires automatic calculation")]
+    [InlineData(false, "branch exceeds the XLSX column height")]
+    public async Task AFailedRectangularSelectorOmitsItsWholeBindingAndProjection(bool manual, string reason)
+    {
+        var oversized = manual ? "[$Other.$A$1:.$B$2]" : "[$Other.$A$1:.$B$524289]";
+        using var input = Source("IF([.$E$1]>0;[$Other.$A$1:.$B$3];" + oversized + ")");
+        if (manual)
+        {
+            DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+                DocumentSettingsTests.Item("AutoCalculate", "boolean", "false")));
+        }
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("D1", warning.Cell);
+        Assert.Contains(reason, warning.Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Null(zip.GetEntry("xl/metadata.xml"));
         Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
         Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
         Assert.Equal(0, budget.Current);
