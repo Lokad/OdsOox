@@ -122,7 +122,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             { throw new FormatException("An extended lookup has the wrong number of arguments."); }
             var search = arguments[1];
             if (Shape(search) is not { } size
-                || size.Rows != 1 && size.Columns != 1 || lookup && (arguments[2] is not Reference || Shape(arguments[2]) != size))
+                || size.Rows != 1 && size.Columns != 1 || lookup && Shape(arguments[2]) != size)
             { throw new FormatException("The fixture requires bounded search and return vectors of equal shape."); }
             var key = arguments[0] is Omitted && lookup ? default : Evaluate(arguments[0], row, column);
             if (key.Error is not null) { return key; }
@@ -174,6 +174,28 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var selected = From(arguments[2], index);
                 return selected.Blank ? FormulaScalar.Numeric(0) : selected;
             }
+        }
+
+        (int[] Order, bool ColumnVector) VectorOrder(Call call)
+        {
+            if (call.Arguments is not [var input, var selector, var third] || Shape(input) is not { } size
+                || size.Rows != 1 && size.Columns != 1 || Shape(selector) != size)
+            { throw new FormatException("The fixture requires a bounded vector and an aligned selection vector."); }
+            var column = size.Columns == 1;
+            var length = Math.Max(size.Rows, size.Columns);
+            var indexes = Enumerable.Range(0, length);
+            if (call.Name == "_XLFN._XLWS.FILTER")
+            {
+                return (indexes.Where(index => Number(At(index), out var selected) ? selected != 0
+                    : throw new FormatException("The vector filter requires a numeric or logical mask.")).ToArray(), column);
+            }
+            var direction = Evaluate(third, 0, 0).Number;
+            if (direction is not (-1 or 1)) { throw new FormatException("The fixture requires an explicit vector sort direction."); }
+            var comparer = Comparer<FormulaScalar>.Create(Compare);
+            var sorted = direction == 1 ? indexes.OrderBy(At, comparer) : indexes.OrderByDescending(At, comparer);
+            return (sorted.ToArray(), column);
+
+            FormulaScalar At(int index) => Evaluate(selector, column ? index : 0, column ? 0 : index);
         }
 
         FormulaScalar TextJoin(Node[] arguments)
@@ -272,6 +294,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 or "T" or "TYPE" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" or "_XLFN.SHEET"
                 || call.Name == "_XLFN.LAMBDA" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
+            if (call.Name is "_XLFN._XLWS.FILTER" or "_XLFN.SORTBY")
+            {
+                var (order, column) = VectorOrder(call);
+                var length = Math.Max(order.Length, 1);
+                return column ? (length, 1) : (1, length);
+            }
             if (call.Name == "_XLFN.MAP" && call.Arguments is [var mapped, _]) { return Shape(mapped); }
             if (call.Name == "_XLFN.REGEXEXTRACT" && call.Arguments is [_, Constant { Value.Text: { } pattern }, Constant { Value.Number: 2 }, _])
             { return (1, new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)).GetGroupNumbers().Length - 1); }
@@ -765,6 +793,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1 && Shape(call.Arguments[0]) is { } matrixSize)
             { return Evaluate(call.Arguments[0], row / matrixSize.Columns, row % matrixSize.Columns); }
+            if (call.Name is "_XLFN._XLWS.FILTER" or "_XLFN.SORTBY")
+            {
+                var (order, columnVector) = VectorOrder(call);
+                if (order.Length == 0) { return Evaluate(call.Arguments[2], 0, 0); }
+                var offset = columnVector ? row : column;
+                if (offset >= order.Length) { return FormulaScalar.Failure("#N/A"); }
+                var index = order[offset];
+                return Evaluate(call.Arguments[0], columnVector ? index : 0, columnVector ? 0 : index);
+            }
             if (call.Name is "_XLFN.TAKE" or "_XLFN.DROP")
             {
                 if (ArraySlice(call) is not { } slice) { return FormulaScalar.Failure("#VALUE!"); }

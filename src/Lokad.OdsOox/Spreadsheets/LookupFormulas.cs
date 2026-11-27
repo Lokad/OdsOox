@@ -67,14 +67,14 @@ internal sealed partial class OpenFormula
             errorHit = hit;
         }
         var expression = native;
-        var literal = TrySignedNumericLiteral(call.Arguments[0], out _) || key is "TRUE()" or "FALSE()";
+        var numericLiteral = TrySignedNumericLiteral(call.Arguments[0], out _) || key is "TRUE()" or "FALSE()";
         var opening = keyStart < keyEnd ? tokens[keyStart].Text : "";
-        var textNearest = match != 0 && Math.Abs(search) == 1 && keyEnd == keyStart + 1 && opening.StartsWith('"');
+        var textLiteral = keyEnd == keyStart + 1 && opening.StartsWith('"');
         var reduction = opening.EndsWith('(') && IsNativeReductionFunction(opening[..^1]) && IsCompleteNativeCall(keyStart, keyEnd);
-        if (reference || literal || textNearest || reduction)
+        if (reference || numericLiteral || textLiteral || reduction)
         {
             var sequence = $"_xlfn.SEQUENCE(ROWS({vector}),COLUMNS({vector}),1,1)";
-            var scope = authoredArray || textNearest ? null : new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), false);
+            var scope = authoredArray || textLiteral ? null : new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), false);
             var boundKey = reduction ? scope?.Bind("key", key) : null;
             var number = boundKey ?? $"({key})*1";
             var position = Position(lookup);
@@ -82,9 +82,10 @@ internal sealed partial class OpenFormula
             // can still return a reference, including a reference to a blank.
             if (boundKey is not null) { position = $"IF(ISERROR({number}),{number},{position})"; }
             var ordinal = scope is { Count: > 0 } ? scope.Finish(position, logical: false, out _) : position;
-            expression = lookup ? Project(ordinal, fallback) : ordinal;
             var useNumeric = reference ? $"OR(ISNUMBER({key}),ISLOGICAL({key}))" : null;
-            if (useNumeric is not null) { expression = $"IF({useNumeric},{expression},{native})"; }
+            if (useNumeric is not null) { ordinal = $"IF({useNumeric},{ordinal},{TextPosition(lookup)})"; }
+            expression = lookup ? Project(ordinal, fallback) : ordinal;
+            if (reference) { expression = $"IF(ISERROR({key}),{native},{expression})"; }
             if (reduction && authoredArray) { expression = $"IF(ISERROR({key}),{(lookup ? native : key)},{expression})"; }
             // The native coordinate query handles errors from computed keys.
             var coordinate = InnermostMappedCall()?.Name;
@@ -108,8 +109,7 @@ internal sealed partial class OpenFormula
                     // ROW and COLUMN need the geometry of the selected cell
                     // or slice. Derive it from the ordinal before handling a miss.
                     var index = Position(lookup: false);
-                    selection = ArrayCoordinates(coordinate, index, keys.Value.Columns == 1, resultExtent);
-                    if (fallback is not null) { selection = $"_xlfn.IFNA({selection},{miss})"; }
+                    selection = Coordinate(index);
                 }
                 else
                 {
@@ -122,14 +122,22 @@ internal sealed partial class OpenFormula
                     var failedKey = $"({key})*1";
                     if (errorHit is not null)
                     { failedKey = $"IF({errorHit},{failedKey},{miss})"; }
-                    selection = $"IF(ISERROR({key}),{failedKey},IF({useNumeric},{selection},{coordinate}({nativeLookup})))";
+                    selection = $"IF(ISERROR({key}),{failedKey},IF({useNumeric},{selection},{Coordinate(TextPosition(lookup: false))}))";
                 }
                 call.LookupCoordinate = selection;
+
+                string Coordinate(string index)
+                {
+                    var result = ArrayCoordinates(coordinate, index, keys.Value.Columns == 1, resultExtent);
+                    return fallback is null ? result : $"_xlfn.IFNA({result},{miss})";
+                }
             }
 
-            string Position(bool lookup) => textNearest
-                ? NearestTextLookupPosition(key, vector, sequence, (int)match, search < 0, lookup)
+            string Position(bool lookup) => textLiteral
+                ? TextPosition(lookup)
                 : NumericLookupPosition(scope, number, vector, sequence, (int)match, (int)search, lookup);
+
+            string TextPosition(bool lookup) => TextLookupPosition(reference ? $"({key})&\"\"" : key, vector, sequence, (int)match, (int)search, lookup);
 
             string Project(string selected, string? onMiss) => onMiss is null ? FutureCall(name, [selected, sequence, arguments[2]])
                 : FutureCall(name, [selected, sequence, arguments[2], onMiss]);
@@ -255,23 +263,65 @@ internal sealed partial class OpenFormula
         static string IfMissing(string expression, string fallback) => $"IFERROR({expression},{fallback})";
     }
 
-    private static string NearestTextLookupPosition(string key, string vector, string sequence, int match, bool reverse, bool lookup)
+    private static string TextLookupPosition(string key, string vector, string sequence, int match, int search, bool lookup)
     {
-        var text = $"ISTEXT({vector})";
-        var keys = $"_xlfn._xlws.FILTER({vector},{text},0)";
-        var positions = $"_xlfn._xlws.FILTER({sequence},{text},0)";
-        // Reorder the filtered keys and their paired ordinals together.
-        // A forward scan then sees equal candidates in traversal order.
-        if (reverse)
+        var reverse = search < 0;
+        var binary = Math.Abs(search) == 2;
+        var include = match == 0 ? $"NOT(ISBLANK({vector}))*NOT(ISERROR({vector}))" : $"ISTEXT({vector})";
+        var keys = $"_xlfn._xlws.FILTER({vector},{include},0)";
+        var positions = $"_xlfn._xlws.FILTER({sequence},{include},0)";
+        var hasKeys = match == 0 ? $"SUMPRODUCT(--({include}))>0" : $"SUMPRODUCT(--{include})>0";
+        var missing = lookup ? "0" : "NA()";
+        if (match == 0 || binary)
         {
-            keys = $"_xlfn.SORTBY({keys},{positions},-1)";
-            positions = $"_xlfn.SORTBY({positions},{positions},-1)";
+            // The filtered array keeps the whole predicate in a scalar formula.
+            var exact = LookupExtreme(reverse, $"{positions}/EXACT({Uppercase(keys)},{Uppercase(key)})");
+            if (match == 0)
+            {
+                // Editors that coerce logicals to digits in text functions
+                // still retain their input strings in a native range search.
+                var native = $"_xlfn.XMATCH({key},{vector},0,{(reverse ? "-1" : "1")})";
+                var selectedExact = $"IF(EXACT(UPPER(TRUE()),\"1\"),{native},IF({hasKeys},{exact},NA()))";
+                return $"IFERROR({selectedExact},{missing})";
+            }
+            if (match < 0)
+            {
+                // Calc uses the last equal item if no smaller text precedes the equal run.
+                var hasLower = $"SUMPRODUCT(--({keys}<({key})))>0";
+                exact = $"IF({hasLower},{exact},NA())";
+            }
+            var nearest = NativePosition(match.ToString(CultureInfo.InvariantCulture), reverse ^ (match < 0));
+            return $"IF({hasKeys},IFERROR({exact},IFERROR({nearest},{missing})),{missing})";
         }
-        var blank = LookupExtreme(!reverse, $"{sequence}/ISBLANK({vector})");
-        var selected = ExactOrLaterBlank(TextPosition("0"), TextPosition(match.ToString(CultureInfo.InvariantCulture)), blank, reverse);
-        return $"IFERROR({selected},{(lookup ? "0" : "NA()")})";
 
-        string TextPosition(string mode) => $"IF(SUMPRODUCT(--{text})>0,_xlfn.XLOOKUP({key},{keys},{positions},,{mode},1),NA())";
+        var blank = LookupExtreme(!reverse, $"{sequence}/ISBLANK({vector})");
+        var selected = ExactOrLaterBlank(LinearPosition("0"), LinearPosition(match.ToString(CultureInfo.InvariantCulture)), blank, reverse);
+        return $"IFERROR({selected},{missing})";
+
+        string LinearPosition(string mode) => $"IF({hasKeys},{NativePosition(mode, reverse)},NA())";
+
+        string NativePosition(string mode, bool backwards)
+        {
+            var orderedKeys = keys;
+            var orderedPositions = positions;
+            // Reorder the filtered keys and their paired ordinals together.
+            // A forward scan then sees equal candidates in traversal order.
+            if (backwards)
+            {
+                orderedKeys = $"_xlfn.SORTBY({keys},{positions},-1)";
+                orderedPositions = $"_xlfn.SORTBY({positions},{positions},-1)";
+            }
+            return $"_xlfn.XLOOKUP({key},{orderedKeys},{orderedPositions},,{mode},1)";
+        }
+
+        static string Uppercase(string value)
+        {
+            // Preserve Calc's sharp S and expand Latin ligatures before casing.
+            ReadOnlySpan<(char Lower, string Upper)> substitutions =
+                [('ß', "ẞ"), ('ﬀ', "FF"), ('ﬁ', "FI"), ('ﬂ', "FL"), ('ﬃ', "FFI"), ('ﬄ', "FFL"), ('ﬅ', "ST"), ('ﬆ', "ST")];
+            foreach (var (lower, upper) in substitutions) { value = $"SUBSTITUTE({value},\"{lower}\",\"{upper}\")"; }
+            return $"UPPER({value})";
+        }
     }
 
     private static string ExactOrLaterBlank(string exact, string nearest, string blank, bool reverse)
