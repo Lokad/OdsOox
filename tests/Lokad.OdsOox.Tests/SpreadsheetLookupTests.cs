@@ -302,6 +302,7 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
         {
             Assert.Empty(ContentExpectations.Check(path, Expectations, "lookups"));
             Assert.Empty(ContentExpectations.Check(path, Expectations, "lookup-horizontal"));
+            Assert.Empty(ContentExpectations.Check(path, Expectations, "regexLookups"));
         });
 
     [Fact]
@@ -448,8 +449,8 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
     [InlineData("MATCH(\"#N/A\";[.A1:.A2];0)")]
     [InlineData("MATCH(\"1,5\";[.A1:.A2];0)")]
     [InlineData("MATCH(\"1ABC\";[.A1:.A2];0)")]
-    [InlineData("MATCH(\"\";[.A1:.A2];0)")]
-    [InlineData("MATCH(\"a.*\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"(?x:a)\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"\\Kx\";[.A1:.A2];0)")]
     [InlineData("MATCH(1;[.A1:.B2];0)")]
     [InlineData("MATCH(1;[.A:.A];0)")]
     [InlineData("MATCH(1;[$First.$A$1:$Last.$A$2];0)")]

@@ -464,7 +464,14 @@
         "B21": {
           "type": "string",
           "value": "r21"
-        }
+        },
+        "A22": { "type": "number", "value": "1" },
+        "B22": { "type": "number", "value": "2" },
+        "D22": { "type": "number", "value": "999" },
+        "E22": { "type": "string", "value": "saved selection" },
+        "F22": { "type": "string", "value": "saved result" },
+        "D23": { "type": "number", "value": "999" },
+        "F23": { "type": "boolean", "value": "0" }
       },
       "calculations": {
         "array": true,
@@ -2577,6 +2584,35 @@
               }
             ]
           }
+        ]
+      }
+    },
+    "regexLookups": {
+      "sheet": "Lookup",
+      "calculations": {
+        "data": [{ "sheet": "Lookup", "bounds": [1, 1, 22, 2] }, { "sheet": "Horizontal", "bounds": [1, 1, 2, 21] }],
+        "cases": [
+          { "cell": "D22", "type": "number", "value": "14",
+            "ranges": [{ "sheet": "Lookup", "bounds": [22, 1, 22, 1] }, { "sheet": "Lookup", "bounds": [1, 1, 21, 1] }],
+            "probes": [
+              { "type": "number", "value": "13", "changes": [{ "sheet": "Lookup", "cell": "A22", "type": "number", "value": "2" }] },
+              { "type": "number", "value": "19", "changes": [{ "sheet": "Lookup", "cell": "A22", "type": "number", "value": "3" }] }
+            ] },
+          { "cell": "E22", "type": "string", "value": "r14",
+            "ranges": [{ "sheet": "Lookup", "bounds": [22, 1, 22, 1] }, { "sheet": "Lookup", "bounds": [22, 2, 22, 2] }, { "sheet": "Lookup", "bounds": [1, 1, 21, 1] }, { "sheet": "Lookup", "bounds": [1, 1, 21, 2] }],
+            "probes": [
+              { "type": "string", "value": "APPLE", "changes": [{ "sheet": "Lookup", "cell": "A22", "type": "number", "value": "2" }, { "sheet": "Lookup", "cell": "B22", "type": "number", "value": "1" }] },
+              { "type": "string", "value": "r19", "changes": [{ "sheet": "Lookup", "cell": "A22", "type": "number", "value": "3" }] }
+            ] },
+          { "cell": "F22", "type": "string", "value": "",
+            "ranges": [{ "sheet": "Lookup", "bounds": [22, 1, 22, 1] }, { "sheet": "Horizontal", "bounds": [1, 1, 1, 21] }, { "sheet": "Horizontal", "bounds": [1, 1, 2, 21] }],
+            "probes": [{ "type": "string", "value": "not found", "changes": [{ "sheet": "Lookup", "cell": "A22", "type": "number", "value": "2" }] }] },
+          { "cell": "D23", "type": "error", "value": "#N/A",
+            "ranges": [{ "sheet": "Lookup", "bounds": [1, 1, 21, 1] }],
+            "probes": [{ "type": "number", "value": "21", "changes": [{ "sheet": "Lookup", "cell": "A21", "type": "string", "value": "", "hasFormula": true }] }] },
+          { "cell": "F23", "type": "boolean", "value": "true",
+            "ranges": [{ "sheet": "Lookup", "bounds": [22, 1, 22, 1] }, { "sheet": "Horizontal", "bounds": [1, 1, 1, 21] }, { "sheet": "Horizontal", "bounds": [1, 1, 2, 21] }],
+            "probes": [{ "type": "boolean", "value": "false", "changes": [{ "sheet": "Lookup", "cell": "A22", "type": "number", "value": "2" }] }] }
         ]
       }
     },

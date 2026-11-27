@@ -6,10 +6,15 @@ internal sealed partial class OpenFormula
     {
         public bool Literal { get; init; }
         public bool EncodesLiteralError { get; init; }
+        public bool UsesErrorHandler { get; init; }
     }
 
     private bool InRegexChoiceOperand() => frames.FindLast(static frame => frame.Mapped?.Name == LibreOfficeRegex).Mapped
-        is { Arguments.Count: <= 2 } || ExtendedLookupCall() is { Arguments.Count: 0 };
+        is { Arguments.Count: <= 2 } || ExtendedLookupCall() is { Arguments.Count: 0 } || InLegacyRegexChoiceOperand();
+
+    private bool InLegacyRegexChoiceOperand()
+        => MatchingSyntax == FormulaMatchSyntax.RegularExpression && frames.FindLast(static frame => frame.Mapped?.Name
+            is "MATCH" or "VLOOKUP" or "HLOOKUP").Mapped is { Arguments.Count: 0 };
 
     private RegexChoices? ReadRegexChoices((int Start, int End) argument)
     {
@@ -47,7 +52,8 @@ internal sealed partial class OpenFormula
         var values = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var encode = false;
-        var compose = call.Name is "IFNA" or "CHOOSE";
+        var compose = call.Name is "IFNA" or "CHOOSE" || call.Name == "IF" && InLegacyRegexChoiceOperand();
+        var errorHandler = call.Name is "IFNA" or "IFERROR";
         for (var index = firstChoice; index < arguments.Count; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -59,8 +65,9 @@ internal sealed partial class OpenFormula
             }
             encode |= choice.EncodesLiteralError;
             compose |= choice.Program is not null;
+            errorHandler |= choice.UsesErrorHandler;
         }
-        return new(values, compose ? ComposeChoices() : null) { EncodesLiteralError = encode };
+        return new(values, compose ? ComposeChoices() : null) { EncodesLiteralError = encode, UsesErrorHandler = errorHandler };
 
         LetProgram ComposeChoices()
         {

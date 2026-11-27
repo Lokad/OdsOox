@@ -62,9 +62,10 @@ internal sealed partial class OpenFormula
         return string.Equals(first, area.Last.Sheet ?? first, StringComparison.OrdinalIgnoreCase);
     }
 
+    private const string RegexLiteralOperators = "\\.^$|?*+()[]{}";
+
     private string? RegexLiteral(string source, string role)
     {
-        const string operators = "\\.^$|?*+()[]{}";
         var result = new StringBuilder(source.Length);
         for (var index = 0; index < source.Length; index++)
         {
@@ -72,11 +73,11 @@ internal sealed partial class OpenFormula
             var value = source[index];
             if (value == '\\')
             {
-                if (++index == source.Length || !operators.Contains(source[index]))
+                if (++index == source.Length || !RegexLiteralOperators.Contains(source[index]))
                 { return UnsupportedReference("This " + role + " uses a regular-expression escape without a literal mapping."); }
                 result.Append(source[index]);
             }
-            else if (operators.Contains(value))
+            else if (RegexLiteralOperators.Contains(value))
             { return UnsupportedReference("This " + role + " uses a regular-expression operator without a literal mapping."); }
             else { result.Append(value); }
         }

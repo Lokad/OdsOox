@@ -160,6 +160,20 @@
           <table:table-cell />
           <table:table-cell office:value-type="string" office:string-value="r21" />
         </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell />
+          <table:table-cell table:formula="of:=MATCH(CHOOSE([.A22];&quot;^apples$&quot;;&quot;(?-i:APPLE)&quot;;&quot;^#N/A$&quot;);[.$A$1:.$A$21];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(CHOOSE([.A22];&quot;^apples$&quot;;&quot;(?-i:APPLE)&quot;;&quot;^#N/A$&quot;);[.$A$1:.$B$21];[.B22];0)" office:value-type="string" office:string-value="saved selection" />
+          <table:table-cell table:formula="of:=IFNA(HLOOKUP(IF([.A22]=1;&quot;^blank-key$&quot;;&quot;^missing$&quot;);[$Horizontal.$A$1:.$U$2];2;0);&quot;not found&quot;)" office:value-type="string" office:string-value="saved result" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:number-columns-repeated="3" />
+          <table:table-cell table:formula="of:=MATCH(&quot;&quot;;[.$A$1:.$A$21];0)" office:value-type="float" office:value="999" />
+          <table:table-cell />
+          <table:table-cell table:formula="of:=ISBLANK(HLOOKUP(IF([.A22]=1;&quot;^blank-key$&quot;;&quot;^empty-key$&quot;);[$Horizontal.$A$1:.$U$2];2;0))" office:value-type="boolean" office:boolean-value="false" />
+        </table:table-row>
       </table:table>
       <table:table table:name="Horizontal">
         <table:table-column table:number-columns-repeated="21" />

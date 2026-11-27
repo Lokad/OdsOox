@@ -448,12 +448,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var opensBracket = literal.Contains('[');
                 var closesBracket = literal.Contains(']');
                 var colonComma = literal.Contains(":,", StringComparison.Ordinal);
-                var regex = (opensBracket || closesBracket || colonComma) && frames.Exists(static frame => frame.Mapped?.Name == LibreOfficeRegex);
+                var braces = literal.Contains('{') || literal.Contains('}');
+                var legacyRegex = (opensBracket || closesBracket || colonComma || braces) && InLegacyRegexChoiceOperand();
+                var regex = (opensBracket || closesBracket || colonComma)
+                    && (frames.Exists(static frame => frame.Mapped?.Name == LibreOfficeRegex) || legacyRegex);
                 var find = (opensBracket || closesBracket) && InFindOperand();
                 var escapeClosing = closesBracket && (regex || find || InTextSplit());
-                if (escapeClosing || opensBracket && (regex || find || InTextDelimiter()) || regex && colonComma)
+                if (escapeClosing || opensBracket && (regex || find || InTextDelimiter()) || regex && colonComma || legacyRegex && braces)
                 {
                     var escaped = regex ? EscapeRegexWorkbookLiteral(literal) : EscapeFormulaBrackets(literal, escapeClosing);
+                    if (legacyRegex && braces)
+                    { escaped = escaped.Replace("{", "\"&CHAR(123)&\"", StringComparison.Ordinal).Replace("}", "\"&CHAR(125)&\"", StringComparison.Ordinal); }
                     Add("(" + escaped + ")");
                     tokens[^1] = tokens[^1] with { ReturnsText = true, ComputedExtent = (1, 1), AuthoredLiteral = literal };
                 }
@@ -589,8 +594,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
-                composedBranch |= function is "IF" or "IFERROR" or "IFNA" && ExtendedLookupCall() is { Arguments.Count: 0 };
-                composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && MatchingSyntax != FormulaMatchSyntax.RegularExpression
+                composedBranch |= function is "IF" or "IFERROR" or "IFNA"
+                    && (ExtendedLookupCall() is { Arguments.Count: 0 } || InLegacyRegexChoiceOperand());
+                composedBranch |= function is "IF" or "IFERROR" or "CHOOSE"
                     && (hasLegacyValueLookupSyntax ??= HasFunctionSyntax(source, "VLOOKUP(") || HasFunctionSyntax(source, "HLOOKUP("));
                 composedBranch |= function == "CHOOSE" && InFindOperand();
                 composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);

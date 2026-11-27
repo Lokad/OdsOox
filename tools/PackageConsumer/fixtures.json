@@ -424,7 +424,8 @@
     "expectations": "tests/fixtures/features/lookup-expectations.json",
     "intents": [
       "lookups",
-      "lookup-horizontal"
+      "lookup-horizontal",
+      "regexLookups"
     ]
   },
   {

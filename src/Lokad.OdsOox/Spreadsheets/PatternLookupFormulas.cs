@@ -20,7 +20,7 @@ internal sealed partial class OpenFormula
             var pattern = choices.Values[i];
             // Calc uses ordinary exact comparison when the criterion has no
             // regex syntax. A lone metacharacter other than a dot is literal.
-            var isRegex = pattern == "." || pattern.Length > 1 && pattern.AsSpan().IndexOfAny("?*+.[]^$\\<>()|") >= 0;
+            var isRegex = HasLookupRegexSyntax(pattern);
             literals[i] = isRegex ? "FALSE()" : "TRUE()";
             if (!isRegex) { patterns[i] = "\"\""; continue; }
             var compiled = new CalcRegexPattern(pattern, MaxFormulaLength, context.CancellationToken, preserveCaseOptions: true);
@@ -34,6 +34,13 @@ internal sealed partial class OpenFormula
         }
         return new(choices, patterns, literals);
     }
+
+    private static bool HasLookupRegexSyntax(string pattern)
+        => pattern == "." || pattern.Length > 1 && pattern.AsSpan().IndexOfAny("?*+.[]^$\\<>()|") >= 0;
+
+    private string BindLookupRegexChoice(LetScope scope, LookupRegex? regex, string operand)
+        => regex is { Source.Values.Count: > 1 } ? scope.Bind("choice", string.Join('+', regex.Source.Values.Select((value, index) =>
+            $"IF(EXACT({operand},{RegexWorkbookString(value)}),{Dimension(index + 1)},0)"))) : "1";
 
     private string PatternLookupPosition(string key, string vector, string sequence, int match, int search, bool lookup,
         LookupRegex? regex, string choice, bool excelOnly)

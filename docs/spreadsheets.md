@@ -846,7 +846,7 @@ can count them twice.
 
 | Lookup | Qualified arguments and limits |
 | --- | --- |
-| `MATCH`, `VLOOKUP`, `HLOOKUP` | Explicit exact mode and bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard workbook settings support live scalar keys. |
+| `MATCH`, `VLOOKUP`, `HLOOKUP` | Explicit exact mode and bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings support live scalar keys. Regex settings support authored patterns and choices among them. |
 | `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
 | `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes support forward, reverse and binary search. Wildcard and regular expression modes support forward and reverse search. Binary search needs sorted keys. |
 

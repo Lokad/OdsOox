@@ -115,6 +115,7 @@ internal sealed partial class OpenFormula
         var textNumber = tokens.FindIndex(first, last - first, static token => token.GeneratedLet is not null
             && (token.Text.Contains(SignedRadixBindingPrefix, StringComparison.Ordinal)
                 || token.Text.Contains(ValueBindingPrefix, StringComparison.Ordinal))) >= 0;
+        var composeComparison = textNumber || InLegacyRegexChoiceOperand();
         var trackErrors = requiresSingleCellArray
             && tokens.FindIndex(first, last - first, static token => token.GeneratedLet?.ArrayEagerError is not null) >= 0;
         for (var index = first; index < last; index++)
@@ -150,8 +151,8 @@ internal sealed partial class OpenFormula
             }
             else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.NumericLiteral
                 || includeTextConcatenation && (token.Text == "&" || token.ReturnsText || token.Text.StartsWith('"'))
-                || IsError(token.Text) || textNumber && (token.ConstantArray || token.Text.StartsWith('"')
-                    || token.Text is "=" or "<>" or "<" or "<=" or ">" or ">="))
+                || IsError(token.Text) || textNumber && (token.ConstantArray || token.Text.StartsWith('"'))
+                || composeComparison && token.Text is "=" or "<>" or "<" or "<=" or ">" or ">=")
             { expression.Append(token.Text); }
             else if (validationDateExpression && (token.ScalarCell || token.Numeric && token.Area is null))
             { expression.Append(token.Text); }

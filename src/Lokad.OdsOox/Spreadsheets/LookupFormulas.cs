@@ -92,12 +92,7 @@ internal sealed partial class OpenFormula
                 : new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), false);
             var patternScope = computedPattern ? new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), nested: !lookup) : null;
             var operand = patternScope?.Bind("key", key) ?? key;
-            var choice = "1";
-            if (patternScope is not null && regex is { Source.Values.Count: > 1 })
-            {
-                choice = patternScope.Bind("choice", string.Join('+', regex.Source.Values.Select((value, index) =>
-                    $"IF(EXACT({operand},{RegexWorkbookString(value)}),{Dimension(index + 1)},0)")));
-            }
+            var choice = patternScope is null ? "1" : BindLookupRegexChoice(patternScope, regex, operand);
             var boundKey = reduction ? scope?.Bind("key", key) : null;
             var number = boundKey ?? $"({key})*1";
             var position = Position(lookup);
@@ -473,10 +468,10 @@ internal sealed partial class OpenFormula
         }
         else
         {
-            var (start, end) = Unwrap(call.Arguments[0]);
-            if (end != start + 1 || key.Length < 2 || key[0] != '"' || key[^1] != '"')
+            var text = RegexLiteral(call.Arguments[0]);
+            if (text is null || MatchingSyntax == FormulaMatchSyntax.RegularExpression
+                && (text.Length == 0 || NeedsRegularExpressionLookup(text)))
             { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent); }
-            var text = key[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
             var textPredicate = MatchingPredicate(vector, text, true, out predicateDepth);
             if (textPredicate is null) { return null; }
             predicate = textPredicate;
