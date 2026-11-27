@@ -19,6 +19,8 @@ public sealed class SpreadsheetValidationDefaultBaseIntentTests(SpreadsheetValid
     [InlineData("lookup-scope")]
     [InlineData("source-cache")]
     [InlineData("source-empty")]
+    [InlineData("uncovered-error")]
+    [InlineData("projection-sheet-index")]
     public Task ValidSchemaChangesToDefaultBaseMeaningFailIndependentIntent(string mutation)
         => fixture.WithCopyAsync((path, expected) =>
         {
@@ -42,6 +44,18 @@ public sealed class SpreadsheetValidationDefaultBaseIntentTests(SpreadsheetValid
                     case "lookup-scope": Source("D7").SetAttributeValue("localSheetId", "1"); break;
                     case "source-cache": Cell("J2").Elements(S + "v").Single().Value = "7"; break;
                     case "source-empty": Cell("J1").RemoveNodes(); Cell("J1").Attributes("t").Single().Remove(); break;
+                    case "uncovered-error":
+                        const string projectionPart = "xl/worksheets/sheet3.xml";
+                        var projection = Read(projectionPart);
+                        projection.Descendants(S + "c").Single(n => (string?)n.Attribute("t") == "e").Element(S + "v")!.Value = "#REF!";
+                        Save(projectionPart, projection);
+                        break;
+                    case "projection-sheet-index":
+                        const string lookupPart = "xl/worksheets/sheet4.xml";
+                        var lookup = Read(lookupPart);
+                        foreach (var source in lookup.Descendants(S + "f")) { source.Value = "_xlfn.SHEET('Choices O''Brien'!$A$1)"; }
+                        Save(lookupPart, lookup);
+                        break;
                     default: throw new ArgumentException(mutation);
                 }
                 Save("xl/workbook.xml", book); Save("xl/worksheets/sheet2.xml", sheet);

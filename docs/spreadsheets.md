@@ -1149,9 +1149,10 @@ and prompts and errors are hidden. Stored values and caches retain invalid entri
 
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
-display projected numbers in General format. Copies within a worksheet follow the
-destination when an existing projection covers the full source. Uncovered
-sources return `#REF!`. Cross-sheet copies can retain the original source sheet.
+display projected numbers in General format. Direct caller-sheet rules follow
+copies across worksheets when an existing projection covers the destination's
+source. Without coverage, the list has no entries. Explicit source sheets stay
+fixed. Computed lists can retain their original source sheet on cross-sheet copies.
 
 Computed lists support `OFFSET` when one dimension is fixed at one. `INDEX`,
 `IF` and `CHOOSE` can return a cell, vector or caller-relative rectangle.

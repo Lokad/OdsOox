@@ -91,6 +91,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync("r", "id", Relationships, "rIdNotes").ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            await validations.WriteExtendedAsync(writer, name).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         if (pictures.Any)

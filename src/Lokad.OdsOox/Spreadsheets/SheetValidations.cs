@@ -8,9 +8,14 @@ internal readonly record struct ValidationRange(int FirstColumn, int LastColumn,
 internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private const string Extended = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+    private const string Excel = "http://schemas.microsoft.com/office/excel/2006/main";
     private readonly List<ValidationRange> ranges = [];
     private readonly Dictionary<(int First, int Last, ValidationRule Rule), int> lastRanges = [];
     private IMemoryReservation? reservation;
+    private IMemoryReservation? preparedReservation;
+    private List<BoundValidation>? prepared;
+    private int extendedCount;
     private bool hasProjectedLists;
 
     public void Add(string? name, int column, int columns, int row, int rows)
@@ -38,124 +43,187 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     public async Task WriteAsync(XmlWriter writer, string sheet, bool automaticCalculation)
     {
         if (ranges.Count == 0) { return; }
-        if (hasProjectedLists)
+        if (!hasProjectedLists)
         {
-            using var scratch = context.Reserve(budget, checked(65536 + 128L * ranges.Count));
-            var prepared = new List<BoundValidation>(ranges.Count);
-            var caller = context.Cell;
-            try
-            {
-                foreach (var range in ranges)
-                {
-                    context.CancellationToken.ThrowIfCancellationRequested();
-                    var source = range.Rule.Condition is { } condition ? SpreadsheetValidations.ProjectedList(condition) : null;
-                    if (source?.RectangularList is { } rectangle)
-                    {
-                        foreach (var binding in definitions.BindRectangularList(range, rectangle, sheet, automaticCalculation)) { AddPrepared(binding); }
-                    }
-                    else if (source is { HasRelativeProjection: true, ProjectedListRanges: { } relative })
-                    {
-                        foreach (var binding in definitions.BindRelativeSelector(source, relative, range, sheet, automaticCalculation)) { AddPrepared(binding); }
-                    }
-                    else if (source?.ProjectedListRanges is not { } branches
-                        || definitions.PrepareProjectedSelector(source, branches, range, sheet, automaticCalculation))
-                    { AddPrepared(new(range, null)); }
-                }
-            }
-            finally { context.Cell = caller; }
-            if (prepared.Count == 0) { return; }
-            await StartAsync(prepared.Count).ConfigureAwait(false);
-            foreach (var binding in prepared) { await WriteRuleAsync(binding.Range, binding.SourceFormula).ConfigureAwait(false); }
-
-            void AddPrepared(BoundValidation binding)
-            {
-                // Excel caps the children of dataValidations even though the schema does not.
-                if (prepared.Count >= 65_534)
-                {
-                    context.Cell = XlsxWriter.Address(binding.Range.FirstColumn, binding.Range.FirstRow);
-                    context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
-                        "Rectangular list bindings exceed the XLSX worksheet validation count.");
-                }
-                if (prepared.Count == prepared.Capacity)
-                {
-                    var capacity = Math.Min(65_534, checked(prepared.Capacity * 2));
-                    context.Grow(scratch, checked(65536 + 128L * capacity));
-                    prepared.Capacity = capacity;
-                }
-                prepared.Add(binding);
-            }
+            await StartListAsync(writer, ranges.Count, false).ConfigureAwait(false);
+            foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet).ConfigureAwait(false); }
         }
         else
         {
-            await StartAsync(ranges.Count).ConfigureAwait(false);
-            foreach (var range in ranges) { await WriteRuleAsync(range, null).ConfigureAwait(false); }
+            var bindings = Prepare(sheet, automaticCalculation);
+            if (bindings.Count == extendedCount)
+            {
+                if (extendedCount == 0) { ReleasePrepared(); }
+                return;
+            }
+            await StartListAsync(writer, bindings.Count - extendedCount, false).ConfigureAwait(false);
+            foreach (var binding in bindings)
+            {
+                if (!binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet).ConfigureAwait(false); }
+            }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-
-        async Task StartAsync(int count)
-        {
-            await writer.WriteStartElementAsync(null, "dataValidations", Main).ConfigureAwait(false);
-            await Attribute("count", count.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-        }
-
-        async Task WriteRuleAsync(ValidationRange range, string? sourceFormula)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            var rule = range.Rule;
-            if (rule.Condition is not { } condition) { return; }
-            var blankOnly = condition.Type == "none" && !rule.AllowEmpty;
-            var dateInterval = SpreadsheetValidations.IsComputedDateInterval(condition);
-            var type = blankOnly || dateInterval ? "custom" : condition.Type;
-            var typed = type is not ("none" or "list" or "custom");
-            var referencedBound = condition.First is ReferencedValidationOperand or LocalValidationOperand
-                || condition.Second is ReferencedValidationOperand or LocalValidationOperand;
-            var explicitBlank = typed && (!rule.AllowEmpty || referencedBound);
-            var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
-            { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
-            var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
-            await writer.WriteStartElementAsync(null, "dataValidation", Main).ConfigureAwait(false);
-            await Attribute("type", type).ConfigureAwait(false);
-            if (typed) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
-            if (condition.Type == "list") { await Attribute("showDropDown", rule.ShowList ? "0" : "1").ConfigureAwait(false); }
-            await Attribute("allowBlank", rule.AllowEmpty && !explicitBlank && type != "custom" ? "1" : "0").ConfigureAwait(false);
-            await Attribute("showInputMessage", rule.Help?.Display == true ? "1" : "0").ConfigureAwait(false);
-            await Attribute("showErrorMessage", rule.Error?.Display == true ? "1" : "0").ConfigureAwait(false);
-            if (rule.Help is { } help)
-            { await Attribute("promptTitle", help.Title).ConfigureAwait(false); await Attribute("prompt", help.Text).ConfigureAwait(false); }
-            if (rule.Error is { } error)
-            {
-                await Attribute("errorStyle", error.Style).ConfigureAwait(false);
-                await Attribute("errorTitle", error.Title).ConfigureAwait(false);
-                await Attribute("error", error.Text).ConfigureAwait(false);
-            }
-            var address = cell;
-            if (range.FirstColumn != range.LastColumn || range.FirstRow != range.LastRow)
-            { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
-            await Attribute("sqref", address).ConfigureAwait(false);
-            var formula = dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
-                : condition.First is { } first ? sourceFormula ?? definitions.OperandFormula(first, cell, sheet, range)
-                : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
-            if (formula is not null)
-            {
-                await writer.WriteStartElementAsync(null, "formula1", Main).ConfigureAwait(false);
-                // Disable native blank bypass; encode acceptance through bounds that
-                // accept the blank's numeric/length zero, or reject it with an error.
-                if (explicitBlank) { formula = "IF(ISBLANK(" + cell + ")," + blankBound + "," + formula + ")"; }
-                await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
-            }
-            if (!dateInterval && condition.Second is { } second)
-            {
-                await writer.WriteStartElementAsync(null, "formula2", Main).ConfigureAwait(false);
-                var upper = definitions.OperandFormula(second, cell, sheet, range);
-                if (explicitBlank && rule.AllowEmpty) { upper = "IF(ISBLANK(" + cell + ")," + blankBound + "," + upper + ")"; }
-                await XlsxWriter.WriteTextAsync(writer, upper).ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
-            }
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
-        Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, XlsxWriter.EscapeName(value));
+        if (extendedCount == 0) { ReleasePrepared(); }
     }
 
-    public void Dispose() => reservation?.Dispose();
+    public async Task WriteExtendedAsync(XmlWriter writer, string sheet)
+    {
+        if (extendedCount == 0 || prepared is not { } bindings) { return; }
+        await writer.WriteStartElementAsync(null, "extLst", Main).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "ext", Main).ConfigureAwait(false);
+        // Match the native spelling. Excel ignores the all-uppercase URI.
+        await writer.WriteAttributeStringAsync(null, "uri", null, "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("xmlns", "x14", null, Extended).ConfigureAwait(false);
+        await StartListAsync(writer, extendedCount, true).ConfigureAwait(false);
+        foreach (var binding in bindings)
+        {
+            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet).ConfigureAwait(false); }
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        ReleasePrepared();
+    }
+
+    private List<BoundValidation> Prepare(string sheet, bool automaticCalculation)
+    {
+        var scratch = context.Reserve(budget, checked(65536 + 128L * ranges.Count));
+        preparedReservation = scratch;
+        var bindings = new List<BoundValidation>(ranges.Count);
+        prepared = bindings;
+        var caller = context.Cell;
+        try
+        {
+            foreach (var range in ranges)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var source = range.Rule.Condition is { } condition ? SpreadsheetValidations.ProjectedList(condition) : null;
+                if (source?.RectangularList is { } rectangle)
+                {
+                    foreach (var binding in definitions.BindRectangularList(range, rectangle, sheet, automaticCalculation)) { Add(binding); }
+                }
+                else if (source is { HasRelativeProjection: true, ProjectedListRanges: { } relative })
+                {
+                    foreach (var binding in definitions.BindRelativeSelector(source, relative, range, sheet, automaticCalculation)) { Add(binding); }
+                }
+                else if (source?.ProjectedListRanges is not { } branches
+                    || definitions.PrepareProjectedSelector(source, branches, range, sheet, automaticCalculation))
+                { Add(new(range, null)); }
+            }
+        }
+        finally { context.Cell = caller; }
+        return bindings;
+
+        void Add(BoundValidation binding)
+        {
+            // Excel caps the children of dataValidations even though the schema does not.
+            if (bindings.Count >= 65_534)
+            {
+                context.Cell = XlsxWriter.Address(binding.Range.FirstColumn, binding.Range.FirstRow);
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                    "Rectangular list bindings exceed the XLSX worksheet validation count.");
+            }
+            if (bindings.Count == bindings.Capacity)
+            {
+                var capacity = Math.Min(65_534, checked(bindings.Capacity * 2));
+                context.Grow(scratch, checked(65536 + 128L * capacity));
+                bindings.Capacity = capacity;
+            }
+            bindings.Add(binding);
+            if (binding.UsesExtendedList) { extendedCount++; }
+        }
+    }
+
+    private static async Task StartListAsync(XmlWriter writer, int count, bool extended)
+    {
+        await writer.WriteStartElementAsync(extended ? "x14" : null, "dataValidations", extended ? Extended : Main).ConfigureAwait(false);
+        if (extended) { await writer.WriteAttributeStringAsync("xmlns", "xm", null, Excel).ConfigureAwait(false); }
+        await writer.WriteAttributeStringAsync(null, "count", null, count.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+    }
+
+    private async Task WriteRuleAsync(XmlWriter writer, BoundValidation binding, string sheet)
+    {
+        var range = binding.Range;
+        var extended = binding.UsesExtendedList;
+        var prefix = extended ? "x14" : null;
+        var ns = extended ? Extended : Main;
+        context.CancellationToken.ThrowIfCancellationRequested();
+        var rule = range.Rule;
+        if (rule.Condition is not { } condition) { return; }
+        var blankOnly = condition.Type == "none" && !rule.AllowEmpty;
+        var dateInterval = SpreadsheetValidations.IsComputedDateInterval(condition);
+        var type = blankOnly || dateInterval ? "custom" : condition.Type;
+        var typed = type is not ("none" or "list" or "custom");
+        var referencedBound = condition.First is ReferencedValidationOperand or LocalValidationOperand
+            || condition.Second is ReferencedValidationOperand or LocalValidationOperand;
+        var explicitBlank = typed && (!rule.AllowEmpty || referencedBound);
+        var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
+        { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
+        var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
+        await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
+        await Attribute("type", type).ConfigureAwait(false);
+        if (typed) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
+        if (condition.Type == "list") { await Attribute("showDropDown", rule.ShowList ? "0" : "1").ConfigureAwait(false); }
+        await Attribute("allowBlank", rule.AllowEmpty && !explicitBlank && type != "custom" ? "1" : "0").ConfigureAwait(false);
+        await Attribute("showInputMessage", rule.Help?.Display == true ? "1" : "0").ConfigureAwait(false);
+        await Attribute("showErrorMessage", rule.Error?.Display == true ? "1" : "0").ConfigureAwait(false);
+        if (rule.Help is { } help)
+        { await Attribute("promptTitle", help.Title).ConfigureAwait(false); await Attribute("prompt", help.Text).ConfigureAwait(false); }
+        if (rule.Error is { } error)
+        {
+            await Attribute("errorStyle", error.Style).ConfigureAwait(false);
+            await Attribute("errorTitle", error.Title).ConfigureAwait(false);
+            await Attribute("error", error.Text).ConfigureAwait(false);
+        }
+        var address = cell;
+        if (range.FirstColumn != range.LastColumn || range.FirstRow != range.LastRow)
+        { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
+        if (!extended) { await Attribute("sqref", address).ConfigureAwait(false); }
+        var formula = extended ? ExtendedFormula(condition)
+            : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
+            : condition.First is { } first ? binding.SourceFormula ?? definitions.OperandFormula(first, cell, sheet, range)
+            : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
+        if (formula is not null)
+        {
+            await writer.WriteStartElementAsync(prefix, "formula1", ns).ConfigureAwait(false);
+            if (extended) { await writer.WriteStartElementAsync("xm", "f", Excel).ConfigureAwait(false); }
+            // Disable native blank bypass; encode acceptance through bounds that
+            // accept the blank's numeric/length zero, or reject it with an error.
+            if (explicitBlank) { formula = "IF(ISBLANK(" + cell + ")," + blankBound + "," + formula + ")"; }
+            await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
+            if (extended) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (!dateInterval && condition.Second is { } second)
+        {
+            await writer.WriteStartElementAsync(null, "formula2", Main).ConfigureAwait(false);
+            var upper = definitions.OperandFormula(second, cell, sheet, range);
+            if (explicitBlank && rule.AllowEmpty) { upper = "IF(ISBLANK(" + cell + ")," + blankBound + "," + upper + ")"; }
+            await XlsxWriter.WriteTextAsync(writer, upper).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (extended) { await writer.WriteElementStringAsync("xm", "sqref", Excel, address).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, XlsxWriter.EscapeName(value));
+
+        static string ExtendedFormula(ValidationCondition condition)
+        {
+            var range = SpreadsheetValidations.ProjectedList(condition)?.RectangularList
+                ?? throw new InvalidOperationException("An extended list has no rectangular source.");
+            return SpreadsheetValidations.ExtendedProjectionFormula(range);
+        }
+    }
+
+    public void Dispose()
+    {
+        ReleasePrepared();
+        reservation?.Dispose();
+    }
+
+    private void ReleasePrepared()
+    {
+        prepared = null;
+        preparedReservation?.Dispose();
+        preparedReservation = null;
+    }
 }

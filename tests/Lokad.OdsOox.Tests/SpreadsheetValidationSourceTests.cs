@@ -6,6 +6,8 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetValidationSourceTests
 {
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
+    private static readonly XNamespace X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+    private static readonly XNamespace Xm = "http://schemas.microsoft.com/office/excel/2006/main";
 
     [Theory]
     [InlineData("[$Entry.$A$1:.$A$3]", "$A$1:$A$3", true)]
@@ -380,7 +382,6 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
-    [InlineData("[.$A1:.$B3]", "#REF!", false)]
     [InlineData("[Entry.$A$1:.$A$3]", "$A$1:$A$3", true)]
     [InlineData("[.$A4:.$A6]", "$A1:$A3", true)]
     [InlineData("[.D4]", "D1", true)]
@@ -390,6 +391,21 @@ public sealed class SpreadsheetValidationSourceTests
         await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         CheckSource(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml"),
             Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation")), expected, inline);
+    }
+
+    [Fact]
+    public async Task AnOffGridRectangularSourceRetainsItsBindingAndPhysicalError()
+    {
+        using var input = Source("[.$A1:.$B3]");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
+        Assert.Equal("D1", rule.Element(Xm + "sqref")?.Value);
+        var lookup = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        var error = Assert.Single(lookup.Descendants(S + "c"), n => (string?)n.Attribute("t") == "e");
+        Assert.Equal("#N/A", error.Element(S + "v")?.Value);
+        Assert.Empty(lookup.Descendants(S + "f"));
     }
 
     [Fact]
@@ -451,28 +467,30 @@ public sealed class SpreadsheetValidationSourceTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
         var names = book.Descendants(S + "definedName").ToArray();
-        Assert.Equal(2, names.Length);
+        Assert.Equal(8, names.Length);
         Assert.All(names, name =>
         {
-            Assert.Equal("0", (string?)name.Attribute("localSheetId"));
-            Assert.Contains("OFFSET('_OdsOoxValidation'!$A$1,", name.Value, StringComparison.Ordinal);
+            Assert.Null(name.Attribute("localSheetId"));
+            Assert.Equal("1", (string?)name.Attribute("hidden"));
+            Assert.StartsWith("'_OdsOoxValidation2'!", name.Value);
         });
-        Assert.Contains("COLUMN(INDIRECT(\"RC\",FALSE()))-3<>1", names[0].Value, StringComparison.Ordinal);
-        Assert.Contains("COLUMN(INDIRECT(\"RC\",FALSE()))-4<>1", names[1].Value, StringComparison.Ordinal);
         Assert.Equal("veryHidden", (string?)book.Descendants(S + "sheet").Last().Attribute("state"));
         var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml");
         var formula = Assert.Single(helper.Descendants(S + "f"));
         Assert.Equal("A1:A10", (string?)formula.Attribute("ref"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Equal("_xlfn.TOCOL(IF(ISBLANK('Entry'!$A$1:$B$5),\"\",'Entry'!$A$1:$B$5))", formula.Value);
-        Assert.Equal("1", (string?)Assert.Single(helper.Descendants(S + "c")).Attribute("cm"));
+        Assert.Equal("1", (string?)Assert.Single(helper.Descendants(S + "c"), cell => cell.Element(S + "f") is not null).Attribute("cm"));
         var metadata = SpreadsheetFormulaTests.Read(zip, "xl/metadata.xml");
         Assert.Equal("XLDAPR", (string?)metadata.Descendants(S + "metadataType").Single().Attribute("name"));
-        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
-        Assert.Equal(["D1:D2", "E1:E2", "D4"], rules.Select(rule => (string?)rule.Attribute("sqref")));
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(["D1:D2", "E1:E2", "D4"], rules.Select(rule => rule.Element(Xm + "sqref")?.Value));
         Assert.Equal(["1", "0", "1"], rules.Select(rule => (string?)rule.Attribute("allowBlank")));
-        Assert.Equal(new[] { names[0], names[1], names[0] }.Select(name => "'Entry'!" + (string?)name.Attribute("name")),
-            rules.Select(rule => rule.Element(S + "formula1")?.Value));
+        var formulas = rules.Select(rule => rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value).ToArray();
+        Assert.All(formulas, formula => Assert.StartsWith("OFFSET(INDIRECT(ADDRESS(", formula));
+        Assert.Contains("_OdsOox.ProjectedFirstColumn,COLUMN(INDIRECT(\"RC\",FALSE()))-3,", formulas[0]);
+        Assert.Contains("_OdsOox.ProjectedFirstColumn,COLUMN(INDIRECT(\"RC\",FALSE()))-4,", formulas[1]);
+        Assert.Equal(formulas[0], formulas[2]);
     }
 
     [Fact]
@@ -538,8 +556,8 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal(firstRowFits ? "D2" : "D1", warning.Cell);
         Assert.Contains("exceeds the XLSX column height", warning.Message, StringComparison.Ordinal);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation");
-        if (firstRowFits) { Assert.Equal("D1", (string?)Assert.Single(rules).Attribute("sqref")); }
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants().Where(n => n.Name.LocalName == "dataValidation");
+        if (firstRowFits) { Assert.Equal("D1", Assert.Single(rules).Element(Xm + "sqref")?.Value); }
         else { Assert.Empty(rules); }
         Assert.Equal(0, budget.Current);
     }

@@ -471,6 +471,7 @@ internal sealed partial class SpreadsheetValidations
             yield return new(projected.Name, projected.Scope, ProjectionReferenceForCopy(projected.Band, projected.Range, projected.Scope, workbook));
         }
         foreach (var lookup in ProjectionLookupNames(workbook)) { yield return lookup; }
+        foreach (var lookup in ExtendedProjectionLookupNames(workbook)) { yield return lookup; }
     }
 }
 

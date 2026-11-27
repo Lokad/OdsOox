@@ -6,6 +6,7 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetValidationDefaultBaseTests
 {
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
+    private static readonly XNamespace X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 
     [Theory]
     [InlineData("[.B2:.B4]")]
@@ -22,7 +23,9 @@ public sealed class SpreadsheetValidationDefaultBaseTests
         await SpreadsheetFormulaTests.Validate(actual);
         Assert.Equal(expected.ToArray(), actual.ToArray());
         using var a = new ZipArchive(actual, ZipArchiveMode.Read, true);
-        Assert.Single(SpreadsheetPrintTests.Sheet(a).Descendants(S + "dataValidation"));
+        var sheet = SpreadsheetPrintTests.Sheet(a);
+        var ns = expression == "[.B2:.C4]" ? X14 : S;
+        Assert.Single(sheet.Descendants(ns + "dataValidation"));
     }
 
     [Theory]

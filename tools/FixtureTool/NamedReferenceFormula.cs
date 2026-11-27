@@ -19,7 +19,7 @@ internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea?
 // It never reads cell values or calculates the workbook. Reference bounds, caller
 // coordinates and native guard predicates are checked independently of the writer.
 internal sealed class NamedReferenceFormula(string text, string sheet, int row, int column, bool inDefinition, NameCell origin,
-    Func<string, string?, NameValue> name, List<string> errors)
+    Func<string, string?, NameValue> name, List<string> errors, Func<string, IReadOnlyList<NameValue>, NameValue?>? projection = null)
 {
     private static readonly string[] FormulaErrors = ["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private int position;
@@ -40,15 +40,26 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
 
     private NameValue Expression()
     {
-        var left = Additive();
+        var left = Concatenation();
         foreach (var op in new[] { "<=", ">=", "<>", "=", "<", ">" })
         {
-            if (!Take(op)) { continue; } var right = Additive();
+            if (!Take(op)) { continue; } var right = Concatenation();
             if (left.Error is not null) { return left; } if (right.Error is not null) { return right; }
             if (left.Number is not { } a || right.Number is not { } b) { return NameValue.Expression(op, [left, right]); }
             return NameValue.Logical(op switch { "<=" => a <= b, ">=" => a >= b, "<>" => a != b, "=" => a == b, "<" => a < b, _ => a > b });
         }
         return left;
+    }
+
+    private NameValue Concatenation()
+    {
+        var value = Additive();
+        while (Take("&"))
+        {
+            var right = Additive();
+            value = projection?.Invoke("&", [value, right]) ?? NameValue.Expression("&", [value, right]);
+        }
+        return value;
     }
 
     private NameValue Additive()
@@ -162,7 +173,9 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
             { Need(")"); return NameValue.Numeric(inDefinition ? column : column + 1 - origin.Column); }
             var arguments = new List<NameValue>();
             if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
-            switch (identifier.ToUpperInvariant())
+            var operation = identifier.ToUpperInvariant();
+            if (projection?.Invoke(operation, arguments) is { } projected) { return projected; }
+            switch (operation)
             {
                 case "ROW" when arguments.Count == 0: return NameValue.Numeric(row);
                 case "COLUMN" when arguments.Count == 0: return NameValue.Numeric(column);
@@ -200,7 +213,7 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
                         r == 0 ? area.Bottom : checked(area.Top + (int)r - 1), c == 0 ? area.Right : checked(area.Left + (int)c - 1)));
                 case "TRUE" when arguments.Count == 0: return NameValue.Logical(true);
                 case "FALSE" when arguments.Count == 0: return NameValue.Logical(false);
-                default: return NameValue.Expression(identifier.ToUpperInvariant(), arguments);
+                default: return NameValue.Expression(operation, arguments);
             }
         }
         finally { depth--; }

@@ -104,14 +104,22 @@ internal sealed partial class SpreadsheetValidations
             var last = Invariant(lookup.Last);
             // A copied rule may need a band on a different helper sheet. The
             // matching band has the exact column span and contains both row endpoints.
-            var choices = $"MATCH(1,({Column("A")}={left})*({Column("B")}={right})*({Column("C")}<={top})*({Column("D")}>={bottom}),0)";
-            var row = $"(({top}-INDEX({Column("C")},{choices}))*{width}+1)";
-            var col = $"INDEX({Column("E")},{choices})";
-            var helper = $"INDEX({Column("F")},{choices})";
+            var firstColumn = Column(ProjectionLookupField.FirstColumn);
+            var lastColumn = Column(ProjectionLookupField.LastColumn);
+            var firstRow = Column(ProjectionLookupField.FirstRow);
+            var lastRow = Column(ProjectionLookupField.LastRow);
+            var choices = $"MATCH(1,({firstColumn}={left})*({lastColumn}={right})*({firstRow}<={top})*({lastRow}>={bottom}),0)";
+            var row = $"(({top}-INDEX({firstRow},{choices}))*{width}+1)";
+            var col = $"INDEX({Column(ProjectionLookupField.HelperColumn)},{choices})";
+            var helper = $"INDEX({Column(ProjectionLookupField.HelperSheet)},{choices})";
             var address = $"ADDRESS({row},{col},1,TRUE(),{helper})&\":\"&ADDRESS({row}+{height}*{width}-1,{col},1)";
             yield return new(name, key.Scope, $"INDIRECT(IFERROR({address},\"\"))");
 
-            string Column(string letter) => $"{sheet}!${letter}${first}:${letter}${last}";
+            string Column(ProjectionLookupField field)
+            {
+                var column = lookup.Sheet == extendedLookupSheet ? ExtendedLookupColumn(field, 0) : LookupColumn(field);
+                return $"{sheet}!${column}${first}:${column}${last}";
+            }
         }
     }
 
@@ -125,32 +133,16 @@ internal sealed partial class SpreadsheetValidations
             var row = Invariant(index - source.FirstList + 1);
             await writer.WriteStartElementAsync(null, "row", main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "r", null, row).ConfigureAwait(false);
-            await Number("A", band.Columns.First).ConfigureAwait(false);
-            await Number("B", band.Columns.Last).ConfigureAwait(false);
-            await Number("C", band.Rows.First).ConfigureAwait(false);
-            await Number("D", band.Rows.Last).ConfigureAwait(false);
-            await Number("E", band.Column).ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "r", null, "F" + row).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "t", null, "inlineStr").ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "is", main).ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "t", main).ConfigureAwait(false);
-            await XlsxWriter.WriteTextAsync(writer, workbook.Names[band.Sheet - 1]).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-
-            async Task Number(string col, int value)
+            for (var field = ProjectionLookupField.FirstColumn; field <= ProjectionLookupField.HelperSheet; field++)
             {
-                await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "r", null, col + row).ConfigureAwait(false);
-                await writer.WriteElementStringAsync(null, "v", main, Invariant(value)).ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await WriteProjectionLookupCellAsync(writer, LookupColumn(field) + row, field, band, index).ConfigureAwait(false);
             }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         return source.LastList - source.FirstList + 1;
     }
+
+    private static string LookupColumn(ProjectionLookupField field) => ((char)('A' + (int)field)).ToString();
 
     private static ProjectionLookupKey Key(ValidationListRange range, int scope, SheetNames workbook)
         => new(scope, range.Sheet ?? workbook.Names[scope], ListAxis.Columns(range), ListAxis.Rows(range));

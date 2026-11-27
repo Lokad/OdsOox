@@ -16,6 +16,8 @@ public static class ReferencedValidationExpectations
         XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
+        XNamespace x14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+        XNamespace xm = "http://schemas.microsoft.com/office/excel/2006/main";
         var roots = Links("").Where(n => (string?)n.Attribute("Type") == r.NamespaceName + "/officeDocument" && n.Attribute("TargetMode") is null).ToArray();
         Require(roots.Length == 1, "Live-list workbook root differs."); if (roots.Length != 1) { return errors; }
         var bookPart = Target("", roots[0]); var book = Read(bookPart); var links = Links(bookPart);
@@ -29,23 +31,32 @@ public static class ReferencedValidationExpectations
         var usedAuxiliary = new HashSet<XElement>(); var covered = new HashSet<(string Sheet, string Address)>();
         var worksheetParts = new Dictionary<int, XDocument>();
         var projections = new Dictionary<int, HashSet<XElement>>();
+        var lookup = new ValidationProjectionIntent(authoredSheetCount, sheets, Worksheet, errors);
         for (var sheetIndex = 0; sheetIndex < sheets.Length; sheetIndex++)
         {
             var sheet = sheets[sheetIndex];
             var sheetName = Name(sheet); var sheetExpected = expected.Where(n => n.GetProperty("sheet").GetString() == sheetName).ToArray();
             if (Worksheet(sheetIndex) is not { } doc) { continue; }
-            var containers = doc.Root?.Elements(s + "dataValidations").ToArray() ?? [];
-            Require(containers.Length == (sheetExpected.Length == 0 ? 0 : 1), "Live-list validation collection differs.");
-            foreach (var container in containers)
+            var legacy = doc.Root?.Elements(s + "dataValidations").ToArray() ?? [];
+            var extended = doc.Root?.Elements(s + "extLst").Elements(s + "ext").Elements(x14 + "dataValidations").ToArray() ?? [];
+            Require(legacy.Length <= 1 && extended.Length <= 1 && (legacy.Length + extended.Length == 0) == (sheetExpected.Length == 0),
+                "Live-list validation collection differs.");
+            foreach (var container in legacy.Concat(extended))
             {
-                var rules = container.Elements(s + "dataValidation").ToArray();
+                var isExtended = container.Name.Namespace == x14;
+                Require(!isExtended || !comparison && (string?)container.Parent?.Attribute("uri") == "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}",
+                    "The extended list validation is outside its native worksheet extension.");
+                var ns = isExtended ? x14 : s;
+                var rules = container.Elements(ns + "dataValidation").ToArray();
                 if (container.Attribute("count") is { } count) { Require(uint.TryParse(count.Value, out var n) && n == rules.Length, "Live-list declared rule count differs."); }
                 foreach (var rule in rules)
                 {
                     if (!comparison) { Require((string?)rule.Attribute("type") == "list", "A live-list rule changed validation type."); }
-                    var formula = rule.Elements(s + "formula1").ToArray(); Require(formula.Length <= 1, "Live-list source formula differs.");
+                    var formula = isExtended ? rule.Elements(x14 + "formula1").Elements(xm + "f").ToArray() : rule.Elements(s + "formula1").ToArray();
+                    Require(formula.Length <= 1, "Live-list source formula differs.");
                     if (formula.Length > 1) { continue; }
-                    var addresses = ((string?)rule.Attribute("sqref") ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                    var targets = isExtended ? rule.Element(xm + "sqref")?.Value : (string?)rule.Attribute("sqref");
+                    var addresses = (targets ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                     Require(addresses.Length != 0, "A live-list rule lacks target cells.");
                     if (addresses.Length == 0 || !Address(addresses[0].Split(':')[0], out var originRow, out var originColumn)) { continue; }
                     foreach (var address in addresses)
@@ -91,7 +102,17 @@ public static class ReferencedValidationExpectations
                                 void Operand(XElement node, JsonElement wanted)
                                 {
                                     var dependencies = new HashSet<XElement>(); var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                                    var value = Evaluate(ContentExpectations.DecodeXstring(node.Value), sheetName, sheetName, row, column, new(originRow, originColumn), false, [], dependencies, missing);
+                                    var text = ContentExpectations.DecodeXstring(node.Value);
+                                    var origin = new NameCell(originRow, originColumn);
+                                    Func<string, IReadOnlyList<NameValue>, NameValue?>? extensions = isExtended
+                                        ? (operation, args) => lookup.Read(operation, args, sheetName, false) : null;
+                                    var value = Evaluate(text, sheetName, sheetName, row, column, origin, false, [], dependencies, missing, extensions);
+                                    if (isExtended && row == top && column == left)
+                                    {
+                                        var outside = Evaluate(text, sheetName, sheetName, row, column, origin, false, [], dependencies, missing,
+                                            (operation, args) => lookup.Read(operation, args, sheetName, true));
+                                        Require(outside.Area is { } error && lookup.IsFallback(error), "An uncovered list lost its physical error fallback.");
+                                    }
                                     namedOperand |= dependencies.Count != 0 || missing.Count != 0;
                                     if (typed)
                                     {
@@ -113,7 +134,8 @@ public static class ReferencedValidationExpectations
                                         var bounds = area.GetProperty("bounds").EnumerateArray().Select(n => n.GetInt32()).ToArray();
                                         var resolved = !comparison && value.Area is { } list ? ProjectedSource(list) : value.Area;
                                         Require(resolved is { } actual && string.Equals(actual.Sheet, area.GetProperty("sheet").GetString(), StringComparison.OrdinalIgnoreCase)
-                                            && actual.Top == bounds[0] && actual.Left == bounds[1] && actual.Bottom == bounds[2] && actual.Right == bounds[3], "A validation source area/caller differs.");
+                                            && actual.Top == bounds[0] && actual.Left == bounds[1] && actual.Bottom == bounds[2] && actual.Right == bounds[3],
+                                            sheetName + "!" + cell + ": validation source area/caller differs.");
                                     }
                                     else if (wanted.TryGetProperty("number", out var number)) { Require(value.Number == number.GetInt64(), "A named scalar validation source differs."); }
                                     else if (wanted.TryGetProperty("unresolved", out var unresolved) && unresolved.GetBoolean()) { Require(value.Error == "#NAME?", "An unresolved validation source became bound."); }
@@ -140,11 +162,14 @@ public static class ReferencedValidationExpectations
             Require(!Boolean(name, "function", false) && !Boolean(name, "vbProcedure", false), "An auxiliary source name acquired executable behavior.");
             auxiliary.Add((Name(name), Scope(name)));
         }
-        foreach (var (index, anchors) in projections)
+        var helperSheets = projections.Keys.Concat(lookup.UsedCells.Keys).Distinct().ToArray();
+        foreach (var index in helperSheets)
         {
             Require((string?)sheets[index].Attribute("state") == "veryHidden", "A projection worksheet is visible.");
             var cells = worksheetParts[index].Descendants(s + "c").ToHashSet();
-            Require(cells.SetEquals(anchors), "A projection worksheet has unused or non-formula cells.");
+            cells.ExceptWith(projections.GetValueOrDefault(index) ?? []);
+            cells.ExceptWith(lookup.UsedCells.GetValueOrDefault(index) ?? []);
+            Require(cells.Count == 0, "A projection worksheet has unused or unexpected cells.");
         }
         if (projections.Count != 0)
         {
@@ -160,7 +185,7 @@ public static class ReferencedValidationExpectations
                     && (string?)entry.Attribute("t") == "1" && (string?)entry.Attribute("v") == "0", "A projection workbook's dynamic array metadata differs.");
             }
         }
-        errors.AddRange(RelativeNameExpectations.Check(path, intent, auxiliary, projections.Keys.Select(i => Name(sheets[i])).ToHashSet()));
+        errors.AddRange(RelativeNameExpectations.Check(path, intent, auxiliary, helperSheets.Select(i => Name(sheets[i])).ToHashSet()));
         return errors;
 
         XDocument? Worksheet(int index)
@@ -210,7 +235,8 @@ public static class ReferencedValidationExpectations
         }
 
         NameValue Evaluate(string formula, string caller, string lookup, int row, int column, NameCell origin, bool inDefinition,
-            HashSet<XElement> active, HashSet<XElement> dependencies, HashSet<string> missing)
+            HashSet<XElement> active, HashSet<XElement> dependencies, HashSet<string> missing,
+            Func<string, IReadOnlyList<NameValue>, NameValue?>? extensions = null)
         {
             if (active.Count > 64) { Require(false, "Live-list name indirection exceeds the reader bound."); return NameValue.Failure("#NAME?"); }
             var reader = new NamedReferenceFormula(formula, caller, row, column, inDefinition, origin, (identifier, qualifier) =>
@@ -230,7 +256,7 @@ public static class ReferencedValidationExpectations
                     return Evaluate(ContentExpectations.DecodeXstring(definition.Value), caller, lexical, row, column, origin, true, active, dependencies, missing);
                 }
                 finally { active.Remove(definition); }
-            }, errors);
+            }, errors, extensions);
             var result = reader.Read();
             return result;
         }

@@ -16,7 +16,7 @@ internal sealed class LiteralValidationList(string name, string[] entries) : Val
     public int FirstRow { get; set; }
 }
 
-internal enum ValidationSourceKind { Literal, Projected, ProjectionLookup }
+internal enum ValidationSourceKind { Literal, Projected, ProjectionLookup, ExtendedProjectionLookup }
 internal readonly record struct ValidationSourceSheet(int Index, int FirstList, int LastList, ValidationSourceKind Kind);
 
 internal sealed partial class SpreadsheetValidations
@@ -95,6 +95,7 @@ internal sealed partial class SpreadsheetValidations
             list.Sheet = sheet; list.FirstRow = nextRow; nextRow += list.Entries.Count;
         }
         PlanProjectionSheets(workbook, ref candidate);
+        PlanExtendedProjectionLookup(workbook, ref candidate);
         PlanProjectionLookups(workbook, ref candidate);
         context.Sheet = null; return sourceSheets;
     }
@@ -112,6 +113,8 @@ internal sealed partial class SpreadsheetValidations
         }
         else if (source.Kind == ValidationSourceKind.ProjectionLookup)
         { lastRow = await WriteProjectionLookupAsync(writer, source).ConfigureAwait(false); }
+        else if (source.Kind == ValidationSourceKind.ExtendedProjectionLookup)
+        { lastRow = await WriteExtendedProjectionLookupAsync(writer, source, indices).ConfigureAwait(false); }
         else { lastRow = await WriteLiteralRowsAsync(writer, source, indices).ConfigureAwait(false); }
         if (indices is not null) { await indices.WriteRemainingRowsAsync(writer, lastRow).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);

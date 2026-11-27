@@ -3,7 +3,10 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct BoundValidation(ValidationRange Range, string? SourceFormula);
+internal readonly record struct BoundValidation(ValidationRange Range, string? SourceFormula)
+{
+    public bool UsesExtendedList { get; init; }
+}
 
 internal sealed partial class SpreadsheetValidations
 {
@@ -132,13 +135,19 @@ internal sealed partial class SpreadsheetValidations
                 // Consecutive runs may overlap in the source without cutting a list.
                 var lastRow = window.LastRowAt(row);
                 var band = RegisterProjection(window.Sheet, window.Columns, window.SourceRows(row, lastRow));
-                yield return new(part with { FirstRow = row, LastRow = lastRow },
-                    RegisterProjectionName(scope, sheet, band, source));
+                yield return Bind(part with { FirstRow = row, LastRow = lastRow }, band);
                 row = lastRow + 1;
             }
         }
 
-        BoundValidation InvalidReference(ValidationRange range) => new(range, RegisterProjectionName(scope, sheet, null, source));
+        BoundValidation InvalidReference(ValidationRange range) => Bind(range, null);
+
+        BoundValidation Bind(ValidationRange range, ProjectionBand? band)
+        {
+            if (source.Sheet is not null) { return new(range, RegisterProjectionName(scope, sheet, band, source)); }
+            hasExtendedProjection = true;
+            return new(range, null) { UsesExtendedList = true };
+        }
     }
 
     private static ProjectionWindow PlanProjectionWindow(string sheet, Span columns, ListAxis rows, Span validRows)
@@ -220,9 +229,10 @@ internal sealed partial class SpreadsheetValidations
         for (var i = 0; i < projectionBands.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (sheet == 0 || column > SheetGeometry.MaxColumns)
+            if (sheet == 0 || column > SheetGeometry.MaxColumns
+                || hasExtendedProjection && projectionErrorCell.Sheet == 0 && column == SheetGeometry.MaxColumns)
             {
-                if (sheet != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = i - 1 }; }
+                if (sheet != 0) { FinishSheet(i - 1); }
                 sheet = workbook.AddAuxiliary(SourceSheetPrefix, ref candidate);
                 column = 1;
                 sourceSheets.Add(new(sheet, i, -1, ValidationSourceKind.Projected));
@@ -231,7 +241,13 @@ internal sealed partial class SpreadsheetValidations
             projectionBands[i].Column = column;
             column += column == 1 ? 2 : 1; // Column B belongs to the generated sheet-index list.
         }
-        if (sheet != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = projectionBands.Count - 1 }; }
+        if (sheet != 0) { FinishSheet(projectionBands.Count - 1); }
+
+        void FinishSheet(int lastBand)
+        {
+            if (hasExtendedProjection && projectionErrorCell.Sheet == 0) { projectionErrorCell = (sheet, column); }
+            sourceSheets[^1] = sourceSheets[^1] with { LastList = lastBand };
+        }
     }
 
     private static string ProjectionReference(ProjectionBand? band, ListAxis rows, SheetNames workbook)
@@ -280,6 +296,7 @@ internal sealed partial class SpreadsheetValidations
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (band.Column == 1 && indices is not null) { await indices.WriteCellAsync(writer, 1).ConfigureAwait(false); }
         }
+        if (source.Index == projectionErrorCell.Sheet) { await WriteProjectionErrorCellAsync(writer).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
