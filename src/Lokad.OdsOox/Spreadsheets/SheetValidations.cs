@@ -53,6 +53,10 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                     {
                         foreach (var binding in definitions.BindRectangularList(range, rectangle, sheet, automaticCalculation)) { AddPrepared(binding); }
                     }
+                    else if (source is { HasRelativeProjection: true, ProjectedListRanges: { } relative })
+                    {
+                        foreach (var binding in definitions.BindRelativeSelector(source, relative, range, sheet, automaticCalculation)) { AddPrepared(binding); }
+                    }
                     else if (source?.ProjectedListRanges is not { } branches
                         || definitions.PrepareProjectedSelector(source, branches, range, sheet, automaticCalculation))
                     { AddPrepared(new(range, null)); }

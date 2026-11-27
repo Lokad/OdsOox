@@ -92,7 +92,7 @@ public sealed class SpreadsheetValidationSourceTests
 
     [Theory]
     [InlineData("INDEX([.A$1:.B$2];0;IF([.$E$1]>0;1;0))", "one row or column")]
-    [InlineData("IF([.$E$1]>0;[.A$1:.B$2];[.$A$1:.$A$2])", "one row or column")]
+    [InlineData("IF([.$E$1]>0;MissingList;[.$A$1:.$A$2])", "one row or column")]
     [InlineData("INDEX([.$A$1:.$A$2];IF([.$E$1:.$E$2]>0;1;2);0)", "scalar positions")]
     public async Task ListSelectorsReportUnmappedShapes(string expression, string reason)
     {
@@ -187,6 +187,96 @@ public sealed class SpreadsheetValidationSourceTests
         var name = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
         Assert.Equal("INDEX('Other'!$A$1:$B$2,0,0,#VALUE!)", name.Value);
         Assert.Null(zip.GetEntry("xl/metadata.xml"));
+    }
+
+    [Fact]
+    public async Task AnOutOfGridRelativeBranchKeepsTheOtherList()
+    {
+        using var input = Source("IF([.$F$1]=1;[$Other.$A1:.$B2];[$Other.$A$1:.$A$2])");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var name = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+        Assert.Equal("IF('Entry'!$F$1=1,#REF!,'Other'!$A$1:$A$2)", name.Value);
+        Assert.Null(zip.GetEntry("xl/metadata.xml"));
+        Assert.Equal("'Entry'!" + (string?)name.Attribute("name"), SpreadsheetPrintTests.Sheet(zip).Descendants(S + "formula1").Single().Value);
+    }
+
+    [Fact]
+    public async Task RelativeSelectorSplitsBindingsAndReusesTheFixedBranch()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$A$1"
+                table:condition="of:cell-content-is-in-list(IF([.$Y$1]=1;[$Other.$A1:.$XFD2];[$Other.$A$1:.$B$2]))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row table:number-rows-repeated="70">
+              <table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var names = book.Descendants(S + "definedName").ToArray();
+        Assert.Equal(2, names.Length);
+        Assert.All(names, name => Assert.Contains("'_OdsOoxValidation'!$C$1:$C$4", name.Value, StringComparison.Ordinal));
+        var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        Assert.Equal(["A1:A1048576", "C1:C4", "D1:D131072"], helper.Descendants(S + "f").Select(f => (string?)f.Attribute("ref")));
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
+        Assert.Equal(["A1:A63", "A64:A70"], rules.Select(rule => (string?)rule.Attribute("sqref")));
+    }
+
+    [Fact]
+    public async Task RelativeSelectorGroupsInvalidCallerColumns()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$E$1"
+                table:condition="of:cell-content-is-in-list(IF([.$Y$1]=1;[$Other.A$1:.B$2];[$Other.$A$1:.$A$2]))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:number-columns-repeated="7" table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
+        Assert.Equal(["A1:D1", "E1", "F1", "G1"], rules.Select(rule => (string?)rule.Attribute("sqref")));
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+        Assert.Single(names, name => name.Value == "IF('Entry'!$Y$1=1,#REF!,'Other'!$A$1:$A$2)");
+    }
+
+    [Fact]
+    public async Task OversizedRelativeBranchOmitsOnlyAffectedBindings()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$A$1"
+                table:condition="of:cell-content-is-in-list(IF([.$Y$1]=1;[$Other.$A$1:.$B524288];[$Other.$A$1:.$A$2]))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row table:number-rows-repeated="2">
+              <table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("A2", warning.Cell);
+        Assert.Contains("branch exceeds the XLSX column height", warning.Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal("A1", (string?)Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation")).Attribute("sqref"));
+        var projection = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "f"));
+        Assert.Equal("A1:A1048576", (string?)projection.Attribute("ref"));
+        Assert.Equal(0, budget.Current);
     }
 
     [Theory]

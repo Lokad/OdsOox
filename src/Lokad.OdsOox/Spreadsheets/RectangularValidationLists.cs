@@ -56,23 +56,27 @@ internal sealed partial class SpreadsheetValidations
         => source.Name + ".Position" + Invariant(index + 1);
 
     private string ProjectedSelectorFormula(ReferencedValidationSource source, string expression, IReadOnlyList<ValidationListRange> ranges,
-        int scope, SheetNames workbook)
+        IReadOnlyList<ProjectionBand?> bands, int scope, SheetNames workbook)
     {
-        var bands = projectedSelectors[(source, scope)];
+        var sheet = workbook.Names[scope];
+        var qualifier = OpenFormula.QuoteSheet(sheet);
         return formulas.BindProjectedListSelector(expression, index =>
         {
+            // Calc can reject a selected range when the selector reads a
+            // fixed local reference without an explicit binding sheet.
+            if (index == OpenFormula.ValidationCallerSheetSlot) { return qualifier; }
             if (index < 0)
             {
-                var slot = ~index;
+                var slot = ~index - 1;
                 var item = slot / 2;
                 return slot % 2 == 0 ? ProjectionReference(bands[item], ListAxis.Rows(ranges[item]), workbook)
-                    : OpenFormula.QuoteSheet(workbook.Names[scope]) + "!" + ProjectedPositionName(source, item);
+                    : qualifier + "!" + ProjectedPositionName(source, item);
             }
             if (source.OffsetRanges is not { } references) { throw new InvalidOperationException("A projected list selector has an unresolved reference."); }
             var reference = references[index];
             // Excel can reject reference branches when a named selector reads a
             // relative R1C1 address. Resolve it through the binding worksheet.
-            return OpenFormula.RangeWithExplicitCaller(reference, reference.Sheet ?? workbook.Names[scope]);
+            return OpenFormula.RangeWithExplicitCaller(reference, reference.Sheet ?? sheet);
         });
     }
 
@@ -113,9 +117,8 @@ internal sealed partial class SpreadsheetValidations
             if (validRows.Last < binding.LastRow)
             { yield return InvalidReference(part with { FirstRow = validRows.Last + 1 }); }
 
-            var sourceColumns = columns.At(part.FirstColumn);
-            var heightLimit = SheetGeometry.MaxRows / sourceColumns.Length;
-            var fittingRows = rows.WithinLength(validRows, heightLimit);
+            var window = PlanProjectionWindow(sheetName, columns.At(part.FirstColumn), rows, validRows);
+            var fittingRows = window.FittingRows;
             if (fittingRows != validRows)
             {
                 context.Cell = XlsxWriter.Address(part.FirstColumn,
@@ -125,11 +128,10 @@ internal sealed partial class SpreadsheetValidations
             for (var row = fittingRows.First; row <= fittingRows.Last;)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                var firstSourceRow = rows.At(row).First;
                 // Finish the longest run whose source rows fit one helper column.
                 // Consecutive runs may overlap in the source without cutting a list.
-                var lastRow = Math.Min(fittingRows.Last, rows.LastCallerAt(firstSourceRow + heightLimit - 1));
-                var band = RegisterProjection(sheetName, sourceColumns, new(firstSourceRow, rows.At(lastRow).Last));
+                var lastRow = window.LastRowAt(row);
+                var band = RegisterProjection(window.Sheet, window.Columns, window.SourceRows(row, lastRow));
                 yield return new(part with { FirstRow = row, LastRow = lastRow },
                     RegisterProjectionName(scope, sheet, band, rows));
                 row = lastRow + 1;
@@ -137,6 +139,21 @@ internal sealed partial class SpreadsheetValidations
         }
 
         BoundValidation InvalidReference(ValidationRange range) => new(range, RegisterProjectionName(scope, sheet, null, default));
+    }
+
+    private static ProjectionWindow PlanProjectionWindow(string sheet, Span columns, ListAxis rows, Span validRows)
+    {
+        var heightLimit = validRows.Empty ? 0 : SheetGeometry.MaxRows / columns.Length;
+        var fittingRows = validRows.Empty ? validRows : rows.WithinLength(validRows, heightLimit);
+        return new(sheet, columns, rows, validRows, fittingRows, heightLimit);
+    }
+
+    private readonly record struct ProjectionWindow(string Sheet, Span Columns, ListAxis Rows, Span ValidRows,
+        Span FittingRows, int HeightLimit)
+    {
+        public bool Fits(int row) => FittingRows.Contains(row);
+        public int LastRowAt(int row) => Math.Min(FittingRows.Last, Rows.LastCallerAt(Rows.At(row).First + HeightLimit - 1));
+        public Span SourceRows(int first, int last) => new(Rows.At(first).First, Rows.At(last).Last);
     }
 
     private ProjectionBand RegisterProjection(string sheet, Span columns, Span rows)
@@ -316,6 +333,7 @@ internal sealed partial class SpreadsheetValidations
 
     private readonly record struct Span(int First, int Last)
     {
+        public bool Contains(int coordinate) => coordinate >= First && coordinate <= Last;
         public bool Empty => Last < First;
         public int Length => Last - First + 1;
         public Span Intersect(int first, int last) => new(Math.Max(first, First), Math.Min(last, Last));

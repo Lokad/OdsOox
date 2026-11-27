@@ -9,6 +9,8 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
 
     public bool IsVector => SameAxis(First.Row, First.FixedRow, Last.Row, Last.FixedRow)
         || SameAxis(First.Column, First.FixedColumn, Last.Column, Last.FixedColumn);
+    public bool HasRelativeAxes => !First.FixedRow || !Last.FixedRow || HasRelativeColumns;
+    public bool HasRelativeColumns => !First.FixedColumn || !Last.FixedColumn;
 
     private static bool SameAxis(int first, bool firstFixed, int last, bool lastFixed)
         => first == last && firstFixed == lastFixed && (!firstFixed || first != 0);
@@ -51,6 +53,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public ValidationListRange? ListRange { get; set; }
     public ValidationListRange? RectangularList { get; set; }
     public IReadOnlyList<ValidationListRange>? ProjectedListRanges { get; set; }
+    public bool HasRelativeProjection { get; set; }
     public IReadOnlyList<string>? ProjectedPositions { get; set; }
     public IReadOnlyList<ValidationListRange>? OffsetRanges { get; set; }
     public IReadOnlyList<ValidationGeometryName>? OffsetGeometry { get; set; }
@@ -242,6 +245,7 @@ internal sealed partial class SpreadsheetValidations
         reference.ListRange = compiled?.ListRange;
         reference.RectangularList = compiled?.RectangularList;
         reference.ProjectedListRanges = compiled?.ProjectedListRanges;
+        reference.HasRelativeProjection = compiled?.ProjectedListRanges?.Any(range => range.HasRelativeAxes) == true;
         reference.ProjectedPositions = compiled?.ProjectedPositions;
         reference.OffsetRanges = compiled?.OffsetRanges;
         reference.OffsetGeometry = geometry;
@@ -337,11 +341,7 @@ internal sealed partial class SpreadsheetValidations
             {
                 var index = workbook.IndexOfSheet(sheet);
                 if (index < 0) { context.Invalid("A validation binding's worksheet does not exist."); }
-                if (offset.OffsetScopes?.Contains(index) != true)
-                {
-                    Retain(32);
-                    (offset.OffsetScopes ??= []).Add(index);
-                }
+                TrackOffsetScope(offset, index);
             }
             if (offset.ScopedOffsetExpression) { return OpenFormula.QuoteSheet(sheet) + "!" + offset.Name; }
             var expression = offset.Expression ?? throw new InvalidOperationException("A bound OFFSET list was not compiled.");
@@ -352,10 +352,18 @@ internal sealed partial class SpreadsheetValidations
 
     public bool CanBind(ValidationCondition condition, ValidationRange binding)
     {
-        if (condition.First is not ReferencedValidationOperand { ResolvedSource: ReferencedValidationSource { OffsetRanges: { } ranges } }) { return true; }
+        if (condition.First is not ReferencedValidationOperand
+            { ResolvedSource: ReferencedValidationSource { HasRelativeProjection: false, OffsetRanges: { } ranges } }) { return true; }
         if (ranges.All(range => range.Fits(binding))) { return true; }
         context.Unsupported("An OFFSET list has a relative reference outside the worksheet grid for this binding.");
         return false;
+    }
+
+    private void TrackOffsetScope(ReferencedValidationSource source, int scope)
+    {
+        if (source.OffsetScopes?.Contains(scope) == true) { return; }
+        Retain(32);
+        (source.OffsetScopes ??= []).Add(scope);
     }
 
     private string BindOffsetList(string expression, IReadOnlyList<ValidationListRange> ranges, string sheet, ValidationRange binding)
@@ -416,15 +424,19 @@ internal sealed partial class SpreadsheetValidations
                     {
                         if (reference.ProjectedListRanges is { } projectedRanges)
                         {
+                            var bands = reference.HasRelativeProjection ? [] : projectedSelectors[(reference, scopeIndex)];
                             var positions = reference.ProjectedPositions ?? [];
                             for (var index = 0; index < positions.Count; index++)
                             {
                                 context.CancellationToken.ThrowIfCancellationRequested();
                                 yield return new(ProjectedPositionName(reference, index), scopeIndex,
-                                    ProjectedSelectorFormula(reference, positions[index], projectedRanges, scopeIndex, workbook));
+                                    ProjectedSelectorFormula(reference, positions[index], projectedRanges, bands, scopeIndex, workbook));
                             }
-                            yield return new(reference.Name, scopeIndex,
-                                ProjectedSelectorFormula(reference, reference.Expression!, projectedRanges, scopeIndex, workbook));
+                            if (!reference.HasRelativeProjection)
+                            {
+                                yield return new(reference.Name, scopeIndex,
+                                    ProjectedSelectorFormula(reference, reference.Expression!, projectedRanges, bands, scopeIndex, workbook));
+                            }
                         }
                         else { yield return new(reference.Name, scopeIndex, reference.Expression!); }
                     }
@@ -445,6 +457,14 @@ internal sealed partial class SpreadsheetValidations
             }
             yield return new(reference.Name, scope, expression);
         }
+        foreach (var binding in relativeProjectionNames.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (binding.Source.Expression is not { } expression || binding.Source.ProjectedListRanges is not { } ranges)
+            { throw new InvalidOperationException("A relative projected list selector was not compiled."); }
+            yield return new(binding.Name, binding.Scope,
+                ProjectedSelectorFormula(binding.Source, expression, ranges, binding.Bands, binding.Scope, workbook));
+        }
         foreach (var projected in projectedNames.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -456,6 +476,7 @@ internal sealed partial class SpreadsheetValidations
 internal sealed partial class OpenFormula
 {
     internal const string RebasedOffsetListLimit = "A rebased OFFSET list exceeds the XLSX formula-length bound.";
+    internal const int ValidationCallerSheetSlot = -1;
     private bool validationDateExpression;
     private bool validationOffsetList;
     private bool validationOffsetSelector;
@@ -513,13 +534,13 @@ internal sealed partial class OpenFormula
                     var index = ranges.IndexOf(range);
                     if (index < 0) { index = ranges.Count; ranges.Add(range); }
                     // Negative slots defer both projections and position names until binding.
-                    return OffsetReferenceMarker(~(2 * index));
+                    return OffsetReferenceMarker(~(2 * index + 1));
                 }, position =>
                 {
                     projectedPositions ??= [];
                     var index = projectedPositions.IndexOf(position);
                     if (index < 0) { index = projectedPositions.Count; projectedPositions.Add(position); }
-                    return OffsetReferenceMarker(~(2 * index + 1));
+                    return OffsetReferenceMarker(~(2 * index + 2));
                 });
             }
             if (validationOffsetSelector)
@@ -563,6 +584,7 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("An OFFSET list argument with multiple LET scopes has no qualified native mapping."); }
         var expression = ReplaceOffsetReferences(formula, context, RebasedOffsetListLimit, index =>
         {
+            if (index == ValidationCallerSheetSlot) { return ""; }
             var range = validationOffsetRanges![index];
             return range.Sheet is null ? ValidationIndirect(range) : null;
         });
@@ -579,6 +601,7 @@ internal sealed partial class OpenFormula
     private string RebaseValidationOffsetName(string formula)
         => ReplaceOffsetReferences(formula, context, RebasedOffsetListLimit, index =>
         {
+            if (index == ValidationCallerSheetSlot) { return ""; }
             var range = validationOffsetRanges![index];
             return RangeWithExplicitCaller(range, range.Sheet);
         })!;

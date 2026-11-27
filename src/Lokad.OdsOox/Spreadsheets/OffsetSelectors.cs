@@ -46,7 +46,7 @@ internal sealed partial class OpenFormula
             // worksheet geometry for the operation that consumes it.
             var projectedArea = validationBareSelector && !call.VectorListReference
                 && !frames.Any(static frame => frame.Mapped?.Name is "INDEX" or "OFFSET")
-                ? DirectListProjection(arguments[0]) : null;
+                ? DirectListProjection(arguments[0], fixedAxesOnly: true) : null;
             if (projectedArea is not null && arguments.Count == 4
                 && (arguments[3].Start == arguments[3].End || TrySignedNumericLiteral(arguments[3], out var areaNumber)
                     && areaNumber == Math.Truncate(areaNumber) && areaNumber != 1))
@@ -132,17 +132,17 @@ internal sealed partial class OpenFormula
             if (last != first + 1) { return null; }
             var token = tokens[first];
             if (token.ProjectedListChoice is { } nested) { branches[index - 1] = new(null, nested); }
-            else if (DirectListProjection(arguments[index]) is { } area)
+            else if (DirectListProjection(arguments[index], fixedAxesOnly: false) is { } area)
             { branches[index - 1] = new() { Projection = area }; }
             else { return null; }
         }
         return choice with { Branches = branches };
     }
 
-    private ValidationListRange? DirectListProjection((int Start, int End) argument)
+    private ValidationListRange? DirectListProjection((int Start, int End) argument, bool fixedAxesOnly)
     {
         var (first, last) = Unwrap(argument);
-        return last == first + 1 && tokens[first].Area is { } area && area.First.FixedAxes && area.Last.FixedAxes
+        return last == first + 1 && tokens[first].Area is { } area && (!fixedAxesOnly || area.First.FixedAxes && area.Last.FixedAxes)
             ? ListGeometry(area) : null;
     }
 

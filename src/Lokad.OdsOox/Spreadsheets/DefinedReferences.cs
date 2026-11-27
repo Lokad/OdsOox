@@ -63,7 +63,8 @@ internal sealed partial class OpenFormula
         if (!validationDateExpression && !offsetDefinition && first.Sheet is null && last.Sheet is null && first.FixedAxes && last.FixedAxes)
         {
             if (!validationRange) { relativeNamedRange = (tokens.Count, RangeAt(first, last, null)); }
-            return "!" + (range ? first.Address + ":" + last.Address : first.Address);
+            var localSheet = validationBareSelector ? OffsetReferenceMarker(ValidationCallerSheetSlot) : "";
+            return localSheet + "!" + (range ? first.Address + ":" + last.Address : first.Address);
         }
         if (baseAddress is null)
         { context.Invalid("A relative named expression/range requires a base-cell address."); }
