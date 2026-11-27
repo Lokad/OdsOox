@@ -7,15 +7,18 @@ internal sealed partial class SpreadsheetFormulas
     public const string OffsetAnchorSheetPrefix = "_OdsOoxNameScope";
     private const string OmittedDependency = "An OFFSET anchor depends on an omitted defined expression.";
     private readonly record struct AuthoredName(int Order, int? Definition);
+    private readonly record struct PendingNameAlias(DefinedOffsetAnchor Target, string? BaseAddress, int Order);
     private readonly record struct PendingOffsetDefinition(int Index, int Order, int? Owner, string? Basis,
-        IReadOnlyList<DefinedOffsetAnchor> Anchors);
+        IReadOnlyList<DefinedOffsetAnchor> Anchors, IReadOnlyList<DefinedOffsetRange> Ranges);
     private readonly record struct OffsetNameBinding(int? Definition, string? Unresolved);
     private List<PendingOffsetDefinition>? pendingOffsetDefinitions;
     private readonly List<DefinedFormula> offsetAnchorAliases = [];
     public IReadOnlyList<DefinedFormula> OffsetAnchorAliases => offsetAnchorAliases;
 
-    private bool RetainOffsetAnchors(IReadOnlyList<DefinedOffsetAnchor> anchors, string? basis, int? owner, int order)
+    private bool RetainOffsetReferences(IReadOnlyList<DefinedOffsetAnchor> anchors, IReadOnlyList<DefinedOffsetRange> ranges,
+        string? basis, int? owner, int order)
     {
+        if (anchors.Count == 0 && ranges.Count == 0) { return true; }
         string? basisSheet = null;
         if (owner is not null && anchors.Any(static anchor => anchor.Sheet is null) && !TryValidationBase(basis, out basisSheet))
         { return false; }
@@ -25,14 +28,22 @@ internal sealed partial class SpreadsheetFormulas
             // Anchor storage, resolution maps, reverse dependency edges and work-list overlap.
             strings = checked(strings + 384L + (anchor.Name.Length + (long)(anchor.Sheet?.Length ?? 0)) * 8);
         }
+        foreach (var (range, expression) in ranges)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            strings = checked(strings + 128L + (expression.Length + (long)(range.Sheet?.Length ?? 0)) * 4);
+        }
         Admit();
-        (pendingOffsetDefinitions ??= []).Add(new(definitions.Count, order, owner, basisSheet, anchors));
+        (pendingOffsetDefinitions ??= []).Add(new(definitions.Count, order, owner, basisSheet, anchors, ranges));
         return true;
     }
 
-    public int? BindOffsetAnchors(int authoredSheets)
+    public int? BindOffsetAnchors(int authoredSheets, IEnumerable<(int Scope, string Name)> listNames)
     {
-        if (pendingOffsetDefinitions is not { } pending) { return null; }
+        using var roots = listNames.GetEnumerator();
+        var haveRoots = (relativeNameRanges is not null || nameAliases is not null || pendingOffsetDefinitions is not null) && roots.MoveNext();
+        IReadOnlyList<PendingOffsetDefinition> pending = pendingOffsetDefinitions ?? [];
+        if (pending.Count == 0 && !haveRoots) { return null; }
 
         Dictionary<string, HashSet<int>> localScopes = [];
         foreach (var definition in pending)
@@ -40,8 +51,15 @@ internal sealed partial class SpreadsheetFormulas
             foreach (var anchor in definition.Anchors)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                var key = anchor.Name.ToUpperInvariant();
-                if (!localScopes.ContainsKey(key)) { localScopes.Add(key, []); }
+                TrackShadows(anchor.Name);
+            }
+        }
+        if (haveRoots && nameAliases is not null)
+        {
+            foreach (var alias in nameAliases.Values)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                TrackShadows(alias.Target.Name);
             }
         }
         foreach (var key in names.Keys)
@@ -52,13 +70,13 @@ internal sealed partial class SpreadsheetFormulas
 
         Dictionary<int, string> omitted = [];
         Dictionary<int, List<int>> dependents = [];
-        var bindings = new OffsetNameBinding[pending.Count][];
-        for (var index = 0; index < pending.Count; index++)
+        Dictionary<int, OffsetNameBinding[]> bindings = [];
+        foreach (var definition in pending)
         {
-            var definition = pending[index];
+            context.CancellationToken.ThrowIfCancellationRequested();
             var basis = definition.Basis is { } sheet ? sheets.IndexOfSheet(sheet) : definition.Owner;
             var resolved = new OffsetNameBinding[definition.Anchors.Count];
-            bindings[index] = resolved;
+            bindings.Add(definition.Index, resolved);
             for (var operand = 0; operand < definition.Anchors.Count; operand++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -87,10 +105,10 @@ internal sealed partial class SpreadsheetFormulas
 
         int? auxiliarySheet = null;
         Dictionary<string, string> aliases = [];
-        for (var index = 0; index < pending.Count; index++)
+        var listDependencies = haveRoots ? RebaseListNames() : null;
+        foreach (var definition in pending)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            var definition = pending[index];
             var formula = definitions[definition.Index];
             if (omitted.TryGetValue(definition.Index, out var message))
             {
@@ -106,10 +124,17 @@ internal sealed partial class SpreadsheetFormulas
                 continue;
             }
 
-            var operands = bindings[index];
+            var operands = bindings[definition.Index];
             var expression = OpenFormula.ReplaceOffsetReferences(formula.Expression, context,
-                "A bound named OFFSET exceeds the XLSX formula-length bound.", operand => Reference(operands[operand]));
+                "A bound named OFFSET exceeds the XLSX formula-length bound.", operand =>
+                {
+                    if (operand >= 0) { return Reference(operands[operand]); }
+                    var range = definition.Ranges[~operand];
+                    return listDependencies?.Contains(definition.Index) == true
+                        ? RenderRange(formula, range.Range) : range.Expression;
+                });
             if (expression is null) { throw new InvalidOperationException("A named OFFSET anchor was not bound."); }
+            if (definition.Ranges.Count != 0) { compiler.CheckNesting(expression, "Named OFFSET", 0); }
             strings = checked(strings + expression.Length * 4L);
             Admit();
             definitions[definition.Index] = formula with { Expression = expression };
@@ -126,6 +151,104 @@ internal sealed partial class SpreadsheetFormulas
         }
         return auxiliarySheet;
 
+        void TrackShadows(string name)
+        {
+            var key = name.ToUpperInvariant();
+            if (!localScopes.ContainsKey(key)) { localScopes.Add(key, []); }
+        }
+
+        HashSet<int> RebaseListNames()
+        {
+            // Traverse the original definition indexes before omitted OFFSET
+            // expressions are removed. Shared chains and cycles are visited once.
+            HashSet<int> seen = [];
+            List<int> work = [];
+            do
+            {
+                var (scope, name) = roots.Current;
+                var key = name.ToUpperInvariant();
+                if ((names.TryGetValue((scope, key), out var root) || names.TryGetValue((null, key), out root))
+                    && root.Definition is int index) { Visit(index); }
+            }
+            while (roots.MoveNext());
+            for (var position = 0; position < work.Count; position++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var index = work[position];
+                var definition = definitions[index];
+                if (relativeNameRanges is not null && relativeNameRanges.TryGetValue(index, out var range))
+                { Place(index, RenderRange(definition, range)); }
+                else if (nameAliases is not null && nameAliases.TryGetValue(index, out var alias)
+                    && ResolveAlias(definition.Sheet, alias) is int target && !omitted.ContainsKey(target))
+                {
+                    Place(index, Reference(new(target, null)));
+                    Visit(target);
+                }
+                else if (bindings.TryGetValue(index, out var operands))
+                {
+                    foreach (var operand in operands)
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        if (operand.Definition is int dependency) { Visit(dependency); }
+                    }
+                }
+            }
+            return seen;
+
+            void Visit(int index)
+            {
+                if (seen.Contains(index) || omitted.ContainsKey(index)) { return; }
+                strings = checked(strings + 64L);
+                Admit();
+                seen.Add(index);
+                work.Add(index);
+            }
+
+            void Place(int index, string expression)
+            {
+                var original = definitions[index];
+                if (original.Expression == expression) { return; }
+                strings = checked(strings + expression.Length * 4L);
+                Admit();
+                definitions[index] = original with { Expression = expression };
+            }
+        }
+
+        string RenderRange(DefinedFormula definition, ValidationListRange range)
+            => OpenFormula.RangeWithExplicitCaller(range, range.Sheet ?? (definition.Sheet is int sheet ? sheets.Names[sheet] : null));
+
+        int? ResolveAlias(int? owner, PendingNameAlias alias)
+        {
+            var key = alias.Target.Name.ToUpperInvariant();
+            var hasGlobal = names.TryGetValue((null, key), out var global);
+            if (alias.Target.Sheet is { } qualified)
+            {
+                var scope = sheets.IndexOfSheet(qualified);
+                if (scope < 0) { return null; }
+                if (names.TryGetValue((scope, key), out var local)) { return local.Definition; }
+                return hasGlobal ? global.Definition : null;
+            }
+            var basis = owner;
+            if (owner is not null && alias.BaseAddress is { } address)
+            {
+                if (!TryValidationBase(address, out var sheet)) { return null; }
+                if (sheet is not null)
+                {
+                    basis = sheets.IndexOfSheet(sheet);
+                    if (basis < 0) { context.Invalid("A defined name uses a base worksheet that does not exist: " + sheet + "."); }
+                }
+            }
+            return ResolveUnqualified(owner, basis, alias.Order, key, hasGlobal, global)?.Definition;
+        }
+
+        AuthoredName? ResolveUnqualified(int? owner, int? basis, int order, string key, bool hasGlobal, AuthoredName global)
+        {
+            if (owner is int localOwner && basis is int based && names.TryGetValue((based, key), out var nearby)
+                && (based < localOwner || based == localOwner && nearby.Order < order || !hasGlobal))
+            { return nearby; }
+            return hasGlobal ? global : null;
+        }
+
         OffsetNameBinding? BindAnchor(PendingOffsetDefinition definition, DefinedOffsetAnchor anchor, int? basis)
         {
             var key = anchor.Name.ToUpperInvariant();
@@ -140,10 +263,8 @@ internal sealed partial class SpreadsheetFormulas
                 return new(null, Scoped(scope, anchor.Name));
             }
 
-            if (definition.Owner is int owner && basis is int based && names.TryGetValue((based, key), out var nearby)
-                && (based < owner || based == owner && nearby.Order < definition.Order || !hasGlobal))
-            { return Bound(nearby); }
-            if (hasGlobal) { return Bound(global); }
+            if (ResolveUnqualified(definition.Owner, basis, definition.Order, key, hasGlobal, global) is { } target)
+            { return Bound(target); }
             if (localScopes[key].Count != 0)
             { return Omit("The unresolved OFFSET anchor collides with a name in another worksheet."); }
             return new(null, anchor.Name);

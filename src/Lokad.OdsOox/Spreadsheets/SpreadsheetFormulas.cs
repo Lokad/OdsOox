@@ -11,6 +11,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     private readonly List<DefinedFormula> definitions = [];
     private readonly Dictionary<(int? Sheet, string Name), AuthoredName> names = [];
     private Dictionary<int, ValidationListRange>? relativeNameRanges;
+    private Dictionary<int, PendingNameAlias>? nameAliases;
     private readonly HashSet<string> bases = new(StringComparer.OrdinalIgnoreCase);
     private IMemoryReservation? reservation;
     private long strings;
@@ -18,20 +19,6 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     private bool validationValues;
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
     public bool HasName(int sheet, string name) => names.ContainsKey((sheet, name.ToUpperInvariant()));
-
-    public void UseRelativeRangeInOffsetSelector(int baseSheet, string name)
-    {
-        if (relativeNameRanges is not { Count: > 0 } ranges) { return; }
-        var key = name.ToUpperInvariant();
-        if (!names.TryGetValue((baseSheet, key), out var authored) && !names.TryGetValue((null, key), out authored)) { return; }
-        if (authored.Definition is not int index || !ranges.Remove(index, out var range)) { return; }
-        var definition = definitions[index];
-        var sheet = range.Sheet ?? (definition.Sheet is int owner ? sheets.Names[owner] : null);
-        var expression = OpenFormula.RangeWithExplicitCaller(range, sheet);
-        strings = checked(strings + Math.Max(0, expression.Length - definition.Expression.Length) * 4L);
-        Admit();
-        definitions[index] = definition with { Expression = expression };
-    }
 
     public string? ValidationSelfReference(string basis) => compiler.ValidationSelfReference(basis);
     public bool HasCells { get; private set; }
@@ -224,20 +211,25 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                 }
                 else { formula = Translate(xml, expression, definition: true, authoredArray: false); }
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
-                if (formula is { } compiled && (compiler.DefinedOffsetAnchors is not { } anchors
-                    || RetainOffsetAnchors(anchors, xml.Reader.GetAttribute("base-cell-address", table), sheet, order)))
+                var baseAddress = xml.Reader.GetAttribute("base-cell-address", table);
+                if (formula is { } compiled && RetainOffsetReferences(compiler.DefinedOffsetAnchors ?? [],
+                    compiler.DefinedOffsetRanges ?? [], baseAddress, sheet, order))
                 {
                     UsesNumberCodePoints |= compiled.UsesNumberCodePoints;
                     WorksheetFeatures |= compiled.WorksheetFeatures;
                     if (compiler.RelativeBaseSheet is { } basis) { RequireBase(basis); }
                     strings = checked(strings + compiled.Expression.Length * 4L);
                     var relativeRange = compiler.RelativeDefinitionRange;
+                    var nameAlias = compiler.SimpleDefinitionAlias;
                     if (relativeRange is { } callerRange)
                     {
                         strings = checked(strings + 128 + (callerRange.Sheet?.Length ?? 0) * 4L);
                     }
+                    if (nameAlias is { } alias)
+                    { strings = checked(strings + 160 + (alias.Name.Length + (long)(alias.Sheet?.Length ?? 0) + (baseAddress?.Length ?? 0)) * 4); }
                     Admit();
                     if (relativeRange is { } rangeToRetain) { (relativeNameRanges ??= []).Add(definitions.Count, rangeToRetain); }
+                    if (nameAlias is { } aliasToRetain) { (nameAliases ??= []).Add(definitions.Count, new(aliasToRetain, baseAddress, order)); }
                     names[key] = new(order, definitions.Count);
                     definitions.Add(new(name, sheet, compiled.Expression));
                 }

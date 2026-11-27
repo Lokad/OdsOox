@@ -1152,8 +1152,8 @@ An `OFFSET` list keeps live positions and sizes when one axis has a fixed
 size of one. Names and reference-form `INDEX`, `IF` and `CHOOSE` anchors
 require an explicit dimension of one. Selector lists use a hidden name on
 each binding sheet, with caller-relative references evaluated at each
-validated cell. Selectors can use named ranges. Unqualified names resolve
-from the rule's base sheet and remain editable in the target workbook.
+validated cell. Named ranges, aliases and computed `OFFSET` names remain
+editable. Unqualified list names resolve from the rule's base sheet.
 Inline lists can use scalar names for `LET` geometry on the binding sheet.
 Each inline geometry argument or selector list can use one `LET` scope.
 Relative coordinates on a fixed sheet inside inline `LET` geometry,

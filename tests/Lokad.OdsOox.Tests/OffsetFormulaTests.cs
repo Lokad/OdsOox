@@ -297,6 +297,72 @@ public sealed class OffsetFormulaTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task OffsetListFollowsComputedNamesAndKeepsWorkbookScopeThroughAShadow()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$B$1"
+                table:condition="of:cell-content-is-in-list(OFFSET(IF(TRUE();OuterWindow;InlineWindow);0;0;2;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell/><table:table-cell table:content-validation-name="List"/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="Grid" table:base-cell-address="$Entry.$B$1" table:cell-range-address="$Entry.$F$1"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Grid" table:base-cell-address="$Entry.$B$1" table:cell-range-address="Entry.A1"/>
+              <table:named-expression table:name="Moving" table:base-cell-address="$Entry.$B$1" table:expression="of:=OFFSET(Grid;0;0;1;1)"/>
+              <table:named-expression table:name="OuterWindow" table:base-cell-address="$Entry.$B$1" table:expression="of:=Moving"/>
+              <table:named-expression table:name="InlineWindow" table:base-cell-address="$Entry.$B$1" table:expression="of:=OFFSET([Entry.A1];0;0;1;1)"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var names = workbook.Descendants(s + "definedName").ToLookup(name => (string?)name.Attribute("name"));
+            const string reference = "INDIRECT(IF(COLUMN(INDIRECT(\"RC\",FALSE()))<=1,\"\",\"RC[-1]\"),FALSE())";
+            var grid = names["Grid"].ToArray();
+            Assert.Equal(["'Entry'!$F$1", reference], grid.Select(name => name.Value));
+            Assert.Equal("Moving", Assert.Single(names["OuterWindow"]).Value);
+            Assert.Equal("OFFSET(" + reference + ",0,0,1,1)", Assert.Single(names["InlineWindow"]).Value);
+            var helper = Assert.Single(names["_OdsOox.OffsetAnchor1"]);
+            Assert.Equal("1", (string?)helper.Attribute("localSheetId"));
+            Assert.Equal("Grid", helper.Value);
+            Assert.Equal("OFFSET('Other'!_OdsOox.OffsetAnchor1,0,0,1,1)", Assert.Single(names["Moving"]).Value);
+        });
+    }
+
+    [Fact]
+    public async Task OffsetListLeavesCircularNameDependenciesRepresentable()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$B$1"
+                table:condition="of:cell-content-is-in-list(OFFSET(LoopStart;0;0;2;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell/><table:table-cell table:content-validation-name="List"/></table:table-row>
+              <table:named-expressions>
+                <table:named-expression table:name="LoopStart" table:expression="of:=LoopEnd"/>
+                <table:named-expression table:name="LoopEnd" table:expression="of:=LoopStart"/>
+              </table:named-expressions>
+            </table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var names = workbook.Descendants(s + "definedName").ToDictionary(name => (string)name.Attribute("name")!);
+            Assert.Equal("'Entry'!LoopEnd", names["LoopStart"].Value);
+            Assert.Equal("'Entry'!LoopStart", names["LoopEnd"].Value);
+            Assert.Equal("'Entry'!LoopStart", names["_OdsOox.ValidationRange2"].Value);
+        });
+    }
+
     [Theory]
     [InlineData("[.B1]")]
     [InlineData("INDEX([.B1:.B2];1;1)")]

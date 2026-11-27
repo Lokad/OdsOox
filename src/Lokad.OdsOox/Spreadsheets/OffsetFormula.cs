@@ -4,6 +4,7 @@ using System.Text;
 namespace Lokad.OdsOox;
 
 internal readonly record struct DefinedOffsetAnchor(string Name, string? Sheet);
+internal readonly record struct DefinedOffsetRange(ValidationListRange Range, string Expression);
 
 internal sealed partial class OpenFormula
 {
@@ -11,7 +12,9 @@ internal sealed partial class OpenFormula
     private const char OffsetReferenceStart = '\u0001';
     private const char OffsetReferenceEnd = '\u0002';
     private List<DefinedOffsetAnchor>? definedOffsetAnchors;
+    private List<DefinedOffsetRange>? definedOffsetRanges;
     public IReadOnlyList<DefinedOffsetAnchor>? DefinedOffsetAnchors => definedOffsetAnchors;
+    public IReadOnlyList<DefinedOffsetRange>? DefinedOffsetRanges => definedOffsetRanges;
 
     private string? CompileOffset(MappedCall call)
     {
@@ -205,6 +208,14 @@ internal sealed partial class OpenFormula
         definedOffsetAnchors ??= [];
         var marker = OffsetReferenceMarker(definedOffsetAnchors.Count);
         definedOffsetAnchors.Add(new(name, sheet));
+        return marker;
+    }
+
+    private string DeferDefinedOffsetRange(ValidationListRange range, string expression)
+    {
+        definedOffsetRanges ??= [];
+        var marker = OffsetReferenceMarker(~definedOffsetRanges.Count);
+        definedOffsetRanges.Add(new(range, expression));
         return marker;
     }
 

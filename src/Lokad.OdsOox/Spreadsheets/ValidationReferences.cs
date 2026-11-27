@@ -360,13 +360,13 @@ internal sealed partial class SpreadsheetValidations
         return OpenFormula.QuoteSheet(basis) + "!" + source.Name;
     }
 
-    public void BindOffsetSelectorNames()
+    public IEnumerable<(int Scope, string Name)> OffsetListNames()
     {
         foreach (var reference in references)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (reference.Parent is { Used: true, ScopedOffsetExpression: true } && reference.Expression is { } name)
-            { formulas.UseRelativeRangeInOffsetSelector(workbook.IndexOfSheet(reference.Basis ?? workbook.Names[0]), name); }
+            if (reference.Parent is { Used: true, Kind: ValidationFormulaKind.OffsetList } && reference.Expression is { } name)
+            { yield return (workbook.IndexOfSheet(reference.Basis ?? workbook.Names[0]), name); }
         }
     }
 

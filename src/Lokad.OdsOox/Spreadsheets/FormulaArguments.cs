@@ -782,13 +782,19 @@ internal sealed partial class OpenFormula
             && string.Equals(first.Sheet, last.Sheet, StringComparison.OrdinalIgnoreCase);
 
     private void CheckNesting(string expression, string name)
+        => CheckNesting(expression, name, functions);
+
+    internal void CheckNesting(string expression, string name, int outerDepth)
     {
-        if (!FitsNesting(expression)) { Limit("A translated " + name + " formula exceeds the XLSX 64-function nesting bound."); }
+        if (!FitsNesting(expression, outerDepth)) { Limit("A translated " + name + " formula exceeds the XLSX 64-function nesting bound."); }
     }
 
     private bool FitsNesting(string expression)
+        => FitsNesting(expression, functions);
+
+    private bool FitsNesting(string expression, int nested)
     {
-        List<bool> groups = []; var nested = functions;
+        List<bool> groups = [];
         for (var index = 0; index < expression.Length;)
         {
             context.CancellationToken.ThrowIfCancellationRequested();

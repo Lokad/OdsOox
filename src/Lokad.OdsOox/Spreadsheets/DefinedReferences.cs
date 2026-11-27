@@ -5,15 +5,23 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private (int Token, ValidationListRange Range)? relativeNamedRange;
+    private (int Token, DefinedOffsetAnchor Reference)? namedAlias;
 
     public ValidationListRange? RelativeDefinitionRange
     {
         get
         {
-            if (relativeNamedRange is not { } reference) { return null; }
-            var (start, end) = Unwrap((0, tokens.Count));
-            return start == reference.Token && end == start + 1 ? reference.Range : null;
+            return relativeNamedRange is { } reference && IsSingleDefinitionToken(reference.Token) ? reference.Range : null;
         }
+    }
+
+    public DefinedOffsetAnchor? SimpleDefinitionAlias
+        => namedAlias is { } alias && IsSingleDefinitionToken(alias.Token) ? alias.Reference : null;
+
+    private bool IsSingleDefinitionToken(int index)
+    {
+        var (start, end) = Unwrap((0, tokens.Count));
+        return start == index && end == start + 1;
     }
 
     private bool InOffsetDefinition()
@@ -54,7 +62,7 @@ internal sealed partial class OpenFormula
         // https://support.microsoft.com/en-us/excel/functions/index-function
         if (!validationDateExpression && !offsetDefinition && first.Sheet is null && last.Sheet is null && first.FixedAxes && last.FixedAxes)
         {
-            RecordRange(first, last, null);
+            if (!validationRange) { relativeNamedRange = (tokens.Count, RangeAt(first, last, null)); }
             return "!" + (range ? first.Address + ":" + last.Address : first.Address);
         }
         if (baseAddress is null)
@@ -77,34 +85,34 @@ internal sealed partial class OpenFormula
         if (lastSheet is null) { return null; }
         if (!string.Equals(firstSheet, lastSheet, StringComparison.OrdinalIgnoreCase))
         { return UnsupportedReference("Relative named ranges crossing worksheets have no implemented native reference mapping."); }
-        RecordRange(first, last, origin);
+        var rebased = RangeAt(first, last, origin);
+        if (!validationRange) { relativeNamedRange = (tokens.Count, rebased); }
         if (validationOffsetList)
-        { return BindValidationOffsetReference(first.FixedSheet ? first.Sheet : null, ValidationOffset(first, origin), ValidationOffset(last, origin)); }
+        { return BindValidationOffsetReference(rebased.Sheet, rebased.First, rebased.Last); }
         if ((validationDateExpression || offsetDefinition) && firstSheet == "!")
         {
             if (functions >= 64) { Limit("A rebased named reference exceeds the XLSX 64-function nesting bound."); }
             // Both readers resolve an internal R1C1 address in the caller's
             // sheet. A sheetless A1 reference in the name can use Calc's open sheet.
-            var firstOffset = ValidationOffset(first, origin);
-            var lastOffset = range ? ValidationOffset(last, origin) : (LocalValidationOffset?)null;
+            var firstOffset = rebased.First;
+            var lastOffset = range ? rebased.Last : (LocalValidationOffset?)null;
             var address = firstOffset.R1C1() + (lastOffset is { } end ? ":" + end.R1C1() : "");
             var reference = offsetDefinition ? BoundNamedOffsetAddress(address, firstOffset, lastOffset) : "\"" + address + "\"";
             var expression = $"INDIRECT({reference},FALSE())";
-            if (offsetDefinition) { CheckNesting(expression, "Named OFFSET"); }
+            if (offsetDefinition)
+            {
+                CheckNesting(expression, "Named OFFSET");
+                return DeferDefinedOffsetRange(rebased, expression);
+            }
             return expression;
         }
         var useCallerCoordinates = validationDateExpression || offsetDefinition;
         var start = NameEndpoint(first, origin, firstSheet, useCallerCoordinates);
-        return range ? start + ":" + NameEndpoint(last, origin, lastSheet, useCallerCoordinates) : start;
+        var native = range ? start + ":" + NameEndpoint(last, origin, lastSheet, useCallerCoordinates) : start;
+        return offsetDefinition && !validationRange ? DeferDefinedOffsetRange(rebased, native) : native;
 
-        void RecordRange(ReferenceEnd start, ReferenceEnd end, ReferenceEnd? basis)
-        {
-            if (!validationRange)
-            {
-                relativeNamedRange = (tokens.Count,
-                    new(start.FixedSheet ? start.Sheet : null, ValidationOffset(start, basis), ValidationOffset(end, basis)));
-            }
-        }
+        static ValidationListRange RangeAt(ReferenceEnd start, ReferenceEnd end, ReferenceEnd? basis)
+            => new(start.FixedSheet ? start.Sheet : null, ValidationOffset(start, basis), ValidationOffset(end, basis));
     }
 
     private static string BoundNamedOffsetAddress(string address, LocalValidationOffset first, LocalValidationOffset? last,

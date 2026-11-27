@@ -88,7 +88,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         expandedNumbers = false;
         usesOffsetArgumentScope = false;
         relativeNamedRange = null;
+        namedAlias = null;
         definedOffsetAnchors = null;
+        definedOffsetRanges = null;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
@@ -614,7 +616,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             RecordMatrixSiblingArea(direct: true);
             if (InExtendedLookupScalarArgument() && !ReducesArea())
             { return Unsupported("Extended lookup keys and fallbacks have no qualified mapping for named operands."); }
-            if (validationName is not null && (sheet is null || validationOffsetList && frames.Exists(static frame => frame.Mapped?.OffsetSelector == true)))
+            if (validationName is not null && (sheet is null || validationOffsetList))
             {
                 if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
                 var resolved = validationName(sheet is { Length: > 0 } ? sheet : null, identifier);
@@ -625,6 +627,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
+            if (namedDefinition && !validationRange)
+            { namedAlias = (tokens.Count, new(identifier, sheet is { Length: > 0 } ? sheet : null)); }
             Add((sheet is { Length: > 0 } ? QuoteSheet(sheet) + "!" : "") + identifier);
             tokens[^1] = tokens[^1] with { MayReturnReference = true, DefinedName = true };
             if (InnermostMappedCall() is { } current && (current is { Name: "NPV", Arguments.Count: > 0 } or { Name: "IRR" or "MIRR", Arguments.Count: 0 }
