@@ -1148,16 +1148,18 @@ including invalid entries.
 | Live bounds | One cell, supported name or scalar expression. Dates and rolling clock bounds need the default epoch. Date expressions rebase local references and accept either bound order. Excel can store edited January/February 1900 dates as raw numbers. Readers can differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | `is-true-formula` accepts scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. Blank acceptance is part of the expression, with native `allowBlank` off. Blank-only constraints use a custom rule. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
-An `OFFSET` list keeps live positions and sizes when one axis has a fixed
-size of one. Names and reference-form `INDEX`, `IF` and `CHOOSE` anchors
-require an explicit dimension of one. Selector lists use a hidden name on
-each binding sheet, with caller-relative references evaluated at each
-validated cell. Named ranges, aliases and computed `OFFSET` names remain
-editable. Unqualified list names resolve from the rule's base sheet.
-Inline lists can use scalar names for `LET` geometry on the binding sheet.
-Each inline geometry argument or selector list can use one `LET` scope.
-Relative coordinates on a fixed sheet inside inline `LET` geometry,
-bindings outside the grid and other `OFFSET` validation conditions need
+Computed lists accept `OFFSET` with one fixed dimension of one and
+`INDEX`, `IF` and `CHOOSE` that can only return a row or column. `INDEX`
+can select a single row or column from a rectangle, including positions
+chosen by `IF` or `CHOOSE` with positive numeric branches. Selector lists
+use a hidden name on each binding sheet and evaluate relative references
+at the validated cell. `OFFSET` anchors and one-axis `INDEX` selections
+can retain editable ranges and aliases. Unqualified names resolve from
+the rule's base sheet.
+
+Each selector list or inline `OFFSET` position or size can use one `LET`
+scope. Inline `LET` arguments with relative coordinates on a fixed sheet,
+out-of-grid bindings and computed lists that can return a rectangle need
 loss permission.
 
 Typed rules also encode blank behavior.

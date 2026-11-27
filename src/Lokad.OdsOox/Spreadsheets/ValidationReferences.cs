@@ -81,7 +81,8 @@ internal sealed partial class SpreadsheetValidations
         context.CancellationToken.ThrowIfCancellationRequested();
         if (!source.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         var body = source[..^1].Trim();
-        var kind = body.StartsWith("OFFSET(", StringComparison.OrdinalIgnoreCase) ? ValidationFormulaKind.OffsetList : ValidationFormulaKind.ListReference;
+        var kind = body.StartsWith("OFFSET(", StringComparison.OrdinalIgnoreCase) || OpenFormula.StartsWithListSelector(body)
+            ? ValidationFormulaKind.OffsetList : ValidationFormulaKind.ListReference;
         var reference = CompileReference(body, basis, kind);
         return reference is null ? null : new("list", "between", new ReferencedValidationOperand(reference), null);
 
@@ -421,6 +422,7 @@ internal sealed partial class OpenFormula
     private bool validationDateExpression;
     private bool validationOffsetList;
     private bool validationOffsetSelector;
+    private bool validationBareSelector;
     private bool validationOffsetGeometryNamed;
     private List<ValidationListRange>? validationOffsetRanges;
     private Func<string, string>? defineValidationOffsetGeometry;
@@ -435,6 +437,7 @@ internal sealed partial class OpenFormula
         }
         validationRange = true;
         validationOffsetList = kind == ValidationFormulaKind.OffsetList;
+        validationBareSelector = validationOffsetList && StartsWithListSelector(source);
         defineValidationOffsetGeometry = defineOffsetGeometry;
         validationScalar = kind != ValidationFormulaKind.ListReference && !validationOffsetList;
         validationDateExpression = kind == ValidationFormulaKind.DateExpression;
@@ -446,6 +449,11 @@ internal sealed partial class OpenFormula
             if (validationOffsetList && (end != start + 1 || !tokens[start].OffsetReference))
             {
                 context.Unsupported("An OFFSET list must return a direct reference; the rule is omitted.");
+                return null;
+            }
+            if (validationBareSelector && !tokens[start].VectorListReference)
+            {
+                context.Unsupported("A computed validation list must return one row or column; the rule is omitted.");
                 return null;
             }
             if (validationName is not null && end == start + 1 && tokens[start].Text.StartsWith('"'))
@@ -473,9 +481,17 @@ internal sealed partial class OpenFormula
         {
             validationRange = false; validationScalar = false; validationDateExpression = false;
             validationOffsetList = false; validationOffsetRanges = null; validationName = null;
-            validationOffsetSelector = false; validationOffsetGeometryNamed = false;
+            validationOffsetSelector = false; validationBareSelector = false; validationOffsetGeometryNamed = false;
             defineValidationOffsetGeometry = null;
         }
+    }
+
+    internal static bool StartsWithListSelector(ReadOnlySpan<char> body)
+    {
+        while (!body.IsEmpty && body[0] == '(') { body = body[1..].TrimStart(); }
+        return body.StartsWith("INDEX(", StringComparison.OrdinalIgnoreCase)
+            || body.StartsWith("IF(", StringComparison.OrdinalIgnoreCase)
+            || body.StartsWith("CHOOSE(", StringComparison.OrdinalIgnoreCase);
     }
 
     private string? NameValidationOffsetGeometry(string formula)

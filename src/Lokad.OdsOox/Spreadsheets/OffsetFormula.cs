@@ -31,6 +31,8 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("OFFSET requires a contiguous worksheet reference, a defined name or a reference-form INDEX, IF, CHOOSE or OFFSET anchor."); }
         if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
         { return UnsupportedReference("An OFFSET list must return one row or column; the rule is omitted."); }
+        call.VectorListReference = validationBareSelector && (KnownOne(3) || KnownOne(4)
+            || arguments.Skip(3).All(static argument => argument.Start == argument.End) && IsVectorListReference(arguments[0]));
 
         var translated = new string[arguments.Count];
         if (name && namedDefinition && !validationOffsetList)

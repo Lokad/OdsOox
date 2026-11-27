@@ -579,6 +579,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "SUM" or "ABS" && CanProjectWorksheetIndex()
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
+                composedBranch |= validationBareSelector && function is "IF" or "CHOOSE";
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
                 composedBranch |= function == "CHOOSE" && InFindOperand();
@@ -1119,6 +1120,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool OffsetReference { get; init; }
         public bool OffsetArrayPredicate { get; init; }
         public OffsetChoice? OffsetChoice { get; init; }
+        public bool VectorListReference { get; init; }
+        public bool PositiveListOrdinal { get; init; }
         public bool DefinedName { get; init; }
         public string? ReferenceTest { get; init; }
         public bool ScalarComparison { get; init; }

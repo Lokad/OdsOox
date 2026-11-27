@@ -17,6 +17,7 @@ internal sealed partial class OpenFormula
         public bool OffsetSelector { get; init; }
         public bool OffsetArrayPredicate { get; set; }
         public OffsetChoice? OffsetChoice { get; set; }
+        public bool VectorListReference { get; set; }
         public WorksheetIndexUse WorksheetIndex { get; init; }
         public bool HasOrdinaryIndex { get; set; }
         public bool HasExplicitReferenceOperator { get; set; }
@@ -171,6 +172,11 @@ internal sealed partial class OpenFormula
             && IsFinanceIndexSelection(call);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeMatrix || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
+        var listOrdinalChoice = validationBareSelector && !call.OffsetSelector && call.Name is "IF" or "CHOOSE";
+        var arrayListOrdinal = listOrdinalChoice && call.Arguments.Any(HasCalcArrayArgument);
+        var positiveListOrdinal = listOrdinalChoice && !arrayListOrdinal
+            && (call is { Name: "IF", Arguments.Count: 3 } or { Name: "CHOOSE", Arguments.Count: >= 2 })
+            && call.Arguments.Skip(1).All(IsPositiveListOrdinal);
         var regexChoices = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE" && InRegexChoiceOperand()
             ? ReadRegexChoices(call) : null;
         var typeOperand = frames.Exists(static frame => frame.Mapped?.Name == "TYPE");
@@ -196,7 +202,7 @@ internal sealed partial class OpenFormula
         if (selector && call.Name is "IF" or "IFERROR" or "CHOOSE"
             && call.Arguments.Count > 0 && call.Arguments.All(argument => argument.Start != argument.End && IsScalarOrSingletonArray(argument)))
         { extent = (1, 1); }
-        var mayReturnArray = composeMatrix && (selector || frames.Exists(static frame => frame.Mapped?.Name == Sequence))
+        var mayReturnArray = arrayListOrdinal || composeMatrix && (selector || frames.Exists(static frame => frame.Mapped?.Name == Sequence))
             && call.Name is not ("SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK"
                 or "PRODUCT" or "SUMSQ" or "SUMPRODUCT" or "ROWS" or "COLUMNS" or "TYPE" or "MDETERM")
             && extent != (1, 1) && call.Arguments.Any(HasCalcArrayArgument);
@@ -243,7 +249,8 @@ internal sealed partial class OpenFormula
         if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || returnsLogical || conditionalType is not null
             || regexChoices is not null
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
-            || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate)
+            || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate
+            || positiveListOrdinal || call.VectorListReference)
         {
             tokens[^1] = tokens[^1] with
             {
@@ -257,7 +264,8 @@ internal sealed partial class OpenFormula
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest,
                 OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice,
-                OffsetArrayPredicate = call.OffsetArrayPredicate
+                OffsetArrayPredicate = call.OffsetArrayPredicate,
+                VectorListReference = call.VectorListReference, PositiveListOrdinal = positiveListOrdinal
             };
         }
         if (cashFlowSelection is not null)

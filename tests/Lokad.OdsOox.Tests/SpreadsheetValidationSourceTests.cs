@@ -48,6 +48,27 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData("INDEX([.$A$1:.$B$3];0;IF([.$E$1]>0;1;2))", "INDEX(")]
+    [InlineData("INDEX([.$A$1:.$B$3];CHOOSE([.$E$1];1;2);0)", "INDEX(")]
+    [InlineData("( IF(TRUE();INDEX([.$A$1:.$B$3];2;0);OFFSET([.$A$1:.$A$3];0;0)) )", "(IF(")]
+    [InlineData("CHOOSE([.$E$1];[.$A$1:.$A$3];[.$A$1:.$C$1])", "CHOOSE(")]
+    public async Task ListSelectorsKeepReferencesInTheBindingSheet(string expression, string prefix)
+    {
+        using var input = Source(expression);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var name = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+        Assert.Equal("0", (string?)name.Attribute("localSheetId"));
+        Assert.Equal("1", (string?)name.Attribute("hidden"));
+        Assert.StartsWith(prefix, name.Value);
+        Assert.Contains("$A$1:", name.Value, StringComparison.Ordinal);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal("list", (string?)rule.Attribute("type"));
+        Assert.Equal("'Entry'!" + (string?)name.Attribute("name"), rule.Element(S + "formula1")?.Value);
+    }
+
+    [Theory]
     [InlineData("[Other.$A$1:.$A$3]")]
     [InlineData("[$Entry.$A$1:$Other.$A$3]")]
     [InlineData("SUM([.$A$1:.$A$3])")]
@@ -61,6 +82,28 @@ public sealed class SpreadsheetValidationSourceTests
             else { await task; Assert.NotEmpty(sink.Diagnostics); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation")); }
             Assert.Equal(0, budget.Current);
         }
+    }
+
+    [Theory]
+    [InlineData("INDEX([.$A$1:.$B$2];0;IF([.$E$1]>0;1;0))", "one row or column")]
+    [InlineData("IF([.$E$1]>0;[.$A$1:.$B$2];[.$A$1:.$A$2])", "one row or column")]
+    [InlineData("INDEX([.$A$1:.$A$2];IF([.$E$1:.$E$2]>0;1;2);0)", "scalar positions")]
+    public async Task ListSelectorsReportUnmappedShapes(string expression, string reason)
+    {
+        using var input = Source(expression);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Collection(sink.Diagnostics,
+            rule => Assert.Contains(reason, rule.Message, StringComparison.Ordinal),
+            binding => Assert.Equal("D1", binding.Cell));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+        Assert.Equal(0, budget.Current);
     }
 
     [Fact]

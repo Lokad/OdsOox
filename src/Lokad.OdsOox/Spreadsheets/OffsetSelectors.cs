@@ -17,18 +17,19 @@ internal sealed partial class OpenFormula
             if (frame.Mapped is not { OffsetSelector: true } selector
                 || (selector.Name == "INDEX" ? frame.Separators != 0 : frame.Separators == 0)) { return false; }
         }
-        return false;
+        return validationBareSelector;
     }
 
     private string? CompileOffsetSelector(MappedCall call)
     {
         validationOffsetSelector |= validationOffsetList;
         var arguments = call.Arguments;
+        var role = validationBareSelector ? "a validation list" : "OFFSET";
         if (call.Name == "INDEX")
         {
             if (arguments.Count is < 1 or > 4 || arguments[0].Start == arguments[0].End) { Invalid(); }
             if (ReadOffsetReference(arguments[0], allowList: true) is not { } source)
-            { return UnsupportedReference("An INDEX anchor for OFFSET requires worksheet references on one sheet."); }
+            { return UnsupportedReference($"An INDEX anchor for {role} requires worksheet references on one sheet."); }
             // With two arguments both editors can select along a row vector.
             // Adding an explicit column would make that a row lookup instead.
             var positions = new string[arguments.Count == 1 ? 3 : arguments.Count];
@@ -39,10 +40,15 @@ internal sealed partial class OpenFormula
                 if (operand.Start == operand.End)
                 { positions[index] = index == 3 ? "#VALUE!" : "0"; continue; }
                 if (HasCalcArrayArgument(operand))
-                { return UnsupportedReference("An INDEX anchor for OFFSET requires scalar positions."); }
+                { return UnsupportedReference($"An INDEX anchor for {role} requires scalar positions."); }
                 positions[index] = OffsetSelectorOrdinal(call, operand, index,
                     index == 2 ? short.MaxValue : int.MaxValue, index == 2 ? 16_385 : 1_048_577);
             }
+            // Zero positions can preserve an entire rectangle. A positive
+            // row or column selects at most one row or column, or errors.
+            call.VectorListReference = validationBareSelector && (IsVectorListReference(arguments[0])
+                || arguments.Count > 1 && IsPositiveListOrdinal(arguments[1])
+                || arguments.Count > 2 && IsPositiveListOrdinal(arguments[2]));
             return WriteOffsetReference(call, source, reference =>
             {
                 positions[0] = reference;
@@ -53,26 +59,45 @@ internal sealed partial class OpenFormula
         if (call.Name == "IF" ? arguments.Count > 3 : arguments.Count < 2)
         { Invalid(); }
         if (call.Name == "IF" && arguments.Count < 3 || arguments[0].Start == arguments[0].End || HasCalcArrayArgument(arguments[0]))
-        { return UnsupportedReference($"A {call.Name} anchor for OFFSET requires a scalar selector and complete reference branches."); }
+        { return UnsupportedReference($"A {call.Name} anchor for {role} requires a scalar selector and complete reference branches."); }
         var selector = call.Name == "CHOOSE"
             ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count) : Argument(arguments[0]);
         var branches = new OffsetOperand[arguments.Count - 1];
+        var vector = validationBareSelector;
         for (var index = 1; index < arguments.Count; index++)
         {
             if (ReadOffsetReference(arguments[index], allowList: false) is { } reference)
-            { branches[index - 1] = reference; continue; }
+            {
+                branches[index - 1] = reference;
+                vector = vector && IsVectorListReference(arguments[index]);
+                continue;
+            }
             if (call.Name == "IF" && Argument(arguments[index]) is "NA()" or "#N/A")
             { branches[index - 1] = new("NA()", null); continue; }
-            return UnsupportedReference($"A {call.Name} branch used by OFFSET must return a contiguous worksheet reference.");
+            return UnsupportedReference($"A {call.Name} branch used by {role} must return a contiguous worksheet reference.");
         }
         var hasErrorBranch = call.Name == "IF" && (branches[0].Formula == "NA()" || branches[1].Formula == "NA()");
         if (hasErrorBranch && branches[0].Formula == branches[1].Formula)
-        { return UnsupportedReference("An IF anchor for OFFSET requires a reference branch."); }
+        { return UnsupportedReference($"An IF anchor for {role} requires a reference branch."); }
+        call.VectorListReference = vector;
         var choice = new OffsetChoice(call.Name, selector, branches);
         // Calc can replace a selected NA() with a generic type error when
         // an array-capable condition passes it into a reference argument.
         if (namedDefinition || hasErrorBranch) { call.OffsetChoice = choice; }
         return RenderOffsetChoice(choice);
+    }
+
+    private bool IsVectorListReference((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        return last == first + 1 && (tokens[first].VectorListReference || ListRange(tokens[first].Area) is not null);
+    }
+
+    private bool IsPositiveListOrdinal((int Start, int End) argument)
+    {
+        if (TrySignedNumericLiteral(argument, out var literal)) { return literal >= 1; }
+        var (first, last) = Unwrap(argument);
+        return last == first + 1 && tokens[first].PositiveListOrdinal;
     }
 
     private string WriteOffsetReference(MappedCall call, OffsetOperand input, Func<string, string> convert)
