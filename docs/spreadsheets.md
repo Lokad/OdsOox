@@ -846,8 +846,8 @@ can count them twice.
 
 | Lookup | Qualified arguments and limits |
 | --- | --- |
-| `MATCH`, `VLOOKUP`, `HLOOKUP` | Explicit exact mode and bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings support live scalar keys. Regex settings support authored patterns and choices among them. |
-| Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Numeric and logical scalar keys over bounded sorted numeric ranges. `MATCH` modes `1` and omitted use ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` take `TRUE()`, `1`, or an omitted mode for ascending order. |
+| `MATCH`, `VLOOKUP`, `HLOOKUP` | Exact mode with `0`, `FALSE()`, or an empty final slot over bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings support live scalar keys. Regex settings support authored patterns and choices among them. |
+| Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Numeric and logical scalar keys over bounded sorted numeric ranges. `MATCH` truncates literal modes toward zero. Mode `1` and omission use ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` accept `TRUE()`, nonzero numeric literals, or omission for ascending order. |
 | `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
 | `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes support forward, reverse and binary search. Wildcard and regular expression modes support forward and reverse search. Binary search needs sorted keys. |
 

@@ -438,11 +438,28 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
     }
 
     [Theory]
+    [InlineData("MATCH(2;[.A1:.A2];)", "MATCH(2;[.A1:.A2];0)")]
+    [InlineData("VLOOKUP(2;[.A1:.B2];2;)", "VLOOKUP(2;[.A1:.B2];2;0)")]
+    [InlineData("HLOOKUP(2;[.A1:.B2];2;)", "HLOOKUP(2;[.A1:.B2];2;0)")]
+    [InlineData("MATCH(2;[.A1:.A2];0.9)", "MATCH(2;[.A1:.A2];0)")]
+    [InlineData("MATCH(2;[.A1:.A2];-1.9)", "MATCH(2;[.A1:.A2];-1)")]
+    [InlineData("MATCH(2;[.A1:.A2];TRUE())", "MATCH(2;[.A1:.A2];1)")]
+    [InlineData("HLOOKUP(2;[.A1:.B2];2;-1)", "HLOOKUP(2;[.A1:.B2];2;TRUE())")]
+    public async Task BlankAndNumericModesMatchTheirCanonicalValue(string formula, string canonical)
+    {
+        using var input = Input(formula);
+        using var expected = Input(canonical);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var baseline = await SpreadsheetFormulaTests.Convert(expected);
+        Assert.Equal(baseline.ToArray(), output.ToArray());
+    }
+
+    [Theory]
     [InlineData("MATCH(\"alfa\";[.A1:.A2])")]
     [InlineData("MATCH([.B1];[.A1:.A2];1)")]
     [InlineData("MATCH(1;[.A1:.A2];2)")]
     [InlineData("VLOOKUP(1;[.A1:.B2];2;[.B1])")]
-    [InlineData("HLOOKUP(1;[.A1:.B2];2;-1)")]
+    [InlineData("HLOOKUP(1;[.A1:.B2];2;T(0))")]
     [InlineData("MATCH([.B1];[.A1:.A2];0)")]
     [InlineData("MATCH(\"1\";[.A1:.A2];0)")]
     [InlineData("MATCH(\"TRUE\";[.A1:.A2];0)")]

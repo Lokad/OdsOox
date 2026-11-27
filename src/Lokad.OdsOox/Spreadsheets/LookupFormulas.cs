@@ -437,16 +437,19 @@ internal sealed partial class OpenFormula
         var match = call.Name == "MATCH";
         var count = match ? 3 : 4;
         if (call.Arguments.Count < count - 1 || call.Arguments.Count > count
-            || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+            || call.Arguments.Take(count - 1).Any(argument => argument.Start == argument.End)) { Invalid(); }
         var direction = 1;
         if (call.Arguments.Count == count)
         {
             var mode = Argument(call.Arguments[^1]);
-            if (mode == "FALSE()" || TryNumericLiteral(call.Arguments[^1], out var exact) && exact == 0) { direction = 0; }
-            else if (match || mode != "TRUE()")
+            if (mode is "" or "FALSE()") { direction = 0; }
+            else if (mode != "TRUE()")
             {
-                if (!TrySignedNumericLiteral(call.Arguments[^1], out var sorted) || sorted != 1 && !(match && sorted == -1))
+                if (!TrySignedNumericLiteral(call.Arguments[^1], out var modeValue))
                 { return UnsupportedReference("Lookup modes require an exact or supported sorted literal mode."); }
+                var sorted = match ? Math.Truncate(modeValue) : modeValue == 0 ? 0 : 1;
+                if (sorted is < -1 or > 1)
+                { return UnsupportedReference("MATCH mode must truncate to -1, 0 or 1."); }
                 direction = (int)sorted;
             }
         }
