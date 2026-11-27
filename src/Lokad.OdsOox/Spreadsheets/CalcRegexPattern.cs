@@ -5,8 +5,11 @@ namespace Lokad.OdsOox;
 
 // Compile the portion of ICU's pattern dialect with a qualified Excel mapping.
 // Never evaluate authored regexes in the converter.
-internal sealed partial class CalcRegexPattern(string source, int maximumLength, CancellationToken cancellationToken)
+internal sealed partial class CalcRegexPattern(string source, int maximumLength, CancellationToken cancellationToken, bool preserveCaseOptions)
 {
+    public CalcRegexPattern(string source, int maximumLength, CancellationToken cancellationToken)
+        : this(source, maximumLength, cancellationToken, preserveCaseOptions: false) { }
+
     private const string Word = @"\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\x{200C}\x{200D}";
     private const string Space = @"\x{09}-\x{0D}\x{85}\p{Z}";
     private const string HorizontalSpace = @"\x{09}\p{Zs}";
@@ -168,11 +171,13 @@ internal sealed partial class CalcRegexPattern(string source, int maximumLength,
         {
             var start = position;
             var enabled = true;
+            bool? ignoreCase = null;
             while (position < source.Length)
             {
                 var flag = source[position];
                 if (flag == 's') { child.DotAll = enabled; }
                 else if (flag == 'm') { child.Multiline = enabled; }
+                else if (flag == 'i' && preserveCaseOptions) { ignoreCase = enabled; }
                 else if (flag == '-' && enabled) { enabled = false; }
                 else { break; }
                 position++;
@@ -182,10 +187,11 @@ internal sealed partial class CalcRegexPattern(string source, int maximumLength,
             {
                 branch.DotAll = child.DotAll;
                 branch.Multiline = child.Multiline;
+                if (ignoreCase is { } insensitive) { target.Append(insensitive ? "(?i)" : "(?-i)"); }
                 return true;
             }
             if (!Take(':')) { return false; }
-            target.Append("(?:");
+            target.Append(ignoreCase switch { true => "(?i:", false => "(?-i:", null => "(?:" });
         }
         if (parents.Count == MaximumIcuParseDepth) { return false; }
         parents.Push(branch);

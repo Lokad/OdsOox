@@ -9,7 +9,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool InRegexChoiceOperand() => frames.FindLast(static frame => frame.Mapped?.Name == LibreOfficeRegex).Mapped
-        is { Arguments.Count: <= 2 };
+        is { Arguments.Count: <= 2 } || ExtendedLookupCall() is { Arguments.Count: 0 };
 
     private RegexChoices? ReadRegexChoices((int Start, int End) argument)
     {

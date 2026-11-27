@@ -5,6 +5,7 @@ internal sealed partial class OpenFormula
     private string? CompileType(MappedCall call)
     {
         RequireArguments(call, 1);
+        if (LookupQuery(call) is { } lookup) { return lookup; }
         var argument = call.Arguments[0];
         var (first, last) = Unwrap(argument);
         var token = tokens[first];

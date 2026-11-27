@@ -13,6 +13,9 @@
       <table:table-row><table:table-cell table:formula="of:=COM.MICROSOFT.XLOOKUP(['Prices O''Brien'.D2];['Prices O''Brien'.A7:.A9];['Prices O''Brien'.B7:.B9];['Prices O''Brien'.D3];1;-1)" office:value-type="float" office:value="908"/></table:table-row>
       <table:table-row><table:table-cell table:formula="of:=COM.MICROSOFT.XLOOKUP(['Prices O''Brien'.D1];['Prices O''Brien'.H1:.J1];['Prices O''Brien'.H2:.J2];;;-1)" office:value-type="float" office:value="909"/></table:table-row>
       <table:table-row><table:table-cell table:formula="of:=COM.MICROSOFT.XMATCH(['Prices O''Brien'.D1];['Prices O''Brien'.A1])" office:value-type="float" office:value="910"/></table:table-row>
+      <table:table-row><table:table-cell table:formula="of:=COM.MICROSOFT.XMATCH(['Prices O''Brien'.D4];['Prices O''Brien'.A1:.A3];2;-1)" office:value-type="float" office:value="911"/></table:table-row>
+      <table:table-row><table:table-cell table:formula="of:=COM.MICROSOFT.XLOOKUP(IF(['Prices O''Brien'.D2]&gt;5;&quot;b.t.&quot;;&quot;(?i)a.*&quot;);['Prices O''Brien'.A1:.A3];['Prices O''Brien'.B1:.B3];['Prices O''Brien'.D3];3;-1)" office:value-type="float" office:value="912"/></table:table-row>
+      <table:table-row><table:table-cell table:formula="of:=COM.MICROSOFT.XMATCH(&quot;[&quot;;['Prices O''Brien'.A1:.A3];3)" office:value-type="float" office:value="913"/></table:table-row>
     </table:table>
     <table:table table:name="Prices O'Brien">
       <table:table-column table:number-columns-repeated="10"/>
@@ -42,7 +45,7 @@
         <table:table-cell/>
         <table:table-cell office:value-type="string" office:string-value="not found"/>
       </table:table-row>
-      <table:table-row><table:table-cell/><table:table-cell office:value-type="float" office:value="44"/></table:table-row>
+      <table:table-row><table:table-cell/><table:table-cell office:value-type="float" office:value="44"/><table:table-cell/><table:table-cell office:value-type="string" office:string-value="alpha*"/></table:table-row>
       <table:table-row><table:table-cell office:value-type="string" office:string-value="0"/><table:table-cell office:value-type="float" office:value="55"/></table:table-row>
       <table:table-row><table:table-cell office:value-type="float" office:value="0"/><table:table-cell office:value-type="float" office:value="66"/></table:table-row>
       <table:table-row><table:table-cell office:value-type="float" office:value="2"/><table:table-cell office:value-type="float" office:value="77"/></table:table-row>

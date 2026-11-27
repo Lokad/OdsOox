@@ -71,6 +71,7 @@ internal sealed partial class OpenFormula
         // Calc stores selected logicals as numbers in an authored matrix.
         // Keep the reference available to functions inside the formula.
         if (token.OffsetArrayPredicate) { expression = $"1*({expression})"; }
+        else if (token.LookupArrayMaterialization is { } projection) { expression = projection; }
         else if (token.OffsetReference || token.LookupArrayResult)
         {
             var scope = new LetScope(token.LookupArrayResult ? "_xlpm.lookup." : "_xlpm.oa.", false);

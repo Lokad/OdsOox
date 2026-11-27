@@ -1243,6 +1243,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 // PCRE2 UTF dots consume Unicode scalars. The .NET test reader consumes
                 // UTF-16 units, so adapt the two dot-all forms in this bounded grammar.
                 var expression = pattern.Text.Replace("(?s:.)", UnicodeScalar, StringComparison.Ordinal).Replace("(?s:.*)", UnicodeScalar + "*", StringComparison.Ordinal);
+                expression = Regex.Replace(expression, @"(?<!\\)\\x\{([0-9a-fA-F]{1,4})\}",
+                    static match => @"\u" + match.Groups[1].Value.PadLeft(4, '0'), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
                 var options = RegexOptions.CultureInvariant | (mode.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
                 return FormulaScalar.Boolean(Regex.IsMatch(Text(text), expression, options, TimeSpan.FromSeconds(1)));
             }
@@ -1274,7 +1276,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     && pattern != @"[\p{Cc}\p{Cn}]" && (args.Length == 3 || args[3].Number == 0 && args[4].Number is 0 or 1))
                 {
                     var options = RegexOptions.CultureInvariant | (args.Length == 5 && args[4].Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
-                    return FormulaScalar.String(Regex.Replace(Text(args[0]), pattern, replace, options, TimeSpan.FromSeconds(1)));
+                    return FormulaScalar.String(Regex.Replace(Text(args[0]), pattern, replace.Replace(@"\x{5C}", "\\", StringComparison.Ordinal),
+                        options, TimeSpan.FromSeconds(1)));
                 }
                 if (args.Length != (call.Name == "_XLFN.REGEXREPLACE" ? 3 : 4)
                     || args[1].Text != @"[\p{Cc}\p{Cn}]" || args[2].Text != "" || args.Length == 4 && args[3].Text != "g")

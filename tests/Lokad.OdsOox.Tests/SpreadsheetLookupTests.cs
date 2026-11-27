@@ -16,6 +16,8 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     [InlineData("A5", "f", "calculations")]
     [InlineData("A7", "f", "calculations")]
     [InlineData("A8", "f", "calculations")]
+    [InlineData("A11", "f", "calculations")]
+    [InlineData("A12", "f", "calculations")]
     [InlineData("A3", "v", "content")]
     public Task LiveModesAndResultsAreIndependentOfSavedValues(string address, string field, string intent)
         => fixture.WithCopyAsync((path, expected) =>
@@ -24,12 +26,14 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
                 "A2" => value.Replace("_xlfn.AGGREGATE(14,6,", "_xlfn.AGGREGATE(15,6,", StringComparison.Ordinal),
                 "A5" => $"_xlfn.IFNA({value},'Prices O''Brien'!D3)",
                 "A7" or "A8" => value.Replace(">=", "<=", StringComparison.Ordinal),
+                "A11" => value.Replace("_xlfn.AGGREGATE(14,6,", "_xlfn.AGGREGATE(15,6,", StringComparison.Ordinal),
+                "A12" => value.Replace("(?i)a", "(?i)b", StringComparison.Ordinal),
                 _ => "3"
             }, intent));
 
     [Theory]
-    [InlineData("XMATCH([.C1];[.B1:.B2];2)", "Wildcards and regular expressions")]
-    [InlineData("XLOOKUP([.C1];[.B1:.B2];[.D1:.D2];;3)", "Wildcards and regular expressions")]
+    [InlineData("XMATCH([.C1];[.B1:.B2];2;2)", "require a linear search")]
+    [InlineData("XLOOKUP([.C1];[.B1:.B2];[.D1:.D2];;3)", "requires an authored pattern")]
     [InlineData("XMATCH(1;[.B1:.B2];[.C1])", "match mode requires a literal")]
     [InlineData("XMATCH(1;[.B1:.B2];;0)", "search mode requires a literal")]
     [InlineData("XMATCH(1;[.B1:.C2])", "one bounded worksheet row or column")]

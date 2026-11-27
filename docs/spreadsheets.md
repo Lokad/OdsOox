@@ -524,7 +524,9 @@ values. Direct multi-cell areas, unions and `ORG.OPENOFFICE.ERRORTYPE` require l
 permission. `TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors
 and 64 for arrays. Computed predicates retain their logical type, including
 inside supported scalar `IF` branches. Formula references use their evaluated
-type. Scalar areas intersect the caller or return `#VALUE!` on a miss. Direct
+type. Scalar computed-pattern `XLOOKUP` retains Calc's code 8 for successful
+formula references. Calc XLSX import may also classify stored logicals as 8.
+Scalar areas intersect the caller or return `#VALUE!` on a miss. Direct
 unions and multi-sheet ranges require loss permission. Calc can repeat an
 array type code in `SUMPRODUCT` where Excel uses one scalar code.
 
@@ -846,13 +848,19 @@ can count them twice.
 | --- | --- |
 | `MATCH`, `VLOOKUP`, `HLOOKUP` | Explicit exact mode, bounded rectangles and literal numeric, logical or text keys. `MATCH` takes a row, column or cell. Single-cell arrays choose the first typed match and retain blank, empty-string, logical and error results through composition and repetition. Numbers and logicals share a match class. Text matches text. |
 | `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
-| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Live scalar keys and bounded search vectors. Exact or nearest matches use literal forward, reverse or binary mode. Binary search needs sorted keys. Wildcards and regex need loss permission. |
+| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes support forward, reverse and binary search. Wildcard and regular expression modes support forward and reverse search. Binary search needs sorted keys. |
 
 Search vectors and return ranges accept names defined as bounded absolute cell
 ranges. Worksheet-local names shadow workbook names. A sheet-qualified name must
 be declared on that sheet. Keys and fallbacks accept names bound to one fixed
 cell. A blank cell used as the key searches for empty text. An omitted `XLOOKUP`
 key searches for blank cells.
+
+Wildcard keys can change after conversion. Regular expression lookup needs an
+authored pattern or a choice among authored patterns. Patterns match whole
+nonblank cells. Excel needs Microsoft 365 regex functions for pattern matching.
+Multi-character Unicode case folds, such as `ß` to `ss`, can differ between
+editors. Arbitrary editable regex and unsupported ICU syntax require loss permission.
 
 Numeric and logical keys share a match class. Literal and referenced text
 keys compare whole values in exact mode, including simple numeric and logical
@@ -862,8 +870,8 @@ physical blanks. A later blank can take precedence over the nearest value.
 Binary searches skip blanks. Generated searches can scan the vector in binary
 mode. Text ordering follows the editor's collation.
 Calc 26.8 can miss a present key or return a value outside the nearest-match
-bound in a sorted horizontal binary search. Computed keys use native editor
-behavior outside the mapped numeric reductions.
+bound in a sorted horizontal binary search. In exact and nearest modes,
+computed keys use native editor behavior outside the mapped numeric reductions.
 For a key cell containing an error, `XLOOKUP` uses zero to decide whether to
 keep the key error or use the supplied fallback.
 

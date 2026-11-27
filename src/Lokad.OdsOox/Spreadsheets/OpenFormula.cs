@@ -588,6 +588,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
+                composedBranch |= function is "IF" or "IFERROR" or "IFNA" && ExtendedLookupCall() is { Arguments.Count: 0 };
                 composedBranch |= function == "CHOOSE" && InFindOperand();
                 composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
@@ -1091,7 +1092,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool MayReturnReference { get; init; }
         public bool OffsetReference { get; init; }
         public bool LookupArrayResult { get; init; }
-        public string? LookupCoordinate { get; init; }
+        public string? LookupArrayMaterialization { get; init; }
+        public string? LookupQuery { get; init; }
         public bool OffsetArrayPredicate { get; init; }
         public OffsetChoice? OffsetChoice { get; init; }
         public OffsetChoice? ProjectedListChoice { get; init; }

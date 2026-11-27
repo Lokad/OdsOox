@@ -14,10 +14,14 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("Extended lookups currently require a worksheet cell formula."); }
 
         var firstMode = lookup ? 4 : 2;
-        if (!LiteralMode(firstMode, 0, out var match) || match is not (-1 or 0 or 1))
-        { return UnsupportedReference("Extended lookup match mode requires a literal -1, 0 or 1. Wildcards and regular expressions have no qualified mapping."); }
+        if (!LiteralMode(firstMode, 0, out var match) || match is not (-1 or 0 or 1 or 2 or 3))
+        { return UnsupportedReference("Extended lookup match mode requires a literal -1, 0, 1, 2 or 3."); }
         if (!LiteralMode(firstMode + 1, 1, out var search) || search is not (-2 or -1 or 1 or 2))
         { return UnsupportedReference("Extended lookup search mode requires a literal -2, -1, 1 or 2."); }
+        var pattern = match > 1;
+        if (pattern && Math.Abs(search) == 2)
+        { return UnsupportedReference("Wildcard and regular expression lookups require a linear search."); }
+        var numericMatch = pattern ? 0 : (int)match;
 
         var keys = Extent(1, vector: true, out var namedKeys);
         if (keys is null) { return null; }
@@ -46,6 +50,20 @@ internal sealed partial class OpenFormula
         var vector = arguments[1];
         var reference = keyEnd == keyStart + 1 && tokens[keyStart] is { ScalarCell: true } or { DefinedName: true };
         var fallback = lookup && count > 3 && !Empty(3) ? arguments[3] : null;
+        var numericLiteral = TrySignedNumericLiteral(call.Arguments[0], out _) || key is "TRUE()" or "FALSE()";
+        var opening = keyStart < keyEnd ? tokens[keyStart].Text : "";
+        var textLiteral = keyEnd == keyStart + 1 && opening.StartsWith('"');
+        var reduction = opening.EndsWith('(') && IsNativeReductionFunction(opening[..^1]) && IsCompleteNativeCall(keyStart, keyEnd);
+        LookupRegex? regex = null;
+        if (match == 3 && key.Length != 0 && !numericLiteral && !reduction)
+        {
+            regex = ReadLookupRegex(call.Arguments[0]);
+            if (regex is null) { return null; }
+        }
+        var computedWildcard = match == 2 && key.Length != 0 && !reference && !numericLiteral && !textLiteral && !reduction;
+        if (computedWildcard && (HasCalcArrayArgument(call.Arguments[0]) || HasThreeDimensionalMatrixOperand(call.Arguments[0])))
+        { return UnsupportedReference("Wildcard lookup requires a scalar key."); }
+        var computedPattern = computedWildcard || regex is { Source.Literal: false };
         if (reference)
         {
             // An explicit blank key searches for empty text. An omitted key
@@ -59,22 +77,27 @@ internal sealed partial class OpenFormula
         {
             // Calc uses zero to decide whether a referenced error is a
             // miss. The native lookup supplies the error on a hit.
-            var test = NumericComparisonPredicate(vector, "0", LookupComparison((int)match));
-            if (match != 0 && search is (-1 or 1)) { test += $"+ISBLANK({vector})"; }
+            var test = NumericComparisonPredicate(vector, "0", LookupComparison(numericMatch));
+            if (numericMatch != 0 && search is (-1 or 1)) { test += $"+ISBLANK({vector})"; }
             var hit = $"ISNUMBER({LookupExtreme(true, $"1/({test})")})";
             var error = $"ISERROR({key})";
             native = $"IF(IF({error},NOT({hit}),FALSE()),{fallback},{native})";
             errorHit = hit;
         }
         var expression = native;
-        var numericLiteral = TrySignedNumericLiteral(call.Arguments[0], out _) || key is "TRUE()" or "FALSE()";
-        var opening = keyStart < keyEnd ? tokens[keyStart].Text : "";
-        var textLiteral = keyEnd == keyStart + 1 && opening.StartsWith('"');
-        var reduction = opening.EndsWith('(') && IsNativeReductionFunction(opening[..^1]) && IsCompleteNativeCall(keyStart, keyEnd);
-        if (reference || numericLiteral || textLiteral || reduction)
+        if (reference || numericLiteral || textLiteral || reduction || regex is not null || computedWildcard)
         {
             var sequence = $"_xlfn.SEQUENCE(ROWS({vector}),COLUMNS({vector}),1,1)";
-            var scope = authoredArray || textLiteral ? null : new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), false);
+            var scope = authoredArray || textLiteral || regex is not null || computedWildcard ? null
+                : new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), false);
+            var patternScope = computedPattern ? new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), nested: !lookup) : null;
+            var operand = patternScope?.Bind("key", key) ?? key;
+            var choice = "1";
+            if (patternScope is not null && regex is { Source.Values.Count: > 1 })
+            {
+                choice = patternScope.Bind("choice", string.Join('+', regex.Source.Values.Select((value, index) =>
+                    $"IF(EXACT({operand},{RegexWorkbookString(value)}),{Dimension(index + 1)},0)")));
+            }
             var boundKey = reduction ? scope?.Bind("key", key) : null;
             var number = boundKey ?? $"({key})*1";
             var position = Position(lookup);
@@ -87,6 +110,28 @@ internal sealed partial class OpenFormula
             expression = lookup ? Project(ordinal, fallback) : ordinal;
             if (reference) { expression = $"IF(ISERROR({key}),{native},{expression})"; }
             if (reduction && authoredArray) { expression = $"IF(ISERROR({key}),{(lookup ? native : key)},{expression})"; }
+            var excelProjection = expression;
+            if (patternScope is not null)
+            {
+                if (lookup)
+                {
+                    var excel = patternScope.Finish(expression, logical: false, out _);
+                    expression = $"IF({CalcRegexAvailable},{nativeLookup},{excel})";
+                }
+                else
+                {
+                    var calc = $"IF(ISERROR({operand}),{operand},_xlfn.XMATCH({operand},{vector},{Dimension((int)match)},{search.ToString(CultureInfo.InvariantCulture)}))";
+                    expression = patternScope.Finish(call, $"IF({CalcRegexAvailable},{calc},{expression})");
+                }
+            }
+            if (patternScope is not null && call.LookupArrayResult)
+            {
+                // Calc materializes the native slice at the authored array
+                // boundary. Apply the logical coercion only on Excel's path.
+                var values = patternScope.Bind("values", excelProjection);
+                var materialized = patternScope.Finish(NumericLogicals(values), logical: false, out _);
+                call.LookupArrayMaterialization = $"IF({CalcRegexAvailable},{nativeLookup},{materialized})";
+            }
             // The native coordinate query handles errors from computed keys.
             var coordinate = InnermostMappedCall()?.Name;
             if (lookup && !reduction && coordinate is "ROW" or "COLUMN")
@@ -99,9 +144,9 @@ internal sealed partial class OpenFormula
                     var (start, end) = Unwrap(call.Arguments[3]);
                     // Excel expects a reference operand even when the
                     // fallback evaluates to a scalar.
-                    var operand = end == start + 1 && tokens[start] is { ScalarCell: true } or { DefinedName: true }
+                    var fallbackOperand = end == start + 1 && tokens[start] is { ScalarCell: true } or { DefinedName: true }
                         ? fallback : $"IF(TRUE(),{fallback},INDEX({arguments[2]},1,1))";
-                    miss = $"{coordinate}({operand})";
+                    miss = $"{coordinate}({fallbackOperand})";
                 }
                 string selection;
                 if (scope is null)
@@ -124,7 +169,8 @@ internal sealed partial class OpenFormula
                     { failedKey = $"IF({errorHit},{failedKey},{miss})"; }
                     selection = $"IF(ISERROR({key}),{failedKey},IF({useNumeric},{selection},{Coordinate(TextPosition(lookup: false))}))";
                 }
-                call.LookupCoordinate = selection;
+                call.LookupQuery = patternScope is null ? selection
+                    : $"IF({CalcRegexAvailable},{coordinate}({nativeLookup}),{patternScope.Finish(selection, logical: false, out _)})";
 
                 string Coordinate(string index)
                 {
@@ -132,12 +178,36 @@ internal sealed partial class OpenFormula
                     return fallback is null ? result : $"_xlfn.IFNA({result},{miss})";
                 }
             }
+            if (patternScope is not null && call.ScalarLookupResult && coordinate == "TYPE")
+            {
+                var selected = patternScope.Bind("ordinal", ordinal);
+                var result = Project(selected, fallback);
+                // Calc classifies a successful reference to a formula cell as 8.
+                var excel = $"IF(ISERROR({result}),16,IF(IFERROR(_xlfn.ISFORMULA({result}),FALSE()),8,TYPE({result})))";
+                call.LookupQuery = $"IF({CalcRegexAvailable},TYPE({nativeLookup}),{patternScope.Finish(excel, logical: false, out _)})";
+            }
 
-            string Position(bool lookup) => textLiteral
-                ? TextPosition(lookup)
-                : NumericLookupPosition(scope, number, vector, sequence, (int)match, (int)search, lookup);
+            string Position(bool lookup)
+            {
+                if (computedWildcard)
+                {
+                    var numeric = NumericLookupPosition(null, operand + "*1", vector, sequence, 0, (int)search, lookup);
+                    var text = TextPosition(lookup);
+                    return ComputedError($"IF(OR(ISNUMBER({operand}),ISLOGICAL({operand})),{numeric},{text})");
+                }
+                if (!textLiteral && regex is null) { return NumericLookupPosition(scope, number, vector, sequence, numericMatch, (int)search, lookup); }
+                var selected = TextPosition(lookup);
+                return computedPattern ? ComputedError(selected) : selected;
+            }
 
-            string TextPosition(bool lookup) => TextLookupPosition(reference ? $"({key})&\"\"" : key, vector, sequence, (int)match, (int)search, lookup);
+            string ComputedError(string value) => $"IF(ISERROR({operand}),{(lookup ? "#VALUE!" : operand)},{value})";
+
+            string TextPosition(bool lookup)
+            {
+                var text = reference || computedWildcard ? $"({operand})&\"\"" : operand;
+                return pattern ? PatternLookupPosition(text, vector, sequence, (int)match, (int)search, lookup, regex, choice, excelOnly: computedPattern)
+                    : TextLookupPosition(text, vector, sequence, numericMatch, (int)search, lookup);
+            }
 
             string Project(string selected, string? onMiss) => onMiss is null ? FutureCall(name, [selected, sequence, arguments[2]])
                 : FutureCall(name, [selected, sequence, arguments[2], onMiss]);
@@ -207,8 +277,13 @@ internal sealed partial class OpenFormula
     {
         var expression = TokenText((call.Opening, tokens.Count)) + ")";
         if (call.Arguments.Count != 1) { return expression; }
+        return LookupQuery(call) ?? expression;
+    }
+
+    private string? LookupQuery(MappedCall call)
+    {
         var (start, end) = Unwrap(call.Arguments[0]);
-        if (end != start + 1 || tokens[start].LookupCoordinate is not { } query) { return expression; }
+        if (end != start + 1 || tokens[start].LookupQuery is not { } query) { return null; }
         CheckNesting(query, call.Name);
         return query;
     }
@@ -275,7 +350,7 @@ internal sealed partial class OpenFormula
         if (match == 0 || binary)
         {
             // The filtered array keeps the whole predicate in a scalar formula.
-            var exact = LookupExtreme(reverse, $"{positions}/EXACT({Uppercase(keys)},{Uppercase(key)})");
+            var exact = LookupExtreme(reverse, $"{positions}/EXACT({LookupUppercase(keys)},{LookupUppercase(key)})");
             if (match == 0)
             {
                 // Editors that coerce logicals to digits in text functions
@@ -314,14 +389,15 @@ internal sealed partial class OpenFormula
             return $"_xlfn.XLOOKUP({key},{orderedKeys},{orderedPositions},,{mode},1)";
         }
 
-        static string Uppercase(string value)
-        {
-            // Preserve Calc's sharp S and expand Latin ligatures before casing.
-            ReadOnlySpan<(char Lower, string Upper)> substitutions =
-                [('ß', "ẞ"), ('ﬀ', "FF"), ('ﬁ', "FI"), ('ﬂ', "FL"), ('ﬃ', "FFI"), ('ﬄ', "FFL"), ('ﬅ', "ST"), ('ﬆ', "ST")];
-            foreach (var (lower, upper) in substitutions) { value = $"SUBSTITUTE({value},\"{lower}\",\"{upper}\")"; }
-            return $"UPPER({value})";
-        }
+    }
+
+    private static string LookupUppercase(string value)
+    {
+        // Preserve Calc's sharp S and expand Latin ligatures before casing.
+        ReadOnlySpan<(char Lower, string Upper)> substitutions =
+            [('ß', "ẞ"), ('ﬀ', "FF"), ('ﬁ', "FI"), ('ﬂ', "FL"), ('ﬃ', "FFI"), ('ﬄ', "FFL"), ('ﬅ', "ST"), ('ﬆ', "ST")];
+        foreach (var (lower, upper) in substitutions) { value = $"SUBSTITUTE({value},\"{lower}\",\"{upper}\")"; }
+        return $"UPPER({value})";
     }
 
     private static string ExactOrLaterBlank(string exact, string nearest, string blank, bool reverse)
