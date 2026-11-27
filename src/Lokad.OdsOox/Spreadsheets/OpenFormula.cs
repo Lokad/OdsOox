@@ -109,6 +109,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasPowerSyntax = null;
         bool? hasOffsetSyntax = null;
         bool? hasLookupSyntax = null;
+        bool? hasLegacyValueLookupSyntax = null;
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
         bool? hasComposedTextSyntax = null;
@@ -589,6 +590,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
                 composedBranch |= function is "IF" or "IFERROR" or "IFNA" && ExtendedLookupCall() is { Arguments.Count: 0 };
+                composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && MatchingSyntax != FormulaMatchSyntax.RegularExpression
+                    && (hasLegacyValueLookupSyntax ??= HasFunctionSyntax(source, "VLOOKUP(") || HasFunctionSyntax(source, "HLOOKUP("));
                 composedBranch |= function == "CHOOSE" && InFindOperand();
                 composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
@@ -733,6 +736,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         CellFormula? Complete(CellFormula converted)
         {
             if (authoredArray) { converted = converted with { Expression = PreserveReferenceArrayResult(converted.Expression) }; }
+            if (LegacyLookupDisplay((0, tokens.Count)) is { } lookup)
+            {
+                if (lookup.Length > MaxFormulaLength) { Limit("A lookup result exceeds the XLSX 8192-character bound."); }
+                CheckNesting(lookup, "lookup result");
+                converted = converted with { Expression = lookup };
+            }
             if (usesOffsetArgumentScope && HasMultipleOffsetScopes(converted.Expression))
             { return Unsupported("OFFSET with multiple generated formula scopes has no qualified XLSX mapping."); }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
@@ -1092,6 +1101,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool MayReturnReference { get; init; }
         public bool OffsetReference { get; init; }
         public bool LookupArrayResult { get; init; }
+        public string? LegacyLookupDisplay { get; init; }
         public string? LookupArrayMaterialization { get; init; }
         public string? LookupQuery { get; init; }
         public bool OffsetArrayPredicate { get; init; }

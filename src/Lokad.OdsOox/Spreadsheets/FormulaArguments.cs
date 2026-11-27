@@ -17,6 +17,7 @@ internal sealed partial class OpenFormula
         public bool OffsetSelector { get; init; }
         public bool OffsetArrayPredicate { get; set; }
         public bool LookupArrayResult { get; set; }
+        public string? LegacyLookupDisplay { get; set; }
         public string? LookupArrayMaterialization { get; set; }
         public bool ScalarLookupResult { get; set; }
         public string? LookupQuery { get; set; }
@@ -218,6 +219,7 @@ internal sealed partial class OpenFormula
             "IFERROR" or "IFNA" => call.Arguments.Any(ReturnsLookupArray),
             _ => false
         };
+        call.LegacyLookupDisplay ??= LegacyLookupBranchDisplay(call);
         var branchValues = valueIndex || call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
             && frames.Exists(static frame => frame.Mapped?.Name is HStack or VStack or ToCol or ToRow or WrapCols or WrapRows)
             && call.Arguments.Count >= 2 && call.Arguments.Skip(call.Name is "IF" or "CHOOSE" ? 1 : 0).All(ArrayOperandProducesValues);
@@ -262,7 +264,8 @@ internal sealed partial class OpenFormula
             || regexChoices is not null
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate
-            || positiveListOrdinal || call.VectorListReference || lookupArrayResult || call.LookupQuery is not null)
+            || positiveListOrdinal || call.VectorListReference || lookupArrayResult || call.LookupQuery is not null
+            || call.LegacyLookupDisplay is not null)
         {
             tokens[^1] = tokens[^1] with
             {
@@ -278,6 +281,7 @@ internal sealed partial class OpenFormula
                 OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice,
                 OffsetArrayPredicate = call.OffsetArrayPredicate,
                 LookupArrayResult = lookupArrayResult,
+                LegacyLookupDisplay = call.LegacyLookupDisplay,
                 LookupArrayMaterialization = call.LookupArrayMaterialization,
                 LookupQuery = call.LookupQuery,
                 VectorListReference = call.VectorListReference, PositiveListOrdinal = positiveListOrdinal,
@@ -636,6 +640,7 @@ internal sealed partial class OpenFormula
     private string CompileReferencePredicate(MappedCall call)
     {
         RequireArguments(call, 1);
+        if (LookupQuery(call) is { } lookup) { return lookup; }
         var argument = call.Arguments[0];
         if (call.HasOrdinaryIndex)
         {

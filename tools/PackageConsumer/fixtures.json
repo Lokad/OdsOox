@@ -289,7 +289,8 @@
     "expectations": "tests/fixtures/features/wildcard-matching-expectations.json",
     "intents": [
       "content",
-      "calculations"
+      "calculations",
+      "liveLookups"
     ]
   },
   {

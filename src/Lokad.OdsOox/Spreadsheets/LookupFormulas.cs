@@ -53,7 +53,7 @@ internal sealed partial class OpenFormula
         var numericLiteral = TrySignedNumericLiteral(call.Arguments[0], out _) || key is "TRUE()" or "FALSE()";
         var opening = keyStart < keyEnd ? tokens[keyStart].Text : "";
         var textLiteral = keyEnd == keyStart + 1 && opening.StartsWith('"');
-        var reduction = opening.EndsWith('(') && IsNativeReductionFunction(opening[..^1]) && IsCompleteNativeCall(keyStart, keyEnd);
+        var reduction = IsLookupReduction(keyStart, keyEnd);
         LookupRegex? regex = null;
         if (match == 3 && key.Length != 0 && !numericLiteral && !reduction)
         {
@@ -288,6 +288,10 @@ internal sealed partial class OpenFormula
         return query;
     }
 
+    private bool IsLookupReduction(int start, int end)
+        => start < end && tokens[start].Text is { } opening && opening.EndsWith('(')
+            && IsNativeReductionFunction(opening[..^1]) && IsCompleteNativeCall(start, end);
+
     private static string NumericLookupPosition(LetScope? scope, string number, string vector, string sequence,
         int match, int search, bool lookup)
     {
@@ -459,6 +463,7 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("MATCH requires one row or column."); }
         var horizontal = match ? top == bottom : call.Name == "HLOOKUP";
         var vector = match ? table : Vector();
+        var extent = horizontal ? bottom - top + 1 : right - left + 1;
         var key = Argument(call.Arguments[0]);
         string predicate; var predicateDepth = 2;
         if (key is "TRUE()" or "FALSE()" || TryNumericLiteral(call.Arguments[0], out _))
@@ -470,7 +475,7 @@ internal sealed partial class OpenFormula
         {
             var (start, end) = Unwrap(call.Arguments[0]);
             if (end != start + 1 || key.Length < 2 || key[0] != '"' || key[^1] != '"')
-            { return UnsupportedReference("Lookup keys currently require literal numeric, logical or text values."); }
+            { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent); }
             var text = key[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
             var textPredicate = MatchingPredicate(vector, text, true, out predicateDepth);
             if (textPredicate is null) { return null; }
@@ -484,7 +489,6 @@ internal sealed partial class OpenFormula
         arrayFormula = true;
         if (match) { return position; }
         var index = Argument(call.Arguments[2]);
-        var extent = horizontal ? bottom - top + 1 : right - left + 1;
         if (int.TryParse(index, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var ordinal) && ordinal >= 1 && ordinal <= extent)
         { return Select(index); }
         var literal = TryNumericLiteral(call.Arguments[2], out var number);

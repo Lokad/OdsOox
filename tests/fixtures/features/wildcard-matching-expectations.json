@@ -268,7 +268,54 @@
         "A14": {
           "type": "string",
           "value": "~q"
-        }
+        },
+        "A15": { "type": "number", "value": "1" },
+        "B15": { "type": "boolean", "value": "1" },
+        "C15": { "type": "string", "value": "1" },
+        "D15": { "type": "number", "value": "999" },
+        "A16": { "type": "string", "value": "alpha" },
+        "D16": { "type": "number", "value": "999" },
+        "A17": { "type": "string", "value": "beta" },
+        "B17": { "type": "string", "value": "" },
+        "D17": { "type": "number", "value": "999" },
+        "A18": { "type": "missing-cache", "value": "" },
+        "B18": { "type": "string", "value": "Error key" },
+        "D18": { "type": "number", "value": "999" },
+        "A19": { "type": "number", "value": "0" },
+        "B19": { "type": "number", "value": "0" }
+      }
+    },
+    "liveLookups": {
+      "sheet": "Patterns",
+      "calculations": {
+        "data": [{ "sheet": "Patterns", "bounds": [15, 1, 19, 3] }],
+        "cases": [
+          { "cell": "D15", "type": "number", "value": "1",
+            "ranges": [{ "sheet": "Patterns", "bounds": [15, 3, 15, 3] }, { "sheet": "Patterns", "bounds": [15, 1, 19, 1] }],
+            "probes": [
+              { "type": "number", "value": "2", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "a*" }] },
+              { "type": "number", "value": "4", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "#N/A" }] }
+            ] },
+          { "cell": "D16", "type": "number", "value": "1",
+            "ranges": [{ "sheet": "Patterns", "bounds": [15, 3, 15, 3] }, { "sheet": "Patterns", "bounds": [15, 1, 19, 1] }, { "sheet": "Patterns", "bounds": [15, 1, 19, 2] }],
+            "probes": [
+              { "type": "string", "value": "", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "a*" }] },
+              { "type": "string", "value": "Error key", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "#N/A" }] },
+              { "type": "number", "value": "-1", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "missing" }] }
+            ] },
+          { "cell": "D17", "type": "boolean", "value": "false",
+            "ranges": [{ "sheet": "Patterns", "bounds": [15, 3, 15, 3] }, { "sheet": "Patterns", "bounds": [15, 1, 19, 1] }, { "sheet": "Patterns", "bounds": [15, 1, 19, 2] }],
+            "probes": [
+              { "type": "boolean", "value": "true", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "a*" }] },
+              { "type": "boolean", "value": "false", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "b*" }] }
+            ] },
+          { "cell": "D18", "type": "number", "value": "2",
+            "ranges": [{ "sheet": "Patterns", "bounds": [15, 3, 15, 3] }, { "sheet": "Patterns", "bounds": [15, 1, 19, 1] }, { "sheet": "Patterns", "bounds": [15, 1, 19, 2] }],
+            "probes": [
+              { "type": "number", "value": "1", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "a*" }] },
+              { "type": "error", "value": "#VALUE!", "changes": [{ "sheet": "Patterns", "cell": "C15", "type": "string", "value": "b*" }] }
+            ] }
+        ]
       }
     },
     "calculations": {

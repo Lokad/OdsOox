@@ -899,7 +899,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (call.Name is "TRUE" or "FALSE" && call.Arguments.Length == 0)
             { return FormulaScalar.Boolean(call.Name == "TRUE"); }
             if (call.Name == "_XLFN.LET")
-            { return InBindings(call, result => Evaluate(result, row, column)); }
+            { return InBindings(call, result => EvaluateCore(result, row, column, preserveComparisonBlank)); }
             if (call.Name == "DATE" && call.Arguments.Length == 3)
             {
                 var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
@@ -1174,7 +1174,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (IsExtendedLookup(call.Name)) { return ExtendedLookup(call, row, column); }
             if (IndexInput(call) is { } array)
             {
-                if (array is Reference table) { return EvaluateIndex(call, table, row, column, preserveBlank: false); }
+                if (array is Reference table) { return EvaluateIndex(call, table, row, column, preserveComparisonBlank); }
                 if (Shape(array) is not { } extent) { return FormulaScalar.Failure("#VALUE!"); }
                 if (IndexSelection(call, extent, out var failure) is not { } selected) { return failure; }
                 var y = selected.Rows == 1 ? 0 : row;
@@ -1474,7 +1474,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return call.Name == "N" ? FormulaScalar.Numeric(operand.Number ?? (operand.Logical == true ? 1 : 0))
                     : FormulaScalar.String(operand.Text ?? "");
             }
-            var argument = Evaluate(call.Arguments[0], row, column);
+            var argument = EvaluateCore(call.Arguments[0], row, column, preserveComparisonBlank: call.Name == "ISBLANK");
             if (call.Name == "DEC2HEX")
             {
                 if (argument.Error is not null) { return argument; }

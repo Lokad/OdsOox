@@ -49,7 +49,7 @@ internal sealed partial class OpenFormula
         const string errors = "\"#NULL!\",\"#DIV/0!\",\"#VALUE!\",\"#REF!\",\"#NAME?\",\"#NUM!\",\"#N/A\"";
         var printable = $"IFERROR({values}&\"\",CHOOSE(ERROR.TYPE({values}),{errors}))";
         var exact = LookupExtreme(search < 0, $"{positions}/EXACT({LookupUppercase(printable)},{LookupUppercase(key)})");
-        var excel = regex is null ? Wildcard() : RegularExpression(regex);
+        var excel = match == 0 ? exact : regex is null ? Wildcard() : RegularExpression(regex);
         excel = $"IF(SUMPRODUCT(--{include})>0,{excel},NA())";
         return $"IFERROR({(excelOnly ? excel : $"IF({CalcRegexAvailable},{native},{excel})")},{miss})";
 

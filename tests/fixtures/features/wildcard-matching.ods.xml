@@ -146,6 +146,33 @@
             <text:p>~q</text:p>
           </table:table-cell>
         </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell office:value-type="string" office:string-value="1"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH([.C15];[.A15:.A19];0)"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="alpha"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=IFNA(VLOOKUP([.C15];[.A15:.B19];2;0);-1)"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="beta"/>
+          <table:table-cell office:value-type="string" office:string-value="" table:formula="of:=&quot;&quot;"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=ISBLANK(VLOOKUP([.C15];[.A15:.B19];2;0))"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell office:value-type="string" office:string-value="Error key"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=VLOOKUP([.C15];[.A15:.B19];2;0)+1"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+        </table:table-row>
       </table:table>
     </office:spreadsheet>
   </office:body>

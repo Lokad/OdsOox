@@ -23,6 +23,7 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
     {
         Assert.Empty(ContentExpectations.Check(path, Expectations, "content"));
         Assert.Empty(ContentExpectations.Check(path, Expectations, "calculations"));
+        Assert.Empty(ContentExpectations.Check(path, Expectations, "liveLookups"));
     });
 
     [Theory]
