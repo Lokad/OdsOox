@@ -193,16 +193,18 @@
         <table:table-row>
           <table:table-cell office:value-type="float" office:value="1" />
           <table:table-cell office:value-type="string" office:string-value="tied" />
-          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
           <table:table-cell office:value-type="float" office:value="1" />
           <table:table-cell table:formula="of:=ISBLANK(VLOOKUP(N([.C24]);[.A24:.B28];2;1))" office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell table:formula="of:=VLOOKUP(N([.C24]);[.A24:.B28];[.C25];[.C26])" office:value-type="string" office:string-value="saved live mode" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="float" office:value="4" />
           <table:table-cell office:value-type="boolean" office:boolean-value="true" />
-          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="-1" />
           <table:table-cell office:value-type="float" office:value="1" />
           <table:table-cell table:formula="of:=ISNUMBER(VLOOKUP(N([.C24]);[.A24:.B28];2))" office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell table:formula="of:=MATCH(N([.C24]);[.D24:.D28];[.C27])" office:value-type="float" office:value="999" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="float" office:value="9" />
@@ -210,6 +212,7 @@
           <table:table-cell />
           <table:table-cell office:value-type="float" office:value="-2" />
           <table:table-cell table:formula="of:=TYPE(MATCH(N([.C24]);[.A24:.A28];1))" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=HLOOKUP(N([.C24]);[$Horizontal.$A$1:.$D$2];[.C25];[.C26])" office:value-type="float" office:value="999" />
         </table:table-row>
       </table:table>
       <table:table table:name="Horizontal">

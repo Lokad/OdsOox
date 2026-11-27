@@ -1029,6 +1029,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 && call.Arguments.Count == (call.Name == "OFFSET" ? 5 : IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
             if (noLaterStackErrorInspector && call.Name is HStack or VStack)
             { call.StackEagerFrom ??= call.Arguments.Count; }
+            if (!noLaterStackErrorInspector && call.Arguments.Count == 0 && call.Name is "MATCH" or "VLOOKUP" or "HLOOKUP")
+            { call.LookupKeyErrorInspected = true; }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }

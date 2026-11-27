@@ -16,7 +16,7 @@ internal sealed partial class OpenFormula
         return false;
     }
 
-    private string? CompileLiveLegacyLookup(MappedCall call, string table, string vector, bool horizontal, int extent, int direction)
+    private string? CompileLiveLegacyLookup(MappedCall call, string table, string vector, bool horizontal, int extent, int? direction)
     {
         if (!ScalarOperand(call.Arguments[0]))
         { return UnsupportedReference("A live lookup key requires a scalar value or a fixed single cell."); }
@@ -27,7 +27,7 @@ internal sealed partial class OpenFormula
         var key = Argument(call.Arguments[0]);
         var index = match ? "" : Argument(call.Arguments[2]);
         var consumer = InnermostMappedCall()?.Name;
-        if (direction != 0) { return CompileSortedNumeric(); }
+        if (direction != 0) { return CompileNumericModes(); }
         var knownIndex = !match && TryNumericLiteral(call.Arguments[2], out var number) ? number : (double?)null;
         if (knownIndex is { } literal && (literal < 1 || Math.Floor(literal) > extent))
         { return UnsupportedReference("A literal lookup result index is outside the table."); }
@@ -79,24 +79,29 @@ internal sealed partial class OpenFormula
 
         string Native(string operand) => match ? $"MATCH({operand},{table},0)" : $"{call.Name}({operand},{table},{index},0)";
 
-        string? CompileSortedNumeric()
+        string? CompileNumericModes()
         {
             var keyArgument = call.Arguments[0];
             var (first, last) = Unwrap(keyArgument);
             var sum = tokens[first].Text == "SUM(" && IsCompleteNativeCall(first, last);
             if (!sum && !IsNumericOperand(keyArgument) && key is not ("TRUE()" or "FALSE()"))
             { return UnsupportedReference("Sorted legacy lookups require a numeric or logical scalar key."); }
+            var editable = direction is null;
+            if (editable && (!ScalarOperand(call.Arguments[^1]) || ExplicitModeReferenceOperator()))
+            { return UnsupportedReference("An editable lookup mode requires a scalar value or a fixed single cell."); }
             var bindings = new LetScope(CalendarPrefix(call, "_xlpm.lkp.", true), false);
             var excelKey = ExcelOperand(keyArgument, key);
             var number = bindings.Bind("key", excelKey, excelKey == key ? GeneratedLetOperand(keyArgument) ?? GeneratedLetArithmetic(keyArgument) : null);
-            var mode = direction > 0 ? "1" : "-1";
-            var calc = match ? $"MATCH({key},{table},{mode})" : $"{call.Name}({key},{table},{index},1)";
-            var inspected = frames.Exists(static frame => frame.Mapped is { Name: "IFNA", Arguments.Count: 0 });
+            var mode = editable ? Argument(call.Arguments[^1]) : direction > 0 ? "1" : "-1";
+            var choice = editable ? BindMode() : null;
+            var calc = match ? $"MATCH({key},{table},{mode})" : $"{call.Name}({key},{table},{index},{mode})";
+            var inspected = frames.Exists(static frame => frame.Mapped is { Name: "IFNA", Arguments.Count: 0 })
+                || editable && call.LookupKeyErrorInspected;
             var guardKey = !inspected && !TrySignedNumericLiteral(keyArgument, out _) && key is not ("TRUE()" or "FALSE()");
-            var position = BindSortedNumericPosition(bindings, number, vector, direction < 0, inspected);
+            var position = BindLegacyNumericPosition(bindings, number, vector, direction < 0, choice, inspected);
             if (match)
             {
-                if (guardKey) { calc = $"IF(ISERROR({key}),{key},{calc})"; }
+                if (guardKey) { calc = $"IF({CalcKeyFailed()},{key},{calc})"; }
                 if (consumer == "TYPE") { call.LookupQuery = Finish($"IF(ISERROR({position}),16,1)", $"TYPE({calc})"); }
                 return Finish(position, calc);
             }
@@ -109,7 +114,7 @@ internal sealed partial class OpenFormula
             var selectedIndex = fixedIndex ? Dimension((int)value) : BindIndex(out rawIndex);
             var selected = SelectCell(selectedIndex, position);
             var result = NumericLogicals(selected);
-            if (guardKey) { calc = $"IF(ISERROR({key}),{(fixedIndex ? key : CalcIndexFailure(calc))},{calc})"; }
+            if (guardKey) { calc = $"IF({CalcKeyFailed()},{(fixedIndex ? key : CalcIndexFailure(calc))},{calc})"; }
             call.LegacyLookupDisplay = Finish(WithinIndex($"IF(ISBLANK({selected}),\"\",{result})", "#VALUE!", propagate: true), calc);
             call.LookupQuery = consumer switch
             {
@@ -120,6 +125,32 @@ internal sealed partial class OpenFormula
                 _ => null
             };
             return Finish(WithinIndex(result, "#VALUE!", propagate: true), calc);
+
+            bool ExplicitModeReferenceOperator()
+            {
+                var (start, end) = call.Arguments[^1];
+                return tokens.FindIndex(start, end - start, static token => token.UnionOperator || token.Text is ":" or " ") >= 0;
+            }
+
+            string CalcKeyFailed()
+            {
+                if (!editable) { return $"ISERROR({key})"; }
+                var valid = match ? $"IFERROR(SIGN(STANDARDIZE(ABS(({mode})*1),2,1))<0,FALSE())" : $"NOT(ISERROR(({mode})*1))";
+                return $"AND(ISERROR({key}),{valid})";
+            }
+
+            string BindMode()
+            {
+                var argument = call.Arguments[^1];
+                var expression = ExcelOperand(argument, mode);
+                var raw = bindings.Bind("mode", expression, expression == mode ? GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument) : null);
+                var logical = $"UPPER(TRIM({raw}))";
+                var normalized = bindings.Bind("modeval", $"IF(ISTEXT({raw}),IF({logical}=\"TRUE\",1,IF({logical}=\"FALSE\",0,{raw}*1)),{raw}*1)");
+                if (!match) { return bindings.Bind("choice", $"ABS(SIGN({normalized}))"); }
+                // Calc truncates MATCH modes toward zero before checking their range.
+                var magnitude = $"ABS({normalized})";
+                return bindings.Bind("choice", $"IF(SIGN(STANDARDIZE({magnitude},2,1))>=0,#VALUE!,IF(SIGN(STANDARDIZE({magnitude},1,1))<0,0,SIGN({normalized})))");
+            }
 
             string BindIndex(out string raw)
             {
@@ -132,9 +163,10 @@ internal sealed partial class OpenFormula
 
             string WithinIndex(string expression, string failed, bool propagate)
             {
-                if (fixedIndex) { return expression; }
-                var bounded = $"IF(AND({selectedIndex}>=1,{selectedIndex}<={Dimension(extent)}),{expression},{failed})";
-                return propagate ? $"IF(ISERROR({rawIndex}),{rawIndex},{bounded})" : bounded;
+                var bounded = expression;
+                if (!fixedIndex) { bounded = $"IF(AND({selectedIndex}>=1,{selectedIndex}<={Dimension(extent)}),{expression},{failed})"; }
+                if (choice is not null) { bounded = $"IF(ISERROR({choice}),{(propagate ? choice : failed)},{bounded})"; }
+                return !fixedIndex && propagate ? $"IF(ISERROR({rawIndex}),{rawIndex},{bounded})" : bounded;
             }
 
             string CalcIndexFailure(string native)
@@ -249,7 +281,7 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private static string BindSortedNumericPosition(LetScope scope, string value, string vector, bool descending, bool inspected)
+    private static string BindLegacyNumericPosition(LetScope scope, string value, string vector, bool descending, string? choice, bool inspected)
     {
         var number = scope.Bind("number", $"{value}*1");
         // Excel keeps the full mask inside FILTER in an ordinary scalar cell formula.
@@ -267,9 +299,17 @@ internal sealed partial class OpenFormula
             + $"+(ABS({keys})>={exactIntegerLimit})+(ABS({number})>={exactIntegerLimit}))";
         var equal = $"(({delta}=0)+(({magnitude}>0)*(SIGN({keys})=SIGN({number}))*{close}*{fractional}))";
         var tied = LookupExtreme(maximum: true, $"{positions}/({equal}>0)");
-        var mode = descending ? "1" : "-1";
+        var mode = choice is null ? descending ? "1" : "-1" : $"-{choice}";
         var nearest = $"INDEX({positions},_xlfn.XMATCH({number},{keys},{mode},-1))";
-        return scope.Bind("position", $"IF(ISERROR({number}),{(inspected ? "#VALUE!" : number)},IFERROR({tied},{nearest}))");
+        var sorted = $"IFERROR({tied},{nearest})";
+        var error = inspected ? "#VALUE!" : number;
+        if (choice is null) { return scope.Bind("position", $"IF(ISERROR({number}),{error},{sorted})"); }
+        var first = $"INDEX({keys},1)";
+        var last = $"INDEX({keys},ROWS({keys})*COLUMNS({keys}))";
+        var wrongDirection = $"IF({choice}=1,{first}>{last},{first}<{last})";
+        var native = $"INDEX({positions},MATCH({number},{keys},{choice}))";
+        var exact = $"IFERROR({LookupExtreme(maximum: false, $"{positions}/({equal}>0)")},NA())";
+        return scope.Bind("position", $"IF(ISERROR({choice}),{choice},IF(ISERROR({number}),{error},IF({choice}=0,{exact},IF({wrongDirection},{native},{sorted}))))");
     }
 
     private string? LegacyLookupDisplay((int Start, int End) argument)

@@ -90,7 +90,8 @@ internal sealed partial class OpenFormula
 
     private int LastStackErrorInspector(string source, int start)
     {
-        if (!source.Contains(HStack, StringComparison.OrdinalIgnoreCase) && !source.Contains(VStack, StringComparison.OrdinalIgnoreCase))
+        if (!source.Contains(HStack, StringComparison.OrdinalIgnoreCase) && !source.Contains(VStack, StringComparison.OrdinalIgnoreCase)
+            && !source.Contains("MATCH", StringComparison.OrdinalIgnoreCase) && !source.Contains("LOOKUP", StringComparison.OrdinalIgnoreCase))
         { return -1; }
 
         // Calc can continue after a scalar error while an error-reading

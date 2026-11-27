@@ -485,16 +485,21 @@
         "F25": { "type": "number", "value": "999" },
         "A26": { "type": "number", "value": "1" },
         "B26": { "type": "string", "value": "tied" },
+        "C26": { "type": "number", "value": "1" },
         "D26": { "type": "number", "value": "1" },
         "E26": { "type": "boolean", "value": "0" },
+        "F26": { "type": "string", "value": "saved live mode" },
         "A27": { "type": "number", "value": "4" },
         "B27": { "type": "boolean", "value": "1" },
+        "C27": { "type": "number", "value": "-1" },
         "D27": { "type": "number", "value": "1" },
         "E27": { "type": "boolean", "value": "0" },
+        "F27": { "type": "number", "value": "999" },
         "A28": { "type": "number", "value": "9" },
         "B28": { "type": "string", "value": "last" },
         "D28": { "type": "number", "value": "-2" },
-        "E28": { "type": "number", "value": "999" }
+        "E28": { "type": "number", "value": "999" },
+        "F28": { "type": "number", "value": "999" }
       },
       "calculations": {
         "array": true,
@@ -2665,6 +2670,29 @@
           { "cell": "E28", "type": "number", "value": "1",
             "ranges": [{ "sheet": "Lookup", "bounds": [24, 3, 24, 3] }, { "sheet": "Lookup", "bounds": [24, 1, 28, 1] }],
             "probes": [{ "type": "number", "value": "16", "changes": [{ "sheet": "Lookup", "cell": "C24", "type": "number", "value": "-3" }] }] }
+        ]
+      }
+    },
+    "lookupModes": {
+      "sheet": "Lookup",
+      "calculations": {
+        "data": [{ "sheet": "Lookup", "bounds": [24, 1, 28, 4] }, { "sheet": "Horizontal", "bounds": [1, 1, 2, 4] }],
+        "cases": [
+          { "cell": "F26", "type": "string", "value": "tied",
+            "ranges": [{ "sheet": "Lookup", "bounds": [24, 3, 24, 3] }, { "sheet": "Lookup", "bounds": [25, 3, 25, 3] }, { "sheet": "Lookup", "bounds": [26, 3, 26, 3] }, { "sheet": "Lookup", "bounds": [24, 1, 28, 1] }, { "sheet": "Lookup", "bounds": [24, 1, 28, 2] }],
+            "probes": [
+              { "type": "error", "value": "#N/A", "changes": [{ "sheet": "Lookup", "cell": "C26", "type": "number", "value": "0" }] },
+              { "type": "string", "value": "first", "changes": [{ "sheet": "Lookup", "cell": "C26", "type": "number", "value": "0" }, { "sheet": "Lookup", "cell": "C24", "type": "number", "value": "1" }] }
+            ] },
+          { "cell": "F27", "type": "number", "value": "2",
+            "ranges": [{ "sheet": "Lookup", "bounds": [24, 3, 24, 3] }, { "sheet": "Lookup", "bounds": [27, 3, 27, 3] }, { "sheet": "Lookup", "bounds": [24, 4, 28, 4] }],
+            "probes": [
+              { "type": "error", "value": "#N/A", "changes": [{ "sheet": "Lookup", "cell": "C27", "type": "boolean", "value": "false" }] },
+              { "type": "number", "value": "3", "changes": [{ "sheet": "Lookup", "cell": "C27", "type": "number", "value": "0.9" }, { "sheet": "Lookup", "cell": "C24", "type": "number", "value": "1" }] }
+            ] },
+          { "cell": "F28", "type": "number", "value": "123",
+            "ranges": [{ "sheet": "Lookup", "bounds": [24, 3, 24, 3] }, { "sheet": "Lookup", "bounds": [25, 3, 25, 3] }, { "sheet": "Lookup", "bounds": [26, 3, 26, 3] }, { "sheet": "Horizontal", "bounds": [1, 1, 1, 4] }, { "sheet": "Horizontal", "bounds": [1, 1, 2, 4] }],
+            "probes": [{ "type": "error", "value": "#N/A", "changes": [{ "sheet": "Lookup", "cell": "C26", "type": "string", "value": "FALSE" }] }] }
         ]
       }
     },

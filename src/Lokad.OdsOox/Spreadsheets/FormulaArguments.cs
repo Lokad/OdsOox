@@ -20,6 +20,7 @@ internal sealed partial class OpenFormula
         public string? LegacyLookupDisplay { get; set; }
         public string? LookupArrayMaterialization { get; set; }
         public bool ScalarLookupResult { get; set; }
+        public bool LookupKeyErrorInspected { get; set; }
         public string? LookupQuery { get; set; }
         public OffsetChoice? OffsetChoice { get; set; }
         public OffsetChoice? ProjectedListChoice { get; set; }

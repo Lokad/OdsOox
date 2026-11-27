@@ -848,6 +848,7 @@ can count them twice.
 | --- | --- |
 | `MATCH`, `VLOOKUP`, `HLOOKUP` | Exact mode with `0`, `FALSE()`, or an empty final slot over bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings support live scalar keys. Regex settings support authored patterns and choices among them. |
 | Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Numeric and logical scalar keys over bounded sorted numeric ranges. `MATCH` truncates literal modes toward zero. Mode `1` and omission use ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` accept `TRUE()`, nonzero numeric literals, or omission for ascending order. |
+| Editable legacy lookup modes | Scalar mode cells, fixed single-cell names and scalar expressions with numeric or logical keys. Modes accept numeric text and Boolean spellings. `MATCH` truncates the mode toward zero. |
 | `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
 | `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes support forward, reverse and binary search. Wildcard and regular expression modes support forward and reverse search. Binary search needs sorted keys. |
 
@@ -888,9 +889,9 @@ Standalone results and conditional result branches display selected blanks as
 empty text in Excel. Direct type checks and arithmetic can distinguish a
 selected blank from a formula returning empty text.
 
-Editable match modes, sorted text keys, whole axes, 3-D areas, named lookup
-definitions, editable regex keys and unqualified literal criteria require loss
-permission. Sorted lookup keys can use a numeric expression such as `N(A1)`.
+Sorted text keys, whole axes, 3-D areas, named lookup definitions, editable
+regex keys and unqualified literal criteria require loss permission. Sorted
+lookup keys can use a numeric expression such as `N(A1)`.
 
 ### Defined names and saved results
 
