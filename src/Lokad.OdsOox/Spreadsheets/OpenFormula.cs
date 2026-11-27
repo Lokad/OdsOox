@@ -614,8 +614,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 operand = true;
                 continue;
             }
+            var lookup = ExtendedLookupCall();
+            var lookupValue = lookup is { Arguments.Count: 0 } or { Name: XLookup, Arguments.Count: 3 };
             if (sheet is null && !explicitName && identifier.LastIndexOf('.') is var qualifier && qualifier > 0
-                && ExtendedLookupCall() is { } lookup && IsExtendedLookupVector(lookup))
+                && lookup is not null && (lookupValue || IsExtendedLookupVector(lookup)))
             {
                 // Calc saves cross-sheet named operands as Sheet.Name when the sheet needs no quotes.
                 var sheetName = identifier[..qualifier];
@@ -629,8 +631,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (ReferenceQueryConsumer(throughIndex: true)?.Name == "AREAS")
             { return Unsupported("Defined names in an AREAS reference operand can return unqualified reference lists; this formula is omitted."); }
             RecordMatrixSiblingArea(direct: true);
-            if (InExtendedLookupScalarArgument() && !ReducesArea())
-            { return Unsupported("Extended lookup keys and fallbacks have no qualified mapping for named operands."); }
+            var nativeName = (sheet is { Length: > 0 } ? QuoteSheet(sheet) + "!" : "") + identifier;
+            if (lookup is not null && !IsExtendedLookupVector(lookup) && !ReducesArea()
+                && (!lookupValue || lookupNames.Resolve(nativeName, context.Sheet) is not (1, 1)))
+            { return Unsupported("Extended lookup keys and fallbacks require named operands bound to one fixed cell in their visible scope."); }
             if (validationName is not null && (sheet is null || validationOffsetList))
             {
                 if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
@@ -644,7 +648,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
             if (namedDefinition && !validationRange)
             { namedAlias = (tokens.Count, new(identifier, sheet is { Length: > 0 } ? sheet : null)); }
-            Add((sheet is { Length: > 0 } ? QuoteSheet(sheet) + "!" : "") + identifier);
+            Add(nativeName);
             tokens[^1] = tokens[^1] with { MayReturnReference = true, DefinedName = true };
             if (InnermostMappedCall() is { } current && (current is { Name: "NPV", Arguments.Count: > 0 } or { Name: "IRR" or "MIRR", Arguments.Count: 0 }
                 || current is { Name: "FVSCHEDULE", Arguments.Count: 1 } || InCashFlowIndexSource(current)))

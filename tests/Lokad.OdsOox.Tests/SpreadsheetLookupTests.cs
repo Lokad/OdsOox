@@ -12,10 +12,10 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Theory]
-    [InlineData("A2", "f", "_xlfn.XMATCH('Prices O''Brien'!D1,'Prices O''Brien'!A1:A3,,1)", "calculations")]
-    [InlineData("A5", "f", "_xlfn.IFNA(_xlfn.XLOOKUP('Prices O''Brien'!D1,'Prices O''Brien'!A1:A3,'Prices O''Brien'!B1:B3,'Prices O''Brien'!D3,0,-1),'Prices O''Brien'!D3)", "calculations")]
+    [InlineData("A2", "f", "_xlfn.XMATCH(IF(ISBLANK('Prices O''Brien'!D1),\"\",'Prices O''Brien'!D1),'Prices O''Brien'!A1:A3,,1)", "calculations")]
+    [InlineData("A5", "f", "_xlfn.IFNA(_xlfn.XLOOKUP(IF(ISBLANK('Prices O''Brien'!D1),\"\",'Prices O''Brien'!D1),'Prices O''Brien'!A1:A3,'Prices O''Brien'!B1:B3,'Prices O''Brien'!D3,0,-1),'Prices O''Brien'!D3)", "calculations")]
     [InlineData("A7", "f", "_xlfn.IFNA(_xlfn.XMATCH(SUM('Prices O''Brien'!D2:D3),'Prices O''Brien'!A10:A12,1,2),0)", "calculations")]
-    [InlineData("A8", "f", "_xlfn.XLOOKUP('Prices O''Brien'!D2,'Prices O''Brien'!A7:A9,'Prices O''Brien'!B7:B9,'Prices O''Brien'!D3,-1,-1)", "calculations")]
+    [InlineData("A8", "f", "_xlfn.XLOOKUP(IF(ISBLANK('Prices O''Brien'!D2),\"\",'Prices O''Brien'!D2),'Prices O''Brien'!A7:A9,'Prices O''Brien'!B7:B9,'Prices O''Brien'!D3,-1,-1)", "calculations")]
     [InlineData("A3", "v", "3", "content")]
     public Task LiveModesAndResultsAreIndependentOfSavedValues(string address, string field, string replacement, string intent)
         => fixture.WithCopyAsync((path, expected) =>
@@ -91,7 +91,7 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
         Assert.All(cells, item =>
         {
             var expression = Assert.IsType<XElement>(item.Element(S + "f"));
-            Assert.Equal("_xlfn.IFS(TRUE(),_xlfn.XLOOKUP(D1,B1:B3,C1:C3))", expression.Value);
+            Assert.Equal("_xlfn.IFS(TRUE(),_xlfn.XLOOKUP(IF(ISBLANK(D1),\"\",D1),B1:B3,C1:C3))", expression.Value);
             Assert.Null(expression.Attribute("t"));
             Assert.Null(expression.Attribute("ref"));
         });
@@ -108,6 +108,10 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
                 <table:table-cell table:formula="of:=COM.MICROSOFT.XMATCH(2;'Other Lists'.Keys)"/>
                 <table:table-cell table:formula="of:=COM.MICROSOFT.XLOOKUP(2;Pairs;Choices)" table:number-matrix-columns-spanned="2" table:number-matrix-rows-spanned="1"/>
               </table:table-row>
+              <table:table-row>
+                <table:table-cell table:formula="of:=COM.MICROSOFT.XLOOKUP((Lists.KeyCell);Keys;[$Lists.$B$6:.$B$7];'Other Lists'.Fallback)"/>
+                <table:table-cell table:formula="of:=COM.MICROSOFT.XLOOKUP(;Keys;[$Lists.$B$6:.$B$7];'Other Lists'.Fallback)"/>
+              </table:table-row>
               <table:named-expressions>
                 <table:named-range table:name="Keys" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Lists.$A$6:.$A$7"/>
               </table:named-expressions>
@@ -115,11 +119,13 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
             <table:table table:name="Lists"><table:table-row><table:table-cell/></table:table-row>
               <table:named-expressions>
                 <table:named-range table:name="Keys" table:base-cell-address="$Lists.$A$1" table:cell-range-address="$Lists.$A$4:.$A$6"/>
+                <table:named-range table:name="KeyCell" table:base-cell-address="$Lists.$A$1" table:cell-range-address="$Lists.$C$4"/>
               </table:named-expressions>
             </table:table>
             <table:table table:name="Other Lists"><table:table-row><table:table-cell/></table:table-row>
               <table:named-expressions>
                 <table:named-range table:name="Keys" table:base-cell-address="$'Other Lists'.$A$1" table:cell-range-address="$Lists.$A$4:.$A$6"/>
+                <table:named-range table:name="Fallback" table:base-cell-address="$'Other Lists'.$A$1" table:cell-range-address="$Lists.$C$5"/>
               </table:named-expressions>
             </table:table>
             <table:named-expressions>
@@ -131,12 +137,14 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
         await SpreadsheetCommentTests.Check(input, zip =>
         {
             var formulas = SpreadsheetFormulaTests.Cells(zip).SelectMany(cell => cell.Elements(S + "f")).ToArray();
-            Assert.Equal(4, formulas.Length);
+            Assert.Equal(6, formulas.Length);
             Assert.Equal("_xlfn.XLOOKUP(2,kEyS,'Lists'!$B$6:$B$7)", formulas[0].Value);
             Assert.Equal("_xlfn.XMATCH(2,'Lists'!Keys)", formulas[1].Value);
             Assert.Equal("_xlfn.XMATCH(2,'Other Lists'!Keys)", formulas[2].Value);
             Assert.Contains("_xlfn.XLOOKUP(2,Pairs,Choices)", formulas[3].Value, StringComparison.Ordinal);
             Assert.Equal("D1:E1", (string?)formulas[3].Attribute("ref"));
+            Assert.Equal("_xlfn.XLOOKUP(IF(ISBLANK('Lists'!KeyCell),\"\",'Lists'!KeyCell),Keys,'Lists'!$B$6:$B$7,'Other Lists'!Fallback)", formulas[4].Value);
+            Assert.Equal("_xlfn.XLOOKUP(,Keys,'Lists'!$B$6:$B$7,'Other Lists'!Fallback)", formulas[5].Value);
             var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
                 .Where(name => (string?)name.Attribute("name") == "Keys");
             Assert.Equal([null, "0", "1", "2"], names.Select(name => (string?)name.Attribute("localSheetId")).Order());
@@ -148,7 +156,9 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     [InlineData("XMATCH(1;Other.GlobalKeys)")]
     [InlineData("XMATCH(1;WholeColumn)")]
     [InlineData("XMATCH(1;RangeInTwoAxes)")]
-    public async Task LookupNamesRequireAVisibleBoundedVector(string formula)
+    [InlineData("XMATCH(GlobalKeys;[.B1:.B2])")]
+    [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.C2];GlobalKeys)")]
+    public async Task LookupNamesRequireAVisibleRangeOfTheRightShape(string formula)
     {
         using var input = SpreadsheetStyleTests.Package("", "", $"""
             <table:table table:name="Entry">

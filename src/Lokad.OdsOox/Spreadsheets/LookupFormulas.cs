@@ -35,7 +35,17 @@ internal sealed partial class OpenFormula
             }
             call.LookupArrayResult = authoredArray && (keys != results || namedKeys || namedResults);
         }
-        return FutureCall(lookup ? "XLOOKUP" : "XMATCH", call.Arguments.Select(Argument));
+        var (keyStart, keyEnd) = Unwrap(call.Arguments[0]);
+        var name = lookup ? "XLOOKUP" : "XMATCH";
+        if (keyEnd != keyStart + 1 || tokens[keyStart] is not ({ ScalarCell: true } or { DefinedName: true }))
+        { return FutureCall(name, call.Arguments.Select(Argument)); }
+
+        // Calc reads a blank cell key as empty text. An omitted XLOOKUP key
+        // still searches for a physically blank cell.
+        var key = tokens[keyStart].Text;
+        var expression = FutureCall(name, call.Arguments.Skip(1).Select(Argument).Prepend($"IF(ISBLANK({key}),\"\",{key})"));
+        CheckNesting(expression, name);
+        return expression;
 
         bool Empty(int index) => call.Arguments[index].Start == call.Arguments[index].End;
 

@@ -850,7 +850,9 @@ can count them twice.
 
 Search vectors and return ranges accept names defined as bounded absolute cell
 ranges. Worksheet-local names shadow workbook names. A sheet-qualified name must
-be declared on that sheet. A bare name as a key or fallback needs loss permission.
+be declared on that sheet. Keys and fallbacks accept names bound to one fixed
+cell. A blank cell used as the key searches for empty text. An omitted `XLOOKUP`
+key searches for blank cells.
 
 `XLOOKUP` can return a row or column inside an authored array. Its bounded return
 area must match the search vector along the lookup axis. A single search cell uses
