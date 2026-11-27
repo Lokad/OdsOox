@@ -168,7 +168,7 @@ internal sealed partial class OpenFormula
         {
             var token = tokens[first];
             if (token.OffsetChoice is { } choice) { return new(null, choice); }
-            return token.OffsetReference || token.Area is { } area && SameWorksheet(area)
+            return token.OffsetReference || validationOffsetList && token.DefinedName || token.Area is { } area && SameWorksheet(area)
                 ? new(TokenText((first, last)), null) : null;
         }
         // Only explicit same-sheet operands form a portable reference list,

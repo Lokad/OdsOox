@@ -115,7 +115,7 @@ internal sealed partial class SpreadsheetValidations
             Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
             if (basis is not null && !RequiresExpressionCompilation(kind))
             {
-                var compiled = formulas.CompileValidationFormula(body.ToString(), basis, kind, static _ => null);
+                var compiled = formulas.CompileValidationFormula(body.ToString(), basis, kind, static (_, _) => null);
                 expression = compiled?.Expression;
                 listRange = compiled?.ListRange;
             }
@@ -197,17 +197,24 @@ internal sealed partial class SpreadsheetValidations
         }
         Dictionary<string, ReferencedValidationSource>? aliases = null;
         List<ValidationGeometryName>? geometry = null;
-        var compiled = formulas.CompileValidationFormula(source, basis, reference.Kind, identifier =>
+        var compiled = formulas.CompileValidationFormula(source, basis, reference.Kind, (qualifier, identifier) =>
         {
             // Keep name lookup at the rule's base without moving caller-relative
             // cell references to that sheet. A local alias also permits global fallback.
             aliases ??= new(StringComparer.OrdinalIgnoreCase);
-            if (!aliases.TryGetValue(identifier, out var alias))
+            if (string.Equals(qualifier, reference.Basis, StringComparison.OrdinalIgnoreCase)) { qualifier = null; }
+            var key = qualifier is null ? identifier : OpenFormula.QuoteSheet(qualifier) + "!" + identifier;
+            if (!aliases.TryGetValue(key, out var alias))
             {
                 alias = CompileReference(identifier, basis, ValidationFormulaKind.CellReference);
                 if (alias is null) { return null; }
+                if (qualifier is not null)
+                {
+                    Retain(qualifier.Length + (long)key.Length);
+                    alias.Basis = qualifier;
+                }
                 alias.Parent = reference;
-                aliases.Add(identifier, alias);
+                aliases.Add(key, alias);
             }
             return SourceFormula(alias);
         }, reference.Kind == ValidationFormulaKind.OffsetList ? DefineOffsetGeometry : null);
@@ -353,6 +360,16 @@ internal sealed partial class SpreadsheetValidations
         return OpenFormula.QuoteSheet(basis) + "!" + source.Name;
     }
 
+    public void BindOffsetSelectorNames()
+    {
+        foreach (var reference in references)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (reference.Parent is { Used: true, ScopedOffsetExpression: true } && reference.Expression is { } name)
+            { formulas.UseRelativeRangeInOffsetSelector(workbook.IndexOfSheet(reference.Basis ?? workbook.Names[0]), name); }
+        }
+    }
+
     public IEnumerable<DefinedFormula> NameDefinitions(SheetNames workbook)
     {
         foreach (var list in lists)
@@ -409,7 +426,7 @@ internal sealed partial class OpenFormula
     private Func<string, string>? defineValidationOffsetGeometry;
 
     public CompiledValidationFormula? TranslateValidationFormula(string source, string basis, ValidationFormulaKind kind,
-        Func<string, string?> resolveName, Func<string, string>? defineOffsetGeometry)
+        Func<string?, string, string?> resolveName, Func<string, string>? defineOffsetGeometry)
     {
         if (kind == ValidationFormulaKind.DateExpression && !DateCalendarSupported)
         {
@@ -484,22 +501,26 @@ internal sealed partial class OpenFormula
         => ReplaceOffsetReferences(formula, context, RebasedOffsetListLimit, index =>
         {
             var range = validationOffsetRanges![index];
-            // Calc can evaluate argumentless ROW or COLUMN at the name's
-            // origin. An explicit R1C1 reference identifies the validated cell.
-            const string rowCaller = "ROW(INDIRECT(\"RC\",FALSE()))";
-            const string columnCaller = "COLUMN(INDIRECT(\"RC\",FALSE()))";
-            if (range.Sheet is not { } sheet) { return ValidationIndirect(range, rowCaller, columnCaller); }
-            var prefix = QuoteSheet(sheet) + "!";
-            var last = range.UsesRangeSyntax ? range.Last : (LocalValidationOffset?)null;
-            return Endpoint(range.First) + (last is { } end ? ":" + Endpoint(end) : "");
-
-            string Endpoint(LocalValidationOffset offset)
-            {
-                var row = ReferenceAxis(offset.Row, offset.FixedRow, rowCaller, 1_048_576);
-                var column = ReferenceAxis(offset.Column, offset.FixedColumn, columnCaller, 16_384);
-                return $"INDEX({prefix}$A$1:$XFD$1048576,{row},{column})";
-            }
+            return RangeWithExplicitCaller(range, range.Sheet);
         })!;
+
+    internal static string RangeWithExplicitCaller(ValidationListRange range, string? sheet)
+    {
+        // Calc can evaluate argumentless ROW or COLUMN at the name's
+        // origin. An explicit R1C1 reference identifies the validated cell.
+        const string rowCaller = "ROW(INDIRECT(\"RC\",FALSE()))";
+        const string columnCaller = "COLUMN(INDIRECT(\"RC\",FALSE()))";
+        if (sheet is null) { return ValidationIndirect(range, rowCaller, columnCaller); }
+        var prefix = QuoteSheet(sheet) + "!";
+        return Endpoint(range.First) + (range.UsesRangeSyntax ? ":" + Endpoint(range.Last) : "");
+
+        string Endpoint(LocalValidationOffset offset)
+        {
+            var row = ReferenceAxis(offset.Row, offset.FixedRow, rowCaller, 1_048_576);
+            var column = ReferenceAxis(offset.Column, offset.FixedColumn, columnCaller, 16_384);
+            return $"INDEX({prefix}$A$1:$XFD$1048576,{row},{column})";
+        }
+    }
 
     private static string ValidationIndirect(ValidationListRange range, string rowCaller = "ROW()", string columnCaller = "COLUMN()")
     {

@@ -217,6 +217,87 @@ public sealed class OffsetFormulaTests
     }
 
     [Theory]
+    [InlineData("IF(TRUE();Items;Items)", true, false)]
+    [InlineData("CHOOSE(1;'Entry'.Items;''.Items)", true, true)]
+    [InlineData("INDEX(Items;2;1)", false, false)]
+    public async Task OffsetListSelectorKeepsTheAuthoredNameAndItsCallerCoordinates(string anchor, bool local, bool expression)
+    {
+        var item = expression
+            ? "<table:named-expression table:name=\"Items\" table:base-cell-address=\"$Entry.$B$2\" table:expression=\"of:=[Entry.A2:.A3]\"/>"
+            : "<table:named-range table:name=\"Items\" table:base-cell-address=\"$Entry.$B$2\" table:cell-range-address=\"Entry.A2:.A3\"/>";
+        var definitions = $"<table:named-expressions>{item}</table:named-expressions>";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$D$7"
+                table:condition="of:cell-content-is-in-list(OFFSET({{anchor}};0;0;2;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell/></table:table-row>
+              {{(local ? definitions : "")}}
+            </table:table>
+            <table:table table:name="Other"><table:table-row>
+              <table:table-cell/><table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            {{(local ? "" : definitions)}}
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var names = workbook.Descendants(s + "definedName").ToDictionary(name => (string)name.Attribute("name")!);
+            Assert.Equal(3, names.Count);
+            var authored = names["Items"];
+            Assert.Null(authored.Attribute("hidden"));
+            Assert.Equal(local ? "0" : null, (string?)authored.Attribute("localSheetId"));
+            Assert.StartsWith(local ? "INDEX('Entry'!$A$1:$XFD$1048576," : "INDIRECT(", authored.Value);
+            Assert.Contains("ROW(INDIRECT(\"RC\",FALSE()))", authored.Value, StringComparison.Ordinal);
+            Assert.Contains("COLUMN(INDIRECT(\"RC\",FALSE()))", authored.Value, StringComparison.Ordinal);
+            var alias = names["_OdsOox.ValidationRange2"];
+            Assert.Equal("0", (string?)alias.Attribute("localSheetId"));
+            Assert.Equal(local ? "'Entry'!Items" : "Items", alias.Value);
+            var source = names["_OdsOox.ValidationRange1"];
+            Assert.Equal("1", (string?)source.Attribute("localSheetId"));
+            Assert.Contains("'Entry'!_OdsOox.ValidationRange2", source.Value, StringComparison.Ordinal);
+            var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            var rule = Assert.Single(sheet.Descendants(s + "dataValidation"));
+            Assert.Equal("'Other'!_OdsOox.ValidationRange1", rule.Element(s + "formula1")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task OffsetListSelectorKeepsItsRangeWhenAnEarlierNameIsOmitted()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$B$1"
+                table:condition="of:cell-content-is-in-list(OFFSET(INDEX(Items;1;1);0;0;2;1))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell/><table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Grid" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Entry.$A$1"/>
+              <table:named-expression table:name="Omitted" table:base-cell-address="$Entry.$A$1" table:expression="of:=OFFSET('Entry'.Grid;0;0)"/>
+              <table:named-range table:name="Items" table:base-cell-address="$Entry.$B$1" table:cell-range-address="Entry.A1:.A2"/>
+            </table:named-expressions>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("Defined name 'Omitted' is omitted", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
+        var s = SpreadsheetPrintTests.S;
+        var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+        var names = workbook.Descendants(s + "definedName").ToDictionary(name => (string)name.Attribute("name")!);
+        Assert.DoesNotContain("Omitted", names.Keys);
+        Assert.Equal("'Entry'!$A$1", names["Grid"].Value);
+        Assert.StartsWith("INDIRECT(IF(", names["Items"].Value);
+        Assert.Contains("_OdsOox.ValidationRange2", names["_OdsOox.ValidationRange1"].Value, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("[.B1]")]
     [InlineData("INDEX([.B1:.B2];1;1)")]
     public async Task RelativeOffsetListChecksTheLastRepeatedCellForGridOverflow(string anchor)

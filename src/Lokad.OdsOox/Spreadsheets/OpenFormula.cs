@@ -47,7 +47,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private ReferenceEnd? nameBase;
     private bool validationRange;
     private bool validationScalar;
-    private Func<string, string?>? validationName;
+    private Func<string?, string, string?>? validationName;
     public bool MatchingEnabled { get; set; } = true;
     public bool? CaseSensitive { get; set; }
     public bool NeedsUnicodeTextPositions { get; private set; }
@@ -87,6 +87,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         worksheetFeatures = WorksheetFormulaFeatures.None;
         expandedNumbers = false;
         usesOffsetArgumentScope = false;
+        relativeNamedRange = null;
         definedOffsetAnchors = null;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
@@ -613,9 +614,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             RecordMatrixSiblingArea(direct: true);
             if (InExtendedLookupScalarArgument() && !ReducesArea())
             { return Unsupported("Extended lookup keys and fallbacks have no qualified mapping for named operands."); }
-            if (validationName is not null && sheet is null)
+            if (validationName is not null && (sheet is null || validationOffsetList && frames.Exists(static frame => frame.Mapped?.OffsetSelector == true)))
             {
-                var resolved = validationName(identifier);
+                if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
+                var resolved = validationName(sheet is { Length: > 0 } ? sheet : null, identifier);
                 if (resolved is null) { return null; }
                 Add(resolved);
                 tokens[^1] = tokens[^1] with { MayReturnReference = true, DefinedName = true };

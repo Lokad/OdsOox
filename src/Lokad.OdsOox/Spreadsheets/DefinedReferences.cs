@@ -4,6 +4,18 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private (int Token, ValidationListRange Range)? relativeNamedRange;
+
+    public ValidationListRange? RelativeDefinitionRange
+    {
+        get
+        {
+            if (relativeNamedRange is not { } reference) { return null; }
+            var (start, end) = Unwrap((0, tokens.Count));
+            return start == reference.Token && end == start + 1 ? reference.Range : null;
+        }
+    }
+
     private bool InOffsetDefinition()
         => namedDefinition && frames.Exists(static frame => frame.Mapped?.Name == "OFFSET");
 
@@ -41,7 +53,10 @@ internal sealed partial class OpenFormula
         // reference result; guarded indices also keep zero from meaning an entire row/column.
         // https://support.microsoft.com/en-us/excel/functions/index-function
         if (!validationDateExpression && !offsetDefinition && first.Sheet is null && last.Sheet is null && first.FixedAxes && last.FixedAxes)
-        { return "!" + (range ? first.Address + ":" + last.Address : first.Address); }
+        {
+            RecordRange(first, last, null);
+            return "!" + (range ? first.Address + ":" + last.Address : first.Address);
+        }
         if (baseAddress is null)
         { context.Invalid("A relative named expression/range requires a base-cell address."); }
         if (nameBase is null)
@@ -62,6 +77,7 @@ internal sealed partial class OpenFormula
         if (lastSheet is null) { return null; }
         if (!string.Equals(firstSheet, lastSheet, StringComparison.OrdinalIgnoreCase))
         { return UnsupportedReference("Relative named ranges crossing worksheets have no implemented native reference mapping."); }
+        RecordRange(first, last, origin);
         if (validationOffsetList)
         { return BindValidationOffsetReference(first.FixedSheet ? first.Sheet : null, ValidationOffset(first, origin), ValidationOffset(last, origin)); }
         if ((validationDateExpression || offsetDefinition) && firstSheet == "!")
@@ -80,6 +96,15 @@ internal sealed partial class OpenFormula
         var useCallerCoordinates = validationDateExpression || offsetDefinition;
         var start = NameEndpoint(first, origin, firstSheet, useCallerCoordinates);
         return range ? start + ":" + NameEndpoint(last, origin, lastSheet, useCallerCoordinates) : start;
+
+        void RecordRange(ReferenceEnd start, ReferenceEnd end, ReferenceEnd? basis)
+        {
+            if (!validationRange)
+            {
+                relativeNamedRange = (tokens.Count,
+                    new(start.FixedSheet ? start.Sheet : null, ValidationOffset(start, basis), ValidationOffset(end, basis)));
+            }
+        }
     }
 
     private static string BoundNamedOffsetAddress(string address, LocalValidationOffset first, LocalValidationOffset? last,
