@@ -1133,55 +1133,48 @@ within that profile.
 
 ### Validation
 
-Rules cover filled, blank, repeated and covered cells. Whole, decimal,
-date, time and text-length constraints accept six comparisons, inclusive
-between, not-between and prompt-only rules. Plain messages, dropdowns
-and stop/warning/information actions survive. Blanks default to allowed.
-Prompts and errors default to hidden. Existing values and caches survive,
-including invalid entries.
+Rules apply to filled, blank, repeated and covered cells. Whole, decimal,
+date, time and text-length rules support six comparisons, inclusive between,
+not-between and prompt-only validation. Plain messages, dropdowns and
+stop/warning/information actions are preserved. By default, blanks are allowed
+and prompts and errors are hidden. Stored values and caches retain invalid entries.
 
 | Rule | Supported inputs and limits |
 | --- | --- |
 | Literal bounds | Decimals keep XML spelling. Dates before 1900-03-01 (serial 61) need loss permission. Fractional days and multi-day times survive. The early-calendar guard applies. |
-| Literal lists | Very hidden sheets and names preserve order, duplicates, empty and formula-like text, punctuation and Unicode. Only used lists get collision-free helpers. Up to 1,048,576 items of 32,767 UTF-16 units each. |
+| Literal lists | Used lists get collision-free, very hidden sheets and names. They preserve order, duplicates, empty and formula-like text, punctuation and Unicode. Limit of 1,048,576 items at 32,767 UTF-16 units each. |
 | Live lists | One area or supported name, including relative, whole-axis and cross-sheet references. A cell or vector uses an inline range when it fits. Named lists with blanks can bypass Excel membership checks. |
 | Live bounds | One cell, supported name or scalar expression. Dates and rolling clock bounds need the default epoch. Date expressions rebase local references and accept either bound order. Excel can store edited January/February 1900 dates as raw numbers. Readers can differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | `is-true-formula` accepts scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. Blank acceptance is part of the expression, with native `allowBlank` off. Blank-only constraints use a custom rule. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
-Direct rectangular sources use hidden worksheet formulas to project the
-live values in row-major order. They need automatic calculation, a
-`TOCOL`-capable editor and a result that fits one XLSX column per binding.
-Dropdowns display projected numbers in General format. Copies within the same
-worksheet use the destination coordinates when an existing projection covers the
-full source range. An uncovered source range returns `#REF!`.
+Rectangular lists flatten live values in row order on hidden sheets. Each list
+must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
+display projected numbers in General format. Copies within a worksheet follow the
+destination when an existing projection covers the full source. Uncovered
+sources return `#REF!`. Cross-sheet copies can retain the original source sheet.
 
-Computed lists accept `OFFSET` with one fixed dimension of one, and `INDEX`,
-`IF` and `CHOOSE` that return a cell, vector or direct rectangle. All three
-accept caller-relative rectangles and use the projection above.
-Each binding sheet has its own selector name. Relative selector inputs and
+Computed lists support `OFFSET` when one dimension is fixed at one. `INDEX`,
+`IF` and `CHOOSE` can return a cell, vector or caller-relative rectangle.
+Selector names are scoped to the sheet carrying the rule. Relative inputs and
 `INDEX` positions follow the validated cell. `OFFSET` anchors and one-axis
-`INDEX` selections can retain editable ranges and aliases. Unqualified names
-resolve from the rule's base sheet.
+`INDEX` results can retain editable ranges and aliases.
 
-Each selector list or inline `OFFSET` position or size can use one `LET`
-scope. Projected `INDEX` uses a separate scope for each computed position.
-Inline `LET` arguments with relative coordinates on a fixed sheet need loss
-permission. An out-of-grid rectangular branch returns `#REF!` when selected.
-Other out-of-grid bindings may need loss permission.
+Each selector list, inline `OFFSET` position or size, and computed projected
+`INDEX` position can use one `LET` scope. Relative coordinates on fixed sheets
+inside inline `LET` need loss permission. A selected out-of-grid rectangle returns
+`#REF!`. Other out-of-grid bindings may need loss permission.
 
-Typed rules also encode blank behavior.
-Explicit bases name existing cells and sheets. The default is A1 on the first
-source sheet. Unqualified areas follow the caller. Names resolve on the base
-sheet with live caller coordinates. Undefined names and sheets stay unresolved.
-Invalid bases fail. Relative sheet displacement and multi-sheet areas
-require loss permission.
+The default base is A1 on the first source sheet. Explicit bases must name
+existing cells and sheets. Unqualified areas follow the caller. Names resolve
+on the base sheet and use caller coordinates. Undefined names and sheets stay
+unresolved. Relative sheet displacement and multi-sheet areas require loss permission.
 
 Sorted dropdowns keep authored order with a warning. Other unsupported rules
-are omitted with binding diagnostics. Rich messages and macros require loss
-permission. Limits in UTF-16 units are 32 for titles, 255 for prompts or
-numeric operands, 224 for errors and 8,192 for formulas. Adjacent bindings
-share rectangles, including full-grid blank rules. Missing or duplicate IDs,
-invalid flags and late definitions fail.
+are omitted with binding diagnostics. Rich messages and macros need loss
+permission. UTF-16 limits are 32 for titles, 255 for prompts and numeric
+operands, 224 for errors and 8,192 for formulas. Adjacent bindings share
+rectangles, including full-grid blank rules. Missing or duplicate IDs, invalid
+flags and late definitions fail.
 
 ### Filters
 
@@ -1192,10 +1185,10 @@ empty/nonempty and text selections. Literal wildcards are escaped.
 Fields combine with AND. A field accepts two same-type comparisons or OR text
 selections. Selection items override condition attributes.
 
-Unsupported predicates are omitted as a whole. Requested buttons can survive.
-This applies to cross-column OR, excess clauses, case-sensitive text, regex,
-ranking, advanced or copy filtering, deduplication, extra ranges and headerless
-or column filtering. Sorting, connections and subtotals have separate diagnostics.
+Cross-column OR, excess clauses, case-sensitive text, regex, ranking, advanced
+or copy filtering, deduplication, extra ranges and headerless or column filtering
+need loss permission. Unsupported predicates are omitted as a whole. Requested
+buttons can survive. Sorting, connections and subtotals have separate diagnostics.
 Fields accept text or float/percentage/currency caches. Mixed, temporal,
 Boolean, error and merged domains require loss permission.
 
