@@ -91,7 +91,7 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
-    [InlineData("INDEX([.$A$1:.$B$2];0;IF([.$E$1]>0;1;0))", "one row or column")]
+    [InlineData("INDEX([.A$1:.B$2];0;IF([.$E$1]>0;1;0))", "one row or column")]
     [InlineData("IF([.$E$1]>0;[.A$1:.B$2];[.$A$1:.$A$2])", "one row or column")]
     [InlineData("INDEX([.$A$1:.$A$2];IF([.$E$1:.$E$2]>0;1;2);0)", "scalar positions")]
     public async Task ListSelectorsReportUnmappedShapes(string expression, string reason)
@@ -133,6 +133,60 @@ public sealed class SpreadsheetValidationSourceTests
         var projection = Assert.Single(helper.Descendants(S + "f"));
         Assert.Equal("A1:A4", (string?)projection.Attribute("ref"));
         Assert.Equal("_xlfn.TOCOL(IF(ISBLANK('Other'!$A$1:$B$2),\"\",'Other'!$A$1:$B$2))", projection.Value);
+    }
+
+    [Theory]
+    [InlineData("INDEX([$Other.$A$1:.$B$2])", 0)]
+    [InlineData("INDEX([$Other.$A$1:.$B$2];[.$E$1])", 1)]
+    [InlineData("INDEX([$Other.$A$1:.$B$2];[.E$1];[.$F$1];[.$G$1])", 3)]
+    public async Task RectangularIndexKeepsEachPositionInOneScopedName(string source, int positionCount)
+    {
+        using var input = Source(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+        Assert.Equal(positionCount + 1, names.Length);
+        var selector = names[^1];
+        Assert.All(names, name => Assert.Equal("0", (string?)name.Attribute("localSheetId")));
+        Assert.Contains("'_OdsOoxValidation'!$A$1:$A$4", selector.Value, StringComparison.Ordinal);
+        Assert.Contains("INDEX('Other'!$A$1:$B$2,", selector.Value, StringComparison.Ordinal);
+        foreach (var name in names[..^1])
+        {
+            Assert.StartsWith("_xlfn.LET(", name.Value);
+            var qualified = "'Entry'!" + (string?)name.Attribute("name");
+            var uses = selector.Value.StartsWith("IF(" + qualified + "=1,", StringComparison.Ordinal) ? 1 : 2;
+            Assert.Equal(uses, selector.Value.Split(qualified, StringSplitOptions.None).Length - 1);
+        }
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal("'Entry'!" + (string?)selector.Attribute("name"), rule.Element(S + "formula1")?.Value);
+    }
+
+    [Fact]
+    public async Task NestedIndexUsesTheSameProjectionAsAnAdjacentBranch()
+    {
+        using var input = Source("IF([.$E$1]>0;INDEX([$Other.$A$1:.$B$2];[.$F$1];0);[$Other.$A$3:.$B$4])");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+        Assert.Equal(2, names.Length);
+        Assert.Contains("'_OdsOoxValidation'!$A$1:$A$4", names[1].Value, StringComparison.Ordinal);
+        Assert.Contains("'_OdsOoxValidation'!$A$5:$A$8", names[1].Value, StringComparison.Ordinal);
+        var projection = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "f"));
+        Assert.Equal("A1:A8", (string?)projection.Attribute("ref"));
+    }
+
+    [Fact]
+    public async Task IndexWithAnEmptyAreaPositionRetainsItsErrorWithoutAProjection()
+    {
+        using var input = Source("INDEX([$Other.$A$1:.$B$2];0;0;)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var name = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+        Assert.Equal("INDEX('Other'!$A$1:$B$2,0,0,#VALUE!)", name.Value);
+        Assert.Null(zip.GetEntry("xl/metadata.xml"));
     }
 
     [Theory]

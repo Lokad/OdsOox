@@ -52,14 +52,22 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
-    private string ProjectedSelectorFormula(ReferencedValidationSource source, IReadOnlyList<ValidationListRange> ranges,
+    private static string ProjectedPositionName(ReferencedValidationSource source, int index)
+        => source.Name + ".Position" + Invariant(index + 1);
+
+    private string ProjectedSelectorFormula(ReferencedValidationSource source, string expression, IReadOnlyList<ValidationListRange> ranges,
         int scope, SheetNames workbook)
     {
         var bands = projectedSelectors[(source, scope)];
-        if (source.Expression is not { } expression) { throw new InvalidOperationException("A projected list selector was not compiled."); }
         return formulas.BindProjectedListSelector(expression, index =>
         {
-            if (index < 0) { return ProjectionReference(bands[~index], ListAxis.Rows(ranges[~index]), workbook); }
+            if (index < 0)
+            {
+                var slot = ~index;
+                var item = slot / 2;
+                return slot % 2 == 0 ? ProjectionReference(bands[item], ListAxis.Rows(ranges[item]), workbook)
+                    : OpenFormula.QuoteSheet(workbook.Names[scope]) + "!" + ProjectedPositionName(source, item);
+            }
             if (source.OffsetRanges is not { } references) { throw new InvalidOperationException("A projected list selector has an unresolved reference."); }
             var reference = references[index];
             // Excel can reject reference branches when a named selector reads a

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Lokad.OdsOox;
@@ -8,7 +9,10 @@ internal sealed partial class OpenFormula
     {
         public ValidationListRange? Projection { get; init; }
     }
-    private sealed record OffsetChoice(string Function, string Selector, OffsetOperand[] Branches);
+    private sealed record OffsetChoice(string Function, string Selector, OffsetOperand[] Branches)
+    {
+        public ValidationListRange? IndexProjection { get; init; }
+    }
 
     private bool InOffsetReferenceOperand()
     {
@@ -33,9 +37,28 @@ internal sealed partial class OpenFormula
             if (arguments.Count is < 1 or > 4 || arguments[0].Start == arguments[0].End) { Invalid(); }
             if (ReadOffsetReference(arguments[0], allowList: true) is not { } source)
             { return UnsupportedReference($"An INDEX anchor for {role} requires worksheet references on one sheet."); }
-            // With two arguments both editors can select along a row vector.
-            // Adding an explicit column would make that a row lookup instead.
-            var positions = new string[arguments.Count == 1 ? 3 : arguments.Count];
+            // Zero positions can preserve an entire rectangle. A positive
+            // row or column selects at most one row or column, or errors.
+            call.VectorListReference = validationBareSelector && (IsVectorListReference(arguments[0])
+                || arguments.Count > 1 && IsPositiveListOrdinal(arguments[1])
+                || arguments.Count > 2 && IsPositiveListOrdinal(arguments[2]));
+            // A selector inside a reference argument must keep its original
+            // worksheet geometry for the operation that consumes it.
+            var projectedArea = validationBareSelector && !call.VectorListReference
+                && !frames.Any(static frame => frame.Mapped?.Name is "INDEX" or "OFFSET")
+                ? DirectListProjection(arguments[0]) : null;
+            if (projectedArea is not null && arguments.Count == 4
+                && (arguments[3].Start == arguments[3].End || TrySignedNumericLiteral(arguments[3], out var areaNumber)
+                    && areaNumber == Math.Truncate(areaNumber) && areaNumber != 1))
+            {
+                // A single reference has only area 1. Keep the native error
+                // without reserving a worksheet column for an unreachable list.
+                projectedArea = null;
+                call.VectorListReference = true;
+            }
+            // An explicit zero column selects a row from a rectangle. Retain
+            // the two-argument form for the existing row-vector path.
+            var positions = new string[arguments.Count == 1 || projectedArea is not null && arguments.Count == 2 ? 3 : arguments.Count];
             for (var index = 1; index < positions.Length; index++)
             {
                 if (index >= arguments.Count) { positions[index] = "0"; continue; }
@@ -45,18 +68,24 @@ internal sealed partial class OpenFormula
                 if (HasCalcArrayArgument(operand))
                 { return UnsupportedReference($"An INDEX anchor for {role} requires scalar positions."); }
                 positions[index] = OffsetSelectorOrdinal(call, operand, index,
-                    index == 2 ? short.MaxValue : int.MaxValue, index == 2 ? 16_385 : 1_048_577);
+                    index == 2 ? short.MaxValue : int.MaxValue, index == 2 ? 16_385 : 1_048_577, projectedArea is not null);
             }
-            // Zero positions can preserve an entire rectangle. A positive
-            // row or column selects at most one row or column, or errors.
-            call.VectorListReference = validationBareSelector && (IsVectorListReference(arguments[0])
-                || arguments.Count > 1 && IsPositiveListOrdinal(arguments[1])
-                || arguments.Count > 2 && IsPositiveListOrdinal(arguments[2]));
-            return WriteOffsetReference(call, source, reference =>
+            if (projectedArea is not null && positions.Skip(1).Any(HasMultipleOffsetScopes))
+            { return UnsupportedReference("A projected INDEX position with multiple LET scopes has no qualified native mapping."); }
+            var formula = WriteOffsetReference(call, source, reference =>
             {
                 positions[0] = reference;
                 return NativeCall(call.Name, positions);
             });
+            if (projectedArea is { } area)
+            {
+                // INDEX retains a native row, column or cell reference when at
+                // least one position is nonzero. Route its full rectangle to
+                // the worksheet column used by rectangular IF/CHOOSE branches.
+                call.ProjectedListChoice = new(call.Name, positions[0], positions.Skip(1).Select(position => new OffsetOperand(position, null)).ToArray())
+                { IndexProjection = area };
+            }
+            return formula;
         }
 
         if (call.Name == "IF" ? arguments.Count > 3 : arguments.Count < 2)
@@ -64,7 +93,7 @@ internal sealed partial class OpenFormula
         if (call.Name == "IF" && arguments.Count < 3 || arguments[0].Start == arguments[0].End || HasCalcArrayArgument(arguments[0]))
         { return UnsupportedReference($"A {call.Name} anchor for {role} requires a scalar selector and complete reference branches."); }
         var selector = call.Name == "CHOOSE"
-            ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count) : Argument(arguments[0]);
+            ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count, false) : Argument(arguments[0]);
         var branches = new OffsetOperand[arguments.Count - 1];
         var vector = validationBareSelector;
         for (var index = 1; index < arguments.Count; index++)
@@ -89,7 +118,7 @@ internal sealed partial class OpenFormula
         // Calc can replace a selected NA() with a generic type error when
         // an array-capable condition passes it into a reference argument.
         if (namedDefinition || hasErrorBranch) { call.OffsetChoice = choice; }
-        return RenderOffsetChoice(choice, null);
+        return RenderOffsetChoice(choice, null, null);
     }
 
     private OffsetChoice? ProjectListBranches(OffsetChoice choice, List<(int Start, int End)> arguments)
@@ -103,11 +132,18 @@ internal sealed partial class OpenFormula
             if (last != first + 1) { return null; }
             var token = tokens[first];
             if (token.ProjectedListChoice is { } nested) { branches[index - 1] = new(null, nested); }
-            else if (token.Area is { } area && area.First.FixedAxes && area.Last.FixedAxes)
-            { branches[index - 1] = new() { Projection = ListGeometry(area) }; }
+            else if (DirectListProjection(arguments[index]) is { } area)
+            { branches[index - 1] = new() { Projection = area }; }
             else { return null; }
         }
         return choice with { Branches = branches };
+    }
+
+    private ValidationListRange? DirectListProjection((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        return last == first + 1 && tokens[first].Area is { } area && area.First.FixedAxes && area.Last.FixedAxes
+            ? ListGeometry(area) : null;
     }
 
     private bool IsVectorListReference((int Start, int End) argument)
@@ -131,7 +167,7 @@ internal sealed partial class OpenFormula
         var length = 0L;
         var mapped = Map(input);
         call.OffsetChoice = mapped.Choice;
-        return mapped.Choice is { } selection ? RenderOffsetChoice(selection, null) : Formula(mapped);
+        return mapped.Choice is { } selection ? RenderOffsetChoice(selection, null, null) : Formula(mapped);
 
         OffsetOperand Map(OffsetOperand operand)
         {
@@ -156,14 +192,27 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string RenderOffsetChoice(OffsetChoice choice, Func<ValidationListRange, string>? project)
+    private string RenderOffsetChoice(OffsetChoice choice, Func<ValidationListRange, string>? project,
+        Func<string, string>? namePosition)
     {
         var text = new StringBuilder();
         Append(choice);
+        CheckLength();
         return text.ToString();
 
         void Append(OffsetChoice selection)
         {
+            if (selection.IndexProjection is { } area && project is not null && namePosition is not null)
+            {
+                var row = Position(Formula(selection.Branches[0]), namePosition);
+                var column = Position(Formula(selection.Branches[1]), namePosition);
+                var areaNumber = selection.Branches.Length == 3 ? Position(Formula(selection.Branches[2]), namePosition) : "1";
+                if (areaNumber != "1") { text.Append("IF(").Append(areaNumber).Append("=1,"); }
+                text.Append("IF(AND(").Append(row).Append("=0,").Append(column).Append("=0),").Append(project(area))
+                    .Append(",INDEX(").Append(selection.Selector).Append(',').Append(row).Append(',').Append(column).Append("))");
+                if (areaNumber != "1") { text.Append(",NA())"); }
+                return;
+            }
             text.Append(selection.Function).Append('(').Append(selection.Selector);
             foreach (var branch in selection.Branches)
             {
@@ -172,28 +221,41 @@ internal sealed partial class OpenFormula
                 if (project is not null && branch.Projection is { } range) { text.Append(project(range)); }
                 else if (branch.Choice is { } nested) { Append(nested); }
                 else { text.Append(Formula(branch)); }
-                if (text.Length + 1 > MaxFormulaLength)
-                { Limit("A translated OFFSET selector exceeds the XLSX 8192-character bound."); }
+                CheckLength();
             }
             text.Append(')');
         }
+
+        void CheckLength()
+        {
+            if (text.Length > MaxFormulaLength) { Limit("A translated OFFSET selector exceeds the XLSX 8192-character bound."); }
+        }
+
+        static string Position(string expression, Func<string, string> define)
+            => int.TryParse(expression, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _) || expression == "#VALUE!"
+                ? expression : define(expression);
     }
 
     private static string Formula(OffsetOperand operand)
         => operand.Formula ?? throw new InvalidOperationException("An OFFSET reference has no expression.");
 
-    private string OffsetSelectorOrdinal(MappedCall call, (int Start, int End) argument, int slot, int maximum, int bound)
+    private string OffsetSelectorOrdinal(MappedCall call, (int Start, int End) argument, int slot, int maximum, int bound, bool shareCalculations)
     {
         var text = Argument(argument);
         if (TrySignedNumericLiteral(argument, out var literal) && literal == Math.Truncate(literal))
         { return literal > maximum ? "#VALUE!" : text; }
 
         LetScope? scope = null;
-        if (text.Contains(LetOpen, StringComparison.Ordinal))
+        var nestedScope = text.Contains(LetOpen, StringComparison.Ordinal);
+        if (shareCalculations || nestedScope)
         {
             scope = new(CalendarPrefix(call, "_xlpm.os." + Dimension(slot) + ".", nested: true), false);
-            text = BindOffsetInput(scope, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument), text);
-            usesOffsetArgumentScope = true;
+            if (nestedScope)
+            {
+                text = BindOffsetInput(scope, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument), text);
+                usesOffsetArgumentScope |= !shareCalculations;
+            }
+            else { text = scope.Bind("input", text); }
         }
         var knownNumeric = IsNumericOperand(argument);
         var numeric = knownNumeric ? $"({text})" : OffsetLogicals(text, $"({text})*1");
