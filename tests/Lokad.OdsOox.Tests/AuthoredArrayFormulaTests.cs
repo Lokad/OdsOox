@@ -70,11 +70,11 @@ public sealed class AuthoredArrayFormulaTests
     }
 
     [Theory]
-    [InlineData("COM.MICROSOFT.XLOOKUP(2;[.B5:.B7];[.D5:.F7])", "_xlfn.XLOOKUP(2,B5:B7,D5:F7)", 3, 1, "A1:C1", true)]
-    [InlineData("COM.MICROSOFT.XLOOKUP(2;[.B5:.D5];[.B6:.D8];;0;-1)", "_xlfn.XLOOKUP(2,B5:D5,B6:D8,,0,-1)", 1, 3, "A1:A3", true)]
-    [InlineData("IF(TRUE();COM.MICROSOFT.XLOOKUP(2;[.B5];[.C5:.E5]);0)", "IF(TRUE(),_xlfn.XLOOKUP(2,B5,C5:E5),0)", 3, 1, "A1:C1", true)]
-    [InlineData("COUNTA(COM.MICROSOFT.XLOOKUP(2;[.B5:.B7];[.D5:.F7]))", "COUNTA(_xlfn.XLOOKUP(2,B5:B7,D5:F7))", 1, 1, "A1", false)]
-    public async Task LookupRectanglesKeepTheAuthoredSpanAndMaterializeOnlyAtOutput(string source, string native,
+    [InlineData("COM.MICROSOFT.XLOOKUP(2;[.B5:.B7];[.D5:.F7])", "B5:B7", "D5:F7", 3, 1, "A1:C1", true)]
+    [InlineData("COM.MICROSOFT.XLOOKUP(2;[.B5:.D5];[.B6:.D8];;0;-1)", "B5:D5", "B6:D8", 1, 3, "A1:A3", true)]
+    [InlineData("IF(TRUE();COM.MICROSOFT.XLOOKUP(2;[.B5];[.C5:.E5]);0)", "B5", "C5:E5", 3, 1, "A1:C1", true)]
+    [InlineData("COUNTA(COM.MICROSOFT.XLOOKUP(2;[.B5:.B7];[.D5:.F7]))", "B5:B7", "D5:F7", 1, 1, "A1", false)]
+    public async Task LookupRectanglesKeepTheAuthoredSpanAndMaterializeOnlyAtOutput(string source, string search, string result,
         int columns, int rows, string span, bool materialize)
     {
         using var input = Sheet(Row(Cell($"""
@@ -88,9 +88,31 @@ public sealed class AuthoredArrayFormulaTests
             Assert.Equal("array", (string?)formula.Attribute("t"));
             Assert.Equal(span, (string?)formula.Attribute("ref"));
             Assert.Equal("23", cell.Element(S + "v")?.Value);
-            Assert.Equal(materialize
-                ? $"_xlfn.LET(_xlpm.lookup.values,{native},IF(ISLOGICAL(_xlpm.lookup.values),--_xlpm.lookup.values,_xlpm.lookup.values))"
-                : native, formula.Value);
+            Assert.Contains($",_xlfn.SEQUENCE(ROWS({search}),COLUMNS({search}),1,1),{result})", formula.Value, StringComparison.Ordinal);
+            if (materialize)
+            {
+                Assert.StartsWith("_xlfn.LET(_xlpm.lookup.values,", formula.Value, StringComparison.Ordinal);
+                Assert.EndsWith(",IF(ISLOGICAL(_xlpm.lookup.values),--_xlpm.lookup.values,_xlpm.lookup.values))",
+                    formula.Value, StringComparison.Ordinal);
+            }
+            else { Assert.StartsWith("COUNTA(_xlfn.XLOOKUP(", formula.Value, StringComparison.Ordinal); }
+        });
+    }
+
+    [Theory]
+    [InlineData("IF([.D1];COM.MICROSOFT.XLOOKUP(1.5;[.B5:.D5];[.B6:.D8];;-1;-1);FALSE())", 3, 1)]
+    [InlineData("COM.MICROSOFT.XMATCH(1.5;[.B5:.D5];-1;-1)", 1, 0)]
+    public async Task AuthoredNearestLookupsKeepPositionsAvailableToTheOuterFormula(string source, int rows, int scopes)
+    {
+        using var input = Sheet(Row(Cell($"""
+            table:formula="of:={source}" table:number-matrix-columns-spanned="1"
+            table:number-matrix-rows-spanned="{rows}"
+            """)));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formula = Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(S + "f")!.Value;
+            Assert.Contains("CHOOSE({1,2},", formula, StringComparison.Ordinal);
+            Assert.Equal(scopes + 1, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
         });
     }
 

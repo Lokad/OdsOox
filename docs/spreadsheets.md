@@ -854,18 +854,20 @@ be declared on that sheet. Keys and fallbacks accept names bound to one fixed
 cell. A blank cell used as the key searches for empty text. An omitted `XLOOKUP`
 key searches for blank cells.
 
-Outside authored arrays, numeric and logical values share a match class for
-literal keys, scalar key references and numeric reductions. For linear nearest
-searches, a later blank can take precedence over a nearest number. Binary
-searches skip blanks. Generated numeric formulas scan the vector in every mode.
-Authored arrays use the editor's native lookup modes. Text-key matching and
-computed error keys can differ between editors.
+Numeric and logical values share a match class for literal keys, scalar key
+references and numeric reductions. For linear nearest searches, a later blank
+can take precedence over a nearest number. Binary searches skip blanks.
+Generated numeric formulas scan the vector in every mode. Text-key matching
+and computed error keys can differ between editors. Calc 26.8 can miss a
+present key or return a value outside the nearest-match bound in a sorted
+horizontal binary search.
 For a key cell containing an error, `XLOOKUP` uses zero to decide whether to
 keep the key error or use the supplied fallback.
 
 `XLOOKUP` can return a row or column inside an authored array. Its bounded return
 area must match the search vector along the lookup axis. A single search cell uses
 the vertical axis. Selected logicals become numbers in multi-value array results.
+Numeric reductions used as authored array keys can be evaluated more than once.
 
 Legacy lookups require loss permission for approximate or dynamic lookup,
 whole axes, 3-D areas, named lookup definitions and keys needing numeric,

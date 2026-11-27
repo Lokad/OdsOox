@@ -162,7 +162,7 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
             Assert.EndsWith(",_xlfn.SEQUENCE(ROWS(kEyS),COLUMNS(kEyS),1,1),'Lists'!$B$6:$B$7)", formulas[0].Value, StringComparison.Ordinal);
             Assert.Contains("_xlfn.SEQUENCE(ROWS('Lists'!Keys),COLUMNS('Lists'!Keys),1,1)", formulas[1].Value, StringComparison.Ordinal);
             Assert.Contains("_xlfn.SEQUENCE(ROWS('Other Lists'!Keys),COLUMNS('Other Lists'!Keys),1,1)", formulas[2].Value, StringComparison.Ordinal);
-            Assert.Contains("_xlfn.XLOOKUP(2,Pairs,Choices)", formulas[3].Value, StringComparison.Ordinal);
+            Assert.Contains(",_xlfn.SEQUENCE(ROWS(Pairs),COLUMNS(Pairs),1,1),Choices)", formulas[3].Value, StringComparison.Ordinal);
             Assert.Equal("D1:E1", (string?)formulas[3].Attribute("ref"));
             Assert.StartsWith("IF(OR(ISNUMBER('Lists'!KeyCell),ISLOGICAL('Lists'!KeyCell)),", formulas[4].Value, StringComparison.Ordinal);
             Assert.Contains("IF(IF(ISERROR('Lists'!KeyCell),NOT(ISNUMBER(_xlfn.AGGREGATE(14,6,1/(((ISNUMBER(Keys)+ISLOGICAL(Keys))>0)*(Keys*1=(0))),1))),FALSE()),", formulas[4].Value, StringComparison.Ordinal);

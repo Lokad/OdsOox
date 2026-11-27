@@ -584,7 +584,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= validationBareSelector && function is "IF" or "CHOOSE";
                 composedBranch |= authoredArray && function is "IF" or "IFERROR" or "CHOOSE"
                     && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
-                composedBranch |= !authoredArray && function is "ROW" or "COLUMN"
+                composedBranch |= function is "ROW" or "COLUMN"
                     && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
