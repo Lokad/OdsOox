@@ -19,14 +19,21 @@ internal sealed partial class OpenFormula
         if (!LiteralMode(firstMode + 1, 1, out var search) || search is not (-2 or -1 or 1 or 2))
         { return UnsupportedReference("Extended lookup search mode requires a literal -2, -1, 1 or 2."); }
 
-        var keys = Extent(1);
+        var keys = Extent(1, vector: true);
         if (keys is null) { return null; }
         if (lookup)
         {
-            var results = Extent(2);
+            var results = Extent(2, vector: !authoredArray);
             if (results is null) { return null; }
-            if (keys != results)
-            { return UnsupportedReference("XLOOKUP requires search and return vectors with the same dimensions."); }
+            // Calc treats a single search cell as a column. Only an authored
+            // array declares where the extra return values belong.
+            var aligned = keys.Value.Columns == 1 ? keys.Value.Rows == results.Value.Rows : keys.Value.Columns == results.Value.Columns;
+            if (keys != results && (!authoredArray || !aligned))
+            {
+                return UnsupportedReference(authoredArray ? "An XLOOKUP array requires matching lookup-axis lengths."
+                    : "XLOOKUP requires search and return vectors with the same dimensions.");
+            }
+            call.LookupArrayResult = keys != results;
         }
         return FutureCall(lookup ? "XLOOKUP" : "XMATCH", call.Arguments.Select(Argument));
 
@@ -38,17 +45,24 @@ internal sealed partial class OpenFormula
             return index >= count || Empty(index) || TryNumericLiteral(call.Arguments[index], out value);
         }
 
-        (int Rows, int Columns)? Extent(int index)
+        (int Rows, int Columns)? Extent(int index, bool vector)
         {
             var (start, end) = Unwrap(call.Arguments[index]);
             if (end != start + 1 || tokens[start].Area is not { First.Shape: 0, Last.Shape: 0 } area || !SameWorksheet(area)
-                || area.First.Row != area.Last.Row && area.First.Column != area.Last.Column)
+                || vector && area.First.Row != area.Last.Row && area.First.Column != area.Last.Column)
             {
-                UnsupportedReference("Extended lookup ranges require one bounded worksheet row or column.");
+                UnsupportedReference(vector ? "Extended lookup ranges require one bounded worksheet row or column."
+                    : "XLOOKUP returns require a bounded worksheet cell area.");
                 return null;
             }
             return (Math.Abs(area.Last.Row - area.First.Row) + 1, Math.Abs(area.Last.Column - area.First.Column) + 1);
         }
+    }
+
+    private bool ReturnsLookupArray((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start].LookupArrayResult;
     }
 
     private static bool IsExtendedLookupVector(MappedCall call) => call.Name switch

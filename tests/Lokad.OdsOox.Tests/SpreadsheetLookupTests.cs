@@ -31,6 +31,7 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     [InlineData("XMATCH(1+[.C1:.C2];[.B1:.B2])", "keys and fallbacks require scalar values")]
     [InlineData("XMATCH(KeyName;[.B1:.B2])", "named operands")]
     [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.D1])", "the same dimensions")]
+    [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.D2])", "one bounded worksheet row or column")]
     [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.C2];ABS([.D1:.D2]))", "keys and fallbacks require scalar values")]
     public async Task UnsupportedLookupUsesTheSourceCacheOnlyWithLossPermission(string formula, string diagnostic)
     {

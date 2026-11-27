@@ -108,6 +108,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             && source.AsSpan(position).IndexOfAny('=', '<', '>') >= 0;
         bool? hasPowerSyntax = null;
         bool? hasOffsetSyntax = null;
+        bool? hasLookupSyntax = null;
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
         bool? hasComposedTextSyntax = null;
@@ -580,6 +581,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasIndexSyntax ??= source.Contains("INDEX(", StringComparison.OrdinalIgnoreCase));
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
                 composedBranch |= validationBareSelector && function is "IF" or "CHOOSE";
+                composedBranch |= authoredArray && function is "IF" or "IFERROR" or "CHOOSE"
+                    && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
                 composedBranch |= function == "CHOOSE" && InFindOperand();
@@ -710,7 +713,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
         CellFormula? Complete(CellFormula converted)
         {
-            if (authoredArray) { converted = converted with { Expression = PreserveOffsetArrayResult(converted.Expression) }; }
+            if (authoredArray) { converted = converted with { Expression = PreserveReferenceArrayResult(converted.Expression) }; }
             if (usesOffsetArgumentScope && HasMultipleOffsetScopes(converted.Expression))
             { return Unsupported("OFFSET with multiple generated formula scopes has no qualified XLSX mapping."); }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
@@ -1118,6 +1121,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ScalarCell { get; init; }
         public bool MayReturnReference { get; init; }
         public bool OffsetReference { get; init; }
+        public bool LookupArrayResult { get; init; }
         public bool OffsetArrayPredicate { get; init; }
         public OffsetChoice? OffsetChoice { get; init; }
         public OffsetChoice? ProjectedListChoice { get; init; }

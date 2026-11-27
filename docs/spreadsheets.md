@@ -846,7 +846,11 @@ can count them twice.
 | --- | --- |
 | `MATCH`, `VLOOKUP`, `HLOOKUP` | Explicit exact mode, bounded rectangles and literal numeric, logical or text keys. `MATCH` takes a row, column or cell. Single-cell arrays choose the first typed match and retain blank, empty-string, logical and error results through composition and repetition. Numbers and logicals share a match class. Text matches text. |
 | `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
-| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Live keys, bounded vectors and equal search/return dimensions for `XLOOKUP`. Exact or nearest matches use literal forward, reverse or binary mode. Binary search needs sorted keys. Wildcards, regex, named vectors and spills need loss permission. |
+| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Live scalar keys and bounded search vectors. Exact or nearest matches use literal forward, reverse or binary mode. Binary search needs sorted keys. Wildcards, regex and named vectors need loss permission. |
+
+`XLOOKUP` can return a row or column inside an authored array. Its bounded return
+area must match the search vector along the lookup axis. A single search cell uses
+the vertical axis. Selected logicals become numbers in multi-value array results.
 
 Legacy lookups require loss permission for approximate or dynamic lookup,
 whole axes, 3-D areas, named lookup definitions and keys needing numeric,

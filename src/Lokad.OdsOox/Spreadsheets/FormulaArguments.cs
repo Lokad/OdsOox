@@ -16,6 +16,7 @@ internal sealed partial class OpenFormula
         public bool FinanceIndex { get; init; }
         public bool OffsetSelector { get; init; }
         public bool OffsetArrayPredicate { get; set; }
+        public bool LookupArrayResult { get; set; }
         public OffsetChoice? OffsetChoice { get; set; }
         public OffsetChoice? ProjectedListChoice { get; set; }
         public bool VectorListReference { get; set; }
@@ -207,6 +208,12 @@ internal sealed partial class OpenFormula
             && call.Name is not ("SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK"
                 or "PRODUCT" or "SUMSQ" or "SUMPRODUCT" or "ROWS" or "COLUMNS" or "TYPE" or "MDETERM")
             && extent != (1, 1) && call.Arguments.Any(HasCalcArrayArgument);
+        var lookupArrayResult = call.LookupArrayResult || authoredArray && call.Name switch
+        {
+            "IF" or "CHOOSE" => call.Arguments.Skip(1).Any(ReturnsLookupArray),
+            "IFERROR" or "IFNA" => call.Arguments.Any(ReturnsLookupArray),
+            _ => false
+        };
         var branchValues = valueIndex || call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
             && frames.Exists(static frame => frame.Mapped?.Name is HStack or VStack or ToCol or ToRow or WrapCols or WrapRows)
             && call.Arguments.Count >= 2 && call.Arguments.Skip(call.Name is "IF" or "CHOOSE" ? 1 : 0).All(ArrayOperandProducesValues);
@@ -251,7 +258,7 @@ internal sealed partial class OpenFormula
             || regexChoices is not null
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate
-            || positiveListOrdinal || call.VectorListReference)
+            || positiveListOrdinal || call.VectorListReference || lookupArrayResult)
         {
             tokens[^1] = tokens[^1] with
             {
@@ -266,6 +273,7 @@ internal sealed partial class OpenFormula
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest,
                 OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice,
                 OffsetArrayPredicate = call.OffsetArrayPredicate,
+                LookupArrayResult = lookupArrayResult,
                 VectorListReference = call.VectorListReference, PositiveListOrdinal = positiveListOrdinal,
                 ProjectedListChoice = call.ProjectedListChoice
             };

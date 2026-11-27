@@ -169,26 +169,6 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string PreserveOffsetArrayResult(string expression)
-    {
-        var (first, last) = Unwrap((0, tokens.Count));
-        if (last != first + 1) { return expression; }
-        var token = tokens[first];
-        // Calc stores the selected logical values of an authored matrix as
-        // numbers. Apply that conversion only at the result boundary.
-        if (token.OffsetArrayPredicate) { expression = $"1*({expression})"; }
-        else if (token.OffsetReference)
-        {
-            var scope = new LetScope("_xlpm.oa.", false);
-            var values = scope.Bind("values", expression);
-            expression = scope.Finish($"IF(ISLOGICAL({values}),{values}*1,{values})", logical: false, out _);
-        }
-        else { return expression; }
-        if (expression.Length > MaxFormulaLength) { Limit("An OFFSET array result exceeds the XLSX 8192-character bound."); }
-        CheckNesting(expression, "OFFSET array result");
-        return expression;
-    }
-
     private string BindOffsetInput(LetScope scope, LetOperand? operand, string text)
     {
         if (operand is { } generated)

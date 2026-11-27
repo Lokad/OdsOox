@@ -62,6 +62,28 @@ internal sealed partial class OpenFormula
 
     private static string NumericLogicals(string operand) => $"IF(ISLOGICAL({operand}),--{operand},{operand})";
 
+    private string PreserveReferenceArrayResult(string expression)
+    {
+        var (first, last) = Unwrap((0, tokens.Count));
+        if (last != first + 1) { return expression; }
+        var token = tokens[first];
+        var kind = token.LookupArrayResult ? "XLOOKUP" : "OFFSET";
+        // Calc stores selected logicals as numbers in an authored matrix.
+        // Keep the reference available to functions inside the formula.
+        if (token.OffsetArrayPredicate) { expression = $"1*({expression})"; }
+        else if (token.OffsetReference || token.LookupArrayResult)
+        {
+            var scope = new LetScope(token.LookupArrayResult ? "_xlpm.lookup." : "_xlpm.oa.", false);
+            var values = scope.Bind("values", expression);
+            var result = token.LookupArrayResult ? NumericLogicals(values) : $"IF(ISLOGICAL({values}),{values}*1,{values})";
+            expression = scope.Finish(result, logical: false, out _);
+        }
+        else { return expression; }
+        if (expression.Length > MaxFormulaLength) { Limit($"An {kind} array result exceeds the XLSX 8192-character bound."); }
+        CheckNesting(expression, kind + " array result");
+        return expression;
+    }
+
     private bool ArrayOperandProducesValues((int Start, int End) argument)
     {
         if (ProducesValues(argument)) { return true; }

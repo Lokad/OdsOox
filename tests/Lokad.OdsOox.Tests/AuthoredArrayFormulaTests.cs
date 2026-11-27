@@ -69,6 +69,43 @@ public sealed class AuthoredArrayFormulaTests
         });
     }
 
+    [Theory]
+    [InlineData("COM.MICROSOFT.XLOOKUP(2;[.B5:.B7];[.D5:.F7])", "_xlfn.XLOOKUP(2,B5:B7,D5:F7)", 3, 1, "A1:C1", true)]
+    [InlineData("COM.MICROSOFT.XLOOKUP(2;[.B5:.D5];[.B6:.D8];;0;-1)", "_xlfn.XLOOKUP(2,B5:D5,B6:D8,,0,-1)", 1, 3, "A1:A3", true)]
+    [InlineData("IF(TRUE();COM.MICROSOFT.XLOOKUP(2;[.B5];[.C5:.E5]);0)", "IF(TRUE(),_xlfn.XLOOKUP(2,B5,C5:E5),0)", 3, 1, "A1:C1", true)]
+    [InlineData("COUNTA(COM.MICROSOFT.XLOOKUP(2;[.B5:.B7];[.D5:.F7]))", "COUNTA(_xlfn.XLOOKUP(2,B5:B7,D5:F7))", 1, 1, "A1", false)]
+    public async Task LookupRectanglesKeepTheAuthoredSpanAndMaterializeOnlyAtOutput(string source, string native,
+        int columns, int rows, string span, bool materialize)
+    {
+        using var input = Sheet(Row(Cell($"""
+            table:formula="of:={source}" table:number-matrix-columns-spanned="{columns}"
+            table:number-matrix-rows-spanned="{rows}" office:value-type="float" office:value="23"
+            """)));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.Single(cell.Elements(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Equal(span, (string?)formula.Attribute("ref"));
+            Assert.Equal("23", cell.Element(S + "v")?.Value);
+            Assert.Equal(materialize
+                ? $"_xlfn.LET(_xlpm.lookup.values,{native},IF(ISLOGICAL(_xlpm.lookup.values),--_xlpm.lookup.values,_xlpm.lookup.values))"
+                : native, formula.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("[.B5:.B7]", "[.D5:.F8]")]
+    [InlineData("[.B5]", "[.D5:.D7]")]
+    public async Task ALookupArrayStillRequiresAnAlignedSearchAxis(string search, string result)
+    {
+        using var input = Sheet(Row(Cell($"""
+            table:formula="of:=COM.MICROSOFT.XLOOKUP(2;{search};{result})"
+            table:number-matrix-columns-spanned="3" table:number-matrix-rows-spanned="1"
+            """)));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
     [Fact]
     public async Task AuthoredOffsetRequiresScalarGeometry()
     {
