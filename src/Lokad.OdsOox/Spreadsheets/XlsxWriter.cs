@@ -57,7 +57,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await XlsxViewWriter.WorksheetAsync(writer, settings, name, index, rightToLeft, context).ConfigureAwait(false);
             await writeSheet(writer, hyperlinks, pictures, comments).ConfigureAwait(false);
             pictures.ResolveConnectors();
-            await validations.WriteAsync(writer, name).ConfigureAwait(false);
+            await validations.WriteAsync(writer, name, settings.AutomaticCalculation != false).ConfigureAwait(false);
             if (hyperlinks.Ranges.Count != 0)
             {
                 await writer.WriteStartElementAsync(null, "hyperlinks", Main).ConfigureAwait(false);
@@ -547,7 +547,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await WriteTextAsync(writer, area).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
-            if (formulas.HasCells || settings.AutomaticCalculation is not null)
+            if (formulas.HasCells || validations.HasRectangularProjections || settings.AutomaticCalculation is not null)
             {
                 var automatic = settings.AutomaticCalculation != false;
                 await writer.WriteStartElementAsync(null, "calcPr", Main).ConfigureAwait(false);
@@ -590,6 +590,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
         }).ConfigureAwait(false);
         await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, settings.GridColors, context).WriteAsync).ConfigureAwait(false);
+        if (validations.HasRectangularProjections)
+        { await WritePartAsync("xl/metadata.xml", SpreadsheetValidations.WriteProjectionMetadataAsync).ConfigureAwait(false); }
         foreach (var part in properties.Parts)
         {
             await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false);
@@ -606,6 +608,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await Relationship(writer, "rId" + Invariant(index), "worksheet", "worksheets/sheet" + Invariant(index) + ".xml").ConfigureAwait(false);
             }
             await Relationship(writer, "rIdStyles", "styles", "styles.xml").ConfigureAwait(false);
+            if (validations.HasRectangularProjections)
+            { await Relationship(writer, "rIdSheetMetadata", "sheetMetadata", "metadata.xml").ConfigureAwait(false); }
             if (theme is not null) { await DocumentTheme.WriteRelationshipAsync(writer).ConfigureAwait(false); }
             await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -640,6 +644,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Override("/xl/workbook.xml", "sheet").ConfigureAwait(false);
             await Override("/xl/styles.xml", "styles").ConfigureAwait(false);
+            if (validations.HasRectangularProjections) { await Override("/xl/metadata.xml", "sheetMetadata").ConfigureAwait(false); }
             await rdf.WriteContentTypesAsync(writer).ConfigureAwait(false);
             if (theme is not null) { await DocumentTheme.WriteContentTypeAsync(writer, "xl").ConfigureAwait(false); }
             foreach (var part in properties.Parts)

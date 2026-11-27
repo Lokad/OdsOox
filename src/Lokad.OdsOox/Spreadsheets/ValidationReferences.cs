@@ -7,6 +7,12 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
 {
     public bool UsesRangeSyntax => First != Last || First.FixedRow && First.Row == 0 || First.FixedColumn && First.Column == 0;
 
+    public bool IsVector => SameAxis(First.Row, First.FixedRow, Last.Row, Last.FixedRow)
+        || SameAxis(First.Column, First.FixedColumn, Last.Column, Last.FixedColumn);
+
+    private static bool SameAxis(int first, bool firstFixed, int last, bool lastFixed)
+        => first == last && firstFixed == lastFixed && (!firstFixed || first != 0);
+
     public bool Fits(ValidationRange binding) => FitsEndpoint(First, binding) && FitsEndpoint(Last, binding);
 
     public string? Address(string sheet, ValidationRange binding)
@@ -34,7 +40,7 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
 }
 internal readonly record struct CompiledValidationFormula(string Expression, bool UsesNumberCodePoints,
     WorksheetFormulaFeatures WorksheetFeatures, ValidationListRange? ListRange, IReadOnlyList<ValidationListRange>? OffsetRanges,
-    bool ScopedOffsetExpression);
+    bool ScopedOffsetExpression, ValidationListRange? RectangularList);
 internal readonly record struct ValidationGeometryName(string Name, string Expression);
 
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
@@ -42,6 +48,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public string? Expression { get; set; } = expression;
     public string? PendingExpression { get; set; }
     public ValidationListRange? ListRange { get; set; }
+    public ValidationListRange? RectangularList { get; set; }
     public IReadOnlyList<ValidationListRange>? OffsetRanges { get; set; }
     public IReadOnlyList<ValidationGeometryName>? OffsetGeometry { get; set; }
     public HashSet<int>? OffsetScopes { get; set; }
@@ -101,7 +108,7 @@ internal sealed partial class SpreadsheetValidations
         var identifier = body.Length is > 0 and <= 255 && body[0] != '[' ? body.ToString() : null;
         var named = predicateAllowEmpty is null && identifier is not null && OpenFormula.IsName(identifier);
         string? expression; string? baseSheet = null; string? pending = null;
-        ValidationListRange? listRange = null;
+        ValidationListRange? listRange = null, rectangularList = null;
         var scoped = named || kind == ValidationFormulaKind.OffsetList;
         if (scoped && !formulas.TryValidationBase(basis, out baseSheet)) { return null; }
         if (named)
@@ -119,6 +126,7 @@ internal sealed partial class SpreadsheetValidations
                 var compiled = formulas.CompileValidationFormula(body.ToString(), basis, kind, static (_, _) => null);
                 expression = compiled?.Expression;
                 listRange = compiled?.ListRange;
+                rectangularList = compiled?.RectangularList;
             }
             else { pending = body.ToString(); expression = null; }
         }
@@ -127,7 +135,7 @@ internal sealed partial class SpreadsheetValidations
         var name = "_OdsOox.ValidationRange" + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
         Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0) + (listRange?.Sheet?.Length ?? 0));
         var reference = new ReferencedValidationSource(name, expression, baseSheet, scoped, kind, predicateAllowEmpty)
-        { PendingExpression = pending, ListRange = listRange };
+        { PendingExpression = pending, ListRange = listRange, RectangularList = rectangularList };
         references.Add(reference);
         if (basis is not null && pending is not null) { CompilePendingExpression(reference, pending, basis); }
         return reference;
@@ -228,6 +236,7 @@ internal sealed partial class SpreadsheetValidations
         reference.UsesNumberCodePoints = compiled?.UsesNumberCodePoints == true;
         reference.WorksheetFeatures = compiled?.WorksheetFeatures ?? WorksheetFormulaFeatures.None;
         reference.ListRange = compiled?.ListRange;
+        reference.RectangularList = compiled?.RectangularList;
         reference.OffsetRanges = compiled?.OffsetRanges;
         reference.OffsetGeometry = geometry;
         reference.ScopedOffsetExpression = compiled?.ScopedOffsetExpression == true;
@@ -413,6 +422,11 @@ internal sealed partial class SpreadsheetValidations
             }
             yield return new(reference.Name, scope, expression);
         }
+        foreach (var projected in projectedNames.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            yield return new(projected.Name, projected.Scope, ProjectionReference(projected, workbook));
+        }
     }
 }
 
@@ -461,7 +475,8 @@ internal sealed partial class OpenFormula
                 context.Unsupported("Standalone text validation bounds have no qualified numeric or time mapping.");
                 return null;
             }
-            var list = kind == ValidationFormulaKind.ListReference && end == start + 1 ? ListRange(tokens[start].Area) : null;
+            var area = kind == ValidationFormulaKind.ListReference && end == start + 1 && tokens[start].Area is { } range
+                ? ListGeometry(range) : (ValidationListRange?)null;
             var formula = expression.Expression;
             if (validationOffsetSelector)
             {
@@ -475,7 +490,8 @@ internal sealed partial class OpenFormula
                 formula = RebaseValidationOffsetName(formula);
                 CheckNesting(formula, "OFFSET list");
             }
-            return new(formula, expression.UsesNumberCodePoints, expression.WorksheetFeatures, list, validationOffsetRanges, validationOffsetSelector);
+            return new(formula, expression.UsesNumberCodePoints, expression.WorksheetFeatures, area is { IsVector: true } ? area : null,
+                validationOffsetRanges, validationOffsetSelector, area is { IsVector: false } ? area : null);
         }
         finally
         {
@@ -554,16 +570,8 @@ internal sealed partial class OpenFormula
         return OffsetReferenceMarker(index);
     }
 
-    private ValidationListRange? ListRange(FormulaArea? area)
-    {
-        if (area is not { } source) { return null; }
-        var first = ValidationOffset(source.First, nameBase);
-        var last = ValidationOffset(source.Last, nameBase);
-        var sameRow = first.Row == last.Row && first.FixedRow == last.FixedRow;
-        var sameColumn = first.Column == last.Column && first.FixedColumn == last.FixedColumn;
-        if (source.First.Shape == 1 ? !sameColumn : source.First.Shape == 2 ? !sameRow : !sameRow && !sameColumn) { return null; }
-        return new(source.First.FixedSheet ? source.First.Sheet : null, first, last);
-    }
+    private ValidationListRange ListGeometry(FormulaArea area)
+        => new(area.First.FixedSheet ? area.First.Sheet : null, ValidationOffset(area.First, nameBase), ValidationOffset(area.Last, nameBase));
 
     private bool ReducesArea()
     {

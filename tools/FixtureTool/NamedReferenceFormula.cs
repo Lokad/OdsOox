@@ -170,6 +170,22 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
                     return NameValue.Numeric(rowCell.Top);
                 case "COLUMN" when arguments is [{ Area: { } columnCell }] && columnCell.Top == columnCell.Bottom && columnCell.Left == columnCell.Right:
                     return NameValue.Numeric(columnCell.Left);
+                case "INDIRECT" when arguments is [{ Computation: { Operator: "text", Literal: "RC" } }, { Boolean: false }]:
+                    return NameValue.Reference(new(sheet, row, column, row, column));
+                case "OFFSET" when arguments is [{ Area: { } anchor }, { Number: { } down }, { Number: { } across },
+                    { Number: { } height }, { Number: { } width }] && anchor.Top == anchor.Bottom && anchor.Left == anchor.Right:
+                    var firstRow = checked(anchor.Top + down); var firstColumn = checked(anchor.Left + across);
+                    var lastRow = checked(firstRow + height - 1); var lastColumn = checked(firstColumn + width - 1);
+                    return firstRow < 1 || firstColumn < 1 || height < 1 || width < 1 || lastRow > 1048576 || lastColumn > 16384
+                        ? NameValue.Failure("#REF!") : NameValue.Reference(new(anchor.Sheet, (int)firstRow, (int)firstColumn, (int)lastRow, (int)lastColumn));
+                case "MIN" when arguments is [{ Number: { } firstMin }, { Number: { } secondMin }]:
+                    return NameValue.Numeric(Math.Min(firstMin, secondMin));
+                case "MAX" when arguments is [{ Number: { } firstMax }, { Number: { } secondMax }]:
+                    return NameValue.Numeric(Math.Max(firstMax, secondMax));
+                case "ABS" when arguments is [{ Number: { } absolute }]:
+                    return NameValue.Numeric(Math.Abs(absolute));
+                case "OR" when arguments.Count != 0 && arguments.All(a => a.Boolean is not null):
+                    return NameValue.Logical(arguments.Any(a => a.Boolean == true));
                 case "IF" when arguments.Count == 3:
                     if (arguments[0].Error is not null) { return arguments[0]; }
                     if (arguments[0].Boolean is { } condition) { return condition ? arguments[1] : arguments[2]; }

@@ -90,7 +90,7 @@ internal sealed partial class OpenFormula
     private bool IsVectorListReference((int Start, int End) argument)
     {
         var (first, last) = Unwrap(argument);
-        return last == first + 1 && (tokens[first].VectorListReference || ListRange(tokens[first].Area) is not null);
+        return last == first + 1 && (tokens[first].VectorListReference || tokens[first].Area is { } area && ListGeometry(area).IsVector);
     }
 
     private bool IsPositiveListOrdinal((int Start, int End) argument)

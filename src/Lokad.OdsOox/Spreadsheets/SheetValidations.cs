@@ -11,6 +11,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     private readonly List<ValidationRange> ranges = [];
     private readonly Dictionary<(int First, int Last, ValidationRule Rule), int> lastRanges = [];
     private IMemoryReservation? reservation;
+    private bool hasRectangularLists;
 
     public void Add(string? name, int column, int columns, int row, int rows)
     {
@@ -21,6 +22,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var key = (column, column + columns - 1, rule);
         var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
         if (!definitions.CanBind(condition, range)) { return; }
+        hasRectangularLists |= SpreadsheetValidations.RectangularList(condition) is not null;
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
         {
             ranges[previous] = ranges[previous] with { LastRow = row + rows - 1 };
@@ -33,16 +35,67 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         ranges.Add(range);
     }
 
-    public async Task WriteAsync(XmlWriter writer, string sheet)
+    public async Task WriteAsync(XmlWriter writer, string sheet, bool automaticCalculation)
     {
         if (ranges.Count == 0) { return; }
-        await writer.WriteStartElementAsync(null, "dataValidations", Main).ConfigureAwait(false);
-        await Attribute("count", ranges.Count.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-        foreach (var range in ranges)
+        if (hasRectangularLists)
+        {
+            using var scratch = context.Reserve(budget, checked(65536 + 128L * ranges.Count));
+            var prepared = new List<BoundValidation>(ranges.Count);
+            var caller = context.Cell;
+            try
+            {
+                foreach (var range in ranges)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    if (range.Rule.Condition is { } condition && SpreadsheetValidations.RectangularList(condition) is { } source)
+                    {
+                        foreach (var binding in definitions.BindRectangularList(range, source, sheet, automaticCalculation)) { AddPrepared(binding); }
+                    }
+                    else { AddPrepared(new(range, null)); }
+                }
+            }
+            finally { context.Cell = caller; }
+            if (prepared.Count == 0) { return; }
+            await StartAsync(prepared.Count).ConfigureAwait(false);
+            foreach (var binding in prepared) { await WriteRuleAsync(binding.Range, binding.SourceFormula).ConfigureAwait(false); }
+
+            void AddPrepared(BoundValidation binding)
+            {
+                // Excel caps the children of dataValidations even though the schema does not.
+                if (prepared.Count >= 65_534)
+                {
+                    context.Cell = XlsxWriter.Address(binding.Range.FirstColumn, binding.Range.FirstRow);
+                    context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                        "Rectangular list bindings exceed the XLSX worksheet validation count.");
+                }
+                if (prepared.Count == prepared.Capacity)
+                {
+                    var capacity = Math.Min(65_534, checked(prepared.Capacity * 2));
+                    context.Grow(scratch, checked(65536 + 128L * capacity));
+                    prepared.Capacity = capacity;
+                }
+                prepared.Add(binding);
+            }
+        }
+        else
+        {
+            await StartAsync(ranges.Count).ConfigureAwait(false);
+            foreach (var range in ranges) { await WriteRuleAsync(range, null).ConfigureAwait(false); }
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+        async Task StartAsync(int count)
+        {
+            await writer.WriteStartElementAsync(null, "dataValidations", Main).ConfigureAwait(false);
+            await Attribute("count", count.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        }
+
+        async Task WriteRuleAsync(ValidationRange range, string? sourceFormula)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var rule = range.Rule;
-            if (rule.Condition is not { } condition) { continue; }
+            if (rule.Condition is not { } condition) { return; }
             var blankOnly = condition.Type == "none" && !rule.AllowEmpty;
             var dateInterval = SpreadsheetValidations.IsComputedDateInterval(condition);
             var type = blankOnly || dateInterval ? "custom" : condition.Type;
@@ -73,7 +126,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
             await Attribute("sqref", address).ConfigureAwait(false);
             var formula = dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
-                : condition.First is { } first ? definitions.OperandFormula(first, cell, sheet, range)
+                : condition.First is { } first ? sourceFormula ?? definitions.OperandFormula(first, cell, sheet, range)
                 : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
             if (formula is not null)
             {
@@ -94,8 +147,6 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
-
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, XlsxWriter.EscapeName(value));
     }
 

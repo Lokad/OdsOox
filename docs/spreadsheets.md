@@ -1144,9 +1144,15 @@ including invalid entries.
 | --- | --- |
 | Literal bounds | Decimals keep XML spelling. Dates before 1900-03-01 (serial 61) need loss permission. Fractional days and multi-day times survive. The early-calendar guard applies. |
 | Literal lists | Very hidden sheets and names preserve order, duplicates, empty and formula-like text, punctuation and Unicode. Only used lists get collision-free helpers. Up to 1,048,576 items of 32,767 UTF-16 units each. |
-| Live lists | One area or supported name, including relative, whole-axis and cross-sheet references. Single-cell and one-axis sources use inline ranges if every binding fits. Excel enforces those ranges with blanks. Named lists with blanks can bypass membership. |
+| Live lists | One area or supported name, including relative, whole-axis and cross-sheet references. A cell or vector uses an inline range when it fits. Named lists with blanks can bypass Excel membership checks. |
 | Live bounds | One cell, supported name or scalar expression. Dates and rolling clock bounds need the default epoch. Date expressions rebase local references and accept either bound order. Excel can store edited January/February 1900 dates as raw numbers. Readers can differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | `is-true-formula` accepts scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. Blank acceptance is part of the expression, with native `allowBlank` off. Blank-only constraints use a custom rule. Pinned Calc can reject allowed blanks and some caller-sheet names. |
+
+Direct rectangular sources use hidden worksheet formulas to project the
+live values in row-major order. They need automatic calculation, a
+`TOCOL`-capable editor and a result that fits one XLSX column per binding.
+Dropdowns display projected numbers in General format. A copied relative rule
+can retain the original source columns or return `#REF!` beyond the projected rows.
 
 Computed lists accept `OFFSET` with one fixed dimension of one and
 `INDEX`, `IF` and `CHOOSE` that can only return a row or column. `INDEX`

@@ -1,0 +1,329 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal readonly record struct BoundValidation(ValidationRange Range, string? SourceFormula);
+
+internal sealed partial class SpreadsheetValidations
+{
+    private readonly Dictionary<string, Dictionary<Span, SortedSet<(int Row, int Index)>>> projectionColumns =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<ProjectionBand> projectionBands = [];
+    private readonly Dictionary<(int Scope, ProjectionBand? Band, ListAxis Rows), ProjectionName> projectedNames = [];
+
+    public bool HasRectangularProjections => projectionBands.Count != 0;
+
+    public static ValidationListRange? RectangularList(ValidationCondition condition)
+        => condition.First is ReferencedValidationOperand { ResolvedSource: ReferencedValidationSource source }
+            ? source.RectangularList : null;
+
+    public IEnumerable<BoundValidation> BindRectangularList(ValidationRange binding, ValidationListRange source, string sheet,
+        bool automaticCalculation)
+    {
+        var scope = workbook.IndexOfSheet(sheet);
+        if (scope < 0) { context.Invalid("A validation binding's worksheet does not exist."); }
+        var columns = ListAxis.Columns(source);
+        var rows = ListAxis.Rows(source);
+        var sheetName = source.Sheet ?? sheet;
+        var validColumns = columns.WithinGrid(binding.FirstColumn, binding.LastColumn, SheetGeometry.MaxColumns);
+        var validRows = rows.WithinGrid(binding.FirstRow, binding.LastRow, SheetGeometry.MaxRows);
+        if (validColumns.Empty || validRows.Empty)
+        {
+            yield return InvalidReference(binding);
+            yield break;
+        }
+        if (!automaticCalculation)
+        {
+            context.Cell = XlsxWriter.Address(validColumns.First, validRows.First);
+            context.Unsupported("A rectangular validation list requires automatic calculation; its binding is omitted.");
+            yield break;
+        }
+        if (binding.FirstColumn < validColumns.First)
+        { yield return InvalidReference(binding with { LastColumn = validColumns.First - 1 }); }
+        if (validColumns.Last < binding.LastColumn)
+        { yield return InvalidReference(binding with { FirstColumn = validColumns.Last + 1 }); }
+
+        for (var column = validColumns.First; column <= validColumns.Last;)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var lastColumn = columns.Relative ? column : validColumns.Last;
+            var part = binding with { FirstColumn = column, LastColumn = lastColumn };
+            column = lastColumn + 1;
+            if (binding.FirstRow < validRows.First)
+            { yield return InvalidReference(part with { LastRow = validRows.First - 1 }); }
+            if (validRows.Last < binding.LastRow)
+            { yield return InvalidReference(part with { FirstRow = validRows.Last + 1 }); }
+
+            var sourceColumns = columns.At(part.FirstColumn);
+            var heightLimit = SheetGeometry.MaxRows / sourceColumns.Length;
+            var fittingRows = rows.WithinLength(validRows, heightLimit);
+            if (fittingRows != validRows)
+            {
+                context.Cell = XlsxWriter.Address(part.FirstColumn,
+                    fittingRows.Empty || fittingRows.First > validRows.First ? validRows.First : fittingRows.Last + 1);
+                context.Unsupported("A rectangular validation list exceeds the XLSX column height for this binding.");
+            }
+            for (var row = fittingRows.First; row <= fittingRows.Last;)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var firstSourceRow = rows.At(row).First;
+                // Finish the longest run whose source rows fit one helper column.
+                // Consecutive runs may overlap in the source without cutting a list.
+                var lastRow = Math.Min(fittingRows.Last, rows.LastCallerAt(firstSourceRow + heightLimit - 1));
+                var band = RegisterProjection(sheetName, sourceColumns, new(firstSourceRow, rows.At(lastRow).Last));
+                yield return new(part with { FirstRow = row, LastRow = lastRow },
+                    RegisterProjectionName(scope, sheet, band, rows));
+                row = lastRow + 1;
+            }
+        }
+
+        BoundValidation InvalidReference(ValidationRange range) => new(range, RegisterProjectionName(scope, sheet, null, default));
+    }
+
+    private ProjectionBand RegisterProjection(string sheet, Span columns, Span rows)
+    {
+        if (!projectionColumns.TryGetValue(sheet, out var sheetColumns))
+        {
+            Retain(128 + sheet.Length);
+            sheetColumns = [];
+            projectionColumns.Add(sheet, sheetColumns);
+        }
+        if (!sheetColumns.TryGetValue(columns, out var starts))
+        {
+            Retain(128);
+            starts = [];
+            sheetColumns.Add(columns, starts);
+        }
+        // Bands are keyed by start row. Only an adjacent band can cover
+        // this window without duplicating rows outside that neighborhood.
+        var before = starts.GetViewBetween((0, 0), (rows.First, int.MaxValue)).Max;
+        if (Attach(before) is { } left) { return left; }
+        var after = starts.GetViewBetween((rows.First + 1, 0), (SheetGeometry.MaxRows + 1, int.MaxValue)).Min;
+        if (Attach(after) is { } right) { return right; }
+        Retain(128);
+        var band = new ProjectionBand(sheet, columns, rows);
+        starts.Add((rows.First, projectionBands.Count));
+        projectionBands.Add(band);
+        return band;
+
+        ProjectionBand? Attach((int Row, int Index) position)
+        {
+            if (position.Row == 0) { return null; }
+            var candidate = projectionBands[position.Index];
+            var span = candidate.Rows;
+            if (rows.First > span.Last + 1 || span.First > rows.Last + 1) { return null; }
+            var union = new Span(Math.Min(rows.First, span.First), Math.Max(rows.Last, span.Last));
+            if ((long)union.Length * columns.Length > SheetGeometry.MaxRows) { return null; }
+            if (union.First != span.First)
+            {
+                starts.Remove(position);
+                starts.Add((union.First, position.Index));
+            }
+            candidate.Rows = union;
+            return candidate;
+        }
+    }
+
+    private string RegisterProjectionName(int scope, string sheet, ProjectionBand? band, ListAxis rows)
+    {
+        var key = (scope, band, rows);
+        if (!projectedNames.TryGetValue(key, out var definition))
+        {
+            Retain(128 + sheet.Length);
+            var name = "_OdsOox.ValidationProjection" + Invariant(projectedNames.Count + 1);
+            definition = new(name, OpenFormula.QuoteSheet(sheet) + "!" + name, scope, band, rows);
+            projectedNames.Add(key, definition);
+        }
+        return definition.Qualified;
+    }
+
+    private void PlanProjectionSheets(SheetNames workbook, ref int candidate)
+    {
+        var sheet = 0;
+        var column = 1;
+        for (var i = 0; i < projectionBands.Count; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (sheet == 0 || column > SheetGeometry.MaxColumns)
+            {
+                if (sheet != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = i - 1 }; }
+                sheet = workbook.AddAuxiliary(SourceSheetPrefix, ref candidate);
+                column = 1;
+                sourceSheets.Add(new(sheet, i, -1, Projected: true));
+            }
+            projectionBands[i].Sheet = sheet;
+            projectionBands[i].Column = column;
+            column += column == 1 ? 2 : 1; // Column B belongs to the generated sheet-index list.
+        }
+        if (sheet != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = projectionBands.Count - 1 }; }
+    }
+
+    private static string ProjectionReference(ProjectionName definition, SheetNames workbook)
+    {
+        if (definition.Band is not { } band) { return "#REF!"; }
+        var column = XlsxWriter.ColumnName(band.Column);
+        var sheet = OpenFormula.QuoteSheet(workbook.Names[band.Sheet - 1]);
+        var start = sheet + "!$" + column + "$1";
+        var width = band.Columns.Length;
+        if (!definition.Rows.Relative)
+        {
+            var rows = definition.Rows.At(1);
+            var low = (rows.First - band.Rows.First) * width + 1;
+            var high = (rows.Last - band.Rows.First + 1) * width;
+            return sheet + "!$" + column + "$" + Invariant(low) + ":$" + column + "$" + Invariant(high);
+        }
+        var (first, last, count) = definition.Rows.CallerFormula();
+        var outside = $"OR({first}<{Invariant(band.Rows.First)},{last}>{Invariant(band.Rows.Last)})";
+        var offset = $"IF({outside},-1,({first}-{Invariant(band.Rows.First)})*{Invariant(width)})";
+        return $"OFFSET({start},{offset},0,{count}*{Invariant(width)},1)";
+    }
+
+    private async Task WriteProjectionRowAsync(XmlWriter writer, ValidationSourceSheet source, GeneratedSheetIndices? indices)
+    {
+        const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        await writer.WriteStartElementAsync(null, "row", main).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "r", null, "1").ConfigureAwait(false);
+        for (var i = source.FirstList; i <= source.LastList; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var band = projectionBands[i];
+            var left = XlsxWriter.ColumnName(band.Columns.First);
+            var right = XlsxWriter.ColumnName(band.Columns.Last);
+            var range = $"{OpenFormula.QuoteSheet(band.Source)}!${left}${Invariant(band.Rows.First)}:${right}${Invariant(band.Rows.Last)}";
+            var formula = $"_xlfn.TOCOL(IF(ISBLANK({range}),\"\",{range}))";
+            var column = XlsxWriter.ColumnName(band.Column);
+            await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "r", null, column + "1").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "cm", null, "1").ConfigureAwait(false);
+            await writer.WriteStartElementAsync(null, "f", main).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "t", null, "array").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "ref", null,
+                column + "1:" + column + Invariant(band.Rows.Length * band.Columns.Length)).ConfigureAwait(false);
+            await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            if (band.Column == 1 && indices is not null) { await indices.WriteCellAsync(writer, 1).ConfigureAwait(false); }
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    public static async Task WriteProjectionMetadataAsync(XmlWriter writer)
+    {
+        const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        const string dynamicArray = "http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray";
+        // Keep the full extent for fixed-array readers. Excel's dynamic-array
+        // marker avoids materializing the entire empty array while opening.
+        await writer.WriteStartElementAsync(null, "metadata", main).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "metadataTypes", main).ConfigureAwait(false);
+        await Attribute("count", "1").ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "metadataType", main).ConfigureAwait(false);
+        await Attribute("name", "XLDAPR").ConfigureAwait(false);
+        await Attribute("minSupportedVersion", "120000").ConfigureAwait(false);
+        foreach (var flag in new[] { "copy", "pasteAll", "pasteValues", "merge", "splitFirst", "rowColShift",
+            "clearFormats", "clearComments", "assign", "coerce", "cellMeta" })
+        { await Attribute(flag, "1").ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // metadataType
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // metadataTypes
+        await writer.WriteStartElementAsync(null, "futureMetadata", main).ConfigureAwait(false);
+        await Attribute("name", "XLDAPR").ConfigureAwait(false);
+        await Attribute("count", "1").ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "bk", main).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "extLst", main).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "ext", main).ConfigureAwait(false);
+        await Attribute("uri", "{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}").ConfigureAwait(false);
+        await writer.WriteStartElementAsync("xda", "dynamicArrayProperties", dynamicArray).ConfigureAwait(false);
+        await Attribute("fDynamic", "1").ConfigureAwait(false);
+        await Attribute("fCollapsed", "0").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // dynamicArrayProperties
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // ext
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // extLst
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // bk
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // futureMetadata
+        await writer.WriteStartElementAsync(null, "cellMetadata", main).ConfigureAwait(false);
+        await Attribute("count", "1").ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "bk", main).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "rc", main).ConfigureAwait(false);
+        await Attribute("t", "1").ConfigureAwait(false);
+        await Attribute("v", "0").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // rc
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // bk
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // cellMetadata
+        await writer.WriteEndElementAsync().ConfigureAwait(false); // metadata
+
+        Task Attribute(string key, string value) => writer.WriteAttributeStringAsync(null, key, null, value);
+    }
+
+    private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private readonly record struct Span(int First, int Last)
+    {
+        public bool Empty => Last < First;
+        public int Length => Last - First + 1;
+        public Span Intersect(int first, int last) => new(Math.Max(first, First), Math.Min(last, Last));
+    }
+
+    private sealed class ProjectionBand(string source, Span columns, Span rows)
+    {
+        public string Source { get; } = source;
+        public Span Columns { get; } = columns;
+        public Span Rows { get; set; } = rows;
+        public int Sheet { get; set; }
+        public int Column { get; set; }
+    }
+
+    private sealed record ProjectionName(string Name, string Qualified, int Scope, ProjectionBand? Band, ListAxis Rows);
+
+    private readonly record struct ListAxis(int First, int Last, bool FirstFixed, bool LastFixed)
+    {
+        public bool Relative => !FirstFixed || !LastFixed;
+
+        public static ListAxis Rows(ValidationListRange source)
+            => Create(source.First.Row, source.Last.Row, source.First.FixedRow, source.Last.FixedRow, SheetGeometry.MaxRows);
+
+        public static ListAxis Columns(ValidationListRange source)
+            => Create(source.First.Column, source.Last.Column, source.First.FixedColumn, source.Last.FixedColumn, SheetGeometry.MaxColumns);
+
+        private static ListAxis Create(int first, int last, bool firstFixed, bool lastFixed, int max)
+        {
+            if (firstFixed && first == 0) { return new(1, max, true, true); }
+            return !firstFixed && lastFixed || firstFixed == lastFixed && first > last
+                ? new(last, first, lastFixed, firstFixed) : new(first, last, firstFixed, lastFixed);
+        }
+
+        public Span At(int caller)
+        {
+            var a = FirstFixed ? First : caller + First;
+            var b = LastFixed ? Last : caller + Last;
+            return new(Math.Min(a, b), Math.Max(a, b));
+        }
+
+        public Span WithinGrid(int firstCaller, int lastCaller, int max)
+        {
+            var callers = new Span(firstCaller, lastCaller);
+            if (!FirstFixed) { callers = callers.Intersect(1 - First, max - First); }
+            if (!LastFixed) { callers = callers.Intersect(1 - Last, max - Last); }
+            return callers;
+        }
+
+        public Span WithinLength(Span callers, int max)
+        {
+            if (FirstFixed == LastFixed) { return Last - First < max ? callers : new(1, 0); }
+            return callers.Intersect(First - Last - max + 1, First - Last + max - 1);
+        }
+
+        public int LastCallerAt(int endpoint)
+            => LastFixed ? int.MaxValue : endpoint - Last;
+
+        public (string First, string Last, string Count) CallerFormula()
+        {
+            const string caller = "ROW(INDIRECT(\"RC\",FALSE()))";
+            var first = FirstFixed ? Invariant(First) : Shift(First);
+            var last = Shift(Last);
+            return FirstFixed ? ($"MIN({first},{last})", $"MAX({first},{last})", $"(ABS({last}-{first})+1)")
+                : (first, last, Invariant(Last - First + 1));
+
+            static string Shift(int offset) => offset == 0 ? caller : caller + (offset > 0 ? "+" : "") + Invariant(offset);
+        }
+    }
+}

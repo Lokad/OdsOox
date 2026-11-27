@@ -25,13 +25,16 @@ public static class ReferencedValidationExpectations
         var expected = (comparison ? boundsIntent : intent.GetProperty("liveLists")).EnumerateArray().ToArray();
         ValidationExpectations.CheckDateSystem(book, intent, errors);
         var originals = intent.GetProperty("namedReferences").GetProperty("names").EnumerateArray().ToArray();
+        var authoredSheetCount = intent.GetProperty("namedReferences").GetProperty("sheets").GetArrayLength();
         var usedAuxiliary = new HashSet<XElement>(); var covered = new HashSet<(string Sheet, string Address)>();
-        foreach (var sheet in sheets)
+        var worksheetParts = new Dictionary<int, XDocument>();
+        var projections = new Dictionary<int, HashSet<XElement>>();
+        for (var sheetIndex = 0; sheetIndex < sheets.Length; sheetIndex++)
         {
+            var sheet = sheets[sheetIndex];
             var sheetName = Name(sheet); var sheetExpected = expected.Where(n => n.GetProperty("sheet").GetString() == sheetName).ToArray();
-            var relations = links.Where(n => (string?)n.Attribute("Id") == (string?)sheet.Attribute(r + "id") && (string?)n.Attribute("Type") == r.NamespaceName + "/worksheet" && n.Attribute("TargetMode") is null).ToArray();
-            Require(relations.Length == 1, "Live-list worksheet relationship differs."); if (relations.Length != 1) { continue; }
-            var doc = Read(Target(bookPart, relations[0])); var containers = doc.Root?.Elements(s + "dataValidations").ToArray() ?? [];
+            if (Worksheet(sheetIndex) is not { } doc) { continue; }
+            var containers = doc.Root?.Elements(s + "dataValidations").ToArray() ?? [];
             Require(containers.Length == (sheetExpected.Length == 0 ? 0 : 1), "Live-list validation collection differs.");
             foreach (var container in containers)
             {
@@ -108,7 +111,8 @@ public static class ReferencedValidationExpectations
                                     else if (wanted.TryGetProperty("area", out var area))
                                     {
                                         var bounds = area.GetProperty("bounds").EnumerateArray().Select(n => n.GetInt32()).ToArray();
-                                        Require(value.Area is { } actual && string.Equals(actual.Sheet, area.GetProperty("sheet").GetString(), StringComparison.OrdinalIgnoreCase)
+                                        var resolved = !comparison && value.Area is { } list ? ProjectedSource(list) : value.Area;
+                                        Require(resolved is { } actual && string.Equals(actual.Sheet, area.GetProperty("sheet").GetString(), StringComparison.OrdinalIgnoreCase)
                                             && actual.Top == bounds[0] && actual.Left == bounds[1] && actual.Bottom == bounds[2] && actual.Right == bounds[3], "A validation source area/caller differs.");
                                     }
                                     else if (wanted.TryGetProperty("number", out var number)) { Require(value.Number == number.GetInt64(), "A named scalar validation source differs."); }
@@ -136,8 +140,74 @@ public static class ReferencedValidationExpectations
             Require(!Boolean(name, "function", false) && !Boolean(name, "vbProcedure", false), "An auxiliary source name acquired executable behavior.");
             auxiliary.Add((Name(name), Scope(name)));
         }
-        errors.AddRange(RelativeNameExpectations.Check(path, intent, auxiliary));
+        foreach (var (index, anchors) in projections)
+        {
+            Require((string?)sheets[index].Attribute("state") == "veryHidden", "A projection worksheet is visible.");
+            var cells = worksheetParts[index].Descendants(s + "c").ToHashSet();
+            Require(cells.SetEquals(anchors), "A projection worksheet has unused or non-formula cells.");
+        }
+        if (projections.Count != 0)
+        {
+            var metadata = links.Where(n => (string?)n.Attribute("Type") == r.NamespaceName + "/sheetMetadata" && n.Attribute("TargetMode") is null).ToArray();
+            Require(metadata.Length == 1, "A projection workbook lacks its live array metadata relationship.");
+            if (metadata.Length == 1)
+            {
+                var part = Read(Target(bookPart, metadata[0]));
+                XNamespace xda = "http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray";
+                Require((string?)part.Root?.Element(s + "metadataTypes")?.Elements(s + "metadataType").SingleOrDefault()?.Attribute("name") == "XLDAPR"
+                    && (string?)part.Descendants(xda + "dynamicArrayProperties").SingleOrDefault()?.Attribute("fDynamic") is "1" or "true"
+                    && part.Root?.Element(s + "cellMetadata")?.Descendants(s + "rc").SingleOrDefault() is { } entry
+                    && (string?)entry.Attribute("t") == "1" && (string?)entry.Attribute("v") == "0", "A projection workbook's dynamic array metadata differs.");
+            }
+        }
+        errors.AddRange(RelativeNameExpectations.Check(path, intent, auxiliary, projections.Keys.Select(i => Name(sheets[i])).ToHashSet()));
         return errors;
+
+        XDocument? Worksheet(int index)
+        {
+            if (worksheetParts.TryGetValue(index, out var known)) { return known; }
+            var relations = links.Where(n => (string?)n.Attribute("Id") == (string?)sheets[index].Attribute(r + "id")
+                && (string?)n.Attribute("Type") == r.NamespaceName + "/worksheet" && n.Attribute("TargetMode") is null).ToArray();
+            Require(relations.Length == 1, "Live-list worksheet relationship differs.");
+            if (relations.Length != 1) { return null; }
+            var part = Read(Target(bookPart, relations[0]));
+            worksheetParts.Add(index, part); return part;
+        }
+
+        NameArea? ProjectedSource(NameArea native)
+        {
+            var index = SheetIndex(native.Sheet);
+            if (index < authoredSheetCount) { return native; }
+            if (native.Left != native.Right || Worksheet(index) is not { } helper) { return null; }
+            NameArea? resolved = null;
+            foreach (var cell in helper.Descendants(s + "c"))
+            {
+                if ((string?)cell.Attribute("cm") != "1" || cell.Element(s + "f") is not { } anchor
+                    || (string?)anchor.Attribute("t") != "array") { continue; }
+                var ends = ((string?)anchor.Attribute("ref") ?? "").Split(':');
+                if (ends.Length != 2 || ends[0] != (string?)cell.Attribute("r") || !Address(ends[0], out var first, out var column)
+                    || !Address(ends[1], out var last, out var lastColumn) || column != native.Left || column != lastColumn
+                    || native.Top < first || native.Bottom > last) { continue; }
+                // Follow both references in the blank normalization. A copied
+                // value or a column-major traversal is outside this profile.
+                var formula = new NamedReferenceFormula(ContentExpectations.DecodeXstring(anchor.Value), native.Sheet, first, column,
+                    true, new(first, column), (_, _) => NameValue.Failure("#NAME?"), errors).Read();
+                if (formula.Computation is not { Operator: "_XLFN.TOCOL", Arguments:
+                    [{ Computation: { Operator: "IF", Arguments:
+                    [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } tested }] } },
+                        { Computation: { Operator: "text", Literal: "" } }, { Area: { } source }] } }] }
+                    || tested != source || SheetIndex(source.Sheet) is < 0 || SheetIndex(source.Sheet) >= authoredSheetCount) { continue; }
+                var width = source.Right - source.Left + 1;
+                if ((long)(source.Bottom - source.Top + 1) * width != last - first + 1
+                    || (native.Top - first) % width != 0 || (native.Bottom - first + 1) % width != 0) { continue; }
+                if (resolved is not null) { return null; }
+                resolved = source with { Top = source.Top + (native.Top - first) / width,
+                    Bottom = source.Top + (native.Bottom - first) / width };
+                if (!projections.TryGetValue(index, out var used)) { used = []; projections.Add(index, used); }
+                used.Add(cell);
+            }
+            return resolved;
+        }
 
         NameValue Evaluate(string formula, string caller, string lookup, int row, int column, NameCell origin, bool inDefinition,
             HashSet<XElement> active, HashSet<XElement> dependencies, HashSet<string> missing)

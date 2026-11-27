@@ -8,9 +8,10 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class RelativeNameExpectations
 {
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
-        => Check(path, intent, new HashSet<(string Name, int? Scope)>());
+        => Check(path, intent, new HashSet<(string Name, int? Scope)>(), new HashSet<string>());
 
-    internal static IReadOnlyList<string> Check(string path, JsonElement intent, IReadOnlySet<(string Name, int? Scope)> auxiliaryNames)
+    internal static IReadOnlyList<string> Check(string path, JsonElement intent, IReadOnlySet<(string Name, int? Scope)> auxiliaryNames,
+        IReadOnlySet<string> auxiliarySheets)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
         XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -21,7 +22,10 @@ public static class RelativeNameExpectations
         Require(roots.Length == 1, "Relative-name workbook root differs."); if (roots.Length != 1) { return errors; }
         var bookPart = Target("", roots[0]); var book = Read(bookPart); var links = Links(bookPart); var sheets = book.Root?.Element(s + "sheets")?.Elements(s + "sheet").ToArray() ?? [];
         var sheetSpecs = profile.GetProperty("sheets").EnumerateArray().ToArray(); var nameSpecs = profile.GetProperty("names").EnumerateArray().ToArray();
-        Require(sheets.Select(Name).SequenceEqual(sheetSpecs.Select(n => n.GetProperty("name").GetString())), "Original name-fixture sheets/order differ.");
+        var authoredSheets = sheets.Take(sheetSpecs.Length).ToArray();
+        Require(authoredSheets.Select(Name).SequenceEqual(sheetSpecs.Select(n => n.GetProperty("name").GetString()))
+            && sheets.Length == sheetSpecs.Length + auxiliarySheets.Count
+            && sheets.Skip(sheetSpecs.Length).Select(Name).ToHashSet().SetEquals(auxiliarySheets), "Original name-fixture sheets/order differ.");
         var names = book.Root?.Element(s + "definedNames")?.Elements(s + "definedName").ToArray() ?? [];
         var claimed = new HashSet<XElement>();
         foreach (var spec in sheetSpecs)
@@ -42,7 +46,7 @@ public static class RelativeNameExpectations
             if (specScope is null && spec.GetProperty("kind").GetString() == "reference" && spec.GetProperty("sheetMode").GetString() == "caller")
             {
                 expanded = true; var copies = new List<XElement>(actual); Require(actual.Length <= 1, "A caller-sheet global is ambiguous.");
-                for (var i = 0; i < sheets.Length; i++)
+                for (var i = 0; i < authoredSheets.Length; i++)
                 {
                     var local = Select(identity, i); Require(local.Length <= 1 && (local.Length == 1 || actual.Length == 1), "A caller-sheet name lacks an unambiguous definition."); copies.AddRange(local);
                 }
@@ -57,7 +61,7 @@ public static class RelativeNameExpectations
                 Require((string?)definition.Attribute("vbProcedure") is null or "0" or "false", "A source name acquired macro behavior.");
             }
             if (actual.Length == 0 || !expanded && actual.Length != 1) { continue; }
-            foreach (var caller in sheets.Select(Name))
+            foreach (var caller in authoredSheets.Select(Name))
             {
                 var selected = expanded ? Select(identity, Array.FindIndex(sheets, n => Name(n) == caller)) : actual;
                 if (expanded && selected.Length == 0) { selected = Select(identity, null); }
@@ -74,7 +78,7 @@ public static class RelativeNameExpectations
         }
         Require(names.All(n => claimed.Contains(n) || auxiliaryNames.Contains((Name(n), Scope(n)))), "Unexpected native named-expression identities/scopes.");
         var calc = book.Root?.Element(s + "calcPr");
-        if (profile.TryGetProperty("calculateOnLoad", out var calculate) && !calculate.GetBoolean())
+        if (auxiliarySheets.Count == 0 && profile.TryGetProperty("calculateOnLoad", out var calculate) && !calculate.GetBoolean())
         { Require(calc is null, "A name-only workbook acquired calculation overrides."); }
         else { Require((string?)calc?.Attribute("calcMode") == "auto" && (string?)calc?.Attribute("fullCalcOnLoad") is "1" or "true", "Named workbook recalculation intent differs."); }
         return errors;

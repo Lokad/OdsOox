@@ -39,6 +39,10 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
     [InlineData("extra-name")]
     [InlineData("auxiliary-hidden")]
     [InlineData("auxiliary-function")]
+    [InlineData("projection-source")]
+    [InlineData("projection-order")]
+    [InlineData("projection-snapshot")]
+    [InlineData("projection-sheet-visibility")]
     [InlineData("live-sheet")]
     [InlineData("live-workbook")]
     public async Task ValidSchemaCannotHideSourceSnapshotsOrChangedMeaning(string mutation)
@@ -73,6 +77,13 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
                     case "extra-name": var extra = new XElement(named); extra.SetAttributeValue("name", "UnusedExtra"); edit.Book.Root?.Element(S + "definedNames")?.Add(extra); break;
                     case "auxiliary-hidden": named.SetAttributeValue("hidden", "0"); break;
                     case "auxiliary-function": named.SetAttributeValue("function", "1"); break;
+                    case "projection-source": var source = edit.Projection().Descendants(S + "f").Single();
+                        source.Value = source.Value.Replace("$A$2:$B$5", "$A$3:$B$6", StringComparison.Ordinal); break;
+                    case "projection-order": var order = edit.Projection().Descendants(S + "f").Single();
+                        order.Value = order.Value[..^1] + ",0,TRUE())"; break;
+                    case "projection-snapshot": var anchor = edit.Projection().Descendants(S + "c").Single();
+                        anchor.Attribute("cm")?.Remove(); anchor.ReplaceNodes(new XElement(S + "v", "1")); break;
+                    case "projection-sheet-visibility": edit.Book.Descendants(S + "sheet").Last().SetAttributeValue("state", "visible"); break;
                     case "live-sheet": edit.MoveSheet(); edit.Cell("A2").Descendants(S + "t").Single().Value = "Changed"; break;
                     case "live-workbook": edit.MoveWorkbook(); fixedSource.Value = "$A$2:$A$4"; break;
                     default: throw new ArgumentException(mutation);
@@ -91,6 +102,7 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
     [InlineData("irrelevant-list-operands")]
     [InlineData("boolean-spelling")]
     [InlineData("live-move")]
+    [InlineData("projection-move")]
     public async Task EquivalentSourceReferencesAndBindingLayoutsPass(string representation)
     {
         await fixture.WithCopyAsync((path, expected) =>
@@ -106,6 +118,7 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
                     case "irrelevant-list-operands": edit.Rule("D1").SetAttributeValue("operator", "notEqual"); edit.Rule("D1").Add(new XElement(S + "formula2", "999")); break;
                     case "boolean-spelling": foreach (var n in edit.AllSheets.SelectMany(n => n.Descendants(S + "dataValidation"))) { foreach (var a in n.Attributes().Where(a => a.Name.LocalName is "allowBlank" or "showDropDown" or "showInputMessage" or "showErrorMessage")) { a.Value = a.Value == "1" ? "true" : "false"; } } break;
                     case "live-move": edit.MoveSheet(); edit.MoveWorkbook(); break;
+                    case "projection-move": edit.MoveProjection(); break;
                     default: throw new ArgumentException(representation);
                 }
                 edit.Save();
@@ -151,6 +164,15 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
             formula.Value = name;
         }
         public XElement Cell(string address) => Sheet.Descendants(S + "c").Single(n => (string?)n.Attribute("r") == address);
+        public XDocument Projection() => Read("xl/worksheets/sheet3.xml");
+        public void MoveProjection()
+        {
+            const string source = "xl/worksheets/sheet3.xml", target = "xl/worksheets/projection.xml";
+            var worksheet = Projection(); parts.Remove(source); parts.Add(target, worksheet);
+            Relationships.Root?.Elements(P + "Relationship").Single(n => (string?)n.Attribute("Target") == "worksheets/sheet3.xml")
+                .SetAttributeValue("Target", "worksheets/projection.xml");
+            Types.Root?.Elements(C + "Override").Single(n => (string?)n.Attribute("PartName") == "/" + source).SetAttributeValue("PartName", "/" + target);
+        }
         public void Recount() => Rules.SetAttributeValue("count", Rules.Elements(S + "dataValidation").Count());
         public void MoveSheet()
         {
