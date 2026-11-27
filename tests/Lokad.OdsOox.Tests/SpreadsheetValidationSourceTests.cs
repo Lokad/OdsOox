@@ -91,7 +91,7 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
-    [InlineData("INDEX([.A$1:.B$2];0;IF([.$E$1]>0;1;0))", "one row or column")]
+    [InlineData("INDEX(MissingList;0;IF([.$E$1]>0;1;0))", "one row or column")]
     [InlineData("IF([.$E$1]>0;MissingList;[.$A$1:.$A$2])", "one row or column")]
     [InlineData("INDEX([.$A$1:.$A$2];IF([.$E$1:.$E$2]>0;1;2);0)", "scalar positions")]
     public async Task ListSelectorsReportUnmappedShapes(string expression, string reason)
@@ -200,6 +200,50 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("IF('Entry'!$F$1=1,#REF!,'Other'!$A$1:$A$2)", name.Value);
         Assert.Null(zip.GetEntry("xl/metadata.xml"));
         Assert.Equal("'Entry'!" + (string?)name.Attribute("name"), SpreadsheetPrintTests.Sheet(zip).Descendants(S + "formula1").Single().Value);
+    }
+
+    [Fact]
+    public async Task IndexWithAnOmittedColumnCanSelectAlongACollapsedRow()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$A$1"
+                table:condition="of:cell-content-is-in-list(INDEX([$Other.$A$1:.$B1];[.$D$1]))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row table:number-rows-repeated="2">
+              <table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+        Assert.Equal(2, names.Length);
+        var position = "'Entry'!" + (string?)names[0].Attribute("name");
+        var selector = names[1].Value;
+        Assert.Contains("ROWS(INDEX('Other'!", selector, StringComparison.Ordinal);
+        Assert.Contains("=1,1," + position + ")", selector, StringComparison.Ordinal);
+        Assert.Contains("=1," + position + ",0)", selector, StringComparison.Ordinal);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal("A1:A2", (string?)rule.Attribute("sqref"));
+        var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        Assert.Equal("A1:A4", (string?)Assert.Single(helper.Descendants(S + "f")).Attribute("ref"));
+    }
+
+    [Fact]
+    public async Task AnOutOfGridRelativeIndexHasNoProjectedCells()
+    {
+        using var input = Source("INDEX([$Other.$A1:.$B2];[.$F$1];0)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Null(zip.GetEntry("xl/metadata.xml"));
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+        Assert.Equal(2, names.Length);
+        Assert.Contains("#REF!,INDEX(", names[^1].Value, StringComparison.Ordinal);
+        Assert.Contains("1048577", names[^1].Value, StringComparison.Ordinal);
+        Assert.Equal("'Entry'!" + (string?)names[^1].Attribute("name"), SpreadsheetPrintTests.Sheet(zip).Descendants(S + "formula1").Single().Value);
     }
 
     [Fact]

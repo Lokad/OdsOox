@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula
     private sealed record OffsetChoice(string Function, string Selector, OffsetOperand[] Branches)
     {
         public ValidationListRange? IndexProjection { get; init; }
+        public bool SelectAlongSingleRow { get; init; }
     }
 
     private bool InOffsetReferenceOperand()
@@ -46,7 +47,7 @@ internal sealed partial class OpenFormula
             // worksheet geometry for the operation that consumes it.
             var projectedArea = validationBareSelector && !call.VectorListReference
                 && !frames.Any(static frame => frame.Mapped?.Name is "INDEX" or "OFFSET")
-                ? DirectListProjection(arguments[0], fixedAxesOnly: true) : null;
+                ? DirectListProjection(arguments[0]) : null;
             if (projectedArea is not null && arguments.Count == 4
                 && (arguments[3].Start == arguments[3].End || TrySignedNumericLiteral(arguments[3], out var areaNumber)
                     && areaNumber == Math.Truncate(areaNumber) && areaNumber != 1))
@@ -83,7 +84,10 @@ internal sealed partial class OpenFormula
                 // least one position is nonzero. Route its full rectangle to
                 // the worksheet column used by rectangular IF/CHOOSE branches.
                 call.ProjectedListChoice = new(call.Name, positions[0], positions.Skip(1).Select(position => new OffsetOperand(position, null)).ToArray())
-                { IndexProjection = area };
+                {
+                    IndexProjection = area,
+                    SelectAlongSingleRow = arguments.Count == 2 && area.First.FixedRow != area.Last.FixedRow
+                };
             }
             return formula;
         }
@@ -132,18 +136,17 @@ internal sealed partial class OpenFormula
             if (last != first + 1) { return null; }
             var token = tokens[first];
             if (token.ProjectedListChoice is { } nested) { branches[index - 1] = new(null, nested); }
-            else if (DirectListProjection(arguments[index], fixedAxesOnly: false) is { } area)
+            else if (DirectListProjection(arguments[index]) is { } area)
             { branches[index - 1] = new() { Projection = area }; }
             else { return null; }
         }
         return choice with { Branches = branches };
     }
 
-    private ValidationListRange? DirectListProjection((int Start, int End) argument, bool fixedAxesOnly)
+    private ValidationListRange? DirectListProjection((int Start, int End) argument)
     {
         var (first, last) = Unwrap(argument);
-        return last == first + 1 && tokens[first].Area is { } area && (!fixedAxesOnly || area.First.FixedAxes && area.Last.FixedAxes)
-            ? ListGeometry(area) : null;
+        return last == first + 1 && tokens[first].Area is { } area ? ListGeometry(area) : null;
     }
 
     private bool IsVectorListReference((int Start, int End) argument)
@@ -208,8 +211,16 @@ internal sealed partial class OpenFormula
                 var column = Position(Formula(selection.Branches[1]), namePosition);
                 var areaNumber = selection.Branches.Length == 3 ? Position(Formula(selection.Branches[2]), namePosition) : "1";
                 if (areaNumber != "1") { text.Append("IF(").Append(areaNumber).Append("=1,"); }
+                var sourceRow = row;
+                var sourceColumn = column;
+                if (selection.SelectAlongSingleRow)
+                {
+                    var singleRow = $"ROWS({selection.Selector})=1";
+                    sourceRow = $"IF({singleRow},1,{row})";
+                    sourceColumn = $"IF({singleRow},{row},0)";
+                }
                 text.Append("IF(AND(").Append(row).Append("=0,").Append(column).Append("=0),").Append(project(area))
-                    .Append(",INDEX(").Append(selection.Selector).Append(',').Append(row).Append(',').Append(column).Append("))");
+                    .Append(",INDEX(").Append(selection.Selector).Append(',').Append(sourceRow).Append(',').Append(sourceColumn).Append("))");
                 if (areaNumber != "1") { text.Append(",NA())"); }
                 return;
             }
