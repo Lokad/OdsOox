@@ -17,6 +17,8 @@ internal sealed partial class OpenFormula
         public bool OffsetSelector { get; init; }
         public bool OffsetArrayPredicate { get; set; }
         public bool LookupArrayResult { get; set; }
+        public bool ScalarLookupResult { get; set; }
+        public string? LookupCoordinate { get; set; }
         public OffsetChoice? OffsetChoice { get; set; }
         public OffsetChoice? ProjectedListChoice { get; set; }
         public bool VectorListReference { get; set; }
@@ -160,6 +162,7 @@ internal sealed partial class OpenFormula
         {
             "ABS" or "SIGN" or "INT" when call.Arguments.Count == 1 && InArrayCalculation() => StaticOperandExtent(call.Arguments[0]),
             "INDEX" when expression.StartsWith("INDEX(", StringComparison.Ordinal) && InArrayCalculation() => StaticIndexExtent(call),
+            XLookup when call.ScalarLookupResult => (1, 1),
             _ => null
         };
         var cashFlowSelection = call.Name == "INDEX" ? InnermostMappedCall() switch
@@ -258,7 +261,7 @@ internal sealed partial class OpenFormula
             || regexChoices is not null
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate
-            || positiveListOrdinal || call.VectorListReference || lookupArrayResult)
+            || positiveListOrdinal || call.VectorListReference || lookupArrayResult || call.LookupCoordinate is not null)
         {
             tokens[^1] = tokens[^1] with
             {
@@ -274,6 +277,7 @@ internal sealed partial class OpenFormula
                 OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice,
                 OffsetArrayPredicate = call.OffsetArrayPredicate,
                 LookupArrayResult = lookupArrayResult,
+                LookupCoordinate = call.LookupCoordinate,
                 VectorListReference = call.VectorListReference, PositiveListOrdinal = positiveListOrdinal,
                 ProjectedListChoice = call.ProjectedListChoice
             };

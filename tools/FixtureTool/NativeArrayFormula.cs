@@ -120,7 +120,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var lookup = call.Name == "_XLFN.XLOOKUP";
             if (lookup ? arguments.Length is < 3 or > 6 : arguments.Length is < 2 or > 4)
             { throw new FormatException("An extended lookup has the wrong number of arguments."); }
-            if (arguments[1] is not Reference search || Shape(search) is not { } size
+            var search = arguments[1];
+            if (Shape(search) is not { } size
                 || size.Rows != 1 && size.Columns != 1 || lookup && (arguments[2] is not Reference || Shape(arguments[2]) != size))
             { throw new FormatException("The fixture requires bounded search and return vectors of equal shape."); }
             var key = arguments[0] is Omitted && lookup ? default : Evaluate(arguments[0], row, column);
@@ -267,7 +268,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "PRODUCT" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "ROWS" or "COLUMNS" or "ISREF"
+                or "SMALL" or "LARGE" or "_XLFN.AGGREGATE" or "TRIMMEAN" or "MATCH" or "ROWS" or "COLUMNS" or "ISREF"
                 or "T" or "TYPE" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" or "_XLFN.SHEET"
                 || call.Name == "_XLFN.LAMBDA" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
@@ -899,6 +900,24 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (offset.Error is not null) { return offset; }
                 return Number(start, out var day) && Number(offset, out var months)
                     ? NativeCalendarValues.MonthOffset(day, months, call.Name == "EOMONTH", date1904) : FormulaScalar.Failure("#VALUE!");
+            }
+            if (call.Name == "_XLFN.AGGREGATE")
+            {
+                if (call.Arguments is not [Constant { Value.Number: 14 or 15 } operation, Constant { Value.Number: 6 }, var data, Constant { Value.Number: 1 }]
+                    || Shape(data) is not { } size)
+                { throw new FormatException("The fixture supports the first LARGE or SMALL value with errors ignored."); }
+                double? result = null;
+                for (var y = 0; y < size.Rows; y++)
+                {
+                    for (var x = 0; x < size.Columns; x++)
+                    {
+                        if (Evaluate(data, y, x).Number is not { } candidate) { continue; }
+                        result = result is { } prior
+                            ? operation.Value.Number == 14 ? Math.Max(prior, candidate) : Math.Min(prior, candidate)
+                            : candidate;
+                    }
+                }
+                return result is { } extreme ? FormulaScalar.Numeric(extreme) : FormulaScalar.Failure("#NUM!");
             }
             if (call.Name is "SMALL" or "LARGE")
             {

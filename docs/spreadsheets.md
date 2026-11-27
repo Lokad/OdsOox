@@ -854,10 +854,14 @@ be declared on that sheet. Keys and fallbacks accept names bound to one fixed
 cell. A blank cell used as the key searches for empty text. An omitted `XLOOKUP`
 key searches for blank cells.
 
-For a key cell containing an error, `XLOOKUP` searches as if the key were zero.
-A match retains the key error. A miss uses the supplied fallback. Computed
-error keys and some nearest matches across numeric and text values can differ
-between editors.
+Outside authored arrays, numeric and logical values share a match class for
+literal keys, scalar key references and numeric reductions. For linear nearest
+searches, a later blank can take precedence over a nearest number. Binary
+searches skip blanks. Generated numeric formulas scan the vector in every mode.
+Authored arrays use the editor's native lookup modes. Text-key matching and
+computed error keys can differ between editors.
+For a key cell containing an error, `XLOOKUP` uses zero to decide whether to
+keep the key error or use the supplied fallback.
 
 `XLOOKUP` can return a row or column inside an authored array. Its bounded return
 area must match the search vector along the lookup axis. A single search cell uses

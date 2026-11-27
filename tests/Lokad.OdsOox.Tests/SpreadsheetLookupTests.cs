@@ -23,8 +23,7 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
             {
                 "A2" => value.Replace(",,-1)", ",,1)", StringComparison.Ordinal),
                 "A5" => $"_xlfn.IFNA({value},'Prices O''Brien'!D3)",
-                "A7" => value.Replace(",1,-2)", ",1,2)", StringComparison.Ordinal),
-                "A8" => value.Replace(",1,-1)", ",-1,-1)", StringComparison.Ordinal),
+                "A7" or "A8" => value.Replace(">=", "<=", StringComparison.Ordinal),
                 _ => "3"
             }, intent));
 
@@ -98,7 +97,8 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
         Assert.All(cells, item =>
         {
             var expression = Assert.IsType<XElement>(item.Element(S + "f"));
-            Assert.Equal("_xlfn.IFS(TRUE(),_xlfn.XLOOKUP(IF(ISBLANK(D1),\"\",D1),B1:B3,C1:C3))", expression.Value);
+            Assert.StartsWith("_xlfn.IFS(TRUE(),IF(OR(ISNUMBER(D1),ISLOGICAL(D1)),", expression.Value, StringComparison.Ordinal);
+            Assert.EndsWith(",_xlfn.XLOOKUP(IF(ISBLANK(D1),\"\",D1),B1:B3,C1:C3)))", expression.Value, StringComparison.Ordinal);
             Assert.Null(expression.Attribute("t"));
             Assert.Null(expression.Attribute("ref"));
         });
@@ -159,17 +159,49 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
         {
             var formulas = SpreadsheetFormulaTests.Cells(zip).SelectMany(cell => cell.Elements(S + "f")).ToArray();
             Assert.Equal(6, formulas.Length);
-            Assert.Equal("_xlfn.XLOOKUP(2,kEyS,'Lists'!$B$6:$B$7)", formulas[0].Value);
-            Assert.Equal("_xlfn.XMATCH(2,'Lists'!Keys)", formulas[1].Value);
-            Assert.Equal("_xlfn.XMATCH(2,'Other Lists'!Keys)", formulas[2].Value);
+            Assert.EndsWith(",_xlfn.SEQUENCE(ROWS(kEyS),COLUMNS(kEyS),1,1),'Lists'!$B$6:$B$7)", formulas[0].Value, StringComparison.Ordinal);
+            Assert.Contains("_xlfn.SEQUENCE(ROWS('Lists'!Keys),COLUMNS('Lists'!Keys),1,1)", formulas[1].Value, StringComparison.Ordinal);
+            Assert.Contains("_xlfn.SEQUENCE(ROWS('Other Lists'!Keys),COLUMNS('Other Lists'!Keys),1,1)", formulas[2].Value, StringComparison.Ordinal);
             Assert.Contains("_xlfn.XLOOKUP(2,Pairs,Choices)", formulas[3].Value, StringComparison.Ordinal);
             Assert.Equal("D1:E1", (string?)formulas[3].Attribute("ref"));
-            Assert.StartsWith("IF(IF(ISERROR('Lists'!KeyCell),NOT(ISNUMBER(_xlfn.AGGREGATE(14,6,1/(((ISNUMBER(Keys)+ISLOGICAL(Keys))>0)*(Keys*1=(0))),1))),FALSE()),", formulas[4].Value, StringComparison.Ordinal);
-            Assert.EndsWith("'Other Lists'!Fallback,_xlfn.XLOOKUP(IF(ISBLANK('Lists'!KeyCell),\"\",'Lists'!KeyCell),Keys,'Lists'!$B$6:$B$7,'Other Lists'!Fallback))", formulas[4].Value, StringComparison.Ordinal);
+            Assert.StartsWith("IF(OR(ISNUMBER('Lists'!KeyCell),ISLOGICAL('Lists'!KeyCell)),", formulas[4].Value, StringComparison.Ordinal);
+            Assert.Contains("IF(IF(ISERROR('Lists'!KeyCell),NOT(ISNUMBER(_xlfn.AGGREGATE(14,6,1/(((ISNUMBER(Keys)+ISLOGICAL(Keys))>0)*(Keys*1=(0))),1))),FALSE()),", formulas[4].Value, StringComparison.Ordinal);
+            Assert.EndsWith("'Other Lists'!Fallback,_xlfn.XLOOKUP(IF(ISBLANK('Lists'!KeyCell),\"\",'Lists'!KeyCell),Keys,'Lists'!$B$6:$B$7,'Other Lists'!Fallback)))", formulas[4].Value, StringComparison.Ordinal);
             Assert.Equal("_xlfn.XLOOKUP(,Keys,'Lists'!$B$6:$B$7,'Other Lists'!Fallback)", formulas[5].Value);
             var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
                 .Where(name => (string?)name.Attribute("name") == "Keys");
             Assert.Equal([null, "0", "1", "2"], names.Select(name => (string?)name.Attribute("localSheetId")).Order());
+        });
+    }
+
+    [Theory]
+    [InlineData("ROW", "", "")]
+    [InlineData("ROW", "[.D3]", "D3")]
+    [InlineData("ROW", "&quot;missing&quot;", "IF(TRUE(),\"missing\",INDEX(C3:C4,1,1))")]
+    [InlineData("COLUMN", "", "")]
+    [InlineData("COLUMN", "[.D3]", "D3")]
+    [InlineData("COLUMN", "&quot;missing&quot;", "IF(TRUE(),\"missing\",INDEX(C3:C4,1,1))")]
+    public async Task ReferenceCoordinatesCanReturnTheKeyErrorBeforeEvaluatingTheLookup(string query, string fallback, string operand)
+    {
+        var optional = fallback.Length == 0 ? "" : ";" + fallback;
+        var miss = operand.Length == 0 ? "NA()" : $"{query}({operand})";
+        using var input = SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Entry"><table:table-row>
+                <table:table-cell table:formula="of:={query}((COM.MICROSOFT.XLOOKUP([.A3];[.B3:.B4];[.C3:.C4]{optional})))"/>
+            </table:table-row></table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formula = Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(S + "f")!.Value;
+            if (fallback.Length > 0)
+            {
+                Assert.StartsWith("IF(ISERROR(A3),IF(ISNUMBER(_xlfn.AGGREGATE(", formula, StringComparison.Ordinal);
+                Assert.Contains($",(A3)*1,{miss}),IF(OR(ISNUMBER(A3),ISLOGICAL(A3)),_xlfn.LET(", formula, StringComparison.Ordinal);
+            }
+            else
+            { Assert.StartsWith("IF(ISERROR(A3),(A3)*1,IF(OR(ISNUMBER(A3),ISLOGICAL(A3)),_xlfn.LET(", formula, StringComparison.Ordinal); }
+            Assert.Contains($".ordinal=0,{miss},{query}(_xlfn.XLOOKUP(", formula, StringComparison.Ordinal);
+            Assert.Contains($",{query}(_xlfn.XLOOKUP(IF(ISBLANK(A3),\"\",A3),B3:B4,C3:C4", formula, StringComparison.Ordinal);
         });
     }
 

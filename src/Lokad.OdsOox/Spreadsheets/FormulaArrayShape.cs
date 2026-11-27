@@ -94,6 +94,11 @@ internal sealed partial class OpenFormula
         // A predicate can read a range and still produce only logical values.
         if (tokens[start].Text is not ("ISBLANK(" or "ISERROR(" or "ISERR(" or "ISNA(" or "ISNUMBER("
             or "ISTEXT(" or "ISNONTEXT(" or "ISLOGICAL(")) { return false; }
+        return IsCompleteNativeCall(start, end);
+    }
+
+    private bool IsCompleteNativeCall(int start, int end)
+    {
         var depth = 1;
         for (var index = start + 1; index < end; index++)
         {

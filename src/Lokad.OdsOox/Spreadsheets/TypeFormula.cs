@@ -47,7 +47,8 @@ internal sealed partial class OpenFormula
         var scalarType = ScalarType(operand);
         var classification = $"TYPE({operand})";
         var multipleCells = area is not null && !IsSingleCell(area);
-        if (!InArrayCalculation() && (multipleCells || token.MayReturnReference))
+        var referenceNeedsIntersection = token.MayReturnReference && (last != first + 1 || token.ComputedExtent != (1, 1));
+        if (!InArrayCalculation() && (multipleCells || referenceNeedsIntersection))
         {
             var reference = multipleCells ? null : scope.Bind("reference", $"IFERROR({ReferenceSelectionTest(argument, includeAreas: true)},FALSE())");
             var height = BindExtent("height", "ROWS");

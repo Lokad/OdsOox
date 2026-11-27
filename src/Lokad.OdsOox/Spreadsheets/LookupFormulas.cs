@@ -34,37 +34,96 @@ internal sealed partial class OpenFormula
                     : "XLOOKUP requires search and return vectors with the same dimensions.");
             }
             call.LookupArrayResult = authoredArray && (keys != results || namedKeys || namedResults);
+            call.ScalarLookupResult = !authoredArray && keys == results && ScalarFallback();
         }
         var (keyStart, keyEnd) = Unwrap(call.Arguments[0]);
         var name = lookup ? "XLOOKUP" : "XMATCH";
-        if (keyEnd != keyStart + 1 || tokens[keyStart] is not ({ ScalarCell: true } or { DefinedName: true }))
-        { return FutureCall(name, call.Arguments.Select(Argument)); }
-
-        // Calc reads a blank cell key as empty text. An omitted XLOOKUP key
-        // still searches for a physically blank cell.
-        var key = tokens[keyStart].Text;
         var arguments = call.Arguments.Select(Argument).ToArray();
-        arguments[0] = $"IF(ISBLANK({key}),\"\",{key})";
-        var expression = FutureCall(name, arguments);
-        if (lookup && count > 3 && !Empty(3))
+        var key = arguments[0];
+        var vector = arguments[1];
+        var reference = keyEnd == keyStart + 1 && tokens[keyStart] is { ScalarCell: true } or { DefinedName: true };
+        var parent = InnermostMappedCall()?.Name;
+        var coordinate = !authoredArray && lookup && parent is "ROW" or "COLUMN" ? parent : null;
+        var fallback = lookup && count > 3 && !Empty(3) ? arguments[3] : null;
+        if (reference)
         {
-            // Calc searches for zero when the key cell contains an error. It
-            // keeps the key error on a hit and uses the fallback on a miss.
-            var vector = arguments[1];
-            var comparison = match switch { -1 => "<=", 1 => ">=", _ => "=" };
-            var test = NumericComparisonPredicate(vector, "0", comparison);
+            // An explicit blank key searches for empty text. An omitted key
+            // remains a native search for physically blank cells.
+            arguments[0] = $"IF(ISBLANK({key}),\"\",{key})";
+        }
+        var nativeLookup = FutureCall(name, arguments);
+        var native = nativeLookup;
+        string? errorHit = null;
+        if (reference && fallback is not null)
+        {
+            // Calc uses zero to decide whether a referenced error is a
+            // miss. The native lookup supplies the error on a hit.
+            var test = NumericComparisonPredicate(vector, "0", LookupComparison((int)match));
             if (match != 0 && search is (-1 or 1)) { test += $"+ISBLANK({vector})"; }
-            // AGGREGATE tests the full vector, ignoring errors and nonmatches.
-            var hit = $"ISNUMBER(_xlfn.AGGREGATE(14,6,1/({test}),1))";
-            var miss = $"IF(ISERROR({key}),NOT({hit}),FALSE())";
-            // Delegate matching errors to XLOOKUP so reference consumers
-            // receive the lookup result and its original error type.
-            expression = $"IF({miss},{arguments[3]},{expression})";
+            var hit = $"ISNUMBER({LookupExtreme(true, $"1/({test})")})";
+            var error = $"ISERROR({key})";
+            native = $"IF(IF({error},NOT({hit}),FALSE()),{fallback},{native})";
+            errorHit = hit;
+        }
+        var expression = native;
+        var literal = TrySignedNumericLiteral(call.Arguments[0], out _) || key is "TRUE()" or "FALSE()";
+        var opening = keyStart < keyEnd ? tokens[keyStart].Text : "";
+        var reduction = opening.EndsWith('(') && IsNativeReductionFunction(opening[..^1]) && IsCompleteNativeCall(keyStart, keyEnd);
+        if (!authoredArray && (reference || literal || reduction))
+        {
+            var sequence = $"_xlfn.SEQUENCE(ROWS({vector}),COLUMNS({vector}),1,1)";
+            var scope = new LetScope(CalendarPrefix(call, "_xlpm.lookup.", true), false);
+            var number = reduction ? scope.Bind("key", key) : $"({key})*1";
+            var position = NumericLookupPosition(scope, number, vector, sequence, (int)match, (int)search, lookup);
+            // A computed key is bound inside the position argument. XLOOKUP
+            // can still return a reference, including a reference to a blank.
+            if (reduction) { position = $"IF(ISERROR({number}),{number},{position})"; }
+            var ordinal = scope.Count == 0 ? position : scope.Finish(position, logical: false, out _);
+            expression = lookup ? Project(ordinal, fallback) : ordinal;
+            var useNumeric = reference ? $"OR(ISNUMBER({key}),ISLOGICAL({key}))" : null;
+            if (useNumeric is not null) { expression = $"IF({useNumeric},{expression},{native})"; }
+            // The native coordinate query handles errors from computed keys.
+            if (coordinate is not null && !reduction)
+            {
+                // Calc needs each coordinate query to receive the selected
+                // reference directly. Handle a miss before querying.
+                var selected = scope.Bind("ordinal", position);
+                var miss = "NA()";
+                if (fallback is not null)
+                {
+                    var (start, end) = Unwrap(call.Arguments[3]);
+                    // Excel expects a reference operand even when the
+                    // fallback evaluates to a scalar.
+                    var operand = end == start + 1 && tokens[start] is { ScalarCell: true } or { DefinedName: true }
+                        ? fallback : $"IF(TRUE(),{fallback},INDEX({arguments[2]},1,1))";
+                    miss = $"{coordinate}({operand})";
+                }
+                var result = $"IF({selected}=0,{miss},{coordinate}({Project(selected, null)}))";
+                var numeric = scope.Finish(result, logical: false, out _);
+                if (useNumeric is not null)
+                {
+                    var failedKey = $"({key})*1";
+                    if (errorHit is not null)
+                    { failedKey = $"IF({errorHit},{failedKey},{miss})"; }
+                    numeric = $"IF(ISERROR({key}),{failedKey},IF({useNumeric},{numeric},{coordinate}({nativeLookup})))";
+                }
+                call.LookupCoordinate = numeric;
+            }
+
+            string Project(string selected, string? onMiss) => onMiss is null ? FutureCall(name, [selected, sequence, arguments[2]])
+                : FutureCall(name, [selected, sequence, arguments[2], onMiss]);
         }
         CheckNesting(expression, name);
         return expression;
 
         bool Empty(int index) => call.Arguments[index].Start == call.Arguments[index].End;
+
+        bool ScalarFallback()
+        {
+            if (count < 4 || Empty(3) || IsCalcScalarArgument(call.Arguments[3])) { return true; }
+            var (start, end) = Unwrap(call.Arguments[3]);
+            return end == start + 1 && tokens[start].DefinedName && lookupNames.Resolve(tokens[start].Text, context.Sheet) is (1, 1);
+        }
 
         bool LiteralMode(int index, int fallback, out double value)
         {
@@ -97,6 +156,45 @@ internal sealed partial class OpenFormula
             return extent;
         }
     }
+
+    private string CompileLookupPositionQuery(MappedCall call)
+    {
+        var expression = TokenText((call.Opening, tokens.Count)) + ")";
+        if (call.Arguments.Count != 1) { return expression; }
+        var (start, end) = Unwrap(call.Arguments[0]);
+        if (end != start + 1 || tokens[start].LookupCoordinate is not { } query) { return expression; }
+        CheckNesting(query, call.Name);
+        return query;
+    }
+
+    private static string NumericLookupPosition(LetScope scope, string number, string vector, string sequence, int match, int search, bool lookup)
+    {
+        var binary = Math.Abs(search) == 2;
+        var reverse = (search < 0) ^ (binary && match < 0);
+        var missing = lookup ? "0" : "NA()";
+        if (match == 0) { return Position(reverse, NumericComparisonPredicate(vector, number, "="), missing); }
+
+        var eligible = NumericComparisonPredicate(vector, number, LookupComparison(match));
+        var nearest = scope.Bind("nearest", $"IFERROR({LookupExtreme(match < 0, $"({vector}*1)/({eligible})")},\"\")");
+        var tied = NumericComparisonPredicate(vector, nearest, "=");
+        var position = scope.Bind("position", $"IF(ISNUMBER({nearest}),{Position(reverse, tied, "0")},0)");
+        if (!binary)
+        {
+            // A later blank takes precedence over a nearest number. An exact
+            // numeric match still wins in either traversal direction.
+            var blank = scope.Bind("blank", Position(!reverse, $"ISBLANK({vector})", "0"));
+            var after = reverse ? "<" : ">";
+            position = scope.Bind("selected", $"IF(AND({blank}>0,{nearest}<>({number}),OR({position}=0,{blank}{after}{position})),{blank},{position})");
+        }
+        return lookup ? position : $"IF({position}=0,{missing},{position})";
+
+        string Position(bool last, string test, string fallback) => $"IFERROR({LookupExtreme(last, $"{sequence}/({test})")},{fallback})";
+    }
+
+    private static string LookupComparison(int mode) => mode switch { -1 => "<=", 1 => ">=", _ => "=" };
+
+    private static string LookupExtreme(bool maximum, string operand)
+        => $"_xlfn.AGGREGATE({(maximum ? 14 : 15)},6,{operand},1)";
 
     private bool ReturnsLookupArray((int Start, int End) argument)
     {

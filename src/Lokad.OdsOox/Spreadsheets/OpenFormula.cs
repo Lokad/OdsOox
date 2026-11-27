@@ -250,6 +250,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "SHEET" or "SHEETS" => CompileSheetFunction(call),
                         "AREAS" => CompileAreaCount(call),
                         "TYPE" => CompileType(call),
+                        "ROW" or "COLUMN" => CompileLookupPositionQuery(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call),
                         XMatch or XLookup => CompileExtendedLookup(call),
@@ -582,6 +583,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE" && InFormulaPresenceBranch();
                 composedBranch |= validationBareSelector && function is "IF" or "CHOOSE";
                 composedBranch |= authoredArray && function is "IF" or "IFERROR" or "CHOOSE"
+                    && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
+                composedBranch |= !authoredArray && function is "ROW" or "COLUMN"
                     && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
@@ -1088,6 +1091,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool MayReturnReference { get; init; }
         public bool OffsetReference { get; init; }
         public bool LookupArrayResult { get; init; }
+        public string? LookupCoordinate { get; init; }
         public bool OffsetArrayPredicate { get; init; }
         public OffsetChoice? OffsetChoice { get; init; }
         public OffsetChoice? ProjectedListChoice { get; init; }
