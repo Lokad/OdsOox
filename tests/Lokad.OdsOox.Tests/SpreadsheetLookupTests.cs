@@ -515,6 +515,73 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
         Assert.Equal("999", cell.Element(S + "v")?.Value);
     }
 
+    [Fact]
+    public async Task NumericLookupUsesLiveNamesInTheirVisibleScopes()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Matrix">
+              <table:table-row>
+                <table:table-cell table:formula="of:=LOOKUP(2;SearchBank;ScopedReturns)"/>
+                <table:table-cell table:formula="of:=LOOKUP(2;SearchBank;Values.ScopedReturns)"/>
+                <table:table-cell table:formula="of:=LOOKUP(2;SearchBank)"/>
+              </table:table-row>
+              <table:named-expressions><table:named-range table:name="ScopedReturns" table:cell-range-address="$Values.$B$1:.$B$2"/></table:named-expressions>
+            </table:table>
+            <table:table table:name="Values">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions><table:named-range table:name="ScopedReturns" table:cell-range-address="$Values.$D$1:.$D$4"/></table:named-expressions>
+            </table:table>
+            <table:named-expressions>
+              <table:named-range table:name="SearchBank" table:cell-range-address="$Values.$A$1:.$B$4"/>
+              <table:named-range table:name="ScopedReturns" table:cell-range-address="$Values.$C$1:.$C$4"/>
+            </table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formulas = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "f").Select(f => f.Value).ToArray();
+        Assert.Equal(3, formulas.Length);
+        Assert.Contains("OFFSET(INDEX(ScopedReturns,1,1)", formulas[0], StringComparison.Ordinal);
+        Assert.Contains("OFFSET(INDEX('Values'!ScopedReturns,1,1)", formulas[1], StringComparison.Ordinal);
+        Assert.Contains("COLUMNS(SearchBank)>ROWS(SearchBank)", formulas[2], StringComparison.Ordinal);
+        var definitions = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml").Descendants(S + "definedName")
+            .Where(name => name.Attribute("name")?.Value == "ScopedReturns")
+            .ToDictionary(name => name.Attribute("localSheetId")?.Value ?? "workbook", name => name.Value);
+        Assert.Equal("'Values'!$B$1:$B$2", definitions["0"]);
+        Assert.Equal("'Values'!$D$1:$D$4", definitions["1"]);
+        Assert.Equal("'Values'!$C$1:$C$4", definitions["workbook"]);
+    }
+
+    [Fact]
+    public async Task LookupReportsAnUnqualifiedLocalNameThatShadowsAFixedGlobalRange()
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = SpreadsheetStyleTests.Package("", "", """
+                <table:table table:name="Names">
+                  <table:table-row><table:table-cell table:formula="of:=LOOKUP(2;Numbers)" office:value-type="float" office:value="999"/></table:table-row>
+                  <table:named-expressions><table:named-expression table:name="Numbers" table:expression="of:=1"/></table:named-expressions>
+                </table:table>
+                <table:named-expressions><table:named-range table:name="Numbers" table:cell-range-address="$Names.$B$1:.$B$4"/></table:named-expressions>
+                """);
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var run = SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+            if (policy == UnsupportedContentHandling.Strict)
+            { Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => run)).Failure); }
+            else
+            {
+                await run;
+                using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+                var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+                Assert.Null(cell.Element(S + "f"));
+                Assert.Equal("999", cell.Element(S + "v")?.Value);
+            }
+            Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("fixed cell range in its visible scope", StringComparison.Ordinal));
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
     [Theory]
     [InlineData("MATCH(1;[.A1:.A2];0)", 61)]
     [InlineData("VLOOKUP(1;[.A1:.B2];2;0)", 60)]

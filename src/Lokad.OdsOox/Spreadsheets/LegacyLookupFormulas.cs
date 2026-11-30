@@ -28,54 +28,53 @@ internal sealed partial class OpenFormula
             || HasThreeDimensionalMatrixOperand(keyArgument))
         { return UnsupportedReference("LOOKUP requires a numeric or logical scalar key."); }
 
-        var source = StaticArea(call.Arguments[1]);
+        var source = ReadRange(call.Arguments[1], "LOOKUP requires a bounded search range.");
         if (source is null) { return null; }
-        var (table, area) = source.Value;
-        if (area.First.Shape != 0) { return UnsupportedReference("LOOKUP requires a bounded search range."); }
-        var rows = Math.Abs(area.First.Row - area.Last.Row) + 1;
-        var columns = Math.Abs(area.First.Column - area.Last.Column) + 1;
-        var horizontal = columns > rows;
-        var vector = rows == 1 || columns == 1 ? table : LegacyLookupEdge(area, horizontal, lastEdge: false);
+        var (table, search, area) = source.Value;
+        var horizontal = search.Columns > search.Rows;
         var resultHorizontal = horizontal;
-        var result = rows == 1 || columns == 1 ? table : LegacyLookupEdge(area, horizontal, lastEdge: true);
+        var result = area is { } direct && search.Rows > 1 && search.Columns > 1
+            ? LegacyLookupEdge(direct, horizontal, lastEdge: true) : table;
         var emptyResult = call.Arguments.Count == 3 && call.Arguments[2].Start == call.Arguments[2].End;
+        var explicitResult = call.Arguments.Count == 3 && !emptyResult;
         var native = emptyResult ? $"LOOKUP({key},{table},0)" : $"LOOKUP({key},{table})";
-        FormulaArea? extendedResult = null;
-        if (call.Arguments.Count == 3 && !emptyResult)
+        FormulaArea? resultArea = null;
+        var extendResult = false;
+        if (explicitResult)
         {
-            var destination = StaticArea(call.Arguments[2]);
+            var destination = ReadRange(call.Arguments[2], "LOOKUP requires a bounded result vector.");
             if (destination is null) { return null; }
-            var (resultText, resultArea) = destination.Value;
-            var resultRows = Math.Abs(resultArea.First.Row - resultArea.Last.Row) + 1;
-            var resultColumns = Math.Abs(resultArea.First.Column - resultArea.Last.Column) + 1;
-            if (resultArea.First.Shape != 0 || resultRows != 1 && resultColumns != 1)
+            var (resultText, bounds, directResult) = destination.Value;
+            if (bounds.Rows != 1 && bounds.Columns != 1)
             { return UnsupportedReference("LOOKUP requires a bounded result vector."); }
-            resultHorizontal = resultColumns > resultRows;
-            var searchLength = Math.Max(rows, columns);
-            if (Math.Max(resultRows, resultColumns) < searchLength)
+            resultHorizontal = bounds.Columns > bounds.Rows;
+            var searchLength = Math.Max(search.Rows, search.Columns);
+            extendResult = Math.Max(bounds.Rows, bounds.Columns) < searchLength;
+            if (extendResult)
             {
-                if (resultRows == 1 && resultColumns == 1)
+                if (bounds.Rows == 1 && bounds.Columns == 1)
                 { return UnsupportedReference("Calc and OpenFormula extend a single-cell LOOKUP result along different axes."); }
-                var start = resultHorizontal ? Math.Min(resultArea.First.Column, resultArea.Last.Column)
-                    : Math.Min(resultArea.First.Row, resultArea.Last.Row);
+                var start = resultHorizontal ? bounds.Left : bounds.Top;
                 var bound = resultHorizontal ? SheetGeometry.MaxColumns : SheetGeometry.MaxRows;
                 if (searchLength > bound - start + 1)
                 { return UnsupportedReference("Calc and OpenFormula return different values when a LOOKUP result extends past the sheet edge."); }
-                extendedResult = resultArea;
             }
             result = resultText;
+            resultArea = directResult;
             native = $"LOOKUP({key},{table},{result})";
         }
 
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.lkp.", true), false);
         var operand = scope.Bind("key", key, GeneratedLetOperand(keyArgument) ?? GeneratedLetArithmetic(keyArgument));
+        var across = area is null ? scope.Bind("across", $"COLUMNS({table})>ROWS({table})") : null;
+        var vector = area is { } reference
+            ? search.Rows == 1 || search.Columns == 1 ? table : LegacyLookupEdge(reference, horizontal, lastEdge: false)
+            : $"INDEX({table},--{across},--NOT({across}))";
         var inspected = frames.Exists(static frame => frame.Mapped is { Name: "IFNA" or "N", Arguments.Count: 0 });
         if (!inspected && !TrySignedNumericLiteral(keyArgument, out _) && key is not ("TRUE()" or "FALSE()"))
         { native = $"IF(ISERROR({key}),{key},{native})"; }
         var position = BindLegacyNumericPosition(scope, operand, vector, descending: false, choice: null, inspected);
-        var selected = emptyResult ? $"IF({position}=1,0,NA())"
-            : extendedResult is { } extension ? SelectExtendedResult(extension.First.Sheet)
-            : resultHorizontal ? $"INDEX({result},1,{position})" : $"INDEX({result},{position},1)";
+        var selected = SelectResult();
         var numeric = NumericLogicals(selected);
         var value = $"IF(ISERROR({position}),{position},{numeric})";
         call.LegacyLookupDisplay = Finish($"IF(ISERROR({position}),{position},IF(ISBLANK({selected}),\"\",{numeric}))", native);
@@ -89,6 +88,49 @@ internal sealed partial class OpenFormula
             _ => null
         };
         return Finish(value, native);
+
+        (string Text, LookupRangeBounds Bounds, FormulaArea? Direct)? ReadRange((int Start, int End) argument, string unbounded)
+        {
+            var (start, end) = Unwrap(argument);
+            if (end == start + 1 && tokens[start] is { DefinedName: true } name)
+            {
+                if (lookupNames.ResolveBounds(name.Text, context.Sheet) is { } bounds) { return (name.Text, bounds, null); }
+                UnsupportedReference("A LOOKUP name requires a fixed cell range in its visible scope.");
+                return null;
+            }
+            var range = StaticArea(argument);
+            if (range is not { } sourceRange) { return null; }
+            var (text, reference) = sourceRange;
+            if (reference.First.Shape != 0)
+            { UnsupportedReference(unbounded); return null; }
+            return (text, new(Math.Abs(reference.First.Row - reference.Last.Row) + 1,
+                Math.Abs(reference.First.Column - reference.Last.Column) + 1,
+                Math.Min(reference.First.Row, reference.Last.Row), Math.Min(reference.First.Column, reference.Last.Column)), reference);
+        }
+
+        string SelectResult()
+        {
+            if (emptyResult) { return $"IF({position}=1,0,NA())"; }
+            if (explicitResult && resultArea is null) { return SelectNamedResult(); }
+            if (extendResult) { return SelectExtendedResult(resultArea?.First.Sheet); }
+            if (!explicitResult && across is not null)
+            { return $"INDEX({table},IF({across},ROWS({table}),{position}),IF({across},{position},COLUMNS({table})))"; }
+            return resultHorizontal ? $"INDEX({result},1,{position})" : $"INDEX({result},{position},1)";
+        }
+
+        string SelectNamedResult()
+        {
+            var rows = scope.Bind("resultrows", $"ROWS({result})");
+            var columns = scope.Bind("resultcols", $"COLUMNS({result})");
+            var alongRow = scope.Bind("resultacross", $"{columns}>1");
+            // OFFSET follows a result name when an edit moves or shortens the range.
+            var origin = $"INDEX({result},1,1)";
+            var coordinate = $"IF({alongRow},COLUMN({origin}),ROW({origin}))+{position}-1";
+            var bound = $"IF({alongRow},{Dimension(SheetGeometry.MaxColumns)},{Dimension(SheetGeometry.MaxRows)})";
+            var valid = $"AND(OR({rows}>1,{columns}>1,{position}=1),{coordinate}<={bound})";
+            var offset = scope.Bind("offset", $"IF(AND({rows}>1,{columns}>1),#VALUE!,IF({valid},{position}-1,NA()))");
+            return $"OFFSET({origin},IF({alongRow},0,{offset}),IF({alongRow},{offset},0))";
+        }
 
         string SelectExtendedResult(string? sheet)
         {
