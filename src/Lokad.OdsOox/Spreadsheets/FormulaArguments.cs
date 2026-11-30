@@ -57,6 +57,25 @@ internal sealed partial class OpenFormula
         return (tokens[start].Text, area);
     }
 
+    private (string Text, LookupRangeBounds Bounds, FormulaArea? Direct)? ReadMatchingRange(
+        (int Start, int End) argument, string function, string? unbounded)
+    {
+        var (start, end) = Unwrap(argument);
+        if (end == start + 1 && tokens[start] is { DefinedName: true } name)
+        {
+            var database = IsDatabaseFunction(function);
+            if (lookupNames.BindMatchingRange(name.Text, context.Sheet, database, qualifyLocal: database && namedDefinition) is { } bound)
+            { return (bound.Reference, bound.Bounds, null); }
+            UnsupportedReference($"A {function} name requires a fixed cell range in its visible scope.");
+            return null;
+        }
+        if (StaticArea(argument) is not { } source) { return null; }
+        var (text, reference) = source;
+        if (reference.First.Shape != 0 && unbounded is not null) { UnsupportedReference(unbounded); return null; }
+        var (left, top, right, bottom) = CriteriaBounds(reference);
+        return (text, new(bottom - top + 1, right - left + 1, top, left), reference);
+    }
+
     private bool SameWorksheet(FormulaArea area)
     {
         var first = area.First.Sheet ?? context.Sheet;

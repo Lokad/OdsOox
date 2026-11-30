@@ -457,7 +457,7 @@ internal sealed partial class OpenFormula
         }
         if (namedDefinition)
         { return UnsupportedReference("Array lookup expressions in named definitions have no implemented mapping."); }
-        var source = ReadLegacyLookupRange(call.Arguments[1], call.Name, "Lookup arrays currently require bounded cell rectangles.");
+        var source = ReadMatchingRange(call.Arguments[1], call.Name, "Lookup arrays currently require bounded cell rectangles.");
         if (source is null) { return null; }
         var (table, bounds, area) = source.Value;
         if (match && bounds.Rows != 1 && bounds.Columns != 1)

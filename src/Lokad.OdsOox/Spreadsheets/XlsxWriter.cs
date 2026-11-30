@@ -505,6 +505,13 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await WriteGeneratedNameAsync(alias.Name, alias.Expression, alias.Sheet).ConfigureAwait(false);
             }
+            foreach (var alias in formulas.WorkbookRangeAliases)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var sheet = workbook.IndexOfSheet(alias.Worksheet);
+                if (sheet < 0) { context.Invalid("A qualified database name refers to an absent worksheet."); }
+                await WriteGeneratedNameAsync(alias.Name, alias.Target, sheet).ConfigureAwait(false);
+            }
             if (codePointSheet is { } numberSheet)
             {
                 var range = OpenFormula.QuoteSheet(sheets[numberSheet - 1]) + "!$A$1:$A$" + Invariant(NumberCodePoints.Rows);

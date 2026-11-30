@@ -19,6 +19,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     private bool earlyCalendar;
     private bool validationValues;
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
+    public IEnumerable<WorkbookRangeAlias> WorkbookRangeAliases => lookupNames.WorkbookRanges;
     public bool HasName(int sheet, string name) => names.ContainsKey((sheet, name.ToUpperInvariant()));
 
     public string? ValidationSelfReference(string basis) => compiler.ValidationSelfReference(basis);

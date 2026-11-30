@@ -19,11 +19,12 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count != 3 || Empty(0) || Empty(2) || !count && Empty(1)) { Invalid(); }
         if (MatchingSyntax == FormulaMatchSyntax.RegularExpression)
         { return UnsupportedReference(call.Name + " with regular-expression criteria has no qualified mapping between Calc and Excel."); }
-        if (StaticArea(call.Arguments[0]) is not { } database || StaticArea(call.Arguments[2]) is not { } criteria) { return null; }
-        var bounds = CriteriaBounds(criteria.Area);
-        if (bounds.Top == bounds.Bottom)
+        if (ReadMatchingRange(call.Arguments[0], call.Name, unbounded: null) is not { } database
+            || ReadMatchingRange(call.Arguments[2], call.Name, unbounded: null) is not { } criteria) { return null; }
+        var bounds = criteria.Bounds;
+        if (bounds.Rows == 1)
         { return UnsupportedReference(call.Name + " criteria require a header row and at least one condition row."); }
-        if ((long)(bounds.Right - bounds.Left + 1) * (bounds.Bottom - bounds.Top) > SheetGeometry.MaxColumns)
+        if ((long)bounds.Columns * (bounds.Rows - 1) > SheetGeometry.MaxColumns)
         { return UnsupportedReference("The " + call.Name + " criteria exceed the XLSX array column bound."); }
         var fieldArgument = call.Arguments[1];
         var (fieldStart, fieldEnd) = Unwrap(fieldArgument);
@@ -31,12 +32,17 @@ internal sealed partial class OpenFormula
         double literalField = 0;
         var numericField = !sum && TrySignedNumericLiteral(fieldArgument, out literalField);
         var fixedIndex = numericField ? ApproximateDatabaseField(literalField) : 0;
+        var (databaseStart, _) = Unwrap(call.Arguments[0]);
+        var fieldName = fieldEnd == fieldStart + 1 && tokens[fieldStart].DefinedName ? tokens[fieldStart].Text : null;
         // Calc's legacy field argument can repeat the entire database reference.
-        var omitted = count && (Empty(1) || numericField && fixedIndex == 0
-            || directField is { } area && !IsSingleCell(area)
-            && tokens[fieldStart].Text == database.Text);
+        var repeatsNamedRange = database.Direct is null && (database.Bounds.Rows != 1 || database.Bounds.Columns != 1)
+            && string.Equals(fieldName, tokens[databaseStart].Text, StringComparison.OrdinalIgnoreCase);
+        var omitted = count && (Empty(1) || numericField && fixedIndex == 0 || repeatsNamedRange
+            || directField is { } area && !IsSingleCell(area) && tokens[fieldStart].Text == database.Text);
         if (!omitted && !ScalarArgument(call, fieldArgument)) { return null; }
-        var field = omitted ? null : Argument(fieldArgument);
+        var boundField = omitted || fieldName is null ? null : lookupNames.BindMatchingRange(fieldName, context.Sheet,
+            bindWorkbookScope: true, qualifyLocal: namedDefinition);
+        var field = omitted ? null : boundField?.Reference ?? Argument(fieldArgument);
 
         var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
         var textField = fieldEnd == fieldStart + 1 && (tokens[fieldStart].AuthoredLiteral ?? tokens[fieldStart].Text).StartsWith('"');
@@ -55,7 +61,7 @@ internal sealed partial class OpenFormula
         var fieldIndexes = scope.Bind("criteriaFields", $"_xlfn.XMATCH({searchHeaders},{headers},0)");
         var blankRows = $"IF(ROWS({table})>1,_xlfn.DROP(ISBLANK({database.Text}),1),ISBLANK({headers}))";
         if (typedProjection) { blankRows = scope.Bind("blankRows", blankRows); }
-        var singleCriterion = typedProjection && bounds.Left == bounds.Right && bounds.Bottom == bounds.Top + 1;
+        var singleCriterion = typedProjection && criteria.Direct is not null && bounds.Columns == 1 && bounds.Rows == 2;
         var (selected, active) = BindSelection();
         var invalid = nativeCalc ? "#VALUE!" : $"IF({calcMode ?? CalcRegexAvailable},MATCH(0,{{1,2;3,4}},0),#VALUE!)";
         var unknownHeader = $"SUMPRODUCT(--ISNA({fieldIndexes}))>0";
@@ -132,7 +138,7 @@ internal sealed partial class OpenFormula
                 {
                     // A reference uses exact truncation. Calc rounds a scalar
                     // expression's magnitude to its expected integer precision.
-                    var referenceTest = ReferenceSelectionTest(fieldArgument, includeAreas: true);
+                    var referenceTest = boundField is { } named ? $"ISREF({named.Reference})" : ReferenceSelectionTest(fieldArgument, includeAreas: true);
                     var reference = referenceTest is "TRUE()" or "FALSE()" ? referenceTest
                         : scope.Bind("isReference", $"IFERROR({referenceTest},FALSE())");
                     var number = scope.Bind("fieldNumber", $"IFERROR({selector}*1,0)");

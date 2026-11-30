@@ -865,8 +865,9 @@ Logicals become `TRUE`/`FALSE`. Numbers use editor text conversion. Other
 tilde escapes, locale-dependent coercion, dynamic criteria, ordered text
 and 3-D criteria ranges for these functions require loss permission.
 
-Database functions keep rectangular database and criteria references editable
-in literal and wildcard modes. Select fields by number or header text. The
+Database functions keep rectangular database and criteria ranges editable
+in literal and wildcard modes, including fixed workbook and worksheet-local
+names. Select fields by number or header text. The
 criteria need a header and at least one condition row, with up to 16,384
 condition cells. Conditions in each row use AND. Populated rows use OR,
 including rows inserted inside the criteria range. An entirely empty

@@ -28,7 +28,7 @@ internal sealed partial class OpenFormula
             || HasThreeDimensionalMatrixOperand(keyArgument))
         { return UnsupportedReference("LOOKUP requires a numeric or logical scalar key."); }
 
-        var source = ReadLegacyLookupRange(call.Arguments[1], call.Name, "LOOKUP requires a bounded search range.");
+        var source = ReadMatchingRange(call.Arguments[1], call.Name, "LOOKUP requires a bounded search range.");
         if (source is null) { return null; }
         var (table, search, area) = source.Value;
         var horizontal = search.Columns > search.Rows;
@@ -42,7 +42,7 @@ internal sealed partial class OpenFormula
         var extendResult = false;
         if (explicitResult)
         {
-            var destination = ReadLegacyLookupRange(call.Arguments[2], call.Name, "LOOKUP requires a bounded result vector.");
+            var destination = ReadMatchingRange(call.Arguments[2], call.Name, "LOOKUP requires a bounded result vector.");
             if (destination is null) { return null; }
             var (resultText, bounds, directResult) = destination.Value;
             if (bounds.Rows != 1 && bounds.Columns != 1)
@@ -132,25 +132,6 @@ internal sealed partial class OpenFormula
             CheckNesting(formula, call.Name);
             return formula;
         }
-    }
-
-    private (string Text, LookupRangeBounds Bounds, FormulaArea? Direct)? ReadLegacyLookupRange(
-        (int Start, int End) argument, string function, string unbounded)
-    {
-        var (start, end) = Unwrap(argument);
-        if (end == start + 1 && tokens[start] is { DefinedName: true } name)
-        {
-            if (lookupNames.ResolveBounds(name.Text, context.Sheet) is { } bounds) { return (name.Text, bounds, null); }
-            UnsupportedReference($"A {function} name requires a fixed cell range in its visible scope.");
-            return null;
-        }
-        var range = StaticArea(argument);
-        if (range is not { } source) { return null; }
-        var (text, reference) = source;
-        if (reference.First.Shape != 0) { UnsupportedReference(unbounded); return null; }
-        return (text, new(Math.Abs(reference.First.Row - reference.Last.Row) + 1,
-            Math.Abs(reference.First.Column - reference.Last.Column) + 1,
-            Math.Min(reference.First.Row, reference.Last.Row), Math.Min(reference.First.Column, reference.Last.Column)), reference);
     }
 
     private string CompileLookupSum(MappedCall call)

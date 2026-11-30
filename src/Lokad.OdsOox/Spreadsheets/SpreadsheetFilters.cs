@@ -49,8 +49,9 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
 
     private async Task ReadSheetPlanAsync(XmlPart xml, LookupRangeNames lookupNames)
     {
-        if (xml.Reader.IsEmptyElement) { return; }
         var sheet = xml.Reader.GetAttribute("name", Table);
+        if (sheet is not null) { lookupNames.RecordWorksheet(sheet); }
+        if (xml.Reader.IsEmptyElement) { return; }
         context.Sheet = sheet;
         var depth = xml.Reader.Depth;
         var row = 1;
