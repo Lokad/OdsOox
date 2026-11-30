@@ -3,7 +3,10 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal readonly record struct LookupRangeBounds(int Rows, int Columns, int Top, int Left);
-internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds, bool SpansWorksheets);
+internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds, bool SpansWorksheets)
+{
+    public bool ScalarDatabaseRecord { get; init; }
+}
 
 internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
@@ -26,7 +29,14 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             if (name is null || !OpenFormula.IsName(name)) { continue; }
             var range = xml.Is(Table, "named-range") && reader.GetAttribute("cell-range-address", Table) is { } address
                 ? OpenFormula.FixedLookupRange(address) : default;
-            if (sheet is null && range is { Bounds: null, SpansWorksheets: false }) { continue; }
+            if (xml.Is(Table, "named-expression") && reader.GetAttribute("expression", Table) is { } expression
+                && expression.Contains("DGET", StringComparison.OrdinalIgnoreCase))
+            {
+                var (uri, start) = OpenFormula.NamedFormulaHeader(expression, reader, context.CancellationToken);
+                if (uri == OpenFormula.Namespace && OpenFormula.IsDatabaseRecordDefinition(expression, start, context.CancellationToken))
+                { range = range with { ScalarDatabaseRecord = true }; }
+            }
+            if (sheet is null && range == default) { continue; }
             Record(sheet, name, range);
         }
     }
@@ -39,6 +49,9 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     public bool SpansWorksheets(string native, string? caller)
         => ResolveRange(native, caller).SpansWorksheets;
+
+    public bool IsScalarDatabaseRecord(string native, string? caller)
+        => ResolveRange(native, caller).ScalarDatabaseRecord;
 
     private LookupRangeDefinition ResolveRange(string native, string? caller)
     {

@@ -260,18 +260,8 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     {
         if (definition)
         {
-            // ODF 1.3 §19.639 defaults unprefixed named expressions to OpenFormula.
-            // Read the header in place: a colon inside a literal or a range operator
-            // is not a namespace qualifier, and whitespace is not native formula text.
-            var start = 0;
-            while (start < source.Length && char.IsWhiteSpace(source[start]))
-            { if ((start & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); } start++; }
-            var end = start;
-            while (end < source.Length && source[end] is not (':' or '(' or '[' or ']' or '"' or '\'' or '=' or '$') && !char.IsWhiteSpace(source[end]))
-            { if ((end & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); } end++; }
-            var prefixed = end + 1 < source.Length && source[end] == ':' && source[end + 1] == '=';
-            var uri = prefixed ? xml.Reader.LookupNamespace(source[start..end]) : OpenFormula.Namespace;
-            return compiler.Translate(source, uri, prefixed ? end + 1 : start, true,
+            var (uri, start) = OpenFormula.NamedFormulaHeader(source, xml.Reader, context.CancellationToken);
+            return compiler.Translate(source, uri, start, true,
                 xml.Reader.GetAttribute("base-cell-address", OdfPackage.Table), authoredArray: false);
         }
         var colon = source.IndexOf(':');

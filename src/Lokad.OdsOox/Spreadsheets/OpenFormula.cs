@@ -120,7 +120,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasErrorOrFisherSyntax = null;
         bool? hasSampleTestSyntax = null;
         bool? hasDatabaseSyntax = null;
-        bool? hasDatabaseReductionSyntax = null;
+        bool? hasTypedDatabaseSyntax = null;
         var hasUnreducedArea = false;
         var lastStackErrorInspector = LastStackErrorInspector(source, position);
         while (position < source.Length)
@@ -625,11 +625,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasLegacyValueLookupSyntax ??= HasFunctionSyntax(source, "VLOOKUP(") || HasFunctionSyntax(source, "HLOOKUP(")
                         || HasFunctionSyntax(source, "LOOKUP("));
                 composedBranch |= function == "SUM" && (hasVectorLookupSyntax ??= HasFunctionSyntax(source, "LOOKUP("));
-                composedBranch |= function == "IF" && HasDatabaseReductionSyntax();
+                composedBranch |= function == "IF" && HasTypedDatabaseSyntax();
                 composedBranch |= IsNativeReductionFunction(function) && (hasDatabaseSyntax ??=
                     MatchingSyntax == FormulaMatchSyntax.Literal && HasFunctionSyntax(source, "DSUM(")
                     || HasFunctionSyntax(source, "DCOUNT(") || HasFunctionSyntax(source, "DCOUNTA(")
-                    || HasDatabaseReductionSyntax());
+                    || HasTypedDatabaseSyntax());
                 composedBranch |= function == "CHOOSE" && InFindOperand();
                 composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
@@ -802,8 +802,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
 
-        bool HasDatabaseReductionSyntax() => hasDatabaseReductionSyntax ??= HasFunctionSyntax(source, "DAVERAGE(")
-            || HasFunctionSyntax(source, "DMAX(") || HasFunctionSyntax(source, "DMIN(") || HasFunctionSyntax(source, "DPRODUCT(");
+        bool HasTypedDatabaseSyntax() => hasTypedDatabaseSyntax ??= HasFunctionSyntax(source, "DAVERAGE(")
+            || HasFunctionSyntax(source, "DMAX(") || HasFunctionSyntax(source, "DMIN(") || HasFunctionSyntax(source, "DPRODUCT(")
+            || HasFunctionSyntax(source, "DGET(");
         void RecordMatrixSiblingArea(bool direct)
         {
             if (!composeMatrix || hasUnreducedArea || InAuthoredArrayCalculation()) { return; }

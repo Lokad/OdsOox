@@ -4,7 +4,7 @@ internal sealed partial class OpenFormula
 {
     private const string DatabaseBindingPrefix = "_xlpm.ds.";
 
-    private static bool IsDatabaseFunction(string name) => name == "DSUM" || IsDatabaseCount(name) || IsDatabaseReduction(name);
+    private static bool IsDatabaseFunction(string name) => name is "DSUM" or "DGET" || IsDatabaseCount(name) || IsDatabaseReduction(name);
     private static bool IsDatabaseCount(string name) => name is "DCOUNT" or "DCOUNTA";
     private static bool IsDatabaseReduction(string name) => name is "DAVERAGE" or "DMAX" or "DMIN" or "DPRODUCT";
 
@@ -13,6 +13,8 @@ internal sealed partial class OpenFormula
         var sum = call.Name == "DSUM";
         var count = IsDatabaseCount(call.Name);
         var reduction = IsDatabaseReduction(call.Name);
+        var retrieve = call.Name == "DGET";
+        var typedProjection = reduction || retrieve;
         if (call.Arguments.Count != 3 || Empty(0) || Empty(2) || !count && Empty(1)) { Invalid(); }
         if (MatchingSyntax == FormulaMatchSyntax.RegularExpression)
         { return UnsupportedReference(call.Name + " with regular-expression criteria has no qualified mapping between Calc and Excel."); }
@@ -39,7 +41,8 @@ internal sealed partial class OpenFormula
         var textField = fieldEnd == fieldStart + 1 && (tokens[fieldStart].AuthoredLiteral ?? tokens[fieldStart].Text).StartsWith('"');
         var explicitField = !omitted && (directField is not null || numericField || textField);
         var nativeCalc = wildcard && (sum || count && explicitField);
-        var scope = new LetScope("", nested: !nativeCalc, NextCompactDistributionBinding);
+        var namedRecord = retrieve && namedDefinition;
+        var scope = new LetScope("", nested: !nativeCalc && !namedRecord, NextCompactDistributionBinding);
         var table = scope.BindName(CalendarPrefix(call, DatabaseBindingPrefix, nested: true) + "db", Capture(database.Text));
         var headers = scope.Bind("headers", $"_xlfn.TAKE({table},1)&\"\"");
         var rows = scope.Bind("records", $"IF(ROWS({table})>1,_xlfn.DROP({table},1),{headers})");
@@ -50,22 +53,25 @@ internal sealed partial class OpenFormula
         var searchHeaders = scope.Bind("criteriaHeaders", $"_xlfn.TAKE({search},1)&\"\"");
         var fieldIndexes = scope.Bind("criteriaFields", $"_xlfn.XMATCH({searchHeaders},{headers},0)");
         var blankRows = $"IF(ROWS({table})>1,_xlfn.DROP(ISBLANK({database.Text}),1),ISBLANK({headers}))";
-        if (reduction) { blankRows = scope.Bind("blankRows", blankRows); }
-        var singleCriterion = reduction && bounds.Left == bounds.Right && bounds.Bottom == bounds.Top + 1;
+        if (typedProjection) { blankRows = scope.Bind("blankRows", blankRows); }
+        var singleCriterion = typedProjection && bounds.Left == bounds.Right && bounds.Bottom == bounds.Top + 1;
         var (selected, active) = BindSelection();
         var invalid = nativeCalc ? "#VALUE!" : $"IF({calcMode ?? CalcRegexAvailable},MATCH(0,{{1,2;3,4}},0),#VALUE!)";
         var unknownHeader = $"SUMPRODUCT(--ISNA({fieldIndexes}))>0";
         var result = output is { } projection ? ReduceField(projection) : CountRecords();
         requiresSingleCellArray |= !namedDefinition;
         var formula = scope.Finish(call, result);
-        // With a fixed field, every binding reads only ranges or computes local
-        // arrays. The enclosing IF can defer selection to the final result.
-        if (reduction && numericField && call.GeneratedLet is { } program)
+        // These selectors read only ranges or constants. The enclosing IF can
+        // evaluate the bindings together and choose between the results.
+        var pureSelector = numericField || retrieve && (directField is not null || textField);
+        if (typedProjection && pureSelector && call.GeneratedLet is { } program)
         { call.GeneratedLet = program with { CanEvaluateUnselected = true }; }
         // Calc imports XLSX with wildcard matching. Its native database function
         // preserves source criteria without the Excel array translation.
         if (nativeCalc) { formula = $"IF({CalcRegexAvailable},{call.Name}({database.Text},{field},{criteria.Text}),{formula})"; }
-        else if (namedDefinition) { formula = $"SUMPRODUCT({formula})"; }
+        // A named formula needs explicit array context. The one-element result
+        // vector keeps the selected value's type and lets LOOKUP return errors.
+        else if (namedDefinition) { formula = namedRecord ? $"LOOKUP(1,{{1}},_xlfn.VSTACK({formula}))" : $"SUMPRODUCT({formula})"; }
         CheckNesting(formula, call.Name);
         return formula;
 
@@ -103,7 +109,7 @@ internal sealed partial class OpenFormula
             var values = scope.Bind("comparisonValues", $"_xlfn.CHOOSECOLS({rows},{sourceColumns})");
             var physicalBlanks = scope.Bind("blankFields", $"_xlfn.CHOOSECOLS({blankRows},{sourceColumns})");
             var blank = scope.Bind("blankCriteria", $"{keys}=\"\"");
-            return (BindDatabaseCriterionMatches(scope, keys, values, physicalBlanks, blank, wildcard, calcMode, reduction), blank);
+            return (BindDatabaseCriterionMatches(scope, keys, values, physicalBlanks, blank, wildcard, calcMode, typedProjection), blank);
         }
 
         (string? Selector, string Index, string Position, string Column, string? Missing) BindField(string operand)
@@ -136,10 +142,10 @@ internal sealed partial class OpenFormula
                     { missing = $"AND(NOT({reference}),NOT(ISTEXT({selector})),{index}=0)"; }
                 }
             }
-            var position = reduction && numericField
+            var position = typedProjection && numericField
                 ? (fixedIndex <= 1 ? "1" : $"IF({index}<=COLUMNS({table}),{index},1)")
                 : $"IFERROR(IF(({index}>0)*({index}<=COLUMNS({table})),{index},1),1)";
-            if (reduction && !numericField) { position = scope.Bind("fieldPosition", position); }
+            if (typedProjection && !numericField) { position = scope.Bind("fieldPosition", position); }
             return (selector, index, position, scope.Bind("values", $"_xlfn.CHOOSECOLS({rows},{position})"), missing);
         }
 
@@ -150,11 +156,12 @@ internal sealed partial class OpenFormula
         {
             var (selector, index, position, column, missing) = projection;
             var fieldValues = sum ? $"IF(ISTEXT({column}),0,{column}*1)" : count ? CountField(column, position) : null;
-            var total = fieldValues is null
-                ? BindDatabaseReduction(scope, call.Name, selected, column, $"_xlfn.CHOOSECOLS({blankRows},{position})")
-                : $"SUMPRODUCT(IF({selected},{fieldValues},0))";
-            var empty = call.Name == "DAVERAGE" ? "#DIV/0!" : "0";
-            var invalidField = reduction && numericField && fixedIndex > 0
+            var blanks = $"_xlfn.CHOOSECOLS({blankRows},{position})";
+            var total = fieldValues is not null ? $"SUMPRODUCT(IF({selected},{fieldValues},0))"
+                : retrieve ? BindDatabaseRecord(scope, selected, column, blanks)
+                : BindDatabaseReduction(scope, call.Name, selected, column, blanks);
+            var empty = retrieve ? "#VALUE!" : call.Name == "DAVERAGE" ? "#DIV/0!" : "0";
+            var invalidField = typedProjection && numericField && fixedIndex > 0
                 ? unknownHeader : $"OR({unknownHeader},ISNA({index}),IFERROR({index}<1,TRUE()))";
             var validity = $"IF({invalidField},{invalid},IF({index}>COLUMNS({table}),#VALUE!,IF(ROWS({table})=1,{empty},{total})))";
             // A zero-valued scalar expression is Calc's legacy omitted field.
@@ -169,6 +176,16 @@ internal sealed partial class OpenFormula
                 : $"--NOT(_xlfn.CHOOSECOLS({blankRows},{position}))";
             return $"IF(ISERROR({column}),{column},{counted})";
         }
+    }
+
+    private static string BindDatabaseRecord(LetScope scope, string selected, string column, string blanks)
+    {
+        // An empty criteria area can produce a scalar true mask. Broadcast it to
+        // the record rows so match cardinality is independent of the field values.
+        var mask = scope.Bind("matches", $"--IF({selected},_xlfn.SEQUENCE(ROWS({column}))>0,FALSE())");
+        var count = scope.Bind("recordCount", $"SUMPRODUCT({mask})");
+        var row = scope.Bind("record", $"IFERROR(_xlfn.XMATCH(1,{mask},0),1)");
+        return $"IF({count}=0,#VALUE!,IF({count}>1,#NUM!,IF(INDEX({blanks},{row},1),#VALUE!,INDEX({column},{row},1))))";
     }
 
     private static int ApproximateDatabaseField(double value)

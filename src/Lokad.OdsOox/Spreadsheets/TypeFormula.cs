@@ -9,6 +9,8 @@ internal sealed partial class OpenFormula
         var argument = call.Arguments[0];
         var (first, last) = Unwrap(argument);
         var token = tokens[first];
+        if (last == first + 1 && token.DefinedName && lookupNames.IsScalarDatabaseRecord(token.Text, context.Sheet))
+        { return $"TYPE({token.Text})"; }
         var area = last == first + 1 ? token.Area : null;
         if (area is not null && !SameWorksheet(area))
         { return UnsupportedReference("TYPE cannot dereference an area across multiple worksheets."); }

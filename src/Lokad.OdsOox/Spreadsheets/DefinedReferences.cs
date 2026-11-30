@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml;
 
 namespace Lokad.OdsOox;
 
@@ -17,6 +18,50 @@ internal sealed partial class OpenFormula
 
     public DefinedOffsetAnchor? SimpleDefinitionAlias
         => namedAlias is { } alias && IsSingleDefinitionToken(alias.Token) ? alias.Reference : null;
+
+    internal static (string? Namespace, int Start) NamedFormulaHeader(string source, XmlReader reader, CancellationToken cancellationToken)
+    {
+        // ODF 1.3 §19.639 defaults unprefixed named expressions to OpenFormula.
+        // A colon inside a literal or a range operator is not a namespace qualifier.
+        var start = 0;
+        while (start < source.Length && char.IsWhiteSpace(source[start]))
+        { if ((start & 4095) == 0) { cancellationToken.ThrowIfCancellationRequested(); } start++; }
+        var end = start;
+        while (end < source.Length && source[end] is not (':' or '(' or '[' or ']' or '"' or '\'' or '=' or '$') && !char.IsWhiteSpace(source[end]))
+        { if ((end & 4095) == 0) { cancellationToken.ThrowIfCancellationRequested(); } end++; }
+        return end + 1 < source.Length && source[end] == ':' && source[end + 1] == '='
+            ? (reader.LookupNamespace(source[start..end]), end + 1) : (Namespace, start);
+    }
+
+    internal static bool IsDatabaseRecordDefinition(string source, int start, CancellationToken cancellationToken)
+    {
+        var expression = source.AsSpan(start);
+        if (expression.StartsWith("==", StringComparison.Ordinal)) { expression = expression[2..]; }
+        else if (expression.StartsWith('=')) { expression = expression[1..]; }
+        expression = expression.TrimStart();
+        var outer = 0;
+        while (expression.StartsWith('('))
+        { cancellationToken.ThrowIfCancellationRequested(); outer++; expression = expression[1..].TrimStart(); }
+        if (!expression.StartsWith("DGET", StringComparison.OrdinalIgnoreCase)) { return false; }
+        expression = expression[4..].TrimStart();
+        if (!expression.StartsWith('(')) { return false; }
+
+        var depth = 0;
+        for (var index = source.Length - expression.Length; index < source.Length;)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (source[index] is '"' or '\'') { SkipQuoted(source, ref index); continue; }
+            if (source[index] == '(') { depth++; }
+            else if (source[index] == ')' && --depth == 0)
+            {
+                expression = source.AsSpan(index + 1).TrimStart();
+                for (; outer > 0 && expression.StartsWith(')'); outer--) { expression = expression[1..].TrimStart(); }
+                return outer == 0 && expression.IsEmpty;
+            }
+            index++;
+        }
+        return false;
+    }
 
     private bool IsSingleDefinitionToken(int index)
     {
