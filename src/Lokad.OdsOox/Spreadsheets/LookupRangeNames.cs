@@ -48,11 +48,13 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     public IEnumerable<WorkbookRangeAlias> WorkbookRanges => workbookRanges.Values;
     public IEnumerable<(int? Scope, string Name)> UsedAliases => usedAliases;
+    public string? FirstWorksheet { get; private set; }
 
     public void RecordWorksheet(string sheet)
     {
         if (local.ContainsKey(sheet)) { return; }
         Retain(160 + 2L * sheet.Length);
+        FirstWorksheet ??= sheet;
         local.Add(sheet, new(local.Count));
     }
 
@@ -159,6 +161,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         }
         var basis = definition.Scope;
         if (definition.Basis is { } address && !local.TryGetValue(address, out basis)) { return default; }
+        if (definition.Selector && basis is null && FirstWorksheet is { } first) { basis = local[first]; }
         if (basis is not null && basis.Names?.TryGetValue(target.Name, out var scoped) == true
             && OpenFormula.PreferLocalName(definition.Scope?.Index, basis.Index, definition.Order, scoped.Order, hasGlobal, definition.Selector))
         { return scoped; }

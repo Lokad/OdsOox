@@ -7,10 +7,13 @@ public sealed class DatabaseNamedRangeTests
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    [Fact]
-    public async Task NamedSelectorsPreserveForwardAliasesAndTheDefinitionBaseScope()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedSelectorsPreserveForwardAliasesAndTheDefinitionBaseScope(bool explicitBase)
     {
-        using var input = SpreadsheetStyleTests.Package("", "", """
+        var basis = explicitBase ? " table:base-cell-address=\"$Data.$A$1\"" : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $"""
             <table:calculation-settings table:use-regular-expressions="false"/>
             <table:table table:name="Data">
               <table:table-row><table:table-cell table:formula="of:=DGET(Selected_Alias;2;[.F1:.F2])"/></table:table-row>
@@ -21,7 +24,7 @@ public sealed class DatabaseNamedRangeTests
             </table:table>
             <table:named-expressions>
               <table:named-expression table:name="Selected_Alias" table:expression="of:=Selected_Area"/>
-              <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE(Choice_Key;Data_Bank;Other_Bank)" table:base-cell-address="$Data.$A$1"/>
+              <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE(Choice_Key;Data_Bank;Other_Bank)"{basis}/>
               <table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$A$1:.$B$4"/>
               <table:named-range table:name="Choice_Key" table:cell-range-address="$Data.$K$1"/>
               <table:named-range table:name="Other_Bank" table:cell-range-address="$Data.$C$1:.$D$4"/>

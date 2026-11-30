@@ -204,6 +204,9 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                 if (string.IsNullOrEmpty(expression)) { context.Invalid("A named expression/range requires an expression/address."); }
                 CellFormula? formula = null;
                 var referenceSelector = !range && lookupNames.IsReferenceSelector(name, context.Sheet);
+                var baseAddress = xml.Reader.GetAttribute("base-cell-address", table);
+                if (referenceSelector && baseAddress is null && (context.Sheet ?? lookupNames.FirstWorksheet) is { } implicitSheet)
+                { baseAddress = "$" + OpenFormula.QuoteSheet(implicitSheet) + ".$A$1"; }
                 if (!OpenFormula.IsName(name)) { context.Unsupported("A defined name cannot retain its identity in the supported XLSX name profile."); }
                 else if (range)
                 {
@@ -211,18 +214,16 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                     {
                         context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A named range exceeds the XLSX formula-length bound.");
                     }
-                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, 3, true, xml.Reader.GetAttribute("base-cell-address", table), authoredArray: false);
+                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, 3, true, baseAddress, authoredArray: false);
                 }
                 else
                 {
                     var (uri, start) = OpenFormula.NamedFormulaHeader(expression, xml.Reader, context.CancellationToken);
-                    var basis = xml.Reader.GetAttribute("base-cell-address", table);
                     formula = referenceSelector
-                        ? compiler.TranslateNamedReferenceSelector(expression, uri, start, basis)
-                        : compiler.Translate(expression, uri, start, definition: true, basis, authoredArray: false);
+                        ? compiler.TranslateNamedReferenceSelector(expression, uri, start, baseAddress)
+                        : compiler.Translate(expression, uri, start, definition: true, baseAddress, authoredArray: false);
                 }
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
-                var baseAddress = xml.Reader.GetAttribute("base-cell-address", table);
                 if (formula is { } compiled && RetainOffsetReferences(compiler.DefinedOffsetAnchors ?? [],
                     compiler.DefinedOffsetRanges ?? [], baseAddress, sheet, order, referenceSelector))
                 {
