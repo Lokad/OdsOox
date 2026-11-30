@@ -705,6 +705,7 @@ Scalar selectors require loss permission for direct areas or unions.
 | `CHISQDIST`, `COM.MICROSOFT.CHISQ.DIST` | Left-tail probability or density. An omitted `CHISQDIST` selector requests cumulative probability. Degrees of freedom use Calc's approximate floor. Both return zero at the origin. On negative inputs, the OpenFormula spelling returns zero and the Microsoft spelling gives `#NUM!`. The Microsoft spelling also limits degrees of freedom to 10¹⁰. |
 | `LEGACY.CHIDIST`, `COM.MICROSOFT.CHISQ.DIST.RT` | Right-tail probability with the same degree flooring. The OpenFormula spelling gives one for nonpositive inputs. The Microsoft spelling gives `#NUM!` for negative inputs. At large degrees of freedom, the calculation uses a scaled gamma-tail approximation. |
 | `CHISQINV`, `LEGACY.CHIINV`, `COM.MICROSOFT.CHISQ.INV`, `COM.MICROSOFT.CHISQ.INV.RT` | Chi-square quantiles with Calc degree flooring. The left inverse returns zero at probability zero and accepts probabilities below one. The right inverse returns zero at probability one and requires a positive probability. Extreme tails use log-domain refinement. From 16,384 degrees of freedom, a normal-quantile expansion supplies the result. |
+| `LEGACY.CHITEST`, `COM.MICROSOFT.CHISQ.TEST` | Right-tail probability for paired actual and expected frequencies. Samples need matching rectangles. See the pair and numeric rules below. |
 | `LEGACY.TDIST`, `COM.MICROSOFT.T.DIST`, `COM.MICROSOFT.T.DIST.RT`, `COM.MICROSOFT.T.DIST.2T` | Student’s t density and tails with Calc degree flooring. The modern left and right forms accept signed arguments. The legacy and two-tailed forms require nonnegative arguments. Logarithmic scaling preserves small densities and tail probabilities. |
 | `TINV`, `COM.MICROSOFT.T.INV`, `COM.MICROSOFT.T.INV.2T` | Student’s t quantiles with Calc degree flooring. The signed inverse requires probabilities strictly between zero and one. The two-tailed inverses also accept one and then return zero. Log-domain refinement preserves extreme quantiles. |
 | `TTEST`, `COM.MICROSOFT.T.TEST` | One- and two-tailed probabilities for paired, pooled-variance and unequal-variance (Welch) tests. Live scalar selectors use Calc's approximate floor. See sample rules below. |
@@ -757,6 +758,13 @@ samples. Paired `TTEST` requires matching shapes and skips both members when
 one is missing, including errors in skipped pairs. `FTEST` returns `#VALUE!`
 for an inadequate count or zero variance, and `#NUM!` for an overflowing
 variance calculation. Explicit unions and sheet spans require loss permission.
+
+Chi-square tests skip a pair if either cell is blank. They count logicals as
+1/0, report selected text as `#VALUE!`, and report zero expected frequencies
+as `#DIV/0!`. The shape sets the degrees of freedom. Explicit unions and sheet
+spans require loss permission. The calculation scales subnormal squared
+differences and subnormal expected literals. Excel rounds subnormal worksheet
+cell values to zero. A finite statistic whose probability underflows gives zero.
 
 ### Calendar and duration formulas
 

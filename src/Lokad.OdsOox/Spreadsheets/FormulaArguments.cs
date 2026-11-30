@@ -241,7 +241,7 @@ internal sealed partial class OpenFormula
             }
         }
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
-            || IsDistributionFunction(call.Name) || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
+            || IsDistributionFunction(call.Name) || IsChiSquareTest(call.Name) || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
             || unboundSumProduct || call.FinanceSelectionFailure is not null
             || call is { Name: "IF", GeneratedLet: not null, Arguments.Count: 3 }
                 && IsNumericOperand(call.Arguments[1]) && IsNumericOperand(call.Arguments[2])

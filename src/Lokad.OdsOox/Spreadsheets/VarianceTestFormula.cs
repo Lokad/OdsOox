@@ -12,7 +12,7 @@ internal sealed partial class OpenFormula
         var scope = new LetScope("", nested: true, NextVariableBalanceBinding);
         var left = BindTestSample(scope, call.Arguments[0], "left");
         var right = BindTestSample(scope, call.Arguments[1], "right");
-        var scale = scope.Bind("halfUnit", "POWER(2,537)");
+        var scale = scope.Bind("halfUnit", $"POWER(2,{Dimension(HalfSubnormalUnitExponent)})");
         var integral = scope.Bind("integral", Binary64IntegralLimit);
         var (leftCount, leftSecond, leftSumSquared, leftSmall, leftError) = Moments(left, "left");
         var (rightCount, rightSecond, rightSumSquared, rightSmall, rightError) = Moments(right, "right");
@@ -23,10 +23,10 @@ internal sealed partial class OpenFormula
         var normalizer = scope.Bind("normalizer", $"IF({smallSamples},POWER(2,160),1)");
         var second = scope.Bind("secondMoment", $"{Pair(leftSecond, rightSecond)}/{normalizer}");
         var correction = scope.Bind("correction", $"{Pair(leftSumSquared, rightSumSquared)}/{counts}");
-        var center = scope.Bind("center", $"IF({smallSamples},{RoundVarianceUnits(correction)},{correction})/{normalizer}");
+        var center = scope.Bind("center", $"IF({smallSamples},{RoundBinary64Units(correction, integral)},{correction})/{normalizer}");
         var difference = BindCalcApproximateDifference(scope, second, center, null);
         var spread = scope.Bind("spread", $"{difference}*{normalizer}/({counts}-1)");
-        var variances = scope.Bind("variances", $"IF({smallSamples},{RoundVarianceUnits(spread)},{spread})");
+        var variances = scope.Bind("variances", $"IF({smallSamples},{RoundBinary64Units(spread, integral)},{spread})");
         var leftVariance = scope.Bind("leftVariance", $"INDEX({variances},1,1)");
         var rightVariance = scope.Bind("rightVariance", $"INDEX({variances},1,2)");
 
@@ -44,13 +44,7 @@ internal sealed partial class OpenFormula
             + $"IF(ISERROR({ratio}),0,2*MIN({tail},1-{tail})))";
         result = $"IF(ISERROR({rightError}),{rightError},IF(ISERROR({leftError}),{leftError},{result}))";
         result = $"IF(OR({leftCount}<2,{rightCount}<2,{Zero(leftVariance)},{Zero(rightVariance)}),#VALUE!,{result})";
-        // Calc first evaluates expressions in argument order, then loads single-cell references from right to left.
-        var (leftValueError, leftCellError) = ArgumentErrors(call.Arguments[0], left);
-        var (rightValueError, rightCellError) = ArgumentErrors(call.Arguments[1], right);
-        result = ReadError(leftCellError, result);
-        result = ReadError(rightCellError, result);
-        result = ReadError(rightValueError, result);
-        result = ReadError(leftValueError, result);
+        result = PreserveLoadedTestArgumentErrors(scope, call, left, right, result);
         return FinishSampleTest(call, scope, result);
 
         (string Count, string Second, string SumSquared, string Small, string Error) Moments(TestSample sample, string stem)
@@ -66,47 +60,13 @@ internal sealed partial class OpenFormula
             var squares = scope.Bind("squares", $"{scaled}*{scaled}");
             var scaledSum = scope.Bind("scaledSum", $"IF({small},{sum}*{scale},{sum})");
             var sumSquared = scope.Bind("sumSquared", $"{scaledSum}*{scaledSum}");
-            var roundedSum = scope.Bind("roundedSum", $"IF({small},{RoundVarianceUnits(sumSquared)},{sumSquared})");
-            var moment = scope.Bind("secondMoment", $"IF({small},SUM({RoundVarianceUnits(squares)}),SUMSQ({values}))");
+            var roundedSum = scope.Bind("roundedSum", $"IF({small},{RoundBinary64Units(sumSquared, integral)},{sumSquared})");
+            var moment = scope.Bind("secondMoment", $"IF({small},SUM({RoundBinary64Units(squares, integral)}),SUMSQ({values}))");
             return (count, moment, roundedSum, small, error);
-        }
-
-        // Adding 2^52 moves fractional units into the binary64 integer range with ties-to-even rounding.
-        string RoundVarianceUnits(string units)
-            => $"IF(ABS({units})>={integral},{units},SIGN({units})*STANDARDIZE(ABS({units})+{integral},{integral},1))";
-
-        (string? Value, string? Cell) ArgumentErrors((int Start, int End) argument, TestSample sample)
-        {
-            var (first, last) = Unwrap(argument);
-            var token = tokens[first];
-            if (last == first + 1)
-            {
-                if (token is { ScalarCell: true, ExplicitRange: false }
-                    || token.DefinedName && lookupNames.Resolve(token.Text, context.Sheet) is (1, 1)) { return (null, sample.Raw); }
-                if (token is { Area: not null } or { ConstantArray: true }) { return (null, null); }
-            }
-            if (IsFixedCellIndex(first, last)) { return (null, sample.Raw); }
-
-            var reference = scope.Bind("isReference", $"ISREF({sample.Raw})");
-            var error = scope.Bind("scalarError", $"IF({sample.Rows}*{sample.Columns}=1,{sample.Raw},0)");
-            var value = scope.Bind("valueError", $"IF({reference},0,{error})");
-            var cell = token.MayReturnReference ? scope.Bind("cellError", $"IF({reference},{error},0)") : null;
-            return (value, cell);
-        }
-
-        bool IsFixedCellIndex(int first, int last)
-        {
-            // A known in-bounds INDEX still denotes a cell when Calc's LET loses reference identity on an error.
-            if (!IsSingleCellIndexOperand((first, last))) { return false; }
-            if (last == first + 1) { return true; }
-            return StaticOperandExtent((first + 1, first + 2)) is { } dimensions
-                && tokens[first + 3].TryNumericLiteral(out var row) && row <= dimensions.Rows
-                && tokens[first + 5].TryNumericLiteral(out var column) && column <= dimensions.Columns;
         }
 
         static string Pair(string first, string second) => $"IF({{1,0}},{first},{second})";
 
-        static string ReadError(string? value, string fallback) => value is null ? fallback : $"IF(ISERROR({value}),{value},{fallback})";
 
         static string Zero(string value) => $"IFERROR(SIGN({value})=0,FALSE())";
     }

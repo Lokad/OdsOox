@@ -220,8 +220,10 @@ internal sealed partial class OpenFormula
 
     private enum ConstantArrayKind { Weekend, Holidays, Statistic }
 
-    private string? ReadConstantArray(string source, ref int position, string function, ConstantArrayKind kind)
+    private string? ReadConstantArray(string source, ref int position, string function, ConstantArrayKind kind,
+        out string? scaledSubnormals)
     {
+        scaledSubnormals = null;
         const string whitespace = " \t\r\n";
         var array = new StringBuilder("{");
         List<PreciseArrayEntry>? precise = null;
@@ -234,6 +236,8 @@ internal sealed partial class OpenFormula
         var weekend = kind == ConstantArrayKind.Weekend;
         var statistic = kind == ConstantArrayKind.Statistic;
         var intl = IsIntlBusinessDay(function);
+        var keepSubnormals = IsChiSquareTest(function) && InnermostMappedCall()?.Arguments.Count == 1;
+        List<(int Index, double Value)>? subnormals = null;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -263,7 +267,12 @@ internal sealed partial class OpenFormula
             {
                 if (array.Length + element.Length + 1 > MaxFormulaLength)
                 { Limit(statistic ? "A constant array exceeds the XLSX formula-length bound." : "A holiday array exceeds the XLSX formula-length bound."); }
-                if (numeric) { AppendArrayNumber(array, element, number, count, ref precise); }
+                if (numeric)
+                {
+                    AppendArrayNumber(array, element, number, count, ref precise);
+                    if (keepSubnormals && double.IsSubnormal(number))
+                    { (subnormals ??= []).Add((count, Math.ScaleB(number, HalfSubnormalUnitExponent))); }
+                }
                 else if (isTrue || isFalse)
                 {
                     if (statistic) { array.Append(isTrue ? "TRUE" : "FALSE"); }
@@ -296,12 +305,35 @@ internal sealed partial class OpenFormula
                 if (weekend && count != flags.Length)
                 { return UnsupportedReference(function + " workday arrays require seven flags; this formula is omitted."); }
                 if (weekend) { return "\"" + flags.ToString() + "\""; }
+                if (subnormals is not null) { scaledSubnormals = WriteScaledSubnormals(subnormals); }
                 return precise is null ? array.ToString() : ExpandArrayNumbers(array, count, width, precise);
             }
             first = position;
         }
         Invalid();
         return null;
+
+        string WriteScaledSubnormals(List<(int Index, double Value)> entries)
+        {
+            var grid = new StringBuilder("{");
+            List<PreciseArrayEntry>? exact = null;
+            Span<char> number = stackalloc char[32];
+            var entry = 0;
+            for (var index = 0; index < count; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (index != 0) { grid.Append(index % width == 0 ? ';' : ','); }
+                if (entry < entries.Count && entries[entry].Index == index)
+                {
+                    var value = entries[entry++].Value;
+                    value.TryFormat(number, out var written, "R", CultureInfo.InvariantCulture);
+                    AppendArrayNumber(grid, number[..written], value, index, ref exact);
+                }
+                else { grid.Append('0'); }
+            }
+            grid.Append('}');
+            return exact is null ? grid.ToString() : ExpandArrayNumbers(grid, count, width, exact);
+        }
     }
 
     private static bool IsArrayText(ReadOnlySpan<char> value)

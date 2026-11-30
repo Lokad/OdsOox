@@ -163,6 +163,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsDistributionFunction(call.Name) => CompileDistribution(call),
                         _ when IsStudentTest(call.Name) => CompileStudentTest(call),
                         _ when IsVarianceTest(call.Name) => CompileVarianceTest(call),
+                        _ when IsChiSquareTest(call.Name) => CompileChiSquareTest(call),
                         "MOD" => CompileModulo(call),
                         "POWER" => CompilePower(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
@@ -390,7 +391,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     { return Unsupported(businessDay.Name + " has no qualified mapping for reference unions; this formula is omitted."); }
                     if (consumer is not null && IsPairedStatistic(consumer.Name)) { return Unsupported("Paired statistics require rectangular operands; reference unions are omitted."); }
                     if (consumer is not null && IsSampleTest(consumer.Name))
-                    { return Unsupported((IsStudentTest(consumer.Name) ? "T-tests" : "F-tests") + " require rectangular samples. Reference unions have no qualified mapping."); }
+                    {
+                        var test = IsStudentTest(consumer.Name) ? "T-tests" : IsVarianceTest(consumer.Name) ? "F-tests" : "Chi-square tests";
+                        return Unsupported(test + " require rectangular samples. Reference unions have no qualified mapping.");
+                    }
                     if (IsLookupIndex(consumer)) { return Unsupported("Lookup result indexes require a scalar value; reference unions are omitted."); }
                     if ((validationScalar || InScalarStatisticArgument()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
                     frames[^1] = frames[^1] with { Union = true }; op = ",";
@@ -412,7 +416,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (weekend && IsIntlBusinessDay(businessDays.Name))
                 { return Unsupported(businessDays.Name + " requires a scalar weekend code or mask; this formula is omitted."); }
                 var array = ReadConstantArray(source, ref position, businessDays.Name,
-                    weekend ? ConstantArrayKind.Weekend : ConstantArrayKind.Holidays);
+                    weekend ? ConstantArrayKind.Weekend : ConstantArrayKind.Holidays, out _);
                 if (array is null) { return null; }
                 Add(array);
                 tokens[^1] = tokens[^1] with { WeekendMask = weekend, ConstantArray = !weekend };
@@ -434,10 +438,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         || statistic is { Name: "FVSCHEDULE", Arguments.Count: 1 }
                         || InCashFlowIndexSource(statistic)))
                 {
-                    var array = ReadConstantArray(source, ref position, statistic?.Name ?? "An authored array formula", ConstantArrayKind.Statistic);
+                    var array = ReadConstantArray(source, ref position, statistic?.Name ?? "An authored array formula", ConstantArrayKind.Statistic,
+                        out var scaledSubnormals);
                     if (array is null) { return null; }
                     Add(InTextDelimiter() ? EncodeDelimiterArray(array) : array);
-                    tokens[^1] = tokens[^1] with { ConstantArray = true };
+                    tokens[^1] = tokens[^1] with { ConstantArray = true, ScaledSubnormalArray = scaledSubnormals };
                     operand = false; continue;
                 }
             }
@@ -531,7 +536,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var referenceConsumer = InnermostMappedCall()?.Name;
                 if (explicitRange && (referenceConsumer is "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE"
                         or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter or TextSplit
-                    || referenceConsumer is not null && IsVarianceTest(referenceConsumer)))
+                    || referenceConsumer is not null && (IsVarianceTest(referenceConsumer) || IsChiSquareTest(referenceConsumer))))
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
                 operand = false; continue;
             }
@@ -618,7 +623,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasComposedTextSyntax ??= HasComposedTextSyntax(source));
                 composedBranch |= hasComparisonSyntax && function is ("IF" or "IFERROR")
                     && (hasSampleTestSyntax ??= HasFunctionSyntax(source, "TTEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.T.TEST(")
-                        || HasFunctionSyntax(source, "FTEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.F.TEST("));
+                        || HasFunctionSyntax(source, "FTEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.F.TEST(")
+                        || HasFunctionSyntax(source, "LEGACY.CHITEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.CHISQ.TEST("));
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesTextArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative || offsetSelector
                     ? new MappedCall(function, tokens.Count, callSequence, characters)
@@ -1109,6 +1115,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     {
         public bool WeekendMask { get; init; }
         public bool ConstantArray { get; init; }
+        public string? ScaledSubnormalArray { get; init; }
         public bool ExplicitRange { get; init; }
         public double? AuthoredNumber { get; init; }
         public bool UnionOperator { get; init; }
