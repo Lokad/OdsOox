@@ -79,9 +79,23 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Fact]
+    public async Task NamedCallerInversePositionPreservesTheScaledFallback()
+    {
+        using var input = ComputedSelector("1.5+ABS(COM.MICROSOFT.NORM.INV([.$H$1];[.$I$1]+0;[.$J$1]*1))");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        const string probability = "INDIRECT(\"R1C8\",FALSE())";
+        const string mean = "(INDIRECT(\"R1C9\",FALSE())+0)";
+        const string deviation = "(INDIRECT(\"R1C10\",FALSE())*1)";
+        Assert.Contains($"_xlfn.NORM.INV({probability},{mean}/{deviation},1)*{deviation}", definition.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnUnqualifiedCallerPositionKeepsItsStrictDiagnostic()
     {
-        using var input = ComputedSelector("NORMINV([.$H$1];0;1)");
+        using var input = ComputedSelector("LOGNORMDIST([.$H$1])");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();

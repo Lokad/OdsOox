@@ -394,7 +394,8 @@ internal sealed partial class OpenFormula
     private string? NativeCalcSelector(MappedCall call)
     {
         var normal = call.Name == "NORMDIST";
-        if (!normal && !ComposesNativeArguments(call.Name) && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
+        var inverse = call.Name is "NORMINV" or "COM.MICROSOFT.NORM.INV";
+        if (!normal && !inverse && !ComposesNativeArguments(call.Name) && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
         var operands = new string[normal ? 4 : call.Arguments.Count];
         for (var index = 0; index < call.Arguments.Count; index++)
         {
@@ -406,6 +407,17 @@ internal sealed partial class OpenFormula
             // XLSX requires the cumulative argument. OpenFormula also distinguishes an empty slot.
             if (call.Arguments.Count == 3) { operands[3] = "TRUE()"; }
             else if (operands[3].Length == 0) { operands[3] = "FALSE()"; }
+        }
+        if (inverse)
+        {
+            const string inverseFunction = "_xlfn.NORM.INV";
+            var native = NativeCall(inverseFunction, operands);
+            var mean = operands[1].Length == 0 ? "0" : $"({operands[1]})";
+            var deviation = operands[2].Length == 0 ? "0" : $"({operands[2]})";
+            var scaled = $"{inverseFunction}({operands[0]},{mean}/{deviation},1)*{deviation}";
+            // Scaling can recover a finite quantile after the native product overflows.
+            // A deviation above one keeps the scaled mean finite. Keep the native error if scaling also fails.
+            return $"IFERROR({native},IFERROR(IF({deviation}*1>1,{scaled},NA()),{native}))";
         }
         return NativeCall(normal ? "_xlfn.NORM.DIST" : call.Name, operands);
     }
