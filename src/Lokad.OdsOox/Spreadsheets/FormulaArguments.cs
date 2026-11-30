@@ -23,6 +23,7 @@ internal sealed partial class OpenFormula
         public bool LookupKeyErrorInspected { get; set; }
         public string? LookupQuery { get; set; }
         public OffsetChoice? OffsetChoice { get; set; }
+        public DatabaseIndexReference? DatabaseIndex { get; set; }
         public OffsetChoice? ProjectedListChoice { get; set; }
         public bool VectorListReference { get; set; }
         public WorksheetIndexUse WorksheetIndex { get; init; }
@@ -305,7 +306,7 @@ internal sealed partial class OpenFormula
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
                 FinanceSlice = call.FinanceSlice, MayReturnReference = mayReturnReference, ReferenceTest = referenceTest,
-                OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice,
+                OffsetReference = call.OffsetSelector || call.Name == "OFFSET", OffsetChoice = call.OffsetChoice, DatabaseIndex = call.DatabaseIndex,
                 OffsetArrayPredicate = call.OffsetArrayPredicate,
                 LookupArrayResult = lookupArrayResult,
                 LegacyLookupDisplay = call.LegacyLookupDisplay,

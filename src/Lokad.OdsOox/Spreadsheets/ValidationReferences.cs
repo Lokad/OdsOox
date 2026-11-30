@@ -543,7 +543,7 @@ internal sealed partial class OpenFormula
                     var index = projectedPositions.IndexOf(position);
                     if (index < 0) { index = projectedPositions.Count; projectedPositions.Add(position); }
                     return OffsetReferenceMarker(~(2 * index + 2));
-                });
+                }, null);
             }
             if (validationOffsetSelector)
             {

@@ -8,6 +8,48 @@ public sealed class DatabaseNamedRangeTests
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Fact]
+    public async Task DatabaseReferenceChoiceCanUseAQualifiedWorkbookRangeAndLiveComparison()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data">
+              <table:table-row><table:table-cell table:formula="of:=DAVERAGE(IF([.H1]=1;'Other_Data'.Data_Bank;[.D1:.E4]);2;[.F1:.F2])"/></table:table-row>
+              <table:named-expressions><table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$B$1"/></table:named-expressions>
+            </table:table>
+            <table:table table:name="Other_Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions><table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$B$1:.$C$4"/></table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var alias = Assert.Single(workbook.Descendants(S + "definedName"), name => (string?)name.Attribute("hidden") == "1");
+        Assert.Equal("1", (string?)alias.Attribute("localSheetId"));
+        Assert.Equal("Data_Bank", alias.Value);
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(package).SelectMany(cell => cell.Elements(S + "f"))).Value;
+        Assert.Contains("'Other_Data'!" + (string?)alias.Attribute("name") + ",D1:E4)", formula, StringComparison.Ordinal);
+        Assert.Contains("ISREF(IF(", formula, StringComparison.Ordinal);
+        Assert.Contains("H1", formula, StringComparison.Ordinal);
+        Assert.InRange(formula.Length, 1, 8192);
+    }
+
+    [Fact]
+    public async Task DatabaseCriteriaCanSelectAnIndexAreaAndKeepAnExplicitErrorBranch()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false" table:use-wildcards="true"/>
+            <table:table table:name="Data"><table:table-row>
+              <table:table-cell table:formula="of:=DCOUNT([.B1:.C4];2;IF([.K1];INDEX([.F1:.F2]~[.H1:.H3];0;0;[.J1]);NA()))"/>
+            </table:table-row></table:table>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(package).SelectMany(cell => cell.Elements(S + "f"))).Value;
+        Assert.Contains("F1:F2,H1:H3", formula, StringComparison.Ordinal);
+        Assert.Contains("J1", formula, StringComparison.Ordinal);
+        Assert.Matches(@"ISREF\(IF\([^,]+,INDEX\(.+?\),NA\(\)\)\)", formula);
+    }
+
+    [Fact]
     public async Task OffsetAnchorUsesWorkbookFallbackOnAnUnshadowedWorksheet()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

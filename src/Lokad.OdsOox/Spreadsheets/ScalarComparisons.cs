@@ -215,15 +215,20 @@ internal sealed partial class OpenFormula
         return ($"{sign}*SIGN({rhs})>0", $"{difference}*{sign}");
     }
 
-    private string? InlineLiteralComparison(LiteralComparison comparison, int limit)
+    private static string BindLiteralComparison(LetScope scope, LiteralComparison comparison)
     {
-        if (limit <= 0) { return null; }
-        var scope = new LetScope(ScalarComparisonBindingPrefix, nested: true);
         var left = scope.Bind("a", comparison.Operands.Left.Number);
         var right = scope.Bind("b", comparison.Operands.Right.Number);
         // One magnitude is at least 1E-280, so the scale in the comparison is always one.
         var (available, difference) = BindComparisonDifference(scope, left, right, unscaledComparison: true);
-        _ = scope.Finish($"IF({available},{difference}{comparison.Operator}0,{comparison.Fallback})", logical: true, out var scoped);
+        return $"IF({available},{difference}{comparison.Operator}0,{comparison.Fallback})";
+    }
+
+    private string? InlineLiteralComparison(LiteralComparison comparison, int limit)
+    {
+        if (limit <= 0) { return null; }
+        var scope = new LetScope(ScalarComparisonBindingPrefix, nested: true);
+        _ = scope.Finish(BindLiteralComparison(scope, comparison), logical: true, out var scoped);
         if (scoped is null) { return null; }
         var substitutions = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var declaration in scoped.Declarations)

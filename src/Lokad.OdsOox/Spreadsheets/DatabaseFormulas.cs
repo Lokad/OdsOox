@@ -52,14 +52,17 @@ internal sealed partial class OpenFormula
         var nativeCalc = wildcard && !computed && (sum || count && explicitField);
         var namedRecord = retrieve && namedDefinition;
         var scope = new LetScope("", nested: !nativeCalc && !namedRecord && !computed, NextCompactDistributionBinding);
-        var sourceRange = IsCompleteOffset(call.Arguments[0]) ? scope.Bind("databaseRange", database.Text) : database.Text;
+        var (databaseReference, databaseChoice) = BindChoice(call.Arguments[0], database.Text);
+        var (criteriaReference, criteriaChoice) = BindChoice(call.Arguments[2], criteria.Text);
+        var boundChoice = databaseChoice || criteriaChoice;
+        var sourceRange = IsCompleteOffset(call.Arguments[0]) ? scope.Bind("databaseRange", databaseReference) : databaseReference;
         var table = scope.BindName(CalendarPrefix(call, DatabaseBindingPrefix, nested: true) + "db", Capture(sourceRange));
         var headers = scope.Bind("headers", $"_xlfn.TAKE({table},1)&\"\"");
         var rows = scope.Bind("records", $"IF(ROWS({table})>1,_xlfn.DROP({table},1),{headers})");
         (string? Selector, string Index, string Position, string Column, string? Missing)? output = field is null ? null : BindField(field);
         var calcMode = wildcard && !nativeCalc ? scope.Bind("calc", CalcRegexAvailable) : null;
 
-        var searchRange = IsCompleteOffset(call.Arguments[2]) ? scope.Bind("criteriaRange", criteria.Text) : criteria.Text;
+        var searchRange = IsCompleteOffset(call.Arguments[2]) ? scope.Bind("criteriaRange", criteriaReference) : criteriaReference;
         var search = scope.Bind("criteria", $"IFERROR({Capture(searchRange)},\"\")");
         if (bounds is null or { Rows: 1 })
         {
@@ -86,11 +89,12 @@ internal sealed partial class OpenFormula
             if (count)
             {
                 var matchingRecords = CountRecords();
-                multi = sameComputedField ? matchingRecords : $"IF({SameRectangle(database.Text, reference)},{matchingRecords},{invalid})";
+                multi = sameComputedField ? matchingRecords : $"IF({SameRectangle(databaseReference, reference)},{matchingRecords},{invalid})";
             }
             result = $"IF({scalar},{result},{multi})";
         }
         requiresSingleCellArray |= !namedDefinition;
+        if (boundChoice) { result = Guard(result); }
         var formula = scope.Finish(call, result);
         // These selectors read only ranges or constants. The enclosing IF can
         // evaluate the bindings together and choose between the results.
@@ -100,18 +104,58 @@ internal sealed partial class OpenFormula
         // Calc imports XLSX with wildcard matching. Its native database function
         // preserves source criteria without the Excel array translation.
         if (nativeCalc) { formula = $"IF({CalcRegexAvailable},{call.Name}({database.Text},{field},{criteria.Text}),{formula})"; }
-        if (criteria.Bounds is null)
-        {
-            var cells = $"(ROWS({criteria.Text})-1)*COLUMNS({criteria.Text})";
-            var valid = $"IFERROR({cells}<={Dimension(SheetGeometry.MaxColumns)},FALSE())";
-            formula = $"IF(ISREF({criteria.Text}),IF({valid},{formula},#VALUE!),{criteria.Text})";
-        }
-        if (database.Bounds is null) { formula = $"IF(ISREF({database.Text}),{formula},{database.Text})"; }
+        if (!boundChoice) { formula = Guard(formula); }
         // A named formula needs explicit array context. The one-element result
         // vector keeps the selected value's type and lets LOOKUP return errors.
         if (!nativeCalc && namedDefinition) { formula = namedRecord ? $"LOOKUP(1,{{1}},_xlfn.VSTACK({formula}))" : $"SUMPRODUCT({formula})"; }
         CheckNesting(formula, call.Name);
         return formula;
+
+        (string Reference, bool Choice) BindChoice((int Start, int End) argument, string reference)
+        {
+            var (start, end) = Unwrap(argument);
+            if (end != start + 1) { return (reference, false); }
+            var token = tokens[start];
+            if (token.OffsetChoice is { } choice) { return (RenderOffsetChoice(choice, null, null, BindSelector), true); }
+            if (token.DatabaseIndex is { } index) { return (RenderDatabaseIndex(index, BindSelector), true); }
+            return (reference, false);
+        }
+
+        string BindSelector(string expression, LetOperand? input)
+        {
+            if (input is { Negative: false, Program.LiteralComparison: { } literal })
+            {
+                var comparison = new LetScope("", true, NextCompactDistributionBinding);
+                var body = BindLiteralComparison(comparison, literal);
+                expression = comparison.Finish(body, logical: true, out var program);
+                return scope.Bind("selector", expression, program is null ? null : new LetOperand(program, false));
+            }
+            if (input is { } operand)
+            {
+                var names = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var declaration in operand.Program.Declarations)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    if (!names.ContainsKey(declaration.Name)) { names.Add(declaration.Name, NextCompactDistributionBinding()); }
+                }
+                input = operand with { Program = RenameLetBindings(operand.Program, names) };
+                var compact = RenderProgram(input.Value.Program);
+                if (operand.Negative) { compact = "-(" + compact + ")"; }
+                if (compact.Length < expression.Length) { expression = compact; }
+            }
+            return scope.Bind("selector", expression, input);
+        }
+
+        string Guard(string body)
+        {
+            if (criteria.Bounds is null)
+            {
+                var cells = $"(ROWS({criteriaReference})-1)*COLUMNS({criteriaReference})";
+                var valid = $"IFERROR({cells}<={Dimension(SheetGeometry.MaxColumns)},FALSE())";
+                body = $"IF(ISREF({criteriaReference}),IF({valid},{body},#VALUE!),{criteriaReference})";
+            }
+            return database.Bounds is null ? $"IF(ISREF({databaseReference}),{body},{databaseReference})" : body;
+        }
 
         static string Capture(string area) => $"IF(ISBLANK({area}),\"\",{area})";
 

@@ -7,36 +7,44 @@ internal sealed partial class OpenFormula
 {
     private readonly record struct OffsetOperand(string? Formula, OffsetChoice? Choice)
     {
+        public DatabaseIndexReference? DatabaseIndex { get; init; }
         public ValidationListRange? Projection { get; init; }
     }
+    private sealed record DatabaseIndexReference(string[] Arguments, LetOperand?[] Inputs);
     private sealed record OffsetChoice(string Function, string Selector, OffsetOperand[] Branches)
     {
+        public LetOperand? SelectorInput { get; init; }
         public ValidationListRange? IndexProjection { get; init; }
         public bool SelectAlongSingleRow { get; init; }
     }
 
-    private bool InOffsetReferenceOperand()
+    private enum ReferenceOperandRole { None, Offset, Validation, Database }
+
+    private ReferenceOperandRole ReferenceOperand()
     {
         for (var index = frames.Count - 1; index >= 0; index--)
         {
             var frame = frames[index];
             if (!frame.Function) { continue; }
-            if (frame.Mapped?.Name == "OFFSET") { return frame.Separators == 0; }
+            if (frame.Mapped?.Name == "OFFSET") { return frame.Separators == 0 ? ReferenceOperandRole.Offset : ReferenceOperandRole.None; }
+            if (frame.Mapped is { } consumer && IsDatabaseFunction(consumer.Name))
+            { return frame.Separators is 0 or 2 ? ReferenceOperandRole.Database : ReferenceOperandRole.None; }
             if (frame.Mapped is not { OffsetSelector: true } selector
-                || (selector.Name == "INDEX" ? frame.Separators != 0 : frame.Separators == 0)) { return false; }
+                || (selector.Name == "INDEX" ? frame.Separators != 0 : frame.Separators == 0)) { return ReferenceOperandRole.None; }
         }
-        return validationBareSelector;
+        return validationBareSelector ? ReferenceOperandRole.Validation : ReferenceOperandRole.None;
     }
 
     private string? CompileOffsetSelector(MappedCall call)
     {
         validationOffsetSelector |= validationOffsetList;
         var arguments = call.Arguments;
-        var role = validationBareSelector ? "a validation list" : "OFFSET";
+        var database = ReferenceOperand() == ReferenceOperandRole.Database;
+        var role = database ? "a database function" : validationBareSelector ? "a validation list" : "OFFSET";
         if (call.Name == "INDEX")
         {
             if (arguments.Count is < 1 or > 4 || arguments[0].Start == arguments[0].End) { Invalid(); }
-            if (ReadOffsetReference(arguments[0], allowList: true) is not { } source)
+            if (ReadOffsetReference(arguments[0], allowList: true, database) is not { } source)
             { return UnsupportedReference($"An INDEX anchor for {role} requires worksheet references on one sheet."); }
             // Zero positions can preserve an entire rectangle. A positive
             // row or column selects at most one row or column, or errors.
@@ -60,6 +68,7 @@ internal sealed partial class OpenFormula
             // An explicit zero column selects a row from a rectangle. Retain
             // the two-argument form for the existing row-vector path.
             var positions = new string[arguments.Count == 1 || projectedArea is not null && arguments.Count == 2 ? 3 : arguments.Count];
+            var inputs = database && source.Choice is null ? new LetOperand?[positions.Length] : null;
             for (var index = 1; index < positions.Length; index++)
             {
                 if (index >= arguments.Count) { positions[index] = "0"; continue; }
@@ -68,8 +77,10 @@ internal sealed partial class OpenFormula
                 { positions[index] = index == 3 ? "#VALUE!" : "0"; continue; }
                 if (HasCalcArrayArgument(operand))
                 { return UnsupportedReference($"An INDEX anchor for {role} requires scalar positions."); }
-                positions[index] = OffsetSelectorOrdinal(call, operand, index,
-                    index == 2 ? short.MaxValue : int.MaxValue, index == 2 ? 16_385 : 1_048_577, projectedArea is not null);
+                var (position, input) = OffsetSelectorOrdinal(call, operand, index,
+                    index == 2 ? short.MaxValue : int.MaxValue, index == 2 ? 16_385 : 1_048_577, projectedArea is not null, inputs is not null);
+                positions[index] = position;
+                if (inputs is not null) { inputs[index] = input; }
             }
             if (projectedArea is not null && positions.Skip(1).Any(HasMultipleOffsetScopes))
             { return UnsupportedReference("A projected INDEX position with multiple LET scopes has no qualified native mapping."); }
@@ -78,6 +89,7 @@ internal sealed partial class OpenFormula
                 positions[0] = reference;
                 return NativeCall(call.Name, positions);
             });
+            if (inputs is not null && inputs.Any(input => input.HasValue)) { call.DatabaseIndex = new(positions, inputs); }
             if (projectedArea is { } area)
             {
                 // INDEX retains a native row, column or cell reference when at
@@ -96,13 +108,14 @@ internal sealed partial class OpenFormula
         { Invalid(); }
         if (call.Name == "IF" && arguments.Count < 3 || arguments[0].Start == arguments[0].End || HasCalcArrayArgument(arguments[0]))
         { return UnsupportedReference($"A {call.Name} anchor for {role} requires a scalar selector and complete reference branches."); }
-        var selector = call.Name == "CHOOSE"
-            ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count, false) : Argument(arguments[0]);
+        var (selector, selectorInput) = call.Name == "CHOOSE"
+            ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count, false, database)
+            : (Argument(arguments[0]), database ? GeneratedLetOperand(arguments[0]) ?? GeneratedLetArithmetic(arguments[0]) : null);
         var branches = new OffsetOperand[arguments.Count - 1];
         var vector = validationBareSelector;
         for (var index = 1; index < arguments.Count; index++)
         {
-            if (ReadOffsetReference(arguments[index], allowList: false) is { } reference)
+            if (ReadOffsetReference(arguments[index], allowList: false, database) is { } reference)
             {
                 branches[index - 1] = reference;
                 vector = vector && IsVectorListReference(arguments[index]);
@@ -116,13 +129,13 @@ internal sealed partial class OpenFormula
         if (hasErrorBranch && branches[0].Formula == branches[1].Formula)
         { return UnsupportedReference($"An IF anchor for {role} requires a reference branch."); }
         call.VectorListReference = vector;
-        var choice = new OffsetChoice(call.Name, selector, branches);
+        var choice = new OffsetChoice(call.Name, selector, branches) { SelectorInput = selectorInput };
         if (validationBareSelector && !vector)
         { call.ProjectedListChoice = ProjectListBranches(choice, arguments); }
         // Calc can replace a selected NA() with a generic type error when
         // an array-capable condition passes it into a reference argument.
-        if (namedDefinition || hasErrorBranch) { call.OffsetChoice = choice; }
-        return RenderOffsetChoice(choice, null, null);
+        if (namedDefinition || hasErrorBranch || database) { call.OffsetChoice = choice; }
+        return RenderOffsetChoice(choice, null, null, null);
     }
 
     private OffsetChoice? ProjectListBranches(OffsetChoice choice, List<(int Start, int End)> arguments)
@@ -170,7 +183,7 @@ internal sealed partial class OpenFormula
         var length = 0L;
         var mapped = Map(input);
         call.OffsetChoice = mapped.Choice;
-        return mapped.Choice is { } selection ? RenderOffsetChoice(selection, null, null) : Formula(mapped);
+        return mapped.Choice is { } selection ? RenderOffsetChoice(selection, null, null, null) : Formula(mapped);
 
         OffsetOperand Map(OffsetOperand operand)
         {
@@ -196,7 +209,7 @@ internal sealed partial class OpenFormula
     }
 
     private string RenderOffsetChoice(OffsetChoice choice, Func<ValidationListRange, string>? project,
-        Func<string, string>? namePosition)
+        Func<string, string>? namePosition, Func<string, LetOperand?, string>? bindSelector)
     {
         var text = new StringBuilder();
         Append(choice);
@@ -224,13 +237,15 @@ internal sealed partial class OpenFormula
                 if (areaNumber != "1") { text.Append(",NA())"); }
                 return;
             }
-            text.Append(selection.Function).Append('(').Append(selection.Selector);
+            var selector = bindSelector is null ? selection.Selector : bindSelector(selection.Selector, selection.SelectorInput);
+            text.Append(selection.Function).Append('(').Append(selector);
             foreach (var branch in selection.Branches)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 text.Append(',');
                 if (project is not null && branch.Projection is { } range) { text.Append(project(range)); }
                 else if (branch.Choice is { } nested) { Append(nested); }
+                else if (bindSelector is not null && branch.DatabaseIndex is { } index) { text.Append(RenderDatabaseIndex(index, bindSelector)); }
                 else { text.Append(Formula(branch)); }
                 CheckLength();
             }
@@ -250,21 +265,33 @@ internal sealed partial class OpenFormula
     private static string Formula(OffsetOperand operand)
         => operand.Formula ?? throw new InvalidOperationException("An OFFSET reference has no expression.");
 
-    private string OffsetSelectorOrdinal(MappedCall call, (int Start, int End) argument, int slot, int maximum, int bound, bool shareCalculations)
+    private static string RenderDatabaseIndex(DatabaseIndexReference index, Func<string, LetOperand?, string> bind)
+    {
+        var arguments = (string[])index.Arguments.Clone();
+        for (var position = 1; position < arguments.Length; position++)
+        {
+            if (index.Inputs[position] is { } input) { arguments[position] = bind(arguments[position], input); }
+        }
+        return NativeCall("INDEX", arguments);
+    }
+
+    private (string Expression, LetOperand? Input) OffsetSelectorOrdinal(MappedCall call, (int Start, int End) argument,
+        int slot, int maximum, int bound, bool shareCalculations, bool compose)
     {
         var text = Argument(argument);
         if (TrySignedNumericLiteral(argument, out var literal) && literal == Math.Truncate(literal))
-        { return literal > maximum ? "#VALUE!" : text; }
+        { return (literal > maximum ? "#VALUE!" : text, null); }
 
         LetScope? scope = null;
         var nestedScope = text.Contains(LetOpen, StringComparison.Ordinal);
-        if (shareCalculations || nestedScope)
+        if (shareCalculations || nestedScope || compose)
         {
-            scope = new(CalendarPrefix(call, "_xlpm.os." + Dimension(slot) + ".", nested: true), false);
+            scope = compose ? new("", true, NextCompactDistributionBinding)
+                : new(CalendarPrefix(call, "_xlpm.os." + Dimension(slot) + ".", nested: true), false);
             if (nestedScope)
             {
                 text = BindOffsetInput(scope, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument), text);
-                usesOffsetArgumentScope |= !shareCalculations;
+                usesOffsetArgumentScope |= !shareCalculations && !compose;
             }
             else { text = scope.Bind("input", text); }
         }
@@ -280,18 +307,23 @@ internal sealed partial class OpenFormula
             var overflow = RoundAcrossInteger($"MIN({limit}+1,ABS({numeric}))", limit, scale);
             ordinal = $"IF({overflow},#VALUE!,{ordinal})";
         }
-        return scope is null ? ordinal : scope.Finish(ordinal, logical: false, out _);
+        if (scope is null) { return (ordinal, null); }
+        var expression = scope.Finish(ordinal, logical: false, out var program);
+        return (expression, program is null ? null : new LetOperand(program, false));
     }
 
-    private OffsetOperand? ReadOffsetReference((int Start, int End) argument, bool allowList)
+    private OffsetOperand? ReadOffsetReference((int Start, int End) argument, bool allowList, bool database)
     {
         var (first, last) = Unwrap(argument);
         if (last == first + 1)
         {
             var token = tokens[first];
             if (token.OffsetChoice is { } choice) { return new(null, choice); }
+            if (database && token.DefinedName && lookupNames.BindMatchingRange(token.Text, context.Sheet,
+                bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedOffset: true) is { } bound)
+            { return new(bound.Reference, null); }
             return token.OffsetReference || validationOffsetList && token.DefinedName || token.Area is { } area && SameWorksheet(area)
-                ? new(TokenText((first, last)), null) : null;
+                ? new OffsetOperand(TokenText((first, last)), null) { DatabaseIndex = token.DatabaseIndex } : null;
         }
         // Only explicit same-sheet operands form a portable reference list,
         // range or intersection. A list needs its parentheses inside INDEX.

@@ -26,12 +26,13 @@ internal sealed partial class OpenFormula
 
         var (first, last) = Unwrap(arguments[0]);
         var name = last == first + 1 && tokens[first].DefinedName;
-        var databaseOperand = InnermostMappedCall() is { } consumer && IsDatabaseFunction(consumer.Name);
+        var databaseOperand = InnermostMappedCall() is { } consumer && IsDatabaseFunction(consumer.Name)
+            || ReferenceOperand() == ReferenceOperandRole.Database;
         var boundName = databaseOperand && name && (!namedDefinition || tokens[first].Text.Contains('!'))
             ? lookupNames.BindMatchingRange(tokens[first].Text, context.Sheet,
                 bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedOffset: true) : null;
         var possible = name ? new OffsetOperand(boundName?.Reference ?? Argument(arguments[0]), null)
-            : ReadOffsetReference(arguments[0], allowList: false);
+            : ReadOffsetReference(arguments[0], allowList: false, databaseOperand);
         if (possible is not { } anchor || validationOffsetList && !(last == first + 1 && (name || tokens[first].Area is not null || tokens[first].OffsetReference)))
         { return UnsupportedReference("OFFSET requires a contiguous worksheet reference, a defined name or a reference-form INDEX, IF, CHOOSE or OFFSET anchor."); }
         if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
