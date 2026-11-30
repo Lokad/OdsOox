@@ -393,15 +393,21 @@ internal sealed partial class OpenFormula
 
     private string? NativeCalcSelector(MappedCall call)
     {
-        // These functions have the same names and argument order in Calc XLSX.
-        if (!ComposesNativeArguments(call.Name) && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
-        var operands = new string[call.Arguments.Count];
-        for (var index = 0; index < operands.Length; index++)
+        var normal = call.Name == "NORMDIST";
+        if (!normal && !ComposesNativeArguments(call.Name) && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
+        var operands = new string[normal ? 4 : call.Arguments.Count];
+        for (var index = 0; index < call.Arguments.Count; index++)
         {
             if (CalcSelectorArgument(call.Arguments[index]) is not { } argument) { return null; }
             operands[index] = argument;
         }
-        return NativeCall(call.Name, operands);
+        if (normal)
+        {
+            // XLSX requires the cumulative argument. OpenFormula also distinguishes an empty slot.
+            if (call.Arguments.Count == 3) { operands[3] = "TRUE()"; }
+            else if (operands[3].Length == 0) { operands[3] = "FALSE()"; }
+        }
+        return NativeCall(normal ? "_xlfn.NORM.DIST" : call.Name, operands);
     }
 
     private string? CalcSelectorArgument((int Start, int End) argument)

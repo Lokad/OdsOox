@@ -54,9 +54,21 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Fact]
+    public async Task NamedCallerDistributionPositionRetainsCumulativeDefaults()
+    {
+        using var input = ComputedSelector("NORMDIST([.$H$1];0;1)+NORMDIST([.$I$1];0;1;)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.Contains("_xlfn.NORM.DIST(INDIRECT(\"R1C8\",FALSE()),0,1,TRUE())"
+            + "+_xlfn.NORM.DIST(INDIRECT(\"R1C9\",FALSE()),0,1,FALSE())", definition.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnUnqualifiedCallerPositionKeepsItsStrictDiagnostic()
     {
-        using var input = ComputedSelector("NORMDIST([.$H$1];0;1;0)");
+        using var input = ComputedSelector("NORMINV([.$H$1];0;1)");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
