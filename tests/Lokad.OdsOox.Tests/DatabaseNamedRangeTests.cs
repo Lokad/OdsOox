@@ -106,9 +106,21 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Fact]
+    public async Task NamedCallerLognormalInverseKeepsOmittedAndEmptyOperands()
+    {
+        using var input = ComputedSelector("LOGINV([.$H$1])+COM.MICROSOFT.LOGNORM.INV([.$I$1];[.$J$1];)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.Contains("_xlfn.LOGNORM.INV(INDIRECT(\"R1C8\",FALSE()),0,1)", definition.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.LOGNORM.INV(INDIRECT(\"R1C9\",FALSE()),INDIRECT(\"R1C10\",FALSE()),0)", definition.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnUnqualifiedCallerPositionKeepsItsStrictDiagnostic()
     {
-        using var input = ComputedSelector("LOGINV([.$H$1])");
+        using var input = ComputedSelector("WEIBULL([.$H$1];1;1;1)");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();

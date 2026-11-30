@@ -413,6 +413,7 @@ internal sealed partial class OpenFormula
             if (index >= authoredCount) { operands[index] = index == 2 ? "1" : index == 3 ? "TRUE()" : "0"; }
             else if (operands[index].Length == 0) { operands[index] = index == 3 ? "FALSE()" : "0"; }
         }
+        if (operands.Length == 3) { return NativeCall("_xlfn.LOGNORM.INV", operands); }
         var native = NativeCall("_xlfn.LOGNORM.DIST", operands);
         var cumulative = operands[3];
         if (cumulative == "TRUE()") { return native; }
