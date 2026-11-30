@@ -889,9 +889,10 @@ Standalone results and conditional result branches display selected blanks as
 empty text in Excel. Direct type checks and arithmetic can distinguish a
 selected blank from a formula returning empty text.
 
-Sorted text keys, whole axes, 3-D areas, named lookup definitions, editable
-regex keys and unqualified literal criteria require loss permission. Sorted
-lookup keys can use a numeric expression such as `N(A1)`.
+Sorted text keys in `MATCH`, `VLOOKUP`, and `HLOOKUP` depend on Calc's
+application locale and require loss permission. Sorted numeric keys can use
+expressions such as `N(A1)`. Whole axes, 3-D areas, named lookup definitions,
+editable regex keys and unqualified literal criteria require loss permission.
 
 ### Defined names and saved results
 
