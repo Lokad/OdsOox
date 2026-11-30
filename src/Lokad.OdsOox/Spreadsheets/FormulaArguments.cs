@@ -185,6 +185,8 @@ internal sealed partial class OpenFormula
 
     private void ReplaceMapped(MappedCall call, string expression)
     {
+        var calcSelector = ReferenceOrdinalContext() && expression.Contains(LetOpen, StringComparison.Ordinal)
+            ? NativeCalcSelector(call) : null;
         var extent = call.Name switch
         {
             "ABS" or "SIGN" or "INT" when call.Arguments.Count == 1 && InArrayCalculation() => StaticOperandExtent(call.Arguments[0]),
@@ -288,7 +290,7 @@ internal sealed partial class OpenFormula
             "TRANSPOSE" => MatrixValueKind.Transposed,
             _ => MatrixValueKind.None
         };
-        if (call.GeneratedLet is not null || call.PresenceStatus is not null || returnsText || returnsLogical || conditionalType is not null
+        if (call.GeneratedLet is not null || calcSelector is not null || call.PresenceStatus is not null || returnsText || returnsLogical || conditionalType is not null
             || regexChoices is not null
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate
@@ -297,7 +299,7 @@ internal sealed partial class OpenFormula
         {
             tokens[^1] = tokens[^1] with
             {
-                GeneratedLet = call.GeneratedLet, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
+                GeneratedLet = call.GeneratedLet, CalcSelector = calcSelector, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
                 SingleSheetSelector = singleSheetSelector,
                 ReturnsText = returnsText, ReturnsLogical = returnsLogical, ConditionalType = conditionalType, TextSplitLengthBound = splitTextBound,
                 RegexChoices = regexChoices,

@@ -1191,6 +1191,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public CashFlowKind PeriodicCashFlow { get; init; }
         public PeriodicSelection? CashFlowSelection { get; init; }
         public LetProgram? GeneratedLet { get; init; }
+        public string? CalcSelector { get; init; }
         public SheetSelection? SheetSelection { get; init; }
         public bool ScalarSheetSelector { get; init; }
         public bool SingleSheetSelector { get; init; }

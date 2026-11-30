@@ -10,7 +10,7 @@ public sealed class DatabaseNamedRangeTests
     [Fact]
     public async Task NamedComputedSelectorPositionRecalculatesOnAnAuxiliarySheet()
     {
-        using var input = ComputedSelector("[$Data.$H$1]");
+        using var input = ComputedSelector("STANDARDIZE([$Data.$H$1];0;1)");
         using var output = await SpreadsheetFormulaTests.Convert(input);
         using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
         var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
@@ -27,9 +27,23 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Fact]
-    public async Task APositionThatDependsOnTheCallingCellKeepsItsStrictDiagnostic()
+    public async Task NamedComputedCallerPositionRetainsItsAddressInBothCalculations()
     {
-        using var input = ComputedSelector("[.$H$1]");
+        using var input = ComputedSelector("ABS(STANDARDIZE([.$H$1];0;1))");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        Assert.Single(workbook.Descendants(S + "sheet"));
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.StartsWith("CHOOSE(IF(IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(", definition.Value, StringComparison.Ordinal);
+        Assert.Contains("ABS(STANDARDIZE(INDIRECT(\"R1C8\",FALSE()),0,1))", definition.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.LET(", definition.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnUnqualifiedCallerPositionKeepsItsStrictDiagnostic()
+    {
+        using var input = ComputedSelector("NORMDIST([.$H$1];0;1;0)");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -45,7 +59,7 @@ public sealed class DatabaseNamedRangeTests
           <table:table-cell table:formula="of:=DGET(Selected_Area;2;[.F1:.F2])"/>
         </table:table-row></table:table>
         <table:named-expressions>
-          <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE(STANDARDIZE({position};0;1);Data_Bank;Other_Bank)" table:base-cell-address="$Data.$A$1"/>
+          <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE({position};Data_Bank;Other_Bank)" table:base-cell-address="$Data.$A$1"/>
           <table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$A$1:.$B$4"/>
           <table:named-range table:name="Other_Bank" table:cell-range-address="$Data.$C$1:.$D$4"/>
         </table:named-expressions>

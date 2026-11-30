@@ -872,8 +872,9 @@ expressions that return references. Use `OFFSET`, `IF`, `CHOOSE` and `INDEX`
 inline or in names. `IF` and `CHOOSE` select reference branches, and `IF`
 can also select `NA()`. `INDEX` takes scalar positions and can select among
 areas on one worksheet. Computed positions in named `CHOOSE` and `INDEX`
-can use cells on a very hidden worksheet. Positions that need such cells
-and depend on the caller require loss permission.
+can use cells on a very hidden worksheet. Caller-relative positions support
+`STANDARDIZE` on its own or in native scalar formulas, subject to XLSX
+formula limits.
 
 Select fields by number or header text. Criteria have headers and up to
 16,384 condition cells. Conditions in each row use AND. Populated rows use OR,

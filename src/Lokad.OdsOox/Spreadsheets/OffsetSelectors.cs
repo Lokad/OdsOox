@@ -358,18 +358,23 @@ internal sealed partial class OpenFormula
         var expression = scope.Finish(ordinal, logical: false, out var program);
         if (nameBindings)
         {
-            return NameSelectorPosition(expression) is { } reference ? (reference, null) : null;
+            return NameSelectorPosition(expression, argument) is { } reference ? (reference, null) : null;
         }
         return (expression, program is null ? null : new LetOperand(program, false));
     }
 
-    private string? NameSelectorPosition(string expression)
+    private string? NameSelectorPosition(string expression, (int Start, int End) argument)
     {
         if (exactZTests.Count != 0) { expression = ApplyExactZTests(expression); }
-        if (!PositionHasFixedContext(expression))
-        { return UnsupportedReference("A computed named selector position that depends on its caller has no qualified native mapping."); }
         if (HasMultipleOffsetScopes(expression))
         { return UnsupportedReference("A named selector position with multiple generated formula scopes has no qualified XLSX mapping."); }
+        if (!PositionHasFixedContext(expression))
+        {
+            // Calc already applies OpenFormula coercion and ordinal rounding in
+            // the native selector. Its branch must stay outside the generated LET.
+            if (CalcSelectorArgument(Unwrap(argument)) is { } native) { return $"IF({CalcRegexAvailable},{native},{expression})"; }
+            return UnsupportedReference("A computed named selector position that depends on its caller has no qualified native mapping.");
+        }
         // Calc expands names into the reference operand. A cell evaluates the
         // scalar program independently, so the selector still returns a reference.
         if (expression.Length > MaxFormulaLength) { Limit("A named selector position exceeds the XLSX formula-length bound."); }
@@ -378,6 +383,39 @@ internal sealed partial class OpenFormula
         context.Grow(reservation, checked(reservation.Bytes + 128L + (name.Length + (long)expression.Length) * 4));
         (namedSelectorBindings ??= []).Add(new(name, null, expression));
         return name;
+    }
+
+    private static bool IsReferenceOrdinal(MappedCall call)
+        => call.OffsetSelector && (call.Name == "INDEX" ? call.Arguments.Count > 0 : call.Arguments.Count == 0);
+
+    private bool ReferenceOrdinalContext()
+        => namedReferenceSelector && frames.Exists(static frame => frame.Mapped is { } call && IsReferenceOrdinal(call));
+
+    private string? NativeCalcSelector(MappedCall call)
+    {
+        // These functions have the same names and argument order in Calc XLSX.
+        if (!ComposesNativeArguments(call.Name) && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
+        var operands = new string[call.Arguments.Count];
+        for (var index = 0; index < operands.Length; index++)
+        {
+            if (CalcSelectorArgument(call.Arguments[index]) is not { } argument) { return null; }
+            operands[index] = argument;
+        }
+        return NativeCall(call.Name, operands);
+    }
+
+    private string? CalcSelectorArgument((int Start, int End) argument)
+    {
+        var output = new StringBuilder();
+        for (var index = argument.Start; index < argument.End; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index];
+            if (token.CalcSelector is { } native) { token = token with { Text = native }; }
+            if (token.Text.Length == 0 || !token.Text.StartsWith('"') && token.Text.Contains(LetOpen, StringComparison.Ordinal)) { return null; }
+            AppendToken(output, token);
+        }
+        return output.ToString();
     }
 
     private bool SelectorReadsFixedName(string expression)
