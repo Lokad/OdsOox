@@ -164,6 +164,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsStudentTest(call.Name) => CompileStudentTest(call),
                         _ when IsVarianceTest(call.Name) => CompileVarianceTest(call),
                         _ when IsChiSquareTest(call.Name) => CompileChiSquareTest(call),
+                        _ when IsZTest(call.Name) => CompileZTest(call),
                         "MOD" => CompileModulo(call),
                         "POWER" => CompilePower(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
@@ -395,6 +396,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         var test = IsStudentTest(consumer.Name) ? "T-tests" : IsVarianceTest(consumer.Name) ? "F-tests" : "Chi-square tests";
                         return Unsupported(test + " require rectangular samples. Reference unions have no qualified mapping.");
                     }
+                    if (consumer is { Arguments.Count: > 0 } && IsZTest(consumer.Name))
+                    { return Unsupported("Z-test mean and deviation require scalar values. Reference unions have no qualified mapping."); }
                     if (IsLookupIndex(consumer)) { return Unsupported("Lookup result indexes require a scalar value; reference unions are omitted."); }
                     if ((validationScalar || InScalarStatisticArgument()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
                     frames[^1] = frames[^1] with { Union = true }; op = ",";
@@ -431,6 +434,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     || statistic is not null
                     && (statistic.Name is "TYPE" or "AREAS" or "SUMPRODUCT" or "MODE" or "XOR" || HasMatrixOperands(statistic.Name) || IsNumeralFunction(statistic.Name) && InArrayCalculation()
                         || IsSampleTest(statistic.Name) && statistic.Arguments.Count < 2
+                        || IsZTest(statistic.Name) && statistic.Arguments.Count == 0
                         || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                         && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
                         || statistic.Name is "MULTINOMIAL" or "GCD" or "LCM" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
@@ -536,7 +540,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var referenceConsumer = InnermostMappedCall()?.Name;
                 if (explicitRange && (referenceConsumer is "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE"
                         or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter or TextSplit
-                    || referenceConsumer is not null && (IsVarianceTest(referenceConsumer) || IsChiSquareTest(referenceConsumer))))
+                    || referenceConsumer is not null && (IsVarianceTest(referenceConsumer) || IsChiSquareTest(referenceConsumer) || IsZTest(referenceConsumer))))
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
                 operand = false; continue;
             }
@@ -585,7 +589,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
                     or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND"
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
-                    || IsDistributionFunction(function) || IsSampleTest(function)
+                    || IsDistributionFunction(function) || IsSampleTest(function) || IsZTest(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function)
                     || function == "SUM" && authoredArray && (hasOffsetSyntax ??= HasFunctionSyntax(source, "OFFSET("));
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "LOOKUP" or "SEARCH";
@@ -624,7 +628,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= hasComparisonSyntax && function is ("IF" or "IFERROR")
                     && (hasSampleTestSyntax ??= HasFunctionSyntax(source, "TTEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.T.TEST(")
                         || HasFunctionSyntax(source, "FTEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.F.TEST(")
-                        || HasFunctionSyntax(source, "LEGACY.CHITEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.CHISQ.TEST("));
+                        || HasFunctionSyntax(source, "LEGACY.CHITEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.CHISQ.TEST(")
+                        || HasFunctionSyntax(source, "ZTEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.Z.TEST("));
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesTextArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative || offsetSelector
                     ? new MappedCall(function, tokens.Count, callSequence, characters)

@@ -8,9 +8,9 @@ internal sealed partial class OpenFormula
 
     private readonly record struct TestSample(string Raw, string Values, string Rows, string Columns);
 
-    private TestSample BindTestSample(LetScope scope, (int Start, int End) argument, string stem)
+    private TestSample BindTestSample(LetScope scope, (int Start, int End) argument, string stem, string? expression = null)
     {
-        var raw = scope.Bind(stem, Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+        var raw = scope.Bind(stem, expression ?? Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
         var values = scope.Bind(stem + "Values", $"IF(ISBLANK({raw}),\"\",{NumericLogicals(raw)})");
         var extent = StaticOperandExtent(argument);
         return new(raw, values, BindOperandExtent(scope, stem + "Rows", "ROWS", values, extent?.Rows),
@@ -34,8 +34,8 @@ internal sealed partial class OpenFormula
 
     private string FinishSampleTest(MappedCall call, LetScope scope, string result)
     {
-        // Chi-square bindings are already compact and unique within their enclosing formula.
-        var expression = IsChiSquareTest(call.Name) ? scope.Finish(call, result)
+        // These bindings are already compact and unique within their enclosing formula.
+        var expression = IsChiSquareTest(call.Name) || IsZTest(call.Name) ? scope.Finish(call, result)
             : scope.FinishCompact(call, result, CompactVariableBalanceBindings);
         if (namedDefinition)
         {

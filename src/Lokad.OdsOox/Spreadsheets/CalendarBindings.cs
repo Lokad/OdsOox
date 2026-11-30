@@ -39,7 +39,7 @@ internal sealed partial class OpenFormula
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
             || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || IsDistributionFunction(call.Name)
-            || IsSampleTest(call.Name)
+            || IsSampleTest(call.Name) || IsZTest(call.Name)
             || ComposesNativeArguments(call.Name)
             || ComposesTextArguments(call.Name) || IsNumeralFunction(call.Name) || IsReferenceQuery(call.Name)
             || call.Name is "IF" or "IFERROR" or "MOD" or "OFFSET" or "POWER" or "TYPE" or "UNICODE" or "SUMPRODUCT" || HasMatrixOperands(call.Name)));
