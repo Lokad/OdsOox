@@ -117,6 +117,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasTextNumberSyntax = null;
         bool? hasNumeralSyntax = null;
         bool? hasErrorOrFisherSyntax = null;
+        bool? hasStudentTestSyntax = null;
         var hasUnreducedArea = false;
         var lastStackErrorInspector = LastStackErrorInspector(source, position);
         while (position < source.Length)
@@ -160,6 +161,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
                         _ when IsElementaryMath(call.Name) => CompileElementaryMath(call),
                         _ when IsDistributionFunction(call.Name) => CompileDistribution(call),
+                        _ when IsStudentTest(call.Name) => CompileStudentTest(call),
                         "MOD" => CompileModulo(call),
                         "POWER" => CompilePower(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
@@ -386,6 +388,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (consumer is { } businessDay && IsBusinessDayFunction(businessDay.Name))
                     { return Unsupported(businessDay.Name + " has no qualified mapping for reference unions; this formula is omitted."); }
                     if (consumer is not null && IsPairedStatistic(consumer.Name)) { return Unsupported("Paired statistics require rectangular operands; reference unions are omitted."); }
+                    if (consumer is not null && IsStudentTest(consumer.Name)) { return Unsupported("T-tests require rectangular samples. Reference unions have no qualified mapping."); }
                     if (IsLookupIndex(consumer)) { return Unsupported("Lookup result indexes require a scalar value; reference unions are omitted."); }
                     if ((validationScalar || InScalarStatisticArgument()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
                     frames[^1] = frames[^1] with { Union = true }; op = ",";
@@ -421,6 +424,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         or { Name: TextSplit, Arguments.Count: 1 or 2 })
                     || statistic is not null
                     && (statistic.Name is "TYPE" or "AREAS" or "SUMPRODUCT" or "MODE" or "XOR" || HasMatrixOperands(statistic.Name) || IsNumeralFunction(statistic.Name) && InArrayCalculation()
+                        || IsStudentTest(statistic.Name) && statistic.Arguments.Count < 2
                         || IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                         && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
                         || statistic.Name is "MULTINOMIAL" or "GCD" or "LCM" || statistic is { Name: "NPV" or "XNPV", Arguments.Count: > 0 }
@@ -572,7 +576,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
                     or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND"
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
-                    || IsDistributionFunction(function)
+                    || IsDistributionFunction(function) || IsStudentTest(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function)
                     || function == "SUM" && authoredArray && (hasOffsetSyntax ??= HasFunctionSyntax(source, "OFFSET("));
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "LOOKUP" or "SEARCH";
@@ -608,6 +612,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
                 composedBranch |= hasComparisonSyntax && function is ("IF" or "IFERROR" or "AND" or "OR" or "ROUND" or "ROUNDUP" or "ROUNDDOWN" or "TRUNC" or "ATAN2")
                     && (hasComposedTextSyntax ??= HasComposedTextSyntax(source));
+                composedBranch |= hasComparisonSyntax && function is ("IF" or "IFERROR")
+                    && (hasStudentTestSyntax ??= HasFunctionSyntax(source, "TTEST(")
+                        || HasFunctionSyntax(source, "COM.MICROSOFT.T.TEST("));
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesTextArguments(function));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative || offsetSelector
                     ? new MappedCall(function, tokens.Count, callSequence, characters)
