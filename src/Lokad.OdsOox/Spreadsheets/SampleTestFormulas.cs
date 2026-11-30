@@ -8,11 +8,18 @@ internal sealed partial class OpenFormula
 
     private readonly record struct TestSample(string Raw, string Values, string Rows, string Columns);
 
-    private TestSample BindTestSample(LetScope scope, (int Start, int End) argument, string stem, string? expression = null)
+    private TestSample BindTestSample(LetScope scope, (int Start, int End) argument, string stem)
+        => BindTestSample(scope, argument, stem, expression: null);
+
+    private TestSample BindTestSample(LetScope scope, (int Start, int End) argument, string stem, string? expression)
     {
         var raw = scope.Bind(stem, expression ?? Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+        return BindTestSampleValues(scope, stem, raw, StaticOperandExtent(argument));
+    }
+
+    private static TestSample BindTestSampleValues(LetScope scope, string stem, string raw, (int Rows, int Columns)? extent)
+    {
         var values = scope.Bind(stem + "Values", $"IF(ISBLANK({raw}),\"\",{NumericLogicals(raw)})");
-        var extent = StaticOperandExtent(argument);
         return new(raw, values, BindOperandExtent(scope, stem + "Rows", "ROWS", values, extent?.Rows),
             BindOperandExtent(scope, stem + "Columns", "COLUMNS", values, extent?.Columns));
     }

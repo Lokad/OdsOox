@@ -772,8 +772,11 @@ occurrence in a reference union. At least two numeric values are required.
 Omitting the deviation uses the estimated sample deviation, which must be
 positive. A supplied empty or nonpositive deviation gives `#VALUE!`.
 Scaling protects the mean and variance from overflow and underflow, and direct
-upper-tail calculation retains small probabilities. References spanning multiple
-worksheets require loss permission.
+upper-tail calculation retains small probabilities. Strong cancellation can
+round away a small signed remainder. Direct contiguous sheet spans and absolute
+named sheet spans stay live as worksheets are inserted or removed. These
+samples use `HSTACK` in Excel and ranked retrieval in Calc. In Excel, they
+require a version with three-dimensional `HSTACK` support.
 
 ### Calendar and duration formulas
 

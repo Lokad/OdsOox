@@ -118,15 +118,19 @@ internal sealed partial class OpenFormula
         return (null, ReferenceProblem.Malformed);
     }
 
-    internal static LookupRangeBounds? FixedLookupRangeBounds(string source)
+    internal static LookupRangeDefinition FixedLookupRange(string source)
     {
-        if (source.Length > MaxFormulaLength || ReferenceSeparator(source, out var split) != ReferenceProblem.None) { return null; }
+        if (source.Length > MaxFormulaLength || ReferenceSeparator(source, out var split) != ReferenceProblem.None) { return default; }
         var first = ParseEndpoint(split < 0 ? source : source[..split]).Address;
         var last = split < 0 ? first : ParseEndpoint(source[(split + 1)..]).Address;
-        if (first is not { Shape: 0, Absolute: true } a || last is not { Shape: 0, FixedAxes: true } b
-            || b.Sheet is not null && (!b.FixedSheet || !string.Equals(a.Sheet, b.Sheet, StringComparison.OrdinalIgnoreCase))) { return null; }
-        return new(Math.Abs(a.Row - b.Row) + 1, Math.Abs(a.Column - b.Column) + 1,
-            Math.Min(a.Row, b.Row), Math.Min(a.Column, b.Column));
+        if (first is not { Absolute: true } a || last is not { FixedAxes: true } b || a.Shape != b.Shape
+            || b.Sheet is not null && !b.FixedSheet) { return default; }
+        if (b.Sheet is not null && !string.Equals(a.Sheet, b.Sheet, StringComparison.OrdinalIgnoreCase))
+        { return new(null, SpansWorksheets: true); }
+        return a.Shape == 0
+            ? new(new LookupRangeBounds(Math.Abs(a.Row - b.Row) + 1, Math.Abs(a.Column - b.Column) + 1,
+                Math.Min(a.Row, b.Row), Math.Min(a.Column, b.Column)), SpansWorksheets: false)
+            : default;
     }
 
     internal readonly record struct LocalValidationOffset(int Row, int Column, bool FixedRow, bool FixedColumn)

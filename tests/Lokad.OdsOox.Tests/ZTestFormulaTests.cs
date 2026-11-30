@@ -38,6 +38,30 @@ public sealed class ZTestFormulaTests
         Assert.Equal(3, formula.Value.Split("_xlfn.NORM.S.DIST(", StringSplitOptions.None).Length);
     }
 
+    [Fact]
+    public async Task ARepeatedNamedSheetSpanKeepsItsNameAndReusesItsSample()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="First">
+              <table:table-row>
+                <table:table-cell table:formula="of:=ZTEST(Span_Sample~Span_Sample;3;1)" office:value-type="float" office:value="0.25"/>
+              </table:table-row>
+            </table:table>
+            <table:table table:name="Last"/>
+            <table:named-expressions>
+              <table:named-range table:name="Span_Sample" table:base-cell-address="$First.$A$1" table:cell-range-address="$First.$B$1:$Last.$B$3"/>
+            </table:named-expressions>
+            """);
+        using var output = await Convert(input);
+        await Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Assert.Single(Cells(package)).Element(S + "f"));
+        Assert.Equal(2, formula.Value.Split("_xlfn.HSTACK(Span_Sample)", StringSplitOptions.None).Length);
+        Assert.Equal(2, formula.Value.Split("SMALL(Span_Sample,", StringSplitOptions.None).Length);
+        var name = Assert.Single(Read(package, "xl/workbook.xml").Descendants(S + "definedName"));
+        Assert.Equal("'First:Last'!$B$1:$B$3", name.Value);
+    }
+
     private static async Task<XElement> Formula(string source)
     {
         using var input = Input(Cell("of:=" + source, "float", "0.25"), "");

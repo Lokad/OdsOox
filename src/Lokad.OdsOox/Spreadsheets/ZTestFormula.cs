@@ -12,29 +12,46 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count is < 2 or > 3 || call.Arguments[0].Start == call.Arguments[0].End
             || call.Arguments[1].Start == call.Arguments[1].End) { Invalid(); }
-        if (!CheckSingleWorksheetAreas(call, call.Name)) { return null; }
         var sampleArgument = call.Arguments[0];
         var members = SampleMembers(sampleArgument).ToArray();
-        foreach (var (start, end, nestedUnion) in members)
+        var sheetSpans = new string?[members.Length];
+        var union = members.Length > 1 ? sampleArgument : ((int Start, int End)?)null;
+        for (var index = 1; index < call.Arguments.Count; index++)
         {
+            var control = Unwrap(call.Arguments[index]);
+            if (control.End == control.Start + 1 && ZTestSpansWorksheets(tokens[control.Start]))
+            { context.Unsupported(call.Name + " requires a scalar mean and deviation."); return null; }
+        }
+        for (var member = 0; member < members.Length; member++)
+        {
+            var (start, end, nestedUnion) = members[member];
             if (nestedUnion)
             { context.Unsupported(call.Name + " requires separate sample areas. A union embedded in another sample expression is omitted."); return null; }
             for (var index = start; index < end; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (tokens[index].Area is { } area && !SameWorksheet(area))
-                { context.Unsupported(call.Name + " has no qualified mapping for a sample spanning multiple worksheets."); return null; }
+                if (ZTestSpansWorksheets(tokens[index]))
+                {
+                    if (end > start + 1)
+                    { context.Unsupported(call.Name + " requires a direct sheet span."); return null; }
+                    sheetSpans[member] = tokens[index].Text;
+                }
             }
         }
 
         var scope = new LetScope("", nested: true, NextCompactDistributionBinding);
         var samples = new TestSample[members.Length];
+        Dictionary<string, TestSample>? spans = null;
         for (var index = 0; index < samples.Length; index++)
         {
             var (start, end, _) = members[index];
-            var union = members.Length > 1 ? sampleArgument : ((int Start, int End)?)null;
-            var expression = BindZTestSampleExpression(scope, (start, end), union);
-            samples[index] = BindTestSample(scope, (start, end), "sample", expression);
+            if (sheetSpans[index] is { } span)
+            {
+                spans ??= new(StringComparer.Ordinal);
+                if (!spans.TryGetValue(span, out samples[index]))
+                { spans.Add(span, samples[index] = BindZTestSheetSpan(scope, span)); }
+            }
+            else { samples[index] = BindTestSample(scope, (start, end), "sample", BindZTestSampleExpression(scope, (start, end), union)); }
         }
         var (rawMean, meanReference) = BindWorksheetScalarOperand(scope, "mean", call.Arguments[1], pointwise: false);
         var mean = BindCalcNumberWithBlankCells(scope, "mean", rawMean, meanReference);
@@ -93,7 +110,8 @@ internal sealed partial class OpenFormula
         if (sigma is not null) { result = PreserveError(sigma, $"IF(SIGN({sigma})<=0,#VALUE!,{result})"); }
         if (rawSigma is not null) { result = PreserveError(rawSigma, result); }
         result = PreserveError(rawMean, result);
-        if (samples.Length == 1) { result = PreserveTestArgumentError(scope, sampleArgument, samples[0].Raw, result); }
+        if (samples.Length == 1 && sheetSpans[0] is null)
+        { result = PreserveTestArgumentError(scope, sampleArgument, samples[0].Raw, result); }
         return FinishSampleTest(call, scope, result);
 
         string Reduce(string function, Func<TestSample, string> select) => NativeCall(function, samples.Select(select));
@@ -102,6 +120,25 @@ internal sealed partial class OpenFormula
             => scope.Bind(stem, $"POWER(2,IF(SIGN({magnitude})=0,0,MAX(-1022,MIN(1023,INT(LOG({magnitude},2))))))");
 
         static string PreserveError(string value, string expression) => $"IF(ISERROR({value}),{value},{expression})";
+    }
+
+    private bool ZTestSpansWorksheets(Token token)
+        => token.Area is { } area && !SameWorksheet(area)
+            || token.DefinedName && lookupNames.SpansWorksheets(token.Text, context.Sheet);
+
+    private static TestSample BindZTestSheetSpan(LetScope scope, string span)
+    {
+        // Calc reads 3D operands as references in SMALL. Excel reads them as sheet arrays in HSTACK.
+        // Both expressions keep the endpoints live when sheets are inserted or removed.
+        var reference = scope.Bind("spanReference", $"AND(_xlfn.SHEETS({span})>1,ISREF({span}))");
+        var count = scope.Bind("spanCount", $"IF({reference},COUNT({span}),0)");
+        var rows = scope.Bind("rankRows", $"MAX(1,MIN({count},{Dimension(SheetGeometry.MaxRows)}))");
+        var ranks = scope.Bind("ranks", $"IF({count},_xlfn.SEQUENCE({rows},ROUNDUP({count}/{rows},0)),1)");
+        var numbers = $"IF({ranks}<={count},SMALL({span},IF({ranks}<={count},{ranks},1)),\"\")";
+        // COUNT skips errors. With no numeric values, SUM can still report the first error.
+        var empty = $"IF(ISERROR(SUM({span})),SUM({span}),\"\")";
+        var raw = scope.Bind("spanValues", $"IF({reference},IF({count},{numbers},{empty}),_xlfn.HSTACK({span}))");
+        return BindTestSampleValues(scope, "sample", raw, extent: null);
     }
 
     private string? BindZTestSampleExpression(LetScope scope, (int Start, int End) member, (int Start, int End)? union)

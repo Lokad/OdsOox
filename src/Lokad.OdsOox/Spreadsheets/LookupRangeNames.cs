@@ -3,12 +3,13 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal readonly record struct LookupRangeBounds(int Rows, int Columns, int Top, int Left);
+internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds, bool SpansWorksheets);
 
 internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Table = OdfPackage.Table;
-    private readonly Dictionary<string, LookupRangeBounds?> global = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, Dictionary<string, LookupRangeBounds?>> local = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LookupRangeDefinition> global = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<string, LookupRangeDefinition>> local = new(StringComparer.OrdinalIgnoreCase);
     private IMemoryReservation? reservation;
     private long bytes;
 
@@ -23,10 +24,10 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             if (reader.Depth != depth + 1 || !xml.Is(Table, "named-range") && !xml.Is(Table, "named-expression")) { continue; }
             var name = reader.GetAttribute("name", Table);
             if (name is null || !OpenFormula.IsName(name)) { continue; }
-            var bounds = xml.Is(Table, "named-range") && reader.GetAttribute("cell-range-address", Table) is { } address
-                ? OpenFormula.FixedLookupRangeBounds(address) : null;
-            if (sheet is null && bounds is null) { continue; }
-            Record(sheet, name, bounds);
+            var range = xml.Is(Table, "named-range") && reader.GetAttribute("cell-range-address", Table) is { } address
+                ? OpenFormula.FixedLookupRange(address) : default;
+            if (sheet is null && range is { Bounds: null, SpansWorksheets: false }) { continue; }
+            Record(sheet, name, range);
         }
     }
 
@@ -34,6 +35,12 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         => ResolveBounds(native, caller) is { } bounds ? (bounds.Rows, bounds.Columns) : null;
 
     public LookupRangeBounds? ResolveBounds(string native, string? caller)
+        => ResolveRange(native, caller).Bounds;
+
+    public bool SpansWorksheets(string native, string? caller)
+        => ResolveRange(native, caller).SpansWorksheets;
+
+    private LookupRangeDefinition ResolveRange(string native, string? caller)
     {
         var split = native.LastIndexOf('!');
         if (split >= 0)
@@ -41,14 +48,14 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             // The formula reader writes one quoted sheet qualifier. A name
             // itself cannot contain the separator.
             var sheet = native[1..(split - 1)].Replace("''", "'", StringComparison.Ordinal);
-            return local.TryGetValue(sheet, out var qualified) ? qualified.GetValueOrDefault(native[(split + 1)..]) : null;
+            return local.TryGetValue(sheet, out var qualified) ? qualified.GetValueOrDefault(native[(split + 1)..]) : default;
         }
-        if (caller is not null && local.TryGetValue(caller, out var scoped) && scoped.TryGetValue(native, out var extent))
-        { return extent; }
+        if (caller is not null && local.TryGetValue(caller, out var scoped) && scoped.TryGetValue(native, out var range))
+        { return range; }
         return global.GetValueOrDefault(native);
     }
 
-    private void Record(string? sheet, string name, LookupRangeBounds? bounds)
+    private void Record(string? sheet, string name, LookupRangeDefinition range)
     {
         var names = global;
         if (sheet is not null && !local.TryGetValue(sheet, out names))
@@ -60,7 +67,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (names.ContainsKey(name)) { return; } // The main parser diagnoses duplicate declarations.
         Retain(160 + 2L * name.Length);
         // A local expression shadows a global name even when it has no fixed shape.
-        names.Add(name, bounds);
+        names.Add(name, range);
     }
 
     private void Retain(long amount)
