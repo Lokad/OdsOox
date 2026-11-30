@@ -46,7 +46,7 @@ public sealed class DatabaseSumFormulaTests
         Assert.Equal(0, budget.Current);
     }
 
-    private static MemoryStream Input(string source, string settings)
+    internal static MemoryStream Input(string source, string settings)
     {
         XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
         XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";

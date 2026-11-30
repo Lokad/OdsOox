@@ -42,8 +42,10 @@ internal sealed partial class OpenFormula
 
     // The caller has already bounded the magnitude below the decimal approximation limit.
     private static string BindApproximateFloorOfBoundedMagnitude(LetScope scope, string stem, string magnitude)
+        => BindApproximateFloorOfBoundedMagnitude(scope, stem, magnitude, BindNonnegativeFloor(scope, stem, magnitude));
+
+    private static string BindApproximateFloorOfBoundedMagnitude(LetScope scope, string stem, string magnitude, string floor)
     {
-        var floor = BindNonnegativeFloor(scope, stem, magnitude);
         var scale = BindIntegerScale(scope, stem, floor, pointwise: false);
         var dyadic = BindDyadicFraction(scope, stem, magnitude, floor, pointwise: false);
         return scope.Bind(stem + "whole", $"{floor}+IF({dyadic},0,{RoundAcrossInteger(magnitude, floor, scale)})");

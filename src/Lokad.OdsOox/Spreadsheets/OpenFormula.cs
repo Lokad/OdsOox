@@ -119,7 +119,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasNumeralSyntax = null;
         bool? hasErrorOrFisherSyntax = null;
         bool? hasSampleTestSyntax = null;
-        bool? hasDatabaseSumSyntax = null;
+        bool? hasDatabaseSyntax = null;
         var hasUnreducedArea = false;
         var lastStackErrorInspector = LastStackErrorInspector(source, position);
         while (position < source.Length)
@@ -159,7 +159,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     var expression = call.Name switch
                     {
                         _ when IsCriteriaFunction(call.Name) => CompileCriteria(call),
-                        "DSUM" => CompileDatabaseSum(call),
+                        _ when IsDatabaseFunction(call.Name) => CompileDatabaseFunction(call),
                         _ when IsBitwiseOperation(call.Name) => CompileBitwiseOperation(call),
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
                         _ when IsElementaryMath(call.Name) => CompileElementaryMath(call),
@@ -221,7 +221,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         TextJoin => CompileTextJoin(call),
                         Concat => CompileConcat(call),
                         _ when ComposesNativeArguments(call.Name) || ComposesTextArguments(call.Name)
-                            || IsNativeReductionFunction(call.Name) && hasDatabaseSumSyntax == true
+                            || IsNativeReductionFunction(call.Name) && hasDatabaseSyntax == true
                             || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
@@ -596,7 +596,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     || IsDistributionFunction(function) || IsSampleTest(function) || IsZTest(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function)
                     || function == "SUM" && authoredArray && (hasOffsetSyntax ??= HasFunctionSyntax(source, "OFFSET("));
-                var matching = IsCriteriaFunction(function) || function is "DSUM" or "MATCH" or "VLOOKUP" or "HLOOKUP" or "LOOKUP" or "SEARCH";
+                var matching = IsCriteriaFunction(function) || IsDatabaseFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "LOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
@@ -624,8 +624,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasLegacyValueLookupSyntax ??= HasFunctionSyntax(source, "VLOOKUP(") || HasFunctionSyntax(source, "HLOOKUP(")
                         || HasFunctionSyntax(source, "LOOKUP("));
                 composedBranch |= function == "SUM" && (hasVectorLookupSyntax ??= HasFunctionSyntax(source, "LOOKUP("));
-                composedBranch |= IsNativeReductionFunction(function) && MatchingSyntax == FormulaMatchSyntax.Literal
-                    && (hasDatabaseSumSyntax ??= HasFunctionSyntax(source, "DSUM("));
+                composedBranch |= IsNativeReductionFunction(function) && (hasDatabaseSyntax ??=
+                    MatchingSyntax == FormulaMatchSyntax.Literal && HasFunctionSyntax(source, "DSUM(")
+                    || HasFunctionSyntax(source, "DCOUNT(") || HasFunctionSyntax(source, "DCOUNTA("));
                 composedBranch |= function == "CHOOSE" && InFindOperand();
                 composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
