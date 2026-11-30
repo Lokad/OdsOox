@@ -5,6 +5,10 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private List<DefinedFormula>? namedSelectorBindings;
+    private int namedSelectorBindingSequence;
+    public IReadOnlyList<DefinedFormula>? NamedSelectorBindings => namedSelectorBindings;
+
     private readonly record struct OffsetOperand(string? Formula, OffsetChoice? Choice)
     {
         public DatabaseIndexReference? DatabaseIndex { get; init; }
@@ -79,8 +83,10 @@ internal sealed partial class OpenFormula
                 { positions[index] = index == 3 ? "#VALUE!" : "0"; continue; }
                 if (HasCalcArrayArgument(operand))
                 { return UnsupportedReference($"An INDEX anchor for {role} requires scalar positions."); }
-                var (position, input) = OffsetSelectorOrdinal(call, operand, index,
-                    index == 2 ? short.MaxValue : int.MaxValue, index == 2 ? 16_385 : 1_048_577, projectedArea is not null, inputs is not null);
+                if (OffsetSelectorOrdinal(call, operand, index,
+                    index == 2 ? short.MaxValue : int.MaxValue, index == 2 ? 16_385 : 1_048_577, projectedArea is not null, inputs is not null)
+                    is not { } ordinal) { return null; }
+                var (position, input) = ordinal;
                 positions[index] = position;
                 if (inputs is not null) { inputs[index] = input; }
             }
@@ -111,9 +117,11 @@ internal sealed partial class OpenFormula
         { Invalid(); }
         if (call.Name == "IF" && arguments.Count < 3 || arguments[0].Start == arguments[0].End || HasCalcArrayArgument(arguments[0]))
         { return UnsupportedReference($"A {call.Name} anchor for {role} requires a scalar selector and complete reference branches."); }
-        var (selector, selectorInput) = call.Name == "CHOOSE"
+        var selection = call.Name == "CHOOSE"
             ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count, false, database && !namedReferenceSelector)
             : (Argument(arguments[0]), database ? GeneratedLetOperand(arguments[0]) ?? GeneratedLetArithmetic(arguments[0]) : null);
+        if (selection is not { } selected) { return null; }
+        var (selector, selectorInput) = selected;
         var branches = new OffsetOperand[arguments.Count - 1];
         var vector = validationBareSelector;
         for (var index = 1; index < arguments.Count; index++)
@@ -313,7 +321,7 @@ internal sealed partial class OpenFormula
         return NativeCall("INDEX", arguments);
     }
 
-    private (string Expression, LetOperand? Input) OffsetSelectorOrdinal(MappedCall call, (int Start, int End) argument,
+    private (string Expression, LetOperand? Input)? OffsetSelectorOrdinal(MappedCall call, (int Start, int End) argument,
         int slot, int maximum, int bound, bool shareCalculations, bool compose)
     {
         var text = Argument(argument);
@@ -322,14 +330,15 @@ internal sealed partial class OpenFormula
 
         LetScope? scope = null;
         var nestedScope = text.Contains(LetOpen, StringComparison.Ordinal);
+        var nameBindings = namedReferenceSelector && nestedScope;
         if (shareCalculations || nestedScope || compose)
         {
-            scope = compose ? new("", true, NextCompactDistributionBinding)
+            scope = compose || nameBindings ? new("", compose, NextCompactDistributionBinding)
                 : new(CalendarPrefix(call, "_xlpm.os." + Dimension(slot) + ".", nested: true), false);
             if (nestedScope)
             {
                 text = BindOffsetInput(scope, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument), text);
-                usesOffsetArgumentScope |= !shareCalculations && !compose;
+                usesOffsetArgumentScope |= !nameBindings && !shareCalculations && !compose;
             }
             else { text = scope.Bind("input", text); }
         }
@@ -347,7 +356,73 @@ internal sealed partial class OpenFormula
         }
         if (scope is null) { return (ordinal, null); }
         var expression = scope.Finish(ordinal, logical: false, out var program);
+        if (nameBindings)
+        {
+            return NameSelectorPosition(expression) is { } reference ? (reference, null) : null;
+        }
         return (expression, program is null ? null : new LetOperand(program, false));
+    }
+
+    private string? NameSelectorPosition(string expression)
+    {
+        if (exactZTests.Count != 0) { expression = ApplyExactZTests(expression); }
+        if (!PositionHasFixedContext(expression))
+        { return UnsupportedReference("A computed named selector position that depends on its caller has no qualified native mapping."); }
+        if (HasMultipleOffsetScopes(expression))
+        { return UnsupportedReference("A named selector position with multiple generated formula scopes has no qualified XLSX mapping."); }
+        // Calc expands names into the reference operand. A cell evaluates the
+        // scalar program independently, so the selector still returns a reference.
+        if (expression.Length > MaxFormulaLength) { Limit("A named selector position exceeds the XLSX formula-length bound."); }
+        var name = "_OdsOox.Ordinal" + Dimension(checked(++namedSelectorBindingSequence));
+        var reservation = namedSelectorPositionMemory ?? throw new InvalidOperationException("A named selector position has no memory reservation.");
+        context.Grow(reservation, checked(reservation.Bytes + 128L + (name.Length + (long)expression.Length) * 4));
+        (namedSelectorBindings ??= []).Add(new(name, null, expression));
+        return name;
+    }
+
+    private bool SelectorReadsFixedName(string expression)
+    {
+        if (namedSelectorDefinition is not { } definition) { return false; }
+        if (!expression.StartsWith(OffsetReferenceStart))
+        { return lookupNames.ResolveBounds(expression, context.Sheet) is { Rows: 1, Columns: 1 }; }
+        var slot = int.Parse(expression.AsSpan(1, expression.Length - 2), CultureInfo.InvariantCulture);
+        return slot >= 0 && definedOffsetAnchors is not null
+            && lookupNames.SelectorReadsFixedCell(definition, context.Sheet, definedOffsetAnchors[slot]);
+    }
+
+    private bool PositionHasFixedContext(string expression)
+    {
+        for (var index = 0; index < expression.Length;)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var start = index;
+            var character = expression[index];
+            if (character == OffsetReferenceStart)
+            {
+                var end = expression.IndexOf(OffsetReferenceEnd, index + 1);
+                if (!SelectorReadsFixedName(expression[index..(end + 1)])) { return false; }
+                index = end + 1;
+            }
+            else if (character is '"' or '\'')
+            {
+                SkipQuoted(expression, ref index);
+                if (character != '\'' || index + 1 >= expression.Length || expression[index] != '!') { continue; }
+                index++;
+                if (expression[index] == '$') { continue; }
+                while (index < expression.Length && IdentifierCharacter(expression[index])) { index++; }
+                if (!SelectorReadsFixedName(expression[start..index])) { return false; }
+            }
+            else if (IdentifierCharacter(character))
+            {
+                while (index < expression.Length && IdentifierCharacter(expression[index])) { index++; }
+                if (index >= expression.Length || expression[index] != '(') { continue; }
+                var function = expression.AsSpan(start, index - start);
+                if (function.SequenceEqual("INDIRECT") || index + 1 < expression.Length && expression[index + 1] == ')'
+                    && (function is "ROW" or "COLUMN" or "SHEET" or "_xlfn.SHEET")) { return false; }
+            }
+            else { index++; }
+        }
+        return true;
     }
 
     private OffsetOperand? ReadOffsetReference((int Start, int End) argument, bool allowList, bool database)

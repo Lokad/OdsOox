@@ -41,6 +41,7 @@ internal sealed partial class OpenFormula
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
             || IsDirectedRounding(call.Name) || IsScalarFinance(call.Name) || IsElementaryMath(call.Name) || IsDistributionFunction(call.Name)
             || IsSampleTest(call.Name) || IsZTest(call.Name)
+            || namedReferenceSelector && call.OffsetSelector && (call.Name == "INDEX" ? call.Arguments.Count > 0 : call.Arguments.Count == 0)
             || IsDatabaseCount(call.Name) && call.Arguments.Count == 1
             || ComposesNativeArguments(call.Name)
             || ComposesTextArguments(call.Name) || IsNumeralFunction(call.Name) || IsReferenceQuery(call.Name)

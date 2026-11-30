@@ -204,6 +204,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                 if (string.IsNullOrEmpty(expression)) { context.Invalid("A named expression/range requires an expression/address."); }
                 CellFormula? formula = null;
                 var referenceSelector = !range && lookupNames.IsReferenceSelector(name, context.Sheet);
+                using var positionMemory = referenceSelector ? context.Reserve(budget, 0) : null;
                 var baseAddress = xml.Reader.GetAttribute("base-cell-address", table);
                 if (referenceSelector && baseAddress is null && (context.Sheet ?? lookupNames.FirstWorksheet) is { } implicitSheet)
                 { baseAddress = "$" + OpenFormula.QuoteSheet(implicitSheet) + ".$A$1"; }
@@ -219,13 +220,13 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                 else
                 {
                     var (uri, start) = OpenFormula.NamedFormulaHeader(expression, xml.Reader, context.CancellationToken);
-                    formula = referenceSelector
-                        ? compiler.TranslateNamedReferenceSelector(expression, uri, start, baseAddress)
+                    formula = positionMemory is not null
+                        ? compiler.TranslateNamedReferenceSelector(name, expression, uri, start, baseAddress, positionMemory)
                         : compiler.Translate(expression, uri, start, definition: true, baseAddress, authoredArray: false);
                 }
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
                 if (formula is { } compiled && RetainOffsetReferences(compiler.DefinedOffsetAnchors ?? [],
-                    compiler.DefinedOffsetRanges ?? [], baseAddress, sheet, order, referenceSelector))
+                    compiler.DefinedOffsetRanges ?? [], compiler.NamedSelectorBindings ?? [], baseAddress, sheet, order, referenceSelector))
                 {
                     UsesNumberCodePoints |= compiled.UsesNumberCodePoints;
                     WorksheetFeatures |= compiled.WorksheetFeatures;

@@ -6,7 +6,7 @@ internal sealed partial class OpenFormula
 {
     // This character cannot occur in the authored XML. Resolve every marker
     // after composition, when the enclosing LET and its available space are known.
-    private const char ExactZTestMarker = '\u0001';
+    private const char ExactZTestMarker = '\u0003';
     private readonly List<ExactZTestSite> exactZTests = [];
 
     private sealed record ExactZTestSite(string ScaledStatistic, string Eligibility, string Count,

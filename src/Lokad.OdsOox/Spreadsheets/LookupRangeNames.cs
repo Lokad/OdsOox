@@ -169,9 +169,19 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     }
 
     public bool IsReferenceSelector(string name, string? sheet)
+        => SelectorDependency(name, sheet) is { Selector: true, Range.ComputedReference: true };
+
+    public bool SelectorReadsFixedCell(string selector, string? sheet, DefinedOffsetAnchor anchor)
+    {
+        if (SelectorDependency(selector, sheet) is not { } definition) { return false; }
+        var target = DependencyTarget(definition, anchor);
+        return (target.Dependency?.Range ?? target.Range).Bounds is { Rows: 1, Columns: 1 };
+    }
+
+    private RangeDependency? SelectorDependency(string name, string? sheet)
     {
         var entries = sheet is null ? global : local.GetValueOrDefault(sheet)?.Names;
-        return entries?.GetValueOrDefault(name).Dependency is { Selector: true, Range.ComputedReference: true };
+        return entries?.GetValueOrDefault(name).Dependency;
     }
 
     public (int Rows, int Columns)? Resolve(string native, string? caller)

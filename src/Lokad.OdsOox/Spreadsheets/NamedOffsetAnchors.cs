@@ -9,16 +9,18 @@ internal sealed partial class SpreadsheetFormulas
     private readonly record struct AuthoredName(int Order, int? Definition);
     private readonly record struct PendingNameAlias(DefinedOffsetAnchor Target, string? BaseAddress, int Order);
     private readonly record struct PendingOffsetDefinition(int Index, int Order, int? Owner, string? Basis,
-        IReadOnlyList<DefinedOffsetAnchor> Anchors, IReadOnlyList<DefinedOffsetRange> Ranges, bool ReferenceSelector);
+        IReadOnlyList<DefinedOffsetAnchor> Anchors, IReadOnlyList<DefinedOffsetRange> Ranges, IReadOnlyList<DefinedFormula> ScalarBindings, bool ReferenceSelector);
     private readonly record struct OffsetNameBinding(int? Definition, string? Unresolved);
     private List<PendingOffsetDefinition>? pendingOffsetDefinitions;
     private readonly List<DefinedFormula> offsetAnchorAliases = [];
+    private readonly List<DefinedFormula> namedSelectorBindings = [];
     public IReadOnlyList<DefinedFormula> OffsetAnchorAliases => offsetAnchorAliases;
+    public IReadOnlyList<DefinedFormula> NamedSelectorBindings => namedSelectorBindings;
 
     private bool RetainOffsetReferences(IReadOnlyList<DefinedOffsetAnchor> anchors, IReadOnlyList<DefinedOffsetRange> ranges,
-        string? basis, int? owner, int order, bool referenceSelector)
+        IReadOnlyList<DefinedFormula> scalarBindings, string? basis, int? owner, int order, bool referenceSelector)
     {
-        if (anchors.Count == 0 && ranges.Count == 0) { return true; }
+        if (anchors.Count == 0 && ranges.Count == 0 && scalarBindings.Count == 0) { return true; }
         string? basisSheet = null;
         if ((owner is not null || referenceSelector) && anchors.Any(static anchor => anchor.Sheet is null) && !TryValidationBase(basis, out basisSheet))
         { return false; }
@@ -33,8 +35,13 @@ internal sealed partial class SpreadsheetFormulas
             context.CancellationToken.ThrowIfCancellationRequested();
             strings = checked(strings + 128L + (expression.Length + (long)(range.Sheet?.Length ?? 0)) * 4);
         }
+        foreach (var binding in scalarBindings)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            strings = checked(strings + 128L + (binding.Name.Length + (long)binding.Expression.Length) * 4);
+        }
         Admit();
-        (pendingOffsetDefinitions ??= []).Add(new(definitions.Count, order, owner, basisSheet, anchors, ranges, referenceSelector));
+        (pendingOffsetDefinitions ??= []).Add(new(definitions.Count, order, owner, basisSheet, anchors, ranges, scalarBindings, referenceSelector));
         return true;
     }
 
@@ -125,19 +132,28 @@ internal sealed partial class SpreadsheetFormulas
             }
 
             var operands = bindings[definition.Index];
-            var expression = OpenFormula.ReplaceOffsetReferences(formula.Expression, context,
-                "A bound named OFFSET exceeds the XLSX formula-length bound.", operand =>
-                {
-                    if (operand >= 0) { return Reference(operands[operand]); }
-                    var range = definition.Ranges[~operand];
-                    return referencedNames?.Contains(definition.Index) == true
-                        ? RenderRange(formula, range.Range) : range.Expression;
-                });
-            if (expression is null) { throw new InvalidOperationException("A named OFFSET anchor was not bound."); }
+            var expression = ResolveReferences(formula.Expression, "A bound named reference exceeds the XLSX formula-length bound.");
             if (definition.Ranges.Count != 0) { compiler.CheckNesting(expression, "Named OFFSET", 0); }
             strings = checked(strings + expression.Length * 4L);
             Admit();
             definitions[definition.Index] = formula with { Expression = expression };
+            foreach (var binding in definition.ScalarBindings)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var value = ResolveReferences(binding.Expression, "A bound named selector position exceeds the XLSX formula-length bound.");
+                compiler.CheckNesting(value, "Named selector position", 0);
+                strings = checked(strings + value.Length * 4L);
+                Admit();
+                namedSelectorBindings.Add(binding with { Expression = value });
+            }
+
+            string ResolveReferences(string value, string limit)
+                => OpenFormula.ReplaceOffsetReferences(value, context, limit, operand =>
+                {
+                    if (operand >= 0) { return Reference(operands[operand]); }
+                    var range = definition.Ranges[~operand];
+                    return referencedNames?.Contains(definition.Index) == true ? RenderRange(formula, range.Range) : range.Expression;
+                }) ?? throw new InvalidOperationException("A named reference was not bound.");
         }
         if (omitted.Count != 0)
         {

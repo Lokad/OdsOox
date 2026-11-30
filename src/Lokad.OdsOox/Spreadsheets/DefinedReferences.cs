@@ -7,13 +7,17 @@ internal sealed partial class OpenFormula
 {
     private (int Token, ValidationListRange Range)? relativeNamedRange;
     private (int Token, DefinedOffsetAnchor Reference)? namedAlias;
-    private bool namedReferenceSelector;
+    private string? namedSelectorDefinition;
+    private IMemoryReservation? namedSelectorPositionMemory;
+    private bool namedReferenceSelector => namedSelectorDefinition is not null;
 
-    public CellFormula? TranslateNamedReferenceSelector(string source, string? namespaceUri, int start, string? basis)
+    public CellFormula? TranslateNamedReferenceSelector(string name, string source, string? namespaceUri, int start, string? basis,
+        IMemoryReservation positionMemory)
     {
-        namedReferenceSelector = true;
+        namedSelectorDefinition = name;
+        namedSelectorPositionMemory = positionMemory;
         try { return Translate(source, namespaceUri, start, definition: true, basis, authoredArray: false); }
-        finally { namedReferenceSelector = false; }
+        finally { namedSelectorDefinition = null; namedSelectorPositionMemory = null; }
     }
 
     public ValidationListRange? RelativeDefinitionRange

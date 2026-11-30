@@ -7,6 +7,50 @@ public sealed class DatabaseNamedRangeTests
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
+    [Fact]
+    public async Task NamedComputedSelectorPositionRecalculatesOnAnAuxiliarySheet()
+    {
+        using var input = ComputedSelector("[$Data.$H$1]");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var sheet = Assert.Single(workbook.Descendants(S + "sheet"), item => (string?)item.Attribute("state") == "veryHidden");
+        var names = workbook.Descendants(S + "definedName");
+        var position = Assert.Single(names, item => (string?)item.Attribute("hidden") == "1");
+        Assert.Equal("'" + (string?)sheet.Attribute("name") + "'!$A$1", position.Value);
+        var choice = Assert.Single(names, item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.Equal("CHOOSE(" + (string?)position.Attribute("name") + ",Data_Bank,Other_Bank)", choice.Value);
+        var calculation = Assert.Single(SpreadsheetFormulaTests.Read(package, "xl/worksheets/sheet2.xml").Descendants(S + "f"));
+        Assert.StartsWith("_xlfn.LET(", calculation.Value, StringComparison.Ordinal);
+        Assert.Contains("'Data'!$H$1", calculation.Value, StringComparison.Ordinal);
+        Assert.Contains("STANDARDIZE(", calculation.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APositionThatDependsOnTheCallingCellKeepsItsStrictDiagnostic()
+    {
+        using var input = ComputedSelector("[.$H$1]");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("depends on its caller", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream ComputedSelector(string position) => SpreadsheetStyleTests.Package("", "", $"""
+        <table:calculation-settings table:use-regular-expressions="false"/>
+        <table:table table:name="Data"><table:table-row>
+          <table:table-cell table:formula="of:=DGET(Selected_Area;2;[.F1:.F2])"/>
+        </table:table-row></table:table>
+        <table:named-expressions>
+          <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE(STANDARDIZE({position};0;1);Data_Bank;Other_Bank)" table:base-cell-address="$Data.$A$1"/>
+          <table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$A$1:.$B$4"/>
+          <table:named-range table:name="Other_Bank" table:cell-range-address="$Data.$C$1:.$D$4"/>
+        </table:named-expressions>
+        """);
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

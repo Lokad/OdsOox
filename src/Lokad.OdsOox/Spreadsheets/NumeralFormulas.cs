@@ -87,6 +87,7 @@ internal sealed partial class OpenFormula
         var token = tokens[first];
         var area = last == first + 1 ? token.Area : null;
         var raw = BindCalcScalarOperand(scope, stem, argument);
+        if (last == first + 1 && token.DefinedName && SelectorReadsFixedName(token.Text)) { return (raw, token.Text); }
         var reference = area is not null ? token.Text : null;
         if (pointwise || last == first + 1 && token.ComputedExtent == (1, 1) && token.ReferenceTest is not null
             || !(area is not null && !IsSingleCell(area) || last == first + 1 && token.MayReturnReference))

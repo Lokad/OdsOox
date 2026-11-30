@@ -404,6 +404,13 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             context.Sheet = null;
         }
         var offsetAnchorSheet = formulas.BindNameReferences(authoredSheets, validations.OffsetListNames());
+        int? namedSelectorSheet = null;
+        if (formulas.NamedSelectorBindings.Count != 0)
+        {
+            var candidate = 1;
+            namedSelectorSheet = workbook.AddAuxiliary("_OdsOoxOrdinals", ref candidate);
+            context.Sheet = null;
+        }
         var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;
         var generatedSheetCount = sheets.Count - authoredSheets;
         var needsIndices = worksheetFeatures.HasFlag(WorksheetFormulaFeatures.SheetIndices);
@@ -429,6 +436,11 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
+        }
+        if (namedSelectorSheet is int selectorIndex)
+        {
+            await WritePartAsync("xl/worksheets/sheet" + Invariant(selectorIndex) + ".xml",
+                writer => WriteNamedSelectorPositionsAsync(writer, selectorIndex == authoredSheets + 1 ? indices : null)).ConfigureAwait(false);
         }
         await WritePartAsync("xl/workbook.xml", async writer =>
         {
@@ -505,6 +517,18 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await WriteGeneratedNameAsync(alias.Name, alias.Expression, alias.Sheet).ConfigureAwait(false);
             }
+            if (namedSelectorSheet is int selectorSheet)
+            {
+                var prefix = OpenFormula.QuoteSheet(sheets[selectorSheet - 1]) + "!";
+                for (var index = 0; index < formulas.NamedSelectorBindings.Count; index++)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    var column = SelectorPositionColumn(index / SheetGeometry.MaxRows);
+                    var row = index % SheetGeometry.MaxRows + 1;
+                    await WriteGeneratedNameAsync(formulas.NamedSelectorBindings[index].Name,
+                        prefix + "$" + ColumnName(column) + "$" + Invariant(row), null).ConfigureAwait(false);
+                }
+            }
             foreach (var alias in formulas.WorkbookRangeAliases)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -555,7 +579,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await WriteTextAsync(writer, area).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
-            if (formulas.HasCells || validations.HasRectangularProjections || settings.AutomaticCalculation is not null)
+            if (formulas.HasCells || namedSelectorSheet.HasValue || validations.HasRectangularProjections || settings.AutomaticCalculation is not null)
             {
                 var automatic = settings.AutomaticCalculation != false;
                 await writer.WriteStartElementAsync(null, "calcPr", Main).ConfigureAwait(false);
@@ -703,6 +727,41 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
         }).ConfigureAwait(false);
     }
+
+    private async Task WriteNamedSelectorPositionsAsync(XmlWriter writer, GeneratedSheetIndices? indices)
+    {
+        var bindings = formulas.NamedSelectorBindings;
+        var rows = Math.Min(bindings.Count, SheetGeometry.MaxRows);
+        await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "sheetData", Main).ConfigureAwait(false);
+        for (var row = 1; row <= rows; row++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var rowText = Invariant(row);
+            await writer.WriteStartElementAsync(null, "row", Main).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "r", null, rowText).ConfigureAwait(false);
+            for (long index = row - 1; index < bindings.Count; index += SheetGeometry.MaxRows)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var column = SelectorPositionColumn((int)(index / SheetGeometry.MaxRows));
+                await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "r", null, ColumnName(column) + rowText).ConfigureAwait(false);
+                await writer.WriteStartElementAsync(null, "f", Main).ConfigureAwait(false);
+                await WriteTextAsync(writer, bindings[(int)index].Expression).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteElementStringAsync(null, "v", Main, "0").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                if (column == 1 && indices is not null) { await indices.WriteCellAsync(writer, row).ConfigureAwait(false); }
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (indices is not null) { await indices.WriteRemainingRowsAsync(writer, rows).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    // Column B is reserved for the authored sheet index formulas.
+    private static int SelectorPositionColumn(int block) => block == 0 ? 1 : block + 2;
 
     private static string ChartPart(int index) => "charts/chart" + Invariant(index) + ".xml";
 
