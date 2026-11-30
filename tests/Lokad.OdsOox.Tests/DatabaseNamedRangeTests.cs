@@ -134,10 +134,28 @@ public sealed class DatabaseNamedRangeTests
         Assert.Contains("_xlfn.LOGNORM.INV(INDIRECT(\"R1C9\",FALSE()),INDIRECT(\"R1C10\",FALSE()),0)", definition.Value, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("EXPONDIST([.$H$1];[.$I$1])", "EXPON.DIST", "TRUE()", "_xlfn.GAMMA.DIST(")]
+    [InlineData("COM.MICROSOFT.EXPON.DIST([.$H$1];[.$I$1];)", "EXPON.DIST", "FALSE()", "EXP(LN(")]
+    [InlineData("WEIBULL([.$H$1];[.$I$1];[.$J$1];[.$K$1])", "WEIBULL.DIST", "INDIRECT(\"R1C11\",FALSE())", "_xlfn.GAMMA.DIST(")]
+    [InlineData("COM.MICROSOFT.WEIBULL.DIST([.$H$1];[.$I$1];[.$J$1];)", "WEIBULL.DIST", "FALSE()", "ATANH(")]
+    public async Task NamedCallerDistributionTailsKeepTheLiveSelector(string source, string function, string flag, string calculation)
+    {
+        using var input = ComputedSelector(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.Contains($"_xlfn.{function}(IFERROR(SIGN(", definition.Value, StringComparison.Ordinal);
+        Assert.Contains($",{flag})", definition.Value, StringComparison.Ordinal);
+        Assert.Contains(calculation, definition.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.LET(", definition.Value, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AnUnqualifiedCallerPositionKeepsItsStrictDiagnostic()
     {
-        using var input = ComputedSelector("WEIBULL([.$H$1];1;1;1)");
+        using var input = ComputedSelector("POISSON([.$H$1];1;1)");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();

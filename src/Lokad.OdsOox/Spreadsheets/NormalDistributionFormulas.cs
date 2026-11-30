@@ -425,9 +425,11 @@ internal sealed partial class OpenFormula
         // If the standardized value overflows, the density does round to zero.
         var exponent = $"IFERROR({LognormalLogDensity(z, logx, deviation)},-2048)";
         var density = DistributionExp(exponent);
-        var densityRequested = $"IFERROR(({cumulative})*1=0,TRIM({cumulative})=\"FALSE\")";
+        var densityRequested = CalcDensityRequested(cumulative);
         return $"IF({native}<>0,{native},IF({densityRequested},{density},0))";
     }
+
+    private static string CalcDensityRequested(string cumulative) => $"IFERROR(({cumulative})*1=0,TRIM({cumulative})=\"FALSE\")";
 
     private static string CompileWeibull(LetScope scope, string value, string shape, string scale, string cumulative)
     {
@@ -454,16 +456,68 @@ internal sealed partial class OpenFormula
     {
         var power = scope.Bind("power", $"IFERROR({rate}*{value},1E100)");
         var probability = $"IF({power}>40,1,{ComplementaryExponential(power)})";
-        // Scale the far-tail density before exponentiating so the unscaled exponential cannot underflow first.
-        var density = $"IF({power}<700,{rate}*EXP(-{power}),EXP(LN({rate})-{power}))";
+        var density = ExponentialDensity(rate, power);
         return $"IF(SIGN({rate})<=0,#NUM!,IF(SIGN({value})<0,0,IF({cumulative}<>0,{probability},{density})))";
     }
+
+    // Scale the far-tail density before exponentiating so the unscaled exponential cannot underflow first.
+    private static string ExponentialDensity(string rate, string power)
+        => $"IF({power}<700,{rate}*EXP(-{power}),EXP(LN({rate})-{power}))";
 
     private static string ComplementaryExponential(string power)
     {
         // Expand 1 - exp(-power) to avoid cancellation in small cumulative probabilities.
         var small = $"{power}*(1-{power}*(0.5-{power}*(1/6-{power}*(1/24-{power}/120))))";
         return $"IF({power}<0.001,{small},1-EXP(-{power}))";
+    }
+
+    private static string CalcExponentialOrWeibullSelector(string function, string[] operands)
+    {
+        var cumulative = operands[^1];
+        var value = Operand(0);
+        var parameter = Operand(1);
+        string result;
+        if (operands.Length == 4)
+        {
+            var scale = Operand(2);
+            var ratio = $"({value}/{scale})";
+            var delta = $"STANDARDIZE({value},{scale},{scale})";
+            // The log ratio avoids overflow or underflow in x/scale. The centered ratio preserves bits near one.
+            var logarithm = $"IFERROR(IF(ABS({delta})<0.25,2*ATANH({delta}/({ratio}+1)),LN({ratio})),LN({value})-LN({scale}))";
+            var exponent = $"({parameter}*{logarithm})";
+            var power = $"EXP({exponent})";
+            var density = $"EXP(LN({parameter})-LN({value})+IFERROR({exponent}-{power},-1E100))";
+            var unitShape = $"SIGN(STANDARDIZE({parameter},1,1))";
+            var atZero = Select("0", $"IF({unitShape}=0,1/{scale},IF({unitShape}<0,#NUM!,0))");
+            result = $"IF(SIGN({value})=0,{atZero},{Select(Probability(power), density)})";
+        }
+        else
+        {
+            var power = $"IFERROR({value}*{parameter},1E100)";
+            result = $"IF(SIGN({value})<0,0,{Select(Probability(power), ExponentialDensity(parameter, power))})";
+        }
+
+        // Let Calc validate the original argument types and error order using bounded parameters.
+        // This keeps its own domain errors separate from a finite result that needs scaled arithmetic.
+        for (var index = 0; index < operands.Length - 1; index++)
+        {
+            var operand = Operand(index);
+            operands[index] = $"IFERROR(SIGN({operand}),{operand})";
+        }
+        var gate = NativeCall(function, operands);
+        return $"IF({gate}>=0,{result},#NUM!)";
+
+        string Operand(int index) => operands[index].Length == 0 ? "0" : $"({operands[index]})";
+
+        string Select(string yes, string no) => cumulative switch
+        {
+            "TRUE()" => yes,
+            "FALSE()" => no,
+            _ => $"IF({CalcDensityRequested(cumulative)},{no},{yes})"
+        };
+
+        // The unit-shape gamma CDF is the same probability and retains small tails in Calc.
+        static string Probability(string power) => $"IFERROR(_xlfn.GAMMA.DIST({power},1,1,TRUE()),1)";
     }
 
     private static string CompileGamma(LetScope scope, string value)
