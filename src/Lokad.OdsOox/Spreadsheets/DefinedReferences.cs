@@ -33,34 +33,26 @@ internal sealed partial class OpenFormula
             ? (reader.LookupNamespace(source[start..end]), end + 1) : (Namespace, start);
     }
 
-    private static bool IsScalarDatabaseDefinition(string source, int start, CancellationToken cancellationToken)
+    private static string? NamedExpressionCall(ReadOnlySpan<char> expression, CancellationToken cancellationToken)
     {
-        var expression = NamedExpressionBody(source, start);
-        var outer = 0;
-        while (expression.StartsWith('('))
-        { cancellationToken.ThrowIfCancellationRequested(); outer++; expression = expression[1..].TrimStart(); }
-        if (expression.IsEmpty || expression[0] is not ('D' or 'd')) { return false; }
+        if (expression[0] is not ('D' or 'd' or 'O' or 'o') || expression[^1] != ')') { return null; }
         var length = 0;
         while (length < expression.Length && length < 8 && char.IsAsciiLetter(expression[length])) { length++; }
-        if (!IsDatabaseFunction(expression[..length].ToString().ToUpperInvariant())) { return false; }
+        var name = expression[..length].ToString().ToUpperInvariant();
+        if (name != "OFFSET" && !IsDatabaseFunction(name)) { return null; }
         expression = expression[length..].TrimStart();
-        if (!expression.StartsWith('(')) { return false; }
-
+        if (!expression.StartsWith('(')) { return null; }
         var depth = 0;
-        for (var index = source.Length - expression.Length; index < source.Length;)
+        for (var index = 0; index < expression.Length;)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (source[index] is '"' or '\'') { SkipQuoted(source, ref index); continue; }
-            if (source[index] == '(') { depth++; }
-            else if (source[index] == ')' && --depth == 0)
-            {
-                expression = source.AsSpan(index + 1).TrimStart();
-                for (; outer > 0 && expression.StartsWith(')'); outer--) { expression = expression[1..].TrimStart(); }
-                return outer == 0 && expression.IsEmpty;
-            }
+            var character = expression[index];
+            if (character is '"' or '\'') { SkipQuoted(expression, ref index); continue; }
+            else if (character == '(') { depth++; }
+            else if (character == ')' && --depth == 0) { return index == expression.Length - 1 ? name : null; }
             index++;
         }
-        return false;
+        return null;
     }
 
     internal static (LookupRangeDefinition Range, DefinedOffsetAnchor? Alias) LookupNamedExpression(
@@ -70,8 +62,8 @@ internal sealed partial class OpenFormula
         if (expression.IsEmpty) { return default; }
         if (expression.Length is >= 3 and <= MaxFormulaLength && expression[0] == '[' && expression[^1] == ']')
         { return (FixedLookupRange(expression[1..^1].ToString()), null); }
-        if (expression[0] is 'D' or 'd' && IsScalarDatabaseDefinition(source, start, cancellationToken))
-        { return (new() { ScalarDatabaseResult = true }, null); }
+        if (NamedExpressionCall(expression, cancellationToken) is { } call)
+        { return (call == "OFFSET" ? new() { ComputedOffset = true } : new() { ScalarDatabaseResult = true }, null); }
         return (default, ReadSimpleNameAlias(expression));
     }
 

@@ -47,15 +47,18 @@ internal sealed partial class OpenFormula
             translated[index] = position;
         }
 
-        var checkGeometry = array && (translated[1] != "0" || translated[2] != "0"
-            || translated.Length >= 4 && translated[3].Length != 0 || translated.Length == 5 && translated[4].Length != 0);
-        var computedReference = last == first + 1 && tokens[first].OffsetReference;
-        if (array && !checkGeometry && computedReference)
+        var changesGeometry = translated[1] != "0" || translated[2] != "0"
+            || translated.Length >= 4 && translated[3].Length != 0 || translated.Length == 5 && translated[4].Length != 0;
+        var checkGeometry = array && changesGeometry;
+        var databaseOperand = InnermostMappedCall() is { } consumer && IsDatabaseFunction(consumer.Name);
+        var computedReference = last == first + 1 && (tokens[first].OffsetReference
+            || databaseOperand && name && lookupNames.IsComputedOffset(tokens[first].Text, context.Sheet));
+        if ((array || databaseOperand) && !changesGeometry && computedReference)
         {
             // Zero displacement and inherited size preserve a computed reference.
             // A second reference operation can change a selector's error on import.
             call.OffsetChoice = tokens[first].OffsetChoice;
-            return Argument(arguments[0]);
+            return name ? anchor.Formula : Argument(arguments[0]);
         }
         var expression = WriteOffsetReference(call, anchor, reference =>
         {

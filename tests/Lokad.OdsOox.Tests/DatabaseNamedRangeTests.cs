@@ -8,6 +8,67 @@ public sealed class DatabaseNamedRangeTests
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Fact]
+    public async Task DatabaseOperandCanUseInlineOffsetAndAnAliasOfAComputedCriteriaRange()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data"><table:table-row>
+              <table:table-cell table:formula="of:=DGET(OFFSET(Data_Core;0;0);2;Query_Alias)"/>
+            </table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Data_Core" table:cell-range-address="$Data.$B$1:.$C$4"/>
+              <table:named-expression table:name="Query_Window" table:expression="of:=(OFFSET([$Data.$F$1];0;0;[$Data.$H$1];1))"/>
+              <table:named-expression table:name="Query_Alias" table:expression="of:=(Query_Window)"/>
+            </table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(package).SelectMany(cell => cell.Elements(S + "f"))).Value;
+        Assert.Contains("ISREF(OFFSET(Data_Core,0,0))", formula, StringComparison.Ordinal);
+        Assert.Contains("(ROWS(Query_Alias)-1)*COLUMNS(Query_Alias)", formula, StringComparison.Ordinal);
+        var definitions = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml").Descendants(S + "definedName");
+        Assert.Contains(definitions, name => (string?)name.Attribute("name") == "Query_Alias" && name.Value == "Query_Window");
+        Assert.Contains(definitions, name => (string?)name.Attribute("name") == "Query_Window" && name.Value.StartsWith("(OFFSET(", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task HeaderOnlyCriteriaSupplyNoConditions()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data"><table:table-row>
+              <table:table-cell table:formula="of:=DCOUNT([.B1:.C4];;[.F1:.G1])"/>
+            </table:table-row></table:table>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(package).SelectMany(cell => cell.Elements(S + "f"))).Value;
+        Assert.Contains("_xlfn.VSTACK(", formula, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.SEQUENCE(1,COLUMNS(", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnExpressionUsingOffsetInArithmeticDoesNotDeclareAReference()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data"><table:table-row>
+              <table:table-cell table:formula="of:=DGET(Computed_Value;2;[.F1:.F2])"/>
+            </table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Computed_Value" table:expression="of:=OFFSET([$Data.$B$1];0;0;3;2)+SUM(0)"/>
+            </table:named-expressions>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("fixed cell range in its visible scope", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task NamedFieldChecksTheLiveShapeAndCountsOnlyAnIdenticalRectangle()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

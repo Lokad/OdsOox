@@ -22,9 +22,7 @@ internal sealed partial class OpenFormula
         if (ReadMatchingRange(call.Arguments[0], call.Name, unbounded: null) is not { } database
             || ReadMatchingRange(call.Arguments[2], call.Name, unbounded: null) is not { } criteria) { return null; }
         var bounds = criteria.Bounds;
-        if (bounds.Rows == 1)
-        { return UnsupportedReference(call.Name + " criteria require a header row and at least one condition row."); }
-        if ((long)bounds.Columns * (bounds.Rows - 1) > SheetGeometry.MaxColumns)
+        if (bounds is { } extent && (long)extent.Columns * (extent.Rows - 1) > SheetGeometry.MaxColumns)
         { return UnsupportedReference("The " + call.Name + " criteria exceed the XLSX array column bound."); }
         var fieldArgument = call.Arguments[1];
         var (fieldStart, fieldEnd) = Unwrap(fieldArgument);
@@ -35,43 +33,61 @@ internal sealed partial class OpenFormula
         var (databaseStart, _) = Unwrap(call.Arguments[0]);
         var fieldName = fieldEnd == fieldStart + 1 && tokens[fieldStart].DefinedName ? tokens[fieldStart].Text : null;
         // Calc's legacy field argument can repeat the entire database reference.
-        var repeatsNamedRange = database.Direct is null && (database.Bounds.Rows != 1 || database.Bounds.Columns != 1)
-            && string.Equals(fieldName, tokens[databaseStart].Text, StringComparison.OrdinalIgnoreCase);
+        var sameNamedRange = database.Direct is null && string.Equals(fieldName, tokens[databaseStart].Text, StringComparison.OrdinalIgnoreCase);
+        var repeatsNamedRange = sameNamedRange && database.Bounds is { } databaseBounds
+            && (databaseBounds.Rows != 1 || databaseBounds.Columns != 1);
         var omitted = count && (Empty(1) || numericField && fixedIndex == 0 || repeatsNamedRange
             || directField is { } area && !IsSingleCell(area) && tokens[fieldStart].Text == database.Text);
         if (!omitted && !ScalarArgument(call, fieldArgument)) { return null; }
         var boundField = omitted || fieldName is null ? null : lookupNames.BindMatchingRange(fieldName, context.Sheet,
-            bindWorkbookScope: true, qualifyLocal: namedDefinition);
+            bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedOffset: true);
         var field = omitted ? null : boundField?.Reference ?? Argument(fieldArgument);
 
         var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
         var textField = fieldEnd == fieldStart + 1 && (tokens[fieldStart].AuthoredLiteral ?? tokens[fieldStart].Text).StartsWith('"');
         var explicitField = !omitted && (directField is not null || numericField || textField);
-        var nativeCalc = wildcard && (sum || count && explicitField);
+        var computedField = boundField is { Bounds: null } || !omitted && IsCompleteOffset(fieldArgument);
+        var computed = database.Bounds is null || criteria.Bounds is null || computedField;
+        // Calc can overflow when importing a native database call with expanded OFFSET names.
+        var nativeCalc = wildcard && !computed && (sum || count && explicitField);
         var namedRecord = retrieve && namedDefinition;
-        var scope = new LetScope("", nested: !nativeCalc && !namedRecord, NextCompactDistributionBinding);
-        var table = scope.BindName(CalendarPrefix(call, DatabaseBindingPrefix, nested: true) + "db", Capture(database.Text));
+        var scope = new LetScope("", nested: !nativeCalc && !namedRecord && !computed, NextCompactDistributionBinding);
+        var sourceRange = IsCompleteOffset(call.Arguments[0]) ? scope.Bind("databaseRange", database.Text) : database.Text;
+        var table = scope.BindName(CalendarPrefix(call, DatabaseBindingPrefix, nested: true) + "db", Capture(sourceRange));
         var headers = scope.Bind("headers", $"_xlfn.TAKE({table},1)&\"\"");
         var rows = scope.Bind("records", $"IF(ROWS({table})>1,_xlfn.DROP({table},1),{headers})");
         (string? Selector, string Index, string Position, string Column, string? Missing)? output = field is null ? null : BindField(field);
         var calcMode = wildcard && !nativeCalc ? scope.Bind("calc", CalcRegexAvailable) : null;
 
-        var search = scope.Bind("criteria", $"IFERROR({Capture(criteria.Text)},\"\")");
+        var searchRange = IsCompleteOffset(call.Arguments[2]) ? scope.Bind("criteriaRange", criteria.Text) : criteria.Text;
+        var search = scope.Bind("criteria", $"IFERROR({Capture(searchRange)},\"\")");
+        if (bounds is null or { Rows: 1 })
+        {
+            // A header-only query matches every record. Pad it with one empty condition row.
+            var padded = $"_xlfn.VSTACK({search},IF(_xlfn.SEQUENCE(1,COLUMNS({search})),\"\",\"\"))";
+            search = scope.Bind("criteriaRows", bounds.HasValue ? padded : $"IF(ROWS({search})=1,{padded},{search})");
+        }
         var searchHeaders = scope.Bind("criteriaHeaders", $"_xlfn.TAKE({search},1)&\"\"");
         var fieldIndexes = scope.Bind("criteriaFields", $"_xlfn.XMATCH({searchHeaders},{headers},0)");
-        var blankRows = $"IF(ROWS({table})>1,_xlfn.DROP(ISBLANK({database.Text}),1),ISBLANK({headers}))";
+        var blankRows = $"IF(ROWS({table})>1,_xlfn.DROP(ISBLANK({sourceRange}),1),ISBLANK({headers}))";
         if (typedProjection) { blankRows = scope.Bind("blankRows", blankRows); }
-        var singleCriterion = typedProjection && criteria.Direct is not null && bounds.Columns == 1 && bounds.Rows == 2;
+        var singleCriterion = typedProjection && criteria.Direct is not null && bounds is { Columns: 1, Rows: 2 };
         var (selected, active) = BindSelection();
         var invalid = nativeCalc ? "#VALUE!" : $"IF({calcMode ?? CalcRegexAvailable},MATCH(0,{{1,2;3,4}},0),#VALUE!)";
         var unknownHeader = $"SUMPRODUCT(--ISNA({fieldIndexes}))>0";
         var result = output is { } projection ? ReduceField(projection) : CountRecords();
-        if (boundField is { } namedField)
+        if (field is { } fieldValue && (boundField is not null || computedField))
         {
             // Retargeting a name can switch between a scalar selector and a range.
-            var reference = namedField.Reference;
+            var sameComputedField = database.Bounds is null && sameNamedRange;
+            var reference = sameComputedField ? table : fieldValue;
             var scalar = $"IFERROR(AND(ROWS({reference})=1,COLUMNS({reference})=1),TRUE())";
-            var multi = count ? $"IF({SameRectangle(database.Text, reference)},{CountRecords()},{invalid})" : invalid;
+            var multi = invalid;
+            if (count)
+            {
+                var matchingRecords = CountRecords();
+                multi = sameComputedField ? matchingRecords : $"IF({SameRectangle(database.Text, reference)},{matchingRecords},{invalid})";
+            }
             result = $"IF({scalar},{result},{multi})";
         }
         requiresSingleCellArray |= !namedDefinition;
@@ -84,9 +100,16 @@ internal sealed partial class OpenFormula
         // Calc imports XLSX with wildcard matching. Its native database function
         // preserves source criteria without the Excel array translation.
         if (nativeCalc) { formula = $"IF({CalcRegexAvailable},{call.Name}({database.Text},{field},{criteria.Text}),{formula})"; }
+        if (criteria.Bounds is null)
+        {
+            var cells = $"(ROWS({criteria.Text})-1)*COLUMNS({criteria.Text})";
+            var valid = $"IFERROR({cells}<={Dimension(SheetGeometry.MaxColumns)},FALSE())";
+            formula = $"IF(ISREF({criteria.Text}),IF({valid},{formula},#VALUE!),{criteria.Text})";
+        }
+        if (database.Bounds is null) { formula = $"IF(ISREF({database.Text}),{formula},{database.Text})"; }
         // A named formula needs explicit array context. The one-element result
         // vector keeps the selected value's type and lets LOOKUP return errors.
-        else if (namedDefinition) { formula = namedRecord ? $"LOOKUP(1,{{1}},_xlfn.VSTACK({formula}))" : $"SUMPRODUCT({formula})"; }
+        if (!nativeCalc && namedDefinition) { formula = namedRecord ? $"LOOKUP(1,{{1}},_xlfn.VSTACK({formula}))" : $"SUMPRODUCT({formula})"; }
         CheckNesting(formula, call.Name);
         return formula;
 

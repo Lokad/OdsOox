@@ -29,8 +29,8 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("LOOKUP requires a numeric or logical scalar key."); }
 
         var source = ReadMatchingRange(call.Arguments[1], call.Name, "LOOKUP requires a bounded search range.");
-        if (source is null) { return null; }
-        var (table, search, area) = source.Value;
+        if (source is not { } searchRange || searchRange.Bounds is not { } search) { return null; }
+        var (table, _, area) = searchRange;
         var horizontal = search.Columns > search.Rows;
         var resultHorizontal = horizontal;
         var result = area is { } direct && search.Rows > 1 && search.Columns > 1
@@ -43,8 +43,8 @@ internal sealed partial class OpenFormula
         if (explicitResult)
         {
             var destination = ReadMatchingRange(call.Arguments[2], call.Name, "LOOKUP requires a bounded result vector.");
-            if (destination is null) { return null; }
-            var (resultText, bounds, directResult) = destination.Value;
+            if (destination is not { } resultRange || resultRange.Bounds is not { } bounds) { return null; }
+            var (resultText, _, directResult) = resultRange;
             if (bounds.Rows != 1 && bounds.Columns != 1)
             { return UnsupportedReference("LOOKUP requires a bounded result vector."); }
             resultHorizontal = bounds.Columns > bounds.Rows;

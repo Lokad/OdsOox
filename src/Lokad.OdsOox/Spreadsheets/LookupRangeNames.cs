@@ -7,6 +7,7 @@ internal readonly record struct LookupRangeBounds(int Rows, int Columns, int Top
 internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds, bool SpansWorksheets)
 {
     public bool ScalarDatabaseResult { get; init; }
+    public bool ComputedOffset { get; init; }
 }
 internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name, string Target);
 
@@ -151,23 +152,29 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     public bool IsScalarDatabaseResult(string native, string? caller)
         => ResolveRange(native, caller).ScalarDatabaseResult;
 
-    public (string Reference, LookupRangeBounds Bounds)? BindMatchingRange(string native, string? caller,
-        bool bindWorkbookScope, bool qualifyLocal)
+    public bool IsComputedOffset(string native, string? caller)
+        => ResolveRange(native, caller).ComputedOffset;
+
+    public (string Reference, LookupRangeBounds? Bounds)? BindMatchingRange(string native, string? caller,
+        bool bindWorkbookScope, bool qualifyLocal, bool allowComputedOffset)
     {
-        if (ResolveBounds(native, caller) is { } direct)
+        var direct = ResolveRange(native, caller);
+        if (CanBind(direct))
         {
             // Inside a defined formula, Excel can rebind an unqualified local name on recalculation.
             if (qualifyLocal && caller is not null && !native.Contains('!')
                 && local.TryGetValue(caller, out var owner) && owner.Names?.ContainsKey(native) == true)
             { native = OpenFormula.QuoteSheet(caller) + "!" + native; }
-            return (native, direct);
+            return (native, direct.Bounds);
         }
         if (!bindWorkbookScope) { return null; }
         var split = native.LastIndexOf('!');
         if (split < 0) { return null; }
         var (sheet, target) = QualifiedName(native, split);
         if (!local.TryGetValue(sheet, out var names) || names.Names?.ContainsKey(target) == true
-            || !global.TryGetValue(target, out var range) || Use(range).Bounds is not { } bounds) { return null; }
+            || !global.TryGetValue(target, out var range)) { return null; }
+        var definition = Use(range);
+        if (!CanBind(definition)) { return null; }
 
         // Calc imports a qualified workbook name as a worksheet-local name.
         // A local alias on the unshadowed worksheet binds the live global name.
@@ -179,7 +186,10 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             alias = new(sheet, name, target);
             workbookRanges.Add(key, alias);
         }
-        return (native[..(split + 1)] + alias.Name, bounds);
+        return (native[..(split + 1)] + alias.Name, definition.Bounds);
+
+        bool CanBind(LookupRangeDefinition candidate)
+            => candidate.Bounds.HasValue || allowComputedOffset && candidate.ComputedOffset;
     }
 
     private LookupRangeDefinition ResolveRange(string native, string? caller)

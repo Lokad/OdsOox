@@ -28,7 +28,6 @@ public sealed class DatabaseSumFormulaTests
 
     [Theory]
     [InlineData("DSUM([.A2:.C12];2;[.G2:.I5])", "", "regular-expression criteria")]
-    [InlineData("DSUM([.A2:.C12];2;[.G2:.I2])", "table:use-regular-expressions=\"false\"", "condition row")]
     [InlineData("DSUM([.A2:.C12];2;[.G2:.G16387])", "table:use-regular-expressions=\"false\"", "array column bound")]
     [InlineData("DSUM([.A2:.C12];[.F1:.F2];[.G2:.I5])", "table:use-regular-expressions=\"false\"", "scalar values")]
     public async Task UnqualifiedCriteriaAndSelectorsReportTheSourceCell(string source, string settings, string message)

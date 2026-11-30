@@ -867,23 +867,23 @@ and 3-D criteria ranges for these functions require loss permission.
 
 Database functions keep rectangular database and criteria ranges editable
 in literal and wildcard modes. Operands can use fixed workbook or worksheet-local
-names, aliases of fixed ranges, named expressions that reference one absolute
-range, and authored database range names. Select fields by number or header text.
-The criteria need a header and at least one condition row, with up to 16,384
-condition cells. Conditions in each row use AND. Populated rows use OR,
-including rows inserted inside the criteria range. An entirely empty
-condition area matches all records.
+names, aliases, named expressions that reference one absolute range, authored
+database range names and live `OFFSET` references. Select fields by number or
+header text. Criteria have headers and up to 16,384 condition cells. Conditions
+in each row use AND. Populated rows use OR, including inserted rows. A header-only
+range or entirely empty condition area matches all records.
 
 Numeric reductions use numbers and logicals as 1/0. `DCOUNTA` counts nonblank
 cells, including empty formula results. `DCOUNT` and `DCOUNTA` count all
 matching records with an omitted field, a scalar index that rounds to zero, or
 a repeated database reference. Different names can resolve to the same database
 rectangle. Other multi-cell named fields give an argument error. Selected field
-errors propagate. An empty numeric selection returns `#DIV/0!` for `DAVERAGE` and for variance and
-standard deviation. Sample variance and deviation require at least two
+errors propagate. An empty numeric selection returns `#DIV/0!` for `DAVERAGE`,
+variance and standard deviation. Sample variance and deviation require at least two
 values. Sums, products and extrema return zero for an empty numeric selection.
 Excel flushes subnormal results to zero. Recalculation uses current
-array functions and the XLSX formula-length limit applies to composed calls.
+array functions. Naming a complex `OFFSET` range can keep a composed call within
+the XLSX formula-length limit.
 Regex criteria require loss permission. Calc can lose literal empty text and
 embedded line feeds on XLSX import, changing matches and nonblank counts.
 

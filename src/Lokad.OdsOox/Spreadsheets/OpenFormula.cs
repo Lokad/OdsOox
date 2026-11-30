@@ -1047,7 +1047,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         return false;
     }
 
-    private static void SkipQuoted(string expression, ref int index)
+    private static void SkipQuoted(ReadOnlySpan<char> expression, ref int index)
     {
         var quote = expression[index++];
         while (index < expression.Length)
