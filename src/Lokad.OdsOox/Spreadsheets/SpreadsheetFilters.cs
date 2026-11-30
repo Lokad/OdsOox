@@ -49,6 +49,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             context.CancellationToken.ThrowIfCancellationRequested();
             if (name is not null) { lookupNames.RecordDatabaseRange(name, area); }
         }
+        lookupNames.ResolveAliases();
         RetainAmbiguousRows();
         context.Sheet = null;
     }

@@ -8,6 +8,71 @@ public sealed class DatabaseNamedRangeTests
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Fact]
+    public async Task NamedDatabaseAliasesKeepEveryLinkAndBindTheVisibleLeaf()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Report">
+              <table:table-row><table:table-cell table:formula="of:=DGET(Data_Alias;2;Query_Alias)"/></table:table-row>
+              <table:named-expressions>
+                <table:named-expression table:name="Query_Alias" table:expression="of:=Query_Core" table:base-cell-address="$Report.$A$1"/>
+                <table:named-range table:name="Query_Core" table:cell-range-address="$Report.$H$1"/>
+                <table:named-range table:name="Data_Core" table:cell-range-address="$Report.$I$1"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Neutral"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Data_Alias" table:expression="of:=(Data_Link)"/>
+              <table:named-expression table:name="Data_Link" table:expression="of:='Neutral'.Data_Core"/>
+              <table:named-range table:name="Data_Core" table:cell-range-address="$Report.$C$1:.$D$4"/>
+              <table:named-range table:name="Query_Core" table:cell-range-address="$Report.$F$1:.$F$2"/>
+            </table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var names = workbook.Descendants(S + "definedName").ToLookup(name => (string?)name.Attribute("name"));
+        Assert.Equal("Data_Link", Assert.Single(names["Data_Alias"]).Value);
+        CheckWorkbookBinding("Data_Link", "Data_Core");
+        CheckWorkbookBinding("Query_Alias", "Query_Core");
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(package).SelectMany(cell => cell.Elements(S + "f"))).Value;
+        Assert.Contains("Data_Alias", formula, StringComparison.Ordinal);
+        Assert.Contains("Query_Alias", formula, StringComparison.Ordinal);
+
+        void CheckWorkbookBinding(string definition, string target)
+        {
+            var qualified = Assert.Single(names[definition]).Value;
+            Assert.StartsWith("'Neutral'!", qualified, StringComparison.Ordinal);
+            var helper = Assert.Single(names[qualified["'Neutral'!".Length..]]);
+            Assert.Equal("1", (string?)helper.Attribute("localSheetId"));
+            Assert.Equal("1", (string?)helper.Attribute("hidden"));
+            Assert.Equal(target, helper.Value);
+        }
+    }
+
+    [Fact]
+    public async Task CyclicDatabaseAliasesHaveNoFixedGeometry()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Report"><table:table-row>
+              <table:table-cell table:formula="of:=DGET(Data_Alias;2;[.F1:.F2])"/>
+            </table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Data_Alias" table:expression="of:=Data_Link"/>
+              <table:named-expression table:name="Data_Link" table:expression="of:=Data_Alias"/>
+            </table:named-expressions>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("fixed cell range in its visible scope", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AbsoluteNamedExpressionsSupplyDatabaseAndCriteriaGeometry()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

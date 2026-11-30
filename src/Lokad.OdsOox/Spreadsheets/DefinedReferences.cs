@@ -33,7 +33,7 @@ internal sealed partial class OpenFormula
             ? (reader.LookupNamespace(source[start..end]), end + 1) : (Namespace, start);
     }
 
-    internal static bool IsScalarDatabaseDefinition(string source, int start, CancellationToken cancellationToken)
+    private static bool IsScalarDatabaseDefinition(string source, int start, CancellationToken cancellationToken)
     {
         var expression = NamedExpressionBody(source, start);
         var outer = 0;
@@ -63,7 +63,50 @@ internal sealed partial class OpenFormula
         return false;
     }
 
-    internal static LookupRangeDefinition FixedLookupExpression(string source, int start, CancellationToken cancellationToken)
+    internal static (LookupRangeDefinition Range, DefinedOffsetAnchor? Alias) LookupNamedExpression(
+        string source, int start, CancellationToken cancellationToken)
+    {
+        var expression = UnwrapNamedExpression(source, start, cancellationToken);
+        if (expression.IsEmpty) { return default; }
+        if (expression.Length is >= 3 and <= MaxFormulaLength && expression[0] == '[' && expression[^1] == ']')
+        { return (FixedLookupRange(expression[1..^1].ToString()), null); }
+        if (expression[0] is 'D' or 'd' && IsScalarDatabaseDefinition(source, start, cancellationToken))
+        { return (new() { ScalarDatabaseResult = true }, null); }
+        return (default, ReadSimpleNameAlias(expression));
+    }
+
+    private static DefinedOffsetAnchor? ReadSimpleNameAlias(ReadOnlySpan<char> expression)
+    {
+        if (expression.Length > MaxFormulaLength || !(char.IsLetter(expression[0]) || expression[0] is '_' or '$' or '\'')) { return null; }
+        var text = expression.ToString();
+        var position = 0;
+        string? scope = null;
+        if (text[0] == '\'')
+        {
+            (scope, var problem) = ParseQuoted(text, ref position);
+            if (problem != ReferenceProblem.None || position == text.Length || text[position++] != '.') { return null; }
+            if (scope is { Length: > 0 } && !ValidSheet(scope)) { return null; }
+        }
+        var explicitName = text.AsSpan(position).StartsWith("$$", StringComparison.Ordinal);
+        if (explicitName) { position += 2; }
+        string? name;
+        if (explicitName && position < text.Length && text[position] == '\'')
+        {
+            (name, var problem) = ParseQuoted(text, ref position);
+            if (problem != ReferenceProblem.None || position != text.Length) { return null; }
+        }
+        else { name = text[position..]; }
+        return name is not null && IsName(name) ? new(name, scope is { Length: > 0 } ? scope : null) : null;
+    }
+
+    internal static string? ReadNameAliasBasis(string source)
+        => source.Length <= MaxFormulaLength && ParseEndpoint(source).Address is { Shape: 0 } cell ? cell.Sheet : null;
+
+    // An unqualified alias in a local definition binds the prior visible name at its base.
+    internal static bool PreferLocalName(int owner, int basis, int definitionOrder, int targetOrder, bool hasGlobal)
+        => basis < owner || basis == owner && targetOrder < definitionOrder || !hasGlobal;
+
+    private static ReadOnlySpan<char> UnwrapNamedExpression(string source, int start, CancellationToken cancellationToken)
     {
         var expression = NamedExpressionBody(source, start).TrimEnd();
         while (expression.Length > 1 && expression[0] == '(' && expression[^1] == ')')
@@ -71,8 +114,7 @@ internal sealed partial class OpenFormula
             cancellationToken.ThrowIfCancellationRequested();
             expression = expression[1..^1].Trim();
         }
-        return expression.Length is >= 3 and <= MaxFormulaLength && expression[0] == '[' && expression[^1] == ']'
-            ? FixedLookupRange(expression[1..^1].ToString()) : default;
+        return expression;
     }
 
     private static ReadOnlySpan<char> NamedExpressionBody(string source, int start)

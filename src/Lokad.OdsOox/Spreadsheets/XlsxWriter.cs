@@ -403,7 +403,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             codePointSheet = workbook.AddAuxiliary(NumberCodePoints.SheetPrefix, ref candidate);
             context.Sheet = null;
         }
-        var offsetAnchorSheet = formulas.BindOffsetAnchors(authoredSheets, validations.OffsetListNames());
+        var offsetAnchorSheet = formulas.BindNameReferences(authoredSheets, validations.OffsetListNames());
         var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;
         var generatedSheetCount = sheets.Count - authoredSheets;
         var needsIndices = worksheetFeatures.HasFlag(WorksheetFormulaFeatures.SheetIndices);

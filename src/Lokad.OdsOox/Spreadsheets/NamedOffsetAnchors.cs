@@ -38,9 +38,9 @@ internal sealed partial class SpreadsheetFormulas
         return true;
     }
 
-    public int? BindOffsetAnchors(int authoredSheets, IEnumerable<(int Scope, string Name)> listNames)
+    public int? BindNameReferences(int authoredSheets, IEnumerable<(int Scope, string Name)> listNames)
     {
-        using var roots = listNames.GetEnumerator();
+        using var roots = listNames.Select(name => ((int?)name.Scope, name.Name)).Concat(lookupNames.UsedAliases).GetEnumerator();
         var haveRoots = (relativeNameRanges is not null || nameAliases is not null || pendingOffsetDefinitions is not null) && roots.MoveNext();
         IReadOnlyList<PendingOffsetDefinition> pending = pendingOffsetDefinitions ?? [];
         if (pending.Count == 0 && !haveRoots) { return null; }
@@ -105,7 +105,7 @@ internal sealed partial class SpreadsheetFormulas
 
         int? auxiliarySheet = null;
         Dictionary<string, string> aliases = [];
-        var listDependencies = haveRoots ? RebaseListNames() : null;
+        var referencedNames = haveRoots ? RebaseReferencedNames() : null;
         foreach (var definition in pending)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -130,7 +130,7 @@ internal sealed partial class SpreadsheetFormulas
                 {
                     if (operand >= 0) { return Reference(operands[operand]); }
                     var range = definition.Ranges[~operand];
-                    return listDependencies?.Contains(definition.Index) == true
+                    return referencedNames?.Contains(definition.Index) == true
                         ? RenderRange(formula, range.Range) : range.Expression;
                 });
             if (expression is null) { throw new InvalidOperationException("A named OFFSET anchor was not bound."); }
@@ -157,7 +157,7 @@ internal sealed partial class SpreadsheetFormulas
             if (!localScopes.ContainsKey(key)) { localScopes.Add(key, []); }
         }
 
-        HashSet<int> RebaseListNames()
+        HashSet<int> RebaseReferencedNames()
         {
             // Traverse the original definition indexes before omitted OFFSET
             // expressions are removed. Shared chains and cycles are visited once.
@@ -244,7 +244,7 @@ internal sealed partial class SpreadsheetFormulas
         AuthoredName? ResolveUnqualified(int? owner, int? basis, int order, string key, bool hasGlobal, AuthoredName global)
         {
             if (owner is int localOwner && basis is int based && names.TryGetValue((based, key), out var nearby)
-                && (based < localOwner || based == localOwner && nearby.Order < order || !hasGlobal))
+                && OpenFormula.PreferLocalName(localOwner, based, order, nearby.Order, hasGlobal))
             { return nearby; }
             return hasGlobal ? global : null;
         }
