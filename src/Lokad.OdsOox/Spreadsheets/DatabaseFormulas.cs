@@ -66,6 +66,14 @@ internal sealed partial class OpenFormula
         var invalid = nativeCalc ? "#VALUE!" : $"IF({calcMode ?? CalcRegexAvailable},MATCH(0,{{1,2;3,4}},0),#VALUE!)";
         var unknownHeader = $"SUMPRODUCT(--ISNA({fieldIndexes}))>0";
         var result = output is { } projection ? ReduceField(projection) : CountRecords();
+        if (boundField is { } namedField)
+        {
+            // Retargeting a name can switch between a scalar selector and a range.
+            var reference = namedField.Reference;
+            var scalar = $"IFERROR(AND(ROWS({reference})=1,COLUMNS({reference})=1),TRUE())";
+            var multi = count ? $"IF({SameRectangle(database.Text, reference)},{CountRecords()},{invalid})" : invalid;
+            result = $"IF({scalar},{result},{multi})";
+        }
         requiresSingleCellArray |= !namedDefinition;
         var formula = scope.Finish(call, result);
         // These selectors read only ranges or constants. The enclosing IF can
@@ -83,6 +91,14 @@ internal sealed partial class OpenFormula
         return formula;
 
         static string Capture(string area) => $"IF(ISBLANK({area}),\"\",{area})";
+
+        static string SameRectangle(string first, string second)
+        {
+            var a = $"INDEX({first},1,1)";
+            var b = $"INDEX({second},1,1)";
+            return $"IFERROR(AND(ROWS({first})=ROWS({second}),COLUMNS({first})=COLUMNS({second})," +
+                $"_xlfn.SHEET({first})=_xlfn.SHEET({second}),ROW({a})=ROW({b}),COLUMN({a})=COLUMN({b})),FALSE())";
+        }
 
         bool Empty(int index) => call.Arguments[index].Start == call.Arguments[index].End;
 

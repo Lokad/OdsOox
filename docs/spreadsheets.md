@@ -876,9 +876,10 @@ condition area matches all records.
 
 Numeric reductions use numbers and logicals as 1/0. `DCOUNTA` counts nonblank
 cells, including empty formula results. `DCOUNT` and `DCOUNTA` count all
-matching records with an omitted field, a scalar index that rounds to zero or
-a repeated database reference. Selected field errors propagate. An empty
-numeric selection returns `#DIV/0!` for `DAVERAGE` and for variance and
+matching records with an omitted field, a scalar index that rounds to zero, or
+a repeated database reference. Different names can resolve to the same database
+rectangle. Other multi-cell named fields give an argument error. Selected field
+errors propagate. An empty numeric selection returns `#DIV/0!` for `DAVERAGE` and for variance and
 standard deviation. Sample variance and deviation require at least two
 values. Sums, products and extrema return zero for an empty numeric selection.
 Excel flushes subnormal results to zero. Recalculation uses current

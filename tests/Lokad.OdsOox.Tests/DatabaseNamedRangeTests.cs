@@ -8,6 +8,31 @@ public sealed class DatabaseNamedRangeTests
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Fact]
+    public async Task NamedFieldChecksTheLiveShapeAndCountsOnlyAnIdenticalRectangle()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data"><table:table-row>
+              <table:table-cell table:formula="of:=DCOUNT(Data_Bank;Field_Bank;Query_Bank)"/>
+              <table:table-cell table:formula="of:=DGET(Data_Bank;Field_Bank;Query_Bank)"/>
+            </table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$C$1:.$D$4"/>
+              <table:named-range table:name="Field_Bank" table:cell-range-address="$Data.$C$1:.$D$4"/>
+              <table:named-range table:name="Query_Bank" table:cell-range-address="$Data.$F$1:.$F$2"/>
+            </table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = SpreadsheetFormulaTests.Cells(package).SelectMany(cell => cell.Elements(S + "f")).Select(f => f.Value).ToArray();
+        Assert.Equal(2, formula.Length);
+        Assert.All(formula, body => Assert.Contains("ROWS(Field_Bank)=1,COLUMNS(Field_Bank)=1", body, StringComparison.Ordinal));
+        Assert.Contains("_xlfn.SHEET(Data_Bank)=_xlfn.SHEET(Field_Bank)", formula[0], StringComparison.Ordinal);
+        Assert.Contains("ROW(INDEX(Data_Bank,1,1))=ROW(INDEX(Field_Bank,1,1))", formula[0], StringComparison.Ordinal);
+        Assert.Contains("COLUMN(INDEX(Data_Bank,1,1))=COLUMN(INDEX(Field_Bank,1,1))", formula[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task NamedDatabaseAliasesKeepEveryLinkAndBindTheVisibleLeaf()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """
