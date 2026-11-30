@@ -50,8 +50,14 @@ internal sealed partial class OpenFormula
         }
         else if (matchText) { comparison = WithCaseSensitiveEquality(operands, op, comparison); }
         CheckNesting(comparison, "Scalar comparison");
+        // Calc can use its native predicate while Excel evaluates the compiled comparison.
+        var calcSelector = program is not null && a.Operand.Cell != b.Operand.Cell && ReferenceOrdinalContext()
+            ? Argument(leftArgument) + op + Argument(rightArgument) : null;
         ReplaceTail(frame.Start, comparison, numeric: false);
-        tokens[^1] = tokens[^1] with { ScalarComparison = true, GeneratedLet = program, DeferredComparison = deferred };
+        tokens[^1] = tokens[^1] with
+        {
+            ScalarComparison = true, GeneratedLet = program, DeferredComparison = deferred, CalcSelector = calcSelector
+        };
 
         (ComparisonOperand Operand, string Value, bool Logical, bool NonzeroNumber)? ReadOperand((int Start, int End) argument)
         {

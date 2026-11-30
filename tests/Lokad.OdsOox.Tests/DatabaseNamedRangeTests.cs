@@ -41,6 +41,19 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Fact]
+    public async Task NamedCallerPositionKeepsTheComparisonAndConditionalArms()
+    {
+        using var input = ComputedSelector("IF([.$H$1]=1;STANDARDIZE([.$I$1];4;1);STANDARDIZE([.$J$1];4;1))");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.Contains("IF(INDIRECT(\"R1C8\",FALSE())=1,STANDARDIZE(INDIRECT(\"R1C9\",FALSE()),4,1),"
+            + "STANDARDIZE(INDIRECT(\"R1C10\",FALSE()),4,1)),_xlfn.LET(", definition.Value, StringComparison.Ordinal);
+        Assert.Equal(2, definition.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+    }
+
+    [Fact]
     public async Task AnUnqualifiedCallerPositionKeepsItsStrictDiagnostic()
     {
         using var input = ComputedSelector("NORMDIST([.$H$1];0;1;0)");
