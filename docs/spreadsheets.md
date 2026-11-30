@@ -306,7 +306,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, OFFSET, CHOOSE, SHEET, SHEETS, AREAS |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
-| Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP |
+| Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, LOOKUP, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
 | Other `COM.MICROSOFT.` aliases | CEILING, CEILING.MATH, CEILING.PRECISE, CHOOSECOLS, CHOOSEROWS, CONCAT, DROP, EXPAND, FILTER, FLOOR, FLOOR.MATH, FLOOR.PRECISE, HSTACK, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, SEQUENCE, SORT, SORTBY, SWITCH, TAKE, TEXTAFTER, TEXTBEFORE, TEXTJOIN, TEXTSPLIT, TOCOL, TOROW, UNIQUE, VSTACK, WORKDAY.INTL, WRAPCOLS, WRAPROWS, XLOOKUP, XMATCH |
 | Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
@@ -848,6 +848,7 @@ can count them twice.
 | --- | --- |
 | `MATCH`, `VLOOKUP`, `HLOOKUP` | Exact mode with `0`, `FALSE()`, or an empty final slot over bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings support live scalar keys. Regex settings support authored patterns and choices among them. |
 | Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Numeric and logical scalar keys over bounded sorted numeric ranges. `MATCH` truncates literal modes toward zero. Mode `1` and omission use ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` accept `TRUE()`, nonzero numeric literals, or omission for ascending order. |
+| `LOOKUP` | Numeric and logical scalar keys over bounded ascending ranges. Square and tall tables search the first column. Wide tables search the first row. An omitted result uses the opposite edge. An empty third argument supplies a single zero. Explicit result vectors can extend within the sheet. |
 | Editable legacy lookup modes | Scalar mode cells, fixed single-cell names and scalar expressions with numeric or logical keys. Modes accept numeric text and Boolean spellings. `MATCH` truncates the mode toward zero. |
 | `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
 | `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes support forward, reverse and binary search. Wildcard and regular expression modes support forward and reverse search. Binary search needs sorted keys. |
@@ -888,11 +889,14 @@ and errors. `VLOOKUP` and `HLOOKUP` return selected logicals as numbers.
 Standalone results and conditional result branches display selected blanks as
 empty text in Excel. Direct type checks and arithmetic can distinguish a
 selected blank from a formula returning empty text.
+`SUM` returns `#VALUE!` when a direct `LOOKUP` argument returns text.
 
-Sorted text keys in `MATCH`, `VLOOKUP`, and `HLOOKUP` depend on Calc's
+Sorted text keys in `LOOKUP`, `MATCH`, `VLOOKUP`, and `HLOOKUP` depend on Calc's
 application locale and require loss permission. Sorted numeric keys can use
 expressions such as `N(A1)`. Whole axes, 3-D areas, named lookup definitions,
 editable regex keys and unqualified literal criteria require loss permission.
+Calc and OpenFormula disagree when `LOOKUP` extends a single-cell result or
+crosses the sheet edge. These extensions require loss permission.
 
 ### Defined names and saved results
 

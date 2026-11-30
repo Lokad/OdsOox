@@ -110,6 +110,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasOffsetSyntax = null;
         bool? hasLookupSyntax = null;
         bool? hasLegacyValueLookupSyntax = null;
+        bool? hasVectorLookupSyntax = null;
         bool? hasPermutationSyntax = null;
         bool? hasIndexSyntax = null;
         bool? hasComposedTextSyntax = null;
@@ -190,6 +191,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "SUM" when call.HasOrdinaryIndex => CompileWorksheetSum(call),
                         "SUM" when authoredArray && call.Arguments.Any(IsCompleteOffset) => CompileOffsetArraySum(call),
+                        "SUM" when hasVectorLookupSyntax == true => CompileLookupSum(call),
                         "ABS" when call.HasOrdinaryIndex => CompileWorksheetAbs(call),
                         "DATE" => CompileDate(call),
                         "DAYS" => CompileDays(call),
@@ -255,6 +257,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call),
                         XMatch or XLookup => CompileExtendedLookup(call),
+                        "LOOKUP" => CompileVectorLookup(call),
                         Concatenate => CompileConcatenate(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
                         "DATEVALUE" => CompileDateValue(call),
@@ -572,7 +575,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     || IsDistributionFunction(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function)
                     || function == "SUM" && authoredArray && (hasOffsetSyntax ??= HasFunctionSyntax(source, "OFFSET("));
-                var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
+                var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "LOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
@@ -597,7 +600,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "IF" or "IFERROR" or "IFNA"
                     && (ExtendedLookupCall() is { Arguments.Count: 0 } || InLegacyRegexChoiceOperand());
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE"
-                    && (hasLegacyValueLookupSyntax ??= HasFunctionSyntax(source, "VLOOKUP(") || HasFunctionSyntax(source, "HLOOKUP("));
+                    && (hasLegacyValueLookupSyntax ??= HasFunctionSyntax(source, "VLOOKUP(") || HasFunctionSyntax(source, "HLOOKUP(")
+                        || HasFunctionSyntax(source, "LOOKUP("));
+                composedBranch |= function == "SUM" && (hasVectorLookupSyntax ??= HasFunctionSyntax(source, "LOOKUP("));
                 composedBranch |= function == "CHOOSE" && InFindOperand();
                 composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);

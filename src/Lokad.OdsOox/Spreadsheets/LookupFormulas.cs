@@ -469,7 +469,7 @@ internal sealed partial class OpenFormula
         if (match && left != right && top != bottom)
         { return UnsupportedReference("MATCH requires one row or column."); }
         var horizontal = match ? top == bottom : call.Name == "HLOOKUP";
-        var vector = match ? table : Vector();
+        var vector = match ? table : LegacyLookupEdge(area, horizontal, lastEdge: false);
         var extent = horizontal ? bottom - top + 1 : right - left + 1;
         if (direction != 0) { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent, direction); }
         var key = Argument(call.Arguments[0]);
@@ -521,20 +521,25 @@ internal sealed partial class OpenFormula
         return expression;
 
         string Select(string index) => horizontal ? $"INDEX({table},{index},{position})" : $"INDEX({table},{position},{index})";
+    }
 
-        string Vector()
+    private static string LegacyLookupEdge(FormulaArea area, bool horizontal, bool lastEdge)
+    {
+        var left = area.First.Column <= area.Last.Column ? area.First : area.Last;
+        var right = area.First.Column <= area.Last.Column ? area.Last : area.First;
+        var top = area.First.Row <= area.Last.Row ? area.First : area.Last;
+        var bottom = area.First.Row <= area.Last.Row ? area.Last : area.First;
+        var prefix = area.First.Sheet is { } sheet ? QuoteSheet(sheet) + "!" : "";
+        if (horizontal)
         {
-            var leftEnd = area.First.Column <= area.Last.Column ? area.First : area.Last;
-            var rightEnd = area.First.Column <= area.Last.Column ? area.Last : area.First;
-            var topEnd = area.First.Row <= area.Last.Row ? area.First : area.Last;
-            var bottomEnd = area.First.Row <= area.Last.Row ? area.Last : area.First;
-            var prefix = area.First.Sheet is { } sheet ? QuoteSheet(sheet) + "!" : "";
-            return prefix + Address(left, top, leftEnd.FixedColumn, topEnd.FixedRow) + ":"
-                + (horizontal ? Address(right, top, rightEnd.FixedColumn, topEnd.FixedRow)
-                    : Address(left, bottom, leftEnd.FixedColumn, bottomEnd.FixedRow));
-
-            static string Address(int column, int row, bool fixedColumn, bool fixedRow)
-                => (fixedColumn ? "$" : "") + XlsxWriter.ColumnName(column) + (fixedRow ? "$" : "") + row.ToString(CultureInfo.InvariantCulture);
+            var row = lastEdge ? bottom : top;
+            return prefix + Address(left, row) + ":" + Address(right, row);
         }
+        var column = lastEdge ? right : left;
+        return prefix + Address(column, top) + ":" + Address(column, bottom);
+
+        static string Address(ReferenceEnd column, ReferenceEnd row)
+            => (column.FixedColumn ? "$" : "") + XlsxWriter.ColumnName(column.Column) + (row.FixedRow ? "$" : "")
+                + row.Row.ToString(CultureInfo.InvariantCulture);
     }
 }

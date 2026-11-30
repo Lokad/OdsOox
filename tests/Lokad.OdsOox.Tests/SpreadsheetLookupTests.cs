@@ -476,6 +476,9 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
     [InlineData("VLOOKUP(1;[.A1:.B2];[.C1:.C2];0)")]
     [InlineData("HLOOKUP(1;[.A1:.B2];([.C1]~[.D1]);0)")]
     [InlineData("VLOOKUP(1;[.A1:.B2];3;0)")]
+    [InlineData("LOOKUP(1;[.A2:.A6];[.C2])")]
+    [InlineData("LOOKUP(1;[.A2:.A6];[.C1048575:.C1048576])")]
+    [InlineData("LOOKUP(1;[.A2:.A6];[.XFC2:.XFD2])")]
     public async Task UnqualifiedModesKeysAndAreasNeedExplicitLossPermission(string source)
     {
         await Failure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
@@ -491,6 +494,25 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
         Assert.Null(cell.Element(S + "f"));
         Assert.Equal("999", cell.Element(S + "v")?.Value);
         Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("LOOKUP(2;[.C2:.D3];[.F2:.G2])", "ISNUMBER(C2:C3)", "INDEX(F2:G2,1,")]
+    [InlineData("LOOKUP(2;[.C2:.F3])", "ISNUMBER(C2:F2)", "INDEX(C3:F3,1,")]
+    [InlineData("LOOKUP(2;[.C2:.C5];)", "ISNUMBER(C2:C5)", "LOOKUP(2,C2:C5,0)")]
+    [InlineData("SUM(13;LOOKUP(2;[.C2:.C3];[.F2:.F3]))", "ISNUMBER(C2:C3)", "IF(ISTEXT(IF(ISERROR(")]
+    [InlineData("LOOKUP(2;[.C2:.C5];[.F2:.F3])", "ISNUMBER(C2:C5)", "ROW(INDEX(F2:F3,1,1))+")]
+    [InlineData("LOOKUP(2;[.C2:.C5];[.F2:.G2])", "ISNUMBER(C2:C5)", "COLUMN(INDEX(F2:G2,1,1))+")]
+    public async Task NumericLookupBindsSearchAndResultRangesIndependently(string source, string search, string result)
+    {
+        using var input = Input(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Contains(search, formula.Value, StringComparison.Ordinal);
+        Assert.Contains(result, formula.Value, StringComparison.Ordinal);
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
     }
 
     [Theory]
