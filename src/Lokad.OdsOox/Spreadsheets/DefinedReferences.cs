@@ -349,9 +349,11 @@ internal sealed partial class OpenFormula
     {
         public string R1C1() => Axis("R", Row, FixedRow) + Axis("C", Column, FixedColumn);
 
+        public string AbsoluteAddress() => "$" + XlsxWriter.ColumnName(Column) + "$" + Row.ToString(CultureInfo.InvariantCulture);
+
         public string Formula(string caller)
         {
-            if (FixedRow && FixedColumn) { return "$" + XlsxWriter.ColumnName(Column) + "$" + Row.ToString(CultureInfo.InvariantCulture); }
+            if (FixedRow && FixedColumn) { return AbsoluteAddress(); }
             // Native rule formulas are relative to the first validated cell. Anchor
             // each axis explicitly so repeated bindings can rebase independently.
             var row = ReferenceAxis(Row, FixedRow, "ROW(" + caller + ")", 1_048_576);
@@ -409,18 +411,18 @@ internal sealed partial class OpenFormula
             var lastOffset = range ? rebased.Last : (LocalValidationOffset?)null;
             var address = firstOffset.R1C1() + (lastOffset is { } end ? ":" + end.R1C1() : "");
             var reference = offsetDefinition ? BoundNamedOffsetAddress(address, firstOffset, lastOffset) : "\"" + address + "\"";
-            var expression = $"INDIRECT({reference},FALSE())";
+            var expression = $"INDIRECT({reference}{IndirectR1C1Suffix}";
             if (offsetDefinition)
             {
                 CheckNesting(expression, "Named OFFSET");
-                return DeferDefinedOffsetRange(rebased, expression);
+                return DeferDefinedOffsetRange(rebased, expression, callerIndirect: true);
             }
             return expression;
         }
         var useCallerCoordinates = validationDateExpression || offsetDefinition;
         var start = NameEndpoint(first, origin, firstSheet, useCallerCoordinates);
         var native = range ? start + ":" + NameEndpoint(last, origin, lastSheet, useCallerCoordinates) : start;
-        return offsetDefinition && !validationRange ? DeferDefinedOffsetRange(rebased, native) : native;
+        return offsetDefinition && !validationRange ? DeferDefinedOffsetRange(rebased, native, callerIndirect: false) : native;
 
         static ValidationListRange RangeAt(ReferenceEnd start, ReferenceEnd end, ReferenceEnd? basis)
             => new(start.FixedSheet ? start.Sheet : null, ValidationOffset(start, basis), ValidationOffset(end, basis));

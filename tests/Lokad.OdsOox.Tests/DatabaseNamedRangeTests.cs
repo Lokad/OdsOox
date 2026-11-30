@@ -6,6 +6,7 @@ namespace Lokad.OdsOox.Tests;
 public sealed class DatabaseNamedRangeTests
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private const string ConditionalDistribution = "IF([.$R$1]=1;WEIBULL([.$O$1];[.$P$1];[.$Q$1];TRUE());EXPONDIST([.$O$1];[.$P$1];FALSE()))";
 
     [Fact]
     public async Task NamedComputedSelectorPositionRecalculatesOnAnAuxiliarySheet()
@@ -152,6 +153,40 @@ public sealed class DatabaseNamedRangeTests
         Assert.Contains("_xlfn.LET(", definition.Value, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("[.$S$1]", "Data_Bank", "INDIRECT(\"$S$1\")")]
+    [InlineData("[.$S1]", "Data_Bank", "INDIRECT(\"RC19\",0)")]
+    [InlineData("[.$S2]", "Data_Bank", "IF(ISREF(OFFSET(INDIRECT(\"RC19\",0),1,0)),OFFSET(INDIRECT(\"RC19\",0),1,0),INDIRECT(\"\"))")]
+    [InlineData("[.$S$1]", "[.$A$1:.$B$4]", "INDIRECT(\"$A$1:$B$4\")")]
+    public async Task LongNamedCallerPositionsKeepFixedAndRelativeAddresses(string divisor, string firstArea, string reference)
+    {
+        using var input = ComputedSelector($"1+2*MIN(({ConditionalDistribution})/{divisor};0.75)", firstArea);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        Assert.Single(workbook.Descendants(S + "sheet"));
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.InRange(definition.Value.Length, 1, 8192);
+        Assert.Contains("INDIRECT(\"$O$1\")", definition.Value, StringComparison.Ordinal);
+        Assert.Contains(reference, definition.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.LET(", definition.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NamedCallerPositionsAboveTheBoundAfterCompactionReportFormatLimit()
+    {
+        var padding = string.Concat(Enumerable.Repeat("+0", 300));
+        using var input = ComputedSelector($"1+2*MIN(({ConditionalDistribution})/[.$S$1];0.75){padding}");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedInput, failure.Failure);
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, Assert.Single(sink.Diagnostics).Code);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task AnUnqualifiedCallerPositionKeepsItsStrictDiagnostic()
     {
@@ -165,13 +200,15 @@ public sealed class DatabaseNamedRangeTests
         Assert.Contains("depends on its caller", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
-    private static MemoryStream ComputedSelector(string position) => SpreadsheetStyleTests.Package("", "", $"""
+    private static MemoryStream ComputedSelector(string position) => ComputedSelector(position, "Data_Bank");
+
+    private static MemoryStream ComputedSelector(string position, string firstArea) => SpreadsheetStyleTests.Package("", "", $"""
         <table:calculation-settings table:use-regular-expressions="false"/>
         <table:table table:name="Data"><table:table-row>
           <table:table-cell table:formula="of:=DGET(Selected_Area;2;[.F1:.F2])"/>
         </table:table-row></table:table>
         <table:named-expressions>
-          <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE({position};Data_Bank;Other_Bank)" table:base-cell-address="$Data.$A$1"/>
+          <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE({position};{firstArea};Other_Bank)" table:base-cell-address="$Data.$A$1"/>
           <table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$A$1:.$B$4"/>
           <table:named-range table:name="Other_Bank" table:cell-range-address="$Data.$C$1:.$D$4"/>
         </table:named-expressions>

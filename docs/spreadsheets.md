@@ -877,6 +877,8 @@ can use cells on a very hidden worksheet. Caller-relative positions support
 `LOGINV`, `EXPONDIST`, `WEIBULL` and their `COM.MICROSOFT.` equivalents, plus
 `STANDARDIZE` and native scalar formulas. A scalar `IF` can compare a cell with a numeric
 constant or test case-sensitive equality and inequality between cells.
+Long named positions can use shorter caller-sheet addresses to fit the XLSX formula limit.
+Relative positions outside the grid return a reference error.
 
 Select fields by number or header text. Criteria have headers and up to
 16,384 condition cells. Conditions in each row use AND. Populated rows use OR,

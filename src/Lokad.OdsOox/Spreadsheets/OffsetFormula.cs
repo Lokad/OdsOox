@@ -4,13 +4,14 @@ using System.Text;
 namespace Lokad.OdsOox;
 
 internal readonly record struct DefinedOffsetAnchor(string Name, string? Sheet);
-internal readonly record struct DefinedOffsetRange(ValidationListRange Range, string Expression);
+internal readonly record struct DefinedOffsetRange(ValidationListRange Range, string Expression, bool CallerIndirect);
 
 internal sealed partial class OpenFormula
 {
     // XML input cannot contain these delimiters. The owner replaces them before writing XML.
     private const char OffsetReferenceStart = '\u0001';
     private const char OffsetReferenceEnd = '\u0002';
+    private const string IndirectR1C1Suffix = ",FALSE())";
     private List<DefinedOffsetAnchor>? definedOffsetAnchors;
     private List<DefinedOffsetRange>? definedOffsetRanges;
     public IReadOnlyList<DefinedOffsetAnchor>? DefinedOffsetAnchors => definedOffsetAnchors;
@@ -202,12 +203,46 @@ internal sealed partial class OpenFormula
         return marker;
     }
 
-    private string DeferDefinedOffsetRange(ValidationListRange range, string expression)
+    private string DeferDefinedOffsetRange(ValidationListRange range, string expression, bool callerIndirect)
     {
         definedOffsetRanges ??= [];
         var marker = OffsetReferenceMarker(~definedOffsetRanges.Count);
-        definedOffsetRanges.Add(new(range, expression));
+        definedOffsetRanges.Add(new(range, expression, callerIndirect));
         return marker;
+    }
+
+    internal static string BindNamedOffsetRange(DefinedOffsetRange reference, bool referenceSelector, bool compact)
+    {
+        if (!reference.CallerIndirect) { return reference.Expression; }
+        var range = reference.Range;
+        if (referenceSelector && (Displacement(range.First) != default || Displacement(range.Last) != default))
+        {
+            // OFFSET checks each displacement against the grid without evaluating ROW or COLUMN in a reference-valued name.
+            var firstEndpoint = ShiftedEndpoint(range.First);
+            var native = range.UsesRangeSyntax ? firstEndpoint + ":" + ShiftedEndpoint(range.Last) : firstEndpoint;
+            // The reference test preserves errors in the referenced cells. Both readers report #REF for the empty address.
+            return $"IF(ISREF({native}),{native},INDIRECT(\"\"))";
+        }
+        if (!compact) { return reference.Expression; }
+        if (range.HasRelativeAxes || range.First.Row == 0 || range.First.Column == 0 || range.Last.Row == 0 || range.Last.Column == 0)
+        {
+            // Preserve R1C1 when the address encodes a caller displacement or a whole axis.
+            return string.Concat(reference.Expression.AsSpan(0, reference.Expression.Length - IndirectR1C1Suffix.Length), ",0)");
+        }
+        var first = range.First.AbsoluteAddress();
+        var address = range.UsesRangeSyntax ? first + ":" + range.Last.AbsoluteAddress() : first;
+        return $"INDIRECT(\"{address}\")";
+
+        string ShiftedEndpoint(LocalValidationOffset offset)
+        {
+            var (rows, columns) = Displacement(offset);
+            var anchor = offset with { Row = offset.FixedRow ? offset.Row : 0, Column = offset.FixedColumn ? offset.Column : 0 };
+            var caller = $"INDIRECT(\"{anchor.R1C1()}\"{(compact ? ",0)" : IndirectR1C1Suffix)}";
+            return (rows, columns) == default ? caller : $"OFFSET({caller},{Dimension(rows)},{Dimension(columns)})";
+        }
+
+        static (int Rows, int Columns) Displacement(LocalValidationOffset offset)
+            => (offset.FixedRow ? 0 : offset.Row, offset.FixedColumn ? 0 : offset.Column);
     }
 
     private static string OffsetReferenceMarker(int index)
@@ -215,30 +250,41 @@ internal sealed partial class OpenFormula
 
     internal static string? ReplaceOffsetReferences(string expression, ConversionContext context, string limitMessage,
         Func<int, string?> resolve)
-    {
-        var marker = expression.IndexOf(OffsetReferenceStart);
-        if (marker < 0) { return expression; }
-        var formula = new StringBuilder(expression.Length);
-        var start = 0;
-        while (marker >= 0)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            var end = expression.IndexOf(OffsetReferenceEnd, marker + 1);
-            var index = int.Parse(expression.AsSpan(marker + 1, end - marker - 1), CultureInfo.InvariantCulture);
-            if (resolve(index) is not { } address) { return null; }
-            formula.Append(expression.AsSpan(start, marker - start)).Append(address);
-            CheckLength();
-            start = end + 1;
-            marker = expression.IndexOf(OffsetReferenceStart, start);
-        }
-        formula.Append(expression.AsSpan(start));
-        CheckLength();
-        return formula.ToString();
+        => ReplaceOffsetReferences(expression, context, limitMessage, resolve, null);
 
-        void CheckLength()
+    internal static string? ReplaceOffsetReferences(string expression, ConversionContext context, string limitMessage,
+        Func<int, string?> resolve, Func<int, string?>? resolveCompact)
+    {
+        var firstMarker = expression.IndexOf(OffsetReferenceStart);
+        if (firstMarker < 0) { return expression; }
+        var formula = new StringBuilder(expression.Length);
+        var (result, exceedsLimit) = Bind(resolve);
+        if (exceedsLimit && resolveCompact is not null)
         {
-            if (formula.Length > MaxFormulaLength)
-            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, limitMessage); }
+            formula.Clear();
+            (result, exceedsLimit) = Bind(resolveCompact);
+        }
+        if (exceedsLimit) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, limitMessage); }
+        return result;
+
+        (string? Expression, bool ExceedsLimit) Bind(Func<int, string?> reference)
+        {
+            var marker = firstMarker;
+            var start = 0;
+            while (marker >= 0)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var end = expression.IndexOf(OffsetReferenceEnd, marker + 1);
+                var index = int.Parse(expression.AsSpan(marker + 1, end - marker - 1), CultureInfo.InvariantCulture);
+                if (reference(index) is not { } address) { return (null, false); }
+                if (formula.Length + (long)(marker - start) + address.Length > MaxFormulaLength) { return (null, true); }
+                formula.Append(expression.AsSpan(start, marker - start)).Append(address);
+                start = end + 1;
+                marker = expression.IndexOf(OffsetReferenceStart, start);
+            }
+            if (formula.Length + (long)expression.Length - start > MaxFormulaLength) { return (null, true); }
+            formula.Append(expression.AsSpan(start));
+            return (formula.ToString(), false);
         }
     }
 

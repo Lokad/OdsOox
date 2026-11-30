@@ -30,10 +30,10 @@ internal sealed partial class SpreadsheetFormulas
             // Anchor storage, resolution maps, reverse dependency edges and work-list overlap.
             strings = checked(strings + 384L + (anchor.Name.Length + (long)(anchor.Sheet?.Length ?? 0)) * 8);
         }
-        foreach (var (range, expression) in ranges)
+        foreach (var reference in ranges)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            strings = checked(strings + 128L + (expression.Length + (long)(range.Sheet?.Length ?? 0)) * 4);
+            strings = checked(strings + 128L + (reference.Expression.Length + (long)(reference.Range.Sheet?.Length ?? 0)) * 4);
         }
         foreach (var binding in scalarBindings)
         {
@@ -132,6 +132,8 @@ internal sealed partial class SpreadsheetFormulas
             }
 
             var operands = bindings[definition.Index];
+            var rebaseRanges = referencedNames?.Contains(definition.Index) == true;
+            var canCompact = !rebaseRanges && definition.Ranges.Any(static range => range.CallerIndirect);
             var expression = ResolveReferences(formula.Expression, "A bound named reference exceeds the XLSX formula-length bound.");
             if (definition.Ranges.Count != 0) { compiler.CheckNesting(expression, "Named OFFSET", 0); }
             strings = checked(strings + expression.Length * 4L);
@@ -148,12 +150,17 @@ internal sealed partial class SpreadsheetFormulas
             }
 
             string ResolveReferences(string value, string limit)
-                => OpenFormula.ReplaceOffsetReferences(value, context, limit, operand =>
-                {
-                    if (operand >= 0) { return Reference(operands[operand]); }
-                    var range = definition.Ranges[~operand];
-                    return referencedNames?.Contains(definition.Index) == true ? RenderRange(formula, range.Range) : range.Expression;
-                }) ?? throw new InvalidOperationException("A named reference was not bound.");
+                => OpenFormula.ReplaceOffsetReferences(value, context, limit, operand => Resolve(operand, compact: false),
+                    canCompact ? operand => Resolve(operand, compact: true) : null)
+                    ?? throw new InvalidOperationException("A named reference was not bound.");
+
+            string Resolve(int operand, bool compact)
+            {
+                if (operand >= 0) { return Reference(operands[operand]); }
+                var range = definition.Ranges[~operand];
+                if (rebaseRanges) { return RenderRange(formula, range.Range); }
+                return OpenFormula.BindNamedOffsetRange(range, definition.ReferenceSelector, compact);
+            }
         }
         if (omitted.Count != 0)
         {
