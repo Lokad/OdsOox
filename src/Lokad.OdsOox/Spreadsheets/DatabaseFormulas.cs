@@ -84,9 +84,12 @@ internal sealed partial class OpenFormula
         {
             if (singleCriterion)
             {
-                var key = scope.Bind("key", $"_xlfn.DROP({search},1)");
+                // Inserting a worksheet row can expand this range after conversion.
+                // Keep one column per condition so the rows continue to combine by OR.
+                var keysByRow = scope.Bind("keys", $"TRANSPOSE(_xlfn.DROP({search},1))");
                 var sourceColumn = scope.Bind("sourceColumn", $"IFERROR({fieldIndexes},1)");
-                return (BindMatches(key, sourceColumn).Matches, null);
+                var (rowMatches, blankConditions) = BindMatches(keysByRow, sourceColumn);
+                return (scope.Bind("selected", $"IF(AND({blankConditions}),1,MMULT({rowMatches},--TRANSPOSE(NOT({blankConditions})))>0)"), null);
             }
 
             var conditions = scope.Bind("conditions", $"_xlfn.DROP({search},1)");

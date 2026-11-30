@@ -23,6 +23,7 @@ public sealed class DatabaseReductionFormulaTests
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Contains("A2:C12", formula.Value);
         Assert.Contains("G2:G3", formula.Value);
+        Assert.Contains("MMULT(", formula.Value);
         if (expression.StartsWith("SUM(", StringComparison.Ordinal)) { Assert.Contains("H5:H6", formula.Value); }
         else { Assert.Contains("F1", formula.Value); }
     }

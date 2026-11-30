@@ -867,9 +867,10 @@ and 3-D criteria ranges for these functions require loss permission.
 
 Database functions keep rectangular database and criteria references editable
 in literal and wildcard modes. Select fields by number or header text. The
-criteria need a header and at least one condition row, with up to 16,384 condition cells. Conditions in
-each row use AND. Populated rows use OR. An entirely empty condition area
-matches all records.
+criteria need a header and at least one condition row, with up to 16,384
+condition cells. Conditions in each row use AND. Populated rows use OR,
+including rows inserted inside the criteria range. An entirely empty
+condition area matches all records.
 
 Numeric reductions use numbers and logicals as 1/0. `DCOUNTA` counts nonblank
 cells, including empty formula results. `DCOUNT` and `DCOUNTA` count all
