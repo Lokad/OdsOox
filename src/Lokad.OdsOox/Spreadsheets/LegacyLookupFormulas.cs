@@ -289,10 +289,13 @@ internal sealed partial class OpenFormula
         var keys = scope.Bind("keys", $"_xlfn._xlws.FILTER({vector},{numeric},NA())*1");
         var sequence = $"_xlfn.SEQUENCE(ROWS({vector}),COLUMNS({vector}),1,1)";
         var positions = scope.Bind("slots", $"_xlfn._xlws.FILTER({sequence},{numeric},NA())");
-        var magnitude = $"IF(ABS({keys})<ABS({number}),ABS({keys}),ABS({number}))";
-        var delta = $"ABS(STANDARDIZE({keys},{number},1))";
+        // In a scalar formula Excel can reduce IF over the search vector to one value.
+        // Select the smaller magnitude elementwise before deriving its decimal threshold.
+        var smaller = $"--(ABS({keys})<ABS({number}))";
+        var magnitude = scope.Bind("magnitude", $"_xlfn._xlws.FILTER(ABS({keys})*{smaller}+ABS({number})*(1-{smaller}),{positions},NA())");
+        var delta = scope.Bind("delta", $"_xlfn._xlws.FILTER(ABS(STANDARDIZE({keys},{number},1)),{positions},NA())");
         // Calc compares with either a relative binary or a significant decimal threshold.
-        var decimalThreshold = $"10^INT(LOG10(IF({magnitude}>0,{magnitude},1)))*5E-15";
+        var decimalThreshold = $"10^INT(LOG10({magnitude}+({magnitude}=0)))*5E-15";
         var close = $"(({delta}<{magnitude}*3.552713678800501E-15)+({delta}<{decimalThreshold}))";
         const string exactIntegerLimit = "POWER(2,53)";
         var fractional = $"((SIGN(STANDARDIZE({keys},INT({keys}),1))<>0)+(SIGN(STANDARDIZE({number},INT({number}),1))<>0)"
