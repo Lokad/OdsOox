@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula
 
     private sealed record LetProgram(IReadOnlyList<LetDeclaration> Declarations, string Result)
     {
+        public bool CanEvaluateUnselected { get; init; }
         // An array consumer can need the scalar expression error before checking dimensions.
         public string? ArrayEagerError { get; init; }
         public string? ReferenceResult { get; init; }
@@ -387,6 +388,11 @@ internal sealed partial class OpenFormula
             {
                 if (operand is not { } branch) { return argument.Start == argument.End ? omitted : Argument(argument); }
                 if (classifyType && branch.Program.Declarations.Count == 0) { return branch.Result; }
+                if (!sheetSelection && branch.Program.CanEvaluateUnselected)
+                {
+                    declarations.AddRange(branch.Program.Declarations);
+                    return branch.Result;
+                }
                 var guard = prefix + (shortNames ? "b" : "branch") + selected;
                 // An invalid predicate selects neither branch and still reaches the
                 // final IF as its original error.

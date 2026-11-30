@@ -4,13 +4,16 @@ internal sealed partial class OpenFormula
 {
     private const string DatabaseBindingPrefix = "_xlpm.ds.";
 
-    private static bool IsDatabaseFunction(string name) => name == "DSUM" || IsDatabaseCount(name);
+    private static bool IsDatabaseFunction(string name) => name == "DSUM" || IsDatabaseCount(name) || IsDatabaseReduction(name);
     private static bool IsDatabaseCount(string name) => name is "DCOUNT" or "DCOUNTA";
+    private static bool IsDatabaseReduction(string name) => name is "DAVERAGE" or "DMAX" or "DMIN" or "DPRODUCT";
 
     private string? CompileDatabaseFunction(MappedCall call)
     {
         var sum = call.Name == "DSUM";
-        if (call.Arguments.Count != 3 || Empty(0) || Empty(2) || sum && Empty(1)) { Invalid(); }
+        var count = IsDatabaseCount(call.Name);
+        var reduction = IsDatabaseReduction(call.Name);
+        if (call.Arguments.Count != 3 || Empty(0) || Empty(2) || !count && Empty(1)) { Invalid(); }
         if (MatchingSyntax == FormulaMatchSyntax.RegularExpression)
         { return UnsupportedReference(call.Name + " with regular-expression criteria has no qualified mapping between Calc and Excel."); }
         if (StaticArea(call.Arguments[0]) is not { } database || StaticArea(call.Arguments[2]) is not { } criteria) { return null; }
@@ -26,7 +29,7 @@ internal sealed partial class OpenFormula
         var numericField = !sum && TrySignedNumericLiteral(fieldArgument, out literalField);
         var fixedIndex = numericField ? ApproximateDatabaseField(literalField) : 0;
         // Calc's legacy field argument can repeat the entire database reference.
-        var omitted = !sum && (Empty(1) || numericField && fixedIndex == 0
+        var omitted = count && (Empty(1) || numericField && fixedIndex == 0
             || directField is { } area && !IsSingleCell(area)
             && tokens[fieldStart].Text == database.Text);
         if (!omitted && !ScalarArgument(call, fieldArgument)) { return null; }
@@ -35,7 +38,7 @@ internal sealed partial class OpenFormula
         var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
         var textField = fieldEnd == fieldStart + 1 && (tokens[fieldStart].AuthoredLiteral ?? tokens[fieldStart].Text).StartsWith('"');
         var explicitField = !omitted && (directField is not null || numericField || textField);
-        var nativeCalc = wildcard && (sum || explicitField);
+        var nativeCalc = wildcard && (sum || count && explicitField);
         var scope = new LetScope("", nested: !nativeCalc, NextCompactDistributionBinding);
         var table = scope.BindName(CalendarPrefix(call, DatabaseBindingPrefix, nested: true) + "db", Capture(database.Text));
         var headers = scope.Bind("headers", $"_xlfn.TAKE({table},1)&\"\"");
@@ -46,29 +49,19 @@ internal sealed partial class OpenFormula
         var search = scope.Bind("criteria", $"IFERROR({Capture(criteria.Text)},\"\")");
         var searchHeaders = scope.Bind("criteriaHeaders", $"_xlfn.TAKE({search},1)&\"\"");
         var fieldIndexes = scope.Bind("criteriaFields", $"_xlfn.XMATCH({searchHeaders},{headers},0)");
-        var conditions = scope.Bind("conditions", $"_xlfn.DROP({search},1)");
-        var keys = scope.Bind("keys", $"TRANSPOSE(_xlfn.TOCOL({conditions},0,FALSE()))");
-        var positions = scope.Bind("positions", $"_xlfn.SEQUENCE(1,COLUMNS({keys}),0)");
-        var columns = scope.Bind("columns", $"MOD({positions},COLUMNS({conditions}))+1");
-        var groupIds = scope.Bind("groupIds", $"INT({positions}/COLUMNS({conditions}))+1");
-        var sourceColumns = scope.Bind("sourceColumns", $"IFERROR(_xlfn.CHOOSECOLS({fieldIndexes},{columns}),1)");
-        var values = scope.Bind("comparisonValues", $"_xlfn.CHOOSECOLS({rows},{sourceColumns})");
         var blankRows = $"IF(ROWS({table})>1,_xlfn.DROP(ISBLANK({database.Text}),1),ISBLANK({headers}))";
-        var physicalBlanks = scope.Bind("blankFields", $"_xlfn.CHOOSECOLS({blankRows},{sourceColumns})");
-        var blank = scope.Bind("blankCriteria", $"{keys}=\"\"");
-        var matches = BindDatabaseCriterionMatches(scope, keys, values, physicalBlanks, blank, wildcard, calcMode);
-
-        // Columns in matches correspond to individual criteria. Count the failed
-        // predicates within each criteria row, then union the populated rows.
-        var groups = scope.Bind("groups", $"--(TRANSPOSE({groupIds})=_xlfn.SEQUENCE(1,ROWS({conditions})))");
-        var active = scope.Bind("activeRows", $"TRANSPOSE(--(MMULT(--NOT({blank}),{groups})>0))");
-        var conjunctions = scope.Bind("matchesRow", $"MMULT(1-{matches},{groups})=0");
-        var selected = scope.Bind("selected", $"IF(SUM({active})=0,1,MMULT(--{conjunctions},{active})>0)");
+        if (reduction) { blankRows = scope.Bind("blankRows", blankRows); }
+        var singleCriterion = reduction && bounds.Left == bounds.Right && bounds.Bottom == bounds.Top + 1;
+        var (selected, active) = BindSelection();
         var invalid = nativeCalc ? "#VALUE!" : $"IF({calcMode ?? CalcRegexAvailable},MATCH(0,{{1,2;3,4}},0),#VALUE!)";
         var unknownHeader = $"SUMPRODUCT(--ISNA({fieldIndexes}))>0";
         var result = output is { } projection ? ReduceField(projection) : CountRecords();
         requiresSingleCellArray |= !namedDefinition;
         var formula = scope.Finish(call, result);
+        // With a fixed field, every binding reads only ranges or computes local
+        // arrays. The enclosing IF can defer selection to the final result.
+        if (reduction && numericField && call.GeneratedLet is { } program)
+        { call.GeneratedLet = program with { CanEvaluateUnselected = true }; }
         // Calc imports XLSX with wildcard matching. Its native database function
         // preserves source criteria without the Excel array translation.
         if (nativeCalc) { formula = $"IF({CalcRegexAvailable},{call.Name}({database.Text},{field},{criteria.Text}),{formula})"; }
@@ -79,6 +72,39 @@ internal sealed partial class OpenFormula
         static string Capture(string area) => $"IF(ISBLANK({area}),\"\",{area})";
 
         bool Empty(int index) => call.Arguments[index].Start == call.Arguments[index].End;
+
+        (string Selected, string? Active) BindSelection()
+        {
+            if (singleCriterion)
+            {
+                var key = scope.Bind("key", $"_xlfn.DROP({search},1)");
+                var sourceColumn = scope.Bind("sourceColumn", $"IFERROR({fieldIndexes},1)");
+                return (BindMatches(key, sourceColumn).Matches, null);
+            }
+
+            var conditions = scope.Bind("conditions", $"_xlfn.DROP({search},1)");
+            var keys = scope.Bind("keys", $"TRANSPOSE(_xlfn.TOCOL({conditions},0,FALSE()))");
+            var positions = scope.Bind("positions", $"_xlfn.SEQUENCE(1,COLUMNS({keys}),0)");
+            var columns = scope.Bind("columns", $"MOD({positions},COLUMNS({conditions}))+1");
+            var groupIds = scope.Bind("groupIds", $"INT({positions}/COLUMNS({conditions}))+1");
+            var sourceColumns = scope.Bind("sourceColumns", $"IFERROR(_xlfn.CHOOSECOLS({fieldIndexes},{columns}),1)");
+            var (matches, blank) = BindMatches(keys, sourceColumns);
+
+            // Columns in matches correspond to individual criteria. Count the failed
+            // predicates within each criteria row, then union the populated rows.
+            var groups = scope.Bind("groups", $"--(TRANSPOSE({groupIds})=_xlfn.SEQUENCE(1,ROWS({conditions})))");
+            var activeRows = scope.Bind("activeRows", $"TRANSPOSE(--(MMULT(--NOT({blank}),{groups})>0))");
+            var conjunctions = scope.Bind("matchesRow", $"MMULT(1-{matches},{groups})=0");
+            return (scope.Bind("selected", $"IF(SUM({activeRows})=0,1,MMULT(--{conjunctions},{activeRows})>0)"), activeRows);
+        }
+
+        (string Matches, string Blank) BindMatches(string keys, string sourceColumns)
+        {
+            var values = scope.Bind("comparisonValues", $"_xlfn.CHOOSECOLS({rows},{sourceColumns})");
+            var physicalBlanks = scope.Bind("blankFields", $"_xlfn.CHOOSECOLS({blankRows},{sourceColumns})");
+            var blank = scope.Bind("blankCriteria", $"{keys}=\"\"");
+            return (BindDatabaseCriterionMatches(scope, keys, values, physicalBlanks, blank, wildcard, calcMode, reduction), blank);
+        }
 
         (string? Selector, string Index, string Position, string Column, string? Missing) BindField(string operand)
         {
@@ -106,11 +132,14 @@ internal sealed partial class OpenFormula
                         : BindApproximateFloorOfBoundedMagnitude(scope, "field", magnitude, truncated);
                     var ordinal = reference == "TRUE()" ? truncated : reference == "FALSE()" ? approximate : $"IF({reference},{truncated},{approximate})";
                     index = scope.Bind("fieldIndex", $"IF(ISTEXT({selector}),{headerIndex},IF(SIGN({number})<0,-1,{ordinal}))");
-                    if (reference != "TRUE()")
+                    if (count && reference != "TRUE()")
                     { missing = $"AND(NOT({reference}),NOT(ISTEXT({selector})),{index}=0)"; }
                 }
             }
-            var position = $"IFERROR(IF(({index}>0)*({index}<=COLUMNS({table})),{index},1),1)";
+            var position = reduction && numericField
+                ? (fixedIndex <= 1 ? "1" : $"IF({index}<=COLUMNS({table}),{index},1)")
+                : $"IFERROR(IF(({index}>0)*({index}<=COLUMNS({table})),{index},1),1)";
+            if (reduction && !numericField) { position = scope.Bind("fieldPosition", position); }
             return (selector, index, position, scope.Bind("values", $"_xlfn.CHOOSECOLS({rows},{position})"), missing);
         }
 
@@ -120,9 +149,14 @@ internal sealed partial class OpenFormula
         string ReduceField((string? Selector, string Index, string Position, string Column, string? Missing) projection)
         {
             var (selector, index, position, column, missing) = projection;
-            var reduction = sum ? $"IF(ISTEXT({column}),0,{column}*1)" : CountField(column, position);
-            var total = $"SUMPRODUCT(IF({selected},{reduction},0))";
-            var validity = $"IF(OR({unknownHeader},ISNA({index}),IFERROR({index}<1,TRUE())),{invalid},IF({index}>COLUMNS({table}),#VALUE!,IF(ROWS({table})=1,0,{total})))";
+            var fieldValues = sum ? $"IF(ISTEXT({column}),0,{column}*1)" : count ? CountField(column, position) : null;
+            var total = fieldValues is null
+                ? BindDatabaseReduction(scope, call.Name, selected, column, $"_xlfn.CHOOSECOLS({blankRows},{position})")
+                : $"SUMPRODUCT(IF({selected},{fieldValues},0))";
+            var empty = call.Name == "DAVERAGE" ? "#DIV/0!" : "0";
+            var invalidField = reduction && numericField && fixedIndex > 0
+                ? unknownHeader : $"OR({unknownHeader},ISNA({index}),IFERROR({index}<1,TRUE()))";
+            var validity = $"IF({invalidField},{invalid},IF({index}>COLUMNS({table}),#VALUE!,IF(ROWS({table})=1,{empty},{total})))";
             // A zero-valued scalar expression is Calc's legacy omitted field.
             // A cell reference containing zero is an invalid field index.
             if (missing is not null) { validity = $"IF({missing},{CountRecords()},{validity})"; }
@@ -149,7 +183,8 @@ internal sealed partial class OpenFormula
         return value * scale >= (floor + 1) * scale - 0.5 ? floor + 1 : floor;
     }
 
-    private static string BindDatabaseCriterionMatches(LetScope scope, string keys, string values, string physicalBlanks, string blank, bool wildcard, string? calcMode)
+    private static string BindDatabaseCriterionMatches(LetScope scope, string keys, string values, string physicalBlanks,
+        string blank, bool wildcard, string? calcMode, bool compact)
     {
         var text = scope.Bind("criteriaText", $"{keys}&\"\"");
         var first = scope.Bind("initial", $"LEFT({text},1)");
@@ -185,8 +220,9 @@ internal sealed partial class OpenFormula
         string ReplaceCompatible(string value, string pattern, string replacement)
         {
             var source = RegexWorkbookString(pattern);
-            var calcReplacement = RegexWorkbookString(replacement.Replace(@"\x{5C}", @"\\", StringComparison.Ordinal));
             var excelReplacement = RegexWorkbookString(replacement);
+            var calcReplacement = RegexWorkbookString(replacement.Replace(@"\x{5C}", @"\\", StringComparison.Ordinal));
+            if (compact && source.Length > 26) { source = scope.Bind("wildcardPattern", source); }
             return scope.Bind("wildcardPart", $"IF({calcMode},_xlfn.ORG.LIBREOFFICE.REGEX({value},{source},{calcReplacement},\"g\"),_xlfn.REGEXREPLACE({value},{source},{excelReplacement}))");
         }
     }
