@@ -104,7 +104,20 @@ internal sealed partial class OpenFormula
         var scaledDeviation = sigma is null ? $"{deviation}*{scaleRatio}" : $"{sigma}/{commonScale}";
 
         // Use the lower tail at minus z. Subtracting a CDF from one loses small positive probabilities.
-        var statistic = scope.Bind("statistic", $"IF(SIGN({delta})=0,0,IFERROR(({delta}*SQRT({count}))/({scaledDeviation}),SIGN({delta})*40))");
+        var approximate = $"IF(SIGN({delta})=0,0,IFERROR(({delta}*SQRT({count}))/({scaledDeviation}),SIGN({delta})*40))";
+        if (rawSigma is not null && sigma is not null
+            && !(TrySignedNumericLiteral(call.Arguments[2], out var literal) && literal <= 0))
+        {
+            // With a supplied small deviation, losing a signed remainder can
+            // change the probability even when the unscaled terms nearly cancel.
+            const string threshold = "POWER(2,-24)";
+            var maximumPackedCount = Dimension(SheetGeometry.MaxRows - samples.Length - 1);
+            var eligibility = $"IFERROR(AND({count}>1,{count}<={maximumPackedCount},SIGN({minimum})<0,SIGN({maximum})>0,"
+                + $"ABS({delta})<={threshold},{scaledDeviation}<={threshold},SIGN({sigma})>0),FALSE())";
+            approximate = DeferExactZTest(new(approximate, eligibility, count, mean, sigma,
+                samples.Select(sample => sample.Values).ToArray(), RepeatableZTestCall(call)));
+        }
+        var statistic = scope.Bind("statistic", approximate);
         var result = $"_xlfn.NORM.S.DIST(-{statistic},TRUE())";
         if (deviation is not null) { result = $"IF(SIGN({deviation})=0,#DIV/0!,{result})"; }
         result = $"IF({count}<2,#DIV/0!,{result})";

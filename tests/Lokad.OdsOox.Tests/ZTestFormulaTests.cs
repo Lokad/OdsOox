@@ -72,6 +72,17 @@ public sealed class ZTestFormulaTests
         Assert.Contains(",TRUE(),FALSE())", formula.Value);
     }
 
+    [Theory]
+    [InlineData("ZTEST([.A2:.A4];0;1)+ZTEST([.A2:.A4];0;1)")]
+    [InlineData("ZTEST([.A2:.A4];0;1)+ZTEST([.B2:.B4];0;1)")]
+    public async Task TwoSuppliedDeviationTestsFitWithOneExactAccumulator(string source)
+    {
+        var formula = await Formula(source);
+        Assert.InRange(formula.Value.Length, 1, 8192);
+        Assert.Equal(3, formula.Value.Split("FREQUENCY(", StringSplitOptions.None).Length);
+        Assert.Equal(3, formula.Value.Split("_xlfn.NORM.S.DIST(", StringSplitOptions.None).Length);
+    }
+
     private static async Task<XElement> Formula(string source)
     {
         using var input = Input(Cell("of:=" + source, "float", "0.25"), "");

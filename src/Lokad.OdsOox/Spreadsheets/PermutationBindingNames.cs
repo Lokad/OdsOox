@@ -22,7 +22,7 @@ internal sealed partial class OpenFormula
         return RenameLetBindings(program, names);
     }
 
-    private static LetProgram RenameLetBindings(LetProgram program, Dictionary<string, string> names)
+    private LetProgram RenameLetBindings(LetProgram program, Dictionary<string, string> names)
     {
         var declarations = program.Declarations.Select(declaration => new LetDeclaration(
             names.GetValueOrDefault(declaration.Name, declaration.Name), Rewrite(declaration.Value))).ToArray();
@@ -40,6 +40,23 @@ internal sealed partial class OpenFormula
             var lookup = names.GetAlternateLookup<ReadOnlySpan<char>>();
             for (var index = 0; index < expression.Length;)
             {
+                if (expression[index] == ExactZTestMarker)
+                {
+                    var startMarker = index;
+                    var site = ReadExactZTest(expression, ref index);
+                    output ??= new StringBuilder(expression.Length);
+                    output.Append(expression.AsSpan(copied, startMarker - copied)).Append(DeferExactZTest(site with
+                    {
+                        ScaledStatistic = Rewrite(site.ScaledStatistic),
+                        Eligibility = Rewrite(site.Eligibility),
+                        Count = Rewrite(site.Count),
+                        Mean = Rewrite(site.Mean),
+                        Deviation = Rewrite(site.Deviation),
+                        Samples = site.Samples.Select(Rewrite).ToArray()
+                    }));
+                    copied = index;
+                    continue;
+                }
                 if (expression[index] is '"' or '\'')
                 {
                     SkipQuoted(expression, ref index);

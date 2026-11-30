@@ -60,6 +60,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     {
         tokens.Clear();
         frames.Clear();
+        exactZTests.Clear();
         characters = 0;
         functions = 0;
         mappedFunctions = 0;
@@ -779,6 +780,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             }
             if (usesOffsetArgumentScope && HasMultipleOffsetScopes(converted.Expression))
             { return Unsupported("OFFSET with multiple generated formula scopes has no qualified XLSX mapping."); }
+            if (exactZTests.Count != 0)
+            {
+                var expression = ApplyExactZTests(converted.Expression);
+                if (expression.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
+                CheckNesting(expression, "Z-test", 0);
+                converted = converted with { Expression = expression };
+            }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
             return converted;
         }
