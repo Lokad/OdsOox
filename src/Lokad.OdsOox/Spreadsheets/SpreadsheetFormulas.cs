@@ -144,7 +144,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     {
         if (source is null) { return null; }
         Admit();
-        if (Translate(xml, source, definition: false, authoredArray: matrix is not null) is not { } parsed) { return null; }
+        if (Translate(xml, source, authoredArray: matrix is not null) is not { } parsed) { return null; }
         if (earlyCalendar) { CalendarConflict(); }
         HasCells = true;
         UsesNumberCodePoints |= parsed.UsesNumberCodePoints;
@@ -203,6 +203,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                 var expression = xml.Reader.GetAttribute(range ? "cell-range-address" : "expression", table);
                 if (string.IsNullOrEmpty(expression)) { context.Invalid("A named expression/range requires an expression/address."); }
                 CellFormula? formula = null;
+                var referenceSelector = !range && lookupNames.IsReferenceSelector(name, context.Sheet);
                 if (!OpenFormula.IsName(name)) { context.Unsupported("A defined name cannot retain its identity in the supported XLSX name profile."); }
                 else if (range)
                 {
@@ -212,11 +213,18 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                     }
                     formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, 3, true, xml.Reader.GetAttribute("base-cell-address", table), authoredArray: false);
                 }
-                else { formula = Translate(xml, expression, definition: true, authoredArray: false); }
+                else
+                {
+                    var (uri, start) = OpenFormula.NamedFormulaHeader(expression, xml.Reader, context.CancellationToken);
+                    var basis = xml.Reader.GetAttribute("base-cell-address", table);
+                    formula = referenceSelector
+                        ? compiler.TranslateNamedReferenceSelector(expression, uri, start, basis)
+                        : compiler.Translate(expression, uri, start, definition: true, basis, authoredArray: false);
+                }
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
                 var baseAddress = xml.Reader.GetAttribute("base-cell-address", table);
                 if (formula is { } compiled && RetainOffsetReferences(compiler.DefinedOffsetAnchors ?? [],
-                    compiler.DefinedOffsetRanges ?? [], baseAddress, sheet, order))
+                    compiler.DefinedOffsetRanges ?? [], baseAddress, sheet, order, referenceSelector))
                 {
                     UsesNumberCodePoints |= compiled.UsesNumberCodePoints;
                     WorksheetFeatures |= compiled.WorksheetFeatures;
@@ -257,14 +265,8 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
         }
     }
 
-    private CellFormula? Translate(XmlPart xml, string source, bool definition, bool authoredArray)
+    private CellFormula? Translate(XmlPart xml, string source, bool authoredArray)
     {
-        if (definition)
-        {
-            var (uri, start) = OpenFormula.NamedFormulaHeader(source, xml.Reader, context.CancellationToken);
-            return compiler.Translate(source, uri, start, true,
-                xml.Reader.GetAttribute("base-cell-address", OdfPackage.Table), authoredArray: false);
-        }
         var colon = source.IndexOf(':');
         return compiler.Translate(source, colon <= 0 ? null : xml.Reader.LookupNamespace(source[..colon]), colon + 1, false, null, authoredArray);
     }

@@ -866,14 +866,17 @@ tilde escapes, locale-dependent coercion, dynamic criteria, ordered text
 and 3-D criteria ranges for these functions require loss permission.
 
 Database functions keep rectangular database and criteria ranges editable
-in literal and wildcard modes. Operands can use fixed workbook or worksheet-local
-names, aliases, named expressions that reference one absolute range and authored
-database range names. Either range argument can use a live `OFFSET` or reference
-branches selected by `IF` or `CHOOSE`. `INDEX` takes scalar positions and can
-select among areas on one worksheet. Select fields by number or header text.
-Criteria have headers and up to 16,384 condition cells. Conditions
-in each row use AND. Populated rows use OR, including inserted rows. A header-only
-range or entirely empty condition area matches all records.
+in literal and wildcard modes. Range operands accept fixed workbook and
+worksheet-local names, aliases, authored database range names and named
+expressions that return references. Use `OFFSET`, `IF`, `CHOOSE` and `INDEX`
+inline or in names. `IF` and `CHOOSE` select reference branches, and `IF`
+can also select `NA()`. `INDEX` takes scalar positions and can select among
+areas on one worksheet.
+
+Select fields by number or header text. Criteria have headers and up to
+16,384 condition cells. Conditions in each row use AND. Populated rows use OR,
+including inserted rows. A header-only range or entirely empty condition area
+matches all records.
 
 Numeric reductions use numbers and logicals as 1/0. `DCOUNTA` counts nonblank
 cells, including empty formula results. `DCOUNT` and `DCOUNTA` count all

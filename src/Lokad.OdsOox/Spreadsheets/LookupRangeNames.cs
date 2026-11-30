@@ -7,7 +7,7 @@ internal readonly record struct LookupRangeBounds(int Rows, int Columns, int Top
 internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds, bool SpansWorksheets)
 {
     public bool ScalarDatabaseResult { get; init; }
-    public bool ComputedOffset { get; init; }
+    public bool ComputedReference { get; init; }
 }
 internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name, string Target);
 
@@ -20,23 +20,26 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         public Dictionary<string, NameEntry>? Names { get; set; }
     }
 
-    private readonly record struct NameEntry(int Order, LookupRangeDefinition Range, RangeAlias? Alias);
+    private readonly record struct NameEntry(int Order, LookupRangeDefinition Range, RangeDependency? Dependency);
 
-    private sealed class RangeAlias(string name, int order, NameScope? scope, string? basis, DefinedOffsetAnchor target)
+    private sealed class RangeDependency(string name, int order, NameScope? scope, string? basis,
+        IReadOnlyList<DefinedOffsetAnchor> targets, bool selector)
     {
         public string Name { get; } = name;
         public int Order { get; } = order;
         public NameScope? Scope { get; } = scope;
         public string? Basis { get; } = basis;
-        public DefinedOffsetAnchor Target { get; } = target;
-        public bool Visited { get; set; }
+        public IReadOnlyList<DefinedOffsetAnchor> Targets { get; } = targets;
+        public bool Selector { get; } = selector;
+        public bool Visiting { get; set; }
+        public bool Resolved { get; set; }
         public bool Used { get; set; }
         public LookupRangeDefinition Range { get; set; }
     }
 
     private readonly Dictionary<string, NameEntry> global = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, NameScope> local = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<RangeAlias> aliases = [];
+    private readonly List<RangeDependency> dependencies = [];
     private readonly List<(int? Scope, string Name)> usedAliases = [];
     private readonly Dictionary<(string Worksheet, string Target), WorkbookRangeAlias> workbookRanges = [];
     private IMemoryReservation? reservation;
@@ -67,21 +70,28 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             var range = xml.Is(Table, "named-range") && reader.GetAttribute("cell-range-address", Table) is { } address
                 ? OpenFormula.FixedLookupRange(address) : default;
             DefinedOffsetAnchor? target = null;
-            string? basis = null;
+            (string Source, int Start)? candidate = null;
             if (xml.Is(Table, "named-expression") && reader.GetAttribute("expression", Table) is { } expression)
             {
                 var (uri, start) = OpenFormula.NamedFormulaHeader(expression, reader, context.CancellationToken);
                 if (uri == OpenFormula.Namespace)
                 {
-                    (range, target) = OpenFormula.LookupNamedExpression(expression, start, context.CancellationToken);
-                    if (target is { Sheet: null } && sheet is not null && reader.GetAttribute("base-cell-address", Table) is { } origin)
-                    {
-                        basis = OpenFormula.ReadNameAliasBasis(origin);
-                        if (basis is null) { target = null; }
-                    }
+                    bool selector;
+                    (range, target, selector) = OpenFormula.LookupNamedExpression(expression, start, context.CancellationToken);
+                    if (selector) { candidate = (expression, start); }
                 }
             }
-            Record(sheet, name, range, target, basis);
+            using var scratch = candidate is { } source ? context.Reserve(budget, 4096 + 32L * source.Source.Length) : null;
+            var branches = candidate is { } selection
+                ? OpenFormula.NamedReferenceSelector(selection.Source, selection.Start, context.CancellationToken) : null;
+            string? basis = null;
+            if ((sheet is not null && target is { Sheet: null } || branches?.Any(static branch => branch.Sheet is null) == true)
+                && reader.GetAttribute("base-cell-address", Table) is { } origin)
+            {
+                basis = OpenFormula.ReadNameAliasBasis(origin);
+                if (basis is null) { target = null; branches = null; }
+            }
+            Record(sheet, name, range, target, basis, branches);
         }
     }
 
@@ -89,55 +99,76 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     {
         if (!OpenFormula.IsName(name)) { return; }
         var bounds = new LookupRangeBounds(area.Bottom - area.Top + 1, area.Right - area.Left + 1, area.Top, area.Left);
-        Record(null, name, new(bounds, false), null, null);
+        Record(null, name, new(bounds, false), null, null, null);
     }
 
-    public void ResolveAliases()
+    public void ResolveDependencies()
     {
-        // A name can point to at most one other definition. Walk each link once
-        // and leave a cycle without fixed geometry.
-        List<RangeAlias> path = [];
-        foreach (var root in aliases)
+        // Check all branches of a selector and leave cycles without range geometry.
+        List<(RangeDependency Definition, int Position)> path = [];
+        foreach (var root in dependencies)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (root.Visited) { continue; }
-            var alias = root;
-            while (!alias.Visited)
+            if (root.Resolved) { continue; }
+            Push(root);
+            while (path.Count != 0)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                alias.Visited = true;
-                path.Add(alias);
-                var target = AliasTarget(alias);
-                if (target.Alias is not { } targetAlias)
+                var (definition, position) = path[^1];
+                if (position == definition.Targets.Count)
                 {
-                    alias.Range = target.Range;
-                    break;
+                    Complete(definition, new() { ComputedReference = true });
+                    continue;
                 }
-                alias = targetAlias;
+                var target = DependencyTarget(definition, definition.Targets[position]);
+                if (target.Dependency is { Resolved: false } child)
+                {
+                    if (child.Visiting) { Complete(definition, default); }
+                    else { Push(child); }
+                    continue;
+                }
+                var range = target.Dependency?.Range ?? target.Range;
+                if (!definition.Selector || !CanBind(range, allowComputedReference: true))
+                { Complete(definition, definition.Selector ? default : range); }
+                else { path[^1] = (definition, position + 1); }
             }
-            foreach (var visited in path)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                visited.Range = alias.Range;
-            }
-            path.Clear();
+        }
+
+        void Push(RangeDependency dependency)
+        {
+            dependency.Visiting = true;
+            path.Add((dependency, 0));
+        }
+
+        void Complete(RangeDependency dependency, LookupRangeDefinition range)
+        {
+            dependency.Range = range;
+            dependency.Visiting = false;
+            dependency.Resolved = true;
+            path.RemoveAt(path.Count - 1);
         }
     }
 
-    private NameEntry AliasTarget(RangeAlias alias)
+    private NameEntry DependencyTarget(RangeDependency definition, DefinedOffsetAnchor target)
     {
-        var target = alias.Target;
         var hasGlobal = global.TryGetValue(target.Name, out var workbook);
         if (target.Sheet is { } sheet)
         {
             if (!local.TryGetValue(sheet, out var scope)) { return default; }
             return scope.Names?.TryGetValue(target.Name, out var qualified) == true ? qualified : workbook;
         }
-        var basis = alias.Scope;
-        if (alias.Basis is { } address && !local.TryGetValue(address, out basis)) { return default; }
-        if (alias.Scope is { } owner && basis is not null && basis.Names?.TryGetValue(target.Name, out var scoped) == true
-            && OpenFormula.PreferLocalName(owner.Index, basis.Index, alias.Order, scoped.Order, hasGlobal)) { return scoped; }
+        var basis = definition.Scope;
+        if (definition.Basis is { } address && !local.TryGetValue(address, out basis)) { return default; }
+        if (basis is not null && basis.Names?.TryGetValue(target.Name, out var scoped) == true
+            && OpenFormula.PreferLocalName(definition.Scope?.Index, basis.Index, definition.Order, scoped.Order, hasGlobal, definition.Selector))
+        { return scoped; }
         return workbook;
+    }
+
+    public bool IsReferenceSelector(string name, string? sheet)
+    {
+        var entries = sheet is null ? global : local.GetValueOrDefault(sheet)?.Names;
+        return entries?.GetValueOrDefault(name).Dependency is { Selector: true, Range.ComputedReference: true };
     }
 
     public (int Rows, int Columns)? Resolve(string native, string? caller)
@@ -152,14 +183,14 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     public bool IsScalarDatabaseResult(string native, string? caller)
         => ResolveRange(native, caller).ScalarDatabaseResult;
 
-    public bool IsComputedOffset(string native, string? caller)
-        => ResolveRange(native, caller).ComputedOffset;
+    public bool IsComputedReference(string native, string? caller)
+        => ResolveRange(native, caller).ComputedReference;
 
     public (string Reference, LookupRangeBounds? Bounds)? BindMatchingRange(string native, string? caller,
-        bool bindWorkbookScope, bool qualifyLocal, bool allowComputedOffset)
+        bool bindWorkbookScope, bool qualifyLocal, bool allowComputedReference)
     {
         var direct = ResolveRange(native, caller);
-        if (CanBind(direct))
+        if (CanBind(direct, allowComputedReference))
         {
             // Inside a defined formula, Excel can rebind an unqualified local name on recalculation.
             if (qualifyLocal && caller is not null && !native.Contains('!')
@@ -174,7 +205,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (!local.TryGetValue(sheet, out var names) || names.Names?.ContainsKey(target) == true
             || !global.TryGetValue(target, out var range)) { return null; }
         var definition = Use(range);
-        if (!CanBind(definition)) { return null; }
+        if (!CanBind(definition, allowComputedReference)) { return null; }
 
         // Calc imports a qualified workbook name as a worksheet-local name.
         // A local alias on the unshadowed worksheet binds the live global name.
@@ -187,10 +218,10 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             workbookRanges.Add(key, alias);
         }
         return (native[..(split + 1)] + alias.Name, definition.Bounds);
-
-        bool CanBind(LookupRangeDefinition candidate)
-            => candidate.Bounds.HasValue || allowComputedOffset && candidate.ComputedOffset;
     }
+
+    private static bool CanBind(LookupRangeDefinition candidate, bool allowComputedReference)
+        => candidate.Bounds.HasValue || allowComputedReference && candidate.ComputedReference;
 
     private LookupRangeDefinition ResolveRange(string native, string? caller)
     {
@@ -207,21 +238,22 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     private LookupRangeDefinition Use(NameEntry name)
     {
-        if (name.Alias is not { } alias) { return name.Range; }
-        if (alias.Range != default && !alias.Used)
+        if (name.Dependency is not { } dependency) { return name.Range; }
+        if (!dependency.Selector && dependency.Range != default && !dependency.Used)
         {
             Retain(64);
-            usedAliases.Add((alias.Scope?.Index, alias.Name));
-            alias.Used = true;
+            usedAliases.Add((dependency.Scope?.Index, dependency.Name));
+            dependency.Used = true;
         }
-        return alias.Range;
+        return dependency.Range;
     }
 
     // The formula reader writes one quoted sheet qualifier. The name itself has no separator.
     private static (string Sheet, string Name) QualifiedName(string native, int split)
         => (native[1..(split - 1)].Replace("''", "'", StringComparison.Ordinal), native[(split + 1)..]);
 
-    private void Record(string? sheet, string name, LookupRangeDefinition range, DefinedOffsetAnchor? target, string? basis)
+    private void Record(string? sheet, string name, LookupRangeDefinition range, DefinedOffsetAnchor? target, string? basis,
+        IReadOnlyList<DefinedOffsetAnchor>? selector)
     {
         var names = global;
         NameScope? scope = null;
@@ -237,15 +269,24 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         }
         if (names.ContainsKey(name)) { return; } // The main parser diagnoses duplicate declarations.
         Retain(160 + 2L * name.Length);
-        RangeAlias? alias = null;
-        if (target is { } reference)
+        RangeDependency? dependency = null;
+        if (target is not null || selector is not null)
         {
-            Retain(320 + 2L * (reference.Name.Length + (reference.Sheet?.Length ?? 0) + (basis?.Length ?? 0)));
-            alias = new(name, nameOrder, scope, basis, reference);
-            aliases.Add(alias);
+            Retain(320 + 2L * (basis?.Length ?? 0));
+            if (selector is not null)
+            {
+                foreach (var branch in selector)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    Retain(32 + 2L * (branch.Name.Length + (branch.Sheet?.Length ?? 0)));
+                }
+            }
+            else if (target is { } anchor) { Retain(2L * (anchor.Name.Length + (anchor.Sheet?.Length ?? 0))); }
+            dependency = new(name, nameOrder, scope, basis, selector ?? [target.GetValueOrDefault()], selector is not null);
+            dependencies.Add(dependency);
         }
         // Expressions without fixed bounds still take precedence over a name in an outer scope or a database range.
-        names.Add(name, new(nameOrder++, range, alias));
+        names.Add(name, new(nameOrder++, range, dependency));
     }
 
     private void Retain(long amount)

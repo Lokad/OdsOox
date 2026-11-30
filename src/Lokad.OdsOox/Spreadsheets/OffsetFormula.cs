@@ -30,7 +30,7 @@ internal sealed partial class OpenFormula
             || ReferenceOperand() == ReferenceOperandRole.Database;
         var boundName = databaseOperand && name && (!namedDefinition || tokens[first].Text.Contains('!'))
             ? lookupNames.BindMatchingRange(tokens[first].Text, context.Sheet,
-                bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedOffset: true) : null;
+                bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedReference: true) : null;
         var possible = name ? new OffsetOperand(boundName?.Reference ?? Argument(arguments[0]), null)
             : ReadOffsetReference(arguments[0], allowList: false, databaseOperand);
         if (possible is not { } anchor || validationOffsetList && !(last == first + 1 && (name || tokens[first].Area is not null || tokens[first].OffsetReference)))
@@ -58,7 +58,7 @@ internal sealed partial class OpenFormula
         var checkGeometry = array && changesGeometry;
         var computedReference = last == first + 1 && (tokens[first].OffsetReference
             || boundName is { Bounds: null }
-            || databaseOperand && namedDefinition && name && lookupNames.IsComputedOffset(tokens[first].Text, context.Sheet));
+            || databaseOperand && namedDefinition && name && lookupNames.IsComputedReference(tokens[first].Text, context.Sheet));
         if ((array || databaseOperand) && !changesGeometry && computedReference)
         {
             // Zero displacement and inherited size preserve a computed reference.

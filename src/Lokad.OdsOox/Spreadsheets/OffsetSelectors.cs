@@ -8,6 +8,7 @@ internal sealed partial class OpenFormula
     private readonly record struct OffsetOperand(string? Formula, OffsetChoice? Choice)
     {
         public DatabaseIndexReference? DatabaseIndex { get; init; }
+        public IReadOnlyList<string>? RelativeAreas { get; init; }
         public ValidationListRange? Projection { get; init; }
     }
     private sealed record DatabaseIndexReference(string[] Arguments, LetOperand?[] Inputs);
@@ -32,7 +33,8 @@ internal sealed partial class OpenFormula
             if (frame.Mapped is not { OffsetSelector: true } selector
                 || (selector.Name == "INDEX" ? frame.Separators != 0 : frame.Separators == 0)) { return ReferenceOperandRole.None; }
         }
-        return validationBareSelector ? ReferenceOperandRole.Validation : ReferenceOperandRole.None;
+        return validationBareSelector ? ReferenceOperandRole.Validation
+            : namedReferenceSelector ? ReferenceOperandRole.Database : ReferenceOperandRole.None;
     }
 
     private string? CompileOffsetSelector(MappedCall call)
@@ -40,7 +42,7 @@ internal sealed partial class OpenFormula
         validationOffsetSelector |= validationOffsetList;
         var arguments = call.Arguments;
         var database = ReferenceOperand() == ReferenceOperandRole.Database;
-        var role = database ? "a database function" : validationBareSelector ? "a validation list" : "OFFSET";
+        var role = namedReferenceSelector ? "a defined reference" : database ? "a database function" : validationBareSelector ? "a validation list" : "OFFSET";
         if (call.Name == "INDEX")
         {
             if (arguments.Count is < 1 or > 4 || arguments[0].Start == arguments[0].End) { Invalid(); }
@@ -68,7 +70,7 @@ internal sealed partial class OpenFormula
             // An explicit zero column selects a row from a rectangle. Retain
             // the two-argument form for the existing row-vector path.
             var positions = new string[arguments.Count == 1 || projectedArea is not null && arguments.Count == 2 ? 3 : arguments.Count];
-            var inputs = database && source.Choice is null ? new LetOperand?[positions.Length] : null;
+            var inputs = database && !namedReferenceSelector && source.Choice is null ? new LetOperand?[positions.Length] : null;
             for (var index = 1; index < positions.Length; index++)
             {
                 if (index >= arguments.Count) { positions[index] = "0"; continue; }
@@ -84,6 +86,7 @@ internal sealed partial class OpenFormula
             }
             if (projectedArea is not null && positions.Skip(1).Any(HasMultipleOffsetScopes))
             { return UnsupportedReference("A projected INDEX position with multiple LET scopes has no qualified native mapping."); }
+            if (source.RelativeAreas is { } areas) { return RenderRelativeAreaIndex(call, areas, positions); }
             var formula = WriteOffsetReference(call, source, reference =>
             {
                 positions[0] = reference;
@@ -109,7 +112,7 @@ internal sealed partial class OpenFormula
         if (call.Name == "IF" && arguments.Count < 3 || arguments[0].Start == arguments[0].End || HasCalcArrayArgument(arguments[0]))
         { return UnsupportedReference($"A {call.Name} anchor for {role} requires a scalar selector and complete reference branches."); }
         var (selector, selectorInput) = call.Name == "CHOOSE"
-            ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count, false, database)
+            ? OffsetSelectorOrdinal(call, arguments[0], 0, int.MaxValue, arguments.Count, false, database && !namedReferenceSelector)
             : (Argument(arguments[0]), database ? GeneratedLetOperand(arguments[0]) ?? GeneratedLetArithmetic(arguments[0]) : null);
         var branches = new OffsetOperand[arguments.Count - 1];
         var vector = validationBareSelector;
@@ -136,6 +139,41 @@ internal sealed partial class OpenFormula
         // an array-capable condition passes it into a reference argument.
         if (namedDefinition || hasErrorBranch || database) { call.OffsetChoice = choice; }
         return RenderOffsetChoice(choice, null, null, null);
+    }
+
+    private string RenderRelativeAreaIndex(MappedCall call, IReadOnlyList<string> areas, string[] positions)
+    {
+        // Calc cannot import an INDEX reference list containing caller-relative INDIRECTs.
+        // Select among the individual INDEX references and preserve an invalid area's error.
+        const string invalidArea = "INDIRECT(\"R0C0\",FALSE())";
+        var indexArguments = positions.Length == 4 ? positions[..3] : positions;
+        if (positions.Length < 4) { return Index(areas[0]); }
+        if (int.TryParse(positions[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var area))
+        { return area >= 1 && area <= areas.Count ? Index(areas[area - 1]) : invalidArea; }
+        if (areas.Count > 254) { Limit("A relative INDEX selection exceeds the XLSX 255-argument bound."); }
+        var ordinal = positions[3];
+        var selector = areas.Count <= 126
+            ? FutureCall("SWITCH", new[] { ordinal }
+                .Concat(Enumerable.Range(1, areas.Count).SelectMany(value => new[] { Dimension(value), Dimension(value) })).Append(invalidArea))
+            : $"IF(OR({ordinal}<1,{ordinal}>{Dimension(areas.Count)}),{invalidArea},{ordinal})";
+        var branches = new OffsetOperand[areas.Count];
+        for (var index = 0; index < branches.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            branches[index] = new(Index(areas[index]), null);
+        }
+        var choice = new OffsetChoice("CHOOSE", selector, branches);
+        call.OffsetChoice = choice;
+        var result = RenderOffsetChoice(choice, null, null, null);
+        CheckNesting(result, "INDEX");
+        return result;
+
+        string Index(string reference)
+        {
+            if (indexArguments.Length == 3 && indexArguments[1] == "0" && indexArguments[2] == "0") { return reference; }
+            indexArguments[0] = reference;
+            return NativeCall("INDEX", indexArguments);
+        }
     }
 
     private OffsetChoice? ProjectListBranches(OffsetChoice choice, List<(int Start, int End)> arguments)
@@ -319,8 +357,10 @@ internal sealed partial class OpenFormula
         {
             var token = tokens[first];
             if (token.OffsetChoice is { } choice) { return new(null, choice); }
+            if (namedReferenceSelector && token.DefinedName && !token.Text.Contains('!'))
+            { return new(DeferDefinedOffsetAnchor(token.Text), null); }
             if (database && token.DefinedName && lookupNames.BindMatchingRange(token.Text, context.Sheet,
-                bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedOffset: true) is { } bound)
+                bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedReference: true) is { } bound)
             { return new(bound.Reference, null); }
             return token.OffsetReference || validationOffsetList && token.DefinedName || token.Area is { } area && SameWorksheet(area)
                 ? new OffsetOperand(TokenText((first, last)), null) { DatabaseIndex = token.DatabaseIndex } : null;
@@ -331,6 +371,7 @@ internal sealed partial class OpenFormula
         string? operation = null;
         var hasOperand = false;
         var singleCells = true;
+        List<string>? areas = namedReferenceSelector && allowList ? [] : null;
         for (var index = first; index < last; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -343,6 +384,7 @@ internal sealed partial class OpenFormula
                 sheet = identity;
                 singleCells &= IsSingleCell(reference);
                 if (hasOperand) { return null; }
+                areas?.Add(token.Text);
                 hasOperand = true;
                 continue;
             }
@@ -352,6 +394,8 @@ internal sealed partial class OpenFormula
             hasOperand = false;
         }
         if (!hasOperand || operation is null || operation == ":" && !singleCells) { return null; }
+        if (operation == "," && areas?.Any(static reference => reference.StartsWith(OffsetReferenceStart)) == true)
+        { return new OffsetOperand(null, null) { RelativeAreas = areas }; }
         return new("(" + TokenText((first, last)) + ")", null);
     }
 }

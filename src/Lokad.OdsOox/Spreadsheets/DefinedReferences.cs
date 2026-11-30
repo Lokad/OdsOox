@@ -7,6 +7,14 @@ internal sealed partial class OpenFormula
 {
     private (int Token, ValidationListRange Range)? relativeNamedRange;
     private (int Token, DefinedOffsetAnchor Reference)? namedAlias;
+    private bool namedReferenceSelector;
+
+    public CellFormula? TranslateNamedReferenceSelector(string source, string? namespaceUri, int start, string? basis)
+    {
+        namedReferenceSelector = true;
+        try { return Translate(source, namespaceUri, start, definition: true, basis, authoredArray: false); }
+        finally { namedReferenceSelector = false; }
+    }
 
     public ValidationListRange? RelativeDefinitionRange
     {
@@ -33,38 +41,138 @@ internal sealed partial class OpenFormula
             ? (reader.LookupNamespace(source[start..end]), end + 1) : (Namespace, start);
     }
 
-    private static string? NamedExpressionCall(ReadOnlySpan<char> expression, CancellationToken cancellationToken)
+    internal static (LookupRangeDefinition Range, DefinedOffsetAnchor? Alias, bool Selector)
+        LookupNamedExpression(string source, int start, CancellationToken cancellation)
     {
-        if (expression[0] is not ('D' or 'd' or 'O' or 'o') || expression[^1] != ')') { return null; }
-        var length = 0;
-        while (length < expression.Length && length < 8 && char.IsAsciiLetter(expression[length])) { length++; }
-        var name = expression[..length].ToString().ToUpperInvariant();
-        if (name != "OFFSET" && !IsDatabaseFunction(name)) { return null; }
-        expression = expression[length..].TrimStart();
-        if (!expression.StartsWith('(')) { return null; }
-        var depth = 0;
-        for (var index = 0; index < expression.Length;)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var character = expression[index];
-            if (character is '"' or '\'') { SkipQuoted(expression, ref index); continue; }
-            else if (character == '(') { depth++; }
-            else if (character == ')' && --depth == 0) { return index == expression.Length - 1 ? name : null; }
-            index++;
-        }
-        return null;
-    }
-
-    internal static (LookupRangeDefinition Range, DefinedOffsetAnchor? Alias) LookupNamedExpression(
-        string source, int start, CancellationToken cancellationToken)
-    {
-        var expression = UnwrapNamedExpression(source, start, cancellationToken);
+        var expression = UnwrapNamedExpression(source, start, cancellation);
         if (expression.IsEmpty) { return default; }
         if (expression.Length is >= 3 and <= MaxFormulaLength && expression[0] == '[' && expression[^1] == ']')
-        { return (FixedLookupRange(expression[1..^1].ToString()), null); }
-        if (NamedExpressionCall(expression, cancellationToken) is { } call)
-        { return (call == "OFFSET" ? new() { ComputedOffset = true } : new() { ScalarDatabaseResult = true }, null); }
-        return (default, ReadSimpleNameAlias(expression));
+        { return (FixedLookupRange(expression[1..^1].ToString()), null, false); }
+        var function = CallHead(expression, out var arguments);
+        if (function.Length is >= 4 and <= 8 && function[0] is ('D' or 'd' or 'O' or 'o') && arguments.StartsWith('('))
+        {
+            var name = function.ToString().ToUpperInvariant();
+            if ((name == "OFFSET" || IsDatabaseFunction(name)) && WholeGroup(arguments, cancellation))
+            { return (name == "OFFSET" ? new() { ComputedReference = true } : new() { ScalarDatabaseResult = true }, null, false); }
+        }
+        if (source.Length <= MaxFormulaLength && IsReferenceSelector(function) && arguments.StartsWith('('))
+        { return (default, null, true); }
+        return (default, ReadSimpleNameAlias(expression), false);
+    }
+
+    internal static IReadOnlyList<DefinedOffsetAnchor>? NamedReferenceSelector(string source, int start, CancellationToken cancellation)
+    {
+        var expression = UnwrapNamedExpression(source, start, cancellation);
+        List<DefinedOffsetAnchor> names = [];
+        return Reference(expression, allowList: false, 0) ? names : null;
+
+        bool Reference(ReadOnlySpan<char> text, bool allowList, int depth)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            text = UnwrapReferenceGroup(text, cancellation);
+            if (text.IsEmpty || depth > 64) { return false; }
+            if (TryReadDirectReferences(text, allowList, cancellation)) { return true; }
+            var name = CallHead(text, out var arguments);
+            var function = IsReferenceSelector(name);
+            var offset = name.Equals("OFFSET", StringComparison.OrdinalIgnoreCase);
+            if ((function || offset) && !arguments.IsEmpty && arguments[0] == '(' && WholeGroup(arguments, cancellation))
+            {
+                if (offset) { return true; } // The OFFSET compiler checks its anchor and geometry.
+                var index = name.Equals("INDEX", StringComparison.OrdinalIgnoreCase);
+                var conditional = name.Equals("IF", StringComparison.OrdinalIgnoreCase);
+                arguments = arguments[1..^1];
+                var slot = 0;
+                var hasReference = false;
+                do
+                {
+                    var separator = DefinitionSeparator(arguments, ';', cancellation);
+                    var argument = (separator < 0 ? arguments : arguments[..separator]).Trim();
+                    if (index && slot == 0 || !index && slot != 0)
+                    {
+                        if (!(conditional && IsReferenceError(argument)))
+                        {
+                            if (!Reference(argument, allowList: index, depth + 1)) { return false; }
+                            hasReference = true;
+                        }
+                    }
+                    if (separator < 0) { break; }
+                    arguments = arguments[(separator + 1)..];
+                    slot++;
+                } while (true);
+                return hasReference && (index ? slot <= 3 : conditional ? slot == 2 : slot >= 1);
+            }
+            if (ReadSimpleNameAlias(text) is not { } target) { return false; }
+            if (target.Sheet is null && text[0] != '$' && target.Name.LastIndexOf('.') is var dot && dot > 0
+                && ValidSheet(target.Name[..dot]) && IsName(target.Name[(dot + 1)..]))
+            { target = new(target.Name[(dot + 1)..], target.Name[..dot]); }
+            names.Add(target);
+            return true;
+        }
+
+        bool IsReferenceError(ReadOnlySpan<char> text)
+        {
+            text = UnwrapReferenceGroup(text, cancellation);
+            var name = CallHead(text, out var arguments);
+            return text.SequenceEqual("#N/A") || name.Equals("NA", StringComparison.OrdinalIgnoreCase)
+                && WholeGroup(arguments, cancellation) && arguments[1..^1].Trim().IsEmpty;
+        }
+    }
+
+    private static ReadOnlySpan<char> CallHead(ReadOnlySpan<char> text, out ReadOnlySpan<char> arguments)
+    {
+        var end = 0;
+        while (end < text.Length && end < 9 && char.IsAsciiLetter(text[end])) { end++; }
+        arguments = text[end..].TrimStart();
+        return text[..end];
+    }
+
+    private static ReadOnlySpan<char> UnwrapReferenceGroup(ReadOnlySpan<char> text, CancellationToken cancellation)
+    {
+        text = text.Trim();
+        while (text.StartsWith('(') && WholeGroup(text, cancellation)) { text = text[1..^1].Trim(); }
+        return text;
+    }
+
+    private static bool IsReferenceSelector(ReadOnlySpan<char> name)
+        => name.Equals("IF", StringComparison.OrdinalIgnoreCase) || name.Equals("CHOOSE", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("INDEX", StringComparison.OrdinalIgnoreCase);
+
+    private static bool TryReadDirectReferences(ReadOnlySpan<char> text, bool allowList, CancellationToken cancellation)
+    {
+        // The formula compiler checks coordinate bounds and same-sheet geometry. Here
+        // only bracketed references, or a reference operator between them, count as leaves.
+        char operation = '\0';
+        while (!text.IsEmpty && text[0] == '[')
+        {
+            var end = DefinitionSeparator(text[1..], ']', cancellation);
+            if (end < 0) { return false; }
+            text = text[(end + 2)..].TrimStart();
+            if (text.IsEmpty) { return true; }
+            if (text[0] is not ('!' or ':') && !(allowList && text[0] == '~')
+                || operation != '\0' && (operation != text[0] || operation == ':')) { return false; }
+            operation = text[0];
+            text = text[1..].TrimStart();
+        }
+        return false;
+    }
+
+    private static bool WholeGroup(ReadOnlySpan<char> text, CancellationToken cancellation)
+        => text.Length > 1 && text[^1] == ')' && DefinitionSeparator(text[1..], ')', cancellation) == text.Length - 2;
+
+    private static int DefinitionSeparator(ReadOnlySpan<char> text, char separator, CancellationToken cancellation)
+    {
+        var depth = 0;
+        for (var index = 0; index < text.Length;)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var character = text[index];
+            if (character is '"' or '\'') { SkipQuoted(text, ref index); continue; }
+            if (depth == 0 && character == separator) { return index; }
+            if (character is '(' or '[' or '{') { depth++; }
+            else if (character is ')' or ']' or '}') { depth--; }
+            index++;
+        }
+        return -1;
     }
 
     private static DefinedOffsetAnchor? ReadSimpleNameAlias(ReadOnlySpan<char> expression)
@@ -94,9 +202,10 @@ internal sealed partial class OpenFormula
     internal static string? ReadNameAliasBasis(string source)
         => source.Length <= MaxFormulaLength && ParseEndpoint(source).Address is { Shape: 0 } cell ? cell.Sheet : null;
 
-    // An unqualified alias in a local definition binds the prior visible name at its base.
-    internal static bool PreferLocalName(int owner, int basis, int definitionOrder, int targetOrder, bool hasGlobal)
-        => basis < owner || basis == owner && targetOrder < definitionOrder || !hasGlobal;
+    // A selector declared at workbook scope still sees names at its definition base.
+    // Local definitions use the prior visible name at their base.
+    internal static bool PreferLocalName(int? owner, int basis, int definitionOrder, int targetOrder, bool hasGlobal, bool referenceSelector)
+        => owner is int local ? basis < local || basis == local && targetOrder < definitionOrder || !hasGlobal : referenceSelector;
 
     private static ReadOnlySpan<char> UnwrapNamedExpression(string source, int start, CancellationToken cancellationToken)
     {
@@ -124,7 +233,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool InOffsetDefinition()
-        => namedDefinition && frames.Exists(static frame => frame.Mapped?.Name == "OFFSET");
+        => namedDefinition && (namedReferenceSelector || frames.Exists(static frame => frame.Mapped?.Name == "OFFSET"));
 
     private readonly record struct ReferenceEnd(string? Sheet, bool FixedSheet, int Column, bool FixedColumn,
         int Row, bool FixedRow, string Address)

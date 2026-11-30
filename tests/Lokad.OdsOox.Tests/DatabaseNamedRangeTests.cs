@@ -8,6 +8,64 @@ public sealed class DatabaseNamedRangeTests
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Fact]
+    public async Task NamedSelectorsPreserveForwardAliasesAndTheDefinitionBaseScope()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data">
+              <table:table-row><table:table-cell table:formula="of:=DGET(Selected_Alias;2;[.F1:.F2])"/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$H$1:.$I$3"/>
+                <table:named-range table:name="Choice_Key" table:cell-range-address="$Data.$J$1"/>
+              </table:named-expressions>
+            </table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Selected_Alias" table:expression="of:=Selected_Area"/>
+              <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE(Choice_Key;Data_Bank;Other_Bank)" table:base-cell-address="$Data.$A$1"/>
+              <table:named-range table:name="Data_Bank" table:cell-range-address="$Data.$A$1:.$B$4"/>
+              <table:named-range table:name="Choice_Key" table:cell-range-address="$Data.$K$1"/>
+              <table:named-range table:name="Other_Bank" table:cell-range-address="$Data.$C$1:.$D$4"/>
+            </table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml").Descendants(S + "definedName");
+        var selector = Assert.Single(names, name => (string?)name.Attribute("name") == "Selected_Area");
+        Assert.Contains("'Data'!Choice_Key", selector.Value, StringComparison.Ordinal);
+        Assert.EndsWith(",'Data'!Data_Bank,Other_Bank)", selector.Value, StringComparison.Ordinal);
+        Assert.Equal("Selected_Area", Assert.Single(names, name => (string?)name.Attribute("name") == "Selected_Alias").Value);
+        Assert.Contains("ISREF(Selected_Alias)", Assert.Single(SpreadsheetFormulaTests.Cells(package).SelectMany(cell => cell.Elements(S + "f"))).Value,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("7")]
+    [InlineData("Selected_Area")]
+    public async Task NamedSelectionOfAScalarOrCyclicBranchSuppliesNoDatabaseRange(string branch)
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", $"""
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data"><table:table-row>
+              <table:table-cell table:formula="of:=DGET(Selected_Area;2;[.F1:.F2])"/>
+            </table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Selected_Area" table:expression="of:=IF([.$J$1];Branch_Value;Other_Bank)" table:base-cell-address="$Data.$A$1"/>
+              <table:named-expression table:name="Branch_Value" table:expression="of:={branch}"/>
+              <table:named-range table:name="Other_Bank" table:cell-range-address="$Data.$C$1:.$D$4"/>
+            </table:named-expressions>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal("A1", diagnostic.Cell);
+        Assert.Contains("fixed cell range in its visible scope", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DatabaseReferenceChoiceCanUseAQualifiedWorkbookRangeAndLiveComparison()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

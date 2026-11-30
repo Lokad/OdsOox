@@ -68,7 +68,7 @@ internal sealed partial class OpenFormula
         if (end == start + 1 && tokens[start] is { DefinedName: true } name)
         {
             if (lookupNames.BindMatchingRange(name.Text, context.Sheet, database, qualifyLocal: database && namedDefinition,
-                allowComputedOffset: database) is { } bound)
+                allowComputedReference: database) is { } bound)
             { return (bound.Reference, bound.Bounds, null); }
             UnsupportedReference($"A {function} name requires a fixed cell range in its visible scope.");
             return null;

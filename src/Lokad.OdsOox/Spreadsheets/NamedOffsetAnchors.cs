@@ -9,18 +9,18 @@ internal sealed partial class SpreadsheetFormulas
     private readonly record struct AuthoredName(int Order, int? Definition);
     private readonly record struct PendingNameAlias(DefinedOffsetAnchor Target, string? BaseAddress, int Order);
     private readonly record struct PendingOffsetDefinition(int Index, int Order, int? Owner, string? Basis,
-        IReadOnlyList<DefinedOffsetAnchor> Anchors, IReadOnlyList<DefinedOffsetRange> Ranges);
+        IReadOnlyList<DefinedOffsetAnchor> Anchors, IReadOnlyList<DefinedOffsetRange> Ranges, bool ReferenceSelector);
     private readonly record struct OffsetNameBinding(int? Definition, string? Unresolved);
     private List<PendingOffsetDefinition>? pendingOffsetDefinitions;
     private readonly List<DefinedFormula> offsetAnchorAliases = [];
     public IReadOnlyList<DefinedFormula> OffsetAnchorAliases => offsetAnchorAliases;
 
     private bool RetainOffsetReferences(IReadOnlyList<DefinedOffsetAnchor> anchors, IReadOnlyList<DefinedOffsetRange> ranges,
-        string? basis, int? owner, int order)
+        string? basis, int? owner, int order, bool referenceSelector)
     {
         if (anchors.Count == 0 && ranges.Count == 0) { return true; }
         string? basisSheet = null;
-        if (owner is not null && anchors.Any(static anchor => anchor.Sheet is null) && !TryValidationBase(basis, out basisSheet))
+        if ((owner is not null || referenceSelector) && anchors.Any(static anchor => anchor.Sheet is null) && !TryValidationBase(basis, out basisSheet))
         { return false; }
         foreach (var anchor in anchors)
         {
@@ -34,7 +34,7 @@ internal sealed partial class SpreadsheetFormulas
             strings = checked(strings + 128L + (expression.Length + (long)(range.Sheet?.Length ?? 0)) * 4);
         }
         Admit();
-        (pendingOffsetDefinitions ??= []).Add(new(definitions.Count, order, owner, basisSheet, anchors, ranges));
+        (pendingOffsetDefinitions ??= []).Add(new(definitions.Count, order, owner, basisSheet, anchors, ranges, referenceSelector));
         return true;
     }
 
@@ -238,13 +238,13 @@ internal sealed partial class SpreadsheetFormulas
                     if (basis < 0) { context.Invalid("A defined name uses a base worksheet that does not exist: " + sheet + "."); }
                 }
             }
-            return ResolveUnqualified(owner, basis, alias.Order, key, hasGlobal, global)?.Definition;
+            return ResolveUnqualified(owner, basis, alias.Order, key, hasGlobal, global, referenceSelector: false)?.Definition;
         }
 
-        AuthoredName? ResolveUnqualified(int? owner, int? basis, int order, string key, bool hasGlobal, AuthoredName global)
+        AuthoredName? ResolveUnqualified(int? owner, int? basis, int order, string key, bool hasGlobal, AuthoredName global, bool referenceSelector)
         {
-            if (owner is int localOwner && basis is int based && names.TryGetValue((based, key), out var nearby)
-                && OpenFormula.PreferLocalName(localOwner, based, order, nearby.Order, hasGlobal))
+            if (basis is int based && names.TryGetValue((based, key), out var nearby)
+                && OpenFormula.PreferLocalName(owner, based, order, nearby.Order, hasGlobal, referenceSelector))
             { return nearby; }
             return hasGlobal ? global : null;
         }
@@ -263,7 +263,7 @@ internal sealed partial class SpreadsheetFormulas
                 return new(null, Scoped(scope, anchor.Name));
             }
 
-            if (ResolveUnqualified(definition.Owner, basis, definition.Order, key, hasGlobal, global) is { } target)
+            if (ResolveUnqualified(definition.Owner, basis, definition.Order, key, hasGlobal, global, definition.ReferenceSelector) is { } target)
             { return Bound(target); }
             if (localScopes[key].Count != 0)
             { return Omit("The unresolved OFFSET anchor collides with a name in another worksheet."); }

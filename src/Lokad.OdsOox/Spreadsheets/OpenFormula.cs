@@ -582,7 +582,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var typeOperand = frames.Exists(static frame => frame.Mapped?.Name == "TYPE");
-                var offsetSelector = function is "INDEX" or "IF" or "CHOOSE" && ReferenceOperand() != ReferenceOperandRole.None;
+                var offsetSelector = IsReferenceSelector(function) && ReferenceOperand() != ReferenceOperandRole.None;
                 var ordinaryIndex = function == "INDEX" ? ReadWorksheetIndexUse() : WorksheetIndexUse.Native;
                 var mappedIndex = function == "INDEX" && (ordinaryIndex != WorksheetIndexUse.Native || InScalarIndexContext()
                     || typeOperand || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 }
@@ -703,7 +703,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
             if (namedDefinition && !validationRange)
             { namedAlias = (tokens.Count, new(identifier, sheet is { Length: > 0 } ? sheet : null)); }
-            Add(nativeName);
+            Add(namedReferenceSelector && sheet is not { Length: > 0 } && ReferenceOperand() == ReferenceOperandRole.None
+                ? DeferDefinedOffsetAnchor(nativeName) : nativeName);
             tokens[^1] = tokens[^1] with { MayReturnReference = true, DefinedName = true };
             if (InnermostMappedCall() is { } current && (current is { Name: "NPV", Arguments.Count: > 0 } or { Name: "IRR" or "MIRR", Arguments.Count: 0 }
                 || current is { Name: "FVSCHEDULE", Arguments.Count: 1 } || InCashFlowIndexSource(current)))

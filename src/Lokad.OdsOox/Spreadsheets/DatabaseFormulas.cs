@@ -40,7 +40,7 @@ internal sealed partial class OpenFormula
             || directField is { } area && !IsSingleCell(area) && tokens[fieldStart].Text == database.Text);
         if (!omitted && !ScalarArgument(call, fieldArgument)) { return null; }
         var boundField = omitted || fieldName is null ? null : lookupNames.BindMatchingRange(fieldName, context.Sheet,
-            bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedOffset: true);
+            bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedReference: true);
         var field = omitted ? null : boundField?.Reference ?? Argument(fieldArgument);
 
         var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
