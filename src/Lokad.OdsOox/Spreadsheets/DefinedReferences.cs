@@ -35,10 +35,7 @@ internal sealed partial class OpenFormula
 
     internal static bool IsScalarDatabaseDefinition(string source, int start, CancellationToken cancellationToken)
     {
-        var expression = source.AsSpan(start);
-        if (expression.StartsWith("==", StringComparison.Ordinal)) { expression = expression[2..]; }
-        else if (expression.StartsWith('=')) { expression = expression[1..]; }
-        expression = expression.TrimStart();
+        var expression = NamedExpressionBody(source, start);
         var outer = 0;
         while (expression.StartsWith('('))
         { cancellationToken.ThrowIfCancellationRequested(); outer++; expression = expression[1..].TrimStart(); }
@@ -64,6 +61,26 @@ internal sealed partial class OpenFormula
             index++;
         }
         return false;
+    }
+
+    internal static LookupRangeDefinition FixedLookupExpression(string source, int start, CancellationToken cancellationToken)
+    {
+        var expression = NamedExpressionBody(source, start).TrimEnd();
+        while (expression.Length > 1 && expression[0] == '(' && expression[^1] == ')')
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            expression = expression[1..^1].Trim();
+        }
+        return expression.Length is >= 3 and <= MaxFormulaLength && expression[0] == '[' && expression[^1] == ']'
+            ? FixedLookupRange(expression[1..^1].ToString()) : default;
+    }
+
+    private static ReadOnlySpan<char> NamedExpressionBody(string source, int start)
+    {
+        var expression = source.AsSpan(start);
+        if (expression.StartsWith("==", StringComparison.Ordinal)) { expression = expression[2..]; }
+        else if (expression.StartsWith('=')) { expression = expression[1..]; }
+        return expression.TrimStart();
     }
 
     private bool IsSingleDefinitionToken(int index)

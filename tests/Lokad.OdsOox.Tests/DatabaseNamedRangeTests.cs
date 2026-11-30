@@ -8,6 +8,26 @@ public sealed class DatabaseNamedRangeTests
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Fact]
+    public async Task AbsoluteNamedExpressionsSupplyDatabaseAndCriteriaGeometry()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data"><table:table-row>
+              <table:table-cell table:formula="of:=DGET(Data_Bank;2;Query_Bank)"/>
+            </table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Data_Bank" table:expression="of:=([$Data.$C$1:.$D$4])"/>
+              <table:named-expression table:name="Query_Bank" table:expression="[$Data.$F$1:.$F$2]"/>
+            </table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(package)).Element(S + "f")!.Value;
+        Assert.Contains("Data_Bank", formula, StringComparison.Ordinal);
+        Assert.Contains("Query_Bank", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AuthoredDatabaseNamesKeepBothOperandsLiveAlongsideAutoFilter()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

@@ -41,12 +41,16 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             if (name is null || !OpenFormula.IsName(name)) { continue; }
             var range = xml.Is(Table, "named-range") && reader.GetAttribute("cell-range-address", Table) is { } address
                 ? OpenFormula.FixedLookupRange(address) : default;
-            if (xml.Is(Table, "named-expression") && reader.GetAttribute("expression", Table) is { } expression
-                && expression.AsSpan().ContainsAny('D', 'd'))
+            if (xml.Is(Table, "named-expression") && reader.GetAttribute("expression", Table) is { } expression)
             {
                 var (uri, start) = OpenFormula.NamedFormulaHeader(expression, reader, context.CancellationToken);
-                if (uri == OpenFormula.Namespace && OpenFormula.IsScalarDatabaseDefinition(expression, start, context.CancellationToken))
-                { range = range with { ScalarDatabaseResult = true }; }
+                if (uri == OpenFormula.Namespace)
+                {
+                    range = OpenFormula.FixedLookupExpression(expression, start, context.CancellationToken);
+                    if (range == default && expression.AsSpan(start).ContainsAny('D', 'd')
+                        && OpenFormula.IsScalarDatabaseDefinition(expression, start, context.CancellationToken))
+                    { range = range with { ScalarDatabaseResult = true }; }
+                }
             }
             Record(sheet, name, range);
         }

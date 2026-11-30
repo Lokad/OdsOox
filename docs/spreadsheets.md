@@ -867,8 +867,9 @@ and 3-D criteria ranges for these functions require loss permission.
 
 Database functions keep rectangular database and criteria ranges editable
 in literal and wildcard modes. Operands can use fixed workbook or worksheet-local
-names and authored database range names. Select fields by number or header text.
-The criteria need a header and at least one condition row, with up to 16,384
+names, named expressions that reference one absolute range, and authored database
+range names. Select fields by number or header text. The criteria need a header
+and at least one condition row, with up to 16,384
 condition cells. Conditions in each row use AND. Populated rows use OR,
 including rows inserted inside the criteria range. An entirely empty
 condition area matches all records.
