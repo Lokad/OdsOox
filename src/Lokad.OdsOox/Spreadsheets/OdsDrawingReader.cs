@@ -481,6 +481,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var defaultDirection = declared.Direction ?? graphic.Direction ?? defaults.Direction ?? style.Direction;
             var automaticDirection = declared.AutomaticDirection ?? graphic.AutomaticDirection ?? defaults.AutomaticDirection ?? style.AutomaticDirection;
             var hangingPunctuation = declared.HangingPunctuation ?? style.HangingPunctuation ?? defaults.HangingPunctuation;
+            var tabStops = declared.TabStops ?? graphic.TabStops ?? defaults.TabStops ?? style.TabStops;
             var automaticDirectionReported = false;
             var depth = r.Depth;
             if (!r.IsEmptyElement)
@@ -527,7 +528,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)), text.RetainRuns())
                         {
                             Direction = localDirection.Direction ?? defaultDirection,
-                            HangingPunctuation = localDirection.HangingPunctuation ?? hangingPunctuation
+                            HangingPunctuation = localDirection.HangingPunctuation ?? hangingPunctuation,
+                            TabStops = localDirection.TabStops ?? tabStops
                         });
                     }
                     else if (r.NodeType == XmlNodeType.Element)
@@ -579,6 +581,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 {
                     Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
                     DefaultHangingPunctuation = hangingPunctuation,
+                    InsertionTabStops = tabStops,
                     DefaultAlignment = paragraphs.Count == 0 && (defaultDirection is not null || textBox
                         && (declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal) is not null)
                         ? declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal ?? "start" : null

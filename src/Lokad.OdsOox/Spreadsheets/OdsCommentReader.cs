@@ -28,7 +28,9 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         if (graphic.Direction is not null || graphic.AutomaticDirection == true || basePatch.Direction is not null || basePatch.AutomaticDirection == true)
         { context.Unsupported("Annotation writing direction has no qualified native mapping; the note's text and geometry are retained."); }
         var punctuationReported = false;
+        var tabStopsReported = false;
         CheckPunctuation(graphic.HangingPunctuation ?? basePatch.HangingPunctuation);
+        CheckTabStops(basePatch.TabStops ?? graphic.TabStops);
         xml.CheckAttributes((Office, "display"), (Office, "name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"),
             (Draw, "style-name"), (Draw, "text-style-name"));
         var text = new CellTextBuilder(scratch, context, 32767);
@@ -77,6 +79,13 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             punctuationReported = true;
         }
 
+        void CheckTabStops(IReadOnlyList<DrawingTabStop>? stops)
+        {
+            if (tabStopsReported || stops is not { Count: > 0 }) { return; }
+            context.Unsupported("Explicit tab stops in annotations have no native mapping; the note's text and geometry are retained.");
+            tabStopsReported = true;
+        }
+
         decimal? Length(string name, bool negative)
         {
             if (r.GetAttribute(name, Svg) is not { } value) { return null; }
@@ -122,6 +131,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             if (paragraph.Direction is not null || paragraph.AutomaticDirection == true)
             { context.Unsupported("Annotation paragraph direction has no qualified native mapping; the note's text is retained."); }
             CheckPunctuation(paragraph.HangingPunctuation);
+            CheckTabStops(paragraph.TabStops);
             var horizontal = paragraph.Horizontal ?? basePatch.Horizontal ?? "left";
             var native = horizontal switch { "left" => "Left", "right" => "Right", "center" => "Center", _ => "Left" };
             if (horizontal == "justify") { context.Unsupported("Justified note paragraphs have no qualified mapping; left alignment is used."); }

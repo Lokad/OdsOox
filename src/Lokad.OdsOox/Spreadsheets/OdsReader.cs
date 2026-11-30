@@ -542,6 +542,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             { context.Unsupported("Paragraph direction on worksheet cell text has no qualified mapping; the cell's existing reading order is retained."); }
             if (defaults.HangingPunctuation is not null)
             { context.Unsupported("Hanging punctuation in worksheet cell text has no qualified mapping; the cell text is retained."); }
+            if (defaults.TabStops is { Count: > 0 })
+            { context.Unsupported("Explicit tab stops in worksheet cell text have no native mapping; the cell text is retained."); }
             cellParagraphLayoutChecked = true;
         }
         xml.CheckAttributes();

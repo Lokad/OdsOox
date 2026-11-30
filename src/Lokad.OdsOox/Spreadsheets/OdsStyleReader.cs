@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Xml;
 
 namespace Lokad.OdsOox;
@@ -111,8 +112,10 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     var next = ReadProperties(xml, property, document, family.Value);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
+                    var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
+                    var stops = await ReadNestedPropertiesAsync(xml, admitsTabStops).ConfigureAwait(false);
+                    if (stops is not null) { next = next with { TabStops = stops }; }
                     patch = patch.Overlay(next);
-                    await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a style definition."); }
             }
@@ -366,19 +369,122 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         }
     }
 
-    private async Task ReadEmptyAsync(XmlPart xml)
+    private async Task<IReadOnlyList<DrawingTabStop>?> ReadNestedPropertiesAsync(XmlPart xml, bool admitsTabStops = false)
     {
-        if (xml.Reader.IsEmptyElement) { return; }
+        if (xml.Reader.IsEmptyElement) { return null; }
+        IReadOnlyList<DrawingTabStop>? stops = null;
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Reader.NodeType == XmlNodeType.Element)
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+            if (admitsTabStops && xml.Is(Style, "tab-stops"))
+            {
+                if (stops is not null) { context.Invalid("A tab-stop list is duplicated."); }
+                stops = await ReadTabStopsAsync(xml).ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 xml.Unsupported("Nested style properties have no preservation mapping.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in style properties."); }
+        }
+        return stops;
+    }
+
+    private async Task<IReadOnlyList<DrawingTabStop>> ReadTabStopsAsync(XmlPart xml)
+    {
+        xml.CheckAttributes();
+        if (xml.Reader.IsEmptyElement) { return []; }
+        List<DrawingTabStop>? stops = null;
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+            if (xml.Is(Style, "tab-stop"))
+            {
+                var stop = ReadTabStop(xml);
+                await ReadNestedPropertiesAsync(xml).ConfigureAwait(false);
+                if (stop is not { } current) { continue; }
+                var existing = stops?.FindIndex(prior => prior.Position == current.Position) ?? -1;
+                if (existing >= 0)
+                {
+                    if (stops![existing] != current)
+                    {
+                        context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                            "Different worksheet shape tab alignments share one native position.");
+                    }
+                    continue;
+                }
+                if (stops?.Count == 32)
+                {
+                    context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                        "Worksheet shape paragraphs support at most 32 distinct native tab stops.");
+                }
+                styles.AdmitTabStorage();
+                (stops ??= []).Add(current);
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                xml.Unsupported("This tab-stop collection child has no preservation mapping.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            { context.Invalid("Unexpected text in a tab-stop collection."); }
+        }
+        stops?.Sort(static (first, second) => first.Position.CompareTo(second.Position));
+        return stops is null ? [] : stops;
+    }
+
+    private DrawingTabStop? ReadTabStop(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        var alignment = reader.GetAttribute("type", Style)?.Trim(' ', '\t', '\r', '\n') switch
+        {
+            null or "left" => DrawingTabAlignment.Left,
+            "center" => DrawingTabAlignment.Center,
+            "right" => DrawingTabAlignment.Right,
+            "char" => DrawingTabAlignment.Decimal,
+            _ => (DrawingTabAlignment?)null
+        };
+        if (alignment is null) { context.Invalid("A worksheet shape tab-stop alignment is invalid."); }
+        var delimiter = Character("char");
+        if (alignment == DrawingTabAlignment.Decimal && delimiter is null)
+        { context.Invalid("A character-aligned worksheet shape tab stop requires a delimiter."); }
+        var position = reader.GetAttribute("position", Style);
+        if (string.IsNullOrEmpty(position)) { context.Invalid("A worksheet shape tab stop requires a physical position."); }
+        var token = position.AsSpan().Trim(" \t\r\n");
+        const string subject = "A worksheet shape tab position";
+        if (!OdfDrawingLength.TryReadValue(token, context, out var coordinate, subject, allowPixels: true))
+        {
+            context.Invalid(subject + " is not a physical length.");
+        }
+        if (coordinate < int.MinValue || coordinate > int.MaxValue)
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, subject + " exceeds the native coordinate range."); }
+        xml.CheckAttributes((Style, "position"), (Style, "type"), (Style, "char"), (Style, "leader-style"),
+            (Style, "leader-type"), (Style, "leader-text"), (Style, "leader-text-style"), (Style, "leader-color"), (Style, "leader-width"));
+        var leader = Character("leader-text");
+        var leaderStyle = reader.GetAttribute("leader-style", Style)?.Trim(' ', '\t', '\r', '\n');
+        var leaderType = reader.GetAttribute("leader-type", Style)?.Trim(' ', '\t', '\r', '\n');
+        if (leader is not null ? leader != " " : leaderStyle is not (null or "none") && leaderType != "none")
+        { xml.Unsupported("Worksheet shape tab leaders have no native mapping; the position and alignment are retained."); }
+        if (coordinate < 0)
+        {
+            xml.Unsupported("Negative worksheet shape tab positions have no qualified mapping; the stop is omitted.");
+            return null;
+        }
+        if (alignment == DrawingTabAlignment.Decimal)
+        {
+            xml.Unsupported("Character-aligned worksheet shape tabs have no portable native delimiter; native decimal alignment is used.");
+        }
+        return new((int)decimal.Round(coordinate, MidpointRounding.AwayFromZero), alignment.Value);
+
+        string? Character(string name)
+        {
+            var value = reader.GetAttribute(name, Style);
+            if (value is not null && (value.Length == 0 || !Rune.TryGetRuneAt(value, 0, out var rune) || rune.Utf16SequenceLength != value.Length))
+            { context.Invalid("A worksheet shape tab character must be one Unicode scalar."); }
+            return value;
         }
     }
 

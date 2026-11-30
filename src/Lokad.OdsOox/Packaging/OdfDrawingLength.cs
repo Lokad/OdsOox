@@ -26,17 +26,18 @@ internal static class OdfDrawingLength
     public static bool TryReadValue(string? value, ConversionContext context, out decimal result, string subject)
         => TryReadValue(value.AsSpan(), context, out result, subject);
 
-    public static bool TryReadValue(ReadOnlySpan<char> value, ConversionContext context, out decimal result, string subject)
-        => TryReadValue(value, context, out result, out _, subject);
+    public static bool TryReadValue(ReadOnlySpan<char> value, ConversionContext context, out decimal result, string subject, bool allowPixels = false)
+        => TryReadValue(value, context, out result, out _, subject, allowPixels);
 
     public static bool TryReadValue(ReadOnlySpan<char> value, ConversionContext context, out decimal result,
-        out decimal number, string subject)
+        out decimal number, string subject, bool allowPixels = false)
     {
         var text = value.Trim();
         var factor = OdfLexical.LengthUnit(text) switch
         {
             OdfLengthUnit.Inch => 914400m, OdfLengthUnit.Centimeter => 360000m, OdfLengthUnit.Millimeter => 36000m,
-            OdfLengthUnit.Point => 12700m, OdfLengthUnit.Pica => 152400m, _ => 0m
+            OdfLengthUnit.Point => 12700m, OdfLengthUnit.Pica => 152400m,
+            _ => allowPixels && text.EndsWith("px", StringComparison.Ordinal) ? 9525m : 0m
         };
         result = 0;
         number = 0;

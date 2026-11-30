@@ -46,6 +46,7 @@ internal sealed record StylePatch
     public string? TabColor { get; init; }
     public bool? AutomaticDirection { get; init; }
     public bool? HangingPunctuation { get; init; }
+    public IReadOnlyList<DrawingTabStop>? TabStops { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
     public PrintStart? PrintStart { get; init; }
@@ -69,6 +70,7 @@ internal sealed record StylePatch
         BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter,
         Direction = child.Direction ?? Direction, AutomaticDirection = child.AutomaticDirection ?? AutomaticDirection,
         HangingPunctuation = child.HangingPunctuation ?? HangingPunctuation,
+        TabStops = child.TabStops ?? TabStops,
         TableVisible = child.TableVisible ?? TableVisible, TabColor = child.TabColor ?? TabColor,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
@@ -103,6 +105,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly List<int> nativeFormatIds = [];
     private readonly List<NamedCellStyle> namedStyles = [];
     private long strings;
+    private long tabStorage;
     private int entries;
     private int capacity;
     private bool frozen;
@@ -142,8 +145,17 @@ internal sealed class SpreadsheetStyles : IDisposable
         entries = checked(entries + 1);
         strings = checked(strings + characters * 4L);
         if (entries > capacity) { capacity = Math.Max(8, checked(capacity * 2)); }
-        context.Grow(reservation, checked(8192 + strings + capacity * 4096L));
+        GrowReservation();
     }
+
+    public void AdmitTabStorage()
+    {
+        // Covers list and array headers, spare capacity and overlap during growth.
+        tabStorage = checked(tabStorage + 128);
+        GrowReservation();
+    }
+
+    private void GrowReservation() => context.Grow(reservation, checked(8192 + strings + capacity * 4096L + tabStorage));
 
     public void AddFontName(bool document, string name, string family, FontHints hints)
     {

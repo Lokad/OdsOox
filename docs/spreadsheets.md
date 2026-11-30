@@ -1023,6 +1023,12 @@ and automatic editing-time direction require loss permission. Cell text,
 notes and print stories diagnose unsupported direction. Calc can misrender
 Mongolian text and discard native horizontal column direction.
 
+Worksheet shapes retain up to 32 explicit left, center and right tab stops
+per paragraph, including inherited lists and explicit resets. The stops
+remain editable. Character alignment, leaders and authored default intervals
+require loss permission. Editors can space tabs differently beyond the
+explicit stops.
+
 Raster pictures accept standard color mode, 100% gamma, zero brightness,
 contrast and channel adjustments, and disabled inversion. Active color
 adjustments require loss permission.

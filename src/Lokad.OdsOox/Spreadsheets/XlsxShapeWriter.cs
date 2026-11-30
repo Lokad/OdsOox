@@ -32,7 +32,8 @@ internal static class XlsxShapeWriter
         await DrawingShapeWriter.WritePaintAsync(writer, shape.Preset, paint, shape.Shadow, context).ConfigureAwait(false);
         await End().ConfigureAwait(false);
         if (shape.TextBox || shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null
-            || shape.DefaultRightToLeft is not null || shape.DefaultHangingPunctuation is not null)
+            || shape.DefaultRightToLeft is not null || shape.DefaultHangingPunctuation is not null
+            || shape.InsertionTabStops is { Count: > 0 })
         {
             await Start(Xdr, "txBody").ConfigureAwait(false); await Start(A, "bodyPr").ConfigureAwait(false);
             await Number("lIns", paint.Left ?? 0).ConfigureAwait(false); await Number("rIns", paint.Right ?? 0).ConfigureAwait(false);
@@ -56,10 +57,11 @@ internal static class XlsxShapeWriter
             if (shape.Paragraphs.Count == 0)
             {
                 await Start(A, "p").ConfigureAwait(false);
-                if (shape.DefaultHangingPunctuation is { } hanging)
+                if (shape.DefaultHangingPunctuation is not null || shape.InsertionTabStops is { Count: > 0 })
                 {
                     await Start(A, "pPr").ConfigureAwait(false);
-                    await Punctuation(hanging).ConfigureAwait(false);
+                    await Punctuation(shape.DefaultHangingPunctuation).ConfigureAwait(false);
+                    await TabStops(shape.InsertionTabStops).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                 }
                 await Font("endParaRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
@@ -72,6 +74,7 @@ internal static class XlsxShapeWriter
                 await Attr("algn", Alignment(paragraph.Alignment, paragraph.Direction == OdfWritingMode.RightToLeft)).ConfigureAwait(false);
                 if (paragraph.Direction is { } paragraphMode) { await Attr("rtl", paragraphMode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false); }
                 await Punctuation(paragraph.HangingPunctuation).ConfigureAwait(false);
+                await TabStops(paragraph.TabStops).ConfigureAwait(false);
                 await Font("defRPr", paragraph.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
                 if (paragraph.Runs.Count == 0) { await Text(0, paragraph.Text.Length, paragraph.Font).ConfigureAwait(false); }
                 else
@@ -114,6 +117,28 @@ internal static class XlsxShapeWriter
         Task Attr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
         Task Punctuation(bool? hanging) => hanging is null ? Task.CompletedTask : Attr("hangingPunct", hanging.Value ? "1" : "0");
         Task Number(string name, long value) => Attr(name, value.ToString(CultureInfo.InvariantCulture));
+        async Task TabStops(IReadOnlyList<DrawingTabStop>? stops)
+        {
+            if (stops is not { Count: > 0 }) { return; }
+            // Store the resolved list on the paragraph. An empty list replaces all inherited source stops.
+            await Start(A, "tabLst").ConfigureAwait(false);
+            foreach (var stop in stops)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await Start(A, "tab").ConfigureAwait(false);
+                await Number("pos", stop.Position).ConfigureAwait(false);
+                await Attr("algn", stop.Alignment switch
+                {
+                    DrawingTabAlignment.Left => "l",
+                    DrawingTabAlignment.Center => "ctr",
+                    DrawingTabAlignment.Right => "r",
+                    DrawingTabAlignment.Decimal => "dec",
+                    _ => throw new InvalidOperationException("Unexpected drawing tab alignment.")
+                }).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            await End().ConfigureAwait(false);
+        }
         async Task PartialEllipse(DrawingArc arc)
         {
             await Start(A, "custGeom").ConfigureAwait(false); await Start(A, "avLst").ConfigureAwait(false);
