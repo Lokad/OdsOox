@@ -251,7 +251,7 @@ internal sealed partial class OpenFormula
                 {
                     var exponent = scope.Bind("exponent", quantile);
                     // An overflowing negative log quantile still gives a rounded result of zero.
-                    var exp = $"IF(ISNA({exponent}),{exponent},IF(ISERROR({exponent}),IF(SIGN({z})<0,0,#NUM!),{Exp(exponent)}))";
+                    var exp = $"IF(ISNA({exponent}),{exponent},IF(ISERROR({exponent}),IF(SIGN({z})<0,0,#NUM!),{DistributionExp(exponent)}))";
                     result = $"IF((SIGN({deviation})<=0)+(SIGN({value})<=0)+({upper}>=0),#NUM!,{exp})";
                 }
                 else
@@ -276,9 +276,9 @@ internal sealed partial class OpenFormula
                     if (lognormal)
                     {
                         // Evaluate both denominator factors in the log domain to retain finite tails.
-                        var logDensity = $"-({z}/2)*{z}-LN({deviation})-{input}-LN(2*PI())/2";
+                        var logDensity = LognormalLogDensity(z, input, deviation);
                         var exponent = scope.Bind("exponent", $"IF(ABS({z})>80,-2048,{logDensity})");
-                        density = Exp(exponent);
+                        density = DistributionExp(exponent);
                     }
                     else if (!standard)
                     {
@@ -399,8 +399,33 @@ internal sealed partial class OpenFormula
             var error = scope.Bind(stem, FirstExpressionError(errors));
             return $"IF(ISERROR({error}),{error},{calculation})";
         }
+    }
 
-        static string Exp(string exponent) => $"IFERROR(EXP({exponent}),IF({exponent}<0,0,#NUM!))";
+    private static string LognormalLogDensity(string z, string logx, string deviation)
+        => $"-({z}/2)*{z}-LN({deviation})-{logx}-LN(2*PI())/2";
+
+    private static string DistributionExp(string exponent) => $"IFERROR(EXP({exponent}),IF({exponent}<0,0,#NUM!))";
+
+    private static string CalcLognormalSelector(string[] operands, int authoredCount)
+    {
+        for (var index = 0; index < operands.Length; index++)
+        {
+            if (index >= authoredCount) { operands[index] = index == 2 ? "1" : index == 3 ? "TRUE()" : "0"; }
+            else if (operands[index].Length == 0) { operands[index] = index == 3 ? "FALSE()" : "0"; }
+        }
+        var native = NativeCall("_xlfn.LOGNORM.DIST", operands);
+        var cumulative = operands[3];
+        if (cumulative == "TRUE()") { return native; }
+
+        var logx = $"LN({operands[0]})";
+        var deviation = $"({operands[2]})";
+        var z = $"(STANDARDIZE({logx},{operands[1]},1)/{deviation})";
+        // A valid native zero can hide a finite density after the numerator underflows.
+        // If the standardized value overflows, the density does round to zero.
+        var exponent = $"IFERROR({LognormalLogDensity(z, logx, deviation)},-2048)";
+        var density = DistributionExp(exponent);
+        var densityRequested = $"IFERROR(({cumulative})*1=0,TRIM({cumulative})=\"FALSE\")";
+        return $"IF({native}<>0,{native},IF({densityRequested},{density},0))";
     }
 
     private static string CompileWeibull(LetScope scope, string value, string shape, string scale, string cumulative)

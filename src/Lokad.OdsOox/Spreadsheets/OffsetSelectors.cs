@@ -395,13 +395,16 @@ internal sealed partial class OpenFormula
     {
         var normal = call.Name == "NORMDIST";
         var inverse = call.Name is "NORMINV" or "COM.MICROSOFT.NORM.INV";
-        if (!normal && !inverse && !ComposesNativeArguments(call.Name) && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
-        var operands = new string[normal ? 4 : call.Arguments.Count];
+        var lognormal = call.Name is "LOGNORMDIST" or "COM.MICROSOFT.LOGNORM.DIST";
+        if (!normal && !inverse && !lognormal && !ComposesNativeArguments(call.Name)
+            && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
+        var operands = new string[normal || lognormal ? 4 : call.Arguments.Count];
         for (var index = 0; index < call.Arguments.Count; index++)
         {
             if (CalcSelectorArgument(call.Arguments[index]) is not { } argument) { return null; }
             operands[index] = argument;
         }
+        if (lognormal) { return CalcLognormalSelector(operands, call.Arguments.Count); }
         if (normal)
         {
             // XLSX requires the cumulative argument. OpenFormula also distinguishes an empty slot.

@@ -873,9 +873,9 @@ inline or in names. `IF` and `CHOOSE` select reference branches, and `IF`
 can also select `NA()`. `INDEX` takes scalar positions and can select among
 areas on one worksheet. Computed positions in named `CHOOSE` and `INDEX`
 can use cells on a very hidden worksheet. Caller-relative positions support
-`STANDARDIZE`, `NORMDIST`, `NORMINV` and native scalar formulas. A scalar
-`IF` can compare a cell with a numeric constant or test case-sensitive
-equality and inequality between cells.
+`STANDARDIZE`, `NORMDIST`, `NORMINV`, `LOGNORMDIST` and native scalar
+formulas. A scalar `IF` can compare a cell with a numeric constant or test
+case-sensitive equality and inequality between cells.
 
 Select fields by number or header text. Criteria have headers and up to
 16,384 condition cells. Conditions in each row use AND. Populated rows use OR,

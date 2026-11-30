@@ -93,9 +93,22 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Fact]
+    public async Task NamedCallerLognormalPositionKeepsOmittedAndEmptyOperands()
+    {
+        using var input = ComputedSelector("LOGNORMDIST([.$H$1])+LOGNORMDIST([.$I$1];;[.$J$1];)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.Contains("_xlfn.LOGNORM.DIST(INDIRECT(\"R1C8\",FALSE()),0,1,TRUE())", definition.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.LOGNORM.DIST(INDIRECT(\"R1C9\",FALSE()),0,INDIRECT(\"R1C10\",FALSE()),FALSE())", definition.Value, StringComparison.Ordinal);
+        Assert.Contains("STANDARDIZE(LN(INDIRECT(\"R1C9\",FALSE())),0,1)", definition.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnUnqualifiedCallerPositionKeepsItsStrictDiagnostic()
     {
-        using var input = ComputedSelector("LOGNORMDIST([.$H$1])");
+        using var input = ComputedSelector("LOGINV([.$H$1])");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
