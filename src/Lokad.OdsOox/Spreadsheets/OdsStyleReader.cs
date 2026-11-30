@@ -109,7 +109,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         continue;
                     }
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
-                    var next = ReadProperties(xml, property, document, family.Value);
+                    var next = ReadProperties(xml, property, document, family.Value, isDefault);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -124,7 +124,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         else { styles.Add(new(family.Value, scope, name), parent, displayName, patch); }
     }
 
-    private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family)
+    private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault)
     {
         var patch = new StylePatch();
         var automatic = property == "text-properties" ? xml.Reader.GetAttribute("use-window-font-color", Style) : null;
@@ -137,6 +137,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         long? allShapePadding = null;
         string? legacyTabColor = null;
         var breakSeen = false;
+        var hasLanguages = false;
         if (xml.Reader.MoveToFirstAttribute())
         {
             do
@@ -149,6 +150,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 if (property == "text-properties")
                 {
                     if (ReadFontProfile(ns, name, value)) { }
+                    else if (family != StyleFamily.Cell && TextLanguage.IsAttribute(ns, name)) { hasLanguages = true; }
                     else if (ns == Fo && name == "color") { font = font with { Color = Color(value) }; }
                     else if (ns == Style && name == "use-window-font-color") { }
                     else if (name == "opacity" && ns is DocumentTheme.SourceNamespace or Draw)
@@ -321,6 +323,15 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             {
                 Latin = ReadHints(font.Latin, ""), Asian = ReadHints(font.Asian, "-asian"), Complex = ReadHints(font.Complex, "-complex")
             };
+            if (hasLanguages)
+            {
+                var defaultGraphic = isDefault && family == StyleFamily.Graphic;
+                var latin = TextLanguage.Read(xml.Reader, "", defaultGraphic, context);
+                var asian = TextLanguage.Read(xml.Reader, "-asian", defaultGraphic, context);
+                var complex = TextLanguage.Read(xml.Reader, "-complex", defaultGraphic, context);
+                if (latin != default || asian != default || complex != default)
+                { font = font with { Languages = new(latin, asian, complex) }; }
+            }
         }
         font = font.PreferAliases();
         if (patch.TabColor is { } tabColor && legacyTabColor is not null && tabColor != legacyTabColor)

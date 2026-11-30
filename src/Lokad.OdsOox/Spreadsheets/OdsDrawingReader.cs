@@ -482,6 +482,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var automaticDirection = declared.AutomaticDirection ?? graphic.AutomaticDirection ?? defaults.AutomaticDirection ?? style.AutomaticDirection;
             var hangingPunctuation = declared.HangingPunctuation ?? style.HangingPunctuation ?? defaults.HangingPunctuation;
             var tabStops = declared.TabStops ?? graphic.TabStops ?? defaults.TabStops ?? style.TabStops;
+            var languages = defaults.Font.Languages?.Overlay(style.Font.Languages) ?? style.Font.Languages;
+            languages = languages?.Overlay(declared.Font.Languages) ?? declared.Font.Languages;
             var automaticDirectionReported = false;
             var depth = r.Depth;
             if (!r.IsEmptyElement)
@@ -512,24 +514,26 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                                     int count;
                                     while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.AppendCharacters(xml.TextChunk(count)); }
                                 }
-                                else if (await OdsTextTokens.ReadAsync(xml, text, styles, context).ConfigureAwait(false)) { }
+                                else if (await OdsTextTokens.ReadAsync(xml, text, styles, context, shapeText: true).ConfigureAwait(false)) { }
                                 else if (r.NodeType == XmlNodeType.Element)
                                 { context.Unsupported("This shape text element and its content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                             }
                         }
                         text.EndParagraph();
-                        var localDirection = styles.Declared(StyleFamily.Paragraph, local);
-                        if (!automaticDirectionReported && (localDirection.AutomaticDirection ?? automaticDirection) == true)
+                        var localStyle = styles.Declared(StyleFamily.Paragraph, local);
+                        if (!automaticDirectionReported && (localStyle.AutomaticDirection ?? automaticDirection) == true)
                         {
                             context.Unsupported("Automatic paragraph-direction changes after editing have no qualified native mapping; the saved writing mode is retained.");
                             automaticDirectionReported = true;
                         }
-                        paragraphs.Add(new(text.RetainText(), paragraph.Horizontal ?? style.Horizontal ?? ((localDirection.Direction ?? defaultDirection) is null ? "left" : "start"),
-                            styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)), text.RetainRuns())
+                        var font = styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)) with
+                        { Languages = languages?.Overlay(localStyle.Font.Languages) ?? localStyle.Font.Languages };
+                        paragraphs.Add(new(text.RetainText(), paragraph.Horizontal ?? style.Horizontal ?? ((localStyle.Direction ?? defaultDirection) is null ? "left" : "start"),
+                            font, text.RetainRuns())
                         {
-                            Direction = localDirection.Direction ?? defaultDirection,
-                            HangingPunctuation = localDirection.HangingPunctuation ?? hangingPunctuation,
-                            TabStops = localDirection.TabStops ?? tabStops
+                            Direction = localStyle.Direction ?? defaultDirection,
+                            HangingPunctuation = localStyle.HangingPunctuation ?? hangingPunctuation,
+                            TabStops = localStyle.TabStops ?? tabStops
                         });
                     }
                     else if (r.NodeType == XmlNodeType.Element)
@@ -577,7 +581,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 || defaultDirection == OdfWritingMode.ContainingLayout && direction == OdfWritingMode.RightToLeft;
             for (var index = 0; index < paragraphs.Count; index++)
             { if (paragraphs[index].Direction == OdfWritingMode.ContainingLayout) { paragraphs[index] = paragraphs[index] with { Direction = direction ?? OdfWritingMode.LeftToRight }; } }
-            return new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs)
+            var insertion = styles.HeaderFonts(FontSet.Initial, style.Font) with { Languages = languages };
+            return new SpreadsheetShapeContent(preset, cornerRadius, format, insertion, paragraphs)
                 {
                     Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
                     DefaultHangingPunctuation = hangingPunctuation,

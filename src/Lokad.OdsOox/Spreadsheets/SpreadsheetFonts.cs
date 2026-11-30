@@ -41,7 +41,8 @@ internal sealed record FontPatch
     public bool? Strike { get; init; }
     public string? Color { get; init; }
     public bool? AutomaticColor { get; init; }
-    public int Characters => checked(Latin.Characters + Asian.Characters + Complex.Characters);
+    public SpreadsheetTextLanguages? Languages { get; init; }
+    public int Characters => checked(Latin.Characters + Asian.Characters + Complex.Characters + (int)(Languages?.Characters ?? 0));
     public bool HasScriptProfiles => Asian != FontProfile.Empty || Complex != FontProfile.Empty;
     public bool HasLatinFormatting => Latin.ForBinding() != FontProfile.Empty || UnderlineStyle is not null
         || UnderlineType is not null || Strike is not null || Color is not null || AutomaticColor is not null;
@@ -50,12 +51,20 @@ internal sealed record FontPatch
     { TextScript.Asian => this with { Asian = value }, TextScript.Complex => this with { Complex = value }, _ => this with { Latin = value } };
     public FontPatch ForBinding() => this with { Latin = Latin.ForBinding(), Asian = Asian.ForBinding(), Complex = Complex.ForBinding() };
     public FontPatch PreferAliases() => this with { Latin = Latin.PreferAlias(), Asian = Asian.PreferAlias(), Complex = Complex.PreferAlias() };
+    public FontPatch WithoutLanguages(ConversionContext context, string message)
+    {
+        if (Languages is null) { return this; }
+        context.Unsupported(message);
+        return this with { Languages = null };
+    }
+
     public FontPatch Overlay(FontPatch child) => new()
     {
         Latin = Latin.Overlay(child.Latin), Asian = Asian.Overlay(child.Asian), Complex = Complex.Overlay(child.Complex),
         UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
-        AutomaticColor = child.AutomaticColor ?? AutomaticColor
+        AutomaticColor = child.AutomaticColor ?? AutomaticColor,
+        Languages = Languages?.Overlay(child.Languages) ?? child.Languages
     };
 }
 
@@ -66,6 +75,7 @@ internal readonly record struct FontSet
     public FontSpec Latin { get; }
     public FontProfile Asian { get; }
     public FontProfile Complex { get; }
+    public SpreadsheetTextLanguages? Languages { get; init; }
     private FontSpec AsianFont { get; }
     private FontSpec ComplexFont { get; }
     public FontSet(FontSpec latin, FontProfile asian, FontProfile complex)
@@ -86,5 +96,20 @@ internal readonly record struct FontSet
             Bold = profile.Bold ?? latin.Bold, Italic = profile.Italic ?? latin.Italic,
             Family = profile.Name is null ? latin.Family : profile.Family ?? (latin.Family is null ? null : FontFamilyKind.None)
         };
+    }
+}
+
+internal sealed record SpreadsheetTextLanguages(TextLanguage Latin, TextLanguage Asian, TextLanguage Complex)
+{
+    public long Characters => Latin.Characters + Asian.Characters + Complex.Characters;
+    public TextLanguage Select(TextScript script) => script switch { TextScript.Asian => Asian, TextScript.Complex => Complex, _ => Latin };
+
+    public SpreadsheetTextLanguages Overlay(SpreadsheetTextLanguages? child)
+    {
+        if (child is null) { return this; }
+        var latin = Latin.Overlay(child.Latin);
+        var asian = Asian.Overlay(child.Asian);
+        var complex = Complex.Overlay(child.Complex);
+        return latin == Latin && asian == Asian && complex == Complex ? this : new(latin, asian, complex);
     }
 }

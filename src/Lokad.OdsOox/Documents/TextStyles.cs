@@ -317,8 +317,13 @@ internal sealed class TextStyles : IDisposable
     public bool InvertParagraphBorderSpacing { get; set; }
 
     public int? AutomaticIndentCharacters(WordStyleFormat format)
-        => AutomaticIndentIgnoresLineSpacing && format.Paragraph.AutomaticFirstLineIndent == true
-            ? format.Run.AsianLanguage.AutomaticIndentCharacters : null;
+    {
+        if (!AutomaticIndentIgnoresLineSpacing || format.Paragraph.AutomaticFirstLineIndent != true) { return null; }
+        var language = format.Run.AsianLanguage.Value.AsSpan();
+        var separator = language.IndexOf('-');
+        if (separator >= 0) { language = language[..separator]; }
+        return language.Equals("ja", StringComparison.OrdinalIgnoreCase) || language.Equals("ko", StringComparison.OrdinalIgnoreCase) ? 100 : 200;
+    }
 
     public static int? AutomaticIndentOverride(int? characters, int? inherited, bool explicitlyEnabled)
     {

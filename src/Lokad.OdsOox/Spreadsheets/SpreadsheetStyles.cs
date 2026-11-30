@@ -491,7 +491,8 @@ internal sealed class SpreadsheetStyles : IDisposable
             patch.UnderlineStyle ?? original.Latin.UnderlineStyle, patch.UnderlineType ?? original.Latin.UnderlineType,
             patch.Strike ?? original.Latin.Strike, patch.Color ?? original.Latin.Color)
         { Family = face.Family, AutomaticColor = patch.AutomaticColor ?? original.Latin.AutomaticColor };
-        return new(latin, Profile(original.Asian, patch.Asian), Profile(original.Complex, patch.Complex));
+        return new(latin, Profile(original.Asian, patch.Asian), Profile(original.Complex, patch.Complex))
+        { Languages = original.Languages?.Overlay(patch.Languages) ?? patch.Languages };
 
         FontProfile Profile(FontProfile basis, FontProfile value)
         {

@@ -5,14 +5,17 @@ namespace Lokad.OdsOox;
 
 internal static class OdsTextTokens
 {
-    public static async Task<bool> ReadAsync(XmlPart xml, CellTextBuilder text, SpreadsheetStyles styles, ConversionContext context)
+    public const string CellLanguageLoss = "Text languages in worksheet cells have no native field; the cell text is retained.";
+
+    public static async Task<bool> ReadAsync(XmlPart xml, CellTextBuilder text, SpreadsheetStyles styles, ConversionContext context, bool shapeText)
     {
         if (xml.Is(OdfPackage.Text, "span"))
         {
             var name = xml.Reader.GetAttribute("style-name", OdfPackage.Text);
             xml.CheckAttributes((OdfPackage.Text, "style-name"));
             var patch = name is null ? FontPatch.Empty : styles.TextPatch(name);
-            if (!xml.Reader.IsEmptyElement) { text.Enter(xml.Reader.Depth, patch); }
+            if (!xml.Reader.IsEmptyElement)
+            { text.Enter(xml.Reader.Depth, shapeText ? patch : patch.WithoutLanguages(context, CellLanguageLoss)); }
             return true;
         }
         if (xml.Is(OdfPackage.Text, "s"))

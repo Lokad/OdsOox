@@ -33,7 +33,7 @@ internal static class XlsxShapeWriter
         await End().ConfigureAwait(false);
         if (shape.TextBox || shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null
             || shape.DefaultRightToLeft is not null || shape.DefaultHangingPunctuation is not null
-            || shape.InsertionTabStops is { Count: > 0 })
+            || shape.InsertionTabStops is { Count: > 0 } || shape.Font.Languages is not null)
         {
             await Start(Xdr, "txBody").ConfigureAwait(false); await Start(A, "bodyPr").ConfigureAwait(false);
             await Number("lIns", paint.Left ?? 0).ConfigureAwait(false); await Number("rIns", paint.Right ?? 0).ConfigureAwait(false);
@@ -53,18 +53,20 @@ internal static class XlsxShapeWriter
             if (shape.DefaultRightToLeft is { } defaults) { await Attr("rtl", defaults ? "1" : "0").ConfigureAwait(false); }
             if (shape.DefaultAlignment is { } alignment) { await Attr("algn", Alignment(alignment, shape.DefaultRightToLeft == true)).ConfigureAwait(false); }
             await Punctuation(shape.DefaultHangingPunctuation).ConfigureAwait(false);
-            await Font("defRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Font("defRPr", shape.Font.Latin, null).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
             if (shape.Paragraphs.Count == 0)
             {
+                var language = InsertionLanguage(shape.Font.Languages);
                 await Start(A, "p").ConfigureAwait(false);
-                if (shape.DefaultHangingPunctuation is not null || shape.InsertionTabStops is { Count: > 0 })
+                if (shape.DefaultHangingPunctuation is not null || shape.InsertionTabStops is { Count: > 0 } || language is not null)
                 {
                     await Start(A, "pPr").ConfigureAwait(false);
                     await Punctuation(shape.DefaultHangingPunctuation).ConfigureAwait(false);
                     await TabStops(shape.InsertionTabStops).ConfigureAwait(false);
+                    if (language is not null) { await Font("defRPr", shape.Font.Latin, language).ConfigureAwait(false); }
                     await End().ConfigureAwait(false);
                 }
-                await Font("endParaRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
+                await Font("endParaRPr", shape.Font.Latin, language).ConfigureAwait(false); await End().ConfigureAwait(false);
             }
             var previous = TextScript.Latin;
             foreach (var paragraph in shape.Paragraphs)
@@ -75,14 +77,17 @@ internal static class XlsxShapeWriter
                 if (paragraph.Direction is { } paragraphMode) { await Attr("rtl", paragraphMode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false); }
                 await Punctuation(paragraph.HangingPunctuation).ConfigureAwait(false);
                 await TabStops(paragraph.TabStops).ConfigureAwait(false);
-                await Font("defRPr", paragraph.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
+                // A paragraph-wide tag would also apply to runs with no authored language.
+                var emptyLanguage = paragraph.Text.Length == 0 ? InsertionLanguage(paragraph.Font.Languages) : null;
+                await Font("defRPr", paragraph.Font.Latin, emptyLanguage).ConfigureAwait(false); await End().ConfigureAwait(false);
                 if (paragraph.Runs.Count == 0) { await Text(0, paragraph.Text.Length, paragraph.Font).ConfigureAwait(false); }
                 else
                 {
                     foreach (var run in paragraph.Runs)
                     { await Text(run.Start, run.Length, styles.HeaderFonts(paragraph.Font, run.Font)).ConfigureAwait(false); }
                 }
-                await Font("endParaRPr", paragraph.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
+                await Font("endParaRPr", paragraph.Font.Latin, emptyLanguage ?? paragraph.Font.Languages?.Select(previous).Value).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
 
                 async Task Text(int start, int length, FontSet fonts)
                 {
@@ -92,17 +97,19 @@ internal static class XlsxShapeWriter
                         context.CancellationToken.ThrowIfCancellationRequested();
                         var segment = OdfTextScript.Next(paragraph.Text.AsSpan(start, end - start), previous, context);
                         var selected = fonts.Select(segment.Script); var stop = start + segment.Length;
+                        var language = fonts.Languages?.Select(segment.Script) ?? default;
+                        language.ValidateActive(context);
                         while (start < stop)
                         {
                             var next = paragraph.Text.IndexOf('\n', start, stop - start); var count = (next < 0 ? stop : next) - start;
                             if (count != 0)
                             {
-                                await Start(A, "r").ConfigureAwait(false); await Font("rPr", selected).ConfigureAwait(false); await Start(A, "t").ConfigureAwait(false);
+                                await Start(A, "r").ConfigureAwait(false); await Font("rPr", selected, language.Value).ConfigureAwait(false); await Start(A, "t").ConfigureAwait(false);
                                 await writer.WriteStringAsync(paragraph.Text.Substring(start, count)).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
                             }
                             start += count;
                             if (next >= 0)
-                            { await Start(A, "br").ConfigureAwait(false); await Font("rPr", selected).ConfigureAwait(false); await End().ConfigureAwait(false); start++; }
+                            { await Start(A, "br").ConfigureAwait(false); await Font("rPr", selected, language.Value).ConfigureAwait(false); await End().ConfigureAwait(false); start++; }
                         }
                         previous = segment.Script;
                     }
@@ -183,11 +190,24 @@ internal static class XlsxShapeWriter
             await Start(A, "close").ConfigureAwait(false); await End().ConfigureAwait(false);
             await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         }
-        async Task Font(string kind, FontSpec font)
+        string? InsertionLanguage(SpreadsheetTextLanguages? languages)
+        {
+            if (languages is null) { return null; }
+            languages.Latin.ValidateActive(context); languages.Asian.ValidateActive(context); languages.Complex.ValidateActive(context);
+            var latin = languages.Latin.Value; var asian = languages.Asian.Value; var complex = languages.Complex.Value;
+            var language = latin ?? asian ?? complex;
+            if (asian is not null && !string.Equals(asian, language, StringComparison.OrdinalIgnoreCase)
+                || complex is not null && !string.Equals(complex, language, StringComparison.OrdinalIgnoreCase))
+            { context.Unsupported("An empty shape insertion point stores one language tag. Lossy conversion retains the first authored script language."); }
+            return language;
+        }
+
+        async Task Font(string kind, FontSpec font, string? language)
         {
             if (font.AutomaticColor == true && !automaticWarning)
             { context.Unsupported("Automatic shape text color has no qualified native selector; fixed RGB or black is retained."); automaticWarning = true; }
             await Start(A, kind).ConfigureAwait(false);
+            if (language is not null) { await Attr("lang", language).ConfigureAwait(false); }
             await Number("sz", (long)Math.Round(font.Size * 100, MidpointRounding.AwayFromZero)).ConfigureAwait(false);
             await Attr("b", font.Bold ? "1" : "0").ConfigureAwait(false); await Attr("i", font.Italic ? "1" : "0").ConfigureAwait(false);
             await Attr("u", font.Underline switch { "none" => "none", "double" => "dbl", _ => "sng" }).ConfigureAwait(false);

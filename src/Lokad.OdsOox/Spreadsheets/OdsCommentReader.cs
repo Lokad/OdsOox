@@ -11,6 +11,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
     private const string Draw = OdsDrawingReader.Draw;
     private const string Text = OdfPackage.Text;
     private const string Office = OdfPackage.Office;
+    private const string LanguageLoss = "Text languages in Excel notes have no native field; the note text is retained.";
 
     public async Task ReadAsync(XmlPart xml, SheetComments comments, int column, int row, int columns, int rows)
     {
@@ -34,7 +35,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         xml.CheckAttributes((Office, "display"), (Office, "name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"),
             (Draw, "style-name"), (Draw, "text-style-name"));
         var text = new CellTextBuilder(scratch, context, 32767);
-        text.Enter(-1, basePatch.Font);
+        if (graphic.Font.Languages is not null && basePatch.Font.Languages is null) { context.Unsupported(LanguageLoss); }
+        text.Enter(-1, basePatch.Font.WithoutLanguages(context, LanguageLoss));
         string? author = null; string? alignment = null; var paragraphs = 0;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
@@ -140,7 +142,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             alignment ??= native;
             xml.CheckAttributes((Text, "style-name"));
             if (r.IsEmptyElement) { return; }
-            var paragraphDepth = r.Depth; text.BeginParagraph(); text.Enter(paragraphDepth, paragraph.Font);
+            var paragraphDepth = r.Depth; text.BeginParagraph(); text.Enter(paragraphDepth, paragraph.Font.WithoutLanguages(context, LanguageLoss));
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (r.NodeType == XmlNodeType.EndElement)
@@ -152,7 +154,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                 else if (xml.Is(Text, "span"))
                 {
                     var spanName = r.GetAttribute("style-name", Text); xml.CheckAttributes((Text, "style-name"));
-                    if (!r.IsEmptyElement) { text.Enter(r.Depth, spanName is null ? new() : styles.TextPatch(spanName)); }
+                    if (!r.IsEmptyElement) { text.Enter(r.Depth, NoteFont(spanName)); }
                 }
                 else if (xml.Is(Text, "s"))
                 {
@@ -170,12 +172,14 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                 {
                     context.Unsupported("Hyperlinks in Excel note text have no clickable mapping; their display text is retained.");
                     var linkName = r.GetAttribute("style-name", Text);
-                    if (!r.IsEmptyElement) { text.Enter(r.Depth, linkName is null ? new() : styles.TextPatch(linkName)); }
+                    if (!r.IsEmptyElement) { text.Enter(r.Depth, NoteFont(linkName)); }
                 }
                 else if (r.NodeType == XmlNodeType.Element)
                 { context.Unsupported("This annotation text feature is omitted from the note."); await xml.SkipElementAsync().ConfigureAwait(false); }
             }
         }
+
+        FontPatch NoteFont(string? name) => name is null ? FontPatch.Empty : styles.TextPatch(name).WithoutLanguages(context, LanguageLoss);
         async Task EmptyAsync()
         {
             if (r.IsEmptyElement) { return; } var elementDepth = r.Depth;

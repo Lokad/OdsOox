@@ -2,21 +2,14 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-// Keep ODF components separate through inheritance; DOCX stores their resolved tag.
+// Keep ODF components separate through inheritance and resolve them to a language tag.
 internal readonly record struct TextLanguage(string? Code, string? Script, string? Country, string? Tag)
 {
+    private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+    private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+
     public string? Value { get; } = Tag ?? (Code is null ? null : Code + (Script is null ? "" : "-" + Script) + (Country is null ? "" : "-" + Country));
     public long Characters => (long)(Code?.Length ?? 0) + (Script?.Length ?? 0) + (Country?.Length ?? 0) + (Tag?.Length ?? 0);
-    public int AutomaticIndentCharacters
-    {
-        get
-        {
-            var code = Value.AsSpan();
-            var separator = code.IndexOf('-');
-            if (separator >= 0) { code = code[..separator]; }
-            return code.Equals("ja", StringComparison.OrdinalIgnoreCase) || code.Equals("ko", StringComparison.OrdinalIgnoreCase) ? 100 : 200;
-        }
-    }
     public TextLanguage Overlay(TextLanguage child)
     {
         var code = child.Code ?? Code; var script = child.Script ?? Script;
@@ -32,11 +25,11 @@ internal readonly record struct TextLanguage(string? Code, string? Script, strin
 
     public static TextLanguage Read(XmlReader reader, string suffix, bool defaultGraphic, ConversionContext context)
     {
-        var ns = suffix.Length == 0 ? OdtStyleReader.Fo : OdtStyleReader.Style;
+        var ns = suffix.Length == 0 ? Fo : Style;
         var code = Token(reader.GetAttribute("language" + suffix, ns));
         var country = Token(reader.GetAttribute("country" + suffix, ns));
         var script = Token(reader.GetAttribute("script" + suffix, ns));
-        var tag = Token(reader.GetAttribute("rfc-language-tag" + suffix, OdtStyleReader.Style));
+        var tag = Token(reader.GetAttribute("rfc-language-tag" + suffix, Style));
         if (tag is not null)
         {
             if (!OdfLexical.IsLanguageTag(tag)) { context.Invalid("A text language tag is invalid."); }
@@ -68,7 +61,7 @@ internal readonly record struct TextLanguage(string? Code, string? Script, strin
         }
     }
 
-    public static bool IsAttribute(string ns, string name) => ns == OdtStyleReader.Fo && name is "language" or "country" or "script"
-        || ns == OdtStyleReader.Style && name is "rfc-language-tag" or "language-asian" or "country-asian" or "script-asian" or "rfc-language-tag-asian"
+    public static bool IsAttribute(string ns, string name) => ns == Fo && name is "language" or "country" or "script"
+        || ns == Style && name is "rfc-language-tag" or "language-asian" or "country-asian" or "script-asian" or "rfc-language-tag-asian"
             or "language-complex" or "country-complex" or "script-complex" or "rfc-language-tag-complex";
 }
