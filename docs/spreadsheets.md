@@ -306,7 +306,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, OFFSET, CHOOSE, SHEET, SHEETS, AREAS |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
-| Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, LOOKUP, MATCH, VLOOKUP, HLOOKUP |
+| Criteria/lookups | DSUM, COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, LOOKUP, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
 | Other `COM.MICROSOFT.` aliases | CEILING, CEILING.MATH, CEILING.PRECISE, CHOOSECOLS, CHOOSEROWS, CONCAT, DROP, EXPAND, FILTER, FLOOR, FLOOR.MATH, FLOOR.PRECISE, HSTACK, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, SEQUENCE, SORT, SORTBY, SWITCH, TAKE, TEXTAFTER, TEXTBEFORE, TEXTJOIN, TEXTSPLIT, TOCOL, TOROW, UNIQUE, VSTACK, WORKDAY.INTL, WRAPCOLS, WRAPROWS, XLOOKUP, XMATCH |
 | Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
@@ -841,7 +841,7 @@ empty text as blank or reject nested `LET`.
 
 ### Criteria and lookup formulas
 
-Criteria take explicit ranges and literal numbers, logicals, numeric
+Conditional aggregates take explicit ranges and literal numbers, logicals, numeric
 comparisons, empty strings or whole-cell text equality and inequality.
 Names and validation helpers need fixed sheets and axes. Single-cell
 arrays distinguish numeric, text, logical, blank and error matches.
@@ -863,7 +863,17 @@ Text criteria and lookup keys compare whole cells case-insensitively.
 
 Logicals become `TRUE`/`FALSE`. Numbers use editor text conversion. Other
 tilde escapes, locale-dependent coercion, dynamic criteria, ordered text
-and 3-D criteria ranges require loss permission.
+and 3-D criteria ranges for these functions require loss permission.
+
+`DSUM` keeps explicit rectangular database and criteria references editable
+in literal and wildcard modes. Select fields by column number or header text.
+Criteria in a row combine with AND, and populated rows combine with OR.
+If every condition is empty, all records match. The sum counts logicals as
+1/0 and propagates selected errors. The criteria need a header and at least
+one condition row, with at most 16,384 condition cells. Regex criteria require loss
+permission. Recalculation uses native array functions in current editors.
+Calc can lose literal empty text and embedded line feeds on XLSX import,
+which affects criteria that distinguish those values.
 
 `SEARCH` takes scalar needle, text and optional start. Literal mode escapes
 live wildcards. Wildcard mode shares the criteria tokens. Regex mode accepts

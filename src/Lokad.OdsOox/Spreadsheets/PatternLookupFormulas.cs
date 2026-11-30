@@ -62,21 +62,9 @@ internal sealed partial class OpenFormula
 
         string Wildcard()
         {
-            // Calc drops a tilde that escapes an ordinary character and
-            // treats an unpaired trailing tilde as literal.
-            var stripped = ReplacePattern(key, @"((?<!~)(?:~~)*)~(?=[^~?*])", "$1");
-            var normalized = ReplacePattern(stripped, @"((?<!~)(?:~~)*~)\z", "$1~");
-            var escaped = ReplacePattern(normalized, @"([\\.^$|+(){}\[\]])", @"\x{5C}$1");
-            // Excel wildcard ? consumes one UTF-16 unit. Regex dot consumes one scalar.
-            var single = ReplacePattern(escaped, @"((?<!~)(?:~~)*)\?", "$1(?s:.)");
-            var many = ReplacePattern(single, @"((?<!~)(?:~~)*)\*", "$1(?s:.*)");
-            var literals = ReplacePattern(many, @"((?<!~)(?:~~)*)~([?*])", @"$1\x{5C}$2");
-            var sourcePattern = $"\"\\A\"&SUBSTITUTE({literals},\"~~\",\"~\")&\"\\z\"";
+            var sourcePattern = WildcardRegexPattern(key);
             var position = LookupExtreme(search < 0, $"{positions}/_xlfn.REGEXTEST({printable},{sourcePattern},1)");
             return $"IF(_xlfn.REGEXTEST({key},{RegexWorkbookString("[?*~]")},0),{position},{exact})";
-
-            static string ReplacePattern(string value, string pattern, string replacement)
-                => $"_xlfn.REGEXREPLACE({value},{RegexWorkbookString(pattern)},{RegexWorkbookString(replacement)})";
         }
 
         string RegularExpression(LookupRegex plan)
@@ -88,5 +76,22 @@ internal sealed partial class OpenFormula
             return plan.LiteralTests.All(static test => test == "FALSE()") ? position
                 : $"IF({SelectRegexChoice(() => choice, plan.LiteralTests)},{exact},{position})";
         }
+    }
+
+    private static string WildcardRegexPattern(string key)
+    {
+        // Calc drops a tilde that escapes an ordinary character and treats
+        // an unpaired trailing tilde as literal.
+        var stripped = ReplacePattern(key, @"((?<!~)(?:~~)*)~(?=[^~?*])", "$1");
+        var normalized = ReplacePattern(stripped, @"((?<!~)(?:~~)*~)\z", "$1~");
+        var escaped = ReplacePattern(normalized, @"([\\.^$|+(){}\[\]])", @"\x{5C}$1");
+        // Excel wildcard ? consumes one UTF-16 unit. Regex dot consumes one scalar.
+        var single = ReplacePattern(escaped, @"((?<!~)(?:~~)*)\?", "$1(?s:.)");
+        var many = ReplacePattern(single, @"((?<!~)(?:~~)*)\*", "$1(?s:.*)");
+        var literals = ReplacePattern(many, @"((?<!~)(?:~~)*)~([?*])", @"$1\x{5C}$2");
+        return $"\"\\A\"&SUBSTITUTE({literals},\"~~\",\"~\")&\"\\z\"";
+
+        static string ReplacePattern(string value, string pattern, string replacement)
+            => $"_xlfn.REGEXREPLACE({value},{RegexWorkbookString(pattern)},{RegexWorkbookString(replacement)})";
     }
 }

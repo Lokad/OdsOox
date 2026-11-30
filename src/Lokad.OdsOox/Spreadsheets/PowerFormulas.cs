@@ -15,6 +15,7 @@ internal sealed partial class OpenFormula
         || declaration.Name.StartsWith(ByteCharacterBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(ErrorFunctionBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(FisherTransformBindingPrefix, StringComparison.Ordinal)
+        || declaration.Name.StartsWith(DatabaseSumBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(PermutationArrayBindingPrefix, StringComparison.Ordinal)
         || IsPermutationProductBinding(declaration);
 
@@ -47,6 +48,7 @@ internal sealed partial class OpenFormula
             && !expression.Contains(DeterminantBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(ChiSquareTestBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(ZTestBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(DatabaseSumBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(InverseBindingPrefix, StringComparison.Ordinal)) { return false; }
         var first = expression.IndexOf(LetOpen, StringComparison.Ordinal);
         return first >= 0 && expression.AsSpan(first + LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal);
