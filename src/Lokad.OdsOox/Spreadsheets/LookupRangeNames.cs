@@ -48,9 +48,15 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 if (uri == OpenFormula.Namespace && OpenFormula.IsScalarDatabaseDefinition(expression, start, context.CancellationToken))
                 { range = range with { ScalarDatabaseResult = true }; }
             }
-            if (sheet is null && range == default) { continue; }
             Record(sheet, name, range);
         }
+    }
+
+    public void RecordDatabaseRange(string name, FilterArea area)
+    {
+        if (!OpenFormula.IsName(name)) { return; }
+        var bounds = new LookupRangeBounds(area.Bottom - area.Top + 1, area.Right - area.Left + 1, area.Top, area.Left);
+        Record(null, name, new(bounds, false));
     }
 
     public (int Rows, int Columns)? Resolve(string native, string? caller)
@@ -125,7 +131,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         }
         if (names.ContainsKey(name)) { return; } // The main parser diagnoses duplicate declarations.
         Retain(160 + 2L * name.Length);
-        // A local expression shadows a global name even when it has no fixed shape.
+        // Expressions without fixed bounds still take precedence over a name in an outer scope or a database range.
         names.Add(name, range);
     }
 

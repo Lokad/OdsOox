@@ -43,6 +43,12 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             }
             else { await xml.SkipElementAsync().ConfigureAwait(false); }
         }
+        // Authored workbook names take precedence over database-range aliases.
+        foreach (var (area, name) in ranges)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (name is not null) { lookupNames.RecordDatabaseRange(name, area); }
+        }
         RetainAmbiguousRows();
         context.Sheet = null;
     }
