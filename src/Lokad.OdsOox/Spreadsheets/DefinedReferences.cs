@@ -33,7 +33,7 @@ internal sealed partial class OpenFormula
             ? (reader.LookupNamespace(source[start..end]), end + 1) : (Namespace, start);
     }
 
-    internal static bool IsDatabaseRecordDefinition(string source, int start, CancellationToken cancellationToken)
+    internal static bool IsScalarDatabaseDefinition(string source, int start, CancellationToken cancellationToken)
     {
         var expression = source.AsSpan(start);
         if (expression.StartsWith("==", StringComparison.Ordinal)) { expression = expression[2..]; }
@@ -42,8 +42,11 @@ internal sealed partial class OpenFormula
         var outer = 0;
         while (expression.StartsWith('('))
         { cancellationToken.ThrowIfCancellationRequested(); outer++; expression = expression[1..].TrimStart(); }
-        if (!expression.StartsWith("DGET", StringComparison.OrdinalIgnoreCase)) { return false; }
-        expression = expression[4..].TrimStart();
+        if (expression.IsEmpty || expression[0] is not ('D' or 'd')) { return false; }
+        var length = 0;
+        while (length < expression.Length && length < 8 && char.IsAsciiLetter(expression[length])) { length++; }
+        if (!IsDatabaseFunction(expression[..length].ToString().ToUpperInvariant())) { return false; }
+        expression = expression[length..].TrimStart();
         if (!expression.StartsWith('(')) { return false; }
 
         var depth = 0;

@@ -80,25 +80,24 @@ internal sealed partial class OpenFormula
         var maximum = scope.Bind("maximum", Reduce("MAX", sample => $"MAX(IF(ISNUMBER({sample.Values}),{sample.Values},0))"));
         var minimum = scope.Bind("minimum", Reduce("MIN", sample => $"MIN(IF(ISNUMBER({sample.Values}),{sample.Values},0))"));
         var anchor = scope.Bind("anchor", $"IF(ABS({minimum})>{maximum},{minimum},{maximum})");
-        var sampleScale = BindScale("sampleScale", $"ABS({anchor})");
+        var sampleScale = BindBinaryScale(scope, "sampleScale", $"ABS({anchor})");
         var centeredAnchor = scope.Bind("centeredAnchor", $"{anchor}/{sampleScale}");
         var shifted = new string[samples.Length];
         for (var index = 0; index < samples.Length; index++)
         {
             var data = samples[index].Values;
-            shifted[index] = scope.Bind("shifted", $"IF(ISNUMBER({data}),STANDARDIZE({data}/{sampleScale},{centeredAnchor},1),0)");
+            shifted[index] = BindShiftedNumbers(scope, data, sampleScale, centeredAnchor);
         }
         var shift = scope.Bind("shift", NativeCall("SUM", shifted.Select(values => $"SUMPRODUCT({values})")) + "/" + count);
 
         // Keep the dispersion independent of the hypothesized mean and scale before squaring.
-        var commonScale = BindScale("commonScale", sigma is null ? $"MAX(ABS({anchor}),ABS({mean}))" : $"MAX(ABS({anchor}),ABS({mean}),{sigma})");
+        var commonScale = BindBinaryScale(scope, "commonScale", sigma is null ? $"MAX(ABS({anchor}),ABS({mean}))" : $"MAX(ABS({anchor}),ABS({mean}),{sigma})");
         var scaleRatio = scope.Bind("scaleRatio", $"{sampleScale}/{commonScale}");
         var delta = scope.Bind("delta", $"STANDARDIZE(STANDARDIZE({anchor}/{commonScale},{mean}/{commonScale},1),-{shift}*{scaleRatio},1)");
         string? deviation = null;
         if (sigma is null)
         {
-            var squares = NativeCall("SUM", shifted.Select((values, index) =>
-                $"SUMSQ(IF(ISNUMBER({samples[index].Values}),STANDARDIZE({values},{shift},1),0))"));
+            var squares = NativeCall("SUM", shifted.Select((values, index) => ShiftedSumSquares(values, samples[index].Values, shift)));
             deviation = scope.Bind("deviation", $"SQRT({squares}/({count}-1))");
         }
         var scaledDeviation = sigma is null ? $"{deviation}*{scaleRatio}" : $"{sigma}/{commonScale}";
@@ -140,9 +139,6 @@ internal sealed partial class OpenFormula
         return FinishSampleTest(call, scope, result);
 
         string Reduce(string function, Func<TestSample, string> select) => NativeCall(function, samples.Select(select));
-
-        string BindScale(string stem, string magnitude)
-            => scope.Bind(stem, $"POWER(2,IF(SIGN({magnitude})=0,0,MAX(-1022,MIN(1023,INT(LOG({magnitude},2))))))");
 
         static string PreserveError(string value, string expression) => $"IF(ISERROR({value}),{value},{expression})";
     }

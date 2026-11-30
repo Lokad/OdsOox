@@ -306,7 +306,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, OFFSET, CHOOSE, SHEET, SHEETS, AREAS |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
-| Criteria/lookups | DSUM, DCOUNT, DCOUNTA, DAVERAGE, DMIN, DMAX, DPRODUCT, DGET, COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, LOOKUP, MATCH, VLOOKUP, HLOOKUP |
+| Criteria/lookups | DSUM, DCOUNT, DCOUNTA, DAVERAGE, DMIN, DMAX, DPRODUCT, DGET, DVAR, DVARP, DSTDEV, DSTDEVP, COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, LOOKUP, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
 | Other `COM.MICROSOFT.` aliases | CEILING, CEILING.MATH, CEILING.PRECISE, CHOOSECOLS, CHOOSEROWS, CONCAT, DROP, EXPAND, FILTER, FLOOR, FLOOR.MATH, FLOOR.PRECISE, HSTACK, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, SEQUENCE, SORT, SORTBY, SWITCH, TAKE, TEXTAFTER, TEXTBEFORE, TEXTJOIN, TEXTSPLIT, TOCOL, TOROW, UNIQUE, VSTACK, WORKDAY.INTL, WRAPCOLS, WRAPROWS, XLOOKUP, XMATCH |
 | Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
@@ -865,10 +865,9 @@ Logicals become `TRUE`/`FALSE`. Numbers use editor text conversion. Other
 tilde escapes, locale-dependent coercion, dynamic criteria, ordered text
 and 3-D criteria ranges for these functions require loss permission.
 
-`DSUM`, `DCOUNT`, `DCOUNTA`, `DAVERAGE`, `DMIN`, `DMAX`, `DPRODUCT` and `DGET` keep
-rectangular database and criteria references editable in literal and wildcard
-modes. Select fields by number or header text. The criteria need a header and
-at least one condition row, with up to 16,384 condition cells. Conditions in
+Database functions keep rectangular database and criteria references editable
+in literal and wildcard modes. Select fields by number or header text. The
+criteria need a header and at least one condition row, with up to 16,384 condition cells. Conditions in
 each row use AND. Populated rows use OR. An entirely empty condition area
 matches all records.
 
@@ -876,8 +875,10 @@ Numeric reductions use numbers and logicals as 1/0. `DCOUNTA` counts nonblank
 cells, including empty formula results. `DCOUNT` and `DCOUNTA` count all
 matching records with an omitted field, a scalar index that rounds to zero or
 a repeated database reference. Selected field errors propagate. An empty
-numeric selection returns `#DIV/0!` for `DAVERAGE` and zero for the other
-reductions. Excel flushes subnormal results to zero. Recalculation uses current
+numeric selection returns `#DIV/0!` for `DAVERAGE` and for variance and
+standard deviation. Sample variance and deviation require at least two
+values. Sums, products and extrema return zero for an empty numeric selection.
+Excel flushes subnormal results to zero. Recalculation uses current
 array functions and the XLSX formula-length limit applies to composed calls.
 Regex criteria require loss permission. Calc can lose literal empty text and
 embedded line feeds on XLSX import, changing matches and nonblank counts.

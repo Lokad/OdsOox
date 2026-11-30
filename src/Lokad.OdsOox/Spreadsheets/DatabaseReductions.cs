@@ -13,9 +13,28 @@ internal sealed partial class OpenFormula
             "DPRODUCT" => BindDatabaseProduct(scope, values),
             "DMAX" => $"MAX({values})",
             "DMIN" => $"MIN({values})",
+            "DVAR" or "DVARP" or "DSTDEV" or "DSTDEVP" => BindDatabaseDispersion(scope, name, values),
             _ => throw new InvalidOperationException("Unknown database reduction.")
         };
         return $"IF(ISERROR({firstError}),{firstError},{result})";
+    }
+
+    private static string BindDatabaseDispersion(LetScope scope, string name, string values)
+    {
+        var count = scope.Bind("count", $"COUNT({values})");
+        var minimum = scope.Bind("minimum", $"MIN({values})");
+        var maximum = scope.Bind("maximum", $"MAX({values})");
+        var anchor = scope.Bind("anchor", $"IF(ABS({minimum})>ABS({maximum}),{minimum},{maximum})");
+        var scale = BindBinaryScale(scope, "scale", $"ABS({anchor})");
+        var centered = scope.Bind("centeredAnchor", $"{anchor}/{scale}");
+        var shifted = BindShiftedNumbers(scope, values, scale, centered);
+        var mean = scope.Bind("shiftedMean", $"SUMPRODUCT({shifted})/MAX(1,{count})");
+        var divisor = name is "DVARP" or "DSTDEVP" ? count : scope.Bind("divisor", $"{count}-1");
+        var variance = scope.Bind("variance", $"{ShiftedSumSquares(shifted, values, mean)}/MAX(1,{divisor})");
+        // Take the root before restoring the exponent so a finite deviation
+        // survives when the corresponding variance overflows or underflows.
+        var result = name is "DSTDEV" or "DSTDEVP" ? $"SQRT({variance})*{scale}" : $"({variance}*{scale})*{scale}";
+        return $"IF({divisor}<1,#DIV/0!,IFERROR({result},#NUM!))";
     }
 
     private static string BindDatabaseMean(LetScope scope, string values)

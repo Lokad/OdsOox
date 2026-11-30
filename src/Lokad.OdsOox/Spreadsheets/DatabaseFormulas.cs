@@ -6,7 +6,8 @@ internal sealed partial class OpenFormula
 
     private static bool IsDatabaseFunction(string name) => name is "DSUM" or "DGET" || IsDatabaseCount(name) || IsDatabaseReduction(name);
     private static bool IsDatabaseCount(string name) => name is "DCOUNT" or "DCOUNTA";
-    private static bool IsDatabaseReduction(string name) => name is "DAVERAGE" or "DMAX" or "DMIN" or "DPRODUCT";
+    private static bool IsDatabaseReduction(string name) => name is "DAVERAGE" or "DMAX" or "DMIN" or "DPRODUCT" || IsDatabaseDispersion(name);
+    private static bool IsDatabaseDispersion(string name) => name is "DVAR" or "DVARP" or "DSTDEV" or "DSTDEVP";
 
     private string? CompileDatabaseFunction(MappedCall call)
     {
@@ -160,7 +161,7 @@ internal sealed partial class OpenFormula
             var total = fieldValues is not null ? $"SUMPRODUCT(IF({selected},{fieldValues},0))"
                 : retrieve ? BindDatabaseRecord(scope, selected, column, blanks)
                 : BindDatabaseReduction(scope, call.Name, selected, column, blanks);
-            var empty = retrieve ? "#VALUE!" : call.Name == "DAVERAGE" ? "#DIV/0!" : "0";
+            var empty = retrieve ? "#VALUE!" : call.Name == "DAVERAGE" || IsDatabaseDispersion(call.Name) ? "#DIV/0!" : "0";
             var invalidField = typedProjection && numericField && fixedIndex > 0
                 ? unknownHeader : $"OR({unknownHeader},ISNA({index}),IFERROR({index}<1,TRUE()))";
             var validity = $"IF({invalidField},{invalid},IF({index}>COLUMNS({table}),#VALUE!,IF(ROWS({table})=1,{empty},{total})))";

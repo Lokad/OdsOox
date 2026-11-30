@@ -804,7 +804,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
         bool HasTypedDatabaseSyntax() => hasTypedDatabaseSyntax ??= HasFunctionSyntax(source, "DAVERAGE(")
             || HasFunctionSyntax(source, "DMAX(") || HasFunctionSyntax(source, "DMIN(") || HasFunctionSyntax(source, "DPRODUCT(")
-            || HasFunctionSyntax(source, "DGET(");
+            || HasFunctionSyntax(source, "DGET(") || HasFunctionSyntax(source, "DVAR(") || HasFunctionSyntax(source, "DVARP(")
+            || HasFunctionSyntax(source, "DSTDEV(") || HasFunctionSyntax(source, "DSTDEVP(");
         void RecordMatrixSiblingArea(bool direct)
         {
             if (!composeMatrix || hasUnreducedArea || InAuthoredArrayCalculation()) { return; }
