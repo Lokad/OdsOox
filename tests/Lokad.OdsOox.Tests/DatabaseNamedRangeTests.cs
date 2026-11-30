@@ -54,6 +54,19 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Fact]
+    public async Task NamedCallerPositionKeepsCaseSensitiveCellEquality()
+    {
+        using var input = ComputedSelector("IF([.$H$1]=[.$I$1];STANDARDIZE([.$J$1];4;1);STANDARDIZE([.$K$1];4;1))");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        const string left = "INDIRECT(\"R1C8\",FALSE())";
+        const string right = "INDIRECT(\"R1C9\",FALSE())";
+        Assert.Contains($"IF(ISTEXT({left})*ISTEXT({right}),EXACT({left},{right}),{left}={right})", definition.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task NamedCallerDistributionPositionRetainsCumulativeDefaults()
     {
         using var input = ComputedSelector("NORMDIST([.$H$1];0;1)+NORMDIST([.$I$1];0;1;)");
