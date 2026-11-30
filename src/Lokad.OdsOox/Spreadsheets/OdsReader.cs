@@ -544,7 +544,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             { context.Unsupported("Hanging punctuation in worksheet cell text has no qualified mapping; the cell text is retained."); }
             if (defaults.TabStops is { Count: > 0 })
             { context.Unsupported("Explicit tab stops in worksheet cell text have no native mapping; the cell text is retained."); }
-            if (defaults.Font.Languages is not null) { context.Unsupported(OdsTextTokens.CellLanguageLoss); }
+            defaults.Font.ReportShapeTypographyLoss(context, OdsTextTokens.CellStory);
             cellParagraphLayoutChecked = true;
         }
         xml.CheckAttributes();
@@ -578,7 +578,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 xml.CheckAttributes((xlink, "href"), (xlink, "type"), (xlink, "actuate"),
                     (Office, "title"), (Text, "style-name"), (Text, "visited-style-name"));
                 if (!reader.IsEmptyElement)
-                { text.EnterLink(reader.Depth, patch.WithoutLanguages(context, OdsTextTokens.CellLanguageLoss), target); }
+                { text.EnterLink(reader.Depth, patch.WithoutShapeTypography(context, OdsTextTokens.CellStory), target); }
                 else if (target is not null) { context.Unsupported("An empty hyperlink anchor has no native clickable cell span; its target is omitted."); }
             }
             else if (reader.NodeType == XmlNodeType.Element)

@@ -5,7 +5,7 @@ namespace Lokad.OdsOox;
 
 internal static class OdsTextTokens
 {
-    public const string CellLanguageLoss = "Text languages in worksheet cells have no native field; the cell text is retained.";
+    public const string CellStory = "worksheet cells";
 
     public static async Task<bool> ReadAsync(XmlPart xml, CellTextBuilder text, SpreadsheetStyles styles, ConversionContext context, bool shapeText)
     {
@@ -15,7 +15,7 @@ internal static class OdsTextTokens
             xml.CheckAttributes((OdfPackage.Text, "style-name"));
             var patch = name is null ? FontPatch.Empty : styles.TextPatch(name);
             if (!xml.Reader.IsEmptyElement)
-            { text.Enter(xml.Reader.Depth, shapeText ? patch : patch.WithoutLanguages(context, CellLanguageLoss)); }
+            { text.Enter(xml.Reader.Depth, shapeText ? patch : patch.WithoutShapeTypography(context, CellStory)); }
             return true;
         }
         if (xml.Is(OdfPackage.Text, "s"))

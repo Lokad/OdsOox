@@ -151,6 +151,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 {
                     if (ReadFontProfile(ns, name, value)) { }
                     else if (family != StyleFamily.Cell && TextLanguage.IsAttribute(ns, name)) { hasLanguages = true; }
+                    else if (family != StyleFamily.Cell && ns == Style && name == "letter-kerning")
+                    { font = font with { Kerning = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
                     else if (ns == Fo && name == "color") { font = font with { Color = Color(value) }; }
                     else if (ns == Style && name == "use-window-font-color") { }
                     else if (name == "opacity" && ns is DocumentTheme.SourceNamespace or Draw)

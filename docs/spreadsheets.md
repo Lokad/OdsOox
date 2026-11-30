@@ -1037,6 +1037,9 @@ settings on cells, notes or print stories require loss permission.
 Automatic shape line height uses font metrics. Font-independent line
 spacing requires loss permission.
 
+Shape text retains explicit pair kerning and local resets. Excel applies
+the native setting. Calc can ignore the setting when importing XLSX.
+
 Raster pictures accept standard color mode, 100% gamma, zero brightness,
 contrast and channel adjustments, and disabled inversion. Active color
 adjustments require loss permission.

@@ -78,7 +78,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
 
     private async Task ReadParagraphAsync(XmlPart xml, bool document)
     {
-        const string languageLoss = "Text languages in print headers or footers have no native field; the literal text is retained.";
+        const string story = "print headers or footers";
         var patch = styles.HeaderStyle(StyleFamily.Paragraph, xml.Reader.GetAttribute("style-name", Text), document);
         if (patch.Direction is not null || patch.AutomaticDirection == true)
         { context.Unsupported("Paragraph writing direction in print headers or footers has no qualified mapping; the literal text and fonts are retained."); }
@@ -89,7 +89,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         xml.CheckAttributes((Text, "style-name"));
         if (patch.Horizontal is { } horizontal && horizontal != alignment)
         { context.Unsupported("This paragraph alignment differs from its fixed native header/footer section; section alignment is retained."); }
-        font = styles.HeaderFonts(FontSet.Initial, patch.Font.WithoutLanguages(context, languageLoss)); textScript = TextScript.Latin;
+        font = styles.HeaderFonts(FontSet.Initial, patch.Font.WithoutShapeTypography(context, story)); textScript = TextScript.Latin;
         if (paragraph) { Literal("\n"); } paragraph = true; pending = null; content = false;
         var depth = xml.Reader.Depth;
         if (xml.Reader.IsEmptyElement) { return; }
@@ -116,7 +116,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                         frames.Capacity = capacity;
                     }
                     frames.Add((xml.Reader.Depth, font));
-                    font = styles.HeaderFonts(font, patchFont.WithoutLanguages(context, languageLoss));
+                    font = styles.HeaderFonts(font, patchFont.WithoutShapeTypography(context, story));
                 }
             }
             else if (xml.Is(Text, "s"))

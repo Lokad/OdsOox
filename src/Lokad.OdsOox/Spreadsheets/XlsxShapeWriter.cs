@@ -33,7 +33,7 @@ internal static class XlsxShapeWriter
         await End().ConfigureAwait(false);
         if (shape.TextBox || shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null
             || shape.DefaultRightToLeft is not null || shape.DefaultHangingPunctuation is not null
-            || shape.InsertionTabStops is { Count: > 0 } || shape.Font.Languages is not null)
+            || shape.InsertionTabStops is { Count: > 0 } || shape.Font.Languages is not null || shape.Font.Latin.Kerning is not null)
         {
             await Start(Xdr, "txBody").ConfigureAwait(false); await Start(A, "bodyPr").ConfigureAwait(false);
             await Number("lIns", paint.Left ?? 0).ConfigureAwait(false); await Number("rIns", paint.Right ?? 0).ConfigureAwait(false);
@@ -208,6 +208,8 @@ internal static class XlsxShapeWriter
             { context.Unsupported("Automatic shape text color has no qualified native selector; fixed RGB or black is retained."); automaticWarning = true; }
             await Start(A, kind).ConfigureAwait(false);
             if (language is not null) { await Attr("lang", language).ConfigureAwait(false); }
+            // The enabled threshold covers the supported 1–409 pt sizes. Excel treats zero as off.
+            if (font.Kerning is { } kerning) { await Attr("kern", kerning ? "100" : "400000").ConfigureAwait(false); }
             await Number("sz", (long)Math.Round(font.Size * 100, MidpointRounding.AwayFromZero)).ConfigureAwait(false);
             await Attr("b", font.Bold ? "1" : "0").ConfigureAwait(false); await Attr("i", font.Italic ? "1" : "0").ConfigureAwait(false);
             await Attr("u", font.Underline switch { "none" => "none", "double" => "dbl", _ => "sng" }).ConfigureAwait(false);

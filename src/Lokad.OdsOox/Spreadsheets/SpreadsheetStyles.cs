@@ -490,7 +490,10 @@ internal sealed class SpreadsheetStyles : IDisposable
             patch.Latin.Bold ?? original.Latin.Bold, patch.Latin.Italic ?? original.Latin.Italic,
             patch.UnderlineStyle ?? original.Latin.UnderlineStyle, patch.UnderlineType ?? original.Latin.UnderlineType,
             patch.Strike ?? original.Latin.Strike, patch.Color ?? original.Latin.Color)
-        { Family = face.Family, AutomaticColor = patch.AutomaticColor ?? original.Latin.AutomaticColor };
+        {
+            Family = face.Family, AutomaticColor = patch.AutomaticColor ?? original.Latin.AutomaticColor,
+            Kerning = patch.Kerning ?? original.Latin.Kerning
+        };
         return new(latin, Profile(original.Asian, patch.Asian), Profile(original.Complex, patch.Complex))
         { Languages = original.Languages?.Overlay(patch.Languages) ?? patch.Languages };
 

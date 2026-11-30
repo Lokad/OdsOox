@@ -484,6 +484,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var tabStops = declared.TabStops ?? graphic.TabStops ?? defaults.TabStops ?? style.TabStops;
             var languages = defaults.Font.Languages?.Overlay(style.Font.Languages) ?? style.Font.Languages;
             languages = languages?.Overlay(declared.Font.Languages) ?? declared.Font.Languages;
+            var kerning = declared.Font.Kerning ?? style.Font.Kerning ?? defaults.Font.Kerning;
             var automaticDirectionReported = false;
             var depth = r.Depth;
             if (!r.IsEmptyElement)
@@ -526,10 +527,13 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             context.Unsupported("Automatic paragraph-direction changes after editing have no qualified native mapping; the saved writing mode is retained.");
                             automaticDirectionReported = true;
                         }
-                        var font = styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)) with
-                        { Languages = languages?.Overlay(localStyle.Font.Languages) ?? localStyle.Font.Languages };
+                        var font = style.Font.Overlay(paragraph.Font) with
+                        {
+                            Languages = languages?.Overlay(localStyle.Font.Languages) ?? localStyle.Font.Languages,
+                            Kerning = localStyle.Font.Kerning ?? kerning
+                        };
                         paragraphs.Add(new(text.RetainText(), paragraph.Horizontal ?? style.Horizontal ?? ((localStyle.Direction ?? defaultDirection) is null ? "left" : "start"),
-                            font, text.RetainRuns())
+                            styles.HeaderFonts(FontSet.Initial, font), text.RetainRuns())
                         {
                             Direction = localStyle.Direction ?? defaultDirection,
                             HangingPunctuation = localStyle.HangingPunctuation ?? hangingPunctuation,
@@ -581,7 +585,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 || defaultDirection == OdfWritingMode.ContainingLayout && direction == OdfWritingMode.RightToLeft;
             for (var index = 0; index < paragraphs.Count; index++)
             { if (paragraphs[index].Direction == OdfWritingMode.ContainingLayout) { paragraphs[index] = paragraphs[index] with { Direction = direction ?? OdfWritingMode.LeftToRight }; } }
-            var insertion = styles.HeaderFonts(FontSet.Initial, style.Font) with { Languages = languages };
+            var insertion = styles.HeaderFonts(FontSet.Initial, style.Font with { Languages = languages, Kerning = kerning });
             return new SpreadsheetShapeContent(preset, cornerRadius, format, insertion, paragraphs)
                 {
                     Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Direction = direction, DefaultRightToLeft = defaultRightToLeft,

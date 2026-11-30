@@ -4,6 +4,7 @@ internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic
 {
     public FontFamilyKind? Family { get; init; }
     public bool? AutomaticColor { get; init; }
+    public bool? Kerning { get; init; }
     public string Underline => UnderlineStyle == "none" || UnderlineType == "none" ? "none" : UnderlineType;
 }
 
@@ -41,6 +42,7 @@ internal sealed record FontPatch
     public bool? Strike { get; init; }
     public string? Color { get; init; }
     public bool? AutomaticColor { get; init; }
+    public bool? Kerning { get; init; }
     public SpreadsheetTextLanguages? Languages { get; init; }
     public int Characters => checked(Latin.Characters + Asian.Characters + Complex.Characters + (int)(Languages?.Characters ?? 0));
     public bool HasScriptProfiles => Asian != FontProfile.Empty || Complex != FontProfile.Empty;
@@ -51,11 +53,17 @@ internal sealed record FontPatch
     { TextScript.Asian => this with { Asian = value }, TextScript.Complex => this with { Complex = value }, _ => this with { Latin = value } };
     public FontPatch ForBinding() => this with { Latin = Latin.ForBinding(), Asian = Asian.ForBinding(), Complex = Complex.ForBinding() };
     public FontPatch PreferAliases() => this with { Latin = Latin.PreferAlias(), Asian = Asian.PreferAlias(), Complex = Complex.PreferAlias() };
-    public FontPatch WithoutLanguages(ConversionContext context, string message)
+    public void ReportShapeTypographyLoss(ConversionContext context, string story)
     {
-        if (Languages is null) { return this; }
-        context.Unsupported(message);
-        return this with { Languages = null };
+        if (Languages is not null) { context.Unsupported($"Text languages in {story} have no native field. The text is retained."); }
+        if (Kerning is not null) { context.Unsupported($"Pair kerning in {story} has no native field. The text is retained."); }
+    }
+
+    public FontPatch WithoutShapeTypography(ConversionContext context, string story)
+    {
+        if (Languages is null && Kerning is null) { return this; }
+        ReportShapeTypographyLoss(context, story);
+        return this with { Languages = null, Kerning = null };
     }
 
     public FontPatch Overlay(FontPatch child) => new()
@@ -64,6 +72,7 @@ internal sealed record FontPatch
         UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
         AutomaticColor = child.AutomaticColor ?? AutomaticColor,
+        Kerning = child.Kerning ?? Kerning,
         Languages = Languages?.Overlay(child.Languages) ?? child.Languages
     };
 }
