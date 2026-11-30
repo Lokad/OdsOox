@@ -710,6 +710,7 @@ Scalar selectors require loss permission for direct areas or unions.
 | `TTEST`, `COM.MICROSOFT.T.TEST` | One- and two-tailed probabilities for paired, pooled-variance and unequal-variance (Welch) tests. Live scalar selectors use Calc's approximate floor. See sample rules below. |
 | `FDIST`, `LEGACY.FDIST`, `COM.MICROSOFT.F.DIST`, `COM.MICROSOFT.F.DIST.RT` | F density and tails with Calc degree flooring. Each rounded degree must be in [1, 10¹⁰). An omitted or empty selector requests cumulative probability. `FDIST` returns zero for negative inputs. The other forms return `#NUM!`. Pointwise tails use worksheet reshape and matrix functions within the consumer’s array limits. |
 | `FINV`, `LEGACY.FINV`, `COM.MICROSOFT.F.INV`, `COM.MICROSOFT.F.INV.RT` | F quantiles with the same degree bounds. Left quantiles accept [0, 1) and return zero at zero. Right quantiles accept (0, 1] and return zero at one. Log-domain refinement preserves extreme quantiles. |
+| `FTEST`, `COM.MICROSOFT.F.TEST` | Two-tailed test for equality of variances. Each sample needs at least two values and positive variance. The calculation retains subnormal variances in scaled units. |
 | `BETADIST`, `COM.MICROSOFT.BETA.DIST` | Beta density and cumulative probability on [0, 1] or explicit bounds. Shapes must be positive and the lower bound must precede the upper bound. `BETADIST` defaults to cumulative probability. An explicit empty selector uses density. Outside the interval, `BETADIST` gives zero density and saturates cumulative probability. The Microsoft spelling gives `#NUM!`. |
 | `BETAINV`, `COM.MICROSOFT.BETA.INV` | Beta quantiles on [0, 1] or explicit increasing bounds. Shapes must be positive and probabilities must be in [0, 1]. Probabilities of zero and one return the respective bounds. Concentrated shapes are evaluated in the authored interval. |
 | `PHI`, `GAUSS` | Standard normal density and centered cumulative probability. Very large finite inputs round to zero for density and to signed one-half for the centered probability. Excel rounds subnormal results to zero. |
@@ -750,11 +751,12 @@ give `#VALUE!` for mismatched shapes. `SUMXMY2` uses editor numeric-text coercio
 before squaring differences. All paired functions require loss permission for
 explicit unions and sheet spans.
 
-`TTEST` accepts rectangular samples. Following Calc, it ignores text and blanks,
-counts logicals as 1/0, and accepts unequal sample shapes for independent tests.
-Paired tests require matching shapes and skip both members when one is missing.
-An error in a skipped pair is ignored. Explicit unions and sheet spans require
-loss permission.
+`TTEST` and `FTEST` accept rectangular samples. Following Calc, they ignore text
+and blanks, count logicals as 1/0, and accept unequal shapes for independent
+samples. Paired `TTEST` requires matching shapes and skips both members when
+one is missing, including errors in skipped pairs. `FTEST` returns `#VALUE!`
+for an inadequate count or zero variance, and `#NUM!` for an overflowing
+variance calculation. Explicit unions and sheet spans require loss permission.
 
 ### Calendar and duration formulas
 

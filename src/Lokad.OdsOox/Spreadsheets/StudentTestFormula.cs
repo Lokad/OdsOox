@@ -12,8 +12,8 @@ internal sealed partial class OpenFormula
         if (!CheckSingleWorksheetAreas(call, call.Name)) { return null; }
 
         var scope = new LetScope("_xlpm.tt" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".", true, NextVariableBalanceBinding);
-        var left = Sample(0, "left");
-        var right = Sample(1, "right");
+        var left = BindTestSample(scope, call.Arguments[0], "left");
+        var right = BindTestSample(scope, call.Arguments[1], "right");
         var tailsLiteral = ExactSelector(2, 2);
         var kindLiteral = ExactSelector(3, 3);
         var (tailsRaw, _, tails) = Control(2, "tails", tailsLiteral);
@@ -31,28 +31,9 @@ internal sealed partial class OpenFormula
         // Evaluated argument errors precede coercion and domain checks.
         if (kindRaw is not null) { result = $"IF(ISERROR({kindRaw}),{kindRaw},IF(ISERROR({kindNumber}),{kindNumber},{result}))"; }
         if (tailsRaw is not null) { result = $"IF(ISERROR({tailsRaw}),{tailsRaw},{result})"; }
-        result = PreserveComputedSampleError(call.Arguments[1], right.Raw, result);
-        result = PreserveComputedSampleError(call.Arguments[0], left.Raw, result);
-        var expression = scope.FinishCompact(call, result, CompactVariableBalanceBindings);
-        if (namedDefinition)
-        {
-            // Defined names have no array-formula attribute to apply to the sample calculations.
-            expression = $"SUMPRODUCT({expression})";
-            call.GeneratedLet = null;
-        }
-        CheckNesting(expression, call.Name);
-        arrayFormula = true;
-        return expression;
-
-        (string Raw, string Values, string Rows, string Columns) Sample(int index, string stem)
-        {
-            var operand = call.Arguments[index];
-            var raw = scope.Bind(stem, Argument(operand), GeneratedLetOperand(operand) ?? GeneratedLetArithmetic(operand));
-            var values = scope.Bind(stem + "Values", $"IF(ISBLANK({raw}),\"\",{NumericLogicals(raw)})");
-            var extent = StaticOperandExtent(operand);
-            return (raw, values, BindOperandExtent(scope, stem + "Rows", "ROWS", values, extent?.Rows),
-                BindOperandExtent(scope, stem + "Columns", "COLUMNS", values, extent?.Columns));
-        }
+        result = PreserveTestArgumentError(scope, call.Arguments[1], right.Raw, result);
+        result = PreserveTestArgumentError(scope, call.Arguments[0], left.Raw, result);
+        return FinishSampleTest(call, scope, result);
 
         int? ExactSelector(int index, int maximum)
             => TrySignedNumericLiteral(call.Arguments[index], out var value) && value >= 1 && value <= maximum
@@ -82,27 +63,12 @@ internal sealed partial class OpenFormula
 
         string Independent()
         {
-            var leftError = SampleError(left, "left");
-            var rightError = SampleError(right, "right");
+            var leftError = BindTestSampleError(scope, left, "left");
+            var rightError = BindTestSampleError(scope, right, "right");
             var constant = $"AND(MAX({x})=MIN({x}),MAX({y})=MIN({y}))";
             var degenerate = $"IF({kind}=3,#VALUE!,IF(MAX({x})=MAX({y}),#NUM!,0))";
             var independent = $"IF(OR(COUNT({x})<2,COUNT({y})<2),#VALUE!,IF({constant},{degenerate},TTEST({x},{y},{tails},{kind})))";
             return $"IF(ISERROR({leftError}),{leftError},IF(ISERROR({rightError}),{rightError},{independent}))";
-        }
-
-        string SampleError((string Raw, string Values, string Rows, string Columns) sample, string stem)
-        {
-            var value = sample.Values;
-            var error = BindFirstColumnError(scope, value, sample.Rows, sample.Columns, $"OR(ISERROR({value}))", "0", stem);
-            return scope.Bind(stem + "Error", error);
-        }
-
-        string PreserveComputedSampleError((int Start, int End) argument, string value, string fallback)
-        {
-            var (first, last) = Unwrap(argument);
-            if (last == first + 1 && tokens[first] is { Area: not null } or { ConstantArray: true }) { return fallback; }
-            var error = scope.Bind("argumentError", $"IF(ISREF({value}),0,{ScalarResultError(value)})");
-            return $"IF(ISERROR({error}),{error},{fallback})";
         }
     }
 }
