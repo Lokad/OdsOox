@@ -94,6 +94,64 @@ public sealed class ShapeWrappingIntentTests(ShapeWrappingFixture fixture) : ICl
 
 public sealed class ShapeWrappingConversionTests
 {
+    [Fact]
+    public async Task DrawingParagraphPunctuationInheritsAndResetsIndependentlyOfInsertionStyle()
+    {
+        using var source = SpreadsheetStyleTests.Package("""
+            <office:styles xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0">
+              <style:default-style style:family="graphic">
+                <style:graphic-properties draw:fill="none" draw:stroke="none" fo:wrap-option="wrap"/>
+                <style:paragraph-properties style:punctuation-wrap="hanging"/>
+              </style:default-style>
+              <style:style style:name="Reset" style:family="graphic">
+                <style:paragraph-properties style:punctuation-wrap="simple"/>
+              </style:style>
+              <style:style style:name="On" style:family="paragraph">
+                <style:paragraph-properties style:punctuation-wrap="hanging"/>
+              </style:style>
+              <style:style style:name="Off" style:family="paragraph">
+                <style:paragraph-properties style:punctuation-wrap="simple"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="InheritedReset" style:family="graphic" style:parent-style-name="Reset"/>
+              <style:style style:name="LocalReset" style:family="paragraph" style:parent-style-name="Off"/>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Labels" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+                xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0">
+              <table:shapes>
+                <draw:rect svg:x="1in" svg:y="1in" svg:width="1in" svg:height="1in">
+                  <text:p>日本語、次の句。</text:p>
+                </draw:rect>
+                <draw:frame draw:style-name="InheritedReset" draw:text-style-name="On" svg:x="2in" svg:y="1in" svg:width="1in" svg:height="1in">
+                  <draw:text-box>
+                    <text:p text:style-name="LocalReset">漢字かな。</text:p>
+                    <text:p>次の行。</text:p>
+                  </draw:text-box>
+                </draw:frame>
+                <draw:frame draw:style-name="InheritedReset" svg:x="3in" svg:y="1in" svg:width="1in" svg:height="1in">
+                  <draw:text-box/>
+                </draw:frame>
+              </table:shapes>
+              <table:table-row/>
+            </table:table>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        XNamespace x = SpreadsheetImageTests.D;
+        XNamespace a = SpreadsheetImageTests.A;
+        var bodies = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml").Descendants(x + "txBody").ToArray();
+        Assert.Equal(3, bodies.Length);
+        Assert.Equal(new[] { "1", "1", "0" }, bodies.Select(body => Flag(body.Descendants(a + "defPPr").Single())));
+        Assert.Equal(new[] { "1", "0", "1", "0" }, bodies.SelectMany(body => body.Descendants(a + "pPr")).Select(Flag));
+        Assert.Equal(new[] { "日本語、次の句。", "漢字かな。", "次の行。" }, bodies.SelectMany(body => body.Descendants(a + "t")).Select(t => t.Value));
+
+        static string? Flag(XElement element) => (string?)element.Attribute("hangingPunct");
+    }
+
     [Theory]
     [InlineData("")] [InlineData("true")] [InlineData("nowrap")] [InlineData("WRAP")]
     [InlineData("no-wrap extra")] [InlineData("\u00a0wrap\u00a0")]

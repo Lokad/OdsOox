@@ -31,7 +31,8 @@ internal static class XlsxShapeWriter
         var paint = shape.Format;
         await DrawingShapeWriter.WritePaintAsync(writer, shape.Preset, paint, shape.Shadow, context).ConfigureAwait(false);
         await End().ConfigureAwait(false);
-        if (shape.TextBox || shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null || shape.DefaultRightToLeft is not null)
+        if (shape.TextBox || shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null
+            || shape.DefaultRightToLeft is not null || shape.DefaultHangingPunctuation is not null)
         {
             await Start(Xdr, "txBody").ConfigureAwait(false); await Start(A, "bodyPr").ConfigureAwait(false);
             await Number("lIns", paint.Left ?? 0).ConfigureAwait(false); await Number("rIns", paint.Right ?? 0).ConfigureAwait(false);
@@ -50,10 +51,18 @@ internal static class XlsxShapeWriter
             await End().ConfigureAwait(false); await Start(A, "lstStyle").ConfigureAwait(false); await Start(A, "defPPr").ConfigureAwait(false);
             if (shape.DefaultRightToLeft is { } defaults) { await Attr("rtl", defaults ? "1" : "0").ConfigureAwait(false); }
             if (shape.DefaultAlignment is { } alignment) { await Attr("algn", Alignment(alignment, shape.DefaultRightToLeft == true)).ConfigureAwait(false); }
+            await Punctuation(shape.DefaultHangingPunctuation).ConfigureAwait(false);
             await Font("defRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
             if (shape.Paragraphs.Count == 0)
             {
-                await Start(A, "p").ConfigureAwait(false); await Font("endParaRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
+                await Start(A, "p").ConfigureAwait(false);
+                if (shape.DefaultHangingPunctuation is { } hanging)
+                {
+                    await Start(A, "pPr").ConfigureAwait(false);
+                    await Punctuation(hanging).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+                await Font("endParaRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
             }
             var previous = TextScript.Latin;
             foreach (var paragraph in shape.Paragraphs)
@@ -62,6 +71,7 @@ internal static class XlsxShapeWriter
                 await Start(A, "p").ConfigureAwait(false); await Start(A, "pPr").ConfigureAwait(false);
                 await Attr("algn", Alignment(paragraph.Alignment, paragraph.Direction == OdfWritingMode.RightToLeft)).ConfigureAwait(false);
                 if (paragraph.Direction is { } paragraphMode) { await Attr("rtl", paragraphMode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false); }
+                await Punctuation(paragraph.HangingPunctuation).ConfigureAwait(false);
                 await Font("defRPr", paragraph.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
                 if (paragraph.Runs.Count == 0) { await Text(0, paragraph.Text.Length, paragraph.Font).ConfigureAwait(false); }
                 else
@@ -102,6 +112,7 @@ internal static class XlsxShapeWriter
         Task Start(string ns, string name) => writer.WriteStartElementAsync(ns == A ? "a" : "xdr", name, ns);
         Task End() => writer.WriteEndElementAsync();
         Task Attr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
+        Task Punctuation(bool? hanging) => hanging is null ? Task.CompletedTask : Attr("hangingPunct", hanging.Value ? "1" : "0");
         Task Number(string name, long value) => Attr(name, value.ToString(CultureInfo.InvariantCulture));
         async Task PartialEllipse(DrawingArc arc)
         {

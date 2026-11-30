@@ -27,6 +27,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var basePatch = styles.Layout(StyleFamily.Paragraph, r.GetAttribute("text-style-name", Draw));
         if (graphic.Direction is not null || graphic.AutomaticDirection == true || basePatch.Direction is not null || basePatch.AutomaticDirection == true)
         { context.Unsupported("Annotation writing direction has no qualified native mapping; the note's text and geometry are retained."); }
+        var punctuationReported = false;
+        CheckPunctuation(graphic.HangingPunctuation ?? basePatch.HangingPunctuation);
         xml.CheckAttributes((Office, "display"), (Office, "name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"),
             (Draw, "style-name"), (Draw, "text-style-name"));
         var text = new CellTextBuilder(scratch, context, 32767);
@@ -67,6 +69,13 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         }
         comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), visible, x, y, width, height, alignment ?? "Left")
         { Shadow = graphic.Shape.Shadow.Resolve(context) }, column, row, columns, rows);
+
+        void CheckPunctuation(bool? hanging)
+        {
+            if (punctuationReported || hanging is null) { return; }
+            context.Unsupported("Hanging punctuation in annotations has no qualified native mapping; the note's text and geometry are retained.");
+            punctuationReported = true;
+        }
 
         decimal? Length(string name, bool negative)
         {
@@ -112,6 +121,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             var paragraph = name is null ? new StylePatch() : styles.Layout(StyleFamily.Paragraph, name);
             if (paragraph.Direction is not null || paragraph.AutomaticDirection == true)
             { context.Unsupported("Annotation paragraph direction has no qualified native mapping; the note's text is retained."); }
+            CheckPunctuation(paragraph.HangingPunctuation);
             var horizontal = paragraph.Horizontal ?? basePatch.Horizontal ?? "left";
             var native = horizontal switch { "left" => "Left", "right" => "Right", "center" => "Center", _ => "Left" };
             if (horizontal == "justify") { context.Unsupported("Justified note paragraphs have no qualified mapping; left alignment is used."); }

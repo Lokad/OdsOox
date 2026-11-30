@@ -45,6 +45,7 @@ internal sealed record StylePatch
     public bool? TableVisible { get; init; }
     public string? TabColor { get; init; }
     public bool? AutomaticDirection { get; init; }
+    public bool? HangingPunctuation { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
     public PrintStart? PrintStart { get; init; }
@@ -67,6 +68,7 @@ internal sealed record StylePatch
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
         BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter,
         Direction = child.Direction ?? Direction, AutomaticDirection = child.AutomaticDirection ?? AutomaticDirection,
+        HangingPunctuation = child.HangingPunctuation ?? HangingPunctuation,
         TableVisible = child.TableVisible ?? TableVisible, TabColor = child.TabColor ?? TabColor,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,

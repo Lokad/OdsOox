@@ -9,8 +9,10 @@ internal sealed record SpreadsheetShapeContent(string Preset, long? CornerRadius
     public OdfWritingMode? Direction { get; init; }
     public bool? DefaultRightToLeft { get; init; }
     public string? DefaultAlignment { get; init; }
+    public bool? DefaultHangingPunctuation { get; init; }
 }
 internal sealed record DrawingParagraph(string Text, string Alignment, FontSet Font, IReadOnlyList<TextRun> Runs)
 {
     public OdfWritingMode? Direction { get; init; }
+    public bool? HangingPunctuation { get; init; }
 }

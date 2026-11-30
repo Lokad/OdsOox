@@ -15,7 +15,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     private const int MaxText = 32_767;
     private bool nativeErrors;
     private bool pageRightToLeft;
-    private bool cellParagraphDirectionReported;
+    private bool cellParagraphLayoutChecked;
 
     public async Task ConvertAsync()
     {
@@ -536,10 +536,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     {
         text.BeginParagraph();
         var defaults = styles.Layout(StyleFamily.Paragraph, null);
-        if (!cellParagraphDirectionReported && (defaults.Direction is not null || defaults.AutomaticDirection == true || defaults.Horizontal is "start" or "end"))
+        if (!cellParagraphLayoutChecked)
         {
-            context.Unsupported("Paragraph direction on worksheet cell text has no qualified mapping; the cell's existing reading order is retained.");
-            cellParagraphDirectionReported = true;
+            if (defaults.Direction is not null || defaults.AutomaticDirection == true || defaults.Horizontal is "start" or "end")
+            { context.Unsupported("Paragraph direction on worksheet cell text has no qualified mapping; the cell's existing reading order is retained."); }
+            if (defaults.HangingPunctuation is not null)
+            { context.Unsupported("Hanging punctuation in worksheet cell text has no qualified mapping; the cell text is retained."); }
+            cellParagraphLayoutChecked = true;
         }
         xml.CheckAttributes();
         if (xml.Reader.IsEmptyElement) { return; }

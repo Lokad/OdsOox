@@ -480,6 +480,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var graphic = styles.Declared(StyleFamily.Graphic, graphicStyle);
             var defaultDirection = declared.Direction ?? graphic.Direction ?? defaults.Direction ?? style.Direction;
             var automaticDirection = declared.AutomaticDirection ?? graphic.AutomaticDirection ?? defaults.AutomaticDirection ?? style.AutomaticDirection;
+            var hangingPunctuation = declared.HangingPunctuation ?? style.HangingPunctuation ?? defaults.HangingPunctuation;
             var automaticDirectionReported = false;
             var depth = r.Depth;
             if (!r.IsEmptyElement)
@@ -523,7 +524,11 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             automaticDirectionReported = true;
                         }
                         paragraphs.Add(new(text.RetainText(), paragraph.Horizontal ?? style.Horizontal ?? ((localDirection.Direction ?? defaultDirection) is null ? "left" : "start"),
-                            styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)), text.RetainRuns()) { Direction = localDirection.Direction ?? defaultDirection });
+                            styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)), text.RetainRuns())
+                        {
+                            Direction = localDirection.Direction ?? defaultDirection,
+                            HangingPunctuation = localDirection.HangingPunctuation ?? hangingPunctuation
+                        });
                     }
                     else if (r.NodeType == XmlNodeType.Element)
                     { context.Unsupported("This drawing child and its content have no native shape mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -573,6 +578,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             return new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs)
                 {
                     Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
+                    DefaultHangingPunctuation = hangingPunctuation,
                     DefaultAlignment = paragraphs.Count == 0 && (defaultDirection is not null || textBox
                         && (declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal) is not null)
                         ? declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal ?? "start" : null

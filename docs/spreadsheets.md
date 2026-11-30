@@ -983,9 +983,11 @@ guides retain resizing in Excel and can render differently in Calc.
 
 Shape labels keep styled paragraphs, supported script fonts, spaces, tabs,
 breaks, alignment and insets. `fo:wrap-option` inherits and resets, including
-in empty shapes. Calc can drop this setting on save. Automatic text color
-needs diagnosed fixed-color fallback. Elliptical corners, text links and
-other layout or paint effects remain unsupported.
+in empty shapes. Graphic and paragraph styles preserve `style:punctuation-wrap`
+for labels and empty text insertion. Cell text, notes and print stories need
+loss permission for this policy. Calc can drop text wrapping on save. Automatic
+text color needs diagnosed fixed-color fallback. Elliptical corners, text links
+and other layout or paint effects require loss permission.
 
 Partial ellipses use editable open arcs, chords or sectors with both angles
 explicit in degrees, grads or radians. Missing angles require omission of

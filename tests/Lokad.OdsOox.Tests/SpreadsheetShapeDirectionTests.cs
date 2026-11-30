@@ -194,6 +194,7 @@ public sealed class ShapeDirectionConversionTests
 
     [Theory]
     [InlineData("writing-mode-automatic", "true")] [InlineData("writing-mode", "lr-tb")]
+    [InlineData("punctuation-wrap", "simple")]
     public async Task RecognizedParagraphPoliciesUsedOutsideShapesKeepTheirLossDiagnostic(string attribute, string value)
     {
         var common = "<office:styles><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:" + attribute + "=\"" + value + "\"/></style:default-style></office:styles>";

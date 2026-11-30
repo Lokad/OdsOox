@@ -248,6 +248,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 }
                 else if (property == "paragraph-properties" && family is StyleFamily.Paragraph or StyleFamily.Graphic && ns == Style && name == "writing-mode-automatic")
                 { patch = patch with { AutomaticDirection = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
+                else if (property == "paragraph-properties" && family is StyleFamily.Paragraph or StyleFamily.Graphic && ns == Style && name == "punctuation-wrap")
+                { patch = patch with { HangingPunctuation = Choice(value, "hanging", "simple") }; }
                 else if (property == "paragraph-properties" && ns == Fo && name == "text-align")
                 {
                     patch = patch with { Horizontal = family is StyleFamily.Paragraph or StyleFamily.Graphic
