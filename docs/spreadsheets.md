@@ -848,17 +848,18 @@ can count them twice.
 | --- | --- |
 | `MATCH`, `VLOOKUP`, `HLOOKUP` | Exact mode with `0`, `FALSE()`, or an empty final slot over bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings support live scalar keys. Regex settings support authored patterns and choices among them. |
 | Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Numeric and logical scalar keys over bounded sorted numeric ranges. `MATCH` truncates literal modes toward zero. Mode `1` and omission use ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` accept `TRUE()`, nonzero numeric literals, or omission for ascending order. |
-| `LOOKUP` | Numeric and logical scalar keys over bounded ascending ranges or fixed range names. Square and tall tables search the first column. Wide tables search the first row. An omitted result uses the opposite edge. An empty third argument supplies a single zero. Explicit result vectors can extend within the sheet. |
+| `LOOKUP` | Numeric and logical scalar keys over bounded ascending ranges. Square and tall tables search the first column. Wide tables search the first row. An omitted result uses the opposite edge. An empty third argument supplies a single zero. Explicit result vectors can extend within the sheet. |
 | Editable legacy lookup modes | Scalar mode cells, fixed single-cell names and scalar expressions with numeric or logical keys. Modes accept numeric text and Boolean spellings. `MATCH` truncates the mode toward zero. |
 | `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
 | `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes support forward, reverse and binary search. Wildcard and regular expression modes support forward and reverse search. Binary search needs sorted keys. |
 
-Search vectors and return ranges accept names defined as bounded absolute cell
-ranges. Worksheet-local names shadow workbook names. A sheet-qualified name must
-be declared on that sheet. Named `LOOKUP` results use volatile `OFFSET` to
-follow changes to the name's sheet, orientation and length. `XMATCH` and
-`XLOOKUP` accept names bound to one fixed cell as keys or fallbacks. A blank
-key cell searches for empty text. An omitted `XLOOKUP` key searches for blank cells.
+Lookup tables, search vectors and return ranges accept bounded absolute range
+names. Worksheet names shadow workbook names. A sheet-qualified name resolves
+on that sheet. `VLOOKUP` and `HLOOKUP` use the table's current dimensions to
+check result indexes. `MATCH` needs a row or column after edits. Explicit named
+`LOOKUP` results use volatile `OFFSET` to follow changes to the range.
+`XMATCH` and `XLOOKUP` accept fixed single-cell names for keys and fallbacks.
+A blank key cell searches for empty text. An omitted `XLOOKUP` key searches for blank cells.
 
 Wildcard keys can change after conversion. Regular expression lookup needs an
 authored pattern or a choice among authored patterns. Patterns match whole

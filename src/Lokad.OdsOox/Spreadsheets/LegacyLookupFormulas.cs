@@ -28,7 +28,7 @@ internal sealed partial class OpenFormula
             || HasThreeDimensionalMatrixOperand(keyArgument))
         { return UnsupportedReference("LOOKUP requires a numeric or logical scalar key."); }
 
-        var source = ReadRange(call.Arguments[1], "LOOKUP requires a bounded search range.");
+        var source = ReadLegacyLookupRange(call.Arguments[1], call.Name, "LOOKUP requires a bounded search range.");
         if (source is null) { return null; }
         var (table, search, area) = source.Value;
         var horizontal = search.Columns > search.Rows;
@@ -42,7 +42,7 @@ internal sealed partial class OpenFormula
         var extendResult = false;
         if (explicitResult)
         {
-            var destination = ReadRange(call.Arguments[2], "LOOKUP requires a bounded result vector.");
+            var destination = ReadLegacyLookupRange(call.Arguments[2], call.Name, "LOOKUP requires a bounded result vector.");
             if (destination is null) { return null; }
             var (resultText, bounds, directResult) = destination.Value;
             if (bounds.Rows != 1 && bounds.Columns != 1)
@@ -89,25 +89,6 @@ internal sealed partial class OpenFormula
         };
         return Finish(value, native);
 
-        (string Text, LookupRangeBounds Bounds, FormulaArea? Direct)? ReadRange((int Start, int End) argument, string unbounded)
-        {
-            var (start, end) = Unwrap(argument);
-            if (end == start + 1 && tokens[start] is { DefinedName: true } name)
-            {
-                if (lookupNames.ResolveBounds(name.Text, context.Sheet) is { } bounds) { return (name.Text, bounds, null); }
-                UnsupportedReference("A LOOKUP name requires a fixed cell range in its visible scope.");
-                return null;
-            }
-            var range = StaticArea(argument);
-            if (range is not { } sourceRange) { return null; }
-            var (text, reference) = sourceRange;
-            if (reference.First.Shape != 0)
-            { UnsupportedReference(unbounded); return null; }
-            return (text, new(Math.Abs(reference.First.Row - reference.Last.Row) + 1,
-                Math.Abs(reference.First.Column - reference.Last.Column) + 1,
-                Math.Min(reference.First.Row, reference.Last.Row), Math.Min(reference.First.Column, reference.Last.Column)), reference);
-        }
-
         string SelectResult()
         {
             if (emptyResult) { return $"IF({position}=1,0,NA())"; }
@@ -153,6 +134,25 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private (string Text, LookupRangeBounds Bounds, FormulaArea? Direct)? ReadLegacyLookupRange(
+        (int Start, int End) argument, string function, string unbounded)
+    {
+        var (start, end) = Unwrap(argument);
+        if (end == start + 1 && tokens[start] is { DefinedName: true } name)
+        {
+            if (lookupNames.ResolveBounds(name.Text, context.Sheet) is { } bounds) { return (name.Text, bounds, null); }
+            UnsupportedReference($"A {function} name requires a fixed cell range in its visible scope.");
+            return null;
+        }
+        var range = StaticArea(argument);
+        if (range is not { } source) { return null; }
+        var (text, reference) = source;
+        if (reference.First.Shape != 0) { UnsupportedReference(unbounded); return null; }
+        return (text, new(Math.Abs(reference.First.Row - reference.Last.Row) + 1,
+            Math.Abs(reference.First.Column - reference.Last.Column) + 1,
+            Math.Min(reference.First.Row, reference.Last.Row), Math.Min(reference.First.Column, reference.Last.Column)), reference);
+    }
+
     private string CompileLookupSum(MappedCall call)
     {
         return "SUM(" + string.Join(',', call.Arguments.Select(Operand)) + ")";
@@ -164,7 +164,7 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string? CompileLiveLegacyLookup(MappedCall call, string table, string vector, bool horizontal, int extent, int? direction)
+    private string? CompileLiveLegacyLookup(MappedCall call, string table, string vector, bool horizontal, int extent, int? direction, bool namedTable)
     {
         if (!ScalarOperand(call.Arguments[0]))
         { return UnsupportedReference("A live lookup key requires a scalar value or a fixed single cell."); }
@@ -175,6 +175,7 @@ internal sealed partial class OpenFormula
         var key = Argument(call.Arguments[0]);
         var index = match ? "" : Argument(call.Arguments[2]);
         var consumer = InnermostMappedCall()?.Name;
+        var dimension = namedTable ? (horizontal ? $"ROWS({table})" : $"COLUMNS({table})") : Dimension(extent);
         if (direction != 0) { return CompileNumericModes(); }
         var knownIndex = !match && TryNumericLiteral(call.Arguments[2], out var number) ? number : (double?)null;
         if (knownIndex is { } literal && (literal < 1 || Math.Floor(literal) > extent))
@@ -182,8 +183,9 @@ internal sealed partial class OpenFormula
 
         var (start, end) = Unwrap(call.Arguments[0]);
         var reduction = IsLookupReduction(start, end);
+        var numericLiteral = namedTable && (TrySignedNumericLiteral(call.Arguments[0], out _) || key is "TRUE()" or "FALSE()");
         LookupRegex? regex = null;
-        if (MatchingSyntax == FormulaMatchSyntax.RegularExpression && !reduction)
+        if (MatchingSyntax == FormulaMatchSyntax.RegularExpression && !reduction && !numericLiteral)
         {
             regex = ReadLookupRegex(call.Arguments[0]);
             if (regex is null) { return null; }
@@ -194,7 +196,7 @@ internal sealed partial class OpenFormula
         var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
         if (regex is not null) { return CompileRegularExpression(regex); }
         var calc = Native(key);
-        if (!wildcard || reduction)
+        if ((!wildcard || reduction) && !numericLiteral)
         {
             var calcScope = new LetScope(prefix, false);
             var operand = calcScope.Bind("key", keyValue);
@@ -205,10 +207,18 @@ internal sealed partial class OpenFormula
         var scope = new LetScope(prefix, false);
         var value = scope.Bind("key", ExcelOperand(call.Arguments[0], keyValue));
         var sequence = $"_xlfn.SEQUENCE(ROWS({vector}),COLUMNS({vector}),1,1)";
-        var numeric = NumericLookupPosition(null, value + "*1", vector, sequence, 0, 1, lookup: false);
-        var text = PatternLookupPosition(value, vector, sequence, wildcard ? 2 : 0, 1, lookup: false, null, "1", excelOnly: true);
-        var position = $"IF(ISERROR({value}),{value},IF(OR(ISNUMBER({value}),ISLOGICAL({value})),{numeric},{text}))";
-        if (match) { return Render(position, calc); }
+        var candidate = NumericLookupPosition(null, value + "*1", vector, sequence, 0, 1, lookup: false);
+        if (!numericLiteral)
+        {
+            var text = PatternLookupPosition(value, vector, sequence, wildcard ? 2 : 0, 1, lookup: false, null, "1", excelOnly: true);
+            candidate = $"IF(ISERROR({value}),{value},IF(OR(ISNUMBER({value}),ISLOGICAL({value})),{candidate},{text}))";
+        }
+        var position = GuardMatch(candidate);
+        if (match)
+        {
+            if (namedTable && consumer == "TYPE") { call.LookupQuery = Render($"IF(ISERROR({position}),16,1)", $"TYPE({calc})"); }
+            return Render(position, calc);
+        }
 
         var resultIndex = knownIndex is { } fixedIndex ? Dimension((int)Math.Floor(fixedIndex))
             : scope.Bind("index", $"INT({ExcelOperand(call.Arguments[2], index)})");
@@ -237,6 +247,7 @@ internal sealed partial class OpenFormula
             var editable = direction is null;
             if (editable && (!ScalarOperand(call.Arguments[^1]) || ExplicitModeReferenceOperator()))
             { return UnsupportedReference("An editable lookup mode requires a scalar value or a fixed single cell."); }
+            var keyFirst = namedTable && !editable;
             var bindings = new LetScope(CalendarPrefix(call, "_xlpm.lkp.", true), false);
             var excelKey = ExcelOperand(keyArgument, key);
             var number = bindings.Bind("key", excelKey, excelKey == key ? GeneratedLetOperand(keyArgument) ?? GeneratedLetArithmetic(keyArgument) : null);
@@ -246,7 +257,7 @@ internal sealed partial class OpenFormula
             var inspected = frames.Exists(static frame => frame.Mapped is { Name: "IFNA", Arguments.Count: 0 })
                 || editable && call.LookupKeyErrorInspected;
             var guardKey = !inspected && !TrySignedNumericLiteral(keyArgument, out _) && key is not ("TRUE()" or "FALSE()");
-            var position = BindLegacyNumericPosition(bindings, number, vector, direction < 0, choice, inspected);
+            var position = GuardMatch(BindLegacyNumericPosition(bindings, number, vector, direction < 0, choice, inspected));
             if (match)
             {
                 if (guardKey) { calc = $"IF({CalcKeyFailed()},{key},{calc})"; }
@@ -262,7 +273,7 @@ internal sealed partial class OpenFormula
             var selectedIndex = fixedIndex ? Dimension((int)value) : BindIndex(out rawIndex);
             var selected = SelectCell(selectedIndex, position);
             var result = NumericLogicals(selected);
-            if (guardKey) { calc = $"IF({CalcKeyFailed()},{(fixedIndex ? key : CalcIndexFailure(calc))},{calc})"; }
+            if (guardKey) { calc = $"IF({CalcKeyFailed()},{(fixedIndex || keyFirst ? key : CalcIndexFailure(calc))},{calc})"; }
             call.LegacyLookupDisplay = Finish(WithinIndex($"IF(ISBLANK({selected}),\"\",{result})", "#VALUE!", propagate: true), calc);
             call.LookupQuery = consumer switch
             {
@@ -305,16 +316,22 @@ internal sealed partial class OpenFormula
                 var expression = ExcelOperand(indexArgument, index);
                 raw = bindings.Bind("idx", expression, expression == index ? GeneratedLetOperand(indexArgument) ?? GeneratedLetArithmetic(indexArgument) : null);
                 var coerced = bindings.Bind("num", $"IFERROR({raw}*1,0)");
-                var bounded = bindings.Bind("bounded", $"IF(AND({coerced}>0,{coerced}<{Dimension(extent + 1)}),{coerced},0)");
+                var limit = namedTable ? $"({dimension}+1)" : Dimension(extent + 1);
+                var bounded = bindings.Bind("bounded", $"IF(AND({coerced}>0,{coerced}<{limit}),{coerced},0)");
                 return BindApproximateFloorOfBoundedMagnitude(bindings, "ix.", bounded);
             }
 
             string WithinIndex(string expression, string failed, bool propagate)
             {
                 var bounded = expression;
-                if (!fixedIndex) { bounded = $"IF(AND({selectedIndex}>=1,{selectedIndex}<={Dimension(extent)}),{expression},{failed})"; }
+                if (!fixedIndex || namedTable) { bounded = $"IF(AND({selectedIndex}>=1,{selectedIndex}<={dimension}),{expression},{failed})"; }
                 if (choice is not null) { bounded = $"IF(ISERROR({choice}),{(propagate ? choice : failed)},{bounded})"; }
-                return !fixedIndex && propagate ? $"IF(ISERROR({rawIndex}),{rawIndex},{bounded})" : bounded;
+                if (!fixedIndex && propagate) { bounded = $"IF(ISERROR({rawIndex}),{rawIndex},{bounded})"; }
+                if (!namedTable || !guardKey || !propagate || !fixedIndex && !keyFirst) { return bounded; }
+                // With a valid lookup mode, a failed key can take precedence over the edited table's index.
+                var keyError = $"ISERROR({number})";
+                if (choice is not null) { keyError = $"AND(NOT(ISERROR({choice})),{keyError})"; }
+                return $"IF({keyError},{number},{bounded})";
             }
 
             string CalcIndexFailure(string native)
@@ -323,7 +340,7 @@ internal sealed partial class OpenFormula
                 var raw = failure.Bind("idx", index, GeneratedLetOperand(indexArgument) ?? GeneratedLetArithmetic(indexArgument));
                 var ordinal = failure.Bind("ord", $"INT({raw})");
                 // Calc checks the result index before propagating a failed key.
-                var valid = $"IFERROR(AND({ordinal}>=1,{ordinal}<={Dimension(extent)}),FALSE())";
+                var valid = $"IFERROR(AND({ordinal}>=1,{ordinal}<={dimension}),FALSE())";
                 return failure.Finish($"IF(ISERROR({raw}),{raw},IF({valid},{key},{native}))", logical: false, out _);
             }
 
@@ -349,7 +366,7 @@ internal sealed partial class OpenFormula
             var parameterError = !pattern.Source.Literal && (pattern.Source.UsesErrorHandler
                 || frames.Exists(static frame => frame.Mapped is { Name: "IFNA", Arguments.Count: 0 }));
             var error = parameterError ? $"IF({calcMode},MATCH(0,{{1,2;3,4}},0),#VALUE!)" : operand;
-            var position = $"IF(ISERROR({operand}),{error},IF({calcMode},{native},{excel}))";
+            var position = $"IF(ISERROR({operand}),{error},IF({calcMode},{native},{GuardMatch(excel)}))";
             if (match)
             {
                 if (consumer == "TYPE") { call.LookupQuery = Finish($"TYPE({position})"); }
@@ -383,8 +400,10 @@ internal sealed partial class OpenFormula
         string SelectCell(string resultIndex, string ordinal)
             => horizontal ? $"INDEX({table},{resultIndex},{ordinal})" : $"INDEX({table},{ordinal},{resultIndex})";
 
-        string Bounds(string resultIndex, string expression) => knownIndex is not null ? expression
-            : $"IF(AND({resultIndex}>=1,{resultIndex}<={Dimension(extent)}),{expression},CHOOSE(0,1))";
+        string Bounds(string resultIndex, string expression) => knownIndex is not null && !namedTable ? expression
+            : $"IF(AND({resultIndex}>=1,{resultIndex}<={dimension}),{expression},CHOOSE(0,1))";
+
+        string GuardMatch(string expression) => match && namedTable ? $"IF(AND(ROWS({table})>1,COLUMNS({table})>1),#VALUE!,{expression})" : expression;
 
         string Render(string expression, string calcExpression)
         {

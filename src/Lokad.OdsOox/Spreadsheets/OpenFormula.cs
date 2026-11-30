@@ -632,11 +632,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 operand = true;
                 continue;
             }
-            var vectorLookupRange = InnermostMappedCall() is { Name: "LOOKUP", Arguments.Count: 1 or 2 };
-            var lookup = vectorLookupRange ? null : ExtendedLookupCall();
+            var legacyLookupRange = InnermostMappedCall() is { Name: "LOOKUP", Arguments.Count: 1 or 2 }
+                or { Name: "MATCH" or "VLOOKUP" or "HLOOKUP", Arguments.Count: 1 };
+            var lookup = legacyLookupRange ? null : ExtendedLookupCall();
             var lookupValue = lookup is { Arguments.Count: 0 } or { Name: XLookup, Arguments.Count: 3 };
             if (sheet is null && !explicitName && identifier.LastIndexOf('.') is var qualifier && qualifier > 0
-                && (vectorLookupRange || lookup is not null && (lookupValue || IsExtendedLookupVector(lookup))))
+                && (legacyLookupRange || lookup is not null && (lookupValue || IsExtendedLookupVector(lookup))))
             {
                 // Calc saves cross-sheet named operands as Sheet.Name when the sheet needs no quotes.
                 var sheetName = identifier[..qualifier];

@@ -552,6 +552,45 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
     }
 
     [Fact]
+    public async Task LegacyLookupsUseScopedNamesAndCurrentTableDimensions()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Matrix">
+              <table:table-row>
+                <table:table-cell table:formula="of:=MATCH(2;ScopedKeys)"/>
+                <table:table-cell table:formula="of:=VLOOKUP(2;Inputs.OwnBank;2;0)"/>
+                <table:table-cell table:formula="of:=HLOOKUP(2;ScopedBank;[.D2])"/>
+                <table:table-cell table:formula="of:=TYPE(MATCH(2;ScopedKeys;0))"/>
+              </table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="ScopedKeys" table:cell-range-address="$Inputs.$A$1:.$B$1"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Inputs">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="OwnBank" table:cell-range-address="$Inputs.$A$1:.$B$4"/>
+              </table:named-expressions>
+            </table:table>
+            <table:named-expressions>
+              <table:named-range table:name="ScopedKeys" table:cell-range-address="$Inputs.$A$1:.$B$4"/>
+              <table:named-range table:name="ScopedBank" table:cell-range-address="$Inputs.$A$1:.$D$4"/>
+            </table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formulas = SpreadsheetFormulaTests.Cells(zip).Select(c => c.Element(S + "f")?.Value).ToArray();
+        Assert.Equal(4, formulas.Length);
+        Assert.Contains("MATCH(2,ScopedKeys,1)", formulas[0], StringComparison.Ordinal);
+        Assert.Contains("ROWS(ScopedKeys)>1,COLUMNS(ScopedKeys)>1", formulas[0], StringComparison.Ordinal);
+        Assert.Contains("INDEX('Inputs'!OwnBank,0,1)", formulas[1], StringComparison.Ordinal);
+        Assert.Contains("COLUMNS('Inputs'!OwnBank)", formulas[1], StringComparison.Ordinal);
+        Assert.Contains("INDEX(ScopedBank,1,0)", formulas[2], StringComparison.Ordinal);
+        Assert.Contains("ROWS(ScopedBank)", formulas[2], StringComparison.Ordinal);
+        Assert.Contains("TYPE(MATCH(2,ScopedKeys,0))", formulas[3], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task LookupReportsAnUnqualifiedLocalNameThatShadowsAFixedGlobalRange()
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })

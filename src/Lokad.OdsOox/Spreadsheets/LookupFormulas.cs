@@ -457,21 +457,17 @@ internal sealed partial class OpenFormula
         }
         if (namedDefinition)
         { return UnsupportedReference("Array lookup expressions in named definitions have no implemented mapping."); }
-        var source = StaticArea(call.Arguments[1]);
+        var source = ReadLegacyLookupRange(call.Arguments[1], call.Name, "Lookup arrays currently require bounded cell rectangles.");
         if (source is null) { return null; }
-        var (table, area) = source.Value;
-        if (area.First.Shape != 0)
-        { return UnsupportedReference("Lookup arrays currently require bounded cell rectangles."); }
-        var left = Math.Min(area.First.Column, area.Last.Column);
-        var right = Math.Max(area.First.Column, area.Last.Column);
-        var top = Math.Min(area.First.Row, area.Last.Row);
-        var bottom = Math.Max(area.First.Row, area.Last.Row);
-        if (match && left != right && top != bottom)
+        var (table, bounds, area) = source.Value;
+        if (match && bounds.Rows != 1 && bounds.Columns != 1)
         { return UnsupportedReference("MATCH requires one row or column."); }
-        var horizontal = match ? top == bottom : call.Name == "HLOOKUP";
-        var vector = match ? table : LegacyLookupEdge(area, horizontal, lastEdge: false);
-        var extent = horizontal ? bottom - top + 1 : right - left + 1;
-        if (direction != 0) { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent, direction); }
+        var horizontal = match ? bounds.Rows == 1 : call.Name == "HLOOKUP";
+        var vector = match ? table : area is { } directArea ? LegacyLookupEdge(directArea, horizontal, lastEdge: false)
+            : horizontal ? $"INDEX({table},1,0)" : $"INDEX({table},0,1)";
+        var extent = horizontal ? bounds.Rows : bounds.Columns;
+        if (direction != 0 || area is null)
+        { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent, direction, namedTable: area is null); }
         var key = Argument(call.Arguments[0]);
         string predicate; var predicateDepth = 2;
         if (key is "TRUE()" or "FALSE()" || TryNumericLiteral(call.Arguments[0], out _))
@@ -484,13 +480,13 @@ internal sealed partial class OpenFormula
             var text = RegexLiteral(call.Arguments[0]);
             if (text is null || MatchingSyntax == FormulaMatchSyntax.RegularExpression
                 && (text.Length == 0 || NeedsRegularExpressionLookup(text)))
-            { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent, 0); }
+            { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent, 0, namedTable: false); }
             var textPredicate = MatchingPredicate(vector, text, true, out predicateDepth);
             if (textPredicate is null) { return null; }
             predicate = textPredicate;
         }
         // Excel does not treat a computed scalar as MATCH's lookup array.
-        var single = horizontal ? left == right : top == bottom;
+        var single = horizontal ? bounds.Columns == 1 : bounds.Rows == 1;
         var position = single ? "IF(" + predicate + ",1,NA())" : "MATCH(1," + predicate + ",0)";
         var depth = predicateDepth + (match ? 1 : 2);
         if (functions + depth > 64) { Limit("A translated lookup exceeds the XLSX 64-function nesting bound."); }
