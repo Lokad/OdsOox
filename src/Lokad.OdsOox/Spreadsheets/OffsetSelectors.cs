@@ -393,7 +393,13 @@ internal sealed partial class OpenFormula
 
     private string? NativeCalcSelector(MappedCall call)
     {
-        var normal = call.Name == "NORMDIST";
+        var normalFunction = call.Name switch
+        {
+            "NORMDIST" or "COM.MICROSOFT.NORM.DIST" => "_xlfn.NORM.DIST",
+            "LEGACY.NORMSDIST" or "COM.MICROSOFT.NORM.S.DIST" => "_xlfn.NORM.S.DIST",
+            "LEGACY.NORMSINV" or "COM.MICROSOFT.NORM.S.INV" => "_xlfn.NORM.S.INV",
+            _ => null
+        };
         var inverse = call.Name is "NORMINV" or "COM.MICROSOFT.NORM.INV";
         var lognormalArity = call.Name switch
         {
@@ -401,20 +407,27 @@ internal sealed partial class OpenFormula
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => 3,
             _ => 0
         };
-        if (!normal && !inverse && lognormalArity == 0 && !ComposesNativeArguments(call.Name)
+        if (normalFunction is null && !inverse && lognormalArity == 0 && !ComposesNativeArguments(call.Name)
             && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
-        var operands = new string[lognormalArity != 0 ? lognormalArity : normal ? 4 : call.Arguments.Count];
+        var arity = normalFunction switch
+        {
+            "_xlfn.NORM.DIST" => 4,
+            "_xlfn.NORM.S.DIST" => 2,
+            _ => lognormalArity != 0 ? lognormalArity : call.Arguments.Count
+        };
+        var operands = new string[arity];
         for (var index = 0; index < call.Arguments.Count; index++)
         {
             if (CalcSelectorArgument(call.Arguments[index]) is not { } argument) { return null; }
             operands[index] = argument;
         }
         if (lognormalArity != 0) { return CalcLognormalSelector(operands, call.Arguments.Count); }
-        if (normal)
+        if (normalFunction is "_xlfn.NORM.DIST" or "_xlfn.NORM.S.DIST")
         {
             // XLSX requires the cumulative argument. OpenFormula also distinguishes an empty slot.
-            if (call.Arguments.Count == 3) { operands[3] = "TRUE()"; }
-            else if (operands[3].Length == 0) { operands[3] = "FALSE()"; }
+            var cumulative = arity - 1;
+            if (call.Arguments.Count == cumulative) { operands[cumulative] = "TRUE()"; }
+            else if (operands[cumulative].Length == 0) { operands[cumulative] = "FALSE()"; }
         }
         if (inverse)
         {
@@ -427,7 +440,7 @@ internal sealed partial class OpenFormula
             // A deviation above one keeps the scaled mean finite. Keep the native error if scaling also fails.
             return $"IFERROR({native},IFERROR(IF({deviation}*1>1,{scaled},NA()),{native}))";
         }
-        return NativeCall(normal ? "_xlfn.NORM.DIST" : call.Name, operands);
+        return NativeCall(normalFunction ?? call.Name, operands);
     }
 
     private string? CalcSelectorArgument((int Start, int End) argument)

@@ -78,6 +78,23 @@ public sealed class DatabaseNamedRangeTests
             + "+_xlfn.NORM.DIST(INDIRECT(\"R1C9\",FALSE()),0,1,FALSE())", definition.Value, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("LEGACY.NORMSDIST([.$H$1])", "NORM.S.DIST", ",TRUE()")]
+    [InlineData("COM.MICROSOFT.NORM.S.DIST([.$H$1];[.$I$1])", "NORM.S.DIST", ",INDIRECT(\"R1C9\",FALSE())")]
+    [InlineData("COM.MICROSOFT.NORM.S.DIST([.$H$1];)", "NORM.S.DIST", ",FALSE()")]
+    [InlineData("LEGACY.NORMSINV([.$H$1])", "NORM.S.INV", "")]
+    [InlineData("COM.MICROSOFT.NORM.S.INV([.$H$1])", "NORM.S.INV", "")]
+    [InlineData("COM.MICROSOFT.NORM.DIST([.$H$1];0;1;[.$I$1])", "NORM.DIST", ",0,1,INDIRECT(\"R1C9\",FALSE())")]
+    public async Task NamedCallerNormalAliasesKeepTheirArguments(string source, string function, string arguments)
+    {
+        using var input = ComputedSelector(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        Assert.Contains($"_xlfn.{function}(INDIRECT(\"R1C8\",FALSE()){arguments})", definition.Value, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task NamedCallerInversePositionPreservesTheScaledFallback()
     {
