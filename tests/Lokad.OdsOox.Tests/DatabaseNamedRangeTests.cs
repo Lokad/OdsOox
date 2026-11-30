@@ -8,6 +8,30 @@ public sealed class DatabaseNamedRangeTests
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     [Fact]
+    public async Task OffsetAnchorUsesWorkbookFallbackOnAnUnshadowedWorksheet()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:use-regular-expressions="false"/>
+            <table:table table:name="Data">
+              <table:table-row><table:table-cell table:formula="of:=DGET(OFFSET('Neutral'.Data_Window;0;0);2;[.F1:.F2])"/></table:table-row>
+              <table:named-expressions><table:named-range table:name="Data_Window" table:cell-range-address="$Data.$B$1"/></table:named-expressions>
+            </table:table>
+            <table:table table:name="Neutral"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Data_Window" table:expression="of:=OFFSET([$Data.$B$1];0;0;[$Data.$H$1];2)"/>
+            </table:named-expressions>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var alias = Assert.Single(workbook.Descendants(S + "definedName"), name => (string?)name.Attribute("hidden") == "1");
+        Assert.Equal("1", (string?)alias.Attribute("localSheetId"));
+        Assert.Equal("Data_Window", alias.Value);
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(package).SelectMany(cell => cell.Elements(S + "f"))).Value;
+        Assert.Contains("'Neutral'!" + (string?)alias.Attribute("name"), formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DatabaseOperandCanUseInlineOffsetAndAnAliasOfAComputedCriteriaRange()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

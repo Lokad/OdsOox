@@ -26,7 +26,12 @@ internal sealed partial class OpenFormula
 
         var (first, last) = Unwrap(arguments[0]);
         var name = last == first + 1 && tokens[first].DefinedName;
-        var possible = name ? new OffsetOperand(Argument(arguments[0]), null) : ReadOffsetReference(arguments[0], allowList: false);
+        var databaseOperand = InnermostMappedCall() is { } consumer && IsDatabaseFunction(consumer.Name);
+        var boundName = databaseOperand && name && (!namedDefinition || tokens[first].Text.Contains('!'))
+            ? lookupNames.BindMatchingRange(tokens[first].Text, context.Sheet,
+                bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedOffset: true) : null;
+        var possible = name ? new OffsetOperand(boundName?.Reference ?? Argument(arguments[0]), null)
+            : ReadOffsetReference(arguments[0], allowList: false);
         if (possible is not { } anchor || validationOffsetList && !(last == first + 1 && (name || tokens[first].Area is not null || tokens[first].OffsetReference)))
         { return UnsupportedReference("OFFSET requires a contiguous worksheet reference, a defined name or a reference-form INDEX, IF, CHOOSE or OFFSET anchor."); }
         if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
@@ -35,7 +40,7 @@ internal sealed partial class OpenFormula
             || arguments.Skip(3).All(static argument => argument.Start == argument.End) && IsVectorListReference(arguments[0]));
 
         var translated = new string[arguments.Count];
-        if (name && namedDefinition && !validationOffsetList)
+        if (name && namedDefinition && !validationOffsetList && boundName is null)
         { anchor = new(DeferDefinedOffsetAnchor(tokens[first].Text), null); }
         List<string> laterErrors = [];
         for (var index = translated.Length - 1; index > 0; index--)
@@ -50,9 +55,9 @@ internal sealed partial class OpenFormula
         var changesGeometry = translated[1] != "0" || translated[2] != "0"
             || translated.Length >= 4 && translated[3].Length != 0 || translated.Length == 5 && translated[4].Length != 0;
         var checkGeometry = array && changesGeometry;
-        var databaseOperand = InnermostMappedCall() is { } consumer && IsDatabaseFunction(consumer.Name);
         var computedReference = last == first + 1 && (tokens[first].OffsetReference
-            || databaseOperand && name && lookupNames.IsComputedOffset(tokens[first].Text, context.Sheet));
+            || boundName is { Bounds: null }
+            || databaseOperand && namedDefinition && name && lookupNames.IsComputedOffset(tokens[first].Text, context.Sheet));
         if ((array || databaseOperand) && !changesGeometry && computedReference)
         {
             // Zero displacement and inherited size preserve a computed reference.
