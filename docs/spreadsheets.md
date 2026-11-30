@@ -1034,6 +1034,9 @@ run, including inherited settings and span overrides. An empty insertion
 point can store one language. Conflicting insertion languages and language
 settings on cells, notes or print stories require loss permission.
 
+Automatic shape line height uses font metrics. Font-independent line
+spacing requires loss permission.
+
 Raster pictures accept standard color mode, 100% gamma, zero brightness,
 contrast and channel adjustments, and disabled inversion. Active color
 adjustments require loss permission.
