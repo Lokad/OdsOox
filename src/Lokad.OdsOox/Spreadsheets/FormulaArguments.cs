@@ -198,7 +198,8 @@ internal sealed partial class OpenFormula
         if (mayReturnReference && ReferenceSelectionConsumer() is { } selectionConsumer)
         {
             var probability = IsDistributionFunction(selectionConsumer.Name);
-            referenceTest = ConditionalReferenceTest(call, selectionConsumer.Name is "TYPE" or TextSplit || IsNumeralFunction(selectionConsumer.Name) || probability);
+            referenceTest = ConditionalReferenceTest(call, selectionConsumer.Name is "TYPE" or TextSplit
+                || IsNumeralFunction(selectionConsumer.Name) || probability || IsZTest(selectionConsumer.Name));
             if (probability && referenceTest is not null && call.Arguments.All(IsScalarTest)) { extent = (1, 1); }
         }
         var numericRadixFallback = call.Name == "IFERROR" && (expression.Contains(BaseBindingPrefix, StringComparison.Ordinal)

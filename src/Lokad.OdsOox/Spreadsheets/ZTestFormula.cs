@@ -42,6 +42,7 @@ internal sealed partial class OpenFormula
         var scope = new LetScope("", nested: true, NextCompactDistributionBinding);
         var samples = new TestSample[members.Length];
         Dictionary<string, TestSample>? spans = null;
+        List<string>? unionErrors = null;
         for (var index = 0; index < samples.Length; index++)
         {
             var (start, end, _) = members[index];
@@ -51,7 +52,13 @@ internal sealed partial class OpenFormula
                 if (!spans.TryGetValue(span, out samples[index]))
                 { spans.Add(span, samples[index] = BindZTestSheetSpan(scope, span)); }
             }
-            else { samples[index] = BindTestSample(scope, (start, end), "sample", BindZTestSampleExpression(scope, (start, end), union)); }
+            else
+            {
+                var expression = BindZTestSampleExpression(scope, (start, end), union);
+                var sample = samples[index] = BindTestSample(scope, (start, end), "sample", expression);
+                if (union is not null && BindZTestUnionError(scope, (start, end), sample, expression ?? Argument((start, end))) is { } error)
+                { (unionErrors ??= []).Add(error); }
+            }
         }
         var (rawMean, meanReference) = BindWorksheetScalarOperand(scope, "mean", call.Arguments[1], pointwise: false);
         var mean = BindCalcNumberWithBlankCells(scope, "mean", rawMean, meanReference);
@@ -112,6 +119,11 @@ internal sealed partial class OpenFormula
         result = PreserveError(rawMean, result);
         if (samples.Length == 1 && sheetSpans[0] is null)
         { result = PreserveTestArgumentError(scope, sampleArgument, samples[0].Raw, result); }
+        if (unionErrors is not null)
+        {
+            for (var index = unionErrors.Count - 1; index >= 0; index--)
+            { result = PreserveError(unionErrors[index], result); }
+        }
         return FinishSampleTest(call, scope, result);
 
         string Reduce(string function, Func<TestSample, string> select) => NativeCall(function, samples.Select(select));
@@ -125,6 +137,22 @@ internal sealed partial class OpenFormula
     private bool ZTestSpansWorksheets(Token token)
         => token.Area is { } area && !SameWorksheet(area)
             || token.DefinedName && lookupNames.SpansWorksheets(token.Text, context.Sheet);
+
+    private string? BindZTestUnionError(LetScope scope, (int Start, int End) member, TestSample sample, string expression)
+    {
+        var (start, end) = member;
+        var token = tokens[start];
+        var single = end == start + 1;
+        if (single && (token.Area is not null || token.DefinedName && lookupNames.Resolve(token.Text, context.Sheet) is not null))
+        { return null; }
+
+        // OpenFormula constructs the reference list before reading the numeric controls.
+        var scalarError = scope.Bind("unionValueError", $"IF(IFERROR({sample.Rows}*{sample.Columns},1)=1,{sample.Raw},0)");
+        var invalid = $"IF(ISERROR({scalarError}),{scalarError},#VALUE!)";
+        var reference = single ? token.GeneratedLet?.ReferenceResult ?? token.ReferenceTest : null;
+        if (reference is null && token.MayReturnReference) { reference = $"ISREF({expression})"; }
+        return scope.Bind("unionError", reference is null ? invalid : $"IF(IFERROR({reference},FALSE()),0,{invalid})");
+    }
 
     private static TestSample BindZTestSheetSpan(LetScope scope, string span)
     {

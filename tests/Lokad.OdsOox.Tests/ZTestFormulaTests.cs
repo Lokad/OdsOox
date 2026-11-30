@@ -62,6 +62,16 @@ public sealed class ZTestFormulaTests
         Assert.Equal("'First:Last'!$B$1:$B$3", name.Value);
     }
 
+    [Fact]
+    public async Task AConditionalUnionMemberChecksItsReferenceInTheSampleScope()
+    {
+        var formula = await Formula("ZTEST([.A2:.A4]~IF([.B1]>2;[.B2:.B4];7);2;3)");
+        const string let = "_xlfn.LET(";
+        Assert.StartsWith(let, formula.Value);
+        Assert.DoesNotContain(let, formula.Value[let.Length..]);
+        Assert.Contains(",TRUE(),FALSE())", formula.Value);
+    }
+
     private static async Task<XElement> Formula(string source)
     {
         using var input = Input(Cell("of:=" + source, "float", "0.25"), "");

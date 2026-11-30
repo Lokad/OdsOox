@@ -339,7 +339,7 @@ internal sealed partial class OpenFormula
         if (requiredBindings > MaxLetBindings) { return null; }
 
         var sheetSelection = !classifyType && InReferenceQueryBranch() && !InArrayCalculation();
-        var trackReference = !classifyType && (InRegexTextOperand() || InFindOperand());
+        var trackReference = !classifyType && (InRegexTextOperand() || InFindOperand() || IsZTestSampleSelection());
         var trueArgument = call.Arguments.Count >= 2 ? call.Arguments[1] : default;
         var falseArgument = call.Arguments.Count == 3 ? call.Arguments[2] : default;
         var logicalTrue = call.Arguments.Count == 1 || ReturnsLogical(trueArgument, whenTrue);
@@ -437,7 +437,7 @@ internal sealed partial class OpenFormula
         if (original is null || call.Arguments.Count != 2 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
         var value = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
         var fallback = GeneratedLetOperand(call.Arguments[1]) ?? GeneratedLetArithmetic(call.Arguments[1]);
-        var trackReference = InFindOperand();
+        var trackReference = InFindOperand() || IsZTestSampleSelection();
         if (value is null && fallback is null && !trackReference) { return original; }
         List<LetDeclaration> declarations = [];
         if (value is { } primary) { declarations.AddRange(primary.Program.Declarations); }
