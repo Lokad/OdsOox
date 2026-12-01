@@ -8,10 +8,13 @@ internal sealed partial class OpenFormula
     {
         var hasBase = call.Name == "LOG" && call.Arguments.Count == 2;
         if (!hasBase) { RequireArguments(call, 1); }
-        // Calc's unary domain error has no ERROR.TYPE class. A non-error value
+        var classifiesResult = !InArrayCalculation()
+            && CompleteArgumentFrame(call.Opening, remaining) is { Separators: 0, Mapped.Name: "ERROR.TYPE" };
+        // Calc's domain error has no ERROR.TYPE class. A non-error value
         // makes the complete classifier return #N/A while operand errors propagate.
-        var domainError = !hasBase && !InArrayCalculation()
-            && CompleteArgumentFrame(call.Opening, remaining) is { Separators: 0, Mapped.Name: "ERROR.TYPE" } ? "0" : "#VALUE!";
+        var domainError = classifiesResult ? "0" : "#VALUE!";
+        if (hasBase && classifiesResult && call.Arguments.All(static argument => argument.Start == argument.End))
+        { return domainError; }
         var nested = InLetComposition();
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.math.", nested), nested);
         var (raw, value) = BindOperand(0, "n");
@@ -32,7 +35,8 @@ internal sealed partial class OpenFormula
             var (rawBase, basis) = BindOperand(1, "b");
             if (raw is not null && IsLiteralOperandError(call.Arguments[0]))
             {
-                if (rawBase is null) { return raw; }
+                // A direct classifier sees the first authored error before evaluating the base.
+                if (classifiesResult || rawBase is null) { return raw; }
                 // A computed error takes precedence over a literal. References and other
                 // literals still supply the shape of the result.
                 var computedBase = IsLiteralOperandError(call.Arguments[1]) ? "FALSE()" : $"NOT(ISREF({rawBase}))";
@@ -42,7 +46,7 @@ internal sealed partial class OpenFormula
             // as invalid. STANDARDIZE keeps an adjacent representable base distinct.
             var invalid = $"({value}<=0)+({basis}<=0)+(SIGN(STANDARDIZE({basis},1,1))=0)";
             // A scalar error must fill the array positions of the other operand.
-            var logarithm = $"IF(ISERROR({value})+ISERROR({basis}),IF(ISERROR({basis}),{basis},{value}),IF({invalid},#VALUE!,LN({value})/LN({basis})))";
+            var logarithm = $"IF(ISERROR({value})+ISERROR({basis}),IF(ISERROR({basis}),{basis},{value}),IF({invalid},{domainError},LN({value})/LN({basis})))";
             return raw is null ? logarithm : PreserveEagerOperandError(call.Arguments[0], raw, logarithm, basis);
         }
 

@@ -559,8 +559,9 @@ position contributes false. Ordinary argument arithmetic uses scalar intersectio
 
 `ERROR.TYPE` classifies the seven standard errors and returns `#N/A` for other
 values. It also returns `#N/A` for Calc domain errors in complete scalar `SQRT`,
-`LN`, `LOG10` and unary `LOG` arguments. Direct multi-cell areas, unions and
-`ORG.OPENOFFICE.ERRORTYPE` require loss permission.
+`LN`, `LOG10` and `LOG` arguments. When classifying a two-argument `LOG`,
+a first-operand error literal takes precedence over a computed base error.
+Direct multi-cell areas, unions and `ORG.OPENOFFICE.ERRORTYPE` require loss permission.
 `TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors
 and 64 for arrays. Computed predicates retain their logical type, including
 inside supported scalar `IF` branches. Formula references use their evaluated

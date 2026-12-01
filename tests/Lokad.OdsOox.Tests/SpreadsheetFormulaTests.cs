@@ -28,6 +28,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=NoW()+today()", "NOW()+TODAY()")]
     [InlineData("of:=iFnA([.A1];\"missing\")", "_xlfn.IFNA(A1,\"missing\")")]
     [InlineData("of:=error.type([.A1]![.A2])", "ERROR.TYPE(A1 A2)")]
+    [InlineData("of:=ERROR.TYPE(LOG(;))", "ERROR.TYPE(0)")]
     [InlineData("of:=n((SUM([.A1:.B2])))", "N(SUM(A1:B2))")]
     [InlineData("of:=t(OperandCell)", "T(OperandCell)")]
     [InlineData("of:=ISFORMULA(TargetCell)", "IFERROR(_xlfn.ISFORMULA(TargetCell),FALSE())")]
@@ -192,17 +193,35 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("ERROR.TYPE(LN(FALSE()))", "<=0,0,LN(")]
     [InlineData("ERROR.TYPE(LOG10(\"-4\"))", "<=0,0,LOG10(")]
     [InlineData("ERROR.TYPE(LOG(#NUM!))", "<=0,0,LN(")]
-    [InlineData("ERROR.TYPE(LOG(2;1))", "=0),#VALUE!,LN(")]
+    [InlineData("ERROR.TYPE(LOG(2;1))", "=0),0,LN(")]
+    [InlineData("ERROR.TYPE((LOG(-4;2)))+0", "=0),0,LN(")]
+    [InlineData("ERROR.TYPE(LOG(8;))", "=0),0,LN(")]
     [InlineData("SQRT(-4)", "<0,#VALUE!,SQRT(")]
     [InlineData("ERROR.TYPE(SQRT(-4)+1)", "<0,#VALUE!,SQRT(")]
     [InlineData("ERROR.TYPE(IFNA(SQRT(-4);1/0))", "<0,#VALUE!,SQRT(")]
     [InlineData("ERROR.TYPE(IFERROR(SQRT(-4);#NUM!))", "<0,#VALUE!,SQRT(")]
-    public async Task CompleteClassifierUsesUnaryMathDomainProvenance(string source, string domainBranch)
+    [InlineData("ERROR.TYPE(LOG(-4;2)+1)", "=0),#VALUE!,LN(")]
+    [InlineData("ERROR.TYPE(IFERROR(LOG(-4;2);#NULL!))", "=0),#VALUE!,LN(")]
+    [InlineData("LOG(#NUM!;1/0)", "IF(ISERROR(_xlpm.math.braw)*NOT(ISREF(_xlpm.math.braw))")]
+    public async Task CompleteClassifierPreservesMathDomainProvenance(string source, string domainBranch)
     {
         using var input = Input(Cell("of:=" + source, "float", "5"), "", ReferenceSheets);
         using var output = await Convert(input);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.Contains(domainBranch, Cells(zip).Single().Element(S + "f")!.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("#NUM!", "1/0")]
+    [InlineData("[#REF!]", "NA()")]
+    public async Task CompleteLogClassifierUsesFirstLiteralError(string value, string basis)
+    {
+        using var input = Input(Cell($"of:=ERROR.TYPE(LOG({value};{basis}))", "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.EndsWith(",_xlpm.math.nraw))", formula, StringComparison.Ordinal);
         await Validate(output);
     }
 
