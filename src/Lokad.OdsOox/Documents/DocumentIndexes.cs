@@ -5,7 +5,15 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed record DocumentIndexEntry(TextStyleDefinition Style, bool PageNumbers, bool ChapterNumbers);
+internal readonly record struct DocumentIndexEntryStyle(TextStyleDefinition? Base, WordParagraphFormat? Paragraph)
+{
+    public WordStyleFormat Inherited(TextStyles styles) => Base is { } definition ? styles.ParagraphFormat(definition) : styles.Default;
+
+    public WordStyleFormat Apply(WordStyleFormat inherited) => Paragraph is null ? inherited
+        : inherited with { Paragraph = inherited.Paragraph.Overlay(Paragraph) };
+}
+
+internal sealed record DocumentIndexEntry(DocumentIndexEntryStyle Style, bool PageNumbers, bool ChapterNumbers);
 
 internal sealed class DocumentIndex
 {
@@ -25,7 +33,7 @@ internal sealed class DocumentIndex
 }
 
 // Retain generation settings and two cache endpoints, never the saved entry text.
-internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering, string? generator, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Text = OdfPackage.Text;
     private const int MaximumStyleArgumentLength = 255;
@@ -36,7 +44,7 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
     private readonly Dictionary<XmlSourcePosition, WordField> ends = [];
     private readonly HashSet<TextStyleDefinition> secondaryStyles = [];
     private readonly HashSet<TextStyleDefinition> numberedStyles = [];
-    private readonly TextStyleDefinition?[] entryStyles = new TextStyleDefinition?[9];
+    private readonly DocumentIndexEntryStyle?[] entryStyles = new DocumentIndexEntryStyle?[9];
     private long characters;
     private int firstIncompatibleOutline = BodyOutlineLevel;
     private int incompatibleChapterLevels;
@@ -44,7 +52,7 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
     private sealed record Frame(int Depth, Kind Kind, bool Native, bool OtherStory, bool InCell, bool InList, DocumentIndex? Index);
     private enum Kind { Block, Index, Body, Title, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Drawing, Omitted }
 
-    public IReadOnlyList<TextStyleDefinition?> EntryStyles => entryStyles;
+    public IReadOnlyList<DocumentIndexEntryStyle?> EntryStyles => entryStyles;
 
     public async Task PlanAsync(XmlPart xml, bool story, bool observeNamedStyles, bool observeMixedOutline, bool observeTemplates)
     {
@@ -101,7 +109,7 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
             {
                 if (current is null) { context.Invalid("An index source has no containing index."); }
                 if (++current.Sources != 1 || current.Bodies != 0) { context.Invalid("A table of contents requires one source before its body."); }
-                await new OdtIndexSourceReader(styles, budget, context).ReadAsync(xml, current).ConfigureAwait(false);
+                await new OdtIndexSourceReader(styles, generator, budget, context).ReadAsync(xml, current).ConfigureAwait(false);
                 if (current.NamedSources is { } named)
                 {
                     characters = checked(characters + named.Count * 16L);
@@ -345,7 +353,7 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
     private void PrepareEntryStyles()
     {
         if (!indexes.Values.Any(index => index.Field is not null && index.EntryTemplates is not null)) { return; }
-        var claims = new TextStyleDefinition?[9];
+        var claims = new DocumentIndexEntryStyle?[9];
         var claimed = 0;
         var builtIn = 0;
         var conflicts = 0;
@@ -430,12 +438,12 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
         }
     }
 
-    private bool CanBind(TextStyleDefinition style)
+    private bool CanBind(DocumentIndexEntryStyle style)
     {
-        var format = styles.ParagraphFormat(style);
+        var format = style.Apply(style.Inherited(styles));
         var paragraph = format.Paragraph;
         var run = format.Run;
-        return styles.Default.Paragraph.Tabs is not { Count: > 0 } && !style.UsesDirectMargins
+        return styles.Default.Paragraph.Tabs is not { Count: > 0 } && style.Base?.UsesDirectMargins != true
             && !format.ControlsLayout && format.NativeOutlineLevel is not (< BodyOutlineLevel)
             && format.ListStyle is not { Name.Length: > 0 } && paragraph.Direction is not ParagraphDirection.RightToLeft
             && paragraph.Right.GetValueOrDefault() == 0 && paragraph.Borders is null && paragraph.ContextualSpacing != true

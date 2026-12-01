@@ -377,6 +377,46 @@ public sealed class TextDocumentIndexTests
         + "<style:text-properties fo:color=\"#2b70bc\"/></style:style>"
         + "<style:style style:name=\"Detail\" style:family=\"paragraph\"><style:text-properties fo:color=\"#2b70bc\"/></style:style></office:styles>";
 
+    [Theory]
+    [InlineData("Contents_20_2", "283", "Index")]
+    [InlineData("Contents_20_10", "2551", "Standard")]
+    public async Task WriterCanRegenerateMissingBuiltInEntryStyles(string style, string left, string basis)
+    {
+        var index = EntryToc("Contents", WriterEntryTemplate(style), false);
+        var named = $"<office:styles><style:style style:name=\"{basis}\" style:family=\"paragraph\">"
+            + "<style:paragraph-properties fo:margin-bottom=\"7pt\"/><style:text-properties fo:color=\"#1567a8\"/></style:style></office:styles>";
+        using var input = Package(index + "<text:h text:outline-level=\"2\">Heading</text:h>", "", named);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            Assert.Equal("saved entry", Assert.Single(DocumentFields.Read(path).Values).Result);
+            using var zip = ZipFile.OpenRead(path);
+            var definitions = Read(zip, "word/styles.xml").Descendants(W + "style").ToDictionary(s => s.Attribute(W + "styleId")!.Value);
+            var toc = definitions["TOC2"];
+            var parent = definitions[toc.Element(W + "basedOn")!.Attribute(W + "val")!.Value];
+            Assert.Equal(basis, (string?)parent.Element(W + "name")?.Attribute(W + "val"));
+            Assert.Equal("1567A8", (string?)Assert.Single(parent.Descendants(W + "color")).Attribute(W + "val"));
+            var paragraph = toc.Element(W + "pPr");
+            Assert.Equal(left, (string?)paragraph?.Element(W + "ind")?.Attribute(W + "left"));
+            Assert.Equal("0", (string?)paragraph?.Element(W + "ind")?.Attribute(W + "firstLine"));
+            Assert.Equal(basis == "Standard" ? "1" : null, (string?)paragraph?.Element(W + "suppressLineNumbers")?.Attribute(W + "val"));
+            Assert.Empty(toc.Descendants(W + "tab"));
+        });
+    }
+
+    [Theory]
+    [InlineData("Other producer", "Contents_20_2")]
+    [InlineData("LibreOffice/26.8.2.2", "Contents_20_02")]
+    public async Task MissingEntryStylesOutsideWriterBuiltInsRetainTheirCache(string generator, string style)
+    {
+        using var input = Package(EntryToc("Contents", WriterEntryTemplate(style), false), "", "");
+        MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>");
+        await RejectNamedSelectionAndKeepCache(input, "entry template has no qualified native regeneration mapping");
+    }
+
+    private static string WriterEntryTemplate(string style) => EntryTemplate(2, style, true)
+        .Replace("<text:index-entry-link-start/>", "<text:index-entry-link-start text:style-name=\"Index_20_Link\"/>", StringComparison.Ordinal);
+
     private static string EntryToc(string name, string templates, bool emptyTitle)
         => $"<text:table-of-content text:name=\"{name}\"><text:table-of-content-source text:outline-level=\"2\">"
             + (emptyTitle ? "<text:index-title-template text:style-name=\"Entry\"></text:index-title-template>" : "")

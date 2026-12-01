@@ -176,12 +176,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             for (var level = 0; level < source.IndexEntryStyles.Count; level++)
             {
                 if (source.IndexEntryStyles[level] is not { } entry) { continue; }
-                context.Part = entry.Part;
+                context.Part = entry.Base?.Part ?? styles.DefaultSourcePart;
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
                 await Attribute(writer, "styleId", "TOC" + (char)('1' + level)).ConfigureAwait(false);
                 await Value(writer, "name", DocumentIndexes.EntryStyleName(level)).ConfigureAwait(false);
-                var format = styles.ParagraphFormat(entry);
+                var inherited = entry.Inherited(styles);
+                var format = entry.Apply(inherited);
                 if (format.Paragraph.Tabs is { Count: > 0 })
                 {
                     // Even a native clear suppresses Word's generated leader. Keep the resolved
@@ -191,7 +192,17 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                         styles.RelativeTabs, null, styles.AutomaticIndentCharacters(format), context).ConfigureAwait(false);
                     await WriteStyleRunPropertiesAsync(writer, format.Run).ConfigureAwait(false);
                 }
-                else { await Value(writer, "basedOn", entry.Id).ConfigureAwait(false); }
+                else
+                {
+                    if (entry.Base is { } basis) { await Value(writer, "basedOn", basis.Id).ConfigureAwait(false); }
+                    if (entry.Paragraph is { } paragraph)
+                    {
+                        var indent = TextStyles.AutomaticIndentOverride(styles.AutomaticIndentCharacters(format),
+                            styles.AutomaticIndentCharacters(inherited), false);
+                        await WriteParagraphPropertiesAsync(writer, null, paragraph, null, inherited.Paragraph,
+                            styles.RelativeTabs, null, indent, context).ConfigureAwait(false);
+                    }
+                }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (pages.LineNumbering?.Font is { } lineFont)

@@ -9,7 +9,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private DocumentHeadings headings = new(numbering, budget, context);
     private readonly DocumentLayouts layouts = new(pages, styles, tables, budget, context);
     private readonly DocumentTemporalStyles temporal = new(budget, context);
-    private readonly DocumentIndexes indexes = new(styles, numbering, budget, context);
+    private readonly DocumentIndexes indexes = new(styles, numbering, properties.Generator, budget, context);
     private readonly TextCombinationIds combinationIds = new(context);
     private readonly DocumentPlanningNeeds contentNeeds = new();
     private readonly DocumentPlanningNeeds storyNeeds = new();
@@ -93,7 +93,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public DocumentVariables Variables { get; } = new(links, budget, context);
     public bool HasProtectedSections => layouts.HasProtectedSections;
     public bool HasNativeTextCombinations => combinationIds.Any;
-    public IReadOnlyList<TextStyleDefinition?> IndexEntryStyles => indexes.EntryStyles;
+    public IReadOnlyList<DocumentIndexEntryStyle?> IndexEntryStyles => indexes.EntryStyles;
     public bool PageWideFootnotes { get; private set; }
     private DocumentNote? noteBody;
     private bool commentBody;

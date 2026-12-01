@@ -3,10 +3,11 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtIndexSourceReader(TextStyles styles, string? generator, IMemoryBudget budget, ConversionContext context)
 {
     private const string Text = OdfPackage.Text;
     private const string Style = OdtStyleReader.Style;
+    private readonly bool writer = generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
 
     public async Task ReadAsync(XmlPart xml, DocumentIndex index)
     {
@@ -125,8 +126,8 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
         var r = xml.Reader;
         var name = r.GetAttribute("style-name", Text);
         if (string.IsNullOrEmpty(name)) { context.Invalid("An index entry template requires a paragraph style name."); }
-        var style = styles.LookupNamed(true, name);
-        var mapped = xml.CheckAttributes((Text, "outline-level"), (Text, "style-name")) && style is not null;
+        var style = EntryStyle(name);
+        var mapped = xml.CheckAttributes((Text, "outline-level"), (Text, "style-name")) && style.HasValue;
         var seen = 0;
         var prior = EntryToken.Unknown;
         var depth = r.Depth;
@@ -162,15 +163,35 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
             }
         }
         var pages = Has(EntryToken.Page);
-        if (mapped && style is not null && Has(EntryToken.LinkStart) && Has(EntryToken.Text) && Has(EntryToken.LinkEnd) && Has(EntryToken.Tab) == pages)
-        { return new(style, pages, Has(EntryToken.Chapter)); }
+        if (mapped && style is { } binding && Has(EntryToken.LinkStart) && Has(EntryToken.Text) && Has(EntryToken.LinkEnd) && Has(EntryToken.Tab) == pages)
+        { return new(binding, pages, Has(EntryToken.Chapter)); }
         xml.Unsupported("This index entry template has no qualified native regeneration mapping; its saved content is retained without generation.");
         return null;
 
         bool Has(EntryToken token) => (seen & (1 << (int)token)) != 0;
 
-        bool IsPlainLink() => r.GetAttribute("style-name", Text) is not { } link
-            || styles.LookupNamed(false, link) is { } definition && styles.Format(definition).Run == WordStyleFormat.Empty.Run;
+        bool IsPlainLink()
+        {
+            if (r.GetAttribute("style-name", Text) is not { } link) { return true; }
+            if (styles.LookupNamed(false, link) is { } definition) { return styles.Format(definition).Run == WordStyleFormat.Empty.Run; }
+            return writer && link == "Index_20_Link";
+        }
+    }
+
+    private DocumentIndexEntryStyle? EntryStyle(string name)
+    {
+        if (styles.LookupNamed(true, name) is { } declared) { return new(declared, null); }
+        const string prefix = "Contents_20_";
+        if (!writer || !name.StartsWith(prefix, StringComparison.Ordinal)) { return null; }
+        var suffix = name.AsSpan(prefix.Length);
+        var level = suffix switch { [>= '1' and <= '9'] => suffix[0] - '1', ['1', '0'] => 9, _ => -1 };
+        if (level < 0) { return null; }
+        // Writer creates missing contents styles from Index with a 5 mm step. An
+        // implicit Index inherits Standard and excludes its entries from line numbering.
+        var index = styles.LookupNamed(true, "Index");
+        var basis = index ?? styles.LookupNamed(true, "Standard");
+        var left = (int)decimal.Round(level * 5 * 1440m / 25.4m, 0, MidpointRounding.AwayFromZero);
+        return new(basis, new() { Left = left, FirstLine = 0, AutomaticFirstLineIndent = false, SuppressLineNumbers = index is null ? true : null });
     }
 
     private async Task<bool> ReadNamedSourcesAsync(XmlPart xml, Dictionary<TextStyleDefinition, int>? selected,

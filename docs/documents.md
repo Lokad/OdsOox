@@ -905,6 +905,9 @@ copy their formatting to the generated style so Word supplies the right-edge
 tab. When the first saved entry has a custom stop, it must be a single dotted
 right tab for page-number regeneration. Conflicting level styles and other
 entry recipes need loss permission.
+LibreOffice TOCs can reference built-in `Contents` and `Index Link` styles
+before they are saved. Missing built-ins use Writer's `Index` inheritance and
+5 mm indent steps. Declared styles keep their authored formatting.
 
 TOC titles stay outside the field. A nonempty creation title needs loss permission.
 Caches keep text, tabs, formatting, links
