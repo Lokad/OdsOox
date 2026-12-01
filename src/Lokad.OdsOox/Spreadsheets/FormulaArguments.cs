@@ -787,7 +787,7 @@ internal sealed partial class OpenFormula
 
     private static string TestFormulaPresence(string reference) => $"IFERROR(_xlfn.ISFORMULA({reference}),FALSE())";
 
-    private string? CompileBranches(MappedCall call, bool projectedMathBranches)
+    private string? CompileBranches(MappedCall call, bool projectedMathBranches, ReadOnlySpan<char> remaining)
     {
         var ifs = call.Name == Ifs;
         var count = call.Arguments.Count;
@@ -811,10 +811,42 @@ internal sealed partial class OpenFormula
             if (ComposeIfsPredicates(call, first, second, useOrdinal) is { } combined) { return combined; }
         }
         if (ifs && CompileDirectCellIfs(call) is { } direct) { return direct; }
-        if (!ifs && projectedMathBranches && IsLiveAuthoredCell(call.Arguments[0])
-            && CompileTypedMathSwitch(call) is { } typed) { return typed; }
+        if (!ifs && IsLiveAuthoredCell(call.Arguments[0])
+            && (projectedMathBranches || IsStandaloneNumericSwitch(call, remaining))
+            && CompileTypedSwitch(call, projectedMathBranches ? 0 : frames.Count - 1) is { } typed) { return typed; }
         // Calc treats an omitted IFS condition as false.
         return FutureCall(name, call.Arguments.Select(argument => argument.Start == argument.End ? "0=1" : Argument(argument)));
+    }
+
+    private bool IsStandaloneNumericSwitch(MappedCall call, ReadOnlySpan<char> remaining)
+        => !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
+            // Later operands and enclosing functions can expand after SWITCH has been rendered.
+            && functions == 0 && call.Opening == frames.Count - 1 && remaining.IndexOfAnyExcept(") \t\r\n") < 0
+            && HasNumericSwitchKeys(call);
+
+    private bool HasNumericSwitchKeys(MappedCall call)
+    {
+        for (var key = 1; key + 1 < call.Arguments.Count; key += 2)
+        {
+            if (!TrySignedNumericLiteral(call.Arguments[key], out _)) { return false; }
+        }
+        return true;
+    }
+
+    private string? CompileTypedSwitch(MappedCall call, int enclosingGroups)
+    {
+        var arguments = call.Arguments.Select(Argument).ToArray();
+        var cell = arguments[0];
+        arguments[0] = $"IF(ISBLANK({cell}),\"\",IF(ISLOGICAL({cell}),--{cell},{cell}))";
+        // Calc compares a text selector with the locale's rendering of each numeric key.
+        // Keep native SWITCH for first-match order and lazy result selection.
+        for (var key = 1; key + 1 < arguments.Length; key += 2)
+        {
+            var number = arguments[key];
+            arguments[key] = $"IF(ISTEXT({cell}),({number})&\"\",{number})";
+        }
+        var formula = FutureCall("SWITCH", arguments);
+        return formula.Length <= MaxFormulaLength - call.PrefixLength - enclosingGroups && FitsNesting(formula) ? formula : null;
     }
 
     private string? CompileDirectCellIfs(MappedCall call)

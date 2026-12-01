@@ -335,7 +335,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TYPE" => CompileType(call),
                         "ROW" or "COLUMN" => CompileLookupPositionQuery(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
-                        Ifs or Switch => CompileBranches(call, projectedMathBranches),
+                        Ifs or Switch => CompileBranches(call, projectedMathBranches, source.AsSpan(position + 1)),
                         XMatch or XLookup => CompileExtendedLookup(call),
                         "LOOKUP" => CompileVectorLookup(call),
                         Concatenate => CompileConcatenate(call),

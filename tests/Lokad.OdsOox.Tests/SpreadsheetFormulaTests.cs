@@ -270,7 +270,25 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
-    [InlineData("COM.MICROSOFT.SWITCH([.D6];0;SQRT([.D7]);2;7)", "_xlfn.SWITCH(D6,0,")]
+    [InlineData("", "", false)]
+    [InlineData(";FALSE()", ",FALSE()", false)]
+    [InlineData("", "", true)]
+    public async Task OrdinaryNumericSwitchKeepsTypedKeysAndSingleOrderedResultArms(string defaultArgument, string ending, bool grouped)
+    {
+        var source = $"COM.MICROSOFT.SWITCH([.D6];0;21;-0.5;\"selected\";-0.5;1/0;2;TRUE(){defaultArgument})";
+        const string prefix = """_xlfn.SWITCH(IF(ISBLANK(D6),"",IF(ISLOGICAL(D6),--D6,D6)),IF(ISTEXT(D6),(0)&"",0),21,IF(ISTEXT(D6),(-0.5)&"",-0.5),"selected",IF(ISTEXT(D6),(-0.5)&"",-0.5),1/0,IF(ISTEXT(D6),(2)&"",2),TRUE()""";
+        var expected = prefix + ending + ")";
+        using var input = Input(Cell("of:=" + Group(source), "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(Group(expected), Cells(zip).Single().Element(S + "f")!.Value);
+        await Validate(output);
+
+        string Group(string formula) => grouped ? "((" + formula + "))" : formula;
+    }
+
+    [Theory]
+    [InlineData("COM.MICROSOFT.SWITCH([.D6]+0;0;23;2;7)", "_xlfn.SWITCH(D6+0,0,")]
     [InlineData("ERROR.TYPE(COM.MICROSOFT.SWITCH(1;0;SQRT([.D7]);2;7))", "ERROR.TYPE(_xlfn.SWITCH(1,0,")]
     [InlineData("""ERROR.TYPE(COM.MICROSOFT.SWITCH([.D6];"1";SQRT([.D7]);2;7))""",
         """ERROR.TYPE(_xlfn.SWITCH(D6,"1",""")]
@@ -284,6 +302,23 @@ public sealed class SpreadsheetFormulaTests
         var formula = Cells(zip).Single().Element(S + "f")!.Value;
         Assert.StartsWith(prefix, formula, StringComparison.Ordinal);
         Assert.DoesNotContain("IF(ISTEXT(D6)", formula, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task AuthoredSwitchArrayKeepsNativeSelectorsAndKeys()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Entry"><table:table-column/><table:table-row>
+            <table:table-cell table:formula="of:=COM.MICROSOFT.SWITCH([.$C$1];0;10;1;20;99)"
+                table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1" office:value-type="float" office:value="10"/>
+            </table:table-row></table:table>
+            """);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!;
+        Assert.Equal("array", formula.Attribute("t")?.Value);
+        Assert.Equal("_xlfn.SWITCH($C$1,0,10,1,20,99)", formula.Value);
         await Validate(output);
     }
 
@@ -302,19 +337,41 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
-    [Fact]
-    public async Task ClassifiedMathSwitchKeepsNativeKeysWhenTypedKeysWouldExceedFormulaLength()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SwitchKeepsNativeKeysWhenTypedKeysWouldExceedFormulaLength(bool classify)
     {
         const string sheet = "Thirty character worksheet id";
         var otherKeys = string.Join(';', Enumerable.Range(1, 125)
             .Select(key => FormattableString.Invariant($"{123456789012345L + key};7")));
-        var source = $"of:=ERROR.TYPE(COM.MICROSOFT.SWITCH([$'{sheet}'.$D$6];0;SQRT([.D7]);{otherKeys}))";
-        using var input = Input(Cell(source, "float", "5"), "", "Entry", sheet);
+        var source = $"COM.MICROSOFT.SWITCH([$'{sheet}'.$D$6];0;SQRT([.D7]);{otherKeys})";
+        source = classify ? $"ERROR.TYPE({source})" : source;
+        using var input = Input(Cell("of:=" + source, "float", "5"), "", "Entry", sheet);
         using var output = await Convert(input);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var formula = Cells(zip).Single().Element(S + "f")!.Value;
-        Assert.StartsWith($"ERROR.TYPE(_xlfn.SWITCH('{sheet}'!$D$6,0,", formula, StringComparison.Ordinal);
-        Assert.Contains("<0,0,SQRT(", formula, StringComparison.Ordinal);
+        var prefix = classify ? "ERROR.TYPE(" : "";
+        Assert.StartsWith($"{prefix}_xlfn.SWITCH('{sheet}'!$D$6,0,", formula, StringComparison.Ordinal);
+        Assert.Contains(classify ? "<0,0,SQRT(" : "<0,#VALUE!,SQRT(", formula, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData(false, 1131, 8160)]
+    [InlineData(true, 415, 8159)]
+    public async Task ComposedSwitchKeepsNativeKeysWhenOtherCallsExpand(bool mappedOuter, int paddingTerms, int expectedLength)
+    {
+        var source = "COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)"
+            + string.Concat(Enumerable.Repeat("+SQRT([.D7])", 16))
+            + string.Concat(Enumerable.Repeat("+1", paddingTerms));
+        if (mappedOuter) { source = $"POWER({source};2)"; }
+        using var input = Input(Cell("of:=" + source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.Equal(expectedLength, formula.Length);
+        Assert.Contains("_xlfn.SWITCH(D6,0,7,1,8,9)", formula, StringComparison.Ordinal);
         await Validate(output);
     }
 

@@ -127,31 +127,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool IsQualifiedMathSwitch(MappedCall call)
-    {
-        if (!IsQualifiedClassifierScalar(call.Arguments[0])) { return false; }
-        // Paired numeric keys preserve the tested selector and match behavior.
-        for (var key = 1; key + 1 < call.Arguments.Count; key += 2)
-        {
-            if (!TrySignedNumericLiteral(call.Arguments[key], out _)) { return false; }
-        }
-        return true;
-    }
-
-    private string? CompileTypedMathSwitch(MappedCall call)
-    {
-        var arguments = call.Arguments.Select(Argument).ToArray();
-        var cell = arguments[0];
-        arguments[0] = $"IF(ISBLANK({cell}),\"\",IF(ISLOGICAL({cell}),--{cell},{cell}))";
-        // Calc compares a text selector with the locale's rendering of each numeric key.
-        // Keep native SWITCH for first-match order and lazy result selection.
-        for (var key = 1; key + 1 < arguments.Length; key += 2)
-        {
-            var number = arguments[key];
-            arguments[key] = $"IF(ISTEXT({cell}),({number})&\"\",{number})";
-        }
-        var formula = FutureCall("SWITCH", arguments);
-        return call.PrefixLength + formula.Length <= MaxFormulaLength && FitsNesting(formula) ? formula : null;
-    }
+        => IsQualifiedClassifierScalar(call.Arguments[0]) && HasNumericSwitchKeys(call);
 
     private string? CompileClassifyingMathIfNa(MappedCall call, MathClassifierOperand primary, (int Start, int End) fallback)
     {

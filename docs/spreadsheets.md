@@ -359,8 +359,14 @@ use editor coercion. `IFS` allows 127 pairs and treats an omitted condition as
 false. With literal results or supported explicit errors, it coerces text in
 one direct-cell condition, or one or two such conditions followed by a `TRUE()`
 fallback. Empty or unrecognized text yields `#VALUE!`. `SWITCH` allows 126 pairs and
-an optional default. Other omissions and explicit unreduced ranges require
-loss permission. With two supported
+an optional default. A standalone scalar worksheet `SWITCH` with a direct-cell
+selector and numeric literal keys matches text against the editor's spelling
+of the keys. Physical blanks fall through, logicals match zero or one, and live
+numbers and errors retain their behavior. The mapping matches Calc in en-US
+and cs-CZ and Excel with a decimal point. Decimal spelling follows the
+editor's calculation locale. The formula uses native coercion if typed keys
+would exceed the XLSX limits. Other omissions and explicit unreduced ranges
+require loss permission. With two supported
 cell-to-number equalities and a `TRUE()` fallback condition, `IFS` shares
 comparison bindings for numeric, Boolean and text literals and supported
 explicit errors. It checks the second condition only when the first is false.
@@ -590,13 +596,9 @@ for classified fallbacks need a direct cell or qualified constant. Branches
 stay lazy. `IFERROR` catches primary domain errors.
 
 For `SWITCH`, the classifier covers paired arms with literal numeric match
-keys and a direct-cell or qualified constant selector. A direct-cell selector
-matches text against the editor's spelling of the numeric keys. Physical blanks
-fall through, logicals match zero or one, and live numbers and errors retain
-their behavior. This mapping matches Calc in en-US and cs-CZ and Excel with a
-decimal point. Decimal spelling follows the editor's calculation locale.
-The optional default uses ordinary result mapping. The selector uses native
-coercion if the typed keys would exceed the XLSX formula limits.
+keys and a direct-cell or qualified constant selector. The direct-cell
+selector uses the typed-key mapping above. The optional default uses
+ordinary result mapping.
 For `IFS`, direct math arms qualify with one live direct-cell condition and an
 optional `TRUE()` fallback. Other results must be qualified constants. See
 [Formulas and names](#formulas-and-names) for `IFS` predicate coercion and literal
