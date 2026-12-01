@@ -142,8 +142,11 @@ optional whole part. Explicit maxima 1–8, 10–98 and 100–998 use native pic
 denominators through 9, 99 and 999, respectively, with loss permission and a warning.
 With loss permission, all-nine maxima through eight digits and other explicit maxima through
 three digits clip excess denominator padding to the native width. The warning records the
-reduced padding and any widened maximum. Unbounded and other maxima and excess padding outside
-those profiles use General with a warning. Wider fixed-denominator padding is omitted with a warning.
+reduced padding and any widened maximum. When the maximum is omitted, explicit numerator minima
+0–2 and denominator minima 0–3 use a finite picture with loss permission. A denominator minimum
+of zero keeps one optional slot. The warning records the chosen maximum of 9, 99 or 999.
+Other unspecified or unsupported maxima and excess padding outside these profiles use General
+with a warning. Wider fixed-denominator padding is omitted with a warning.
 Pictures round the display without changing numbers, formula caches or source units.
 Excel can render spacing and values near zero differently from Calc. With one denominator digit,
 Excel suppresses the mixed fraction at `±0.0625` and shows `0/1` for the improper picture, where

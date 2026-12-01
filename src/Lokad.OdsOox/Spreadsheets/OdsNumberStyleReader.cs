@@ -502,8 +502,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     {
         var integers = xml.Reader.GetAttribute("min-integer-digits", Number);
         var minimumIntegers = Integer(integers, 0, 30);
-        var numerator = Integer(xml.Reader.GetAttribute("min-numerator-digits", Number), 1, 30);
-        var denominator = Integer(xml.Reader.GetAttribute("min-denominator-digits", Number), 0, 30);
+        var numeratorValue = xml.Reader.GetAttribute("min-numerator-digits", Number);
+        var denominatorValue = xml.Reader.GetAttribute("min-denominator-digits", Number);
+        var numerator = Integer(numeratorValue, 1, 30);
+        var denominator = Integer(denominatorValue, 0, 30);
         var grouping = Boolean(xml.Reader.GetAttribute("grouping", Number), false);
         var fixedValue = xml.Reader.GetAttribute("denominator-value", Number);
         var maximumValue = xml.Reader.GetAttribute("max-denominator-value", Number);
@@ -525,7 +527,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             var width = maximumDigits.Length;
             var overpadded = denominator > width;
-            if (maximumValue is null || maximumDigits.IndexOfAnyExcept('9') >= 0)
+            if (maximumValue is null && numeratorValue is not null && denominatorValue is not null
+                && numerator <= 2 && denominator <= 3)
+            {
+                // Calc derives this picture only when both digit minima were authored, including zero.
+                width = Math.Max(1, denominator);
+                var fallbackMaximum = "999".AsSpan(0, width);
+                context.Unsupported($"A variable fraction with explicit digit minima has no maximum denominator. This fraction allows denominators through {fallbackMaximum} in lossy mode.");
+            }
+            else if (maximumValue is null || maximumDigits.IndexOfAnyExcept('9') >= 0)
             {
                 if (width is < 1 or > 3)
                 {
