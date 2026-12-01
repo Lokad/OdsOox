@@ -15,15 +15,35 @@ public sealed class CalendarPartIntentTests(CalendarPartFixture fixture) : IClas
     [InlineData("native-forward")] [InlineData("cycle")] [InlineData("fraction")] [InlineData("component")]
     [InlineData("ISO-cycle")] [InlineData("ISO-prefix")] [InlineData("ISO-midnight")] [InlineData("snapshot")] [InlineData("axis")]
     [InlineData("error-mask")] [InlineData("empty-zero")] [InlineData("live-sheet")]
-    public Task SchemaValidCalculationChangesFailWithOriginalContentIntact(string mutation) => fixture.WithCopyAsync((path, expected) =>
+    public Task SchemaValidCalculationChangesFailWithOriginalContentIntact(string mutation)
     {
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        var address = mutation switch { "fraction" => "E10", "ISO-cycle" => "C26", "ISO-prefix" => "E33", "ISO-midnight" => "E74", "error-mask" => "E70", "empty-zero" => "E46", _ => "E5" };
+        if (mutation == "live-sheet")
         {
-            const string part = "xl/worksheets/sheet1.xml"; var xml = SpreadsheetConversionTests.ReadXml(zip, part);
-            var address = mutation switch { "fraction" => "E10", "ISO-cycle" => "C26", "ISO-prefix" => "E33", "ISO-midnight" => "E74", "error-mask" => "E70", "empty-zero" => "E46", _ => "E5" };
-            var formula = xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == address).Element(S + "f") ?? throw new InvalidDataException();
-            var before = formula.Value; const string p = "_xlpm.OdsOox.Calendar.";
-            formula.Value = mutation switch
+            return fixture.WithCopyAsync((path, expected) =>
+            {
+                using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+                {
+                    const string part = "xl/worksheets/sheet1.xml";
+                    var xml = SpreadsheetConversionTests.ReadXml(zip, part);
+                    var formula = xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == address).Element(S + "f")
+                        ?? throw new InvalidDataException();
+                    var before = formula.Value;
+                    formula.Value = ChangeFormula(before);
+                    Assert.NotEqual(before, formula.Value);
+                    NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/active.xml", "worksheet", xml);
+                }
+                Assert.Empty(TargetValidation.Validate(path));
+                Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+                Assert.NotEmpty(ContentExpectations.Check(path, expected, "calendar"));
+            });
+        }
+        return CalendarFormulaMutation.CheckAsync(fixture, "calendar", address, redirect: false, ChangeFormula);
+
+        string ChangeFormula(string before)
+        {
+            const string p = "_xlpm.OdsOox.Calendar.";
+            return mutation switch
             {
                 "native-forward" => "DAY(B5)",
                 "cycle" => before.Replace("146097", "146096", StringComparison.Ordinal),
@@ -36,12 +56,8 @@ public sealed class CalendarPartIntentTests(CalendarPartFixture fixture) : IClas
                 "error-mask" => "IFERROR(" + before + ",0)", "empty-zero" => "IF(B46=\"\",0," + before + ")",
                 _ => "DAY(B5)"
             };
-            Assert.NotEqual(before, formula.Value);
-            if (mutation == "live-sheet") { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/active.xml", "worksheet", xml); }
-            else { Write(zip, xml); }
         }
-        Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.NotEmpty(ContentExpectations.Check(path, expected, "calendar"));
-    });
+    }
 
     [Fact]
     public Task ChangedCachesFailContentWithoutChangingCalculations() => fixture.WithCopyAsync((path, expected) =>
