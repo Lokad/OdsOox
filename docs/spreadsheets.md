@@ -168,7 +168,7 @@ remain. Blank intersections materialize only when combined formatting differs fr
 | Cell formatting | Solid RGB/transparent fill, outer/diagonal borders, left/center/right/justify, top/middle/bottom, wrap, shrink and rotations 0–90 or 270–359° |
 | Borders | Solid/dotted/dashed/double, 0.75/1.5/2.25 pt with 0.01-pt conversion tolerance; zero removes a line |
 | Style tables | Named styles ≤255 UTF-16 units; at most 65,490 distinct cell formats |
-| Physical lengths | pt, pc, in, cm, mm. Row height ≤409 pt and column width ≤1338.75 pt |
+| Physical lengths | pt, pc, in, cm, mm. Row height ≤409 pt and column width ≤255 units for the default cell font |
 
 Border shorthands must supply width/style/RGB; other widths require a warning before quantization.
 `style:diagonal-bl-tr` and `style:diagonal-tl-br` inherit/reset independently. XLSX shares one

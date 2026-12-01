@@ -297,7 +297,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     else { UnsupportedProperty(); }
                 }
                 else if (ns == Style && property == "table-row-properties" && name == "row-height") { patch = patch with { Height = Length(value, 0, 409) }; }
-                else if (ns == Style && property == "table-column-properties" && name == "column-width") { patch = patch with { Width = Length(value, 0, 1338.75) }; }
+                else if (ns == Style && property == "table-column-properties" && name == "column-width")
+                {
+                    // The native width bound depends on the resolved default cell font.
+                    patch = patch with { Width = Length(value, 0, double.MaxValue) };
+                }
                 else if (ns == Style && (property == "table-row-properties" && name == "use-optimal-row-height"
                     || property == "table-column-properties" && name == "use-optimal-column-width")) { patch = patch with { Optimal = Boolean(value) }; }
                 else if (property is "table-row-properties" or "table-column-properties" && ns == Fo && name is "break-before" or "break-after")

@@ -221,6 +221,61 @@ public sealed class SpreadsheetStyleTests
         });
     }
 
+    [Theory]
+    [InlineData("Arial", 10, "1338.75pt")]
+    [InlineData("Aptos", 11, "21.25in")]
+    [InlineData("Arial", 12, "143.4375pc")]
+    public async Task DefaultAndInheritedColumnWidthsReachTheNativeLimit(string font, int size, string length)
+    {
+        await WithOutput($"""
+            <office:styles>
+            <style:default-style style:family="table-cell"><style:text-properties fo:font-family="{font}" fo:font-size="{size}pt"/></style:default-style>
+            <style:default-style style:family="table-column"><style:table-column-properties style:column-width="{length}"/></style:default-style>
+            <style:style style:name="Wide" style:family="table-column"><style:table-column-properties style:column-width="{length}"/></style:style>
+            <style:style style:name="Inherited" style:family="table-column" style:parent-style-name="Wide"/>
+            </office:styles>
+            """, "", """
+            <table:table table:name="Widths"><table:table-column table:style-name="Inherited"/>
+            <table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            Assert.Equal("255", Assert.Single(sheet.Descendants(Main + "sheetFormatPr")).Attribute("defaultColWidth")?.Value);
+            Assert.Equal("255", Assert.Single(sheet.Descendants(Main + "col")).Attribute("width")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WidthAboveTheFontBoundFailsBeforeQuantizationUnderBothPolicies(bool defaultWidth)
+    {
+        var tag = defaultWidth ? "default-style" : "style";
+        var name = defaultWidth ? "" : " style:name=\"Wide\"";
+        var definitions = $"""
+            <office:styles>
+            <style:default-style style:family="table-cell"><style:text-properties fo:font-family="Aptos" fo:font-size="11pt"/></style:default-style>
+            <style:{tag}{name} style:family="table-column"><style:table-column-properties style:column-width="1530.001pt"/></style:{tag}>
+            </office:styles>
+            """;
+        var column = defaultWidth ? "<table:table-column/>" : "<table:table-column table:style-name=\"Wide\"/>";
+        var table = $"<table:table table:name=\"Widths\">{column}<table:table-row><table:table-cell/></table:table-row></table:table>";
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Package(definitions, "", table);
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal(ConversionDiagnosticCode.FormatLimit, diagnostic.Code);
+            Assert.Equal("Widths", diagnostic.Sheet);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
     [Fact]
     public async Task UnknownColumnWidthMetricsRequireLossPermissionOncePerAffectedSheet()
     {

@@ -203,7 +203,13 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         string ColumnWidth(double points)
         {
             digitWidth ??= ColumnDigitWidth();
-            return (Math.Floor(points * (96.0 / 72) / digitWidth.Value * 256) / 256).ToString("R", CultureInfo.InvariantCulture);
+            var width = points * (96.0 / 72) / digitWidth.Value;
+            if (width > 255)
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                    "A column width exceeds 255 XLSX width units for the default cell font.");
+            }
+            return (Math.Floor(width * 256) / 256).ToString("R", CultureInfo.InvariantCulture);
         }
     }
 

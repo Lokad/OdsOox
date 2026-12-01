@@ -198,8 +198,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (headerColumnDepth is not null) { context.Invalid("A column header container cannot contain rows."); }
                 if (!rowsStarted)
                 {
-                    viewport?.Columns(geometry.Columns, declaredColumns);
-                    await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false);
+                    await StartRowsAsync().ConfigureAwait(false);
                     rowsStarted = true;
                 }
                 var repeat = Repetitions(reader.GetAttribute("number-rows-repeated", Table), MaxRows);
@@ -295,13 +294,20 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside spreadsheet rows."); }
         }
         geometry.Complete(rowNumber - 1);
-        if (!rowsStarted) { viewport?.Columns(geometry.Columns, declaredColumns); await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false); }
+        if (!rowsStarted) { await StartRowsAsync().ConfigureAwait(false); }
         if (viewport is not null) { settings.CompleteViewport(rowNumber - 1); }
         await output.WriteEndElementAsync().ConfigureAwait(false);
         await protection.WriteAsync(output).ConfigureAwait(false);
         if (filter is not null) { await filter.WriteAsync(output).ConfigureAwait(false); }
         await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
         await conditions.WriteAsync(output).ConfigureAwait(false);
+
+        async Task StartRowsAsync()
+        {
+            // Validate native widths before projecting their physical extent.
+            await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false);
+            viewport?.Columns(geometry.Columns, declaredColumns);
+        }
     }
 
     private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetDrawings pictures, SheetComments comments, string sheet, SheetValidations bindings)

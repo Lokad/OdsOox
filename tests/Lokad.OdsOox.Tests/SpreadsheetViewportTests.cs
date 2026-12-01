@@ -101,6 +101,26 @@ public sealed class SpreadsheetViewportTests
     }
 
     [Fact]
+    public async Task OversizedColumnWidthsFailBeforeViewportProjection()
+    {
+        using var input = Source(Rect(0, 0, 1270, 635));
+        Mutate(input, (_, styles) =>
+        {
+            XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+            styles.Descendants(style + "table-column-properties").Single().SetAttributeValue(style + "column-width", "100000000000000000000pt");
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, diagnostic.Code);
+        Assert.Equal("content.xml", diagnostic.Part);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task HiddenLeadingDimensionsContributeNoPhysicalExtentAndKeepTheirCells()
     {
         using var input = Source(Rect(0, 0, 2540, 1270));
