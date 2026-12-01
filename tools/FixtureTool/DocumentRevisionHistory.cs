@@ -16,25 +16,27 @@ public sealed record RevisionHistory(bool Tracking, IReadOnlyList<string> Accept
 public static class DocumentRevisionHistory
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    private const string UnsupportedNumbering = "Rejected numbering requires surviving main-body paragraph marks without boundary synthesis or numbering revisions.";
     private sealed record RowRevision(int Table, int Row, RevisionAnnotation[] Changes);
 
-    public static RevisionHistory Read(string path) => ReadMainStory(path, null);
+    public static RevisionHistory Read(string path) => ReadMainStory(path, null, null);
 
-    private static RevisionHistory ReadMainStory(string path, JsonElement? rowIntent)
+    private static RevisionHistory ReadMainStory(string path, JsonElement? rowIntent, JsonElement? rejectedNumbering)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
-        return main is null ? new(false, [], [], [], errors) : Read(zip, main, main, errors, rowIntent);
+        return main is null ? new(false, [], [], [], errors) : Read(zip, main, main, errors, rowIntent, rejectedNumbering);
     }
     public static RevisionHistory Read(string path, string story)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
-        return main is null ? new(false, [], [], [], errors) : Read(zip, main, story, errors, null);
+        return main is null ? new(false, [], [], [], errors) : Read(zip, main, story, errors, null, null);
     }
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
-        var found = ReadMainStory(path, intent.TryGetProperty("rowRevisions", out var rows) ? rows : null);
+        var found = ReadMainStory(path, intent.TryGetProperty("rowRevisions", out var rows) ? rows : null,
+            intent.TryGetProperty("rejectedNumbering", out var numbering) ? numbering : null);
         var errors = found.Errors.ToList();
         if (intent.TryGetProperty("runFormatting", out var formatting)) { errors.AddRange(RunFormattingExpectations.CheckHistorical(path, formatting)); }
         if (found.Tracking != intent.GetProperty("tracking").GetBoolean()) { errors.Add("Future-edit revision tracking differs."); }
@@ -55,7 +57,8 @@ public static class DocumentRevisionHistory
         IEnumerable<string?> Strings(string name) => intent.GetProperty(name).EnumerateArray().Select(p => p.GetString());
     }
 
-    private static RevisionHistory Read(ZipArchive zip, string main, string story, List<string> errors, JsonElement? rowIntent)
+    private static RevisionHistory Read(ZipArchive zip, string main, string story, List<string> errors, JsonElement? rowIntent,
+        JsonElement? rejectedNumbering)
     {
         var content = Load(story); var identities = new HashSet<int>();
         foreach (var revision in content.Descendants().Where(IsRevision))
@@ -73,9 +76,11 @@ public static class DocumentRevisionHistory
             tracking = value is not ("false" or "0" or "off");
         }
         var atoms = new List<RevisionAtom>(); var pending = new StringBuilder(); IReadOnlyList<RevisionAnnotation>? pendingChanges = null;
+        List<XElement>? marks = rejectedNumbering is null ? null : [];
         var scopeEnds = new List<int>(); XElement? scope = null;
         foreach (var original in content.Descendants(W + "p"))
         {
+            marks?.Add(original);
             var nextScope = original.Ancestors().FirstOrDefault(n => n.Name.Namespace == W && n.Name.LocalName is "tc" or "footnote" or "endnote" or "comment" or "hdr" or "ftr" or "body");
             if (scope is not null && scope != nextScope) { scopeEnds.Add(atoms.Count); }
             scope = nextScope;
@@ -99,7 +104,18 @@ public static class DocumentRevisionHistory
             Add(new("paragraph", "", Annotations(paragraph.Element(W + "pPr")?.Element(W + "rPr")?.Elements().Where(IsRevision) ?? [])));
         }
         scopeEnds.Add(atoms.Count);
-        return new(tracking, Project("del"), Project("ins"), atoms, errors);
+        List<XElement>? rejectedMarks = marks is null ? null : [];
+        var unsupportedNumbering = marks is not null && (marks.Any(p => p.Parent?.Name != W + "body") ||
+            content.Descendants().Any(IsNumberingRevision));
+        var accepted = Project("del", null);
+        var rejected = Project("ins", rejectedMarks);
+        if (rejectedNumbering is { } numbering && rejectedMarks is not null)
+        {
+            if (unsupportedNumbering || rejectedMarks.Count != rejected.Length) { errors.Add(UnsupportedNumbering); }
+            else if (!DocumentNumbering.Labels(zip, main, rejectedMarks).SequenceEqual(numbering.EnumerateArray().Select(label => label.GetString())))
+            { errors.Add("Rejected paragraph numbering labels differ."); }
+        }
+        return new(tracking, accepted, rejected, atoms, errors);
         XDocument Load(string path) { using var stream = (zip.GetEntry(path) ?? throw new InvalidDataException("Missing revision package part.")).Open(); return XDocument.Load(stream); }
         void Add(RevisionAtom atom)
         {
@@ -115,13 +131,25 @@ public static class DocumentRevisionHistory
             if (pendingChanges is null) { return; }
             atoms.Add(new("text", pending.ToString(), pendingChanges)); pending.Clear(); pendingChanges = null;
         }
-        string[] Project(string omitted)
+        string[] Project(string omitted, List<XElement>? projectedMarks)
         {
             var result = new List<string>(); var paragraph = new StringBuilder(); var objectRetained = false; var removedMark = false; var boundary = 0;
+            var markIndex = 0;
             for (var i = 0; i < atoms.Count; i++)
             {
                 var atom = atoms[i]; var skip = atom.Changes.Any(c => c.Kind == omitted);
-                if (atom.Kind == "paragraph") { removedMark = skip; }
+                if (atom.Kind == "paragraph")
+                {
+                    removedMark = skip;
+                    if (marks is not null && projectedMarks is not null)
+                    {
+                        var mark = marks[markIndex++];
+                        if (!skip) { projectedMarks.Add(mark); }
+                        // Only a completely inserted paragraph can disappear without merging its content.
+                        else if (mark.Elements().Any(child => child.Name != W + "pPr" && child.Name != W + "ins"))
+                        { unsupportedNumbering = true; }
+                    }
+                }
                 if (!skip)
                 {
                     if (atom.Kind == "text") { paragraph.Append(atom.Text); }
@@ -129,6 +157,7 @@ public static class DocumentRevisionHistory
                     else { objectRetained = true; }
                 }
                 if (i + 1 != scopeEnds[boundary]) { continue; }
+                if (projectedMarks is not null && removedMark) { unsupportedNumbering = true; }
                 // A deleted terminal mark has no following paragraph to absorb it.
                 // Word retains the final caret paragraph, separately in each cell/story.
                 if (paragraph.Length != 0 || objectRetained || omitted == "del" && removedMark) { result.Add(paragraph.ToString()); }
@@ -137,6 +166,10 @@ public static class DocumentRevisionHistory
             return result.ToArray();
         }
     }
+
+    private static bool IsNumberingRevision(XElement node)
+        => node.Name.Namespace == W && (node.Name.LocalName is "pPrChange" or "numberingChange" or "moveFrom" or "moveTo"
+            || node.Name == W + "ins" && node.Parent?.Name == W + "numPr");
 
     private static void CheckRowRevisions(XDocument content, JsonElement intent, List<string> errors)
     {

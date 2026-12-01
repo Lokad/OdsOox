@@ -19,42 +19,44 @@ public static class DocumentNumbering
     {
         using var zip = ZipFile.OpenRead(path);
         var errors = new List<string>();
-        var main = Related("", "officeDocument");
-        var document = Read(documentPart ?? main);
-        var styles = new NativeParagraphProperties(Read(Related(main, "styles")));
-        foreach (var paragraph in document.Descendants(NativeParagraphProperties.W + "p"))
-        {
-            if (styles.Find(paragraph, "numPr", "numId") is not { } id) { continue; }
-            var level = styles.Find(paragraph, "numPr", "ilvl");
-            var properties = paragraph.Element(NativeParagraphProperties.W + "pPr");
-            if (properties is null) { properties = new(NativeParagraphProperties.W + "pPr"); paragraph.AddFirst(properties); }
-            properties.Element(NativeParagraphProperties.W + "numPr")?.Remove();
-            properties.Add(new XElement(NativeParagraphProperties.W + "numPr", new XElement(id), level is null ? null : new XElement(level)));
-        }
-        return Labels(document, Read(Related(main, "numbering")));
-        string Related(string source, string kind) => DocumentPackage.RelatedPart(zip, source, kind, errors, true)
+        var main = Related(zip, "", "officeDocument", errors);
+        var document = Read(zip, documentPart ?? main);
+        return Labels(zip, main, document.Descendants(NativeParagraphProperties.W + "p"));
+    }
+
+    internal static IReadOnlyList<string?> Labels(ZipArchive zip, string main, IEnumerable<XElement> paragraphs)
+    {
+        var errors = new List<string>();
+        var styles = new NativeParagraphProperties(Read(zip, Related(zip, main, "styles", errors)));
+        return Labels(paragraphs, Read(zip, Related(zip, main, "numbering", errors)), styles);
+    }
+
+    private static string Related(ZipArchive zip, string source, string kind, List<string> errors)
+        => DocumentPackage.RelatedPart(zip, source, kind, errors, true)
             ?? throw new InvalidDataException(string.Join(" ", errors));
-        XDocument Read(string part)
-        {
-            using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing numbering part.")).Open();
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            return XDocument.Load(reader);
-        }
+
+    private static XDocument Read(ZipArchive zip, string part)
+    {
+        using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing numbering part.")).Open();
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        return XDocument.Load(reader);
     }
 
     public static IReadOnlyList<string?> Labels(XDocument document, XDocument numbering)
+        => Labels(document.Descendants(NativeParagraphProperties.W + "p"), numbering, null);
+
+    private static IReadOnlyList<string?> Labels(IEnumerable<XElement> paragraphs, XDocument numbering, NativeParagraphProperties? styles)
     {
-        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var w = NativeParagraphProperties.W;
         var abstracts = numbering.Descendants(w + "abstractNum").ToDictionary(n => Required(n, "abstractNumId"));
         var instances = numbering.Descendants(w + "num").ToDictionary(n => Required(n, "numId"));
         var counters = new Dictionary<string, long?[]>();
         var result = new List<string?>();
-        foreach (var paragraph in document.Descendants(w + "p"))
+        foreach (var paragraph in paragraphs)
         {
-            var properties = paragraph.Element(w + "pPr")?.Element(w + "numPr");
-            var id = (string?)properties?.Element(w + "numId")?.Attribute(w + "val");
+            var id = (string?)Find("numId")?.Attribute(w + "val");
             if (id is null or "0") { result.Add(null); continue; }
-            var current = int.Parse((string?)properties?.Element(w + "ilvl")?.Attribute(w + "val") ?? "0", CultureInfo.InvariantCulture);
+            var current = int.Parse((string?)Find("ilvl")?.Attribute(w + "val") ?? "0", CultureInfo.InvariantCulture);
             var instance = instances[id];
             var abstractId = Required(instance.Element(w + "abstractNumId"), "val");
             var levels = abstracts[abstractId].Elements(w + "lvl").ToDictionary(l => int.Parse(Required(l, "ilvl"), CultureInfo.InvariantCulture));
@@ -84,6 +86,9 @@ public static class DocumentNumbering
                 else { label.Append(template[index]); }
             }
             result.Add(format == "none" || label.Length == 0 ? null : label.ToString());
+
+            XElement? Find(string name) => styles is null ? paragraph.Element(w + "pPr")?.Element(w + "numPr")?.Element(w + name)
+                : styles.Find(paragraph, "numPr", name);
         }
         return result;
 
