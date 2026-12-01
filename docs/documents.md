@@ -35,32 +35,32 @@ XML whitespace is accepted. Malformed or duplicate settings fail.
 
 ### Typography, paragraphs and tables
 
-| Setting | DOCX behavior |
-| --- | --- |
-| `AddExternalLeading`, `UnxForceZeroExtLeading` | `AddExternalLeading` maps to the inverse `noLeading`. `UnxForceZeroExtLeading=true` with active external leading requires loss permission. |
-| `MsWordUlTrailSpace`, `MsWordCompTrailingBlanks` | The first controls underlining of trailing spaces. The second accepts `true` for native alignment and underlining. `false` requires loss permission. |
-| `DoNotJustifyLinesWithManualBreak` | Suppresses justification at manual line breaks. |
-| `JustifyLinesWithShrinking` | `true` uses Word mode 15 for justified paragraphs and their styles. `false` uses legacy justification. Conflicting layout modes require loss permission and keep authored alignment. |
-| `UseVariableWidthNBSP` | `true` requires loss permission. Characters retain Word's fixed-width behavior. |
-| `IsKernAsianPunctuation`, `CharacterCompressionType` | Punctuation kerning requires run kerning. Compression is independent. `0` disables it, `1` compresses punctuation and `2` also compresses Japanese kana. Pinned Writer ignores both DOCX controls. |
-| `BalanceSpacesAndIdeographicSpaces` | Balances half-width and full-width spaces. |
-| `AddParaTableSpacing` | Adds adjoining margins when `true`. Otherwise Word takes the larger margin. |
-| `HeaderSpacingBelowLastPara` | Suppresses after-spacing when false or omitted. True keeps the margin and adds proportional leading above 100%. Applies to the final paragraph of an active header or footer outside tables. Unresolved or unrepresentable leading requires loss permission. Direct overrides move with the paragraph and named style margins stay intact. |
-| `AddParaTableSpacingAtStart`, `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | `true` accepts native spacing at supported page, column and story starts or at the bottom of cells, respectively. `false` requires loss permission. |
-| `UseFormerLineSpacing`, `PropLineSpacingShrinksFirstLine` | Accept native proportional spacing (`false` and `true`, respectively). Other values require loss permission. |
-| `IgnoreTabsAndBlanksForLineCalculation` | Inactive for ordinary text with uniform Latin metrics or without affected whitespace. Authored line breaks separate the checks. Inline objects or opaque content can require loss permission. Whitespace and formatting stay editable. |
-| `IgnoreHiddenCharsForLineCalculation` | `true` uses native hidden text on ordinary mixed lines. Both values work when hidden metrics fit the visible line or match a blank line. Other metrics and fully hidden paragraphs require loss permission. |
-| `TabsRelativeToIndent`, `AlignTabStopPosition` | The first supplies the legacy custom tab origin when the ODF paragraph default omits it. The second accepts Word's centered and right-aligned tab layout (`true`). `false` requires loss permission. |
-| `IgnoreFirstLineIndentInNumbering` | `true` ignores the first-line offset on numbered lines. Writer configuration defaults to this when it also omits `ConsiderTextWrapOnObjPos`. |
-| `ApplyParagraphMarkFormatToNumbering`, `DoNotResetParaAttrsForNumFont` | The first lets paragraph marks format numbering when `true`. Otherwise conflicting mark properties require loss permission. The second accepts `false` for native label formatting. Paragraph-decoration inheritance requires loss permission. |
-| `ListLabelAlignmentIgnoresDirection` | `false` mirrors alignment with direction. `true` and omission by recognized older producers keep physical alignment. Mixed directions within a level require loss permission and use one editable list with relative alignment. |
-| `MinRowHeightInclBorder` | `true` uses native row sizing for supported borders. Affected fixed or minimum rows with `false` and unqualified adjacent borders require loss permission. Automatic rows ignore the flag. Heights, padding and borders remain editable. |
-| `AdjustTableLineHeightsToGridHeight` | Snaps table line heights to the document grid. |
-| `CollapseEmptyCellPara` | `true` accepts native collapse of an empty trailing cell paragraph after nested content. `false` requires loss permission. |
-| `TableRowKeep` | `true` uses native row keeps in ordinary body tables. First-paragraph keeps in the first cell require loss permission with `false`, nested tables, cell sections or secondary stories. Paragraph keeps remain intact. |
-| `InvertBorderSpacing` | False or omitted includes side borders, padding and supported shadows in paragraph indents. True keeps authored indents. Cell borders are independent. |
-| `DropCapPunctuation` | Affects drop-cap sizing. Drop caps require loss permission and keep paragraph text. |
-| `UseOldPrinterMetrics`, `OutlineLevelYieldsNumbering` | Accepted legacy flags ignored by Writer. |
+| Setting | DOCX behavior | Cases requiring loss permission |
+| --- | --- | --- |
+| `AddExternalLeading`, `UnxForceZeroExtLeading` | `AddExternalLeading` inverts `noLeading`. | `UnxForceZeroExtLeading=true` with active external leading. |
+| `MsWordUlTrailSpace`, `MsWordCompTrailingBlanks` | `MsWordUlTrailSpace` controls trailing-space underlining. `MsWordCompTrailingBlanks=true` uses native alignment and underlining. | `MsWordCompTrailingBlanks=false`. |
+| `DoNotJustifyLinesWithManualBreak` | Suppresses justification at manual line breaks. |  |
+| `JustifyLinesWithShrinking` | `true` uses mode 15 for justified paragraphs and styles. `false` uses legacy justification. | Conflicting layout modes. Authored alignment survives. |
+| `UseVariableWidthNBSP` | Keeps Word's fixed-width nonbreaking spaces. | `true`. |
+| `IsKernAsianPunctuation`, `CharacterCompressionType` | Punctuation kerning needs run kerning. Independent compression uses `0` for none, `1` for punctuation and `2` for punctuation and Japanese kana. Pinned Writer ignores both DOCX controls. |  |
+| `BalanceSpacesAndIdeographicSpaces` | Balances half-width and full-width spaces. |  |
+| `AddParaTableSpacing` | `true` adds adjoining margins. Otherwise Word takes the larger margin. |  |
+| `HeaderSpacingBelowLastPara` | Final paragraph of an active header or footer outside tables. False or omission suppresses after-spacing. True keeps the margin plus proportional leading above 100%. Direct overrides follow the paragraph and preserve named style margins. | Unresolved or unrepresentable leading. |
+| `AddParaTableSpacingAtStart`, `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | `true` keeps native spacing at supported page, column and story starts for the first flag and at cell bottoms for the other two. | `false`. |
+| `UseFormerLineSpacing`, `PropLineSpacingShrinksFirstLine` | `false` and `true`, respectively, use native proportional spacing. | Opposite values. |
+| `IgnoreTabsAndBlanksForLineCalculation` | Inactive with uniform Latin metrics in ordinary text or without affected whitespace. Authored breaks separate checks. | Affected inline objects or opaque content. Whitespace and formatting stay editable. |
+| `IgnoreHiddenCharsForLineCalculation` | `true` uses native hidden text on ordinary mixed lines. Both values work when hidden metrics fit the visible line or match a blank line. | Other metrics or fully hidden paragraphs. |
+| `TabsRelativeToIndent`, `AlignTabStopPosition` | The first supplies the legacy custom tab origin when absent from the ODF paragraph default. The second uses Word's tab layout in centered or right-aligned paragraphs when `true`. | `AlignTabStopPosition=false`. |
+| `IgnoreFirstLineIndentInNumbering` | `true` ignores first-line offsets on numbered lines. Defaults to true when Writer configuration omits both this flag and `ConsiderTextWrapOnObjPos`. |  |
+| `ApplyParagraphMarkFormatToNumbering`, `DoNotResetParaAttrsForNumFont` | `true` on the first flag lets paragraph marks format numbering. `false` on the second uses native label formatting. | Mark conflicts with the first flag off, or paragraph-decoration inheritance. |
+| `ListLabelAlignmentIgnoresDirection` | `false` mirrors alignment with direction. `true` or omission from recognized older producer configurations keeps physical alignment. | Mixed directions within one level. The editable list uses relative alignment. |
+| `MinRowHeightInclBorder` | Automatic rows ignore the flag. `true` uses native fixed or minimum sizing with supported borders. | Affected `false` rows or incompatible adjacent borders. Native sizing keeps heights, padding and borders editable. |
+| `AdjustTableLineHeightsToGridHeight` | Snaps table line heights to the document grid. |  |
+| `CollapseEmptyCellPara` | `true` uses native collapse for an empty trailing cell paragraph after nested content. | `false`. |
+| `TableRowKeep` | `true` uses native row keeps in ordinary body tables. | First-paragraph keeps in the first cell with `false`, nested tables, cell sections or secondary stories. Paragraph keeps survive. |
+| `InvertBorderSpacing` | False or omission includes side borders, padding and supported shadows in paragraph indents. True keeps authored indents. Cell borders are independent. |  |
+| `DropCapPunctuation` | Changes drop-cap sizing. | Drop caps. Paragraph text survives. |
+| `UseOldPrinterMetrics`, `OutlineLevelYieldsNumbering` | Both Boolean values are accepted. Pinned Writer ignores both flags. |  |
 
 ### Printing and refresh
 
