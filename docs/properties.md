@@ -1,90 +1,83 @@
 # Properties and theme palettes
 
-Both converters read optional `meta.xml` and write linked OOXML core, application and custom
-property parts. Absent metadata creates no property parts. Conversion preserves saved values;
-it does not recompute statistics or invent authors, timestamps or application names.
+Both converters map saved `meta.xml` values to linked OOXML core, application and custom
+properties. Absent metadata creates no property parts.
 
-Core/application mappings include title, subject, description, language, initial creator,
-last modifier, creation/modification/print timestamps, revision, keywords, source generator and
-whole editing minutes. Character counts with/without whitespace stay distinct. Last-printer
-metadata becomes a visible `ODF Printed By` custom string property.
+Core and application properties include title, subject, description, language, initial creator,
+last modifier, creation/modification/print timestamps, revision, keywords and source generator.
+Editing minutes must be nonnegative whole numbers in the native integer range. The last printer
+becomes the custom string `ODF Printed By`.
 
-Custom properties preserve names and values as native strings, XML doubles, booleans or
-dateTimes, including lexical precision and zones. Date-only/duration values require diagnosed
-string fallback. Duplicate names fail; ambiguous case/built-in lookup in Word fields uses
-diagnosed cached text. Empty/delimited keywords and repeated singletons need loss permission;
-the first singleton survives. Editing duration must fit nonnegative whole native integer minutes.
+Custom names and values retain strings, XML doubles, booleans and dateTimes, including
+precision and zones. Date-only and duration values use a diagnosed string fallback.
+Duplicate names fail. Ambiguous case or built-in property lookup in Word fields uses
+diagnosed cached text. Empty or delimited keywords and repeated singletons require loss
+permission. The first singleton survives.
 
-Saved page, word, paragraph and character counts use application properties, up to 2,147,483,647.
-Other ODF counts become visible custom `vt:ui8` integers, from zero through 18,446,744,073,709,551,615:
+Page, word, paragraph and character counts use application properties, up to 2,147,483,647.
+Character counts distinguish whether whitespace is included. Other counts use custom
+`vt:ui8` properties ranging from zero through 18,446,744,073,709,551,615.
 
 | ODF statistic | Custom property name |
 | --- | --- |
 | table / draw / image / ole-object / object | `ODF Table Count` / `ODF Drawing Count` / `ODF Image Count` / `ODF OLE Object Count` / `ODF Object Count` |
 | frame / sentence / syllable / row / cell | `ODF Frame Count` / `ODF Sentence Count` / `ODF Syllable Count` / `ODF Row Count` / `ODF Cell Count` |
 
-Generated names receive numeric suffixes to avoid case-insensitive collisions with authored
-custom properties. Overflow needs loss permission and omits the affected count without clamping.
-Malformed values fail. Unknown properties, templates and reload links have no mapping;
-strict conversion fails and lossy conversion warns about omissions. Package preservation does
-not certify every editor's timestamp or numeric-property domain.
+Numeric suffixes avoid case-insensitive name collisions. Overflowed counts, unknown properties,
+templates and reload links require diagnosed omission. Malformed values fail. Editors can
+impose their own property ranges.
 
 ## Editor save settings
 
-`ApplyUserData=true` uses the native default of recording the editor's identity on save.
-`SaveVersionOnClose=false` uses the native default of saving without creating an automatic
-in-file version. The opposite values require loss permission. Authored metadata is preserved
-independently. Existing version archives require diagnosed omission.
+`ApplyUserData=true` records the editor's identity on save by native default.
+`SaveVersionOnClose=false` uses unversioned native saves. Reversing either setting or omitting
+an existing version archive requires loss permission. Authored metadata stays independent.
 
 ## Template updates
 
-`UpdateFromTemplate` accepts either Boolean for a document with no source template.
-A `meta:template` association requires loss permission. The converter retains the saved
-styles and omits the association and its future update behavior.
+`UpdateFromTemplate` accepts either Boolean when the source has no template.
+With loss permission, conversion retains saved styles and omits a `meta:template`
+association and its future updates.
 
 ## Package thumbnails
 
-A manifest-declared `Thumbnails/thumbnail.png` keeps its original PNG bytes in the EMF+
-bitmap of the native package thumbnail. Word and Excel accept this preview format. A drawing
-that uses the preview as an image keeps its own PNG part and binding. In both formats,
-`SaveThumbnail=false` uses the native default save behavior. `true` requests preview
-regeneration on editor saves and requires loss permission. Either value preserves the
-preview already stored in the source package.
+A declared `Thumbnails/thumbnail.png` keeps its original PNG bytes in the native EMF+
+thumbnail accepted by Word and Excel. A drawing bound to the preview keeps a separate
+PNG part. `SaveThumbnail=false` uses ordinary native saves. `true` requires loss
+permission for preview regeneration. Either value retains the saved preview.
 
 ## RDF package inventory
 
-Optional `manifest.rdf`, declared as `application/rdf+xml`, supports `rdf:RDF`/`rdf:Description`
-inventory statements: the document's `rdf:type pkg:Document`, `content.xml`/`styles.xml` types
-`odf:ContentFile`/`odf:StylesFile`, and the document's `pkg:hasPart` references to those files.
-Namespace prefixes, statement order and repeated triples do not change the graph. Referenced
-source parts must exist. Empty graphs create no target metadata.
+Optional `manifest.rdf` with media type `application/rdf+xml` supports
+`rdf:RDF`/`rdf:Description` inventory statements. The document may have type
+`pkg:Document`, `content.xml` and `styles.xml` may have types `odf:ContentFile`
+and `odf:StylesFile`, and the document may link to them with `pkg:hasPart`.
+All referenced parts must exist. Prefixes, order and repeated triples leave the graph
+unchanged. Empty graphs create no metadata.
 
-Original subjects, predicates and resource values survive as `statement` elements in a linked
-OOXML custom XML data part, namespace `urn:lokad:odsoox:source-package:1`, root `sourcePackage`.
-Each statement has `subject`, `predicate` and `resource` attributes. `resource` elements pair
-original `source` identities with these `binding` roles:
+The linked OOXML custom XML part has root `sourcePackage` in
+`urn:lokad:odsoox:source-package:1`. Its `statement` elements preserve the original
+`subject`, `predicate` and `resource` attributes. Its `resource` elements pair
+original `source` identities with the following `binding` roles.
 
 | Source identity | Target binding |
 | --- | --- |
-| Empty document identity | `package`: the converted package |
-| `content.xml` | `officeDocument`: the package's live office-document relationship |
-| `styles.xml` | `styles`: the live styles relationship from that office document |
+| Empty document identity | `package` points to the converted package |
+| `content.xml` | `officeDocument` follows the package relationship |
+| `styles.xml` | `styles` follows the office document's styles relationship |
 
-The data store has standard custom-XML properties advertising this vocabulary. These records
-preserve source RDF terms and identify their target counterparts; the ODF classes retain their
-source meaning. Literal/element metadata, fragments, other resources, base overrides and other
-RDF serializations require diagnosed omission. Malformed XML/known resource-property structure
-fails in either policy. RDFa and general RDF interpretation remain outside the profile.
+Standard custom XML properties identify the vocabulary. Literal or element metadata, fragments,
+other resources, base overrides and other RDF serializations require diagnosed omission.
+Malformed XML and malformed known resource properties fail under either policy. The inventory
+profile excludes RDFa and general RDF interpretation.
 
 ## Theme palettes
 
-Both converters preserve a complete `loext:theme` color palette from `styles.xml` named styles.
-The theme and palette names and twelve RGB roles map to the live native theme part. An omitted
-optional color value means black, matching the producer's default. Color order
-and hexadecimal case do not change meaning. Duplicate identities and malformed colors fail;
-incomplete palettes and richer theme components require diagnosed loss permission.
+Both converters map the names and twelve RGB roles from a complete `loext:theme` palette in
+`styles.xml` named styles to the live theme part. Omitted optional colors use black.
+Order and hexadecimal case leave colors unchanged. Duplicate identities and malformed colors
+fail. Incomplete palettes and richer theme components require loss permission.
 
-This maps the palette, not theme-linked formatting. Explicit source fonts/colors stay explicit.
-Native themes require font/effect sections: typefaces remain empty and the unused style matrix
-uses simple placeholder-color paint. These sections introduce no source font/effect definitions.
-New-object styling and general theme editing/rendering equivalence remain unqualified.
+Explicit source fonts and colors stay explicit. The required font and effect sections use
+empty typefaces and a placeholder-color style matrix. New-object styling and general theme
+editing remain outside the profile.
