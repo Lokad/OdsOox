@@ -147,6 +147,10 @@ public sealed class LineHeightTests
             <text:p text:style-name="Fixed">inherits<text:line-break/>next line</text:p>
             <text:p text:style-name="Equal">equal override</text:p>
             <text:p text:style-name="Reset">reset</text:p>
+            <text:p text:style-name="MarginOnly">margin only</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+              <text:p text:style-name="MarginOnly">cell</text:p>
+            </table:table-cell></table:table-row></table:table>
             """;
         const string automaticStyles = """
             <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Fixed">
@@ -154,6 +158,9 @@ public sealed class LineHeightTests
             </style:style>
             <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Fixed">
               <style:paragraph-properties fo:line-height="normal"/>
+            </style:style>
+            <style:style style:name="MarginOnly" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:margin-top="8pt"/>
             </style:style>
             """;
         const string styles = """
@@ -168,17 +175,61 @@ public sealed class LineHeightTests
         await Inspect(output, _ => { });
         using var zip = new ZipArchive(new MemoryStream(output));
         var properties = Read(zip, "word/document.xml").Descendants(W + "pPr").ToArray();
-        Assert.Equal(3, properties.Length);
+        Assert.Equal(5, properties.Length);
         Assert.Empty(properties[0].Elements(W + "spacing"));
-        var named = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"), s =>
-            (string?)s.Element(W + "name")?.Attribute(W + "val") == "Fixed");
+        var targetStyles = Read(zip, "word/styles.xml");
+        var named = FindStyle(targetStyles, "Fixed");
         Assert.Equal("120", (string?)Assert.Single(named.Descendants(W + "spacing")).Attribute(W + "before"));
         var equal = Assert.Single(properties[1].Elements(W + "spacing"));
         Assert.Equal("480", (string?)equal.Attribute(W + "line"));
         Assert.Equal("exact", (string?)equal.Attribute(W + "lineRule"));
+        Assert.Equal("480", (string?)Assert.Single(FindStyle(targetStyles, "Equal").Descendants(W + "spacing")).Attribute(W + "line"));
         var reset = Assert.Single(properties[2].Elements(W + "spacing"));
         Assert.Equal("240", (string?)reset.Attribute(W + "line"));
         Assert.Equal("auto", (string?)reset.Attribute(W + "lineRule"));
+        Assert.Equal("240", (string?)Assert.Single(FindStyle(targetStyles, "Reset").Descendants(W + "spacing")).Attribute(W + "line"));
+        var marginOnly = FindStyle(targetStyles, "MarginOnly");
+        Assert.Equal((string?)named.Attribute(W + "styleId"), (string?)marginOnly.Element(W + "basedOn")?.Attribute(W + "val"));
+        var margin = Assert.Single(marginOnly.Descendants(W + "spacing"));
+        Assert.Equal("160", (string?)margin.Attribute(W + "before"));
+        Assert.Null(margin.Attribute(W + "line"));
+        Assert.Null(margin.Attribute(W + "lineRule"));
+        Assert.Equal((string?)marginOnly.Attribute(W + "styleId"), (string?)properties[3].Element(W + "pStyle")?.Attribute(W + "val"));
+        Assert.Empty(properties[3].Elements(W + "spacing"));
+        var cell = Assert.Single(properties[4].Elements(W + "spacing"));
+        Assert.Equal("480", (string?)cell.Attribute(W + "line"));
+        Assert.Equal("exact", (string?)cell.Attribute(W + "lineRule"));
+    }
+
+    [Theory]
+    [InlineData("fo:line-height=\"24px\"")]
+    [InlineData("style:line-spacing=\"6pt\"")]
+    public async Task DiagnosedLineSpacingDeclarationsKeepTheirInheritedFixedFallback(string declaration)
+    {
+        using var input = TextDocumentConversionTests.Package("<text:p text:style-name=\"Margin\">fallback</text:p>",
+            $"""
+            <style:style style:name="Margin" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:margin-top="8pt" {declaration}/>
+            </style:style>
+            """,
+            """
+            <office:styles><style:style style:name="Fixed" style:family="paragraph">
+              <style:paragraph-properties fo:line-height="24pt"/>
+            </style:style></office:styles>
+            """);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Single(sink.Diagnostics);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var margin = Assert.Single(FindStyle(Read(zip, "word/styles.xml"), "Margin").Descendants(W + "spacing"));
+        Assert.Equal("160", (string?)margin.Attribute(W + "before"));
+        var direct = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "spacing"));
+        foreach (var spacing in new[] { margin, direct })
+        {
+            Assert.Equal("480", (string?)spacing.Attribute(W + "line"));
+            Assert.Equal("exact", (string?)spacing.Attribute(W + "lineRule"));
+        }
     }
 
     [Fact]
@@ -224,6 +275,8 @@ public sealed class LineHeightTests
 
     private static MemoryStream Package(string attributes) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties " + attributes + "/></style:style></office:styles>");
     private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);
+    private static XElement FindStyle(XDocument styles, string name) =>
+        Assert.Single(styles.Descendants(W + "style"), s => (string?)s.Element(W + "name")?.Attribute(W + "val") == name);
     private static MemoryStream Copy(byte[] bytes) { var stream = new MemoryStream(); stream.Write(bytes); stream.Position = 0; return stream; }
     private static void Change(MemoryStream stream, string part, Action<XDocument> change) { using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } stream.Position = 0; }
     private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }

@@ -759,10 +759,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
-        // A directly bound named style owns its authored line height. Writing it
-        // again on the paragraph can prevent a later style edit from reaching it.
-        var inheritsFixedLine = definition is { Key.Scope: TextStyleScope.Named, Patch.Paragraph.LineSpacing: { Rule: WordLineSpacingRule.Exact } fixedLine }
-            && format.Paragraph.LineSpacing == fixedLine && !contextual && inherited == WordStyleFormat.Empty
+        // Duplicating the named style's line height can block a later style edit.
+        var inheritsFixedLine = format.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } fixedLine
+            && (definition is { Key.Scope: TextStyleScope.Named } && definition.Patch.Paragraph.LineSpacing == fixedLine
+                || definition is { InheritsFixedLine: true } && nativeBase.LineSpacing == fixedLine)
+            && !contextual && inherited == WordStyleFormat.Empty
             && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
             && list is null && noteBody is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
             && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;

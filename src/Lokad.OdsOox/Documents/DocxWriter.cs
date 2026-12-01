@@ -161,7 +161,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                         paragraph = paragraph with
                         {
                             Before = definition.UsesDirectMargins ? null : local.Before,
-                            After = definition.UsesDirectMargins ? null : local.After
+                            After = definition.UsesDirectMargins ? null : local.After,
+                            LineSpacing = definition.InheritsFixedLine ? null : paragraph.LineSpacing
                         };
                     }
                     var indent = TextStyles.AutomaticIndentOverride(styles.AutomaticIndentCharacters(format),

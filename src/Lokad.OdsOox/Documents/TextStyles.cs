@@ -267,7 +267,7 @@ internal readonly record struct TextFontAliases(string? Latin, string? Asian, st
     public bool Any => Latin is not null || Asian is not null || Complex is not null;
     public long Characters => (long)(Latin?.Length ?? 0) + (Asian?.Length ?? 0) + (Complex?.Length ?? 0);
 }
-internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string? next, string displayName, WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part)
+internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string? next, string displayName, WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part, bool authorsOnlyTopMargin)
 {
     public TextStyleKey Key { get; } = key;
     public string? Parent { get; } = parent;
@@ -278,6 +278,8 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool StylesDocument { get; } = stylesDocument;
     public string Id { get; } = id;
     public string Part { get; } = part;
+    public bool AuthorsOnlyTopMargin { get; } = authorsOnlyTopMargin;
+    public bool InheritsFixedLine { get; set; }
     public bool UsesDirectMargins { get; set; }
     public WordStyleFormat? Resolved { get; set; }
 }
@@ -462,7 +464,8 @@ internal sealed class TextStyles : IDisposable
         fontHints[family] = hints;
     }
 
-    public void Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault)
+    public void Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault,
+        bool authorsOnlyTopMargin)
     {
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
@@ -470,7 +473,7 @@ internal sealed class TextStyles : IDisposable
         AutomaticHyphenation |= patch.Paragraph.Hyphenation.Enabled == true;
         if (key.Paragraph && (isDefault || key.Scope == TextStyleScope.Named)) { ObserveJustification(patch.Paragraph); }
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
-            "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
+            "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part, authorsOnlyTopMargin);
         if (isDefault)
         {
             if (!defaults.TryAdd(key.Family, value)) { context.Invalid("A default text style is duplicated."); }
@@ -508,6 +511,13 @@ internal sealed class TextStyles : IDisposable
                 finally { context.Part = part; }
             }
             value.UsesDirectMargins = RequiresDirectMargins(value);
+            if (value.AuthorsOnlyTopMargin && !value.UsesDirectMargins
+                && FindNamed(true, value.Parent)?.Patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } fixedLine)
+            {
+                var format = ParagraphFormat(value);
+                value.InheritsFixedLine = format.Paragraph.LineSpacing == fixedLine
+                    && format.Paragraph.ContextualSpacing != true && !format.ControlsLayout;
+            }
             if (value.Next is not null)
             {
                 var part = context.Part; context.Part = value.Part;

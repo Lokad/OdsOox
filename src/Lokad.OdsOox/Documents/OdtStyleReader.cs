@@ -119,6 +119,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
         var next = isDefault ? null : xml.Reader.GetAttribute("next-style-name", Style);
+        var canInheritFixedLine = !isDefault && scope == TextStyleScope.ContentAutomatic && family == "paragraph"
+            && parent is not null && next is null;
         if (next is not null && (family != "paragraph" || scope != TextStyleScope.Named))
         { context.Unsupported("Next paragraph styles on this style family or automatic style require loss permission."); next = null; }
         var display = xml.Reader.GetAttribute("display-name", Style);
@@ -133,8 +135,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else { defaultOutline = outline.Length == 0 ? 0 : new OdtListStyleReader(this, numbering, context).Integer(outline, 1, 9); }
         }
         if (list is not null && family != "paragraph") { context.Unsupported("List styles on non-paragraph styles have no preservation mapping."); }
-        if (isDefault) { xml.CheckAttributes((Style, "family")); }
-        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name")); }
+        var mappedAttributes = isDefault ? xml.CheckAttributes((Style, "family"))
+            : xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name"));
+        canInheritFixedLine &= mappedAttributes && list is null && outline is null && master is null;
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
         var textHyphenation = new WordHyphenation();
@@ -142,6 +145,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var depth = xml.Reader.Depth;
         var seenText = false;
         var seenParagraph = false;
+        var onlyTopMargin = false;
         if (!xml.Reader.IsEmptyElement)
         {
             while (await xml.ReadAsync().ConfigureAwait(false))
@@ -159,10 +163,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenParagraph) { context.Invalid("Paragraph properties are duplicated."); }
                     seenParagraph = true;
-                    paragraph = await ReadParagraphAsync(xml, isDefault ? ParagraphPropertyScope.DefaultParagraph : ParagraphPropertyScope.ParagraphStyle).ConfigureAwait(false);
+                    (paragraph, onlyTopMargin) = await ReadParagraphAsync(xml,
+                        isDefault ? ParagraphPropertyScope.DefaultParagraph : ParagraphPropertyScope.ParagraphStyle).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
+                    canInheritFixedLine = false;
                     xml.Unsupported("This document style property group has no preservation mapping.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
@@ -171,7 +177,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
         paragraph = paragraph with { Hyphenation = paragraph.Hyphenation.Overlay(textHyphenation) };
         styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
-            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, aliases, document, isDefault);
+            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master },
+            aliases, document, isDefault, canInheritFixedLine && onlyTopMargin && !seenText);
     }
 
     private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
@@ -214,7 +221,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a ruby style."); }
             }
         }
-        styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault);
+        styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault, false);
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(
@@ -463,14 +470,15 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return new(rgb);
     }
 
-    public async Task<WordParagraphFormat> ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
+    public async Task<(WordParagraphFormat Format, bool OnlyTopMargin)> ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
     {
-        var format = ReadParagraph(xml, scope);
-        if (xml.Reader.IsEmptyElement) { return format; }
+        var format = ReadParagraph(xml, scope, out var onlyTopMargin);
+        if (xml.Reader.IsEmptyElement) { return (format, onlyTopMargin); }
         var depth = xml.Reader.Depth; var seen = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+            if (xml.Reader.NodeType == XmlNodeType.Element) { onlyTopMargin = false; }
             if (xml.Is(Style, "tab-stops"))
             {
                 if (seen) { context.Invalid("A paragraph tab-stop set is duplicated."); }
@@ -480,10 +488,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             { xml.Unsupported("This paragraph property child has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in paragraph properties."); }
         }
-        return format;
+        return (format, onlyTopMargin);
     }
 
-    private WordParagraphFormat ReadParagraph(XmlPart xml, ParagraphPropertyScope scope)
+    private WordParagraphFormat ReadParagraph(XmlPart xml, ParagraphPropertyScope scope, out bool onlyTopMargin)
     {
         tabs.ReadDefaults(xml, scope, this);
         var format = new WordParagraphFormat { LineSpacing = ReadLineSpacing(xml.Reader) };
@@ -492,13 +500,17 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         bool? join = null;
         OdfShadow? shadow = null;
         var before = false; var after = false;
+        onlyTopMargin = false;
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }
+        onlyTopMargin = true;
         do
         {
             var reader = xml.Reader;
             if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
             var name = reader.LocalName;
             var value = reader.Value;
+            // A diagnosed line-spacing declaration can disappear from the mapped format.
+            onlyTopMargin = onlyTopMargin && reader.NamespaceURI == Fo && name == "margin-top";
             if (reader.NamespaceURI == Style && name == "tab-stop-distance"
                 || reader.NamespaceURI == OdfPackage.Text && name == "relative-tab-stop-position") { continue; }
             // Writer's default graphic style uses zero for the ordinary document interval.
@@ -664,6 +676,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
+        onlyTopMargin &= format.Before is not null;
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
         if (all == default && top == default && left == default && bottom == default && right == default && join is null && shadow is null) { return format; }
         return format with
