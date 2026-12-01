@@ -7,7 +7,7 @@ internal sealed partial class OpenFormula
     private bool IsScalarArithmetic((int Start, int End) argument)
         => IsScalarArithmetic(argument, allowSelection: false, allowComparison: false);
 
-    private bool IsScalarArithmetic((int Start, int End) argument, bool allowSelection, bool allowComparison)
+    private bool IsScalarArithmetic((int Start, int End) argument, bool allowSelection, bool allowComparison, bool allowNamedNumbers = false)
     {
         var (start, end) = argument;
         if (start == end) { return false; }
@@ -23,6 +23,7 @@ internal sealed partial class OpenFormula
                 continue;
             }
             if (allowComparison && token.ScalarComparison) { continue; }
+            if (allowNamedNumbers && IsNamedComparisonNumber(token)) { continue; }
             if (token.ScalarCell || token.NumericLiteral || token.ScalarPower || token.Text.StartsWith('"') || IsError(token.Text)
                 || token.Text is "(" or ")" or "+" or "-" or "*" or "/" or "%" or "&") { continue; }
             if (!IsArithmeticLiteralCall(token.Text) || index + 1 >= end || tokens[index + 1].Text != ")") { return false; }
@@ -33,11 +34,21 @@ internal sealed partial class OpenFormula
 
     private bool TryReduceComputedComparison(int start, (int Start, int End) left, (int Start, int End) right, string op, bool wholeFormula)
     {
-        if (!IsScalarArithmetic(left, allowSelection: true, allowComparison: false)
-            || !IsScalarArithmetic(right, allowSelection: true, allowComparison: false)) { return false; }
+        var namedOrdinal = ReferenceOrdinalContext();
+        if (!IsScalarArithmetic(left, allowSelection: true, allowComparison: false, allowNamedNumbers: namedOrdinal)
+            || !IsScalarArithmetic(right, allowSelection: true, allowComparison: false, allowNamedNumbers: namedOrdinal)) { return false; }
         var lhs = ReadArithmeticSteps(left.Start, left.End, pointwise: false, includeSelections: true, out _);
         var rhs = ReadArithmeticSteps(right.Start, right.End, pointwise: false, includeSelections: true, out _);
-        if (!Computed(lhs) && !Computed(rhs)) { return false; }
+        var namedNumber = namedOrdinal && (ReadsNamedNumber(lhs) || ReadsNamedNumber(rhs));
+        if (!namedNumber && !Computed(lhs) && !Computed(rhs)) { return false; }
+        string? calcSelector = null;
+        if (namedNumber)
+        {
+            if (lhs.Any(static step => step.Operator == '&') || rhs.Any(static step => step.Operator == '&')
+                || CalcSelectorArgument(left) is not { } nativeLeft || CalcSelectorArgument(right) is not { } nativeRight)
+            { return false; }
+            calcSelector = $"({nativeLeft}){op}({nativeRight})";
+        }
 
         var prefix = ScalarComparisonBindingPrefix + Dimension(scalarComparisonBindings++) + ".";
         var nextBinding = scalarComparisonBindings;
@@ -69,11 +80,14 @@ internal sealed partial class OpenFormula
         var indexComparison = usesIndex && InBooleanComposition()
             ? new IndexComparison(CaptureSelectionExpression(lhs), CaptureSelectionExpression(rhs), op, result.Length) : null;
         ReplaceTail(start, result, numeric: false, indexComparison);
-        tokens[^1] = tokens[^1] with { ScalarComparison = true, GeneratedLet = tokens[^1].Text.Length == 0 ? null : program };
+        tokens[^1] = tokens[^1] with { ScalarComparison = true, GeneratedLet = tokens[^1].Text.Length == 0 ? null : program, CalcSelector = calcSelector };
         return true;
 
         bool Computed(IReadOnlyList<ArithmeticStep> steps) => steps.Count > 1
             || tokens[steps[0].Token] is { ScalarPower: true } or { ComparisonSelection.CanSelectReference: true } or { ComparisonIndex: not null };
+
+        bool ReadsNamedNumber(IReadOnlyList<ArithmeticStep> steps)
+            => steps.Any(step => step.Operator == '\0' && IsNamedComparisonNumber(tokens[step.Token]));
 
         bool HasSelector(IReadOnlyList<ArithmeticStep> steps) => steps.Any(step => step.Operator == '\0'
             && tokens[step.Token].ComparisonSelection is { IsIf: true, Selector.Atom: { ScalarCell: true } });
@@ -81,7 +95,8 @@ internal sealed partial class OpenFormula
         (string Expression, LetProgram? Program, bool UsesArray, bool UsesIndex) Compile(bool packSelectors, bool compactNames)
         {
             var scope = compactNames ? new LetScope(prefix, true, NextVariableBalanceBinding) : CreateScalarArithmeticScope(prefix);
-            var arithmetic = new ScalarArithmeticBindings(this, scope, packSelectors, preciseNumericText: false);
+            var arithmetic = new ScalarArithmeticBindings(this, scope, packSelectors, preciseNumericText: false)
+            { AllowNamedNumbers = namedNumber };
             var a = arithmetic.Bind(tokens, lhs);
             var b = arithmetic.Bind(tokens, rhs);
             var relation = BindComputedRelation(scope, a, b, op);
@@ -89,6 +104,10 @@ internal sealed partial class OpenFormula
             return (expression, compiled, arithmetic.UsesArray, arithmetic.UsesIndex);
         }
     }
+
+    private static bool IsNamedComparisonNumber(Token token) => token is
+        { Numeric: true, Area: null, ReturnsText: false, ReturnsLogical: false, MayReturnArray: false, MayReturnReference: false,
+          GeneratedLet.LogicalResult: false, CalcSelector: not null };
 
     private string BindComputedRelation(LetScope scope, ScalarArithmeticOperand a, ScalarArithmeticOperand b, string op)
     {
@@ -153,6 +172,7 @@ internal sealed partial class OpenFormula
         public ScalarArithmeticBindings(OpenFormula formula, LetScope scope) : this(formula, scope, false, false) { }
         public IReadOnlyDictionary<ComparisonIndex, (string Row, string Column)>? PackedPositions { get; init; }
         public string? EvaluationGuard { get; init; }
+        public bool AllowNamedNumbers { get; init; }
         public bool TrackFallbackHandlers { get; init; }
         public bool CompactFallbacks { get; init; }
         public bool UsesArray { get; private set; }
@@ -217,6 +237,11 @@ internal sealed partial class OpenFormula
             if (token is { ScalarPower: true, GeneratedLet: { } power })
             {
                 return new(scope.Bind("", Flatten(power, text)), ScalarOperandType.Number, null, true);
+            }
+            if (AllowNamedNumbers && IsNamedComparisonNumber(token))
+            {
+                // A one-cell array must become a scalar before it can select a reference.
+                return new(scope.Bind("", $"SUM({Flatten(token.GeneratedLet, text)})"), ScalarOperandType.Number, null, true);
             }
             if (text.StartsWith('"')) { return new(text, ScalarOperandType.Text, null, false); }
             if (IsError(text) || text == "NA(") { return new(text == "NA(" ? "#N/A" : text, ScalarOperandType.Error, null, true); }

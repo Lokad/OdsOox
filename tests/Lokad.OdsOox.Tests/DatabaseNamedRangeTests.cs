@@ -54,6 +54,28 @@ public sealed class DatabaseNamedRangeTests
         Assert.Equal(2, definition.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length);
     }
 
+    [Theory]
+    [InlineData("&lt;", "<")]
+    [InlineData("&lt;=", "<=")]
+    [InlineData(">", ">")]
+    [InlineData(">=", ">=")]
+    [InlineData("=", "=")]
+    [InlineData("&lt;>", "<>")]
+    public async Task NamedCallerComputedComparisonsKeepTheNativePredicateAndScalarTolerance(string sourceOperator, string nativeOperator)
+    {
+        using var input = ComputedSelector($"IF(PHI([.$H$1]){sourceOperator}[.$I$1];2;1)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        var excel = definition.Value.IndexOf("_xlfn.LET(", StringComparison.Ordinal);
+        Assert.True(excel > 0);
+        Assert.Contains($"){nativeOperator}(INDIRECT(\"R1C9\",FALSE())),2,1)", definition.Value[..excel], StringComparison.Ordinal);
+        Assert.Contains("SUM(IF(ISERROR(", definition.Value[excel..], StringComparison.Ordinal);
+        Assert.Contains("STANDARDIZE(", definition.Value[excel..], StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlfn.LET(", definition.Value[(excel + "_xlfn.LET(".Length)..], StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task NamedCallerPositionKeepsCaseSensitiveCellEquality()
     {

@@ -875,8 +875,10 @@ areas on one worksheet. Computed positions in named `CHOOSE` and `INDEX`
 can use cells on a very hidden worksheet. Caller-relative positions support
 `NORMDIST`, `NORMINV`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`, `LOGNORMDIST`,
 `LOGINV`, `EXPONDIST`, `WEIBULL`, `PHI`, `GAUSS`, `ERF`, `ERFC`, `STANDARDIZE`,
-the corresponding producer aliases, and native scalar formulas. A scalar `IF` can compare a cell with a numeric
-constant or test case-sensitive equality and inequality between cells.
+the corresponding producer aliases, and native scalar formulas. A scalar
+`IF` position supports all six comparisons between these computed numbers,
+cells or numeric literals. It also supports case-sensitive equality and
+inequality between cells.
 Long named positions can use shorter caller-sheet addresses to fit the XLSX formula limit.
 Relative positions outside the grid return a reference error.
 
