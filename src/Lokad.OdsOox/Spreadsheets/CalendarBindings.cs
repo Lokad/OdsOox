@@ -515,10 +515,7 @@ internal sealed partial class OpenFormula
             var argument = arguments[index];
             if (argument.Length == 0 || argument is "TRUE()" or "FALSE()" || TryFiniteNumber(argument, out _)) { continue; }
             var binding = prefix + Dimension(index);
-            var (first, last) = Unwrap(call.Arguments[index]);
-            var direct = last == first + 1;
-            var literal = direct && (tokens[first].AuthoredLiteral is not null || tokens[first].Text.StartsWith('"'));
-            var computed = direct && tokens[first] is { ReturnsText: true, MayReturnReference: false };
+            var (literal, computed, reference) = ClassifyLogicalArgument(call.Arguments[index]);
             string logical;
             if (literal) { logical = "#VALUE!"; }
             else if (computed)
@@ -536,16 +533,14 @@ internal sealed partial class OpenFormula
             checks.Add(new(binding, logical));
             ordered[index] = binding;
             stack.Add(binding);
-            (literal || computed || direct && tokens[first].Area is not null ? nativeErrors : expressions).Add(binding);
+            (literal || computed || reference ? nativeErrors : expressions).Add(binding);
         }
         if (checks.Count < 2) { return NativeCall(name, arguments); }
 
         const int ErrorGroupSize = 16;
         // Outside an error handler Calc stops on a computed error before the
         // native logical function reads references. The native stack reads backwards.
-        var inspected = frames.Exists(frame => frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text is
-            "IFERROR(" or "IFNA(" or "ISERROR(" or "ISERR(" or "ISNA(" or "ERROR.TYPE(");
-        var candidates = inspected ? stack.AsEnumerable().Reverse() : expressions.Concat(nativeErrors.AsEnumerable().Reverse());
+        var candidates = LogicalErrorIsInspected() ? stack.AsEnumerable().Reverse() : expressions.Concat(nativeErrors.AsEnumerable().Reverse());
         var groups = candidates.Chunk(ErrorGroupSize).ToArray();
         var failure = prefix + "error";
         if (groups.Length > 1)
@@ -558,6 +553,19 @@ internal sealed partial class OpenFormula
         declarations.AddRange(checks);
         declarations.Add(new(failure, FirstExpressionError(errors)));
         return $"IF(ISERROR({failure}),{failure},{NativeCall(name, ordered)})";
+    }
+
+    private bool LogicalErrorIsInspected()
+        => frames.Exists(frame => frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text is
+            "IFERROR(" or "IFNA(" or "ISERROR(" or "ISERR(" or "ISNA(" or "ERROR.TYPE(");
+
+    private (bool LiteralText, bool ComputedText, bool Reference) ClassifyLogicalArgument((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        if (last != first + 1) { return default; }
+        var token = tokens[first];
+        return (token.AuthoredLiteral is not null || token.Text.StartsWith('"'),
+            token is { ReturnsText: true, MayReturnReference: false }, token.Area is not null);
     }
 
     // Calc can display a logical returned by LET as a number.

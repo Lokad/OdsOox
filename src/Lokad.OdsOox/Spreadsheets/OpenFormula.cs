@@ -642,6 +642,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         || HasFunctionSyntax(source, "LEGACY.CHITEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.CHISQ.TEST(")
                         || HasFunctionSyntax(source, "ZTEST(") || HasFunctionSyntax(source, "COM.MICROSOFT.Z.TEST("));
                 composedBranch |= typeOperand && (function is "AND" or "OR" or "NOT" || ComposesTextArguments(function));
+                composedBranch |= function is "AND" or "OR" or "NOT" && ReferenceOrdinalContext();
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative || offsetSelector
                     ? new MappedCall(function, tokens.Count, callSequence, characters)
                     { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex, OffsetSelector = offsetSelector } : null;

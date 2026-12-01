@@ -404,13 +404,14 @@ internal sealed partial class OpenFormula
         };
         var inverse = call.Name is "NORMINV" or "COM.MICROSOFT.NORM.INV";
         var normalOrErrorFunction = call.Name is "PHI" or "GAUSS" || IsErrorFunction(call.Name);
+        var composedLogical = call.Name is "AND" or "OR" or "NOT" && call.GeneratedLet is { LogicalResult: true };
         var lognormalArity = call.Name switch
         {
             "LOGNORMDIST" or "COM.MICROSOFT.LOGNORM.DIST" => 4,
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => 3,
             _ => 0
         };
-        if (distribution is null && !inverse && lognormalArity == 0 && !normalOrErrorFunction && !ComposesNativeArguments(call.Name)
+        if (distribution is null && !inverse && lognormalArity == 0 && !normalOrErrorFunction && !composedLogical && !ComposesNativeArguments(call.Name)
             && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
         var operands = new string[Math.Max(call.Arguments.Count, Math.Max(lognormalArity, cumulativeArity))];
         for (var index = 0; index < call.Arguments.Count; index++)
@@ -418,6 +419,8 @@ internal sealed partial class OpenFormula
             if (CalcSelectorArgument(call.Arguments[index]) is not { } argument) { return null; }
             operands[index] = argument;
         }
+        if (composedLogical && call.Name is ("AND" or "OR") && !LogicalErrorIsInspected())
+        { return CalcOrderedLogicalSelector(call, operands); }
         if (lognormalArity != 0) { return CalcLognormalSelector(operands, call.Arguments.Count); }
         if (normalOrErrorFunction) { return CalcNormalOrErrorSelector(call.Name, operands); }
         if (cumulativeArity != 0)
@@ -440,6 +443,24 @@ internal sealed partial class OpenFormula
             return $"IFERROR({native},IFERROR(IF({deviation}*1>1,{scaled},NA()),{native}))";
         }
         return NativeCall(distribution ?? call.Name, operands);
+    }
+
+    private string? CalcOrderedLogicalSelector(MappedCall call, string[] operands)
+    {
+        List<string> native = [];
+        List<string> expressions = [];
+        for (var index = 0; index < operands.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var (literal, computed, reference) = ClassifyLogicalArgument(call.Arguments[index]);
+            if (computed) { return null; }
+            (literal || reference ? native : expressions).Add(operands[index]);
+        }
+        // Calc's XLSX reader takes errors from the logical argument stack, last first.
+        // Source evaluation outside an error handler returns expression errors before reading references.
+        expressions.Reverse();
+        native.AddRange(expressions);
+        return NativeCall(call.Name, native);
     }
 
     private string? CalcSelectorArgument((int Start, int End) argument)

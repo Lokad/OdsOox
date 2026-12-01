@@ -878,7 +878,8 @@ can use cells on a very hidden worksheet. Caller-relative positions support
 the corresponding producer aliases, and native scalar formulas. A scalar
 `IF` position supports all six comparisons between these computed numbers,
 cells or numeric literals. It also supports case-sensitive equality and
-inequality between cells.
+inequality between cells. Use `AND`, `OR` and `NOT` with numeric
+predicates. `AND` and `OR` also accept direct cell references.
 Long named positions can use shorter caller-sheet addresses to fit the XLSX formula limit.
 Relative positions outside the grid return a reference error.
 

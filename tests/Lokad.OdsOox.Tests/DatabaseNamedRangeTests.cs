@@ -76,6 +76,29 @@ public sealed class DatabaseNamedRangeTests
         Assert.DoesNotContain("_xlfn.LET(", definition.Value[(excel + "_xlfn.LET(".Length)..], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("NOT(PHI([.$H$1])>[.$I$1])", "IF(NOT(", true)]
+    [InlineData("AND(PHI([.$H$1])>[.$I$1];[.$J$1])", "IF(AND(", false)]
+    [InlineData("OR(PHI([.$H$1])>[.$I$1];[.$J$1])", "IF(OR(", false)]
+    [InlineData("ISNA(AND(PHI([.$H$1])>[.$I$1];[.$J$1]))", "IF(ISNA(AND(", true)]
+    public async Task NamedCallerBooleanPredicatesKeepTheNativeErrorOrder(string predicate, string nativeCall, bool computedFirst)
+    {
+        using var input = ComputedSelector($"IF({predicate};2;1)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        var start = definition.Value.IndexOf(nativeCall, StringComparison.Ordinal);
+        var excel = definition.Value.IndexOf("_xlfn.LET(", StringComparison.Ordinal);
+        Assert.True(start >= 0 && start < excel);
+        var calc = definition.Value[start..excel];
+        var firstRead = calc.IndexOf("INDIRECT(", StringComparison.Ordinal);
+        Assert.True(firstRead >= 0);
+        var firstAddress = computedFirst ? "R1C8" : "R1C10";
+        Assert.StartsWith($"INDIRECT(\"{firstAddress}\",FALSE())", calc[firstRead..], StringComparison.Ordinal);
+        Assert.Equal(2, definition.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+    }
+
     [Fact]
     public async Task NamedCallerPositionKeepsCaseSensitiveCellEquality()
     {
