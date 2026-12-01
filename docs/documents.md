@@ -609,74 +609,65 @@ the first expanded copy. Nested text boxes require loss permission.
 
 ### Equations
 
-Inline formula objects use editable Word math. The converter reads inline MathML or a
-manifest-declared formula directory linked from the frame. It preserves identifiers, numbers,
-fixed operators, text, rows, fractions, roots, scripts and common fixed or stretchy delimiters. Supported token
-styles are normal, italic, bold and bold italic. Writer's StarMath annotation is accepted
-when the supported authoring notation agrees with the presentation expression.
-MathML `mstyle` scopes these variants. Verified StarMath `bold`, `nbold`, `italic`
-and `nitalic` change the authored weight or slant independently within their operands.
-Sans-serif and monospace MathML variants use native math alphabets or editable text runs
-where the alphabet lacks the requested form. Verified StarMath `font serif`, `font sans`
-and `font fixed` scope the family of identifiers, numbers, function names and quoted text.
-Greek symbols and operators retain native math styling. Formula settings supply configured
-font names when available. The standard Liberation families use Times New Roman, Arial and
-Courier New respectively. Other configured names are retained, subject to font availability
-in the editor.
-MathML foreground color and verified StarMath color commands apply to editable tokens
-and native marks such as fraction rules, radicals and delimiters. StarMath RGBA retains
-the authored transparency. Independently colored delimiter marks require loss permission
-and remain editable as literal operators.
-MathML point and percentage sizes and verified StarMath `size` scopes use native half-point sizes.
-Editable fractions and scripts retain explicit operand sizes. Verified relative StarMath sizes use
-the embedded base and script sizes when declared, with Writer defaults otherwise.
-Verified notation includes quoted text with escaped quotes, decimal and scientific numbers, infinity, Greek names,
-unary signs, square and indexed roots, Latin trigonometric, exponential and logarithmic
-keywords, and explicit `func` names with verified spelling. Juxtaposed operands retain their grouping,
-including a function term followed by a differential.
-Right-side scripts accept either source order and the `rsub`/`rsup` and `sub`/`sup` aliases.
-One script pair per side and ordinary centered scripts remain editable, including
-mixed placements and a missing slot on either side. Operator limits keep their
-existing placement rules.
-`mfenced` and expanded operator rows support paired or one-sided fences and uniform
-separators, including verified StarMath `mline`. Mixed separators remain editable
-literal tokens with a diagnostic.
-Fixed and growing edges keep their sizes independently, including nested pairs.
-Fractions keep their bar, zero thickness or bevel. Custom thickness or argument alignment
-requires loss permission. Verified StarMath `over`, `frac` and `wideslash` keep their
-operand grouping, and `binom` keeps its two editable stacked rows.
-Verified StarMath `/` and `slash` use editable linear fractions. Multiplication,
-division, and fixed reverse slashes retain their glyphs and grouping. `widebslash`
-requires loss permission and keeps both operands with a fixed reverse slash.
-MathML `mphantom` and verified StarMath `phantom` keep the hidden expression editable
-and reserve its space in the equation.
+Inline formula objects become editable Word math from inline MathML or a manifest-declared
+formula directory linked from the frame. Identifiers, numbers, fixed operators, text, rows,
+fractions, roots, scripts and common fixed or stretchy delimiters survive. Writer's StarMath
+notation must match the supported MathML presentation, including spelling of explicit `func`
+names. Supported notation includes quoted text with escaped quotes, decimal and scientific
+numbers, infinity, Greek names, unary signs, square and indexed roots, and Latin trigonometric,
+exponential and logarithmic keywords. Juxtaposition preserves grouping, including a function
+followed by a differential.
 
-MathML tables become editable matrices. Short rows pad with empty cells. Matrix
-columns preserve consistent alignment from table, row and cell declarations.
-Conflicting alignment uses the table default with a diagnostic. A verified StarMath
-stack becomes a Word equation array. Stack alignment overrides require loss permission,
-as do spanning cells and labeled rows.
-StarMath `newline` keeps each authored line, including blank lines. Centered lines use
-an equation array. Uniform left or right alignment uses a single-column matrix.
+MathML tokens and `mstyle` support normal, italic, bold and bold italic. StarMath `bold`,
+`nbold`, `italic` and `nitalic` scope weight and slant independently. MathML sans-serif and
+monospace variants use native alphabets where available, with editable text runs for other forms.
+StarMath `font serif`, `font sans` and `font fixed` scope identifiers, numbers, function names and
+quoted text. Greek symbols and operators keep native math styling. Formula settings supply font
+names when declared. Liberation Serif, Liberation Sans and Liberation Mono map to Times New Roman,
+Arial and Courier New, respectively. Word rendering of other retained names depends on font availability.
 
-Explicit fixed hats, dots and tildes, stretched vector arrows, and spanning overlines
-and underlines stay editable. Stretched hats and fixed-width vector arrows require
-loss permission. Word limits the width of the hat and stretches the vector arrow.
-Stretching overbraces and underbraces use native Word grouping characters.
-Their annotations use editable upper and lower limits. The StarMath verifier
-checks the brace direction and the scope of both operands.
+Foreground colors in MathML and StarMath apply to editable tokens and native marks, including
+fraction rules, radicals and delimiters. StarMath RGBA retains transparency. Separately colored
+delimiter marks become editable literal operators with loss permission. MathML point and
+percentage sizes and StarMath `size` scopes use native half-points. Fractions and scripts retain
+explicit operand sizes. Relative StarMath sizes use declared formula base and script sizes or
+Writer defaults.
 
-Grouped sums, products and integrals retain their editable operands and bounds.
-Word uses n-ary operators for side bounds and editable limit elements for bounds
-above and below an inline operator. Mixed bounds keep their individual positions.
-The named limits `lim`, `liminf` and `limsup` keep their lower bounds
-and grouped operands. Writer's `from` and `to` bounds retain their vertical placement.
+Right-side scripts accept `rsub`/`rsup` or `sub`/`sup` in either source order. One pair per side
+and ordinary centered scripts support mixed placements and missing slots on either side.
+`mfenced` and expanded operator rows retain paired or one-sided fences and uniform separators,
+including StarMath `mline`. Mixed separators remain editable literal tokens with a diagnostic.
+Fixed and growing edges retain independent sizes, including nested pairs.
 
-Fixed dimensions, custom offsets, floating placement, other stretching, and formula-specific formatting
-without a native mapping require loss permission. Supported expressions then use Word's
-inline layout. Unverified StarMath source and unsupported MathML structures omit the
-editable equation, with any supported frame preview available as a fallback. Object
-settings and display behavior outside this profile remain diagnostic.
+Fractions retain bars, zero thickness or bevels. Custom thickness or argument alignment requires
+loss permission. StarMath `over`, `frac` and `wideslash` preserve grouping. `binom` keeps two
+editable stacked rows. `/` and `slash` use editable linear fractions. Multiplication, division
+and fixed reverse slashes retain glyphs and grouping. With loss permission, `widebslash` keeps both
+operands with a fixed reverse slash. MathML `mphantom` and StarMath `phantom` reserve space for
+editable hidden expressions.
+
+MathML tables become editable matrices with empty cells padding short rows. Consistent table,
+row and cell declarations set column alignment. Conflicts use the table default with a diagnostic.
+StarMath stacks and centered `newline` lines use equation arrays. Uniformly left- or right-aligned
+lines use a one-column matrix. Every authored line stays editable, including blank lines.
+Stack alignment overrides, spanning cells and labeled rows require loss permission.
+
+Fixed hats, dots and tildes, stretched vector arrows, and spanning overlines and underlines
+stay editable. Stretched hats and fixed-width vectors require loss permission. Word limits hat
+width and stretches vector arrows. Stretching overbraces and underbraces use native grouping
+characters with editable upper or lower annotation limits. The StarMath verifier checks brace
+direction and both operand scopes.
+
+Grouped sums, products and integrals retain editable operands and bounds. Word uses n-ary
+operators for side bounds and limit elements above or below inline operators. Mixed bounds
+preserve their positions. `lim`, `liminf` and `limsup` retain lower bounds and grouped operands.
+StarMath `from` and `to` bounds stay vertical.
+
+Fixed dimensions, custom offsets, floating placement, other stretching and formula-specific
+formatting without a native mapping require loss permission. Supported expressions then use Word's
+inline layout. With loss permission, conversion omits the editable equation for unverified StarMath
+or unsupported MathML structures and keeps any supported frame preview. The converter diagnoses
+object settings and display behavior outside this profile.
 
 ### Pages and sections
 
