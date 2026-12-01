@@ -800,8 +800,25 @@ internal sealed partial class OpenFormula
             if (argument.Start == argument.End && !(ifs && index % 2 == 0))
             { return UnsupportedReference(name + " with an omitted argument has no qualified mapping."); }
         }
+        if (ifs && count == 6 && !InArrayCalculation() && Argument(call.Arguments[4]) == "TRUE()"
+            && GeneratedLetOperand(call.Arguments[0]) is { Negative: false, Program.LiteralComparison.Operator: "=" } first
+            && GeneratedLetOperand(call.Arguments[2]) is { Negative: false, Program.LiteralComparison.Operator: "=" } second
+            && IsNumericOrErrorResult(call.Arguments[1]) && IsNumericOrErrorResult(call.Arguments[3])
+            && IsNumericOrErrorResult(call.Arguments[5])
+            && ComposeIfsPredicates(call, first, second) is { } combined)
+        {
+            return combined;
+        }
         // Calc treats an omitted IFS condition as false.
         return FutureCall(name, call.Arguments.Select(argument => argument.Start == argument.End ? "0=1" : Argument(argument)));
+    }
+
+    private bool IsNumericOrErrorResult((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return TrySignedNumericLiteral((start, end), out _) || IsLiteralOneDividedByZero(start, end)
+            || end == start + 1 && !tokens[start].ContainsAbsentWorksheet && IsError(tokens[start].Text)
+            || end == start + 2 && tokens[start].Text == "NA(" && tokens[start + 1].Text == ")";
     }
 
     private string? CompileTextJoin(MappedCall call)

@@ -350,8 +350,11 @@ generated scope. This preserves the selected value's type in Calc.
 `COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches and
 use the editor's coercion and errors. `IFS` allows 127 pairs and treats an omitted
 condition as false. `SWITCH` allows 126 pairs plus an optional default. Other omissions
-and explicit unreduced ranges require loss permission. `IFNA` needs two scalar
-arguments and uses its fallback only for `#N/A`. Other errors propagate.
+and explicit unreduced ranges require loss permission. With two supported
+cell-to-number equalities, a `TRUE()` fallback, and numeric or explicit error
+results, `IFS` shares the comparison bindings and evaluates the second only
+when the first is false. `IFNA` needs two scalar arguments and uses its fallback
+only for `#N/A`. Other errors propagate.
 
 With default calendar settings, direct worksheet `INDEX`, `ABS` and scalar arithmetic
 support live selectors over a single worksheet reference. Scalar uses intersect the

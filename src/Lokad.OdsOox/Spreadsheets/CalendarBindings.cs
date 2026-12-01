@@ -408,6 +408,23 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private string? ComposeIfsPredicates(MappedCall call, LetOperand first, LetOperand second)
+    {
+        var prefix = CalendarPrefix(call, "_xlpm.ifs.", nested: true);
+        var initial = prefix + "first";
+        var guard = prefix + "next";
+        var later = prefix + "second";
+        // Calc can lose a later LET scope in reopened XLSX. Keep both comparison
+        // programs in one scope and evaluate the second only after a clean false.
+        List<LetDeclaration> declarations = [.. first.Program.Declarations,
+            new(initial, AsLogical(first.Result)), new(guard, $"IFERROR(NOT({initial}),FALSE())")];
+        AppendGuardedBindings(declarations, second.Program, guard, guardIsBinding: true);
+        declarations.Add(new(later, $"IF({guard},{AsLogical(second.Result)},FALSE())") { GuardBinding = guard });
+        var result = FutureCall("IFS", [initial, Argument(call.Arguments[1]), later, Argument(call.Arguments[3]),
+            "TRUE()", Argument(call.Arguments[5])]);
+        return RenderCombinedScope(new(declarations, result), call.PrefixLength, call.Name);
+    }
+
     private bool ReturnsLogical((int Start, int End) argument, LetOperand? operand)
     {
         if (operand is { Negative: false, Program.LogicalResult: true }) { return true; }

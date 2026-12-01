@@ -207,7 +207,7 @@ internal sealed partial class OpenFormula
         var rhs = scope.Bind("b", operands.Right.Number);
         var (available, difference) = BindComparisonDifference(scope, lhs, rhs);
         var formula = scope.Finish($"IF({available},{difference}{op}0,{fallback})", logical: true, out program);
-        if (program is not null && InnermostMappedCall() is { Name: "IF", Arguments.Count: 0 }
+        if (program is not null && InnermostMappedCall() is ({ Name: "IF", Arguments.Count: 0 } or { Name: Ifs })
             && operands.Left.Cell != operands.Right.Cell
             && TryFiniteNumber(operands.Left.Cell ? operands.Right.Raw : operands.Left.Raw, out var literal)
             && Math.Abs(literal) >= 1E-280)

@@ -241,6 +241,26 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    [Theory]
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11;TRUE();19)", true)]
+    [InlineData("ERROR.TYPE(COM.MICROSOFT.IFS([.D6]=1;1/0;[.D6]=2;#NUM!;TRUE();NA()))", true)]
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;TRUE();[.D6]=2;11;TRUE();FALSE())", false)]
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11)", false)]
+    public async Task IfsSharesGeneratedEqualitiesOnlyForQualifiedResults(string source, bool sharedScope)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.Equal(sharedScope ? 2 : 3, formula.Split("_xlfn.LET(").Length);
+        if (sharedScope)
+        {
+            Assert.Contains(",IFERROR(NOT(_xlpm.ifs.", formula, StringComparison.Ordinal);
+            Assert.Contains(",_xlfn.IFS(_xlpm.ifs.", formula, StringComparison.Ordinal);
+        }
+        await Validate(output);
+    }
+
     [Fact]
     public async Task MathClassifierKeepsThePrimaryErrorSoTheHandlerSelectsItsFallback()
     {
