@@ -757,8 +757,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
+        // A directly bound named style owns its authored line height. Writing it
+        // again on the paragraph can prevent a later style edit from reaching it.
+        var inheritsFixedLine = definition is { Key.Scope: TextStyleScope.Named, Patch.Paragraph.LineSpacing: { Rule: WordLineSpacingRule.Exact } fixedLine }
+            && format.Paragraph.LineSpacing == fixedLine && !contextual && inherited == WordStyleFormat.Empty
+            && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
+            && list is null && noteBody is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
+            && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak,
+            markFont, pageBreak, inheritsFixedLine,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context),
             xml.Is(OdfPackage.Text, "h"));
         if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
@@ -1354,14 +1361,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private readonly record struct ParagraphContinuation(XmlSourcePosition Position, WordStyleFormat Format, string? Style, WordListParagraph? List,
         WordParagraphFormat NativeBase, (int? Before, int? After) Margins, int? FirstLineCharacters, bool RelativeTabs, WordParagraphMark? MarkFont, bool PageBreak,
-        Func<XmlWriter, Task>? Ending, bool Heading)
+        bool InheritsFixedLine, Func<XmlWriter, Task>? Ending, bool Heading)
     {
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
 
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-            await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, Format.Paragraph, List, NativeBase, RelativeTabs, MarkFont,
+            var paragraph = InheritsFixedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
+            await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, paragraph, List, NativeBase, RelativeTabs, MarkFont,
                 first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, FirstLineCharacters, context).ConfigureAwait(false);
             if (columnBreak)
             {

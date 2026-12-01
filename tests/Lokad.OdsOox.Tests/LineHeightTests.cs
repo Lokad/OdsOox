@@ -28,8 +28,7 @@ public sealed class LineHeightTests
     public async Task SourceModesAndUnitsMapWithoutConflatingRules(string value, string rule, string units)
     {
         using var input = Package("fo:line-height=\"" + value + "\""); var output = await TextDocumentConversionTests.ConvertBytes(input);
-        await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output)); var spacing = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "spacing"));
-        Assert.Equal(rule, (string?)spacing.Attribute(W + "lineRule")); Assert.Equal(units, (string?)spacing.Attribute(W + "line"));
+        await Inspect(output, _ => { }); AssertNamedLineSpacing(output, rule, units);
     }
 
     [Theory]
@@ -61,8 +60,8 @@ public sealed class LineHeightTests
     {
         var first = "fo:line-height=\"" + height + "\""; const string rest = "style:line-height-at-least=\"30pt\" style:line-spacing=\"6pt\"";
         using var a = Package(first + " " + rest); using var b = Package(rest + " " + first); var output = await TextDocumentConversionTests.ConvertBytes(a);
-        Assert.Equal(output, await TextDocumentConversionTests.ConvertBytes(b)); await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output)); var spacing = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "spacing"));
-        Assert.Equal(rule, (string?)spacing.Attribute(W + "lineRule")); Assert.Equal(units, (string?)spacing.Attribute(W + "line"));
+        Assert.Equal(output, await TextDocumentConversionTests.ConvertBytes(b)); await Inspect(output, _ => { });
+        AssertNamedLineSpacing(output, rule, units);
     }
 
     [Theory]
@@ -115,7 +114,12 @@ public sealed class LineHeightTests
     public async Task SchemaValidChangesToEitherNativeComponentFailIntent(string attribute, string value)
     {
         var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); using var output = Copy(fixture.Output);
-        Change(output, "word/document.xml", xml => xml.Descendants(W + "p").ElementAt(1).Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + attribute, value));
+        Change(output, "word/document.xml", xml =>
+        {
+            var properties = Assert.Single(xml.Descendants(W + "p").ElementAt(1).Elements(W + "pPr"));
+            var style = Assert.Single(properties.Elements(W + "pStyle"));
+            style.AddAfterSelf(new XElement(W + "spacing", new XAttribute(W + attribute, value)));
+        });
         await Inspect(output.ToArray(), path => Assert.Contains("Paragraph line spacing differs.", ContentExpectations.CheckNative(path, Expectations, "line-height")));
     }
 
@@ -123,7 +127,6 @@ public sealed class LineHeightTests
     public async Task AttributeInheritanceFollowsTheActiveStylePartWhileCanonicalPartsStayIntact()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); using var output = Copy(fixture.Output);
-        Change(output, "word/document.xml", xml => xml.Descendants(W + "p").ElementAt(1).Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line")?.Remove());
         NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "line-height")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(x => (string?)x.Element(W + "name")?.Attribute(W + "val") == "Fixed").Descendants(W + "spacing").Single().SetAttributeValue(W + "line", "481"));
         await Inspect(output.ToArray(), path => Assert.Contains("Paragraph line spacing differs.", ContentExpectations.CheckNative(path, Expectations, "line-height")));
@@ -135,6 +138,47 @@ public sealed class LineHeightTests
         var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); using var output = Copy(fixture.Output); NativeDocumentMutation.Redirect(output, "document.xml", "active-document.xml", "officeDocument");
         Change(output, "word/active-document.xml", xml => xml.Descendants(W + "p").ElementAt(3).Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + "lineRule", "exact"));
         await Inspect(output.ToArray(), path => Assert.Contains("Paragraph line spacing differs.", ContentExpectations.CheckNative(path, Expectations, "line-height")));
+    }
+
+    [Fact]
+    public async Task AuthoredEqualOverrideAndNormalResetKeepTheirLineSpacingAndMargins()
+    {
+        const string content = """
+            <text:p text:style-name="Fixed">inherits<text:line-break/>next line</text:p>
+            <text:p text:style-name="Equal">equal override</text:p>
+            <text:p text:style-name="Reset">reset</text:p>
+            """;
+        const string automaticStyles = """
+            <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:line-height="24pt" fo:margin-top="6pt"/>
+            </style:style>
+            <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:line-height="normal"/>
+            </style:style>
+            """;
+        const string styles = """
+            <office:styles>
+              <style:style style:name="Fixed" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="24pt" fo:margin-top="6pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        using var input = TextDocumentConversionTests.Package(content, automaticStyles, styles);
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var properties = Read(zip, "word/document.xml").Descendants(W + "pPr").ToArray();
+        Assert.Equal(3, properties.Length);
+        Assert.Empty(properties[0].Elements(W + "spacing"));
+        var named = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"), s =>
+            (string?)s.Element(W + "name")?.Attribute(W + "val") == "Fixed");
+        Assert.Equal("120", (string?)Assert.Single(named.Descendants(W + "spacing")).Attribute(W + "before"));
+        var equal = Assert.Single(properties[1].Elements(W + "spacing"));
+        Assert.Equal("480", (string?)equal.Attribute(W + "line"));
+        Assert.Equal("exact", (string?)equal.Attribute(W + "lineRule"));
+        var reset = Assert.Single(properties[2].Elements(W + "spacing"));
+        Assert.Equal("240", (string?)reset.Attribute(W + "line"));
+        Assert.Equal("auto", (string?)reset.Attribute(W + "lineRule"));
     }
 
     [Fact]
@@ -161,6 +205,22 @@ public sealed class LineHeightTests
     [Fact]
     public async Task AdmissionAndCancellationAcrossLineHeightResolutionRefundTheRoot()
     { var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+
+    private static void AssertNamedLineSpacing(byte[] output, string rule, string units)
+    {
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var properties = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "pPr"));
+        var spacing = properties.Element(W + "spacing");
+        if (rule == "exact")
+        {
+            Assert.Null(spacing);
+            var id = (string?)Assert.Single(properties.Elements(W + "pStyle")).Attribute(W + "val");
+            var named = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"), s => (string?)s.Attribute(W + "styleId") == id);
+            spacing = Assert.Single(named.Descendants(W + "spacing"));
+        }
+        Assert.Equal(rule, (string?)spacing?.Attribute(W + "lineRule"));
+        Assert.Equal(units, (string?)spacing?.Attribute(W + "line"));
+    }
 
     private static MemoryStream Package(string attributes) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties " + attributes + "/></style:style></office:styles>");
     private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);

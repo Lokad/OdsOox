@@ -365,7 +365,9 @@ automatic run and paragraph-mark formatting take precedence. Conditional
 styles are unsupported.
 
 Line height inherits as normal, proportional, fixed or minimum. Local
-`fo:line-height` overrides minimum height and extra leading. Proportions
+`fo:line-height` overrides minimum height and extra leading. Ordinary body
+paragraphs bound directly to an eligible named style inherit its fixed line
+height, and explicit paragraph overrides stay direct. Proportions
 round to 1/240 of a line and lengths to twips. Nonpositive or unrepresentable
 heights fail with `FormatLimit`. Font-independent spacing, pixels, standalone
 extra leading and concurrent minimum/extra leading need loss permission.

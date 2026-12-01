@@ -17,6 +17,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     public bool HasLocalColumns { get; private set; }
     public bool HasMultiColumnPages { get; private set; }
     public bool HasProtectedSections { get; private set; }
+    public bool HasSnappedLineSpacing { get; private set; }
     public NativeSection? EndAt(XmlSourcePosition position, bool table)
         => ends.TryGetValue(position, out var end) && end.Table == table ? end.Section : null;
 
@@ -114,7 +115,10 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 && format.Paragraph.LineSpacing is { } spacing
                 && (spacing.Rule == WordLineSpacingRule.Exact || spacing is { Rule: WordLineSpacingRule.Auto, Value: not 240 }
                     || spacing.Rule == WordLineSpacingRule.AtLeast && spacing.Value > pitch))
-            { context.Unsupported("The authored paragraph line spacing uses different metrics with a snapped line grid in Word. Lossy conversion retains the spacing and grid pitch."); }
+            {
+                HasSnappedLineSpacing = true;
+                context.Unsupported("The authored paragraph line spacing uses different metrics with a snapped line grid in Word. Lossy conversion retains the spacing and grid pitch.");
+            }
             var columns = region ?? nextPage.Columns;
             MultipleColumns |= columns.Count > 1;
             HasMultiColumnPages |= nextPage.Columns.Count > 1;
