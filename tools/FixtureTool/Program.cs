@@ -1,5 +1,4 @@
 using Lokad.OdsOox;
-using Lokad.OdsOox.Examples;
 using Lokad.OdsOox.FixtureTool;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -57,37 +56,26 @@ switch (args)
         await File.WriteAllTextAsync(Path.Combine(outputDirectory, "report.json"), producerReport + "\n");
         Console.WriteLine(producerReport);
         return observations.All(observation => observation.Qualified) ? 0 : 1;
+    case ["replay-batch", var replayManifest, var replayOutput]:
+        return await FixtureReplay.RunAsync(replayManifest, replayOutput, Console.Out, Console.Error, json);
     case [var command, var input, var output, var policy] when command is "convert-ods" or "convert-odt" && policy is "strict" or "lossy":
-        await using (var source = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous))
-        await using (var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))
-        using (var budget = new ExampleMemoryScope())
+    {
+        var family = command == "convert-ods" ? FixtureFamily.Spreadsheet : FixtureFamily.TextDocument;
+        var handling = policy == "strict" ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
+        await using var conversionSource = FixtureConversion.OpenSource(input);
+        var conversion = await FixtureConversion.RunAsync(conversionSource, output, family, handling, new ConsoleDiagnostics());
+        if (conversion.Failure is null)
         {
-            var handling = policy == "strict" ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
-            try
-            {
-                if (command == "convert-ods")
-                {
-                    await SpreadsheetConverter.ConvertAsync(source, destination, new(handling), budget, new ConsoleDiagnostics(), CancellationToken.None);
-                }
-                else
-                {
-                    await TextDocumentConverter.ConvertAsync(source, destination, new(handling), budget, new ConsoleDiagnostics(), CancellationToken.None);
-                }
-            }
-            catch (ConversionException) { return 1; }
-            finally
-            {
-                if (budget.LiveBytes != 0) { throw new InvalidOperationException("Conversion retained a reservation."); }
-            }
             Console.WriteLine(JsonSerializer.Serialize(new
             {
-                OutputBytes = destination.Length, MemoryMode = "unbounded example host",
-                EstimatedPeakBytes = budget.PeakBytes
+                conversion.OutputBytes, MemoryMode = FixtureConversion.MemoryMode, conversion.EstimatedPeakBytes
             }, json));
         }
-        return 0;
+        return conversion.ExitCode;
+    }
     default:
-        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | revisions <docx> [story-part] | producer <corpus.json> <new-output-directory> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
+        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | revisions <docx> [story-part] | producer <corpus.json> <new-output-directory> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy> | replay-batch <cases.json> <new-output-directory>");
+        Console.Error.WriteLine("Replay cases form a JSON array with Source (relative to the manifest or absolute), Output (a unique file name using ASCII letters, digits, periods, hyphens or underscores), Policy (strict or lossy), and optional ExpectedFailure (a ConversionFailure name). The JSON report is written to standard output.");
         return 2;
 }
 
