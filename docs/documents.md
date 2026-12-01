@@ -101,55 +101,53 @@ See [editor save settings](properties.md#editor-save-settings) for format attrib
 
 ### Inline text and annotations
 
-Paragraphs preserve order, authored empties, Unicode and nested spans.
-ODF XML whitespace collapses, and explicit spaces, tabs and breaks stay significant.
-Writer's `loext:marker-style-name` maps supported character properties to the native
-paragraph mark independently of the body text. Explicit list-level formatting takes
-precedence. Numbered marker positions, unmatched bullet weight or posture, and
-striking an automatic list tab require loss permission. The fallback retains text
-and supported properties.
+Paragraph order, authored empties, Unicode and nested spans survive. XML whitespace
+collapses. Explicit spaces, tabs and breaks stay significant. Writer's
+`loext:marker-style-name` maps supported properties to the native paragraph mark
+separately from body text. Explicit list-level formatting wins. Numbered marker positions, unmatched
+bullet weight or posture, and striking an automatic list tab need loss permission.
+Text and supported properties survive.
 
-| Feature | Editable mapping and limits |
-| --- | --- |
-| Ruby | Editable above-base annotation with alignment and formatting. With loss permission, tabs at the edges or within base text and the guide remain editable in Word with different positioning. A below-base guide moves above. Other complex bases such as links, fields and nested ruby keep ordinary base content with the guide omitted. |
-| Two-line text | One group across adjacent formatted runs, with no brackets or matched `()`, `[]`, `<>` and `{}`. Requires Word compatibility mode 14 or later. An unbound East Asian face uses the Latin face. Other brackets are omitted with a warning. Unbroken Latin words and digits require loss permission because Word displays them on one reduced line. |
-| Kumimoji | Combines up to five leading Han, kana, Bopomofo or fullwidth Latin letters and digits at one size. Later text stays ordinary. Unmapped glyphs, incompatible tracking or positioning, and markup within the prefix require loss permission and keep ordinary text. |
+| Feature | Editable mapping | Cases requiring loss permission |
+| --- | --- | --- |
+| Ruby | Above-base guide with alignment and formatting. | Otherwise supported bases with characters and edge or interior tabs keep the base, tabs and guide editable with different positioning. Below-base guides move above. Tabbed bases without characters or bases with unsupported content such as links, fields, line breaks or nested ruby keep ordinary base content and omit the guide. |
+| Two-line text | One group across adjacent formatted runs, without brackets or with matched `()`, `[]`, `<>` or `{}`. Requires Word mode 14 or later. An unbound East Asian face uses the Latin face. | Other brackets are omitted. Word displays unbroken Latin words and digits on one reduced line. |
+| Kumimoji | Combines up to five leading Han, kana, Bopomofo or fullwidth Latin letters and digits at one size. Later text stays ordinary. | Keeps ordinary text for unmapped glyphs, incompatible tracking or positioning, or markup within the prefix. |
 
-- **Visibility.** `text:display` keeps hidden (`none`), visible (`true`) and
-  `condition` with `text:condition="none"`, including inherited resets. Hidden
-  characters stay editable. Field and section visibility are separate.
-- **Case.** `fo:font-variant` keeps normal and small caps, and `fo:text-transform`
-  keeps uppercase and resets. Uppercase covers ordinary Latin, Greek, Cyrillic,
-  Armenian and fullwidth letters, including Turkish dotted I. Sharp S, Georgian,
-  ligatures, and accented Greek in Greek-language runs are outside the profile.
-  Lowercase, capitalization, and active transforms with small caps need loss
-  permission. Small caps still survive. `SmallCapsPercentage66=false` keeps
+- **Visibility.** `text:display` keeps editable hidden (`none`) and visible
+  (`true`) text, plus `condition` with `text:condition="none"` and inherited
+  resets. Fields and sections have separate controls.
+- **Case.** `fo:font-variant` keeps normal and small caps. `fo:text-transform`
+  keeps uppercase and resets for ordinary Latin, Greek, Cyrillic, Armenian
+  and fullwidth letters, including Turkish dotted I. Sharp S, Georgian,
+  ligatures and accented Greek in Greek-language runs are outside the profile.
+  Lowercase, capitalization and active transforms with small caps require
+  loss permission. Small caps survive. `SmallCapsPercentage66=false` keeps
   Word's 80% display. The 66% policy requires loss permission.
-- **Emphasis.** `style:text-emphasize` supports Asian-only filled circles above
-  or below, hollow circles and accents above, and `none` resets. ODF script
-  ranges select marks. Calligraphic dots, hollow circles or accents below, and
-  active emphasis on mixed-script labels require loss permission. Pinned Writer
-  drops added filled-circle marks on DOCX save.
+- **Emphasis.** `style:text-emphasize` uses ODF script ranges for Asian-only
+  filled circles above or below, hollow circles and accents above, and `none`
+  resets. Calligraphic dots, hollow circles or accents below, and active
+  mixed-script label emphasis require loss permission. Pinned Writer drops
+  added filled-circle marks on DOCX save.
 - **Background.** Text and paragraph RGB fills and transparent resets inherit
-  separately from cell shading. Headers, notes and labels use the same rules.
-  Images and `draw:fill` need loss permission and leave any solid color. Pinned
-  Writer can ignore an automatic paragraph's transparent reset over a colored parent.
-- **Opacity.** `loext:opacity` and legacy `draw:opacity` support 0–100% in 0.001%
-  steps using Word 2010 text fills and compatibility mode 14. Automatic color's
-  0% sentinel stays opaque. Explicit RGB at 0% stays stored and invisible.
-  Opacity-only styles bind color at use sites. Labels need a bound foreground.
-  Editors can ignore opacity, freeze automatic fills on export or reset opacity
-  on color edits.
-- **Relief and outline.** Embossing, engraving, outline and resets stay editable.
-  Relief plus outline keeps relief with loss permission. Opacity plus outline
-  carries opacity on the stroke. A conflict between relief and opacity keeps
-  opacity and any outline with loss permission.
-- **Shadow.** `fo:text-shadow` retains one shadow with signed physical offsets,
-  optional blur, and sRGB or resolved foreground. `none` resets it. Outline can
-  coexist. A conflict with relief keeps relief unless opacity takes precedence.
-  Lossy conversion keeps the first shadow in a stack, uses a supplied sRGB
-  fallback for ICC, and uses black for automatic foreground. Relative or device-dependent offsets
-  and system colors require omission. Pinned Writer uses a preset shadow.
+  separately from cell shading, including in headers, notes and labels.
+  Images and `draw:fill` require loss permission and leave any solid color.
+  Pinned Writer can ignore an automatic paragraph's transparent reset over
+  a colored parent.
+- **Opacity.** `loext:opacity` and legacy `draw:opacity` use Word 2010 text fills
+  and mode 14 for 0–100% in 0.001% steps. Automatic color's 0% sentinel stays
+  opaque. Explicit RGB at 0% stays stored and invisible. Opacity-only styles
+  bind color at use sites. Labels need a bound foreground. Editors can ignore
+  opacity, freeze automatic fills on export or reset opacity on color edits.
+- **Relief, outline and shadow.** Embossing, engraving, outline and resets
+  stay editable. `fo:text-shadow` keeps one shadow with signed physical
+  offsets, optional blur, and sRGB or resolved foreground. `none` resets it.
+  Outlines can coexist with shadows and carry opacity on the stroke. Conflicts
+  require loss permission. Opacity displaces relief and retains any outline.
+  In the absence of opacity, relief overrides outline and shadow. Lossy
+  conversion keeps the first stacked shadow, uses supplied sRGB fallbacks for
+  ICC and uses black for automatic foreground. Relative or device-dependent offsets and system
+  colors require omission. Pinned Writer uses a preset shadow.
 
 ### Styles and fonts
 
