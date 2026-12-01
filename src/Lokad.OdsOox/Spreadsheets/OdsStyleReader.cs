@@ -28,8 +28,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 var name = Required(xml.Reader.GetAttribute("name", Style));
                 var family = FontName(Required(xml.Reader.GetAttribute("font-family", Svg)));
                 // Styles-part lookups cannot borrow a content-local declaration.
-                var reportPitch = stylesDocument || mayUseContentFontFaces || !xml.Reader.IsEmptyElement;
-                var hints = FontHints.Read(xml, document: false, namedFamily: true, reportPitch, context);
+                var reportUnmapped = stylesDocument || mayUseContentFontFaces || !xml.Reader.IsEmptyElement;
+                var hints = FontHints.Read(xml, document: false, namedFamily: true, reportUnmapped, context);
                 styles.AddFontName(stylesDocument, name, family, hints);
                 await FontHints.ReadSourcesAsync(xml, context).ConfigureAwait(false);
             }

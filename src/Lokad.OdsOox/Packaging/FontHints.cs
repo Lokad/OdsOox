@@ -13,13 +13,13 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
         FontFamilyKind.Script => "script", FontFamilyKind.Decorative => "decorative", _ => null
     };
 
-    public static FontHints Read(XmlPart xml, bool document, bool namedFamily, bool reportPitch, ConversionContext context)
+    public static FontHints Read(XmlPart xml, bool document, bool namedFamily, bool reportUnmapped, ConversionContext context)
     {
         const string style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
         const string svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
         if (document) { xml.CheckAttributes((style, "name"), (svg, "font-family"), (style, "font-family-generic"), (style, "font-pitch"), (svg, "font-weight"), (svg, "font-style")); }
         else { xml.CheckAttributes((style, "name"), (svg, "font-family"), (style, "font-family-generic"), (style, "font-pitch")); }
-        return ReadValues(xml.Reader.GetAttribute("font-family-generic", style), xml.Reader.GetAttribute("font-pitch", style), true, document, namedFamily, reportPitch, context);
+        return ReadValues(xml.Reader.GetAttribute("font-family-generic", style), xml.Reader.GetAttribute("font-pitch", style), true, document, namedFamily, reportUnmapped, context);
     }
 
     public static bool IsTextAttribute(string ns, string name)
@@ -34,7 +34,7 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
         var generic = xml.Reader.GetAttribute("font-family-generic" + suffix, style);
         var pitch = xml.Reader.GetAttribute("font-pitch" + suffix, style);
         var active = xml.Reader.GetAttribute("font-family" + suffix, suffix.Length == 0 ? fo : style) is not null;
-        var hints = ReadValues(generic, pitch, active, document, active, reportPitch: true, context);
+        var hints = ReadValues(generic, pitch, active, document, active, reportUnmapped: true, context);
         return active && (generic is not null || pitch is not null) ? hints : null;
     }
 
@@ -61,7 +61,7 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
         }
     }
 
-    private static FontHints ReadValues(string? generic, string? declaredPitch, bool active, bool document, bool namedFamily, bool reportPitch, ConversionContext context)
+    private static FontHints ReadValues(string? generic, string? declaredPitch, bool active, bool document, bool namedFamily, bool reportUnmapped, ConversionContext context)
     {
         var genericToken = generic.AsSpan().Trim(" \t\r\n");
         FontFamilyKind? family = genericToken switch
@@ -75,14 +75,14 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
         if (declaredPitch is not null && pitch is null) { context.Invalid("A font pitch is invalid."); }
         // Direct hints belong to a face named on this same property element, not an inherited face.
         if (!active) { return default; }
-        if (system)
+        if (system && reportUnmapped)
         {
             context.Unsupported(namedFamily ? "System generic font selection has no native family mapping; the explicit font name is retained."
                 : "System generic font selection has no native family mapping.");
         }
         if (!document && pitch is not null)
         {
-            if (reportPitch) { context.Unsupported("Spreadsheet fonts have no native pitch field; the explicit font name and supported family are retained."); }
+            if (reportUnmapped) { context.Unsupported("Spreadsheet fonts have no native pitch field; the explicit font name and supported family are retained."); }
             pitch = null;
         }
         return new(family, pitch);

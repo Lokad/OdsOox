@@ -654,28 +654,30 @@ public sealed class FontHintTests
         Assert.Empty(sink.Diagnostics);
     }
 
-    [Fact]
-    public async Task UnusedContentDeclarationStillValidatesItsPitch()
+    [Theory]
+    [InlineData("unrecognized", "system", "A font pitch is invalid.")]
+    [InlineData("fixed", "unrecognized", "A generic font family is invalid.")]
+    public async Task UnusedContentDeclarationStillValidatesItsHints(string pitch, string generic, string message)
     {
         var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
         using var input = Copy(fixture.Input);
-        AddContentFace(input, "unrecognized", "swiss");
+        AddContentFace(input, pitch, generic);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.AllowLossy, sink));
         Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
         Assert.Equal("content.xml", Assert.Single(sink.Diagnostics).Part);
-        Assert.Equal("A font pitch is invalid.", error.Diagnostic.Message);
+        Assert.Equal(message, error.Diagnostic.Message);
     }
 
     [Fact]
-    public async Task UnusedContentDeclarationPreservesTheGenericFamilyDiagnostic()
+    public async Task UnusedContentDeclarationAdmitsSystemFamilyWithoutChangingNativeFonts()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
         using var input = Copy(fixture.Input);
         AddContentFace(input, "variable", "system");
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink));
-        Assert.Contains("System generic font selection", Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
     }
 
     [Theory]
@@ -730,32 +732,35 @@ public sealed class FontHintTests
     }
 
     [Fact]
-    public async Task AnOpaqueDrawingObjectKeepsTheEarlierPitchDiagnostic()
+    public async Task AnOpaqueDrawingObjectKeepsGenericFamilyAndPitchDiagnostics()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("live-column-charts.ods.xml");
         using var input = Copy(fixture.Input);
-        AddContentFace(input, "fixed", "swiss");
+        AddContentFace(input, "fixed", "system");
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Contains("no native pitch field", Assert.Single(sink.Diagnostics).Message);
+        Assert.Contains("System generic font selection", Assert.Single(sink.Diagnostics).Message);
         input.Position = 0;
         var lossy = new SpreadsheetConversionTests.DiagnosticSink();
         Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.AllowLossy, lossy));
-        Assert.Equal(error.Diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
+        Assert.Collection(lossy.Diagnostics,
+            family => Assert.Equal(error.Diagnostic.Message, family.Message),
+            pitch => Assert.Contains("no native pitch field", pitch.Message));
     }
 
     [Fact]
-    public async Task AContentFaceWithSourceChildrenKeepsBothExistingDiagnostics()
+    public async Task AContentFaceWithSourceChildrenKeepsItsDiagnostics()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
         using var input = Copy(fixture.Input);
-        AddContentFace(input, "fixed", "swiss");
+        AddContentFace(input, "fixed", "system");
         Change(input, "content.xml", xml => xml.Descendants(Style + "font-face").Single().Add(new XElement(Svg + "font-face-src",
             new XElement(Svg + "font-face-name", new XAttribute(Svg + "name", "Arial")))));
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink));
         Assert.Collection(sink.Diagnostics,
+            family => Assert.Contains("System generic font selection", family.Message),
             pitch => Assert.Contains("no native pitch field", pitch.Message),
             source => Assert.Contains("Font-source declarations", source.Message));
     }
