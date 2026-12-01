@@ -1458,6 +1458,7 @@ display projected numbers in General format. Direct caller-sheet rules follow
 copies across worksheets when an existing projection covers the destination's
 source. Without coverage, the list has no entries. Explicit source sheets stay
 fixed. Computed lists can retain their original source sheet on cross-sheet copies.
+In Calc, row or column insertion can change projected list membership.
 
 Computed lists support `OFFSET` when one dimension is fixed at one. `INDEX`,
 `IF` and `CHOOSE` can return a cell, vector or caller-relative rectangle.
