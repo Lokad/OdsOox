@@ -41,6 +41,31 @@ public sealed class SheetFunctionTests
     }
 
     [Fact]
+    public async Task CellSelectorsKeepTheirOrdinalAndErrorChecksInOneScope()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Main"><table:table-row>
+              <table:table-cell table:formula="of:=CELL(&quot;ROW&quot;;IFNA(INDEX([.B3:.D7];IF([.E1];1;8);1);[.F9]))"
+                office:value-type="float" office:value="3"/>
+              <table:table-cell table:formula="of:=ISREF(CELL(&quot;CONTENTS&quot;;IF([.E1];[.B3];[.F9])))"
+                office:value-type="boolean" office:boolean-value="false"/>
+            </table:table-row></table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formulas = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Select(f => f.Value).ToArray();
+            Assert.Equal(2, formulas.Length);
+            Assert.All(formulas, formula => Assert.Equal(2, formula.Split("_xlfn.LET(").Length));
+            Assert.Contains("IF(E1,1,8)", formulas[0], StringComparison.Ordinal);
+            Assert.Equal(2, formulas[0].Split("IF(E1,1,8)").Length);
+            Assert.Contains("IF(ISREF(INDEX(B3:D7,", formulas[0], StringComparison.Ordinal);
+            Assert.Contains("ROW(F9)", formulas[0], StringComparison.Ordinal);
+            Assert.StartsWith("ISREF(_xlfn.LET(", formulas[1], StringComparison.Ordinal);
+            Assert.Contains("ISLOGICAL(", formulas[1], StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task SheetReferencesKeepTheirShapeAndWorkbookCountGroupsWithArithmetic()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

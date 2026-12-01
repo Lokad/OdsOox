@@ -122,7 +122,7 @@ internal sealed partial class OpenFormula
             if (end != start + 1) { return (reference, false); }
             var token = tokens[start];
             if (token.OffsetChoice is { } choice) { return (RenderOffsetChoice(choice, null, null, BindSelector), true); }
-            if (token.DatabaseIndex is { } index) { return (RenderDatabaseIndex(index, BindSelector), true); }
+            if (token.ReferenceIndex is { } index) { return (RenderIndexReference(index, BindSelector), true); }
             return (reference, false);
         }
 

@@ -587,7 +587,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var typeOperand = frames.Exists(static frame => frame.Mapped?.Name == "TYPE");
-                var offsetSelector = IsReferenceSelector(function) && ReferenceOperand() != ReferenceOperandRole.None;
+                var offsetSelector = IsReferenceSelector(function) ? ReferenceOperand() != ReferenceOperandRole.None
+                    : function is "IFERROR" or "IFNA" && ReferenceOperand() == ReferenceOperandRole.Cell;
                 var ordinaryIndex = function == "INDEX" ? ReadWorksheetIndexUse() : WorksheetIndexUse.Native;
                 var mappedIndex = function == "INDEX" && (ordinaryIndex != WorksheetIndexUse.Native || InScalarIndexContext()
                     || typeOperand || InnermostMappedCall() is { Name: "NPV", Arguments.Count: > 0 }
@@ -679,12 +680,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             var enclosing = InnermostMappedCall();
             var legacyLookupRange = enclosing is { Name: "LOOKUP", Arguments.Count: 1 or 2 }
                 or { Name: "MATCH" or "VLOOKUP" or "HLOOKUP", Arguments.Count: 1 };
-            var databaseName = enclosing is not null && (IsDatabaseFunction(enclosing.Name)
-                || enclosing.OffsetSelector && ReferenceOperand() == ReferenceOperandRole.Database);
+            var scopedRangeName = enclosing is not null && (IsDatabaseFunction(enclosing.Name)
+                || enclosing.OffsetSelector && ReferenceOperand() is ReferenceOperandRole.Database or ReferenceOperandRole.Cell);
             var lookup = legacyLookupRange ? null : ExtendedLookupCall();
             var lookupValue = lookup is { Arguments.Count: 0 } or { Name: XLookup, Arguments.Count: 3 };
             if (sheet is null && !explicitName && identifier.LastIndexOf('.') is var qualifier && qualifier > 0
-                && (databaseName || legacyLookupRange || lookup is not null && (lookupValue || IsExtendedLookupVector(lookup))))
+                && (scopedRangeName || legacyLookupRange || lookup is not null && (lookupValue || IsExtendedLookupVector(lookup))))
             {
                 // Calc saves cross-sheet named operands as Sheet.Name when the sheet needs no quotes.
                 var sheetName = identifier[..qualifier];
@@ -1182,7 +1183,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public string? LookupQuery { get; init; }
         public bool OffsetArrayPredicate { get; init; }
         public OffsetChoice? OffsetChoice { get; init; }
-        public DatabaseIndexReference? DatabaseIndex { get; init; }
+        public IndexReference? ReferenceIndex { get; init; }
         public OffsetChoice? ProjectedListChoice { get; init; }
         public bool VectorListReference { get; init; }
         public bool PositiveListOrdinal { get; init; }

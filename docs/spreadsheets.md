@@ -607,8 +607,11 @@ queries, including through scalar `IF` and `CHOOSE` branches. Array error
 tests and primary operands with unknown extent require loss permission.
 
 `CELL` accepts literal `COL`, `ROW`, `SHEET` and `CONTENTS` with a
-single-sheet range, a fixed range name or a qualified `OFFSET` reference.
-It uses the top-left cell. `CONTENTS` preserves text, numbers and errors,
+single-sheet range, a fixed range name or a qualified `INDEX`, `OFFSET`,
+`IF`, `CHOOSE`, `IFERROR` or `IFNA` reference. Scalar error selectors
+inspect the cell where the range intersects the formula's position.
+The query then uses the selected range's top-left cell.
+`CONTENTS` preserves text, numbers and errors,
 with blank cells and logicals returned as numbers. Omitted references use
 the current cell for position queries and `ADDRESS`. An explicit empty
 reference returns `#REF!`. Other properties require loss permission.

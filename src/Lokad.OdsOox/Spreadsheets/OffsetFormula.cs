@@ -33,7 +33,7 @@ internal sealed partial class OpenFormula
             ? lookupNames.BindMatchingRange(tokens[first].Text, context.Sheet,
                 bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedReference: true) : null;
         var possible = name ? new OffsetOperand(boundName?.Reference ?? Argument(arguments[0]), null)
-            : ReadOffsetReference(arguments[0], allowList: false, databaseOperand);
+            : ReadOffsetReference(arguments[0], allowList: false, databaseOperand ? ReferenceOperandRole.Database : ReferenceOperandRole.Offset);
         if (possible is not { } anchor || validationOffsetList && !(last == first + 1 && (name || tokens[first].Area is not null || tokens[first].OffsetReference)))
         { return UnsupportedReference("OFFSET requires a contiguous worksheet reference, a defined name or a reference-form INDEX, IF, CHOOSE or OFFSET anchor."); }
         if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
