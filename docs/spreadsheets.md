@@ -589,12 +589,17 @@ for classified fallbacks need a direct cell or qualified constant. Branches
 stay lazy. `IFERROR` catches primary domain errors.
 
 For `SWITCH`, the classifier covers paired arms with literal numeric match
-keys and a direct-cell or qualified constant selector. Numeric-text
-selection can differ by editor. The optional default uses ordinary result
-mapping. For `IFS`, direct math arms qualify with one live direct-cell
-condition and an optional `TRUE()` fallback. Other results must be qualified
-constants. See [Formulas and names](#formulas-and-names) for `IFS` predicate
-coercion and literal result types.
+keys and a direct-cell or qualified constant selector. A direct-cell selector
+matches text against the editor's spelling of the numeric keys. Physical blanks
+fall through, logicals match zero or one, and live numbers and errors retain
+their behavior. This mapping matches Calc in en-US and cs-CZ and Excel with a
+decimal point. Decimal spelling follows the editor's calculation locale.
+The optional default uses ordinary result mapping. The selector uses native
+coercion if the typed keys would exceed the XLSX formula limits.
+For `IFS`, direct math arms qualify with one live direct-cell condition and an
+optional `TRUE()` fallback. Other results must be qualified constants. See
+[Formulas and names](#formulas-and-names) for `IFS` predicate coercion and literal
+result types.
 
 `TYPE` gives 1 for numbers, 2 for text, 4 for logicals, 16 for errors and 64
 for arrays. Computed predicates stay logical, including supported scalar

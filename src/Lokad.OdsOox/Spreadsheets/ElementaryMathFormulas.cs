@@ -88,16 +88,16 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private void ProjectClassifyingMathBranches(Frame frame, List<MathClassifierOperand> operands, ReadOnlySpan<char> remaining)
+    private bool ProjectClassifyingMathBranches(Frame frame, List<MathClassifierOperand> operands, ReadOnlySpan<char> remaining)
     {
-        if (!IsCompleteErrorClassifierArgument(frame.Opening, remaining)) { return; }
+        if (!IsCompleteErrorClassifierArgument(frame.Opening, remaining)) { return false; }
         var function = tokens[frame.Opening].Text;
         var first = frame.Mapped?.Arguments[0] ?? (Start: frame.Opening + 1, End: frame.IfConditionEnd);
         if (function == "IF(" && (first.Start >= first.End || !IsScalarTest(first))
             || function == "IFNA(" && !IsQualifiedClassifierScalar(first)
             || frame.Mapped is { Name: Ifs } ifs && !IsQualifiedMathIfs(ifs, operands)
             || frame.Mapped is { Name: Switch } choice && !IsQualifiedMathSwitch(choice))
-        { return; }
+        { return false; }
 
         // Keep the native branch and handler. The handler's primary argument must
         // still raise its original errors so it can select the fallback.
@@ -109,6 +109,7 @@ internal sealed partial class OpenFormula
             tokens[start] = tokens[start] with { Text = expression, GeneratedLet = operand.Call.GeneratedLet };
         }
         CheckLength();
+        return true;
     }
 
     private bool IsQualifiedMathIfs(MappedCall call, List<MathClassifierOperand> operands)
@@ -134,6 +135,22 @@ internal sealed partial class OpenFormula
             if (!TrySignedNumericLiteral(call.Arguments[key], out _)) { return false; }
         }
         return true;
+    }
+
+    private string? CompileTypedMathSwitch(MappedCall call)
+    {
+        var arguments = call.Arguments.Select(Argument).ToArray();
+        var cell = arguments[0];
+        arguments[0] = $"IF(ISBLANK({cell}),\"\",IF(ISLOGICAL({cell}),--{cell},{cell}))";
+        // Calc compares a text selector with the locale's rendering of each numeric key.
+        // Keep native SWITCH for first-match order and lazy result selection.
+        for (var key = 1; key + 1 < arguments.Length; key += 2)
+        {
+            var number = arguments[key];
+            arguments[key] = $"IF(ISTEXT({cell}),({number})&\"\",{number})";
+        }
+        var formula = FutureCall("SWITCH", arguments);
+        return call.PrefixLength + formula.Length <= MaxFormulaLength && FitsNesting(formula) ? formula : null;
     }
 
     private string? CompileClassifyingMathIfNa(MappedCall call, MathClassifierOperand primary, (int Start, int End) fallback)

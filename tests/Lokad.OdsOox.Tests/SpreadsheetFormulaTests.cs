@@ -252,6 +252,73 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("", ",1/0))")]
+    [InlineData(";17", ",1/0,17))")]
+    public async Task ClassifiedMathSwitchUsesTypedKeysAndSingleResultArms(string defaultArgument, string ending)
+    {
+        var source = $"of:=ERROR.TYPE(COM.MICROSOFT.SWITCH([.D6];-0.5;SQRT([.D7]);2;1/0{defaultArgument}))";
+        using var input = Input(Cell(source, "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.StartsWith("""ERROR.TYPE(_xlfn.SWITCH(IF(ISBLANK(D6),"",IF(ISLOGICAL(D6),--D6,D6)),IF(ISTEXT(D6),(-0.5)&"",-0.5),""",
+            formula, StringComparison.Ordinal);
+        Assert.Contains(""",IF(ISTEXT(D6),(2)&"",2),""", formula, StringComparison.Ordinal);
+        Assert.Equal(2, formula.Split("SQRT(", StringSplitOptions.None).Length);
+        Assert.EndsWith(ending, formula, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("COM.MICROSOFT.SWITCH([.D6];0;SQRT([.D7]);2;7)", "_xlfn.SWITCH(D6,0,")]
+    [InlineData("ERROR.TYPE(COM.MICROSOFT.SWITCH(1;0;SQRT([.D7]);2;7))", "ERROR.TYPE(_xlfn.SWITCH(1,0,")]
+    [InlineData("""ERROR.TYPE(COM.MICROSOFT.SWITCH([.D6];"1";SQRT([.D7]);2;7))""",
+        """ERROR.TYPE(_xlfn.SWITCH(D6,"1",""")]
+    [InlineData("ERROR.TYPE(COM.MICROSOFT.SWITCH([.D6];0;17;2;7;SQRT([.D7])))",
+        "ERROR.TYPE(_xlfn.SWITCH(D6,0,17,2,7,")]
+    public async Task UnqualifiedSwitchSelectorsAndKeysKeepNativeTranslation(string source, string prefix)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.StartsWith(prefix, formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("IF(ISTEXT(D6)", formula, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task ClassifiedSwitchWithNamedSelectorKeepsNativeTranslation()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:named-expressions><table:named-expression table:name="Selector" table:expression="of:=2"/></table:named-expressions>
+            <table:table table:name="Entry"><table:table-row>
+            <table:table-cell table:formula="of:=ERROR.TYPE(COM.MICROSOFT.SWITCH(Selector;0;SQRT([.D7]);2;7))" office:value-type="float" office:value="5"/>
+            </table:table-row></table:table>
+            """);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.StartsWith("ERROR.TYPE(_xlfn.SWITCH(Selector,0,", Cells(zip).Single().Element(S + "f")!.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task ClassifiedMathSwitchKeepsNativeKeysWhenTypedKeysWouldExceedFormulaLength()
+    {
+        const string sheet = "Thirty character worksheet id";
+        var otherKeys = string.Join(';', Enumerable.Range(1, 125)
+            .Select(key => FormattableString.Invariant($"{123456789012345L + key};7")));
+        var source = $"of:=ERROR.TYPE(COM.MICROSOFT.SWITCH([$'{sheet}'.$D$6];0;SQRT([.D7]);{otherKeys}))";
+        using var input = Input(Cell(source, "float", "5"), "", "Entry", sheet);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.StartsWith($"ERROR.TYPE(_xlfn.SWITCH('{sheet}'!$D$6,0,", formula, StringComparison.Ordinal);
+        Assert.Contains("<0,0,SQRT(", formula, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11;TRUE();19)", "IFS")]
     [InlineData("ERROR.TYPE(COM.MICROSOFT.IFS([.D6]=1;1/0;[.D6]=2;#NUM!;TRUE();NA()))", "IFS")]
     [InlineData("COM.MICROSOFT.IFS([.D6]=1;TRUE();[.D7]=2;11;TRUE();FALSE())", "CHOOSE")]

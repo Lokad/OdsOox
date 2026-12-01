@@ -211,8 +211,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     operand = false;
                     continue;
                 }
-                if (frame.ClassifyingMathBranches is { } mathBranches)
-                { ProjectClassifyingMathBranches(frame, mathBranches, source.AsSpan(position + 1).TrimStart()); }
+                var projectedMathBranches = frame.ClassifyingMathBranches is { } mathBranches
+                    && ProjectClassifyingMathBranches(frame, mathBranches, source.AsSpan(position + 1).TrimStart());
                 if (frame.Mapped is { } call)
                 {
                     mappedFunctions--;
@@ -335,7 +335,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TYPE" => CompileType(call),
                         "ROW" or "COLUMN" => CompileLookupPositionQuery(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
-                        Ifs or Switch => CompileBranches(call),
+                        Ifs or Switch => CompileBranches(call, projectedMathBranches),
                         XMatch or XLookup => CompileExtendedLookup(call),
                         "LOOKUP" => CompileVectorLookup(call),
                         Concatenate => CompileConcatenate(call),

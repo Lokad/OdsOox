@@ -787,7 +787,7 @@ internal sealed partial class OpenFormula
 
     private static string TestFormulaPresence(string reference) => $"IFERROR(_xlfn.ISFORMULA({reference}),FALSE())";
 
-    private string? CompileBranches(MappedCall call)
+    private string? CompileBranches(MappedCall call, bool projectedMathBranches)
     {
         var ifs = call.Name == Ifs;
         var count = call.Arguments.Count;
@@ -811,6 +811,8 @@ internal sealed partial class OpenFormula
             if (ComposeIfsPredicates(call, first, second, useOrdinal) is { } combined) { return combined; }
         }
         if (ifs && CompileDirectCellIfs(call) is { } direct) { return direct; }
+        if (!ifs && projectedMathBranches && IsLiveAuthoredCell(call.Arguments[0])
+            && CompileTypedMathSwitch(call) is { } typed) { return typed; }
         // Calc treats an omitted IFS condition as false.
         return FutureCall(name, call.Arguments.Select(argument => argument.Start == argument.End ? "0=1" : Argument(argument)));
     }
