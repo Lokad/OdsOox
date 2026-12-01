@@ -29,8 +29,10 @@ internal sealed partial class OpenFormula
         public bool VectorListReference { get; set; }
         public WorksheetIndexUse WorksheetIndex { get; init; }
         public bool HasOrdinaryIndex { get; set; }
-        public bool HasExplicitReferenceOperator { get; set; }
-        public bool HasNestedReferenceOperator { get; set; }
+        public int ExplicitReferenceOperators { get; set; }
+        public int NestedReferenceOperators { get; set; }
+        public bool HasExplicitReferenceOperator => ExplicitReferenceOperators != 0;
+        public bool HasNestedReferenceOperator => NestedReferenceOperators != 0;
         public bool IndexHasArea { get; set; }
         public CellProperty? CellQuery { get; set; }
         public string? FinanceSelectionFailure { get; set; }
@@ -690,7 +692,8 @@ internal sealed partial class OpenFormula
         {
             var operand = Argument(call.Arguments[0]);
             // Calc's illegal-reference-argument error has no standard classification.
-            if (operand is InvalidReferenceArgumentFormula or "COLUMN(" + InvalidReferenceArgument + ")") { return "NA()"; }
+            if (operand is InvalidReferenceArgumentFormula or "COLUMN(" + InvalidReferenceArgument + ")" or InvalidIndexAreaFormula)
+            { return "NA()"; }
             expression = $"ERROR.TYPE({operand})";
         }
         else { expression = NativeCall(nativeName, call.Arguments.Select(Argument)); }

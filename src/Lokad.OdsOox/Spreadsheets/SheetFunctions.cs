@@ -35,6 +35,16 @@ internal sealed partial class OpenFormula
         return null;
     }
 
+    private void TrackReferenceOperators(MappedCall? consumer, bool concatenation, int change)
+    {
+        if (change == 0) { return; }
+        if (consumer is not null && IsReferenceQuery(consumer.Name)) { consumer.ExplicitReferenceOperators += change; }
+        else if (ReferenceQueryConsumer(throughIndex: false) is { } query) { query.NestedReferenceOperators += change; }
+        else if (concatenation && consumer?.Name != "FREQUENCY"
+            && ReferenceQueryConsumer(throughIndex: true, includeFrequency: true) is { Name: "AREAS" or "FREQUENCY" } listQuery)
+        { listQuery.NestedReferenceOperators += change; }
+    }
+
     private (SheetSelection? Selection, bool Scalar, bool SingleSheet) CompileSheetSelection(MappedCall call)
     {
         if (call.Name is not ("IF" or "CHOOSE" or "IFERROR" or "IFNA") || !InReferenceQuery())
@@ -208,7 +218,7 @@ internal sealed partial class OpenFormula
         if (last == first + 1)
         {
             if (token.Text == ReferenceErrorFormula) { return ReferenceErrorFormula; }
-            if (!count && token.AbsentWorksheetError) { return token.Text; }
+            if (token.ResolvedReferenceError || !count && token.AbsentWorksheetError) { return token.Text; }
             if (token.Text == "#REF!") { return count ? ReferenceErrorFormula : InvalidReferenceArgumentFormula; }
             if (IsError(token.Text)) { return nativeCall; }
             if (token.Area is not null || token.ScalarCell)
@@ -293,6 +303,7 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("AREAS requires reference operators to occupy its complete argument."); }
         var scope = CalendarScope(call, "Areas");
         var argument = call.Arguments[0];
+        if (ResolvedReferenceError(argument) is { } error) { return error; }
         if (IsSavedReferenceError(argument)) { return InvalidReferenceArgumentFormula; }
         if (call.HasExplicitReferenceOperator)
         {

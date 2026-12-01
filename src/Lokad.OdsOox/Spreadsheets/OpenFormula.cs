@@ -145,8 +145,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!FinishReferenceTerm(ref frame, absentWorksheetReferences)) { return Unsupported(MissingWorksheetOperator); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
+                frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
-                if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "INDEX(")
+                var isIndex = frame.Function && tokens[frame.Opening].Text == "INDEX(";
+                var indexArguments = isIndex ? frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments : null;
+                var indexError = indexArguments is { Count: > 0 } ? FailedIndexSource(indexArguments[0]) : null;
+                if (!operand && isIndex && frame.Separators == 0 && indexError is null)
                 {
                     // Excel needs a position argument. Zero on both axes preserves the source reference.
                     for (var axis = 0; axis < 2; axis++)
@@ -161,23 +165,26 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
-                if (containsAbsence && frame.Function && frame.Separators == 0
+                if (indexError is not null || containsAbsence && frame.Function && frame.Separators == 0
                     && tokens[frame.Opening].Text is "ROW(" or "COLUMN("
                     && IsAbsentWorksheetNameError((frame.Start, tokens.Count)))
                 {
                     // Excel requires reference syntax in these positions even
                     // when the reference has already failed name resolution.
                     if (frame.Mapped is not null) { mappedFunctions--; }
-                    ReplaceTail(frame.Opening, "#NAME?", numeric: false);
+                    var error = indexError is not null && indexArguments is not null
+                        ? CompileFailedIndex(indexArguments, indexError) : "#NAME?";
+                    if (error is null) { return null; }
+                    ReplaceTail(frame.Opening, error, numeric: false);
                     tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true };
                     position++;
                     operand = false;
                     continue;
                 }
-                var isIndex = frame.Function && tokens[frame.Opening].Text == "INDEX(";
                 var selection = isIndex || !hasComparisonSyntax ? null : ReadComparisonSelection(frame);
                 var indexSelection = isIndex ? ReadComparisonIndex(frame) : null;
                 var reuseIndexProjection = indexSelection is { HasNestedSelection: false };
+                var qualifiesIndexChoice = QualifiesFailedIndexChoice(frame);
                 var absentResult = containsAbsence ? ReadAbsentWorksheetResult(frame) : null;
                 if (containsAbsence && frame.Function && tokens[frame.Opening].Text == "IFERROR("
                     && (frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments) is [var primary, var fallback]
@@ -326,6 +333,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     { call.PresenceStatus = CompileConditionalPresence(call); }
                     ReplaceMapped(call, CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
                     if (containsAbsence) { tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true }; }
+                    if (qualifiesIndexChoice) { tokens[^1] = tokens[^1] with { QualifiedIndexChoiceEnd = tokens.Count }; }
                     if (selection is not null)
                     { tokens[^1] = tokens[^1] with { ComparisonSelection = selection }; }
                     if (absentResult is not null)
@@ -349,6 +357,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "IF(")
                 { Add(",TRUE(),FALSE()"); }
                 Add(")");
+                if (qualifiesIndexChoice)
+                { tokens[frame.Opening] = tokens[frame.Opening] with { QualifiedIndexChoiceEnd = tokens.Count }; }
                 if (absentResult is not null)
                 {
                     tokens[frame.Opening] = tokens[frame.Opening] with
@@ -366,6 +376,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!FinishReferenceTerm(ref frame, absentWorksheetReferences)) { return Unsupported(MissingWorksheetOperator); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, wholeFormula: false);
+                frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
                 frame = RememberScalarArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
@@ -377,7 +388,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (c == '(')
             {
                 if (!operand) { Invalid(); }
-                Add("("); position++; frames.Add(new(-1, tokens.Count, 0, 0, null)); continue;
+                Add("("); position++;
+                frames.Add(new(-1, tokens.Count, 0, 0, null) { AbsentAtOpen = absentWorksheetReferences });
+                continue;
             }
             if (c == '%')
             {
@@ -421,15 +434,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("CONCAT requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "UNICODE" or "N" or "T" })
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
-                if (c is '~' or ':' or '!' && consumer is not null && IsReferenceQuery(consumer.Name))
-                {
-                    consumer.HasExplicitReferenceOperator = true;
-                }
-                else if (c is '~' or ':' or '!' && ReferenceQueryConsumer(throughIndex: false) is { } referenceQuery)
-                { referenceQuery.HasNestedReferenceOperator = true; }
-                else if (c == '~' && consumer?.Name != "FREQUENCY"
-                    && ReferenceQueryConsumer(throughIndex: true, includeFrequency: true) is { Name: "AREAS" or "FREQUENCY" } listQuery)
-                { listQuery.HasNestedReferenceOperator = true; }
+                if (c is '~' or ':' or '!') { TrackReferenceOperators(consumer, c == '~', 1); }
                 if (consumer is not null && IsNumeralFunction(consumer.Name) && c is ':' or '!' && !ReducesArea())
                 { return Unsupported(consumer.Name + " requires bracketed areas. Explicit range and intersection operators have no qualified mapping."); }
                 if (consumer is not null && InFormulaPresenceBranch())
@@ -755,10 +760,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 position++;
                 var captureSelection = hasComparisonSyntax && ((function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation()
                     || function == "INDEX" && CanProjectWorksheetIndex());
+                var failedIndexChoicePosition = FailedIndexChoicePosition(function);
                 frames.Add(new(tokens.Count - 1, tokens.Count, 0, 0, call)
                 {
                     AbsentAtOpen = absentWorksheetReferences,
-                    ComparisonSelectionArguments = captureSelection || trackAbsentWorksheetChoices && function is "IF" or "CHOOSE" or "IFERROR" or "IFNA"
+                    FailedIndexChoicePosition = failedIndexChoicePosition,
+                    ComparisonSelectionArguments = captureSelection || failedIndexChoicePosition != 0
+                        || trackAbsentWorksheetChoices && function is "IF" or "CHOOSE" or "IFERROR" or "IFNA"
                         ? call?.Arguments ?? [] : null
                 });
                 operand = true;
@@ -1374,6 +1382,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ContainsAbsentWorksheet { get; init; }
         public bool AuthoredReference { get; init; }
         public bool ResolvedReferenceError { get; init; }
+        public int QualifiedIndexChoiceEnd { get; init; }
         public AbsentWorksheetResult? AbsentWorksheetCell { get; init; }
         public int AbsentWorksheetSelectionEnd { get; init; }
         public NativeReferenceCall? ReferenceCall { get; init; }
@@ -1423,6 +1432,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public int AbsentAtOpen { get; init; }
         public int ReferenceTermStart { get; init; } = -1;
         public bool HasReferenceTermOperator { get; init; }
+        public int FailedIndexChoicePosition { get; init; }
         public int TermStart { get; init; } = -1;
         public int Power { get; init; } = -1;
         public int Comparison { get; init; } = -1;

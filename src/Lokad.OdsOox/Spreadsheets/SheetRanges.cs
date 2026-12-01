@@ -11,9 +11,16 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference(call.Name + " requires reference operators to occupy a complete reference argument."); }
         var scope = CalendarScope(call, "Span");
         var sequence = 0;
+        var inspected = count && InspectsReferenceOperandError(out _);
+        var failedArgument = !count ? -1 : inspected
+            ? call.Arguments.FindLastIndex(argument => ResolvedReferenceError(argument) is not null)
+            : call.Arguments.FindIndex(argument => ResolvedReferenceError(argument) is not null);
+        var firstArgument = inspected ? failedArgument + 1 : 0;
+        var endArgument = !inspected && failedArgument >= 0 ? failedArgument : call.Arguments.Count;
         List<string> counts = [], uncertainSizes = [];
-        foreach (var argument in call.Arguments)
+        for (var index = firstArgument; index < endArgument; index++)
         {
+            var argument = call.Arguments[index];
             var intersection = tokens.FindIndex(argument.Start, argument.End - argument.Start,
                 static token => token.ReferenceIntersectionOperator) >= 0;
             var concatenation = tokens.FindIndex(argument.Start, argument.End - argument.Start, static token => token.Text == "~") >= 0;
@@ -91,6 +98,21 @@ internal sealed partial class OpenFormula
             counts.Add(ValidateRange(AuthoredSpan(start, span)));
 
             string ValidateRange(string result) => uncertainRange ? $"IF({start}>0,{result},#VALUE!)" : result;
+        }
+
+        if (failedArgument >= 0)
+        {
+            var error = ResolvedReferenceError(call.Arguments[failedArgument])!;
+            // A non-reference count of zero is a type failure only when no
+            // operand supplies an error. Classifying the result observes
+            // later argument errors before the first visible failure.
+            if (!inspected) { counts.Reverse(); }
+            foreach (var operand in counts)
+            {
+                var result = scope.Bind("e" + Dimension(++sequence), operand);
+                error = $"IF(ISERROR({result}),{result},{error})";
+            }
+            return Finish(error);
         }
 
         var sum = counts.Count == 1 ? counts[0] : NativeCall("SUM", counts);

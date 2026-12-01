@@ -594,9 +594,11 @@ Invalid types and missing names return `#VALUE!`. Operand errors propagate.
 Generated ordinal worksheets cannot take the name of a referenced sheet.
 References to a sheet absent from the source workbook evaluate to `#REF!` for
 cells and `#NAME?` for ranges. `IFERROR` catches calculated errors but passes
-through a selected absent cell reference. Unions of bracketed references with
-an absent operand yield a catchable error. Live geometry with an absent cell
-endpoint and some computed reference selectors require loss permission.
+through a selected absent cell reference. Unions with an absent worksheet
+operand yield a catchable error. Reference queries preserve that error,
+including `CELL`, `AREAS`, `SHEET`, `SHEETS`, fixed `OFFSET` geometry and
+qualified `INDEX` positions. Live geometry with an absent cell endpoint and
+some computed reference selectors require loss permission.
 `:` ranges used as complete arguments follow the outermost live reference
 endpoints, including across sheets. Calc's multi-argument `SHEETS` form adds
 each authored span count, including repetitions and overlaps.

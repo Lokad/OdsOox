@@ -50,7 +50,7 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("CELL requires a rectangular worksheet reference, fixed range name or qualified reference selector."); }
         var token = tokens[start];
         if (token.Text is ReferenceErrorFormula or "#REF!") { return Checked(ReferenceErrorFormula); }
-        if (token.AbsentWorksheetError) { return token.Text; }
+        if (token.AbsentWorksheetError || token.ResolvedReferenceError) { return token.Text; }
         if (query == CellProperty.Type && token.Text == "#N/A") { return "NA()"; }
         if (ReadOffsetReference(argument, allowList: false, ReferenceOperandRole.Cell) is not { } reference)
         {

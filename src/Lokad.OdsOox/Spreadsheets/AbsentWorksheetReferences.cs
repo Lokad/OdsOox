@@ -11,7 +11,7 @@ internal sealed partial class OpenFormula
     {
         if (!frame.HasReferenceTermOperator) { return true; }
         frame = frame with { HasReferenceTermOperator = false };
-        if (absentWorksheetReferences == 0) { return true; }
+        if (absentWorksheetReferences == frame.AbsentAtOpen) { return true; }
         var start = frame.ReferenceTermStart < 0 ? frame.Start : frame.ReferenceTermStart;
         if (tokens.FindIndex(start, tokens.Count - start, static token => token.ContainsAbsentWorksheet) < 0)
         { return true; }
@@ -20,38 +20,89 @@ internal sealed partial class OpenFormula
         // dereferencing an absent cell in a concatenation.
         string? error = null;
         var missingArea = false;
-        var geometry = false;
+        var geometry = 0;
         var unions = 0;
+        var commas = 0;
         var index = start;
         while (index < tokens.Count)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var end = Math.Max(index, tokens[index].GroupEnd) + 1;
+            if (end < tokens.Count && tokens[index].Text == "NA(" && tokens[end].Text == ")") { end++; }
             var (first, last) = Unwrap((index, end));
-            if (last != first + 1) { return false; }
             var token = tokens[first];
-            if (!token.AuthoredReference && !token.ResolvedReferenceError) { return false; }
-            if (token.ContainsAbsentWorksheet && token.Text == "#NAME?")
+            var na = last == first + 2 && token.Text == "NA(" && tokens[first + 1].Text == ")"
+                || last == first + 1 && token.Text == "#N/A";
+            if (na) { error ??= "#N/A"; }
+            else if (last != first + 1 || !token.AuthoredReference && !token.ResolvedReferenceError) { return false; }
+            else if (token.ContainsAbsentWorksheet && token.Text == "#NAME?")
             {
                 missingArea = true;
                 error ??= token.Text;
             }
-            else if (token.Text == "#REF!" || token.ResolvedReferenceError) { error ??= ReferenceErrorFormula; }
+            else if (token.ResolvedReferenceError) { error ??= token.Text; }
+            else if (token.Text == "#REF!") { error ??= ReferenceErrorFormula; }
 
             index = end;
             if (index == tokens.Count) { break; }
             var operation = tokens[index++];
-            if (operation.UnionOperator) { if (operation.Text == ",") { unions++; } }
-            else if (operation.Text is ":" or " ") { geometry = true; }
+            if (operation.UnionOperator)
+            {
+                unions++;
+                if (operation.Text == ",") { commas++; }
+            }
+            else if (operation.Text is ":" or " ") { geometry++; }
             else { return false; }
         }
-        if (geometry && !missingArea || ReferenceQueryConsumer(throughIndex: true, includeFrequency: true) is not null)
+        if (geometry != 0 && !missingArea || ReferenceQueryConsumer(throughIndex: true, includeFrequency: true)?.Name == "FREQUENCY")
         { return false; }
 
         ReplaceTail(start, error ?? ReferenceErrorFormula, numeric: false);
         tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true, ResolvedReferenceError = true };
-        frame = frame with { UnionCount = frame.UnionCount - unions };
+        var consumer = InnermostMappedCall();
+        TrackReferenceOperators(consumer, true, -unions);
+        TrackReferenceOperators(consumer, false, -geometry);
+        frame = frame with { UnionCount = frame.UnionCount - commas };
         return true;
+    }
+
+    private string? ResolvedReferenceError((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start].ResolvedReferenceError ? tokens[start].Text : null;
+    }
+
+    private string? ReferencePositionError((int Start, int End) argument)
+    {
+        var (first, last) = argument;
+        if (last == first + 2 && tokens[first].Text == "NA(" && tokens[first + 1].Text == ")") { return "NA()"; }
+        return last == first + 1 && (IsError(tokens[first].Text) || tokens[first].ResolvedReferenceError)
+            ? tokens[first].Text : null;
+    }
+
+    private bool InspectsReferenceOperandError(out bool nestedErrorType)
+    {
+        var inspect = false;
+        var nested = false;
+        nestedErrorType = false;
+        for (var index = frames.Count - 1; index > 0; index--)
+        {
+            var frame = frames[index];
+            if (!frame.Function) { continue; }
+            if (frame.Separators == 0)
+            {
+                var name = tokens[frame.Opening].Text;
+                if (name is "ISNA(" or "ISERR(") { return true; }
+                if (name == "ERROR.TYPE(")
+                {
+                    nestedErrorType = nested;
+                    return true;
+                }
+                inspect |= name == "IFNA(";
+            }
+            nested = true;
+        }
+        return inspect;
     }
 
     private AbsentWorksheetResult? ReadAbsentWorksheetCell((int Start, int End) argument)

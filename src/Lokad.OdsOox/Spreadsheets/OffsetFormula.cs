@@ -26,6 +26,22 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("This array or validation context has no qualified OFFSET mapping."); }
 
         var (first, last) = Unwrap(arguments[0]);
+        var failedReference = last == first + 1 && tokens[first] is { ResolvedReferenceError: true }
+            or { AbsentWorksheetError: true, Text: "#NAME?" };
+        if (failedReference)
+        {
+            string? positionError = null;
+            for (var index = 1; index < arguments.Count; index++)
+            {
+                var argument = Unwrap(arguments[index]);
+                if (argument.Start == argument.End || TrySignedNumericLiteral(argument, out var value) && value == Math.Truncate(value))
+                { continue; }
+                if (ReferencePositionError(argument) is not { } error)
+                { return UnsupportedReference("OFFSET on a failed reference requires fixed positions and dimensions."); }
+                positionError ??= error;
+            }
+            return positionError is not null && InspectsReferenceOperandError(out _) ? positionError : tokens[first].Text;
+        }
         var name = last == first + 1 && tokens[first].DefinedName;
         var databaseOperand = InnermostMappedCall() is { } consumer && IsDatabaseFunction(consumer.Name)
             || ReferenceOperand() == ReferenceOperandRole.Database;
