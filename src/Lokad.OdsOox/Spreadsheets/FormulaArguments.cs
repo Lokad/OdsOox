@@ -703,6 +703,7 @@ internal sealed partial class OpenFormula
         // signal an invalid argument when a reference-valued expression fails.
         var (start, end) = Unwrap(argument);
         var operand = TokenText((start, end));
+        if (end == start + 1 && tokens[start].Text == ReferenceErrorFormula) { return "ISREF(" + operand + ")"; }
         if (end == start + 1 && tokens[start].PresenceStatus is { } status)
         {
             requiresSingleCellArray |= status.ArrayFormula;

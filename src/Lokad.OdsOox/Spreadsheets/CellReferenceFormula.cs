@@ -40,11 +40,12 @@ internal sealed partial class OpenFormula
         }
         var argument = arguments[1];
         // Calc distinguishes an explicitly empty reference slot from an omitted slot.
-        if (argument.Start == argument.End) { return Checked("INDEX(0,2,1)"); }
+        if (argument.Start == argument.End) { return Checked(ReferenceErrorFormula); }
         var (start, end) = Unwrap(argument);
         if (end != start + 1)
         { return UnsupportedReference("CELL requires a rectangular worksheet reference, fixed range name or qualified reference selector."); }
         var token = tokens[start];
+        if (token.Text == ReferenceErrorFormula) { return Checked(ReferenceErrorFormula); }
         if (ReadOffsetReference(argument, allowList: false, ReferenceOperandRole.Cell) is not { } reference)
         {
             return UnsupportedReference(token.DefinedName ? "CELL requires a defined name with a fixed rectangular worksheet range."
@@ -229,5 +230,5 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private static bool IsCellReferenceError(string operand) => operand == "NA()" || IsError(operand);
+    private static bool IsCellReferenceError(string operand) => operand is "NA()" or ReferenceErrorFormula || IsError(operand);
 }

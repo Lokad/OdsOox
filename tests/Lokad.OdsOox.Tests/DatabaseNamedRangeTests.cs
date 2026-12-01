@@ -11,11 +11,18 @@ public sealed class DatabaseNamedRangeTests
     [Fact]
     public async Task NamedComputedSelectorPositionRecalculatesOnAnAuxiliarySheet()
     {
-        using var input = ComputedSelector("STANDARDIZE([$Data.$H$1];0;1)");
+        using var input = ComputedSelector("STANDARDIZE([$Data.$H$1];0;1)", "Data_Bank", """
+            <table:table-cell table:formula="of:=SUM([$'_odsooxordinals'.$A$1])"/>
+            <table:table-cell table:formula="of:=CELL(&quot;ADDRESS&quot;;[$_OdsOoxOrdinals3.$A$1])"/>
+            <table:table-cell table:formula="of:=ISFORMULA([$_OdsOoxOrdinals3.$A$1])"/>
+            """);
         using var output = await SpreadsheetFormulaTests.Convert(input);
         using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
         var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
         var sheet = Assert.Single(workbook.Descendants(S + "sheet"), item => (string?)item.Attribute("state") == "veryHidden");
+        Assert.Equal("_OdsOoxOrdinals2", (string?)sheet.Attribute("name"));
+        Assert.Equal(["SUM(INDEX(0,2,1))", "INDEX(0,2,1)", "ISREF(INDEX(0,2,1))"],
+            SpreadsheetFormulaTests.Cells(package).Skip(1).Select(cell => cell.Element(S + "f")?.Value));
         var names = workbook.Descendants(S + "definedName");
         var position = Assert.Single(names, item => (string?)item.Attribute("hidden") == "1");
         Assert.Equal("'" + (string?)sheet.Attribute("name") + "'!$A$1", position.Value);
@@ -332,10 +339,11 @@ public sealed class DatabaseNamedRangeTests
 
     private static MemoryStream ComputedSelector(string position) => ComputedSelector(position, "Data_Bank");
 
-    private static MemoryStream ComputedSelector(string position, string firstArea) => SpreadsheetStyleTests.Package("", "", $"""
+    private static MemoryStream ComputedSelector(string position, string firstArea, string additionalCells = "") => SpreadsheetStyleTests.Package("", "", $"""
         <table:calculation-settings table:use-regular-expressions="false"/>
         <table:table table:name="Data"><table:table-row>
           <table:table-cell table:formula="of:=DGET(Selected_Area;2;[.F1:.F2])"/>
+          {additionalCells}
         </table:table-row></table:table>
         <table:named-expressions>
           <table:named-expression table:name="Selected_Area" table:expression="of:=CHOOSE({position};{firstArea};Other_Bank)" table:base-cell-address="$Data.$A$1"/>

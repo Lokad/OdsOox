@@ -207,6 +207,7 @@ internal sealed partial class OpenFormula
         var nativeCall = $"{native}({operand})";
         if (last == first + 1)
         {
+            if (token.Text == ReferenceErrorFormula) { return ReferenceErrorFormula; }
             if (IsError(token.Text)) { return nativeCall; }
             if (token.Area is not null || token.ScalarCell)
             {

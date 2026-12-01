@@ -162,7 +162,8 @@ internal sealed class SheetNames : IDisposable
         if (name.Length > 31 || !(name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith(NumberCodePoints.SheetPrefix, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith(SheetAddressLookup.SheetPrefix, StringComparison.OrdinalIgnoreCase)
-                || name.StartsWith(SpreadsheetFormulas.OffsetAnchorSheetPrefix, StringComparison.OrdinalIgnoreCase))
+                || name.StartsWith(SpreadsheetFormulas.OffsetAnchorSheetPrefix, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(SpreadsheetFormulas.NamedSelectorSheetPrefix, StringComparison.OrdinalIgnoreCase))
             || unique.ContainsKey(name) || referenced.Contains(name)) { return; }
         referenceBytes = checked(referenceBytes + 512);
         Admit(names.Capacity);

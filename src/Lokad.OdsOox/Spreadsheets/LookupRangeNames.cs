@@ -50,6 +50,8 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     public IEnumerable<(int? Scope, string Name)> UsedAliases => usedAliases;
     public string? FirstWorksheet { get; private set; }
 
+    public bool ContainsWorksheet(string name) => local.ContainsKey(name);
+
     public void RecordWorksheet(string sheet)
     {
         if (local.ContainsKey(sheet)) { return; }

@@ -586,6 +586,10 @@ a reference or, with no argument, the workbook. Indexes, counts and lookups
 exclude generated helper sheets even after tabs move. Three-dimensional
 references follow the editor's endpoint updates when sheets move.
 Invalid types and missing names return `#VALUE!`. Operand errors propagate.
+Generated ordinal worksheets cannot take the name of a referenced sheet.
+Direct cell references to missing sheets with ordinal helper names evaluate to
+`#REF!`. Those references require loss permission in ranges, explicit reference
+operators and the primary operand of `IFERROR`.
 `:` ranges used as complete arguments follow the outermost live reference
 endpoints, including across sheets. Calc's multi-argument `SHEETS` form adds
 each authored span count, including repetitions and overlaps.

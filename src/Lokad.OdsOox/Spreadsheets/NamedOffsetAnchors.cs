@@ -5,6 +5,7 @@ namespace Lokad.OdsOox;
 internal sealed partial class SpreadsheetFormulas
 {
     public const string OffsetAnchorSheetPrefix = "_OdsOoxNameScope";
+    public const string NamedSelectorSheetPrefix = "_OdsOoxOrdinals";
     private const string OmittedDependency = "An OFFSET anchor depends on an omitted defined expression.";
     private readonly record struct AuthoredName(int Order, int? Definition);
     private readonly record struct PendingNameAlias(DefinedOffsetAnchor Target, string? BaseAddress, int Order);

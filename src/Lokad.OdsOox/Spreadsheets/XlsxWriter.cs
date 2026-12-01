@@ -434,7 +434,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         if (formulas.NamedSelectorBindings.Count != 0)
         {
             var candidate = 1;
-            namedSelectorSheet = workbook.AddAuxiliary("_OdsOoxOrdinals", ref candidate);
+            namedSelectorSheet = workbook.AddAuxiliary(SpreadsheetFormulas.NamedSelectorSheetPrefix, ref candidate);
             context.Sheet = null;
         }
         var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;

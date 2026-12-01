@@ -70,6 +70,23 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("of:=SUM([$_OdsOoxOrdinals.$A1:.$A2])", "absent sheet")]
+    [InlineData("of:=SUM([.A1]~[$_OdsOoxOrdinals.$A1])", "explicit reference operators")]
+    [InlineData("of:=SUM(([$_OdsOoxOrdinals.$A1])~[.A1])", "explicit reference operators")]
+    [InlineData("of:=IFERROR(SUM([$_OdsOoxOrdinals.$A1]);7)", "primary operand")]
+    public async Task UnqualifiedMissingOrdinalOperandsRequireLossPermission(string source, string diagnostic)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("NUMBERVALUE([.B2])", "B2")]
     [InlineData("NUMBERVALUE([.B2];[.C2];[.D2])", "B2,C2,D2")]
     [InlineData("IFERROR(NUMBERVALUE([.B2];[.C2];);-1)", "B2,C2")]

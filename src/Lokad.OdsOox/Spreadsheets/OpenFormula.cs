@@ -16,6 +16,9 @@ internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
 internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters filters, LookupRangeNames lookupNames, ConversionContext context)
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
+    // Both Excel and Calc evaluate an out-of-bounds INDEX to #REF!.
+    private const string ReferenceErrorFormula = "INDEX(0,2,1)";
+    private const string MissingWorksheetOperator = "A formula combines an unresolved worksheet reference with explicit reference operators.";
     private const int MaxFormulaLength = 8192;
     private const double MaxNumberLiteral = 9.99999999999999E+307;
     private const string TextJoin = "COM.MICROSOFT.TEXTJOIN";
@@ -123,6 +126,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasDatabaseSyntax = null;
         bool? hasTypedDatabaseSyntax = null;
         var hasUnreducedArea = false;
+        var hasMissingOrdinalReference = false;
+        var hasReferenceOperator = false;
         var lastErrorInspector = LastErrorInspector(source, position);
         while (position < source.Length)
         {
@@ -414,7 +419,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (c is ':' or '!' && InScalarStatisticArgument() && !ReducesArea())
                 { return Unsupported("Scalar statistic arguments have no qualified mapping for explicit reference operators."); }
-                if (c is ':' or '!' or '~') { RecordMatrixSiblingArea(direct: false); }
+                if (c is ':' or '!' or '~')
+                {
+                    if (hasMissingOrdinalReference) { return Unsupported(MissingWorksheetOperator); }
+                    hasReferenceOperator = true;
+                    RecordMatrixSiblingArea(direct: false);
+                }
                 if (c == '!') { op = " "; }
                 Add(op);
                 if (c == '~') { tokens[^1] = tokens[^1] with { UnionOperator = true }; }
@@ -544,6 +554,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
                 var reference = Reference(source[start..position++], out var area, out var explicitRange, out var scalarCell);
                 if (reference is null) { return null; }
+                if (reference == ReferenceErrorFormula)
+                {
+                    if (hasReferenceOperator) { return Unsupported(MissingWorksheetOperator); }
+                    hasMissingOrdinalReference = true;
+                }
                 if (explicitRange && !scalarCell) { RecordMatrixSiblingArea(direct: true); }
                 Add(reference, area, numeric: false);
                 if (scalarCell) { tokens[^1] = tokens[^1] with { ScalarCell = true }; }
@@ -788,6 +803,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             else { formula = RenderCombinedScope(program, 0, "arithmetic expression") ?? formula; }
         }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
+        if (hasMissingOrdinalReference) { CheckNesting(formula, "unresolved worksheet reference"); }
         if (formula.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
         return Complete(new(formula, recalculate, WritesArrayFormula)
         {
@@ -930,6 +946,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (first.Value.Shape != last.Value.Shape || split < 0 && first.Value.Shape != 0) { Invalid(); }
         if (first.Value.Sheet is { } firstSheet) { sheets.Reference(firstSheet); }
         if (last.Value.Sheet is { } lastSheet) { sheets.Reference(lastSheet); }
+        if (MissingOrdinalSheet(first.Value.Sheet) || MissingOrdinalSheet(last.Value.Sheet))
+        {
+            if (explicitRange || validationRange || namedReferenceSelector)
+            { return UnsupportedReference("A worksheet reference names an absent sheet and requires a reference or range mapping."); }
+            if (frames.Exists(frame => frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "IFERROR("))
+            { return UnsupportedReference("IFERROR has no qualified mapping for an unresolved worksheet in its primary operand."); }
+            return ReferenceErrorFormula;
+        }
         var inheritedEnd = split >= 0 && last.Value.Sheet is null
             ? last.Value with { Sheet = first.Value.Sheet, FixedSheet = first.Value.FixedSheet } : last.Value;
         var consumer = InnermostMappedCall();
@@ -979,6 +1003,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var result = (sheet is null ? "" : QuoteSheet(sheet) + "!") + first.Value.Address;
         return split < 0 ? result : result + ":" + last.Value.Address;
     }
+
+    private bool MissingOrdinalSheet(string? name)
+        => name is not null && name.StartsWith(SpreadsheetFormulas.NamedSelectorSheetPrefix, StringComparison.OrdinalIgnoreCase)
+            && !lookupNames.ContainsWorksheet(name);
 
     private bool InComparisonIndexSource()
     {
