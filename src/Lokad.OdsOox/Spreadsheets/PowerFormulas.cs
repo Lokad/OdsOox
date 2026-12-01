@@ -44,6 +44,7 @@ internal sealed partial class OpenFormula
             && !expression.Contains(ByteCharacterBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(ErrorFunctionBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(FisherTransformBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(FixedFormatBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(CompactPermutationBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(DeterminantBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(ChiSquareTestBindingPrefix, StringComparison.Ordinal)

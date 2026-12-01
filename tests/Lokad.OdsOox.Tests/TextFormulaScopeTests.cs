@@ -39,6 +39,25 @@ public sealed class TextFormulaScopeTests
         });
     }
 
+    [Theory]
+    [InlineData("FIXED([.B1];;[.D1])", "FIXED(_xlpm.fx.0.vraw,2,_xlpm.fx.0.sraw)")]
+    [InlineData("IFERROR(FIXED([.B1];[.C1];[.D1]);FIXED(3))", "FIXED(_xlpm.fx.2.vraw,2,FALSE())")]
+    [InlineData("FIXED([.B1];[.C1])&\"/\"&FIXED([.D1])", "FIXED(_xlpm.fx.1.vraw,2,FALSE())")]
+    public async Task FixedUsesOneScopeWithLiveFormattingAndErrorFallbacks(string authored, string nativeFixed)
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "string", "saved text"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+            Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+            Assert.Contains(nativeFixed, formula, StringComparison.Ordinal);
+            Assert.Contains("STANDARDIZE(", formula, StringComparison.Ordinal);
+            Assert.Equal("saved text", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
+
     [Fact]
     public async Task TextJoinComposesItsDelimiterAndFlagAlongsideARange()
     {
