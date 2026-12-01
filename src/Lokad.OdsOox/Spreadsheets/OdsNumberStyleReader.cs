@@ -541,8 +541,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else if (width > 30) { Limit(); }
             else if (overpadded)
             {
-                // Calc's effective padding is qualified for the native one- through three-digit pictures.
-                if (width > 3)
+                // Calc retains its active fraction picture through eight denominator digits.
+                if (width > 8)
                 {
                     context.Unsupported("Fraction denominator padding wider than its maximum has no qualified native picture; this fraction uses General in lossy mode.");
                     return "General";

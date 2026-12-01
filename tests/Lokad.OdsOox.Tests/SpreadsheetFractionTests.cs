@@ -60,7 +60,8 @@ public sealed class SpreadsheetFractionTests
     [Theory]
     [InlineData("", "General")]
     [InlineData("number:max-denominator-value=\"1000\"", "General")]
-    [InlineData("number:max-denominator-value=\"9999\" number:min-denominator-digits=\"5\"", "General")]
+    [InlineData("number:max-denominator-value=\"9998\" number:min-denominator-digits=\"5\"", "General")]
+    [InlineData("number:max-denominator-value=\"999999999\" number:min-denominator-digits=\"10\"", "General")]
     [InlineData("number:denominator-value=\"8\" number:min-denominator-digits=\"2\"", "?/8")]
     public async Task UnmappedChoicesRequireLossPermissionWithoutChangingNumericContent(string attributes, string expected)
     {
@@ -94,6 +95,8 @@ public sealed class SpreadsheetFractionTests
     [InlineData("999", "999", 4, 3, "number:min-integer-digits=\"0\"", "# ?/???")]
     [InlineData("42", "99", 3, 2, "number:min-integer-digits=\"0\"", "# ?/??")]
     [InlineData("998", "999", 4, 3, "", "?/???")]
+    [InlineData("9999", "9999", 5, 4, "number:min-integer-digits=\"0\"", "# ?/????")]
+    [InlineData("99999999", "99999999", 30, 8, "", "?/????????")]
     public Task ExcessVariableDenominatorPaddingClampsWithLossPermission(string maximum, string nativeMaximum, int padding, int width, string minima, string picture)
     {
         var correction = maximum == nativeMaximum ? $"limited to {width}." : $"limited to {width}, and the fraction allows denominators through {nativeMaximum}.";
