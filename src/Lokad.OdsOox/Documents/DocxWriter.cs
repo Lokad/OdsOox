@@ -542,12 +542,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             { leftIndent = WordParagraphBorders.AddInset(leftIndent, list?.Layout.Left ?? 0, leftInset, inheritedLeftInset, context); }
             if (rightIndent is not null || rightInset != inheritedRightInset)
             { rightIndent = WordParagraphBorders.AddInset(rightIndent, 0, rightInset, inheritedRightInset, context); }
-            margins = (BorderSpacing(margins.Before, format.Before ?? nativeBase?.Before, borders?.TopInset ?? 0, inheritedBorders?.TopInset ?? 0),
-                BorderSpacing(margins.After, format.After ?? nativeBase?.After, borders?.BottomInset ?? 0, inheritedBorders?.BottomInset ?? 0));
+            margins = (BorderSpacing(margins.Before, format.Before ?? nativeBase?.Before, borders?.TopInset ?? 0, inheritedBorders?.TopInset ?? 0, context),
+                BorderSpacing(margins.After, format.After ?? nativeBase?.After, borders?.BottomInset ?? 0, inheritedBorders?.BottomInset ?? 0, context));
         }
         await Start(writer, "pPr").ConfigureAwait(false);
-        bool? pagination = null;
-        await WriteBaseAsync(list, reportLayout: true).ConfigureAwait(false);
+        var indents = (leftIndent, rightIndent);
+        var pagination = await WriteBaseAsync(writer, style, format, list, nativeBase, relativeTabs, pageBreakBefore,
+            margins, indents, firstLineCharacters, null, reportLayout: true, context).ConfigureAwait(false);
         if (markFont is { } paragraphMark) { await WriteRunPropertiesAsync(writer, paragraphMark.Font, null, 0, false, revision, null, !paragraphMark.Authored, false, null, context).ConfigureAwait(false); }
         else if (revision is { } mark)
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
@@ -556,13 +557,17 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await history.Revision.StartAsync(writer, "pPrChange").ConfigureAwait(false);
             await Start(writer, "pPr").ConfigureAwait(false);
-            await WriteBaseAsync(list with { NumberingId = history.PriorId }, reportLayout: false).ConfigureAwait(false);
+            await WriteBaseAsync(writer, style, format, list with { NumberingId = history.PriorId }, nativeBase,
+                relativeTabs, pageBreakBefore, margins, indents, firstLineCharacters, pagination, reportLayout: false, context).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
 
-        async Task WriteBaseAsync(WordListParagraph? binding, bool reportLayout)
+        static async ValueTask<bool?> WriteBaseAsync(XmlWriter writer, string? style, WordParagraphFormat format,
+            WordListParagraph? binding, WordParagraphFormat? nativeBase, bool relativeTabs, bool pageBreakBefore,
+            (int? Before, int? After) margins, (int? Left, int? Right) indents, int? firstLineCharacters,
+            bool? pagination, bool reportLayout, ConversionContext context)
         {
             if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
             if (format.KeepNext is { } keepNext) { await Value(writer, "keepNext", keepNext ? "1" : "0").ConfigureAwait(false); }
@@ -578,6 +583,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (format.SuppressLineNumbers is { } suppress) { await Value(writer, "suppressLineNumbers", suppress ? "1" : "0").ConfigureAwait(false); }
+            var borders = format.Borders;
+            var inheritedBorders = nativeBase?.Borders;
             if (borders is not null || inheritedBorders is not null)
             { await WordParagraphBorders.WriteAsync(writer, borders, inheritedBorders).ConfigureAwait(false); }
             if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
@@ -606,11 +613,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
-            if (leftIndent is not null || rightIndent is not null || format.FirstLine is not null || firstLineCharacters is not null)
+            if (indents.Left is not null || indents.Right is not null || format.FirstLine is not null || firstLineCharacters is not null)
             {
                 await Start(writer, "ind").ConfigureAwait(false);
-                if (leftIndent is { } left) { await Attribute(writer, "left", Invariant(left)).ConfigureAwait(false); }
-                if (rightIndent is { } right) { await Attribute(writer, "right", Invariant(right)).ConfigureAwait(false); }
+                if (indents.Left is { } left) { await Attribute(writer, "left", Invariant(left)).ConfigureAwait(false); }
+                if (indents.Right is { } right) { await Attribute(writer, "right", Invariant(right)).ConfigureAwait(false); }
                 if (format.FirstLine is { } first) { await Attribute(writer, first < 0 ? "hanging" : "firstLine", Math.Abs((long)first).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
                 if (firstLineCharacters is { } characters) { await Attribute(writer, "firstLineChars", Invariant(characters)).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -624,9 +631,10 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "jc", alignment).ConfigureAwait(false);
             }
             if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
+            return pagination;
         }
 
-        int? BorderSpacing(int? direct, int? effective, int inset, int inheritedInset)
+        static int? BorderSpacing(int? direct, int? effective, int inset, int inheritedInset, ConversionContext context)
             => direct is null && inset == inheritedInset ? null
                 : WordParagraphBorders.AddInset(direct ?? effective, 0, inset, inheritedInset, context);
     }
