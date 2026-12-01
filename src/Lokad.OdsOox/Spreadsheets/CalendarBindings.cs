@@ -270,6 +270,7 @@ internal sealed partial class OpenFormula
 
     private static string RenderProgram(LetProgram program)
     {
+        if (program.Declarations.Count == 0) { return program.Result; }
         var expression = new StringBuilder(LetOpen);
         HashSet<string>? declared = null;
         foreach (var declaration in program.Declarations)
@@ -719,7 +720,9 @@ internal sealed partial class OpenFormula
             {
                 ArrayEagerError = this.ArrayEagerError
             };
-            var expression = output.Append(result).Append(')', scopes).ToString();
+            // LET requires at least one declaration. Keep the result and its
+            // composition metadata even when the scope has no bindings.
+            var expression = emitted == 0 ? result : output.Append(result).Append(')', scopes).ToString();
             return logical ? AsLogical(expression) : expression;
 
             void Append(LetDeclaration declaration)

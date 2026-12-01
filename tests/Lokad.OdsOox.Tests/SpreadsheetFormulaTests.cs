@@ -226,6 +226,20 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("LOG(;)", "IF(ISERROR(0)")]
+    [InlineData("IFERROR(LOG(;);17)", "IFERROR(IF(ISERROR(0)")]
+    [InlineData("ISERROR(LOG(;))", "ISERROR(IF(ISERROR(0)")]
+    [InlineData("LOG(;2)", "_xlfn.LET(_xlpm.math.braw,2,")]
+    public async Task LogWithBlankOperandsEmitsOnlyScopesWithBindings(string source, string prefix)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.StartsWith(prefix, formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("of:=SUM([$Absent.$A1]![.A1:.B2])", "explicit reference operators")]
     [InlineData("of:=SUM([.A1]:[$Absent.$B2])", "explicit reference operators")]
     [InlineData("of:=SUM(IF([.D1];[.A1];[$Absent.$A1])~[.C1])", "explicit reference operators")]
