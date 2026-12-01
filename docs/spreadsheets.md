@@ -610,17 +610,22 @@ In scalar formulas, `IFERROR` and `IFNA` can select a reference for these
 queries, including through scalar `IF` and `CHOOSE` branches. Array error
 tests and primary operands with unknown extent require loss permission.
 
-`CELL` accepts literal `COL`, `ROW`, `SHEET`, `ADDRESS` and `CONTENTS` with a
-single-sheet range, a fixed range name or a qualified `INDEX`, `OFFSET`,
-`IF`, `CHOOSE`, `IFERROR` or `IFNA` reference. Scalar error selectors
-inspect the cell where the range intersects the formula's position.
-The query then uses the selected range's top-left cell. `ADDRESS` returns
-absolute A1 text. Cross-sheet qualifiers follow renames of converted sheets
-and use Microsoft 365 text and regex functions in Excel. `CONTENTS` preserves
-text, numbers and errors,
-with blank cells and logicals returned as numbers. Omitted references use
-the current cell for position queries and `ADDRESS`. An explicit empty
-reference returns `#REF!`. Other properties require loss permission.
+`CELL` accepts literal `COL`, `ROW`, `SHEET`, `ADDRESS`, `CONTENTS` and
+`TYPE`. Use a single-sheet range, fixed range name or qualified `INDEX`,
+`OFFSET`, `IF`, `CHOOSE`, `IFERROR` or `IFNA` reference. Scalar error
+selectors test the range at its intersection with the caller. The query
+uses the selected range's top-left cell. `ADDRESS` gives absolute A1 text.
+Its cross-sheet qualifiers follow sheet renames and use Microsoft 365 text
+and regex functions in Excel. `CONTENTS` returns blank cells and logicals
+as numbers and preserves text, numbers and errors.
+
+`TYPE` returns `b` for blanks, `l` for text including empty strings, and
+`v` for numbers, logicals and cells with errors. An omitted reference or
+a reference to the formula cell returns `v`. A failed reference passes
+through its error. Out-of-grid `OFFSET` uses each editor's native error
+code. An explicit empty reference returns `#REF!`. Omitted references for
+position queries and `ADDRESS` use the formula cell. Other properties
+require loss permission.
 
 #### Arithmetic and rounding
 

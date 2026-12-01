@@ -42,6 +42,12 @@ internal sealed partial class OpenFormula
             || arguments.Skip(3).All(static argument => argument.Start == argument.End) && IsVectorListReference(arguments[0]));
 
         var translated = new string[arguments.Count];
+        // CELL TYPE checks both the address and contents of the result. Share
+        // the scalar geometry while keeping the native OFFSET as a reference.
+        var inputs = !array && anchor.Choice is null && ReferenceOperand() == ReferenceOperandRole.Cell
+            && frames.Exists(frame => frame.Mapped is { Name: "CELL", Arguments: [var property] }
+                && ReadCellProperty(property) == CellProperty.Type)
+            ? new LetOperand?[translated.Length] : null;
         if (name && namedDefinition && !validationOffsetList && boundName is null)
         { anchor = new(DeferDefinedOffsetAnchor(tokens[first].Text), null); }
         List<string> laterErrors = [];
@@ -85,6 +91,7 @@ internal sealed partial class OpenFormula
             }
             return $"IF(AND(ISREF({reference}),NOT(ISREF({native})){errors}),#VALUE!,{native})";
         });
+        if (inputs is not null && inputs.Any(input => input.HasValue)) { call.ReferenceCall = new(call.Name, translated, inputs); }
         CheckNesting(expression, call.Name);
         return expression;
 
@@ -133,22 +140,24 @@ internal sealed partial class OpenFormula
                     position = $"IF({error},{fallback},{position})";
                 }
                 laterErrors.Add(error);
+                if (inputs is not null) { inputs[index] = new(new([], position), false); }
                 return position;
             }
 
             // Keep OFFSET outside LET so its consumers receive a reference.
-            var scope = new LetScope(CalendarPrefix(call, "_xlpm.of." + Dimension(index) + ".", nested: true), false);
+            var scope = new LetScope(CalendarPrefix(call, "_xlpm.of." + Dimension(index) + ".", nested: true), inputs is not null);
             var raw = BindOffsetInput(scope, operand, text);
             var value = scope.Bind("v", OffsetLogicals(raw, $"1*({raw})"));
             var result = OffsetPosition(value, dimension, bound, scope);
-            var formula = scope.Finish(result, logical: false, out _);
+            var formula = scope.Finish(result, logical: false, out var program);
             if (validationOffsetList && !validationOffsetSelector)
             {
                 if (NameValidationOffsetGeometry(formula) is not { } helper) { return null; }
                 laterErrors.Add($"ISERROR({helper})");
                 return helper;
             }
-            usesOffsetArgumentScope = true;
+            if (inputs is not null && program is not null) { inputs[index] = new(program, false); }
+            else { usesOffsetArgumentScope = true; }
             laterErrors.Add(operand?.Program.OffsetErrorProbe ?? $"ISERROR({formula})");
             return formula;
         }

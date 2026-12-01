@@ -11,12 +11,12 @@ internal sealed partial class OpenFormula
 
     private readonly record struct OffsetOperand(string? Formula, OffsetChoice? Choice)
     {
-        public IndexReference? ReferenceIndex { get; init; }
+        public NativeReferenceCall? ReferenceCall { get; init; }
         public bool ScalarCell { get; init; }
         public IReadOnlyList<string>? RelativeAreas { get; init; }
         public ValidationListRange? Projection { get; init; }
     }
-    private sealed record IndexReference(string[] Arguments, LetOperand?[] Inputs);
+    private sealed record NativeReferenceCall(string Function, string[] Arguments, LetOperand?[] Inputs);
     private sealed record OffsetChoice(string Function, string Selector, OffsetOperand[] Branches)
     {
         public LetOperand? SelectorInput { get; init; }
@@ -114,7 +114,7 @@ internal sealed partial class OpenFormula
                 positions[0] = reference;
                 return NativeCall(call.Name, positions);
             });
-            if (inputs is not null && inputs.Any(input => input.HasValue)) { call.ReferenceIndex = new(positions, inputs); }
+            if (inputs is not null && inputs.Any(input => input.HasValue)) { call.ReferenceCall = new(call.Name, positions, inputs); }
             if (projectedArea is { } area)
             {
                 // INDEX retains a native row, column or cell reference when at
@@ -311,7 +311,7 @@ internal sealed partial class OpenFormula
                 separator = true;
                 if (project is not null && branch.Projection is { } range) { text.Append(project(range)); }
                 else if (branch.Choice is { } nested) { Append(nested); }
-                else if (bindSelector is not null && branch.ReferenceIndex is { } index) { text.Append(RenderIndexReference(index, bindSelector)); }
+                else if (bindSelector is not null && branch.ReferenceCall is { } reference) { text.Append(RenderReferenceCall(reference, bindSelector)); }
                 else { text.Append(Formula(branch)); }
                 CheckLength();
             }
@@ -331,14 +331,14 @@ internal sealed partial class OpenFormula
     private static string Formula(OffsetOperand operand)
         => operand.Formula ?? throw new InvalidOperationException("An OFFSET reference has no expression.");
 
-    private static string RenderIndexReference(IndexReference index, Func<string, LetOperand?, string> bind)
+    private static string RenderReferenceCall(NativeReferenceCall reference, Func<string, LetOperand?, string> bind)
     {
-        var arguments = (string[])index.Arguments.Clone();
+        var arguments = (string[])reference.Arguments.Clone();
         for (var position = 1; position < arguments.Length; position++)
         {
-            if (index.Inputs[position] is { } input) { arguments[position] = bind(arguments[position], input); }
+            if (reference.Inputs[position] is { } input) { arguments[position] = bind(arguments[position], input); }
         }
-        return NativeCall("INDEX", arguments);
+        return NativeCall(reference.Function, arguments);
     }
 
     private (string Expression, LetOperand? Input)? OffsetSelectorOrdinal(MappedCall call, (int Start, int End) argument,
@@ -576,7 +576,7 @@ internal sealed partial class OpenFormula
                 { return new(bound.Reference, null); }
             }
             return token.OffsetReference || validationOffsetList && token.DefinedName || token.Area is { } area && SameWorksheet(area)
-                ? new OffsetOperand(TokenText((first, last)), null) { ReferenceIndex = token.ReferenceIndex, ScalarCell = token.ScalarCell } : null;
+                ? new OffsetOperand(TokenText((first, last)), null) { ReferenceCall = token.ReferenceCall, ScalarCell = token.ScalarCell } : null;
         }
         // Only explicit same-sheet operands form a portable reference list,
         // range or intersection. A list needs its parentheses inside INDEX.

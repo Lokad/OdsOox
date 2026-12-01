@@ -52,6 +52,10 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("""of:=CELL("COL";INDEX([.B3:.D7];0;2))""", "COLUMN(INDEX(INDEX(B3:D7,0,2),1,1))")]
     [InlineData("""of:=CELL("ROW")""", "ROW()")]
     [InlineData("""of:=CELL("ADDRESS")""", "ADDRESS(ROW(),COLUMN())")]
+    [InlineData("""of:=CELL("TyPe")""", "\"v\"")]
+    [InlineData("""of:=CELL("TYPE";[.B3])""",
+        """IF(ISREF(B3),IF(AND(ROW(B3)=ROW(),COLUMN(B3)=COLUMN(),_xlfn.SHEET(B3)=_xlfn.SHEET()),"v",IF(ISBLANK(B3),"b",IF(ISTEXT(B3),"l","v"))),B3)""")]
+    [InlineData("""of:=CELL("TYPE";[#REF!])""", "INDEX(0,2,1)")]
     [InlineData("""of:=CELL("COL";)""", "INDEX(0,2,1)")]
     [InlineData("of:=['Data O''Brien'.$B2]+[$Other.C$3]", "'Data O''Brien'!$B2+'Other'!C$3")]
     [InlineData("of:=SUM([$First.$A$1:$Last.$B$2])", "SUM('First:Last'!$A$1:$B$2)")]
@@ -84,6 +88,19 @@ public sealed class SpreadsheetFormulaTests
             new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CellTypeSharesDynamicOffsetGeometry()
+    {
+        using var input = Input(Cell("""of:=CELL("TYPE";OFFSET([.A3];IF([.D1];0;1);IF([.E1];0;1)))""", "string", "b"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.Single(Cells(zip)).Element(S + "f")?.Value;
+        Assert.NotNull(formula);
+        Assert.Contains("OFFSET(A3,", formula, StringComparison.Ordinal);
+        Assert.InRange(formula.Length, 1, 4096);
+        Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
     }
 
     [Theory]

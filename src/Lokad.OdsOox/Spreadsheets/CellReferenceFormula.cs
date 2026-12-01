@@ -2,7 +2,7 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private enum CellProperty { Column, Row, Sheet, Address, Contents }
+    private enum CellProperty { Column, Row, Sheet, Address, Contents, Type }
 
     private CellProperty? ReadCellProperty((int Start, int End) argument)
         => FormulaStringLiteral(argument)?.ToUpperInvariant() switch
@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula
             "SHEET" => CellProperty.Sheet,
             "ADDRESS" => CellProperty.Address,
             "CONTENTS" => CellProperty.Contents,
+            "TYPE" => CellProperty.Type,
             _ => null
         };
 
@@ -24,7 +25,7 @@ internal sealed partial class OpenFormula
         {
             return UnsupportedReference(string.Equals(FormulaStringLiteral(arguments[0]), "WIDTH", StringComparison.OrdinalIgnoreCase)
                 ? "CELL width measurements differ between editors and have no qualified mapping."
-                : "This CELL property has no qualified mapping. Use a literal COL, ROW, SHEET, ADDRESS or CONTENTS property.");
+                : "This CELL property has no qualified mapping. Use a literal COL, ROW, SHEET, ADDRESS, CONTENTS or TYPE property.");
         }
 
         if (arguments.Count == 1)
@@ -35,6 +36,7 @@ internal sealed partial class OpenFormula
                 CellProperty.Row => "ROW()",
                 CellProperty.Sheet => Checked(DirectQuery("", scalar: false)),
                 CellProperty.Address => Checked("ADDRESS(ROW(),COLUMN())"),
+                CellProperty.Type => "\"v\"",
                 _ => UnsupportedReference("CELL CONTENTS requires an explicit reference because the omitted reference is circular.")
             };
         }
@@ -42,17 +44,21 @@ internal sealed partial class OpenFormula
         // Calc distinguishes an explicitly empty reference slot from an omitted slot.
         if (argument.Start == argument.End) { return Checked(ReferenceErrorFormula); }
         var (start, end) = Unwrap(argument);
+        if (query == CellProperty.Type && end == start + 2 && tokens[start].Text == "NA(" && tokens[start + 1].Text == ")")
+        { return "NA()"; }
         if (end != start + 1)
         { return UnsupportedReference("CELL requires a rectangular worksheet reference, fixed range name or qualified reference selector."); }
         var token = tokens[start];
         if (token.Text == ReferenceErrorFormula) { return Checked(ReferenceErrorFormula); }
+        if (query == CellProperty.Type && token.Text is "#REF!" or "#N/A")
+        { return Checked(token.Text == "#REF!" ? ReferenceErrorFormula : "NA()"); }
         if (ReadOffsetReference(argument, allowList: false, ReferenceOperandRole.Cell) is not { } reference)
         {
             return UnsupportedReference(token.DefinedName ? "CELL requires a defined name with a fixed rectangular worksheet range."
                 : "CELL requires a reference on one worksheet.");
         }
 
-        if (reference.Choice is null && reference.ReferenceIndex is null)
+        if (reference.Choice is null && reference.ReferenceCall is null)
         {
             var direct = DirectQuery(Formula(reference), reference.ScalarCell);
             if (query == CellProperty.Address && HasMultipleOffsetScopes(direct))
@@ -107,10 +113,10 @@ internal sealed partial class OpenFormula
             if (choice.CellErrorPrimary is { } primary)
             {
                 var retained = firstBranch == primary;
-                if (primary.Choice is null && primary.ReferenceIndex is not null)
+                if (primary.Choice is null && primary.ReferenceCall is not null)
                 {
                     // The predicate and value use the same ordinal evaluation.
-                    primary = primary with { Formula = Resolve(primary), ReferenceIndex = null };
+                    primary = primary with { Formula = Resolve(primary), ReferenceCall = null };
                 }
                 var onlyNa = choice.Function == "IFNA";
                 if (retained)
@@ -145,7 +151,7 @@ internal sealed partial class OpenFormula
         }
 
         string Resolve(OffsetOperand operand)
-            => operand.ReferenceIndex is { } index ? RenderIndexReference(index, BindInput) : Formula(operand);
+            => operand.ReferenceCall is { } referenceCall ? RenderReferenceCall(referenceCall, BindInput) : Formula(operand);
 
         string BindInput(string expression, LetOperand? input)
         {
@@ -193,6 +199,14 @@ internal sealed partial class OpenFormula
         var firstCell = scalar ? operand : $"INDEX({operand},1,1)";
         if (query == CellProperty.Column) { return $"COLUMN({firstCell})"; }
         if (query == CellProperty.Row) { return $"ROW({firstCell})"; }
+        if (query == CellProperty.Type)
+        {
+            // Calc classifies the running formula as a value. Test its coordinates
+            // before reading the cell so Excel does not enter a circular calculation.
+            var self = $"AND(ROW({firstCell})=ROW(),COLUMN({firstCell})=COLUMN(),_xlfn.SHEET({firstCell})=_xlfn.SHEET())";
+            var type = $"IF(ISBLANK({firstCell}),\"b\",IF(ISTEXT({firstCell}),\"l\",\"v\"))";
+            return $"IF(ISREF({operand}),IF({self},\"v\",{type}),{operand})";
+        }
         if (query == CellProperty.Address)
         {
             worksheetFeatures |= WorksheetFormulaFeatures.SheetAddresses;
@@ -202,7 +216,6 @@ internal sealed partial class OpenFormula
             var qualifier = $"IF({sheet}=_xlfn.SHEET(),\"\",INDEX({SheetAddressLookup.QualifiersName},{position},1))";
             return $"IF({valid},{qualifier}&ADDRESS(ROW({firstCell}),COLUMN({firstCell})),{operand})";
         }
-
         var value = scope.Bind("value", firstCell);
         // Calc returns a value here, with empty cells and logicals represented as numbers.
         return $"IF(ISBLANK({value}),0,IF(ISLOGICAL({value}),--{value},IFERROR({value},{value})))";

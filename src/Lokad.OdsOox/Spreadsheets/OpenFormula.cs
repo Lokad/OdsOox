@@ -1211,7 +1211,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public string? LookupQuery { get; init; }
         public bool OffsetArrayPredicate { get; init; }
         public OffsetChoice? OffsetChoice { get; init; }
-        public IndexReference? ReferenceIndex { get; init; }
+        public NativeReferenceCall? ReferenceCall { get; init; }
         public OffsetChoice? ProjectedListChoice { get; init; }
         public bool VectorListReference { get; init; }
         public bool PositiveListOrdinal { get; init; }
