@@ -60,6 +60,7 @@ public sealed class SpreadsheetFractionTests
     [Theory]
     [InlineData("", "General")]
     [InlineData("number:max-denominator-value=\"12\"", "General")]
+    [InlineData("number:max-denominator-value=\"2\" number:min-denominator-digits=\"2\"", "General")]
     [InlineData("number:max-denominator-value=\"9\" number:min-denominator-digits=\"2\"", "General")]
     [InlineData("number:denominator-value=\"8\" number:min-denominator-digits=\"2\"", "?/8")]
     public async Task UnmappedChoicesRequireLossPermissionWithoutChangingNumericContent(string attributes, string expected)
@@ -70,6 +71,61 @@ public sealed class SpreadsheetFractionTests
         {
             var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").Single(); Assert.Equal(expected, Code(zip, cell)); Assert.Equal("1234.567890123456789", cell.Element(S + "v")?.Value);
         }); Assert.Single(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("1", "", "?/#")]
+    [InlineData("2", "number:min-integer-digits=\"0\" number:min-numerator-digits=\"0\" number:min-denominator-digits=\"0\"", "# #/#")]
+    [InlineData("8", "number:min-integer-digits=\"1\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"1\"", "0 ??/?")]
+    public async Task SingleDigitLimitsRequireLossPermissionAndReuseTheOneDigitPicture(string maximum, string minima, string picture)
+    {
+        var attributes = $"number:max-denominator-value=\"+00{maximum}\" {minima}";
+        using var strict = Source(attributes);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+
+        using var lossy = Source(attributes);
+        using var supported = Source($"number:max-denominator-value=\"9\" {minima}");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var fallback = await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(await Convert(supported, UnsupportedContentHandling.Strict, new()), fallback);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Contains($"denominator of {maximum}", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("allows denominators through 9", diagnostic.Message, StringComparison.Ordinal);
+        await Inspect(fallback, zip =>
+        {
+            var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").Single();
+            Assert.Equal(picture, Code(zip, cell));
+            Assert.Equal("1234.567890123456789", cell.Element(S + "v")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task LossySingleDigitLimitKeepsConditionalLocaleAndFormulaCache()
+    {
+        const string styles = """
+            <office:styles>
+              <number:number-style style:name="F" number:rfc-language-tag="fr-FR">
+                <number:fraction number:min-integer-digits="0" number:min-denominator-digits="1" number:max-denominator-value="2"/>
+              </number:number-style>
+              <style:style style:name="Target" style:family="table-cell" style:data-style-name="F"/>
+            </office:styles>
+            """;
+        var automatic = "<office:automatic-styles>" + SpreadsheetConditionalTests.Style("Guard",
+            SpreadsheetConditionalTests.Map("cell-content()>0", "Target")) + "</office:automatic-styles>";
+        var table = SpreadsheetConditionalTests.Table("<table:table-column/>", SpreadsheetConditionalTests.Row("",
+            SpreadsheetConditionalTests.Cell("""table:style-name="Guard" table:formula="of:=1+0.25" office:value-type="float" office:value="1.25" """)));
+        using var input = SpreadsheetStyleTests.Package(styles, automatic, table);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Inspect(await Convert(input, UnsupportedContentHandling.AllowLossy, sink), zip =>
+        {
+            var format = Read(zip, "xl/styles.xml").Descendants(S + "dxf").Single().Element(S + "numFmt");
+            Assert.Equal("[$-40C]# ?/?", (string?)format?.Attribute("formatCode"));
+            var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").Single();
+            Assert.Equal("1+0.25", cell.Element(S + "f")?.Value);
+            Assert.Equal("1.25", cell.Element(S + "v")?.Value);
+        });
+        Assert.Contains("allows denominators through 9", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
     [Fact]

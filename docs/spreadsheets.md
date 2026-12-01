@@ -134,9 +134,12 @@ uses the lower end of Excel's documented range across language versions.
 Fraction number styles retain fixed denominators 1–32,768 or explicit variable maxima 9, 99, 999,
 up to 30 all-nine digits. Numerator/denominator alignment, integer padding and grouping remain
 independent. Missing `min-integer-digits` selects an improper fraction; explicit zero keeps an
-optional whole part. Unbounded/other maxima and padding wider than the maximum require loss
-permission. Wider fixed-denominator padding is omitted with a warning. Pictures round the display
-without changing numbers, formula caches or source units. Excel has additional improper-fraction
+optional whole part. Explicit maxima 1–8 with denominator padding up to one digit use the
+one-digit denominator picture with loss permission and a warning that denominators through 9
+are allowed. Unbounded and other maxima and variable padding wider than the maximum require
+loss permission and use General. Wider fixed-denominator padding is omitted with a warning.
+Pictures round the display without changing numbers, formula caches or source units.
+Excel has additional improper-fraction
 display limits; other readers can ignore large maxima or source style scope.
 
 Date/time/percentage/currency cells also retain source type/value/unit in an extension:

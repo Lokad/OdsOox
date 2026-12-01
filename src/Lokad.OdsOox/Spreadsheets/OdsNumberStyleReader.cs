@@ -524,7 +524,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         else
         {
             if (maximumValue is null || maximumDigits.IndexOfAnyExcept('9') >= 0)
-            { context.Unsupported("Variable fractions require an explicit maximum denominator of 9, 99, 999 or another all-nine integer; this fraction uses General in lossy mode."); return "General"; }
+            {
+                if (maximumDigits.Length != 1 || denominator > 1)
+                {
+                    context.Unsupported("Variable fractions require an explicit maximum denominator of 9, 99, 999 or another all-nine integer; this fraction uses General in lossy mode.");
+                    return "General";
+                }
+
+                context.Unsupported($"A maximum fraction denominator of {maximumDigits[0]} has no exact native picture. This fraction allows denominators through 9 in lossy mode.");
+            }
             if (maximumDigits.Length > 30) { Limit(); }
             if (denominator > maximumDigits.Length)
             { context.Unsupported("Fraction denominator padding wider than its maximum has no qualified native picture; this fraction uses General in lossy mode."); return "General"; }
