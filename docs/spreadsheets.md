@@ -445,86 +445,85 @@ Multi-sheet areas and unions require loss permission in `IRR`, `NPV`,
 
 #### Text conversion
 
-In Excel, the four parsers in this table require Microsoft 365 regex functions.
+These parsers use Microsoft 365 regex functions in Excel.
 
 | Function | Live inputs and limits |
 | --- | --- |
-| `VALUE` | Qualified en-US numbers, currency, percentages, dates and clock text in worksheets with the default epoch. Dates use the workbook's two-digit year window. Array calculations also use `MAP`. Excel returns `#NUM!` for nonzero subnormal results. Editable text in defined names or validation, unions and multi-sheet references require loss permission. |
-| `NUMBERVALUE` | Text and both separators stay editable. Calc rules apply to omitted separators, grouping before the decimal point, XML whitespace and trailing percentages. Excel also uses text functions. It can round subnormals to zero or return `#VALUE!`, and round large values to 15 significant digits. |
-| `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times with default epoch for `DATEVALUE` or default date settings for `TIMEVALUE`. `DATEVALUE` applies the two-digit year window to short numeric and month-name dates. Editors can differ on local spellings. |
+| `VALUE` | Qualified en-US numbers, currency, percentages, dates and clocks in worksheets with the default epoch. Dates use the workbook's two-digit year window. Arrays also use `MAP`. Excel returns `#NUM!` for nonzero subnormals. Editable text in names or validation, unions and multi-sheet references require loss permission. |
+| `NUMBERVALUE` | Editable text and separators. Calc rules cover omitted separators, grouping before the decimal point, XML whitespace and trailing percentages. Excel also uses text functions and can round subnormals to zero, return `#VALUE!` or round large values to 15 significant digits. |
+| `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times. `DATEVALUE` requires the default epoch and applies the two-digit year window to short numeric and month-name dates. `TIMEVALUE` requires default date settings. Local spellings can vary by editor. |
 
-`FIXED` formats a live scalar as text with optional grouping. Precision defaults
-to two, floors fractional values as Calc does, and accepts −15 through 15.
-Separators follow the editor locale. Excel returns `#NUM!` if scaling overflows.
+`FIXED` formats an editable scalar with optional grouping. Precision defaults
+to two, floors fractional values and accepts −15 through 15. Separators follow
+the editor locale. Scaling overflow gives `#NUM!` in Excel.
 
-`TEXT` keeps its scalar worksheet input editable and takes a literal format
-string of up to 128 characters. Supported formats include decimal, grouping,
-scaling, percentage, scientific notation, quoted affixes, sign and zero
-sections, and two-section negative thresholds. Calendar formats include `yyyy-mm-dd`,
-`yyyy/mm/dd`, `dd.mm.yyyy`, both slash orders with two or four year digits,
-`yy`, `yyyy`, `mmm`, `mmmm`, `ddd`, `dddd` and `NNNN`. They use
-the default epoch and the Julian-to-Gregorian cutover. Names and separators
-follow the editor locale. Editable format strings, fraction formats and other
-unsupported format codes require loss permission.
+`TEXT` takes an editable worksheet scalar and a literal format up to 128
+characters. Number formats cover decimals, grouping, scaling, percentages,
+scientific notation, quoted affixes, sign and zero sections, and two-section
+negative thresholds. Calendar formats use the default epoch and the
+Julian-to-Gregorian cutover. They cover `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`,
+both slash orders with two or four year digits, `yy`, `yyyy`, `mmm`, `mmmm`,
+`ddd`, `dddd` and `NNNN`. Excel parses calendar text with Microsoft 365 regex
+functions. Names and separators follow the editor locale. Editable formats,
+fractions and other format codes require loss permission.
 
-`COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` take separate scalars or
-rectangular areas. Unions and three-dimensional ranges require loss permission.
-The editor controls text coercion and result length. `TEXTJOIN` allows a
+`COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and
+rectangles. Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a
 rectangular delimiter, scalar skip-empty flag and 252 text arguments. `CONCAT`
-reads rows in order, treats omitted operands as empty text and nests the prefix
-above 253 arguments. `CONCAT`, `TEXTJOIN` and `CONCATENATE` can share a `LET`
-scope across generated arguments while retaining native operand order.
+reads in row order, treats omissions as empty text and nests above 253
+arguments. The editor controls text coercion and result length.
 
-Scalar text formulas can share a `LET` scope across live `IF` operands, including
-numeric character offsets, concatenation and reductions such as `SUM(LEN(...), LEN(...))`.
-`EXACT` retains a logical result after recalculation in Excel and Calc.
+`CONCAT`, `TEXTJOIN` and `CONCATENATE` preserve operand order in generated
+`LET` formulas. Live conditional character offsets, concatenation and
+reductions such as `SUM(LEN(...), LEN(...))` can share that scope. `EXACT`
+recalculates as a logical in Excel and Calc.
 
-`CLEAN` takes one scalar and removes Unicode control and unassigned characters.
-Blank references become empty text, logicals become `1` or `0`, and errors
-propagate. It requires `LET` and Unicode regex replacement. The editor determines
-Unicode assignments and decimal separators.
+`CLEAN` removes control and unassigned Unicode characters from a scalar. Blanks
+become empty text, logicals become `1` or `0`, and errors propagate. It uses
+`LET` and Unicode regex replacement. Unicode assignments and decimal separators
+follow the editor.
 
-`ORG.LIBREOFFICE.REGEX` keeps scalar worksheet text and match positions live.
-Excel requires Microsoft 365 regex functions. Authored patterns support case-sensitive
-literals, ranges, nested unions, intersections and differences, common Unicode properties,
-groups, alternation, quantifiers and anchors. Authored replacements support numbered
-and named captures. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select among authored
-patterns and replacements. Later matches require a consuming pattern or the empty
-pattern. Unqualified syntax, patterns that exceed Excel's regex nesting limit, and
-unbounded pattern or replacement text require loss permission.
+`ORG.LIBREOFFICE.REGEX` uses Microsoft 365 regex functions with live worksheet
+text and match positions. Patterns support case-sensitive literals, ranges,
+nested unions, intersections and differences, common Unicode properties,
+groups, alternation, quantifiers and anchors. Replacements can use numbered and
+named captures. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select among authored
+patterns and replacements. Later matches need a consuming or empty pattern.
+Unsupported syntax, excess Excel regex nesting and unbounded pattern or
+replacement text require loss permission.
 
-`CHAR` and `CODE` use Calc's UTF-8 rules on scalars. `CHAR` truncates numbers in
-[0, 256) and maps bytes above 127 to U+FFFD. Excel uses Microsoft 365 regex
-functions. `CODE` reads the first encoded byte of the leading UTF-16 code unit,
-or returns zero for empty text or a surrogate. Explicit areas and unions require
-loss permission.
+`CHAR` and `CODE` use Calc's scalar UTF-8 rules and Microsoft 365 regex
+functions in Excel. `CHAR` truncates numbers in [0, 256) and maps bytes above
+127 to U+FFFD. `CODE` reads the first encoded byte of the leading UTF-16 code
+unit or yields zero for empty text or a surrogate. Explicit areas and unions
+require loss permission.
 
-`UNICHAR` converts one scalar number to text, including NUL, noncharacters and
+`UNICHAR` converts a scalar number to text, including NUL, noncharacters and
 isolated UTF-16 surrogates. Excel uses `REGEXREPLACE` for NUL and noncharacters.
-`UNICODE` reads the first code point of scalar text, including isolated surrogates. Logicals use
-`1` and `0`. A hidden lookup worksheet preserves Calc's leading-digit rounding
-for normal finite numbers. Subnormals use the editor's decoder.
+`UNICODE` reads the first code point of scalar text, including isolated surrogates. Logicals
+use `1` and `0`. A hidden worksheet preserves Calc leading-digit rounding for
+normal finite numbers. Subnormals use the editor's decoder.
 
-`CLEAN` and `UNICHAR` accept live `INDEX` selectors in scalar worksheet formulas
-with default calendar settings. Zero positions intersect the caller. Explicit
-areas without a scalar selector require loss permission.
+`CLEAN` and `UNICHAR` accept live worksheet `INDEX` selectors with default
+calendar settings. Zero positions intersect the caller. Areas without a scalar
+selector require loss permission.
 
 #### Numerals and radices
 
-`ROMAN`, `ARABIC`, `DECIMAL` and `BASE` support scalar worksheet intersection and
-pointwise results in qualified reductions. These four functions and the signed
-radix mappings require `LET`. Explicit reference operators and multi-sheet ranges
-require loss permission. `ARABIC` and `DECIMAL` also use modern array functions.
-For `ARABIC`, `DECIMAL`, `BASE` and the signed radix functions, defined expressions
-and validation formulas require loss permission.
+`ROMAN`, `ARABIC`, `DECIMAL` and `BASE` use scalar worksheet intersection
+and calculate elementwise in qualified reductions. All four and
+the signed radix mappings use `LET`. `ARABIC` and `DECIMAL` also use modern
+array functions. Explicit reference operators and multi-sheet ranges require
+loss permission. The same applies to defined expressions and validation
+formulas for `ARABIC`, `DECIMAL`, `BASE` and signed radix conversions.
 
 | Function | Rules |
 | --- | --- |
-| `ROMAN` | Formats 0–3999 in modes 0–4. Zero emits empty text. Omitted and blank modes use zero. Calc's approximate flooring and numeric coercion apply, including logical modes 0/1. With the default epoch, ISO date text uses Calc serials, including January and February 1900. |
-| `ARABIC` | Reads Calc's case-insensitive ASCII numeral forms for 0–3999. Blanks and empty text yield zero. Invalid numerals, numbers and logicals yield `#VALUE!`. |
-| `DECIMAL` | Reads ASCII digits in bases 2–36. Accepts leading spaces and tabs, hexadecimal `x` or `0x` prefixes and `h` suffixes, and binary `b` suffixes, regardless of case. Blanks and empty text yield zero. Invalid digits yield `#VALUE!`. Large values use editor binary64 precision. |
-| `BASE` | Formats nonnegative numbers in bases 2–36 with zero padding, using Calc coercion and approximate flooring. Excel preserves unsigned integers below `2^64`. Wider floating-point values use `SCAN` and wide array elements also use `MAP`. Literal widths over 32,767 that would produce text require loss permission. Edited widths over that limit yield `#VALUE!`. |
-| Signed radix conversions | Use up to ten ASCII digits for binary, octal and hexadecimal input and preserve two's-complement signs. A width truncates to 1–10. Empty text omits it. A blank width cell supplies zero and yields `#VALUE!`. Calc rounding applies, with `DEC2HEX` flooring negative fractions. Worksheets intersect first-operand ranges. Constant arrays can calculate elementwise with a scalar width. Excel uses `REGEXTEST` for numeric and date text. |
+| `ROMAN` | Formats 0–3999 in modes 0–4. Zero gives empty text. Omitted and blank modes use zero. Calc's approximate flooring and coercion apply, including logical modes 0/1. With the default epoch, ISO date text uses Calc serials, including January and February 1900. |
+| `ARABIC` | Reads case-insensitive Calc ASCII numerals for 0–3999. Blank and empty text give zero. Invalid numerals, numbers and logicals give `#VALUE!`. |
+| `DECIMAL` | Reads ASCII digits in bases 2–36 with leading spaces or tabs, hexadecimal `x` or `0x` prefixes and `h` suffixes, and binary `b` suffixes. Letter case is ignored. Blank and empty text give zero. Invalid digits give `#VALUE!`. Large values use editor binary64 precision. |
+| `BASE` | Zero-pads nonnegative numbers in bases 2–36 with Calc coercion and approximate flooring. Excel preserves unsigned integers below `2^64`. Wider values use `SCAN`, with `MAP` for wide array elements. Literal widths over 32,767 that produce text require loss permission. Edited widths above that limit give `#VALUE!`. |
+| Signed radix conversions | Use up to ten ASCII digits for binary, octal and hexadecimal inputs with two's-complement signs. Truncated widths must be 1–10. Empty text omits the width. A blank width cell supplies zero and gives `#VALUE!`. Calc rounding applies, including flooring negative fractions for `DEC2HEX`. Worksheets intersect first-operand ranges. Constant arrays can use a scalar width elementwise. Excel uses `REGEXTEST` for numeric and date text. |
 
 #### Type and reference tests
 
