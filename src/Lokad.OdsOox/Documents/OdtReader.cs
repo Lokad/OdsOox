@@ -557,7 +557,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (xml.Is(OdfPackage.Text, "list"))
             {
                 if (cellDepth == 0) { bodyBlockSeen = true; }
-                await lists.WriteAsync(xml, writer, WriteParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false);
+                await lists.WriteAsync(xml, writer, WriteListParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false);
             }
             else if (xml.Is(OdfPackage.Table, "table"))
             {
@@ -704,7 +704,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list)
         => WriteParagraphAsync(xml, writer, list, null);
 
-    private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list, DeletedParagraphEnd? historicalEnd)
+    private Task WriteListParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list, string? deletionListStyle)
+        => WriteParagraphAsync(xml, writer, list, null, deletionListStyle);
+
+    private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list, DeletedParagraphEnd? historicalEnd,
+        string? deletionListStyle = null)
     {
         if (textBoxStory && cellDepth == 0 && textBoxBlockCount < 2) { textBoxBlockCount++; }
         hasReferencedPageStoryContent |= readingReferencedPageStory;
@@ -757,6 +761,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             markFont, pageBreak,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context),
             xml.Is(OdfPackage.Text, "h"));
+        if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
+            && Revisions.ActiveCount == 0 && !format.ControlsLayout && end is null && !columnBreak && !pageBreak
+            && indexStart is null && indexEnd is null && markFont is not { Authored: true }
+            && Revisions.BindNumberedDeletion(continuation.Position, deletionListStyle, sourceStyle) is { } numberedDeletion)
+        {
+            await WriteDeletedNumberedItemAsync(numberedDeletion, list, writer).ConfigureAwait(false);
+        }
         var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody || textBoxStory ? null : Revisions.ParagraphMark(continuation.Position);
         if (historicalEnd?.Properties is { } current)
         {
@@ -1251,6 +1262,28 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
             if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A change marker must be empty."); }
         }
+    }
+
+    private async Task WriteDeletedNumberedItemAsync(RevisionSource source, WordListParagraph list, XmlWriter writer)
+    {
+        var body = source.Deletion ?? throw new InvalidOperationException("The numbered deletion has no retained body.");
+        var previous = deletionBody; deletionBody = source;
+        try
+        {
+            await using var xml = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Is(OdfPackage.Text, "p"))
+                {
+                    // The final empty numbered paragraph is the join sentinel,
+                    // while the first is a real historical item in the live list.
+                    await WriteParagraphAsync(xml, writer, list).ConfigureAwait(false);
+                    return;
+                }
+            }
+            throw new InvalidOperationException("The retained numbered deletion has no paragraph.");
+        }
+        finally { deletionBody = previous; }
     }
 
     private async Task WriteDeletedBlocksAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, TerminalDeletion? terminal)

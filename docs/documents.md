@@ -848,6 +848,14 @@ The U+200D character remains in the cell text. Both mappings cover unmerged,
 unrepeated, non-header body rows. Other structural row histories require loss
 permission and keep supported cell text history.
 
+A tracked deletion of one plain middle item in a top-level body list keeps the
+item in the original editable numbering for decimal labels followed by a period.
+The saved list history must contain the removed paragraph and an empty join
+paragraph, with the change point at the start of the next surviving item.
+The list style and paragraph style must match. Explicit item restarts, nested
+lists, complex history and incompatible change points require loss permission
+and keep the surviving list.
+
 Character-format changes with a prior text style use native run-property revisions within one
 ordinary paragraph. Rejecting a revision restores the prior run properties. A source change can
 split into independently editable native records for runs and paragraph marks.
@@ -859,7 +867,7 @@ Marks without a declaration in their text scope are ignored.
 
 Ranges must balance within a story. Crossing repeats, overlapping paragraph-mark attribution,
 empty or unattached definitions, unsupported formatting history, comments on changes, tracking
-inside comments or page stories, mixed or overlapping histories, and structural changes require
+inside comments or page stories, mixed or overlapping histories, and other structural changes require
 diagnosed fallback. Deleted bookmark, note and variable bindings are omitted with a warning.
 
 ## Fields, properties and indexes

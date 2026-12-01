@@ -100,7 +100,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
         }
     }
 
-    public async Task WriteAsync(XmlPart xml, XmlWriter writer, Func<XmlPart, XmlWriter, WordListParagraph?, Task> paragraph,
+    public async Task WriteAsync(XmlPart xml, XmlWriter writer, Func<XmlPart, XmlWriter, WordListParagraph?, string?, Task> paragraph,
         Func<XmlPart, XmlWriter, Task> table, bool suppressIdentities)
     {
         numbering.AdmitScratch(64 * 1024);
@@ -141,6 +141,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                         {
                             if (frame.Levels[frame.Level].Format == "bullet") { context.Invalid("A numbering restart cannot be applied to a bullet item."); }
                             frame.Restart = Integers().Integer(start, 0, int.MaxValue);
+                            frame.HasRestart = true;
                         }
                         xml.CheckAttributes((Text, "start-value"));
                     }
@@ -167,7 +168,13 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                     }
                     var layout = numbered ? numbering.Numbering(frame.Pattern, counters, bindUncountedAncestors: false)
                         : new WordListParagraph(null, frame.Level, frame.Pattern.Levels[frame.Level].Layout);
-                    await paragraph(xml, writer, layout).ConfigureAwait(false);
+                    frame.HasRestart |= headingRestart;
+                    var deletionListStyle = !heading && !frame.HasRestart && frame.Level == 0
+                        && layout.NumberingId is { } id && id == frame.PreviousNumberingId
+                        && frame.Pattern.Levels[0] is { Format: "decimal", Text: "%1." }
+                        ? frame.ExplicitStyle : null;
+                    if (numbered) { frame.PreviousNumberingId = layout.NumberingId; }
+                    await paragraph(xml, writer, layout, deletionListStyle).ConfigureAwait(false);
                     frame.FirstParagraph = false;
                 }
                 else if (frame.ItemDepth >= 0 && reader.Depth == frame.ItemDepth + 1 && xml.Is(Text, "list"))
@@ -223,7 +230,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             var own = new SourceListState(style, counter);
             numbering.Identify(suppressIdentities ? null : reader.GetAttribute("id", Xml), own);
             xml.CheckAttributes((Text, "style-name"), (Text, "continue-list"), (Text, "continue-numbering"), (Xml, "id"));
-            frames.Add(new(reader.Depth, level, own, levels, pattern));
+            frames.Add(new(reader.Depth, level, own, levels, pattern, style is null ? null : name));
             counters.Add(counter);
             numbering.AdmitScratch(checked(65536 + (activeLists.Count + 1L) * 1024));
             activeLists.Add(own);
@@ -244,7 +251,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
         if (level >= 9) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "DOCX numbering supports at most nine list levels."); }
     }
 
-    private sealed class Frame(int depth, int level, SourceListState state, ListLevelSpec[] levels, WordListPattern pattern)
+    private sealed class Frame(int depth, int level, SourceListState state, ListLevelSpec[] levels, WordListPattern pattern, string? explicitStyle)
     {
         public int Depth { get; } = depth;
         public int Level { get; } = level;
@@ -256,5 +263,8 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
         public bool Header { get; set; }
         public bool FirstParagraph { get; set; }
         public int? Restart { get; set; }
+        public string? ExplicitStyle { get; } = explicitStyle;
+        public int? PreviousNumberingId { get; set; }
+        public bool HasRestart { get; set; }
     }
 }

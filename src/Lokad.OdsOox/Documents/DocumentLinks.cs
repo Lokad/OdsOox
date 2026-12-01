@@ -86,6 +86,11 @@ internal sealed class DocumentLinks : IDisposable
         {
             var reader = xml.Reader;
             if (rows is not null) { await rows.ObserveAsync(xml).ConfigureAwait(false); }
+            if (!story)
+            {
+                revisions.ObserveNumberedPoint(xml, reader.Depth == depth + 4 && frames[^1].Kind == Grammar.Item
+                    && xml.Is(OdfPackage.Text, "p"));
+            }
             if (reader.NodeType == XmlNodeType.EndElement)
             {
                 if (!story)
