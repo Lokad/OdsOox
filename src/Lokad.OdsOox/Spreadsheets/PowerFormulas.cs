@@ -7,7 +7,7 @@ internal sealed partial class OpenFormula
     private const string PermutationProductBindingPrefix = "_xlpm.v";
     private const string ExtraPermutationProductBindingPrefix = "_xlpm.z";
 
-    private readonly record struct PowerTextOperand(int Offset, string Original, string Replacement)
+    private readonly record struct PowerTextOperand(int Offset, LetDeclaration Declaration, string Original, string Replacement)
     {
         public int Growth => Replacement.Length - Original.Length;
     }
@@ -15,6 +15,26 @@ internal sealed partial class OpenFormula
     private readonly record struct PowerTextSite(string Carrier, PowerTextOperand First, PowerTextOperand? Second)
     {
         public int Growth => First.Growth + (Second?.Growth ?? 0);
+    }
+
+    private struct PowerTextSites
+    {
+        public PowerTextSite? First { get; private set; }
+        public PowerTextSite? Second { get; private set; }
+        public bool Ambiguous { get; private set; }
+        public PowerTextSite? Single => Second is null ? First : null;
+
+        public void Add(PowerTextSite site)
+        {
+            if (First is null) { First = site; }
+            else if (Second is null) { Second = site; }
+            else
+            {
+                First = null;
+                Second = null;
+                Ambiguous = true;
+            }
+        }
     }
 
     private static bool IsArithmeticBinding(LetDeclaration declaration) => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)
@@ -72,7 +92,7 @@ internal sealed partial class OpenFormula
                 || validationDateExpression && program.Declarations.Any(IsSharedDateValueBinding))
             ? RenderCombinedScope(program, prefixLength, name) ?? expression : expression;
 
-    private void ReducePower(Frame frame, ref int callSequence, ref (PowerTextSite? Candidate, bool Seen) powerText)
+    private void ReducePower(Frame frame, ref int callSequence, ref PowerTextSites powerText)
     {
         if (frame.Power < 0) { return; }
         var start = frame.TermStart < 0 ? frame.Start : frame.TermStart;
@@ -103,7 +123,7 @@ internal sealed partial class OpenFormula
         if (scalar) { tokens[^1] = tokens[^1] with { ScalarPower = true }; }
     }
 
-    private string CompilePower(MappedCall call, ref ComposedSwitch? switchSite, ref (PowerTextSite? Candidate, bool Seen) powerText)
+    private string CompilePower(MappedCall call, ref ComposedSwitch? switchSite, ref PowerTextSites powerText)
     {
         if (call.Arguments.Count != 2) { Invalid(); }
         if (IsMatrixPower(call))
@@ -116,7 +136,7 @@ internal sealed partial class OpenFormula
         return CompileScalarPower(call, ref switchSite, ref powerText);
     }
 
-    private string CompileScalarPower(MappedCall call, ref ComposedSwitch? switchSite, ref (PowerTextSite? Candidate, bool Seen) powerText)
+    private string CompileScalarPower(MappedCall call, ref ComposedSwitch? switchSite, ref PowerTextSites powerText)
     {
         // Number the bindings even at the root, where another caret can consume this term.
         var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
@@ -143,11 +163,11 @@ internal sealed partial class OpenFormula
         }
         else { expression = scope.Finish(call, result); }
         CheckNesting(expression, call.Name);
-        if ((!powerText.Seen || powerText.Candidate is not null)
+        if (!powerText.Ambiguous
             && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
             && (basis.Raw is not null || exponent.Raw is not null)
             && ReadPowerTextSite(expression, call.GeneratedLet, scope.Prefix) is { } textSite)
-        { powerText = (powerText.Seen ? null : textSite, true); }
+        { powerText.Add(textSite); }
         return expression;
     }
 
@@ -173,7 +193,7 @@ internal sealed partial class OpenFormula
                 if (exact >= 0)
                 {
                     var replacement = $"IF(IF(ISTEXT({raw}),{CalcRegexAvailable},FALSE()),{raw}*1,{original})";
-                    var operand = new PowerTextOperand(offset + exact, original, replacement);
+                    var operand = new PowerTextOperand(offset + exact, declaration, original, replacement);
                     if (first is null) { first = operand; }
                     else { second = operand; }
                 }
@@ -181,6 +201,60 @@ internal sealed partial class OpenFormula
             offset += declaration.Value.Length + 1;
         }
         return first is { } site ? new(expression, site, second) : null;
+    }
+
+    private string? RenderPowerTextConcatenation(PowerTextSite first, PowerTextSite second)
+    {
+        if (requiresSingleCellArray || Unwrap((0, tokens.Count)) != (0, tokens.Count)) { return null; }
+        var firstCount = 0;
+        var secondCount = 0;
+        var concatenates = false;
+        foreach (var token in tokens)
+        {
+            if (token.Before || token.After) { return null; }
+            if (ReferenceEquals(token.Text, first.Carrier)) { firstCount++; }
+            else if (ReferenceEquals(token.Text, second.Carrier)) { secondCount++; }
+            else if (token.Text == "&") { concatenates = true; }
+            else if (token.Text is not ("(" or ")") && !IsQuotedLiteral(token.Text)) { return null; }
+        }
+        if (!concatenates || firstCount != 1 || secondCount != 1
+            || GeneratedLetArithmetic((0, tokens.Count), includeConstructedMatrices: false, includeTextConcatenation: true) is not { } joined
+            || joined.Program.ArrayEagerError is not null || joined.Program.Declarations.Count > MaxLetBindings) { return null; }
+
+        var declarations = joined.Program.Declarations.ToArray();
+        if (!Replace(first.First) || first.Second is { } firstOther && !Replace(firstOther)
+            || !Replace(second.First) || second.Second is { } secondOther && !Replace(secondOther)) { return null; }
+
+        var candidate = RenderProgram(joined.Program with { Declarations = declarations });
+        return candidate.Length <= MaxFormulaLength && FitsNesting(candidate, 0) ? candidate : null;
+
+        bool Replace(PowerTextOperand operand)
+        {
+            var index = -1;
+            for (var i = 0; i < declarations.Length; i++)
+            {
+                var declaration = declarations[i];
+                if (!ReferenceEquals(declaration.Name, operand.Declaration.Name)
+                    || !ReferenceEquals(declaration.Value, operand.Declaration.Value)) { continue; }
+                if (index >= 0) { return false; }
+                index = i;
+            }
+            if (index < 0) { return false; }
+            var binding = declarations[index];
+            var start = binding.Value.IndexOf(operand.Original, StringComparison.Ordinal);
+            var end = start + operand.Original.Length;
+            if (start < 0 || binding.Value.IndexOf(operand.Original, end, StringComparison.Ordinal) >= 0) { return false; }
+            declarations[index] = binding with { Value = string.Concat(binding.Value.AsSpan(0, start), operand.Replacement, binding.Value.AsSpan(end)) };
+            return true;
+        }
+
+        static bool IsQuotedLiteral(string text)
+        {
+            if (!text.StartsWith('"')) { return false; }
+            var end = 0;
+            SkipQuoted(text, ref end);
+            return end == text.Length;
+        }
     }
 
     private string? RenderPowerTextSite(string expression, PowerTextSite site, int offset, int switchOffset, int switchGrowth)

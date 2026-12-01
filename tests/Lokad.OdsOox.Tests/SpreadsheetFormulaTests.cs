@@ -603,6 +603,68 @@ public sealed class SpreadsheetFormulaTests
         Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("POWER(2;[.D6])&\"|\"&(3^[.D7])", "e")]
+    [InlineData("([.D6]^2)&\"|\"&POWER(5;[.D7])", "b")]
+    public async Task EagerConcatenationSharesTwoPowerScopesInAuthoredOrder(string source, string firstOperand)
+    {
+        var formula = await ReadSwitchFormula(source);
+        Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+        Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        var first = formula.IndexOf($"IF(IF(ISTEXT(_xlpm.pw0.{firstOperand}raw)", StringComparison.Ordinal);
+        var second = formula.IndexOf("IF(IF(ISTEXT(_xlpm.pw1.eraw)", StringComparison.Ordinal);
+        Assert.True(first >= 0 && second > first);
+        Assert.Contains("&\"|\"&", formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("CHOOSE([.A1];POWER(2;[.D6]);3^[.D7])")]
+    [InlineData("POWER(2;[.D6])&\"|\"&POWER(3;[.D7])&POWER(4;[.D8])")]
+    [InlineData("POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])")]
+    public async Task UnqualifiedPowerConcatenationKeepsTheExistingFormula(string source)
+    {
+        var formula = await ReadSwitchFormula(source);
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PowerConcatenationKeepsAnExistingTypedSwitchProjection()
+    {
+        var formula = await ReadSwitchFormula($"POWER({AuthoredNumericSwitch};2)&\"|\"&POWER(3;[.D7])");
+        Assert.Contains(TypedNumericSwitch, formula, StringComparison.Ordinal);
+        Assert.Equal(3, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PowerConcatenationChecksTheFinalSharedFormulaLength()
+    {
+        const string source = "POWER(2;[.D6])&\"|\"&(3^[.D7])";
+        var merged = await ReadSwitchFormula(source);
+        Assert.Equal(2, merged.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        foreach (var targetLength in new[] { 8192, 8193 })
+        {
+            var remaining = targetLength - merged.Length;
+            var chunks = new List<string>();
+            while (remaining > 246)
+            {
+                var width = remaining is 247 or 248 ? 243 : 246;
+                chunks.Add("&\"" + new string('x', width - 3) + "\"");
+                remaining -= width;
+            }
+            chunks.Add("&\"" + new string('x', remaining - 3) + "\"");
+            var tail = string.Concat(chunks);
+            var formula = await ReadSwitchFormula(source + tail);
+            if (targetLength == 8192) { Assert.Equal(merged[..^1] + tail + ")", formula); }
+            else
+            {
+                Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+                Assert.Equal(3, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+                Assert.EndsWith(tail, formula, StringComparison.Ordinal);
+            }
+        }
+    }
+
     private static string WithoutPowerLocaleBranch(string formula, string operand)
     {
         var (original, branch) = PowerCoercionArms(operand);

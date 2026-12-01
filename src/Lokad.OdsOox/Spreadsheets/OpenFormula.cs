@@ -103,7 +103,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         (ComposedSwitch? Candidate, bool Seen) composedSwitch = default;
-        (PowerTextSite? Candidate, bool Seen) powerText = default;
+        var powerText = new PowerTextSites();
         (string? Parent, ComposedSwitch? Candidate) composedMappedSwitch = default;
         (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingMappedSwitch = default;
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
@@ -912,11 +912,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var output = new StringBuilder(characters);
         var switchOffset = -1;
         var powerOffset = -1;
+        var singlePower = powerText.Single;
         foreach (var token in tokens)
         {
             if (switchSite is { } site && ReferenceEquals(token.Text, site.Carrier))
             { switchOffset = switchOffset == -1 ? output.Length + (token.Before ? 1 : 0) + site.Offset : -2; }
-            if (powerText.Candidate is { } power && ReferenceEquals(token.Text, power.Carrier))
+            if (singlePower is { } power && ReferenceEquals(token.Text, power.Carrier))
             { powerOffset = powerOffset == -1 ? output.Length + (token.Before ? 1 : 0) : -2; }
             AppendToken(output, token);
         }
@@ -990,9 +991,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         }
                     }
                 }
-                if (powerOffset >= 0 && powerText.Candidate is { } power
+                if (powerOffset >= 0 && powerText.Single is { } power
                     && RenderPowerTextSite(converted.Expression, power, powerOffset, switchOffset, switchGrowth) is { } projected)
                 { converted = converted with { Expression = projected }; }
+                else if (switchSite is null && powerText.First is { } first && powerText.Second is { } second
+                    && RenderPowerTextConcatenation(first, second) is { } merged)
+                { converted = converted with { Expression = merged }; }
             }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
             return converted;
