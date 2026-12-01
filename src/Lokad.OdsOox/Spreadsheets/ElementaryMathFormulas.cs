@@ -4,17 +4,21 @@ internal sealed partial class OpenFormula
 {
     private static bool IsElementaryMath(string name) => name is "SQRT" or "LN" or "LOG10" or "LOG" or "ASIN" or "ACOS" or "EXP";
 
-    private string CompileElementaryMath(MappedCall call)
+    private string CompileElementaryMath(MappedCall call, ReadOnlySpan<char> remaining)
     {
         var hasBase = call.Name == "LOG" && call.Arguments.Count == 2;
         if (!hasBase) { RequireArguments(call, 1); }
+        // Calc's unary domain error has no ERROR.TYPE class. A non-error value
+        // makes the complete classifier return #N/A while operand errors propagate.
+        var domainError = !hasBase && !InArrayCalculation()
+            && CompleteArgumentFrame(call.Opening, remaining) is { Separators: 0, Mapped.Name: "ERROR.TYPE" } ? "0" : "#VALUE!";
         var nested = InLetComposition();
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.math.", nested), nested);
         var (raw, value) = BindOperand(0, "n");
         var result = call.Name switch
         {
-            "SQRT" => $"IF({value}<0,#VALUE!,SQRT({value}))",
-            "LN" or "LOG10" => $"IF({value}<=0,#VALUE!,{call.Name}({value}))",
+            "SQRT" => $"IF({value}<0,{domainError},SQRT({value}))",
+            "LN" or "LOG10" => $"IF({value}<=0,{domainError},{call.Name}({value}))",
             "LOG" => Logarithm(),
             _ => $"{call.Name}({value})"
         };
@@ -24,7 +28,7 @@ internal sealed partial class OpenFormula
 
         string Logarithm()
         {
-            if (!hasBase) { return $"IF({value}<=0,#VALUE!,LN({value})/LN(10))"; }
+            if (!hasBase) { return $"IF({value}<=0,{domainError},LN({value})/LN(10))"; }
             var (rawBase, basis) = BindOperand(1, "b");
             if (raw is not null && IsLiteralOperandError(call.Arguments[0]))
             {

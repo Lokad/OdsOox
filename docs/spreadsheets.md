@@ -558,8 +558,10 @@ arrays with text and calls with no usable values yield `#VALUE!`. An omitted
 position contributes false. Ordinary argument arithmetic uses scalar intersection.
 
 `ERROR.TYPE` classifies the seven standard errors and returns `#N/A` for other
-values. Direct multi-cell areas, unions and `ORG.OPENOFFICE.ERRORTYPE` require loss
-permission. `TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors
+values. It also returns `#N/A` for Calc domain errors in complete scalar `SQRT`,
+`LN`, `LOG10` and unary `LOG` arguments. Direct multi-cell areas, unions and
+`ORG.OPENOFFICE.ERRORTYPE` require loss permission.
+`TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors
 and 64 for arrays. Computed predicates retain their logical type, including
 inside supported scalar `IF` branches. Formula references use their evaluated
 type. Scalar computed-pattern `XLOOKUP` retains Calc's code 8 for successful

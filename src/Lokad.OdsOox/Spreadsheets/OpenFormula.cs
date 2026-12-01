@@ -220,7 +220,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsDatabaseFunction(call.Name) => CompileDatabaseFunction(call),
                         _ when IsBitwiseOperation(call.Name) => CompileBitwiseOperation(call),
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
-                        _ when IsElementaryMath(call.Name) => CompileElementaryMath(call),
+                        _ when IsElementaryMath(call.Name) => CompileElementaryMath(call, source.AsSpan(position + 1).TrimStart()),
                         _ when IsDistributionFunction(call.Name) => CompileDistribution(call),
                         _ when IsStudentTest(call.Name) => CompileStudentTest(call),
                         _ when IsVarianceTest(call.Name) => CompileVarianceTest(call),

@@ -187,6 +187,26 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("ERROR.TYPE(SQRT(-4))", "<0,0,SQRT(")]
+    [InlineData("ERROR.TYPE((SQRT([.D7])))+0", "<0,0,SQRT(")]
+    [InlineData("ERROR.TYPE(LN(FALSE()))", "<=0,0,LN(")]
+    [InlineData("ERROR.TYPE(LOG10(\"-4\"))", "<=0,0,LOG10(")]
+    [InlineData("ERROR.TYPE(LOG(#NUM!))", "<=0,0,LN(")]
+    [InlineData("ERROR.TYPE(LOG(2;1))", "=0),#VALUE!,LN(")]
+    [InlineData("SQRT(-4)", "<0,#VALUE!,SQRT(")]
+    [InlineData("ERROR.TYPE(SQRT(-4)+1)", "<0,#VALUE!,SQRT(")]
+    [InlineData("ERROR.TYPE(IFNA(SQRT(-4);1/0))", "<0,#VALUE!,SQRT(")]
+    [InlineData("ERROR.TYPE(IFERROR(SQRT(-4);#NUM!))", "<0,#VALUE!,SQRT(")]
+    public async Task CompleteClassifierUsesUnaryMathDomainProvenance(string source, string domainBranch)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Contains(domainBranch, Cells(zip).Single().Element(S + "f")!.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("of:=SUM([$Absent.$A1]![.A1:.B2])", "explicit reference operators")]
     [InlineData("of:=SUM([.A1]:[$Absent.$B2])", "explicit reference operators")]
     [InlineData("of:=SUM(IF([.D1];[.A1];[$Absent.$A1])~[.C1])", "explicit reference operators")]
