@@ -15,31 +15,22 @@ public sealed class WeekdayIntentTests(WeekdayFixture fixture) : IClassFixture<W
     [InlineData("native-forward")] [InlineData("floor")] [InlineData("mode")] [InlineData("limb")]
     [InlineData("power")] [InlineData("sign")] [InlineData("snapshot")] [InlineData("axis")]
     [InlineData("empty-zero")] [InlineData("error-mask")] [InlineData("live-sheet")]
-    public Task ChangedCalculationFailsWhileAuthoredContentSurvives(string mutation) => fixture.WithCopyAsync((path, expected) =>
+    public Task ChangedCalculationFailsWhileAuthoredContentSurvives(string mutation)
     {
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        var address = mutation switch { "floor" => "D80", "limb" or "power" or "sign" => "D96", "empty-zero" => "D192", "error-mask" => "D202", _ => "D1" };
+        const string p = "_xlpm.OdsOox.Calendar.";
+        return CalendarFormulaMutation.CheckAsync(fixture, "weekday", address, mutation == "live-sheet", before => mutation switch
         {
-            const string part = "xl/worksheets/sheet1.xml"; var xml = SpreadsheetConversionTests.ReadXml(zip, part);
-            var address = mutation switch { "floor" => "D80", "limb" or "power" or "sign" => "D96", "empty-zero" => "D192", "error-mask" => "D202", _ => "D1" };
-            var formula = xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == address).Element(S + "f") ?? throw new InvalidDataException();
-            var before = formula.Value; const string p = "_xlpm.OdsOox.Calendar.";
-            formula.Value = mutation switch
-            {
-                "floor" => before.Replace("QUOTIENT(" + p + "number,1)+MIN(0,SIGN(" + p + "number-QUOTIENT(" + p + "number,1)))", "TRUNC(" + p + "number)", StringComparison.Ordinal),
-                "mode" => before.Replace(p + "rawMode,C1", p + "rawMode,1", StringComparison.Ordinal),
-                "limb" => before.Replace("4294967296", "4294967295", StringComparison.Ordinal),
-                "power" => before.Replace("MOD(" + p + "power,3)", "0", StringComparison.Ordinal),
-                "sign" => before.Replace("SIGN(" + p + "whole)", "1", StringComparison.Ordinal),
-                "snapshot" => "IF(B1=B1,5,5)", "axis" => before.Replace("B1", "C1", StringComparison.Ordinal),
-                "empty-zero" => "IF(B192=\"\",0," + before + ")", "error-mask" => "IFERROR(" + before + ",0)",
-                _ => "WEEKDAY(B1,C1)"
-            };
-            Assert.NotEqual(before, formula.Value);
-            if (mutation == "live-sheet") { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/live.xml", "worksheet", xml); }
-            else { Write(zip, xml); }
-        }
-        Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.NotEmpty(ContentExpectations.Check(path, expected, "weekday"));
-    });
+            "floor" => before.Replace("QUOTIENT(" + p + "number,1)+MIN(0,SIGN(" + p + "number-QUOTIENT(" + p + "number,1)))", "TRUNC(" + p + "number)", StringComparison.Ordinal),
+            "mode" => before.Replace(p + "rawMode,C1", p + "rawMode,1", StringComparison.Ordinal),
+            "limb" => before.Replace("4294967296", "4294967295", StringComparison.Ordinal),
+            "power" => before.Replace("MOD(" + p + "power,3)", "0", StringComparison.Ordinal),
+            "sign" => before.Replace("SIGN(" + p + "whole)", "1", StringComparison.Ordinal),
+            "snapshot" => "IF(B1=B1,5,5)", "axis" => before.Replace("B1", "C1", StringComparison.Ordinal),
+            "empty-zero" => "IF(B192=\"\",0," + before + ")", "error-mask" => "IFERROR(" + before + ",0)",
+            _ => "WEEKDAY(B1,C1)"
+        });
+    }
 
     [Fact]
     public Task ChangedCacheFailsOnlyStoredContent() => fixture.WithCopyAsync((path, expected) =>
@@ -91,6 +82,72 @@ public sealed class WeekdayIntentTests(WeekdayFixture fixture) : IClassFixture<W
 
     private static void Write(ZipArchive zip, XDocument xml)
     { zip.GetEntry("xl/worksheets/sheet1.xml")?.Delete(); using var stream = zip.CreateEntry("xl/worksheets/sheet1.xml").Open(); xml.Save(stream); }
+}
+
+internal static class CalendarFormulaMutation
+{
+    private static readonly XNamespace S = SpreadsheetPrintTests.S;
+
+    public static Task CheckAsync(SemanticFeatureFixture fixture, string intent, string address, bool redirect, Func<string, string> change)
+        => fixture.WithCopyAsync((path, expected) =>
+        {
+            const string originalPart = "xl/worksheets/sheet1.xml";
+            const string redirectedPart = "xl/worksheets/live.xml";
+            Dictionary<string, XElement> original;
+            XElement changed;
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var sheet = SpreadsheetConversionTests.ReadXml(zip, originalPart);
+                original = Formulas(sheet);
+                var formula = original[address];
+                changed = new XElement(formula) { Value = change(formula.Value) };
+                Assert.NotEqual(formula.Value, changed.Value);
+                formula.ReplaceWith(changed);
+                if (redirect)
+                {
+                    NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", originalPart, redirectedPart, "worksheet", sheet);
+                }
+                else
+                {
+                    zip.GetEntry(originalPart)?.Delete();
+                    using var stream = zip.CreateEntry(originalPart).Open();
+                    sheet.Save(stream);
+                }
+            }
+
+            using (var zip = ZipFile.OpenRead(path))
+            {
+                var actual = Formulas(SpreadsheetConversionTests.ReadXml(zip, redirect ? redirectedPart : originalPart));
+                Assert.Equal(original.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));
+                foreach (var (cell, formula) in original)
+                {
+                    Assert.True(XNode.DeepEquals(cell == address ? changed : formula, actual[cell]), $"Unexpected formula mutation at {cell}.");
+                }
+            }
+
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+            // The fixture qualifies the full sheet. Keep the full live resolver for relationship changes.
+            var failures = redirect ? ContentExpectations.Check(path, expected, intent) : CheckCell(path, expected, intent, address);
+            Assert.NotEmpty(failures);
+            Assert.All(failures, error => Assert.True(error.StartsWith(address + ":", StringComparison.Ordinal)
+                || error.StartsWith(address + " operand-edit probe:", StringComparison.Ordinal), error));
+        });
+
+    private static Dictionary<string, XElement> Formulas(XDocument sheet)
+        => sheet.Descendants(S + "f").ToDictionary(formula => (string?)formula.Parent?.Attribute("r")
+            ?? throw new InvalidDataException("A worksheet formula requires a cell address."), StringComparer.Ordinal);
+
+    private static IReadOnlyList<string> CheckCell(string path, string expected, string intent, string address)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(expected));
+        var sheet = document.RootElement.GetProperty("spreadsheets").GetProperty(intent);
+        var calculations = sheet.GetProperty("calculations");
+        var cell = calculations.GetProperty("cases").EnumerateArray().Single(item => item.GetProperty("cell").GetString() == address);
+        var properties = calculations.EnumerateObject().ToDictionary(property => property.Name, property => property.Value);
+        properties["cases"] = JsonSerializer.SerializeToElement(new[] { cell });
+        return ArrayCalculationExpectations.Check(path, sheet, JsonSerializer.SerializeToElement(properties));
+    }
 }
 
 public sealed class WeekdayConversionTests

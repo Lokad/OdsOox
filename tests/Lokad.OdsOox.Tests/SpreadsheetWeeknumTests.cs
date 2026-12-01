@@ -13,36 +13,26 @@ public sealed class WeeknumIntentTests(WeeknumFixture fixture) : IClassFixture<W
     [InlineData("power")] [InlineData("sign")] [InlineData("ISO-rule")] [InlineData("January-rule")]
     [InlineData("ISO-alias")] [InlineData("snapshot")] [InlineData("axis")] [InlineData("error-mask")]
     [InlineData("live-sheet")]
-    public Task ChangedCalculationFailsWhileAuthoredContentSurvives(string mutation) => fixture.WithCopyAsync((path, expected) =>
+    public Task ChangedCalculationFailsWhileAuthoredContentSurvives(string mutation)
     {
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        var address = mutation switch { "floor" => "D350", "limb" or "power" => "D222", "sign" => "D185", "ISO-rule" or "ISO-alias" => "D111", "January-rule" => "D11", "error-mask" => "D342", _ => "D1" };
+        const string p = "_xlpm.OdsOox.Calendar.";
+        return CalendarFormulaMutation.CheckAsync(fixture, "weeks", address, mutation == "live-sheet", before => mutation switch
         {
-            const string part = "xl/worksheets/sheet1.xml"; var xml = SpreadsheetConversionTests.ReadXml(zip, part);
-            var address = mutation switch { "floor" => "D350", "limb" or "power" => "D222", "sign" => "D185", "ISO-rule" or "ISO-alias" => "D111", "January-rule" => "D11", "error-mask" => "D342", _ => "D1" };
-            var formula = xml.Descendants(SpreadsheetPrintTests.S + "c").Single(c => (string?)c.Attribute("r") == address).Element(SpreadsheetPrintTests.S + "f") ?? throw new InvalidDataException();
-            var before = formula.Value; const string p = "_xlpm.OdsOox.Calendar.";
-            formula.Value = mutation switch
-            {
-                "floor" => before.Replace("QUOTIENT(" + p + "number,1)+MIN(0,SIGN(" + p + "number-QUOTIENT(" + p + "number,1)))", "TRUNC(" + p + "number)", StringComparison.Ordinal),
-                "mode" => before.Replace(p + "rawMode,C1", p + "rawMode,1", StringComparison.Ordinal),
-                "limb" => before.Replace("*7690+", "*7691+", StringComparison.Ordinal),
-                "power" => before.Replace(p + "wordResidue*" + p + "powerResidue9", p + "wordResidue", StringComparison.Ordinal),
-                "sign" => before.Replace("SIGN(" + p + "whole)", "1", StringComparison.Ordinal),
-                "ISO-rule" => before.Replace(p + "thursday-DATE(YEAR(" + p + "thursday),1,1)", p + "shifted-DATE(YEAR(" + p + "shifted),1,1)", StringComparison.Ordinal),
-                "January-rule" => before.Replace(p + "shifted-" + p + "january+MOD(" + p + "january+5-" + p + "firstDay,7)", p + "shifted-" + p + "january", StringComparison.Ordinal),
-                "ISO-alias" => before.Replace("OR(" + p + "mode=21," + p + "mode=150)", p + "mode=21", StringComparison.Ordinal),
-                "snapshot" => "IF(B1=B1,53,53)",
-                "axis" => before.Replace("B1", "C1", StringComparison.Ordinal),
-                "error-mask" => "IFERROR(" + before + ",0)",
-                _ => "WEEKNUM(B1,C1)"
-            };
-            Assert.NotEqual(before, formula.Value);
-            if (mutation == "live-sheet") { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/live.xml", "worksheet", xml); }
-            else { Save(zip, xml); }
-        }
-        Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-        Assert.NotEmpty(ContentExpectations.Check(path, expected, "weeks"));
-    });
+            "floor" => before.Replace("QUOTIENT(" + p + "number,1)+MIN(0,SIGN(" + p + "number-QUOTIENT(" + p + "number,1)))", "TRUNC(" + p + "number)", StringComparison.Ordinal),
+            "mode" => before.Replace(p + "rawMode,C1", p + "rawMode,1", StringComparison.Ordinal),
+            "limb" => before.Replace("*7690+", "*7691+", StringComparison.Ordinal),
+            "power" => before.Replace(p + "wordResidue*" + p + "powerResidue9", p + "wordResidue", StringComparison.Ordinal),
+            "sign" => before.Replace("SIGN(" + p + "whole)", "1", StringComparison.Ordinal),
+            "ISO-rule" => before.Replace(p + "thursday-DATE(YEAR(" + p + "thursday),1,1)", p + "shifted-DATE(YEAR(" + p + "shifted),1,1)", StringComparison.Ordinal),
+            "January-rule" => before.Replace(p + "shifted-" + p + "january+MOD(" + p + "january+5-" + p + "firstDay,7)", p + "shifted-" + p + "january", StringComparison.Ordinal),
+            "ISO-alias" => before.Replace("OR(" + p + "mode=21," + p + "mode=150)", p + "mode=21", StringComparison.Ordinal),
+            "snapshot" => "IF(B1=B1,53,53)",
+            "axis" => before.Replace("B1", "C1", StringComparison.Ordinal),
+            "error-mask" => "IFERROR(" + before + ",0)",
+            _ => "WEEKNUM(B1,C1)"
+        });
+    }
 
     [Fact]
     public Task ChangedCacheFailsOnlyStoredContent() => fixture.WithCopyAsync((path, expected) =>
