@@ -674,34 +674,34 @@ object settings and display behavior outside this profile.
 #### Page starts and grids
 
 Pages retain dimensions, margins, orientation, vertical alignment and supported
-page number formats. The explicit default layout supplies defaults. Initial layout
-and stories use the first-block master, falling back to Writer's last `Standard`
-master. Nonempty `style:display-name` takes precedence over `style:name`.
-Paragraph and table master assignments start pages even on repeats. Cell
-assignments are inactive. Restarts require page starts. Inherited `auto` clears
-breaks and restarts. Ordinary page breaks keep the section. Geometry changes, master
-assignments, numbering resets and table boundaries retain section controls.
-Later master-bound restarts use odd/even sections, parity pages, shared stories
-and authored margins.
+page number formats. An explicit default layout sets defaults. The first-block
+master selects initial layout and stories, falling back to Writer's last
+`Standard` master. Nonempty `style:display-name` overrides `style:name`.
+Paragraph and table masters start pages even on repeats. Cell assignments are
+inactive. Restarts require page starts. Inherited `auto` clears breaks and
+restarts. Ordinary page breaks keep the section. Geometry changes, master
+assignments, numbering resets and table boundaries keep section controls. Later
+master-bound restarts use odd/even sections, parity pages, shared stories and authored margins.
 
 Word-compatible horizontal grids with explicit base height and zero ruby height
-become editable section grids. Snap flags inherit and reset. Disabled grids clear
-inheritance and omit validated cached options. Centered grids, ruby baselines,
-visible or printed rules, and snapped body paragraphs with exact, non-100% proportional
-or above-pitch minimum spacing require loss permission. The fallback keeps margins,
-spacing and representable pitch. `MsWordCompGridMetrics=false` also affects CJK
+stay editable. Snap flags inherit and reset. Disabling a grid clears inheritance
+and omits validated cached options. Centering, ruby baselines, visible or printed
+rules, and snapped body paragraphs with exact, non-100% proportional or
+above-pitch minimum spacing require loss permission. Margins, spacing and
+representable pitch survive. `MsWordCompGridMetrics=false` also affects CJK
 metrics outside grids.
 
-`TreatSingleColumnBreakAsPageBreak=true` turns break-before on later single-column
-body paragraphs into editable page breaks. Initial and break-after controls
-require loss permission. `false` requires loss permission for the document policy.
-With `false` or an omitted setting, Writer leaves single-column breaks dormant.
-An omitted setting requires loss permission where a dormant break applies to a body
-block. The fallback keeps the current flow.
-Supported multicolumn breaks stay native. `text:page-sequence` retains even blank
-pages, masters, ordered page-anchored drawings and links between named frames.
-It is incompatible with flowing body blocks. Unsupported drawings and anchors
-require loss permission.
+`TreatSingleColumnBreakAsPageBreak=true` keeps a native column break before a
+qualified later body paragraph. It starts a page in one column and the next
+column after widening. Leading single-column breaks, single-column break-after
+at a body boundary and column breaks before tables require loss permission.
+With `false` or omission, single-column breaks stay dormant. Loss permission is
+required for `false`, or for omission at an affected body boundary. The fallback
+keeps current flow. Supported multicolumn breaks stay native.
+
+`text:page-sequence` retains blank pages, masters, ordered page-anchored
+drawings and named-frame links. Flowing body blocks are incompatible.
+Unsupported drawings and anchors require loss permission.
 
 #### Margins, gutters and borders
 
