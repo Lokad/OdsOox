@@ -52,10 +52,10 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     private readonly Dictionary<XmlSourcePosition, string[]> paragraphMarks = [];
     private readonly Dictionary<XmlSourcePosition, List<(XmlSourcePosition Position, string Name)>> deletionAnchors = [];
     private readonly Dictionary<XmlSourcePosition, TableRowPlan> tableRowPlans = [];
-    private readonly Dictionary<XmlSourcePosition, (XmlSourcePosition Position, string Name)> numberedPoints = [];
+    private readonly Dictionary<XmlSourcePosition, NumberedDeletionPoint> numberedPoints = [];
     private int numberedParagraphDepth = -1;
     private XmlSourcePosition numberedParagraph;
-    private (XmlSourcePosition Position, string Name)? numberedPoint;
+    private NumberedDeletionPoint? numberedPoint;
     private bool numberedText;
     private readonly HashSet<string> tableRowCellNames = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, RevisionSource> deletionMarks = [];
@@ -268,7 +268,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             else if (numberedPoint is null && reader.Depth == numberedParagraphDepth + 1 && xml.Is(OdfPackage.Text, "change"))
             {
-                numberedPoint = (xml.Position, ResolveName(reader.GetAttribute("change-id", OdfPackage.Text)));
+                numberedPoint = new(xml.Position, ResolveName(reader.GetAttribute("change-id", OdfPackage.Text)));
             }
             else if (numberedPoint is not null && reader.Depth == numberedParagraphDepth + 1
                 && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
@@ -290,6 +290,12 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         { return null; }
         source.NumberedAnchor = point.Position;
         return source;
+    }
+
+    private readonly record struct NumberedDeletionPoint(XmlSourcePosition Position, string Name)
+    {
+        public int HistoricalCount { get; init; }
+        public int? HistoricalBoundaryStart { get; init; }
     }
 
     public void Observe(XmlPart xml, int story, bool declarations, bool paragraph, bool marker)

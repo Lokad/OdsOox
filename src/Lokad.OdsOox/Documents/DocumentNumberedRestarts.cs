@@ -5,7 +5,6 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class DocumentRevisions
 {
-    private readonly Dictionary<XmlSourcePosition, (int Count, int? BoundaryStart)> numberedRestartSuffixes = [];
     private bool sawList;
     private string? previousRootListStyle;
     private bool hasListContinuation;
@@ -13,11 +12,11 @@ internal sealed partial class DocumentRevisions
     private RestartScope restartScope;
 
     public int HistoricalRestartSuffix(XmlSourcePosition anchor, int start, int current)
-        => !hasListContinuation && numberedRestartSuffixes.TryGetValue(anchor, out var scope)
-            && (long)start + scope.Count <= int.MaxValue
+        => !hasListContinuation && numberedPoints.TryGetValue(anchor, out var point)
+            && (long)start + point.HistoricalCount <= int.MaxValue
             // A restart equal to the next current value can reuse the original native
             // instance. That instance would have a different count after rejection.
-            && scope.BoundaryStart != (long)current + scope.Count ? scope.Count : 0;
+            && point.HistoricalBoundaryStart != (long)current + point.HistoricalCount ? point.HistoricalCount : 0;
 
     // Observe the existing root-list grammar before the document write. Keep only the
     // restart point and length of a simple suffix, not a second list or paragraph model.
@@ -112,8 +111,13 @@ internal sealed partial class DocumentRevisions
         void SaveSuffix()
         {
             if (restartScope.Count == 0) { return; }
-            Admit(256);
-            numberedRestartSuffixes.Add(restartScope.Anchor, (restartScope.Count, restartScope.BoundaryStart));
+            // The paragraph anchor already has an admitted entry for its change point.
+            var point = numberedPoints[restartScope.Anchor];
+            numberedPoints[restartScope.Anchor] = point with
+            {
+                HistoricalCount = restartScope.Count,
+                HistoricalBoundaryStart = restartScope.BoundaryStart
+            };
             hasOpenEndedSuffix |= restartScope.BoundaryStart is null;
         }
 
