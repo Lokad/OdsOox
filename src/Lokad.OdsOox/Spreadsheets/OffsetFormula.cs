@@ -31,16 +31,28 @@ internal sealed partial class OpenFormula
         if (failedReference)
         {
             string? positionError = null;
+            var invalidDimension = false;
             for (var index = 1; index < arguments.Count; index++)
             {
                 var argument = Unwrap(arguments[index]);
-                if (argument.Start == argument.End || TrySignedNumericLiteral(argument, out var value) && value == Math.Truncate(value))
-                { continue; }
+                if (argument.Start == argument.End) { continue; }
+                if (TrySignedNumericLiteral(argument, out var value) && value == Math.Truncate(value))
+                {
+                    invalidDimension |= index >= 3 && value < 1;
+                    continue;
+                }
                 if (ReferencePositionError(argument) is not { } error)
                 { return UnsupportedReference("OFFSET on a failed reference requires fixed positions and dimensions."); }
                 positionError ??= error;
             }
-            return positionError is not null && InspectsReferenceOperandError(out _) ? positionError : tokens[first].Text;
+            var sourceError = tokens[first].Text;
+            if (!InspectsReferenceOperandError(out _)) { return sourceError; }
+            if (positionError is not null) { return positionError; }
+            // Calc displays the failed reference but an inspector observes OFFSET's
+            // illegal argument, or illegal geometry when either dimension is nonpositive.
+            return sourceError is ReferenceErrorFormula or "#NAME?"
+                ? (invalidDimension ? InvalidIndexAreaFormula : InvalidReferenceArgumentFormula)
+                : sourceError;
         }
         var name = last == first + 1 && tokens[first].DefinedName;
         var databaseOperand = InnermostMappedCall() is { } consumer && IsDatabaseFunction(consumer.Name)

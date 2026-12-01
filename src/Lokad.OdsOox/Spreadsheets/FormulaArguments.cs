@@ -687,6 +687,14 @@ internal sealed partial class OpenFormula
     {
         RequireArguments(call, arity);
         if (!ScalarArguments(call)) { return null; }
+        if (nativeName == "_xlfn.IFNA" && InnermostMappedCall()?.Name == "ERROR.TYPE")
+        {
+            var (start, end) = Unwrap(call.Arguments[0]);
+            // IFNA passes either illegal OFFSET result through to the classifier.
+            if (end == start + 1 && tokens[start] is { OffsetReference: true, ContainsAbsentWorksheet: true,
+                Text: InvalidReferenceArgumentFormula or InvalidIndexAreaFormula })
+            { return tokens[start].Text; }
+        }
         string expression;
         if (nativeName == "ERROR.TYPE")
         {
