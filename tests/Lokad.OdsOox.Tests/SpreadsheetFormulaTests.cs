@@ -209,6 +209,13 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("ERROR.TYPE(IFNA(SQRT(-4);[.D7]))", "<0,#VALUE!,SQRT(")]
     [InlineData("ERROR.TYPE(IFNA(IFNA(SQRT(-4);NA());1/0))", "<0,#VALUE!,SQRT(")]
     [InlineData("ERROR.TYPE(IFERROR(SQRT(-4);#NUM!))", "<0,#VALUE!,SQRT(")]
+    [InlineData("ERROR.TYPE((IFERROR(NA();(SQRT([.D7])))))", "<0,0,SQRT(")]
+    [InlineData("ERROR.TYPE(IFNA([.D6];SQRT([.D7])))", "<0,0,SQRT(")]
+    [InlineData("ERROR.TYPE(IF([.D6]>0;7;LN([.D7])))", "<=0,0,LN(")]
+    [InlineData("ERROR.TYPE(IFNA(NA();LOG(#N/A;1/0)))", "*1))),_xlpm.math.nraw)))")]
+    [InlineData("ERROR.TYPE(IFNA(SQRT([.D7]);LN([.D7])))", "<=0,#VALUE!,LN(")]
+    [InlineData("ERROR.TYPE(IFERROR(NA();SQRT([.D7]))+1)", "<0,#VALUE!,SQRT(")]
+    [InlineData("ERROR.TYPE(IFNA(NA();SQRT([.D7])+1))", "<0,#VALUE!,SQRT(")]
     [InlineData("ERROR.TYPE(LOG(-4;2)+1)", "=0),#VALUE!,LN(")]
     [InlineData("ERROR.TYPE(IFERROR(LOG(-4;2);#NULL!))", "=0),#VALUE!,LN(")]
     [InlineData("LOG(#NUM!;1/0)", "IF(ISERROR(_xlpm.math.braw)*NOT(ISREF(_xlpm.math.braw))")]
@@ -218,6 +225,18 @@ public sealed class SpreadsheetFormulaTests
         using var output = await Convert(input);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.Contains(domainBranch, Cells(zip).Single().Element(S + "f")!.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task MathClassifierKeepsThePrimaryErrorSoTheHandlerSelectsItsFallback()
+    {
+        using var input = Input(Cell("of:=ERROR.TYPE(IFERROR(SQRT([.D7]);LN([.D7])))", "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.Contains("<0,#VALUE!,SQRT(", formula, StringComparison.Ordinal);
+        Assert.Contains("<=0,0,LN(", formula, StringComparison.Ordinal);
         await Validate(output);
     }
 

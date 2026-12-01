@@ -685,10 +685,10 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count != count || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
     }
 
-    private bool IsCompleteErrorClassifierArgument(MappedCall call, ReadOnlySpan<char> remaining)
-        => CompleteArgumentFrame(call.Opening, remaining) is { Separators: 0, Mapped.Name: "ERROR.TYPE" };
+    private bool IsCompleteErrorClassifierArgument(int opening, ReadOnlySpan<char> remaining)
+        => CompleteArgumentFrame(opening, remaining) is { Separators: 0, Mapped.Name: "ERROR.TYPE" };
 
-    private bool IsQualifiedClassifierIfNaFallback((int Start, int End) argument)
+    private bool IsQualifiedClassifierConstant((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
         return TrySignedNumericLiteral((start, end), out _) || IsLiteralOneDividedByZero(start, end)

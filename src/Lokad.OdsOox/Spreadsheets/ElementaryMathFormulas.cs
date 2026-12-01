@@ -10,7 +10,8 @@ internal sealed partial class OpenFormula
     {
         var hasBase = call.Name == "LOG" && call.Arguments.Count == 2;
         if (!hasBase) { RequireArguments(call, 1); }
-        var consumer = InArrayCalculation() ? null : CompleteArgumentFrame(call.Opening, remaining);
+        var consumerIndex = -1;
+        var consumer = InArrayCalculation() ? null : CompleteArgumentFrame(call.Opening, remaining, out consumerIndex);
         var classifiesResult = consumer is { Separators: 0, Mapped.Name: "ERROR.TYPE" };
         if (hasBase && classifiesResult && call.Arguments.All(static argument => argument.Start == argument.End))
         { return "0"; }
@@ -19,11 +20,23 @@ internal sealed partial class OpenFormula
         var (raw, value) = BindOperand(0, "n");
         var (rawBase, basis) = hasBase ? BindOperand(1, "b") : (null, "0");
         if (call.Name is ("SQRT" or "LN" or "LOG10" or "LOG")
-            && consumer is { Separators: 0, Mapped: { Name: "IFNA" } wrapper }
+            && consumer is { } frame
             && InspectsReferenceOperandError(out var nestedErrorType) && nestedErrorType)
         {
-            // The fallback and outer argument boundary are only known when IFNA closes.
-            wrapper.ClassifyingMathPrimary = new(call, scope, Result(classify: true));
+            if (frame is { Separators: 0, Mapped: { Name: "IFNA" } wrapper })
+            { wrapper.ClassifyingMathPrimary = new(call, scope, Result(classify: true)); }
+            else if (tokens[frame.Opening].Text is "IF(" && frame.Separators is 1 or 2
+                || tokens[frame.Opening].Text is ("IFERROR(" or "IFNA(") && frame.Separators == 1)
+            {
+                if (call.Arguments.All(argument => argument.Start == argument.End || IsQualifiedClassifierConstant(argument)
+                    || IsLiveAuthoredCell(argument)))
+                {
+                    // Store the alternative on the native frame until its complete classifier argument is known.
+                    var branches = frame.ClassifyingMathBranches ?? [];
+                    branches.Add(new(call, scope, Result(classify: true)));
+                    frames[consumerIndex] = frames[consumerIndex] with { ClassifyingMathBranches = branches };
+                }
+            }
         }
         var expression = scope.Finish(call, Result(classifiesResult));
         CheckNesting(expression, call.Name);
@@ -71,6 +84,27 @@ internal sealed partial class OpenFormula
             var operand = BindCalcScalarOperand(scope, stem, argument);
             return (operand, BindCalcNumberWithBlankCells(scope, stem, operand));
         }
+    }
+
+    private void ProjectClassifyingMathBranches(Frame frame, List<MathClassifierOperand> operands, ReadOnlySpan<char> remaining)
+    {
+        if (!IsCompleteErrorClassifierArgument(frame.Opening, remaining)) { return; }
+        var function = tokens[frame.Opening].Text;
+        var first = frame.Mapped?.Arguments[0] ?? (Start: frame.Opening + 1, End: frame.IfConditionEnd);
+        if (function == "IF(" && (first.Start >= first.End || !IsScalarTest(first))
+            || function == "IFNA(" && !IsQualifiedClassifierConstant(first) && !IsLiveAuthoredCell(first))
+        { return; }
+
+        // Keep the native branch and handler. The handler's primary argument must
+        // still raise its original errors so it can select the fallback.
+        foreach (var operand in operands)
+        {
+            var expression = operand.Scope.Finish(operand.Call, operand.Result);
+            var start = operand.Call.Opening;
+            characters = checked(characters - tokens[start].Text.Length + expression.Length);
+            tokens[start] = tokens[start] with { Text = expression, GeneratedLet = operand.Call.GeneratedLet };
+        }
+        CheckLength();
     }
 
     private string? CompileClassifyingMathIfNa(MappedCall call, MathClassifierOperand primary, (int Start, int End) fallback)

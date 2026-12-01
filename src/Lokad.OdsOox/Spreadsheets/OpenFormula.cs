@@ -211,6 +211,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     operand = false;
                     continue;
                 }
+                if (frame.ClassifyingMathBranches is { } mathBranches)
+                { ProjectClassifyingMathBranches(frame, mathBranches, source.AsSpan(position + 1).TrimStart()); }
                 if (frame.Mapped is { } call)
                 {
                     mappedFunctions--;
@@ -287,8 +289,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when call.ClassifiesFailedOffset => CompileClassifyingOffsetIfNa(call, source.AsSpan(position + 1).TrimStart()),
                         "IFNA" when call.ClassifyingMathPrimary is { } mathPrimary && call.Arguments is [_, var mathFallback]
-                            && IsCompleteErrorClassifierArgument(call, source.AsSpan(position + 1).TrimStart())
-                            && IsQualifiedClassifierIfNaFallback(mathFallback) => CompileClassifyingMathIfNa(call, mathPrimary, mathFallback),
+                            && IsCompleteErrorClassifierArgument(call.Opening, source.AsSpan(position + 1).TrimStart())
+                            && IsQualifiedClassifierConstant(mathFallback) => CompileClassifyingMathIfNa(call, mathPrimary, mathFallback),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
                         "IFNA" when ReferenceOrdinalContext() || InFindOperand() || InTextPictureValueOperand()
                             || hasComparisonSyntax && (hasComposedTextSyntax ??= HasComposedTextSyntax(source))
@@ -1458,6 +1460,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public int Comparison { get; init; } = -1;
         public bool HasUnknownScalarArgument { get; init; }
         public int IfConditionEnd { get; init; }
+        public List<MathClassifierOperand>? ClassifyingMathBranches { get; init; }
         public ScalarResult ScalarThen { get; init; }
         public List<(int Start, int End)>? ComparisonSelectionArguments { get; init; }
     }

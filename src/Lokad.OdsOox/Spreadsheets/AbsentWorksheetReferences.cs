@@ -56,12 +56,21 @@ internal sealed partial class OpenFormula
         => CompleteArgumentFrame(frames[^1].Start, remaining) is { } frame && tokens[frame.Opening].Text == "SUM(";
 
     private Frame? CompleteArgumentFrame(int start, ReadOnlySpan<char> remaining)
+        => CompleteArgumentFrame(start, remaining, out _);
+
+    private Frame? CompleteArgumentFrame(int start, ReadOnlySpan<char> remaining, out int frameIndex)
     {
+        frameIndex = -1;
         for (var index = frames.Count - 1; index > 0; index--)
         {
             var frame = frames[index];
             if (remaining.IsEmpty || start != frame.Start) { return null; }
-            if (frame.Function) { return remaining[0] is ')' or ';' ? frame : null; }
+            if (frame.Function)
+            {
+                if (remaining[0] is not (')' or ';')) { return null; }
+                frameIndex = index;
+                return frame;
+            }
             if (remaining[0] != ')') { return null; }
             start = frame.Start - 1;
             remaining = remaining[1..].TrimStart();

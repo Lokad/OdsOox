@@ -21,12 +21,12 @@ internal sealed partial class OpenFormula
 
     private string? CompileClassifyingOffsetIfNa(MappedCall call, ReadOnlySpan<char> remaining)
     {
-        if (!IsCompleteErrorClassifierArgument(call, remaining))
+        if (!IsCompleteErrorClassifierArgument(call.Opening, remaining))
         { return UnsupportedReference("ERROR.TYPE of IFNA on a failed OFFSET requires a complete IFNA argument."); }
 
         var expression = CompileNativeScalar(call, 2, "_xlfn.IFNA");
         if (expression is null) { return null; }
-        if (IsQualifiedClassifierIfNaFallback(call.Arguments[1])) { return expression; }
+        if (IsQualifiedClassifierConstant(call.Arguments[1])) { return expression; }
         return UnsupportedReference("ERROR.TYPE of IFNA on a failed OFFSET requires a literal or a qualified explicit error fallback.");
     }
 
