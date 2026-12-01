@@ -565,118 +565,119 @@ formulas for `ARABIC`, `DECIMAL`, `BASE` and signed radix conversions.
 
 #### Type and reference tests
 
-`XOR` returns true for an odd number of nonzero numbers or true logicals.
-Ranges, names and separate union members skip text and blanks. Direct text,
-arrays with text and calls with no usable values yield `#VALUE!`. An omitted
-position contributes false. Ordinary argument arithmetic uses scalar intersection.
+`XOR` is true for an odd number of nonzero numbers or true logicals. Ranges,
+names and separate union members skip text and blanks. Direct text, text in
+arrays or no usable values give `#VALUE!`. Omissions count as false.
+Ordinary argument arithmetic uses scalar intersection.
 
-`ERROR.TYPE` classifies the seven standard errors and returns `#N/A` for other
-values. Complete scalar `SQRT`, `LN`, `LOG10` and `LOG` arguments preserve
-Calc's `#N/A` classification of domain errors, directly or through one `IFNA`
-with a literal value or qualified error fallback. Complete `IF`, `CHOOSE`,
-`IFERROR` and `IFNA` arguments also classify directly selected scalar math
-with literal, qualified error or direct-cell operands. The `CHOOSE` selector
-and the primary argument for an `IFNA` fallback require a direct cell or
-qualified constant. Branch selection stays lazy, and `IFERROR` catches
-primary domain errors. `SWITCH` supports the same projection in paired
-result arms with literal numeric match keys and a direct-cell or qualified
-constant selector. An optional default uses the ordinary result mapping.
-`IFS` supports directly selected math with one live cell condition and an
-optional `TRUE()` fallback. Other result arms must be qualified constants.
-A two-argument `LOG` classifier gives a first-operand error literal priority
-over a computed base error. Direct multi-cell areas, unions and
+`ERROR.TYPE` classifies seven standard errors and otherwise gives `#N/A`.
+Complete scalar `SQRT`, `LN`, `LOG10` and `LOG` operands retain Calc's
+`#N/A` domain classification, directly or through one `IFNA` with a literal
+or qualified error fallback. In two-argument `LOG`, a first-operand error
+literal precedes a computed base error. Direct multi-cell areas, unions and
 `ORG.OPENOFFICE.ERRORTYPE` require loss permission.
-`TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors
-and 64 for arrays. Computed predicates retain their logical type, including
-inside supported scalar `IF` branches. Formula references use their evaluated
-type. Scalar computed-pattern `XLOOKUP` retains Calc's code 8 for successful
-formula references. Calc XLSX import may also classify stored logicals as 8.
-Scalar areas intersect the caller or return `#VALUE!` on a miss. Direct
-unions and multi-sheet ranges require loss permission. Calc can repeat an
-array type code in `SUMPRODUCT` where Excel uses one scalar code.
 
-`N` keeps numbers, maps logicals to 1/0 and returns zero for text and blanks.
-`T` keeps text and returns empty text for numbers, logicals and blanks. Both
-propagate errors and require loss permission for explicit multi-cell areas or
-reference operators in their scalar arguments.
+`ERROR.TYPE` also classifies directly selected math in complete `IF`,
+`CHOOSE`, `IFERROR` and `IFNA` operands when the math uses literals,
+qualified errors or direct cells. `CHOOSE` selectors and `IFNA` primaries
+for classified fallbacks need a direct cell or qualified constant. Branches
+stay lazy. `IFERROR` catches primary domain errors.
 
-`ISFORMULA` tests single-cell references, including qualified names and reference
-expressions, even when the formula returns an error. Value expressions and invalid
-selections return false. Explicit multi-cell operands and reference operators
-require loss permission. Scalar `IF`, `IFERROR`, `IFNA` and `CHOOSE` preserve the
-selected cell across nested branches, omitted `IF` branches and live `INDEX`
-selections over named ranges. `ISREF` tests reference identity, including ranges
-and unions. Both accept live worksheet `INDEX` positions in scalar worksheet
-formulas with default calendar settings. `ISFORMULA` intersects at the caller for
-zero positions. `ISREF` checks geometry even when a selected cell contains an error.
+For `SWITCH`, the classifier covers paired arms with literal numeric match
+keys and a direct-cell or qualified constant selector. Numeric-text
+selection can differ by editor. The optional default uses ordinary result
+mapping. For `IFS`, direct math arms qualify with one live direct-cell
+condition and an optional `TRUE()` fallback. Other results must be qualified
+constants. See [Formulas and names](#formulas-and-names) for `IFS` predicate
+coercion and literal result types.
 
-Saved `[#REF!]` references and `#REF!` literals keep their error in value
-expressions and error handlers. Geometry queries on a saved error use the
-editor's invalid-argument result (`Err:504` in Calc and `#VALUE!` in Excel).
-`OFFSET` reports a position or size error before the invalid reference.
+`TYPE` gives 1 for numbers, 2 for text, 4 for logicals, 16 for errors and 64
+for arrays. Computed predicates stay logical, including supported scalar
+`IF` branches. Formula references use the evaluated type. Scalar
+computed-pattern `XLOOKUP` keeps Calc's code 8 for successful formula
+references. Calc XLSX import can classify stored logicals as 8. Scalar areas
+intersect the caller and give `#VALUE!` on a miss. Direct unions and
+multi-sheet ranges require loss permission. In `SUMPRODUCT`, Calc can repeat
+an array type code where Excel uses one scalar code.
 
-`SHEET` returns the authored index of the current sheet, the first sheet in a
-reference or a case-insensitive text name. `SHEETS` counts authored sheets in
-a reference or, with no argument, the workbook. Indexes, counts and lookups
-exclude generated helper sheets even after tabs move. Three-dimensional
-references follow the editor's endpoint updates when sheets move.
-Invalid types and missing names return `#VALUE!`. Operand errors propagate.
-Generated ordinal worksheets cannot take the name of a referenced sheet.
-References to a sheet absent from the source workbook evaluate to `#REF!` for
-cells and `#NAME?` for ranges. `IFERROR` catches calculated errors but passes
-through a selected absent cell reference. Unions with a selected absent
-worksheet operand yield a catchable error. In scalar `SUM` formulas, a
-reference union can contain one `IF` that selects between a live cell and
-an absent cell using a supported scalar comparison or `TRUE()`, `FALSE()`,
-or `NA()`. The live branch counts logical cell values as numbers and
-preserves the order and repetitions of the referenced cells. The union
-may be parenthesized and can appear alongside numeric literals in the
-`SUM` argument list. A bare cell condition requires loss permission
-because text-to-logical conversion can differ between editors.
-Reference queries preserve resolved union errors, including `CELL`,
-`AREAS`, `SHEET`, `SHEETS`, fixed `OFFSET` geometry and qualified `INDEX`
-positions. On an absent or failed anchor, `OFFSET` also supports scalar
-`IF` positions and sizes that select bounded integers or explicit errors.
-`ERROR.TYPE` classifies a complete `OFFSET` argument, directly or through
-`IFNA` with a literal value or qualified explicit error fallback. Live fallback
-cells, arithmetic within this classifier argument, raw cell positions and
-live range geometry with an absent endpoint require loss permission.
-`:` ranges used as complete arguments follow the outermost live reference
-endpoints, including across sheets. Calc's multi-argument `SHEETS` form adds
-each authored span count, including repetitions and overlaps.
-`!` intersects bracketed single-sheet references, qualified selectors and
-cross-sheet ranges built from live selectors. Empty intersections return
-`#NULL!`. Intersections that need the grid bounds of a native 3-D range
-require loss permission.
-`~` preserves each area, including duplicates. Ranges over lists cover
-every endpoint. List intersections retain each nonempty pair. A single
-surviving area supplies the index or count. Multiple areas passed to a
-sheet query return `#VALUE!`.
-`AREAS` counts the surviving areas of one reference argument. A 3-D range
-counts as one area, and `~` retains duplicate and overlapping members
-across sheets. A scalar value gives `#VALUE!`. Referenced cell contents
-leave the count unchanged. Defined names used as `AREAS` reference
-operands require loss permission.
-In scalar formulas, `IFERROR` and `IFNA` can select a reference for these
-queries, including through scalar `IF` and `CHOOSE` branches. Array error
-tests and primary operands with unknown extent require loss permission.
+`N` keeps numbers, maps logicals to 1/0 and gives zero for text and blanks.
+`T` keeps text and gives empty text for numbers, logicals and blanks. Both
+propagate errors. Explicit multi-cell areas and reference operators require
+loss permission.
+
+`ISFORMULA` tests direct single-cell references and qualifying names or
+reference expressions, even when the cell's formula returns an error. Values
+and invalid selections give false. Explicit multi-cell operands and
+reference operators require loss permission. Nested scalar `IF`, `IFERROR`,
+`IFNA` and `CHOOSE` preserve cell selection, including omitted `IF` branches
+and live `INDEX` over named ranges. `ISREF` tests reference identity,
+including ranges and unions. Both accept live worksheet `INDEX` positions in
+scalar formulas with default calendar settings. `ISFORMULA` intersects the
+caller for zero positions. `ISREF` checks geometry even for cells with
+errors.
+
+Saved `[#REF!]` references and `#REF!` literals keep their errors in value
+expressions and handlers. Geometry queries on a saved error use the native
+invalid-argument result (`Err:504` in Calc and `#VALUE!` in Excel).
+`OFFSET` checks position or size errors before the invalid reference.
+
+`SHEET` returns the authored index of the current sheet, a reference's first
+sheet or a case-insensitive text name. `SHEETS` counts authored sheets in
+its reference, defaulting to the workbook. Calc's multi-argument form adds
+span counts with repeats and overlaps. Three-dimensional endpoints follow
+sheet moves. Indexes, counts and lookups skip generated helpers even after
+tab moves. Generated ordinal tabs avoid referenced names. Invalid types or
+missing names give `#VALUE!`. Operand errors propagate.
+
+Absent sheets give `#REF!` for cells and `#NAME?` for ranges. `IFERROR`
+catches calculated errors and passes through a selected absent cell
+reference. A selected absent sheet operand in a union gives a catchable
+error. Scalar `SUM` accepts one `IF` in a reference union choosing a live or
+absent cell via supported scalar comparison, `TRUE()`, `FALSE()` or `NA()`.
+It counts live logicals numerically and preserves order and repeats. The
+union can use parentheses or sit alongside numeric literals. Bare cell
+conditions require loss permission for editor-dependent text coercion.
+
+Complete `:` arguments follow the outermost live endpoints, including across
+sheets. `!` intersects bracketed single-sheet references, qualified
+selectors and cross-sheet ranges built from live selectors. Empty
+intersections give `#NULL!`. Intersections needing native 3-D grid bounds
+require loss permission. `~` keeps every area across sheets, including
+duplicates and overlaps. Ranges over lists cover every endpoint. List
+intersections keep each nonempty pair.
+
+One surviving area supplies the sheet index or count. Multiple areas give
+`#VALUE!` in sheet queries. `AREAS` counts surviving areas in one reference.
+A 3-D range counts as one area. Cell contents do not affect the count.
+Scalars give `#VALUE!` and defined-name operands require loss permission.
+
+Reference queries retain resolved union errors in `CELL`, `AREAS`, `SHEET`,
+`SHEETS`, fixed `OFFSET` geometry and qualified `INDEX` positions. Scalar
+`IFERROR` and `IFNA` can select references for these queries, including
+through scalar `IF` or `CHOOSE`. Array error tests and unknown primary
+extents require loss permission.
+
+On absent or failed anchors, `OFFSET` accepts scalar `IF` positions and
+sizes selecting bounded integers or explicit errors. `ERROR.TYPE` classifies
+the complete call directly or through `IFNA` with a literal or qualified
+explicit error fallback. Live fallback cells, arithmetic within the
+classifier argument, raw cell positions and live range geometry with an
+absent endpoint require loss permission.
 
 `CELL` accepts literal `COL`, `ROW`, `SHEET`, `ADDRESS`, `CONTENTS` and
-`TYPE`. Use a single-sheet range, fixed range name or qualified `INDEX`,
-`OFFSET`, `IF`, `CHOOSE`, `IFERROR` or `IFNA` reference. Scalar error
-selectors test the range at its intersection with the caller. The query
-uses the selected range's top-left cell. `ADDRESS` gives absolute A1 text.
-Its cross-sheet qualifiers follow sheet renames and use Microsoft 365 text
-and regex functions in Excel. `CONTENTS` returns blank cells and logicals
-as numbers and preserves text, numbers and errors.
+`TYPE`. It reads the top-left cell of a single-sheet range, fixed range name
+or qualified `INDEX`, `OFFSET`, `IF`, `CHOOSE`, `IFERROR` or `IFNA`
+reference. Scalar error selectors test the caller intersection. `ADDRESS`
+returns absolute A1 text with rename-aware cross-sheet qualifiers using
+Microsoft 365 text and regex functions in Excel. `CONTENTS` maps blanks and
+logicals to numbers and preserves text, numbers and errors.
 
-`TYPE` returns `b` for blanks, `l` for text including empty strings, and
-`v` for numbers, logicals and cells with errors. An omitted reference or
-a reference to the formula cell returns `v`. A failed reference passes
-through its error. Out-of-grid `OFFSET` uses each editor's native error
-code. An explicit empty reference returns `#REF!`. Omitted references for
-position queries and `ADDRESS` use the formula cell. Other properties
-require loss permission.
+The `TYPE` property gives `b` for blanks, `l` for text including empty
+strings, and `v` for numbers, logicals, error cells, self references or
+omission. Failed references pass through errors. Out-of-grid `OFFSET` uses
+native editor errors. An explicit empty reference gives `#REF!`. Omitted
+position and `ADDRESS` references use the formula cell. Omitted `CONTENTS`
+is circular and requires loss permission, as do unsupported properties.
 
 #### Arithmetic and rounding
 
