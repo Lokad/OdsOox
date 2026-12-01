@@ -239,10 +239,11 @@ and drawing labels require loss permission.
 Line numbering supports left decimal labels, intervals of 1–100, positive
 offsets up to 22 inches, continuous or per-page restarts, and a named character
 style. An omitted interval uses Writer's default of 5. Word places numbers
-automatically when the stored offset is zero. When an enabled configuration
-omits the offset, Writer hides the labels. This requires loss permission and
-the DOCX leaves line numbering off. Paragraph inclusion inherits and resets
-explicitly.
+automatically when the stored offset is zero. An explicit offset that rounds
+to zero requires loss permission and uses a one-twip offset (0.05 pt) to keep
+editable labels near the text edge. When an enabled configuration omits the
+offset, Writer hides the labels. This requires loss permission and the DOCX
+leaves line numbering off. Paragraph inclusion inherits and resets explicitly.
 `text:line-number` applies when its own group enables numbering. An explicit
 disabled numbering configuration requires loss permission. Word drops its
 dormant parameters on save, and enabling numbering uses native defaults.

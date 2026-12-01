@@ -113,6 +113,24 @@ public sealed class DocumentLineNumberingTests
     }
 
     [Theory]
+    [InlineData("0in")]
+    [InlineData("0.001pt")]
+    public async Task OffsetsThatRoundToZeroRequireLossPermissionAndUseOneTwip(string offset)
+    {
+        using var source = Package("text:offset=\"" + offset + "\"", "");
+        using var minimum = Package("text:offset=\"0.05pt\"", "");
+        var (output, sink) = await Lossy(source);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal("styles.xml", diagnostic.Part);
+        Assert.Contains("offset of one twip", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(minimum), output);
+
+        source.Position = 0;
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+    }
+
+    [Theory]
     [InlineData("5")] [InlineData("0")] [InlineData("999999999999999999999999999999")]
     public async Task InactiveParametersRequireLossPermissionWithoutEnablingNumbers(string increment)
     {

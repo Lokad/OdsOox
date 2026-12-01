@@ -7,7 +7,7 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
 {
     public bool Enabled => enabled && !offsetOmitted;
     public int Increment { get; } = increment;
-    public int? Distance { get; } = distance;
+    public int? Distance => distance is 0 ? 1 : distance;
     public bool Restart { get; } = restart;
     public string? StyleName { get; } = styleName;
     public WordRunFormat? Font { get; private set; }
@@ -24,6 +24,8 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
             }
             else if (Enabled)
             {
+                if (distance is 0)
+                { context.Unsupported("Word treats a zero line-number offset as automatic. Lossy conversion uses the smallest positive offset of one twip."); }
                 foreach (var definition in styles.Definitions)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
