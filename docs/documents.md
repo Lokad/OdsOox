@@ -897,8 +897,9 @@ scope, margin-relative entry tabs, other index families,
 nested/story/cell indexes and non-paragraph caches also need loss permission.
 Disabled style selectors have no effect. Word's `Normal` includes unstyled paragraphs.
 
-Entry templates support linked text, dotted right-edge page numbers and one
-range of levels without page numbers. Matching outlined styles support decimal
+Entry templates apply at levels selected by headings or named styles. They
+support linked text, dotted right-edge page numbers and one range of levels
+without page numbers. Matching outlined styles support decimal
 chapter numbers followed by a space. Generated styles share the Word TOC level
 names and inherit compatible source formatting. Styles with custom tab stops
 copy their formatting to the generated style so Word supplies the right-edge

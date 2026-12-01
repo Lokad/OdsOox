@@ -417,6 +417,41 @@ public sealed class TextDocumentIndexTests
     private static string WriterEntryTemplate(string style) => EntryTemplate(2, style, true)
         .Replace("<text:index-entry-link-start/>", "<text:index-entry-link-start text:style-name=\"Index_20_Link\"/>", StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData("<text:index-entry-span>Prefix </text:index-entry-span><text:index-entry-text/>", "entry template has no qualified native regeneration mapping")]
+    [InlineData("<text:index-entry-text text:style-name=\"Inline\"/>", "Unsupported XML attribute. Source attribute {urn:oasis:names:tc:opendocument:xmlns:text:1.0}style-name on element {urn:oasis:names:tc:opendocument:xmlns:text:1.0}index-entry-text.")]
+    public async Task NamedIndexesQualifyOnlyTheTemplatesAtSelectedLevels(string replacement, string diagnostic)
+    {
+        var unused = EntryTemplate(1, "Entry", true).Replace("<text:index-entry-text/>", replacement, StringComparison.Ordinal);
+        var selected = EntryTemplate(2, "Detail", false) + Selector("Entry", "2");
+        const string body = "<text:p text:style-name=\"Entry\">Named entry</text:p>";
+        using var baseline = Package(NamedToc(selected) + body, "", EntryStyles);
+        using var withUnused = Package(NamedToc(unused + selected) + body, "", EntryStyles);
+        Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(withUnused));
+
+        using var withSelected = Package(NamedToc(unused + Selector("Entry", "1")) + body, "", EntryStyles);
+        await RejectNamedSelectionAndKeepCache(withSelected, diagnostic);
+    }
+
+    [Fact]
+    public async Task UnusedEntryTemplatesDoNotImposeTheTemplateFormattingConstraints()
+    {
+        using var baseline = Package(WithStyledCache(Selector("Detail", "2")), "", EntryStyles);
+        using var withUnused = Package(WithStyledCache(EntryTemplate(1, "Entry", false) + Selector("Detail", "2")), "", EntryStyles);
+        Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(withUnused));
+
+        static string WithStyledCache(string source) => NamedToc(source)
+            .Replace("<text:p>saved entry", "<text:p text:style-name=\"Entry\">saved entry", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnUnusedTemplateLevelCannotBeDeclaredTwice()
+    {
+        var unused = EntryTemplate(1, "Entry", true);
+        using var input = Package(NamedToc(unused + unused + Selector("Detail", "2")), "", EntryStyles);
+        await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.InvalidInput);
+    }
+
     private static string EntryToc(string name, string templates, bool emptyTitle)
         => $"<text:table-of-content text:name=\"{name}\"><text:table-of-content-source text:outline-level=\"2\">"
             + (emptyTitle ? "<text:index-title-template text:style-name=\"Entry\"></text:index-title-template>" : "")

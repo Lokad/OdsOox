@@ -13,7 +13,7 @@ internal readonly record struct DocumentIndexEntryStyle(TextStyleDefinition? Bas
         : inherited with { Paragraph = inherited.Paragraph.Overlay(Paragraph) };
 }
 
-internal sealed record DocumentIndexEntry(DocumentIndexEntryStyle Style, bool PageNumbers, bool ChapterNumbers);
+internal sealed record DocumentIndexEntry(DocumentIndexEntryStyle? Style, bool PageNumbers, bool ChapterNumbers, string? AttributeError);
 
 internal sealed class DocumentIndex
 {
@@ -21,6 +21,7 @@ internal sealed class DocumentIndex
     public IReadOnlyDictionary<TextStyleDefinition, int>? NamedSources { get; set; }
     public int HeadingDepth { get; set; }
     public int EntryLevels { get; set; }
+    public int EntryTemplateLevels { get; set; }
     public DocumentIndexEntry?[]? EntryTemplates { get; set; }
     public bool EmptyTitleTemplate { get; set; }
     public bool UnqualifiedFirstEntryTabs { get; set; }
@@ -110,6 +111,12 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
                 if (current is null) { context.Invalid("An index source has no containing index."); }
                 if (++current.Sources != 1 || current.Bodies != 0) { context.Invalid("A table of contents requires one source before its body."); }
                 await new OdtIndexSourceReader(styles, generator, budget, context).ReadAsync(xml, current).ConfigureAwait(false);
+                if (current.EntryTemplates is { } templates)
+                {
+                    foreach (var template in templates)
+                    { characters = checked(characters + (template?.AttributeError?.Length ?? 0)); }
+                    Admit();
+                }
                 if (current.NamedSources is { } named)
                 {
                     characters = checked(characters + named.Count * 16L);
@@ -362,14 +369,15 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
             context.CancellationToken.ThrowIfCancellationRequested();
             if (index.Field is null) { continue; }
             index.EntryLevels |= (1 << index.HeadingDepth) - 1;
-            if (index.EntryTemplates is not null && !PrepareEntryTemplate(index)) { index.Field = null; continue; }
+            var selected = index.EntryLevels & index.EntryTemplateLevels;
+            if (selected != 0 && !PrepareEntryTemplate(index, selected)) { index.Field = null; continue; }
             for (var level = 0; level < claims.Length; level++)
             {
                 var bit = 1 << level;
                 if ((index.EntryLevels & bit) == 0) { continue; }
-                if (index.EntryTemplates?[level] is not { } entry) { builtIn |= bit; }
-                else if (claims[level] is { } existing && existing != entry.Style) { conflicts |= bit; }
-                else { claims[level] = entry.Style; claimed |= bit; }
+                if (index.EntryTemplates?[level]?.Style is not { } style) { builtIn |= bit; }
+                else if (claims[level] is { } existing && existing != style) { conflicts |= bit; }
+                else { claims[level] = style; claimed |= bit; }
             }
         }
         conflicts |= builtIn & claimed;
@@ -384,23 +392,21 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
         foreach (var index in indexes.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (index.Field is null || index.EntryTemplates is not { } templates) { continue; }
-            var selected = 0;
-            for (var level = 0; level < templates.Length; level++)
-            { if (templates[level] is not null) { selected |= 1 << level; } }
-            selected &= index.EntryLevels;
+            if (index.Field is null) { continue; }
+            var selected = index.EntryLevels & index.EntryTemplateLevels;
+            if (selected == 0) { continue; }
             if ((selected & conflicts) != 0)
             {
                 context.Unsupported("Tables of contents share Word's entry styles by level. Conflicting styles require loss permission; the saved entries are retained.");
                 index.Field = null;
                 continue;
             }
-            for (var level = 0; level < templates.Length; level++)
+            for (var level = 0; level < claims.Length; level++)
             { if ((selected & (1 << level)) != 0) { entryStyles[level] = claims[level]; } }
         }
     }
 
-    private bool PrepareEntryTemplate(DocumentIndex index)
+    private bool PrepareEntryTemplate(DocumentIndex index, int selected)
     {
         var templates = index.EntryTemplates ?? throw new InvalidOperationException();
         var headingLevels = (1 << index.HeadingDepth) - 1;
@@ -410,11 +416,16 @@ internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering
         for (var level = 0; level < templates.Length; level++)
         {
             var bit = 1 << level;
-            if ((index.EntryLevels & bit) == 0 || templates[level] is not { } entry) { continue; }
+            if ((selected & bit) == 0 || templates[level] is not { } entry) { continue; }
+            if (entry.Style is not { } style)
+            {
+                context.Unsupported(entry.AttributeError ?? OdtIndexSourceReader.UnsupportedEntryTemplate);
+                return false;
+            }
             if ((headingLevels & bit) != 0 && HasChapterNumbers(level)
                 && (!entry.ChapterNumbers || numbering.Outline?.Levels[level] is not { Format: "decimal", Layout.Suffix: "space", LabelFormat: null }))
             { return Unsupported("This index entry template has no equivalent native chapter number and separator."); }
-            if (!CanBind(entry.Style))
+            if (!CanBind(style))
             { return Unsupported("This index entry paragraph style requires formatting that Word cannot inherit in a generated entry."); }
             if (!entry.PageNumbers) { withoutPages |= bit; }
         }

@@ -7,6 +7,7 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, string? generator,
 {
     private const string Text = OdfPackage.Text;
     private const string Style = OdtStyleReader.Style;
+    internal const string UnsupportedEntryTemplate = "This index entry template has no qualified native regeneration mapping; its saved content is retained without generation. Source element {" + Text + "}table-of-content-entry-template.";
     private readonly bool writer = generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
 
     public async Task ReadAsync(XmlPart xml, DocumentIndex index)
@@ -60,9 +61,7 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, string? generator,
                         }
                         if (mapped && entryLevel <= level)
                         {
-                            var template = await ReadEntryTemplateAsync(xml).ConfigureAwait(false);
-                            if (template is null) { mapped = false; }
-                            else { (index.EntryTemplates ??= new DocumentIndexEntry?[9])[entryLevel - 1] = template; }
+                            (index.EntryTemplates ??= new DocumentIndexEntry?[9])[entryLevel - 1] = await ReadEntryTemplateAsync(xml).ConfigureAwait(false);
                             continue;
                         }
                     }
@@ -96,6 +95,7 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, string? generator,
             }
         }
         if (!mapped) { return; }
+        index.EntryTemplateLevels = templateLevels & ((1 << level) - 1);
         index.HeadingDepth = headings ? level : 0;
         if (namedSources is null)
         { index.Field = new("TOC \\o \"1-" + level.ToString(CultureInfo.InvariantCulture) + "\" \\u \\h", false) { Dirty = false }; }
@@ -121,13 +121,15 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, string? generator,
 
     private enum EntryToken { Unknown, LinkStart, Chapter, Text, Tab, Page, LinkEnd }
 
-    private async Task<DocumentIndexEntry?> ReadEntryTemplateAsync(XmlPart xml)
+    private async Task<DocumentIndexEntry> ReadEntryTemplateAsync(XmlPart xml)
     {
         var r = xml.Reader;
         var name = r.GetAttribute("style-name", Text);
         if (string.IsNullOrEmpty(name)) { context.Invalid("An index entry template requires a paragraph style name."); }
         var style = EntryStyle(name);
-        var mapped = xml.CheckAttributes((Text, "outline-level"), (Text, "style-name")) && style.HasValue;
+        // Named selectors can follow the recipes and may leave this level unused.
+        var attributeError = xml.FirstUnsupportedAttribute((Text, "outline-level"), (Text, "style-name"));
+        var mapped = true;
         var seen = 0;
         var prior = EntryToken.Unknown;
         var depth = r.Depth;
@@ -152,21 +154,24 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, string? generator,
                 prior = token;
                 seen |= 1 << (int)token;
                 if (token == EntryToken.Unknown) { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
-                mapped &= token switch
+                if (token == EntryToken.LinkStart && !IsPlainLink()
+                    || token == EntryToken.Tab && (r.GetAttribute("type", Style) != "right" || r.GetAttribute("leader-char", Style) != "."))
+                { mapped = false; }
+                else
                 {
-                    EntryToken.LinkStart => IsPlainLink() && xml.CheckAttributes((Text, "style-name")),
-                    EntryToken.Tab => r.GetAttribute("type", Style) == "right" && r.GetAttribute("leader-char", Style) == "."
-                        && xml.CheckAttributes((Style, "type"), (Style, "leader-char")),
-                    _ => xml.CheckAttributes()
-                };
+                    attributeError ??= token switch
+                    {
+                        EntryToken.LinkStart => xml.FirstUnsupportedAttribute((Text, "style-name")),
+                        EntryToken.Tab => xml.FirstUnsupportedAttribute((Style, "type"), (Style, "leader-char")),
+                        _ => xml.FirstUnsupportedAttribute()
+                    };
+                }
                 await xml.ConsumeEmptyAsync().ConfigureAwait(false);
             }
         }
         var pages = Has(EntryToken.Page);
-        if (mapped && style is { } binding && Has(EntryToken.LinkStart) && Has(EntryToken.Text) && Has(EntryToken.LinkEnd) && Has(EntryToken.Tab) == pages)
-        { return new(binding, pages, Has(EntryToken.Chapter)); }
-        xml.Unsupported("This index entry template has no qualified native regeneration mapping; its saved content is retained without generation.");
-        return null;
+        mapped &= attributeError is null && Has(EntryToken.LinkStart) && Has(EntryToken.Text) && Has(EntryToken.LinkEnd) && Has(EntryToken.Tab) == pages;
+        return new(mapped ? style : null, pages, Has(EntryToken.Chapter), attributeError);
 
         bool Has(EntryToken token) => (seen & (1 << (int)token)) != 0;
 

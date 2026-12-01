@@ -112,7 +112,17 @@ internal sealed class XmlPart : IAsyncDisposable
     }
 
     public bool CheckAttributes(params ReadOnlySpan<(string Namespace, string Name)> allowed)
+        => CheckAttributes(allowed, false, out _);
+
+    public string? FirstUnsupportedAttribute(params ReadOnlySpan<(string Namespace, string Name)> allowed)
     {
+        CheckAttributes(allowed, true, out var diagnostic);
+        return diagnostic;
+    }
+
+    private bool CheckAttributes(ReadOnlySpan<(string Namespace, string Name)> allowed, bool defer, out string? diagnostic)
+    {
+        diagnostic = null;
         if (!Reader.MoveToFirstAttribute()) { return true; }
         var mapped = true;
         do
@@ -125,6 +135,12 @@ internal sealed class XmlPart : IAsyncDisposable
             }
             if (!accepted)
             {
+                if (defer)
+                {
+                    diagnostic = DescribeUnsupported("Unsupported XML attribute.");
+                    Reader.MoveToElement();
+                    return false;
+                }
                 mapped = false;
                 Unsupported("Unsupported XML attribute.");
             }
