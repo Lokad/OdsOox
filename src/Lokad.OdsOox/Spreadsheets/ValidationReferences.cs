@@ -397,6 +397,16 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
+    public IEnumerable<string> DirectListNameOperands()
+    {
+        foreach (var reference in references)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (reference is { Used: true, Scoped: true, Kind: ValidationFormulaKind.ListReference, Expression: { } name })
+            { yield return name; }
+        }
+    }
+
     public IEnumerable<DefinedFormula> NameDefinitions(SheetNames workbook)
     {
         foreach (var list in lists)
@@ -624,7 +634,17 @@ internal sealed partial class OpenFormula
         const string rowCaller = "ROW(INDIRECT(\"RC\",FALSE()))";
         const string columnCaller = "COLUMN(INDIRECT(\"RC\",FALSE()))";
         if (sheet is null) { return ValidationIndirect(range, rowCaller, columnCaller); }
+        return RangeWithCaller(range, QuoteSheet(sheet) + "!", rowCaller, columnCaller);
+    }
+
+    internal static string ListRangeWithQualifiedRowCaller(ValidationListRange range, string sheet)
+    {
         var prefix = QuoteSheet(sheet) + "!";
+        return RangeWithCaller(range, prefix, $"ROW({prefix}$A1)", $"COLUMN({prefix}A$1)");
+    }
+
+    private static string RangeWithCaller(ValidationListRange range, string prefix, string rowCaller, string columnCaller)
+    {
         return Endpoint(range.First) + (range.UsesRangeSyntax ? ":" + Endpoint(range.Last) : "");
 
         string Endpoint(LocalValidationOffset offset)

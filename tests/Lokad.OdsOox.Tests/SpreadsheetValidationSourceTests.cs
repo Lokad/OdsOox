@@ -56,6 +56,78 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WorkbookNamedListsQualifyRelativeRowsAndShareOffsetDependencies(bool sharedWithOffset)
+    {
+        var offsetRule = sharedWithOffset ? """
+            <table:content-validation table:name="Offset" table:base-cell-address="$Entry.$B$3"
+              table:condition="of:cell-content-is-in-list(OFFSET(Choices;0;0;3;1))"/>
+            """ : "";
+        var offsetCell = sharedWithOffset ? """<table:table-cell table:content-validation-name="Offset"/>""" : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="PermitBlank" table:base-cell-address="$Entry.$B$3"
+                table:allow-empty-cell="true" table:condition="of:cell-content-is-in-list(Choices)"/>
+              <table:content-validation table:name="RejectBlank" table:base-cell-address="$Entry.$B$3"
+                table:allow-empty-cell="false" table:condition="of:cell-content-is-in-list(Choices)"/>
+              {{offsetRule}}
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row table:number-rows-repeated="2"><table:table-cell/></table:table-row>
+              <table:table-row>
+                <table:table-cell office:value-type="string"><text:p>apple</text:p></table:table-cell>
+                <table:table-cell table:content-validation-name="PermitBlank"/>
+                <table:table-cell table:content-validation-name="RejectBlank"/>
+                {{offsetCell}}
+              </table:table-row>
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:table-row><table:table-cell office:value-type="string"><text:p>pear</text:p></table:table-cell></table:table-row>
+              <table:table-row table:number-rows-repeated="2"><table:table-cell/></table:table-row>
+              <table:table-row>
+                <table:table-cell office:value-type="string"><text:p>plum</text:p></table:table-cell>
+                <table:table-cell table:content-validation-name="PermitBlank"/>
+                <table:table-cell table:content-validation-name="RejectBlank"/>
+              </table:table-row>
+            </table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:base-cell-address="$Entry.$B$3" table:cell-range-address="$Entry.$A3:$Entry.$A5"/>
+              <table:named-range table:name="Unused" table:base-cell-address="$Entry.$B$3" table:cell-range-address="$Entry.$A3:$Entry.$A5"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+            var names = book.Descendants(S + "definedName").ToArray();
+            var original = Assert.Single(names, n => (string?)n.Attribute("name") == "Choices");
+            var caller = sharedWithOffset ? """ROW(INDIRECT("RC",FALSE()))""" : "ROW('Entry'!$A1)";
+            const string grid = "'Entry'!$A$1:$XFD$1048576";
+            Assert.Equal($"INDEX({grid},{caller},1):INDEX({grid},IF({caller}+2>1048576,1048577,{caller}+2),1)", original.Value);
+            Assert.Null(original.Attribute("localSheetId"));
+            Assert.Contains("ROW(!$A1)", Assert.Single(names, n => (string?)n.Attribute("name") == "Unused").Value, StringComparison.Ordinal);
+            var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
+            foreach (var address in new[] { "B3", "C3", "B8", "C8" })
+            {
+                var rule = Assert.Single(rules, n => (string?)n.Attribute("sqref") == address);
+                var formula = rule.Element(S + "formula1")?.Value;
+                var alias = Assert.Single(names, n => "'Entry'!" + (string?)n.Attribute("name") == formula);
+                Assert.Equal("0", (string?)alias.Attribute("localSheetId"));
+                Assert.Equal("Choices", alias.Value);
+                Assert.Equal(address.StartsWith('B') ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+            }
+            if (sharedWithOffset)
+            {
+                var rule = Assert.Single(rules, n => (string?)n.Attribute("sqref") == "D3");
+                var formula = rule.Element(S + "formula1")?.Value;
+                var source = Assert.Single(names, n => "'Entry'!" + (string?)n.Attribute("name") == formula);
+                Assert.Contains("OFFSET(", source.Value, StringComparison.Ordinal);
+                Assert.Single(names, n => n.Value == "Choices"
+                    && source.Value.Contains("'Entry'!" + (string?)n.Attribute("name"), StringComparison.Ordinal));
+            }
+        });
+    }
+
+    [Theory]
     [InlineData("INDEX([.$A$1:.$B$3];0;IF([.$E$1]>0;1;2))", "INDEX(")]
     [InlineData("INDEX([.$A$1:.$B$3];CHOOSE([.$E$1];1;2);0)", "INDEX(")]
     [InlineData("( IF(TRUE();INDEX([.$A$1:.$B$3];2;0);OFFSET([.$A$1:.$A$3];0;0)) )", "(IF(")]
