@@ -62,6 +62,9 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public string? Basis { get; set; } = basis;
     public bool Scoped { get; } = scoped;
     public ValidationFormulaKind Kind { get; } = kind;
+    public bool IsDirectSingleCellList => Kind == ValidationFormulaKind.ListReference
+        && (ListRange is { UsesRangeSyntax: false }
+            || PendingExpression is { } source && OpenFormula.IsSingleDeferredValidationCell(source));
     public bool? PredicateAllowEmpty { get; } = predicateAllowEmpty;
     public ReferencedValidationSource? Parent { get; set; }
     public ReferencedValidationSource? SharedOffsetSource { get; set; }
@@ -673,6 +676,20 @@ internal sealed partial class OpenFormula
 
     private ValidationListRange ListGeometry(FormulaArea area)
         => new(area.First.FixedSheet ? area.First.Sheet : null, ValidationOffset(area.First, nameBase), ValidationOffset(area.Last, nameBase));
+
+    internal static bool IsSingleDeferredValidationCell(string source)
+    {
+        // A pending direct list has bracketed reference syntax. Check its geometry without
+        // binding the default base before the first source sheet is known.
+        var address = source[1..^1];
+        if (ReferenceSeparator(address, out var split) != ReferenceProblem.None
+            || ParseEndpoint(split < 0 ? address : address[..split]).Address is not { Shape: 0 } first)
+        { return false; }
+        if (split < 0) { return true; }
+        return ParseEndpoint(address[(split + 1)..]).Address is { } last
+            && IsSingleCell(first, last with { Sheet = last.Sheet ?? first.Sheet })
+            && ValidationOffset(first, null) == ValidationOffset(last, null);
+    }
 
     private bool ReducesArea()
     {

@@ -72,7 +72,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var condition = Compile(source, basis, reader, allowEmpty);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
-        if (condition?.Type == "list" && displayList == "sort-ascending")
+        if (condition?.Type == "list" && displayList == "sort-ascending"
+            && condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { IsDirectSingleCellList: true } })
         { context.Unsupported("Sorted validation-list presentation is not mapped; original list order is retained."); }
         xml.CheckAttributes((Table, "name"), (Table, "condition"), (Table, "base-cell-address"),
             (Table, "allow-empty-cell"), (Table, "display-list"));

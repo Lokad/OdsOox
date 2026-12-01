@@ -1414,7 +1414,8 @@ relative row endpoints. The range follows each validated row even on a
 different worksheet from the source, including copies on the binding sheet.
 Editing or renaming the workbook name keeps the list bound to that name.
 
-Sorted dropdowns keep authored order with a warning. Other unsupported rules
+Sorting has no effect on a direct one-cell list, so it retains the live native
+dropdown. Other sorted dropdowns keep authored order with a warning. Unsupported rules
 are omitted with binding diagnostics. Rich messages and macros need loss
 permission. UTF-16 limits are 32 for titles, 255 for prompts and numeric
 operands, 224 for errors and 8,192 for formulas. Adjacent bindings share

@@ -170,6 +170,48 @@ public sealed class SpreadsheetListValidationTests
     }
 
     [Theory]
+    [InlineData("[$Entry.$E$1]", "table:base-cell-address=\"$Entry.$A$1\"")]
+    [InlineData("[.$E$1]", "")]
+    [InlineData("[.E1:.E1]", "table:base-cell-address=\"$Entry.$A$1\"")]
+    [InlineData("[.E1:.E1]", "")]
+    public async Task SortedDirectSingleCellReusesTheNativeList(string expression, string basis)
+    {
+        using var sortedSource = Source("sort-ascending");
+        using var unsortedSource = Source("unsorted");
+        using var sorted = await SpreadsheetFormulaTests.Convert(sortedSource);
+        using var unsorted = await SpreadsheetFormulaTests.Convert(unsortedSource);
+        Assert.Equal(unsorted.ToArray(), sorted.ToArray());
+        await SpreadsheetFormulaTests.Validate(sorted);
+
+        using var zip = new ZipArchive(sorted, ZipArchiveMode.Read, true);
+        var validation = SpreadsheetValidationTests.Single(zip);
+        Assert.Equal("list", (string?)validation.Attribute("type"));
+        Assert.Equal("0", (string?)validation.Attribute("showDropDown"));
+        Assert.Equal(expression.StartsWith("[.E", StringComparison.Ordinal) ? "E1" : "$E$1",
+            validation.Element(S + "formula1")?.Value);
+
+        MemoryStream Source(string mode) => SpreadsheetValidationTests.Source(
+            Rule("of:cell-content-is-in-list(" + expression + ")", basis + " table:display-list=\"" + mode + "\"", ""),
+            "<table:table-row>" + Cell + "</table:table-row>");
+    }
+
+    [Theory]
+    [InlineData("[.$E$1:.$E$6]", "")]
+    [InlineData("[.$E1:.$E$1]", "table:base-cell-address=\"$Entry.$A$1\"")]
+    [InlineData("[.$E1:.$E$1]", "")]
+    [InlineData("[.$E:.$E]", "")]
+    [InlineData("Choices", "")]
+    [InlineData("\"pear\"", "")]
+    public async Task SortedListsWithOtherSourcesRetainThePresentationDiagnostic(string expression, string basis)
+    {
+        var rule = Rule("of:cell-content-is-in-list(" + expression + ")", basis + " table:display-list=\"sort-ascending\"", "");
+        using var input = SpreadsheetValidationTests.Source(rule, "<table:table-row>" + Cell + "</table:table-row>");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("Sorted validation-list presentation is not mapped; original list order is retained.", error.Diagnostic.Message);
+    }
+
+    [Theory]
     [InlineData("cell-content-is-in-list()")]
     [InlineData("cell-content-is-in-list(\"one\",\"two\")")]
     [InlineData("cell-content-is-in-list(One;Two)")]
