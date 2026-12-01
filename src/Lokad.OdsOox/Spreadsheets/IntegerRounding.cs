@@ -8,14 +8,14 @@ internal sealed partial class OpenFormula
 
     private static string ParityResidual(string value) => $"STANDARDIZE({value},2*QUOTIENT({value}/2,1),1)";
 
-    private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude)
-        => BindNonnegativeFloor(scope, stem, magnitude, pointwise: false);
+    private static string BindExactFloor(LetScope scope, string stem, string value)
+        => BindExactFloor(scope, stem, value, pointwise: false);
 
-    private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude, bool pointwise)
+    private static string BindExactFloor(LetScope scope, string stem, string value, bool pointwise)
     {
-        var quotient = scope.Bind(stem + "q", $"QUOTIENT({magnitude},1)");
+        var quotient = scope.Bind(stem + "q", $"QUOTIENT({value},1)");
         // Use STANDARDIZE to recover a small signed difference when the consumer rounds a quotient upward.
-        var difference = $"SIGN(STANDARDIZE({magnitude},{quotient},1))";
+        var difference = $"SIGN(STANDARDIZE({value},{quotient},1))";
         var floor = stem + (pointwise ? "f" : "floor");
         return scope.Bind(floor, pointwise ? $"{quotient}-({difference}<0)" : $"{quotient}+MIN(0,{difference})");
     }
@@ -42,7 +42,7 @@ internal sealed partial class OpenFormula
 
     // The caller has already bounded the magnitude below the decimal approximation limit.
     private static string BindApproximateFloorOfBoundedMagnitude(LetScope scope, string stem, string magnitude)
-        => BindApproximateFloorOfBoundedMagnitude(scope, stem, magnitude, BindNonnegativeFloor(scope, stem, magnitude));
+        => BindApproximateFloorOfBoundedMagnitude(scope, stem, magnitude, BindExactFloor(scope, stem, magnitude));
 
     private static string BindApproximateFloorOfBoundedMagnitude(LetScope scope, string stem, string magnitude, string floor)
     {
@@ -69,7 +69,7 @@ internal sealed partial class OpenFormula
         var bounded = scope.Bind(stem + "b", pointwise
             ? $"IF(SIGN(STANDARDIZE({magnitude},{boundary},1))<0,{magnitude},{boundary})"
             : $"MIN({magnitude},{boundary})");
-        var floor = BindNonnegativeFloor(scope, stem, bounded, pointwise);
+        var floor = BindExactFloor(scope, stem, bounded, pointwise);
         var scale = BindIntegerScale(scope, stem, floor, pointwise);
         return (bounded, floor, scale, BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor, pointwise));
     }

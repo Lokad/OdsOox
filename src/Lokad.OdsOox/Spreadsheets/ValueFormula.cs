@@ -58,29 +58,38 @@ internal sealed partial class OpenFormula
                 var isFormula = address is null ? $"IFERROR(_xlfn.ISFORMULA({item}),FALSE())" : $"_xlfn.ISFORMULA({address})";
                 noText = $"IF({isReference},IF({isFormula},#VALUE!,0),#VALUE!)";
             }
-            var text = parser.Bind("text", $"TRIM(SUBSTITUTE(SUBSTITUTE({item},_xlfn.UNICHAR(160),\" \"),\"−\",\"-\"))");
-            var spacedClock = $"_xlfn.REGEXREPLACE({text},\" *: *\",\":\")";
-            var clockText = parser.Bind("clocktext", $"_xlfn.REGEXREPLACE({spacedClock},\"\\A([+-]?[0-9]+) ([0-9]+:[0-9]+)\\z\",\"$1:$2\")");
-            var isoTime = parser.Bind("iso", TimeTextMatches(clockText, DateValueIso + "T"));
-            var suffix = parser.Bind("suffix", $"IFERROR({ExtractTimeText(clockText, DateValueClock, 0)},\"\")");
-            var separator = parser.Bind("sep", $"FIND(\"T\",UPPER({clockText}))");
-            var date = parser.Bind("date", $"IF({isoTime},LEFT({clockText},{separator}-1),TRIM(LEFT({clockText},LEN({clockText})-LEN({suffix}))))");
-            var (serial, dateSyntax) = BindValueDate(parser, date);
-            var clock = parser.Bind("clock", $"IF({isoTime},MID({clockText},{separator}+1,LEN({clockText})),TRIM({suffix}))");
-            var clockDate = parser.Bind("day", $"IF({date}=\"\",0,{serial})");
-            var (total, validClock) = BindTextDateTime(parser, clock, date, isoTime, clockDate, ClockParse.Value);
-            var calendar = parser.Bind("dateTime", $"IF(OR({isoTime},{clock}<>\"\"),IF({validClock},{total},#VALUE!),{serial})");
+            var text = BindValueText(parser, item);
+            var (calendar, date, calendarSyntax) = BindValueCalendar(parser, text);
             const string forbidden = @"[\x09\x0a\x0d]|(?!\$)\p{Sc}|(?![0-9])\p{Nd}";
             var native = parser.Bind("number", BindValueNumber(parser, text));
             var numericSyntax = TimeTextMatches(text, @"\A[ (]*[+$-]?\$? *[0-9.,]+(?:[Ee][+-]?[0-9]+)? *[%)-]?\z");
             const string unsupportedDate = @"\A(?:[0-9]{1,2}[.-][0-9]{1,2}[.-][0-9]{4}|[0-9]{1,2}/[0-9]{4}|[0-9]{1,2} [A-Za-z]{3,},? [0-9]{4})\z";
             var excel = parser.Bind("result", $"IF(OR({TimeTextMatches(text, forbidden)},{TimeTextMatches(date, unsupportedDate)}),#VALUE!,"
-                + $"IF({numericSyntax},{native},IF(OR({isoTime},{clock}<>\"\",{dateSyntax}),{calendar},IFERROR({calendar},{native}))))");
+                + $"IF({numericSyntax},{native},IF({calendarSyntax},{calendar},IFERROR({calendar},{native}))))");
             var portable = $"IFERROR({excel},IF(ERROR.TYPE({excel})=6,#NUM!,#VALUE!))";
             var selected = calc is null ? portable : $"IF({calc},{CalcValue(item)},{portable})";
             return $"IF(ISERROR({item}),{item},IF(NOT(ISTEXT({item})),{item}*1,"
                 + $"IF({item}=\"\",{noText},IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{selected})))))";
         }
+    }
+
+    private static string BindValueText(LetScope scope, string value)
+        => scope.Bind("text", $"TRIM(SUBSTITUTE(SUBSTITUTE({value},_xlfn.UNICHAR(160),\" \"),\"−\",\"-\"))");
+
+    private (string Serial, string DateText, string CalendarSyntax) BindValueCalendar(LetScope scope, string text)
+    {
+        var spacedClock = $"_xlfn.REGEXREPLACE({text},\" *: *\",\":\")";
+        var clockText = scope.Bind("clocktext", $"_xlfn.REGEXREPLACE({spacedClock},\"\\A([+-]?[0-9]+) ([0-9]+:[0-9]+)\\z\",\"$1:$2\")");
+        var isoTime = scope.Bind("iso", TimeTextMatches(clockText, DateValueIso + "T"));
+        var suffix = scope.Bind("suffix", $"IFERROR({ExtractTimeText(clockText, DateValueClock, 0)},\"\")");
+        var separator = scope.Bind("sep", $"FIND(\"T\",UPPER({clockText}))");
+        var date = scope.Bind("date", $"IF({isoTime},LEFT({clockText},{separator}-1),TRIM(LEFT({clockText},LEN({clockText})-LEN({suffix}))))");
+        var (serial, dateSyntax) = BindValueDate(scope, date);
+        var clock = scope.Bind("clock", $"IF({isoTime},MID({clockText},{separator}+1,LEN({clockText})),TRIM({suffix}))");
+        var clockDate = scope.Bind("day", $"IF({date}=\"\",0,{serial})");
+        var (total, validClock) = BindTextDateTime(scope, clock, date, isoTime, clockDate, ClockParse.Value);
+        var calendar = scope.Bind("dateTime", $"IF(OR({isoTime},{clock}<>\"\"),IF({validClock},{total},#VALUE!),{serial})");
+        return (calendar, date, $"OR({isoTime},{clock}<>\"\",{dateSyntax})");
     }
 
     private string CalcValue(string text)

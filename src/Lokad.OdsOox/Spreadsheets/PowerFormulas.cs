@@ -160,7 +160,7 @@ internal sealed partial class OpenFormula
             var inverse = Bind("v", $"IF({invertible},1/{absoluteExponent},0)");
             var nearest = Bind("n", $"{inverse}+0.5");
             var bounded = Bind("b", $"IF({ComparePowerNumbers(nearest, Binary64IntegralLimit)}<0,{nearest},{Binary64IntegralLimit})");
-            var floor = BindNonnegativeFloor(scope, "r", bounded, pointwise: true);
+            var floor = BindExactFloor(scope, "r", bounded, pointwise: true);
             var root = Bind("r", $"IF({ComparePowerNumbers(nearest, Binary64IntegralLimit)}>=0,{nearest},{floor})");
             var reciprocal = Bind("t", $"IF({root}=0,1,1/{root})");
             var smaller = Bind("s", $"IF({invertible},IF({absoluteExponent}<{reciprocal},{absoluteExponent},{reciprocal}),1)");

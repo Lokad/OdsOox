@@ -468,6 +468,12 @@ both slash orders with two or four year digits, `yy`, `yyyy`, `mmm`, `mmmm`,
 functions. Names and separators follow the editor locale. Arbitrary format
 text and other format codes require loss permission.
 
+Clock formats use hours, minutes, seconds, AM/PM and up to nine fractional
+second digits. Standalone brackets such as `[hh]:mm:ss` display signed
+elapsed time and return `#FMT` text above 4,294,967,295 seconds. A complete
+date can prefix the clock with a space or a quoted or escaped `T`.
+Brackets around clock fields stay visible in combined date-time formats.
+
 Mixed fractions such as `# ?/?` use one to three `?` positions on each side
 of the slash. Fixed denominators such as `# ?/16` accept integers 1–9999
 without leading zeros. The result retains Calc's padding, rounding and

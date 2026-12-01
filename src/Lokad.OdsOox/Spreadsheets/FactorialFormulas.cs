@@ -20,7 +20,7 @@ internal sealed partial class OpenFormula
         // Both functions have errored by 301. Bounding the magnitude keeps the
         // rounding arithmetic finite even for the largest admissible cell values.
         scope.Bind("arg", $"MIN(301,ABS({value}))");
-        var floor = BindNonnegativeFloor(scope, "", magnitude);
+        var floor = BindExactFloor(scope, "", magnitude);
         // Calc rounds to 15 significant decimal digits before truncating. In
         // this bounded domain, a value can only cross the next integer. Compare
         // with the exact scaled half-integer without a rounded subtraction.

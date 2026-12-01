@@ -112,6 +112,22 @@ public sealed class TextFormulaScopeTests
     }
 
     [Fact]
+    public async Task ClockAndElapsedTextChoicesShareDateTimeParsing()
+    {
+        const string authored = """of:=TEXT([.B1];IF([.D1];"hh:mm:ss.000";"[HH]:MM:SS"))""";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(authored, "string", "saved time"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var emitted = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.Equal(4, emitted.Split("_xlfn.REGEXEXTRACT(", StringSplitOptions.None).Length);
+            Assert.Contains("4294967295", emitted, StringComparison.Ordinal);
+            Assert.Contains("\"hh:mm:ss.000\"", emitted, StringComparison.Ordinal);
+            Assert.Equal("saved time", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
+
+    [Fact]
     public async Task TextJoinComposesItsDelimiterAndFlagAlongsideARange()
     {
         const string authored = "COM.MICROSOFT.TEXTJOIN(LEFT(IF([.B1]>3;\"🍑x\";\"😀y\");1);IF([.B1]>3;TRUE();FALSE());[.C1:.D2];\"\")";

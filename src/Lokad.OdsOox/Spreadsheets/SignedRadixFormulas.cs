@@ -135,7 +135,7 @@ internal sealed partial class OpenFormula
                 var coerced = BindSignedRadixNumber(scope, "p.", widthValue, null, pointwise: false);
                 var valid = $"(SIGN(STANDARDIZE({coerced},1,1))>=0)*(SIGN(STANDARDIZE({coerced},11,1))<0)";
                 var positive = scope.Bind("valid", $"IFERROR({valid},FALSE())");
-                width = BindNonnegativeFloor(scope, "wq.", $"IF({positive},{coerced},0)");
+                width = BindExactFloor(scope, "wq.", $"IF({positive},{coerced},0)");
                 invalidWidth = $"+NOT({positive}+{omitted})";
             }
             var outside = $"({value}<-({radix}^10/2))+({value}>={radix}^10/2)";

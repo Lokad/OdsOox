@@ -45,7 +45,7 @@ internal sealed partial class OpenFormula
         var bounded = scope.Bind(stem + "bound", pointwise
             ? $"IF({Difference(magnitude, integerLimit)}<0,{magnitude},{integerLimit})"
             : $"MIN({magnitude},{integerLimit})");
-        var floor = BindNonnegativeFloor(scope, stem + "n", bounded, pointwise);
+        var floor = BindExactFloor(scope, stem + "n", bounded, pointwise);
         var quotient = scope.Bind(stem + "blocks", $"QUOTIENT({bounded},{chunk})");
         var remainderSign = Difference(bounded, $"{quotient}*{chunk}");
         var leading = scope.Bind(stem + "lead", pointwise ? $"{quotient}-({remainderSign}<0)" : $"{quotient}+MIN(0,{remainderSign})");

@@ -9,7 +9,7 @@ internal sealed partial class OpenFormula
     private static TextFractionInput BindTextFractionInput(LetScope scope, string number)
     {
         var magnitude = scope.Bind("magnitude", $"ABS({number})");
-        var integer = BindNonnegativeFloor(scope, "whole", magnitude);
+        var integer = BindExactFloor(scope, "whole", magnitude);
         var fraction = scope.Bind("fraction", $"STANDARDIZE({magnitude},{integer},1)");
         return new(number, integer, fraction);
     }
@@ -27,7 +27,7 @@ internal sealed partial class OpenFormula
         {
             denominator = denominatorPicture;
             var scaled = scope.Bind("scaled", $"{fraction}*{denominator}");
-            var floor = BindNonnegativeFloor(scope, "numerator", scaled);
+            var floor = BindExactFloor(scope, "numerator", scaled);
             // Compare the distances to the two adjacent fractions. Ties keep the lower one.
             var below = $"STANDARDIZE({fraction},{floor}/{denominator},1)";
             var above = $"STANDARDIZE(({floor}+1)/{denominator},{fraction},1)";

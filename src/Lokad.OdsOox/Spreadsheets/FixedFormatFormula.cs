@@ -25,7 +25,7 @@ internal sealed partial class OpenFormula
         // Round the scaled binary64 input before giving it to Excel's formatter.
         var shifted = scope.Bind("shift", $"ABS({value})*{factor}+0.5");
         var bounded = scope.Bind("bound", $"MIN({shifted},POWER(2,53))");
-        var floor = BindNonnegativeFloor(scope, "r", bounded, pointwise: false);
+        var floor = BindExactFloor(scope, "r", bounded, pointwise: false);
         var rounded = $"SIGN({value})*IF({shifted}>POWER(2,53),{shifted},{floor})/{factor}";
         var formatted = $"FIXED({rounded},MAX(0,{places}),{omitSeparators}<>0)";
         var result = $"IF(ISERROR({omitSeparators}),{omitSeparators},IF(ISERROR({digits}),{digits},"

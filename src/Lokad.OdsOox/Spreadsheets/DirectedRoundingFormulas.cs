@@ -33,7 +33,7 @@ internal sealed partial class OpenFormula
         // Preserve positive ratios close to zero. The approximation's scale is bounded at 0.1.
         scope.Bind("apx", $"IF({ratio}<0.1,{ratio},{decimalRatio})");
         scope.Bind("bound", $"MIN({approximated},{Binary64IntegralLimit})");
-        var floor = BindNonnegativeFloor(scope, "", bounded);
+        var floor = BindExactFloor(scope, "", bounded);
         var reverse = legacy ? $"AND({number}<0,{significance}>0)" : $"AND({number}<0,{mode}=0)";
         var awayFromZero = ceiling ? $"NOT({reverse})" : reverse;
         var increment = $"IF(AND({awayFromZero},SIGN(STANDARDIZE({bounded},{floor},1))>0),1,0)";

@@ -40,7 +40,7 @@ internal sealed partial class OpenFormula
         string Floor(string stem, string value)
         {
             var bounded = BoundForFloor(stem, value);
-            var truncated = BindNonnegativeFloor(scope, stem, bounded, pointwise: true);
+            var truncated = BindExactFloor(scope, stem, bounded, pointwise: true);
             return Bind(stem + "i", $"IF({Compare(value, Binary64IntegralLimit)}>=0,{value},{truncated})");
         }
 

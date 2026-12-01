@@ -97,7 +97,7 @@ internal sealed partial class OpenFormula
             else { rawStart = BindCalcScalarOperand(scope, "s.", arguments[2]); }
             var converted = scope.Bind("start", BindCalcScalarCoercion(scope, "s.", rawStart));
             var bounded = scope.Bind("bounded", $"IFERROR(IF(({converted}<0)+({converted}>=32768),0,{converted}),0)");
-            position = BindNonnegativeFloor(scope, "s.", bounded, pointwise);
+            position = BindExactFloor(scope, "s.", bounded, pointwise);
             startError = converted;
         }
 

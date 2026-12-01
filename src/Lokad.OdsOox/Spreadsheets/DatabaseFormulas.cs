@@ -231,7 +231,7 @@ internal sealed partial class OpenFormula
                         : scope.Bind("isReference", $"IFERROR({referenceTest},FALSE())");
                     var number = scope.Bind("fieldNumber", $"IFERROR({selector}*1,0)");
                     var magnitude = scope.Bind("boundedField", $"MAX(0,MIN({number},{Dimension(SheetGeometry.MaxColumns + 1)}))");
-                    var truncated = BindNonnegativeFloor(scope, "field", magnitude);
+                    var truncated = BindExactFloor(scope, "field", magnitude);
                     var approximate = reference == "TRUE()" ? truncated
                         : BindApproximateFloorOfBoundedMagnitude(scope, "field", magnitude, truncated);
                     var ordinal = reference == "TRUE()" ? truncated : reference == "FALSE()" ? approximate : $"IF({reference},{truncated},{approximate})";

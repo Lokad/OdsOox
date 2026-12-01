@@ -35,7 +35,7 @@ internal sealed partial class OpenFormula
             floorInput = BindRoundingApproximation(scope, "b", shifted, pointwise: false);
         }
         scope.Bind("bounded", $"MIN({floorInput},{Binary64IntegralLimit})");
-        var floor = BindNonnegativeFloor(scope, "final", bounded);
+        var floor = BindExactFloor(scope, "final", bounded);
         scope.Bind("rounded", $"IF(SIGN(STANDARDIZE({approximated},{Binary64IntegralLimit},1))>=0,{approximated},{floor})");
 
         var zeroDivisor = roundToMultiple ? "0" : "#VALUE!";
@@ -99,7 +99,7 @@ internal sealed partial class OpenFormula
         var bounded = Bind("bounded", "b", pointwise
             ? $"IF(SIGN(STANDARDIZE({magnitude},{DecimalApproximationLimit},1))<0,{magnitude},{DecimalApproximationLimit})"
             : $"MIN({magnitude},{DecimalApproximationLimit})");
-        var floor = BindNonnegativeFloor(scope, stem, bounded, pointwise);
+        var floor = BindExactFloor(scope, stem, bounded, pointwise);
         var skip = BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor, pointwise);
 
         // Quotients below 0.1 round to zero. Keeping the scale bounded also avoids LOG10(0).
@@ -109,7 +109,7 @@ internal sealed partial class OpenFormula
         var correction = $"IF(SIGN(STANDARDIZE({positive},POWER(10,{exponent}),1))<0,1,0)";
         var scale = Bind("scale", "s", $"POWER(10,14-{exponent}+{correction})");
         var scaled = Bind("scaled", "t", $"{bounded}*{scale}");
-        var scaledFloor = BindNonnegativeFloor(scope, stem + "s", scaled, pointwise);
+        var scaledFloor = BindExactFloor(scope, stem + "s", scaled, pointwise);
         var roundUp = $"IF(SIGN(STANDARDIZE({scaled},{scaledFloor}+0.5,1))>=0,1,0)";
         return Bind("apx", "a", $"IF({skip},{magnitude},({scaledFloor}+{roundUp})/{scale})");
 

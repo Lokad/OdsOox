@@ -485,7 +485,7 @@ internal sealed partial class OpenFormula
     {
         // Above the signed row width, only the sign and overflow are relevant.
         var magnitude = scope.Bind("ordinalMagnitude", $"IF(ABS({number})>2147483649,2147483649,ABS({number}))");
-        var floor = BindNonnegativeFloor(scope, "ordinal", magnitude, pointwise: true);
+        var floor = BindExactFloor(scope, "ordinal", magnitude, pointwise: true);
         var scale = BindIntegerScale(scope, "ordinal", floor, pointwise: true);
         return scope.Bind("positions", $"SIGN({number})*({floor}+{RoundAcrossInteger(magnitude, floor, scale)})");
     }

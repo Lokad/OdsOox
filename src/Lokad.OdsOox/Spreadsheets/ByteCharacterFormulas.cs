@@ -27,7 +27,7 @@ internal sealed partial class OpenFormula
         var number = BindSignedRadixNumber(scope, "n.", normalized, reference, pointwise: false);
         var outside = scope.Bind("outside", $"OR({number}<0,SIGN(STANDARDIZE({number},256,1))>=0)");
         var bounded = scope.Bind("bounded", $"IF({outside},0,{number})");
-        var index = BindNonnegativeFloor(scope, "b.", bounded);
+        var index = BindExactFloor(scope, "b.", bounded);
         // The pinned Calc profile decodes a single byte as UTF-8.
         const string nul = """_xlfn.REGEXREPLACE("x","x","\x{0}")""";
         var character = $"IF({index}=0,{nul},_xlfn.UNICHAR(IF({index}<128,{index},65533)))";

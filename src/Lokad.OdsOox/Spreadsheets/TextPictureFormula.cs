@@ -19,7 +19,7 @@ internal sealed partial class OpenFormula
     private static readonly Regex TextFractionPicture = new(
         @"\A# (\?{1,3})/(\?{1,3}|[1-9][0-9]{0,3})\z", TextPictureOptions);
 
-    private readonly record struct TextPicturePlan(string Excel, string? Calendar, Match Fraction);
+    private readonly record struct TextPicturePlan(string Excel, string? Calendar, Match Fraction, TextClockPicture? Clock);
     private readonly record struct TextCalendarInput(string Number, string Serial, string Shifted);
     private readonly record struct TextCalendarFields(string Year, string Month, string Day);
 
@@ -52,7 +52,7 @@ internal sealed partial class OpenFormula
         usesGeneratedText = true;
         var prefix = CalendarPrefix(call, TextPictureBindingPrefix, nested: true);
         var counter = 0;
-        var scope = !choices.Literal || plans[0].Fraction.Success ? new LetScope(prefix, nested: true, Allocate)
+        var scope = !choices.Literal || plans[0].Fraction.Success || plans[0].Clock is not null ? new LetScope(prefix, nested: true, Allocate)
             : new LetScope(prefix, nested: true);
         var valueProgram = choices.Literal ? null : GeneratedLetOperand(valueArgument);
         var reference = valueProgram is { Negative: false } ? valueProgram.Value.Program.ReferenceResult : null;
@@ -72,6 +72,10 @@ internal sealed partial class OpenFormula
         TextCalendarInput? calendar = null;
         TextCalendarFields? fields = null;
         TextFractionInput? fraction = null;
+        TextClockSeconds? clock = null;
+        TextCombinedClock? combined = null;
+        string? duration = null;
+        var hasClock = plans.Any(static plan => plan.Clock is not null);
         string? calc = null;
         string expression;
         if (choices.Literal)
@@ -114,11 +118,28 @@ internal sealed partial class OpenFormula
         return result;
 
         string Allocate() => prefix + XlsxWriter.ColumnName(++counter);
-        string Number() => number ??= numeric && !choices.Literal ? value : BindTextPictureNumber(scope, value);
+        string Number() => number ??= numeric && (!choices.Literal || hasClock) ? value
+            : hasClock ? BindTextClockNumber(scope, value) : BindTextPictureNumber(scope, value);
 
         string Render(TextPicturePlan plan, string? unselected)
         {
             var fallback = $"TEXT({value},{WorkbookFormulaString(plan.Excel)})";
+            if (plan.Clock is { } time)
+            {
+                var serial = Number();
+                if (time.Date is { } datePicture)
+                {
+                    return FormatCombinedTextClock(scope, serial, combined ??= BindCombinedTextClock(scope, serial),
+                        time, datePicture, fallback);
+                }
+                if (time.IsElapsed)
+                {
+                    // This day cap is above Calc's unsigned 32-bit seconds range.
+                    duration ??= scope.Bind("duration", $"MIN(ABS({serial}),49711)*{SecondsPerDay}");
+                    return FormatElapsedTextClock(scope, serial, duration, time, fallback);
+                }
+                return FormatTextClock(scope, serial, clock ??= BindClockSeconds(scope, serial, "clock"), time, fallback);
+            }
             if (plan.Calendar is { } date)
             {
                 var input = calendar ??= BindTextCalendar(scope, Number());
@@ -137,19 +158,21 @@ internal sealed partial class OpenFormula
     {
         plan = default;
         var date = picture.ToLowerInvariant();
-        var calendar = date is "yyyy-mm-dd" or "yyyy/mm/dd" or "mm/dd/yyyy" or "dd/mm/yyyy" or "dd.mm.yyyy"
-            or "mm/dd/yy" or "dd/mm/yy" or "yyyy" or "yy" or "mmm" or "mmmm" or "ddd" or "dddd" or "nnnn";
+        var calendar = IsTextCalendarPicture(date);
+        var clock = ParseTextClockPicture(picture, date);
         var fraction = TextFractionPicture.Match(picture);
         var excelPicture = picture;
         if (calendar && !DateCalendarSupported)
         { return "Calendar TEXT formats require the default epoch and a qualified two-digit year window."; }
+        if (clock is { } time && (time.Date is not null || !numeric) && !DateCalendarSupported)
+        { return "Clock TEXT date formats and editable inputs require the default epoch and a qualified two-digit year window."; }
         if (fraction.Success && !numeric && !DateCalendarSupported)
         { return "Editable fraction TEXT inputs require the default epoch and a qualified two-digit year window for date text."; }
-        if (!calendar && !fraction.Success && date != "general"
+        if (!calendar && clock is null && !fraction.Success && date != "general"
             && date is not "\"@\"@" && !TextNumberPicture.IsMatch(picture))
         {
             if (!TextConditionalPicture.IsMatch(picture))
-            { return "The literal TEXT format is outside the supported number and calendar syntax."; }
+            { return "The literal TEXT format is outside the supported number, calendar and clock syntax."; }
             if (picture.StartsWith("[<-", StringComparison.Ordinal))
             {
                 // Calc retains the sign below a negative threshold. Both
@@ -158,9 +181,13 @@ internal sealed partial class OpenFormula
             }
         }
 
-        plan = new(excelPicture, calendar ? date : null, fraction);
+        plan = new(excelPicture, calendar ? date : null, fraction, clock);
         return null;
     }
+
+    private static bool IsTextCalendarPicture(string picture)
+        => picture is "yyyy-mm-dd" or "yyyy/mm/dd" or "mm/dd/yyyy" or "dd/mm/yyyy" or "dd.mm.yyyy"
+            or "mm/dd/yy" or "dd/mm/yy" or "yyyy" or "yy" or "mmm" or "mmmm" or "ddd" or "dddd" or "nnnn";
 
     private static TextCalendarInput BindTextCalendar(LetScope scope, string number)
     {
@@ -171,6 +198,9 @@ internal sealed partial class OpenFormula
     }
 
     private static TextCalendarFields BindTextCalendarFields(LetScope scope, TextCalendarInput input)
+        => BindTextCalendarFields(scope, input, $"YEAR({input.Shifted})-IF({input.Serial}<61,2000,0)");
+
+    private static TextCalendarFields BindTextCalendarFields(LetScope scope, TextCalendarInput input, string gregorianYear)
     {
         var (_, serial, shifted) = input;
         var historic = $"{serial}<{MinDateSerial}";
@@ -181,7 +211,7 @@ internal sealed partial class OpenFormula
         var rest = scope.Bind("rest", $"{julian}-INT(1461*{cycle}/4)");
         var march = scope.Bind("march", $"INT((5*{rest}+2)/153)");
         var offset = scope.Bind("offset", $"INT({march}/10)");
-        var year = scope.Bind("outyear", $"IF({historic},{cycle}-4800+{offset},YEAR({shifted})-IF({serial}<61,2000,0))");
+        var year = scope.Bind("outyear", $"IF({historic},{cycle}-4800+{offset},{gregorianYear})");
         var month = scope.Bind("outmonth", $"IF({historic},{march}+3-12*{offset},MONTH({shifted}))");
         var day = scope.Bind("outday", $"IF({historic},{rest}-INT((153*{march}+2)/5)+1,DAY({shifted}))");
         return new(year, month, day);
@@ -195,13 +225,18 @@ internal sealed partial class OpenFormula
     }
 
     private static string FormatTextCalendar(TextCalendarInput input, TextCalendarFields fields, string picture, string fallback)
+        => BoundTextCalendar(input, RenderTextDate(fields, picture, signedYear: false), fallback);
+
+    private static string RenderTextDate(TextCalendarFields fields, string picture, bool signedYear)
     {
         var (year, month, day) = fields;
-        var shortYear = $"IF({year}<100,{year}&\"\",TEXT(MOD({year},100),\"00\"))";
+        var yearMagnitude = signedYear ? $"ABS({year})" : year;
+        var shortYear = $"IF({yearMagnitude}<100,{yearMagnitude}&\"\",TEXT(MOD({yearMagnitude},100),\"00\"))";
+        if (signedYear) { shortYear = $"IF({year}<0,\"-\",\"\")&{shortYear}"; }
         var fullYear = $"TEXT({year},\"0000\")";
         var mm = $"TEXT({month},\"00\")";
         var dd = $"TEXT({day},\"00\")";
-        var rendered = picture switch
+        return picture switch
         {
             "yyyy" => fullYear,
             "yy" => shortYear,
@@ -215,7 +250,6 @@ internal sealed partial class OpenFormula
             "dd/mm/yy" => $"{dd}&\"/\"&{mm}&\"/\"&{shortYear}",
             _ => throw new InvalidOperationException("The TEXT calendar format was not classified.")
         };
-        return BoundTextCalendar(input, rendered, fallback);
     }
 
     private static string BoundTextCalendar(TextCalendarInput input, string rendered, string fallback)
