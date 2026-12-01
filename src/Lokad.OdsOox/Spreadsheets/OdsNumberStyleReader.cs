@@ -525,26 +525,26 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         else
         {
-            const int maximumCalcDenominatorWidth = 8;
+            const string maximumCalcDenominator = "99999999";
             var width = maximumDigits.Length;
             var overpadded = denominator > width;
             if (maximumValue is null && numeratorValue is not null && denominatorValue is not null
-                && denominator <= maximumCalcDenominatorWidth)
+                && denominator <= maximumCalcDenominator.Length)
             {
                 // Calc derives this picture only when both digit minima were authored, including zero.
                 width = Math.Max(1, denominator);
-                var fallbackMaximum = "99999999".AsSpan(0, width);
+                var fallbackMaximum = maximumCalcDenominator.AsSpan(0, width);
                 context.Unsupported($"A variable fraction with explicit digit minima has no maximum denominator. This fraction allows denominators through {fallbackMaximum} in lossy mode.");
             }
             else if (maximumValue is null || maximumDigits.IndexOfAnyExcept('9') >= 0)
             {
-                if (width is < 1 or > 3)
+                if (width < 1 || width > maximumCalcDenominator.Length)
                 {
                     context.Unsupported("Variable fractions require an explicit maximum denominator of 9, 99, 999 or another all-nine integer; this fraction uses General in lossy mode.");
                     return "General";
                 }
 
-                var widenedMaximum = "999".AsSpan(0, width);
+                var widenedMaximum = maximumCalcDenominator.AsSpan(0, width);
                 context.Unsupported(overpadded
                     ? $"Fraction denominator padding of {denominator} exceeds the width of maximum denominator {maximumDigits}. In lossy mode, the padding is limited to {width}, and the fraction allows denominators through {widenedMaximum}."
                     : $"A maximum fraction denominator of {maximumDigits} has no exact native picture. This fraction allows denominators through {widenedMaximum} in lossy mode.");
@@ -553,7 +553,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else if (overpadded)
             {
                 // Calc retains its active fraction picture through eight denominator digits.
-                if (width > maximumCalcDenominatorWidth)
+                if (width > maximumCalcDenominator.Length)
                 {
                     context.Unsupported("Fraction denominator padding wider than its maximum has no qualified native picture; this fraction uses General in lossy mode.");
                     return "General";

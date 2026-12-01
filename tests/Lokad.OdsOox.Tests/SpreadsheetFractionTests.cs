@@ -62,8 +62,7 @@ public sealed class SpreadsheetFractionTests
     [InlineData("number:min-denominator-digits=\"2\"", "General")]
     [InlineData("number:min-numerator-digits=\"1\"", "General")]
     [InlineData("number:min-numerator-digits=\"30\" number:min-denominator-digits=\"9\"", "General")]
-    [InlineData("number:max-denominator-value=\"1000\"", "General")]
-    [InlineData("number:max-denominator-value=\"9998\" number:min-denominator-digits=\"5\"", "General")]
+    [InlineData("number:max-denominator-value=\"999999998\" number:min-denominator-digits=\"9\"", "General")]
     [InlineData("number:max-denominator-value=\"999999999\" number:min-denominator-digits=\"10\"", "General")]
     [InlineData("number:denominator-value=\"8\" number:min-denominator-digits=\"2\"", "?/8")]
     public async Task UnmappedChoicesRequireLossPermissionWithoutChangingNumericContent(string attributes, string expected)
@@ -92,6 +91,12 @@ public sealed class SpreadsheetFractionTests
         => AssertWidenedFractionFallback(maximum, widened, minima, picture);
 
     [Theory]
+    [InlineData("1000", "9999", "", "?/####")]
+    [InlineData("99999998", "99999999", "number:min-integer-digits=\"0\" number:min-denominator-digits=\"8\"", "# ?/????????")]
+    public Task FourThroughEightDigitLimitsUseTheCorrespondingNativeWidthWithLossPermission(string maximum, string widened, string minima, string picture)
+        => AssertWidenedFractionFallback(maximum, widened, minima, picture);
+
+    [Theory]
     [InlineData("number:min-numerator-digits=\"0\" number:min-denominator-digits=\"0\"", "9", "#/#")]
     [InlineData("number:min-integer-digits=\"0\" number:min-numerator-digits=\"1\" number:min-denominator-digits=\"2\"", "99", "# ?/??")]
     [InlineData("number:min-numerator-digits=\"2\" number:min-denominator-digits=\"3\"", "999", "??/???")]
@@ -112,6 +117,7 @@ public sealed class SpreadsheetFractionTests
     [InlineData("998", "999", 4, 3, "", "?/???")]
     [InlineData("9999", "9999", 5, 4, "number:min-integer-digits=\"0\"", "# ?/????")]
     [InlineData("99999999", "99999999", 30, 8, "", "?/????????")]
+    [InlineData("31415926", "99999999", 30, 8, "", "?/????????")]
     public Task ExcessVariableDenominatorPaddingClampsWithLossPermission(string maximum, string nativeMaximum, int padding, int width, string minima, string picture)
     {
         var correction = maximum == nativeMaximum ? $"limited to {width}." : $"limited to {width}, and the fraction allows denominators through {nativeMaximum}.";

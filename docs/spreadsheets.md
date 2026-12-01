@@ -138,11 +138,10 @@ uses the lower end of Excel's documented range across language versions.
 Fraction number styles retain fixed denominators 1–32,768 or explicit variable maxima 9, 99, 999,
 up to 30 all-nine digits. Numerator/denominator alignment, integer padding and grouping remain
 independent. Missing `min-integer-digits` selects an improper fraction; explicit zero keeps an
-optional whole part. Explicit maxima 1–8, 10–98 and 100–998 use native pictures allowing
-denominators through 9, 99 and 999, respectively, with loss permission and a warning.
-With loss permission, all-nine maxima through eight digits and other explicit maxima through
-three digits clip excess denominator padding to the native width. The warning records the
-reduced padding and any widened maximum. When the maximum is omitted, explicit numerator minima
+optional whole part. With loss permission, explicit non-all-nine maxima through eight digits
+use the all-nine bound of the same width. With the same permission, explicit maxima through
+eight digits clip excess denominator padding to the native width. One warning records any
+widened maximum and clipped padding. When the maximum is omitted, explicit numerator minima
 0–30 and denominator minima 0–8 use a finite picture with loss permission. A denominator minimum
 of zero keeps one optional slot. The warning records the chosen all-nine maximum, from 9 to 99,999,999.
 Other unspecified or unsupported maxima and excess padding outside these profiles use General
