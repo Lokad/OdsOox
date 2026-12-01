@@ -64,19 +64,19 @@ XML whitespace is accepted. Malformed or duplicate settings fail.
 
 ### Printing and refresh
 
-| Setting | DOCX behavior |
-| --- | --- |
-| `GutterAtTop` | Moves declared gutters to the top. Omitted widths stay zero. |
-| `PrinterIndependentLayout` | `disabled` uses printer metrics. `high-resolution` uses device-independent layout. `low-resolution` retains device independence with a virtual-printer resolution warning. |
-| Printer defaults | Accept empty `PrinterName`, `PrinterSetup`, `PrintFaxName`, enabled `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages`, `PrintRightPages` and disabled `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect`, `PrintProspectRTL`. Other values require loss permission. |
-| `PrintDrawings`, `PrintGraphics` | Last declaration wins. `true` accepts native printing preferences. `false` requires loss permission and keeps editable objects. |
-| `PrintAnnotationMode` | Accepts 0–3 without comments. Other values or retained comments require loss permission. Word controls markup printing. |
-| `PrintHiddenText` | `false` accepts Word's default. `true` requires loss permission with hidden-text styles or fields. Supported hidden content stays editable. |
-| `PrintEmptyPages` | `true` uses native printing. `false` requires loss permission with numbered page restarts that can insert blanks or with left/right-only layouts. Authored blanks remain printable. |
-| `PrintBlackFonts`, `PrintControls`, `PrintTextPlaceholder` | Accept defaults (`false`, `true`, `false`). Forced black printing always requires loss permission. Opposite control or placeholder flags require it when the corresponding content occurs. Form controls and text placeholders also require loss permission. |
-| `ContinuousEndnotes` | `true` uses native continuous flow. `false` requires loss permission with endnotes, which stay editable in the native flow. |
-| `FieldAutoUpdate` | Manual refresh preserves caches of body text bookmark references, simple variables, sequences and sequence-value references. Automatic editing refresh, secondary stories and manual refresh mixed with live pagination or metadata fields require loss permission. Inactive without refresh-dependent fields. |
-| `ChartAutoUpdate`, `LinkUpdateMode` | Chart refresh is inactive without charts. Writer charts require loss permission and keep supported previews. `LinkUpdateMode` accepts 0–3. Writer imports using its editor profile. Linked sections require loss permission and retain their caches. |
+| Setting | DOCX behavior | Cases requiring loss permission |
+| --- | --- | --- |
+| `GutterAtTop` | Moves declared gutters to the top. Omitted widths stay zero. |  |
+| `PrinterIndependentLayout` | `disabled` uses printer metrics. `high-resolution` uses device-independent layout. | `low-resolution` keeps device independence with a virtual-printer resolution warning. |
+| Printer defaults | Accepts empty `PrinterName`, `PrinterSetup` and `PrintFaxName`. Accepts enabled `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages` and `PrintRightPages`, and disabled `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect` and `PrintProspectRTL`. | Other values. |
+| `PrintDrawings`, `PrintGraphics` | The later alias wins. `true` uses native print preferences. | `false`. Objects stay editable. |
+| `PrintAnnotationMode` | 0–3 are inactive without source comments. | Other short values or source comments. Word's markup preferences apply and supported comments stay editable. |
+| `PrintHiddenText` | `false` uses Word's default. Supported hidden content stays editable. | `true` with hidden-text styles or fields. |
+| `PrintEmptyPages` | `true` uses native printing. Authored blanks remain printable. | `false` with numbered restarts that can insert blanks or left/right-only layouts. |
+| `PrintBlackFonts`, `PrintControls`, `PrintTextPlaceholder` | Defaults are `false`, `true`, `false`, respectively. | Forced black printing, form controls and placeholders. Opposite control or placeholder flags need permission when their content occurs. |
+| `ContinuousEndnotes` | `true` uses native continuous flow. | `false` with endnotes. Notes stay editable in native flow. |
+| `FieldAutoUpdate` | Inactive without refresh-dependent fields. Manual refresh preserves caches for body text bookmark references, simple variables, sequences and sequence-value references. | Automatic editing refresh, secondary stories or manual refresh mixed with live pagination or metadata fields. |
+| `ChartAutoUpdate`, `LinkUpdateMode` | Chart refresh is inactive without charts. Accepts link modes 0–3. Pinned Writer imports link policy from its profile. | Writer charts or linked sections. Supported chart previews and section caches survive. |
 
 ### Drawing layout
 
