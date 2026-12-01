@@ -61,6 +61,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     public int NullYear { get; set; } = 1930;
     public string? RelativeBaseSheet => nameBase?.Sheet;
 
+    private readonly record struct ComposedSwitch(string Native, string[] Arguments);
+
     public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress, bool authoredArray)
     {
         tokens.Clear();
@@ -100,6 +102,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         namedSelectorBindings = null;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
+        (ComposedSwitch? Candidate, bool Seen) composedSwitch = default;
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
         var recalculate = false;
         var usesUnicodeTextPositions = false;
@@ -335,7 +338,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TYPE" => CompileType(call),
                         "ROW" or "COLUMN" => CompileLookupPositionQuery(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
-                        Ifs or Switch => CompileBranches(call, projectedMathBranches, source.AsSpan(position + 1)),
+                        Ifs or Switch => CompileBranches(call, projectedMathBranches, source.AsSpan(position + 1), ref composedSwitch),
                         XMatch or XLookup => CompileExtendedLookup(call),
                         "LOOKUP" => CompileVectorLookup(call),
                         Concatenate => CompileConcatenate(call),
@@ -883,15 +886,22 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (deferredIndexCharacters > 0 && (characters > MaxFormulaLength || tokens.Exists(static token => token is { IndexComparison: not null, Text.Length: 0 }))
             && ComposeIndexComparisons(out var indexArray) is { } indexFormula)
-        { return Complete(new(indexFormula, recalculate, WritesArrayFormula || indexArray) { WorksheetFeatures = worksheetFeatures }); }
+        { return Complete(new(indexFormula, recalculate, WritesArrayFormula || indexArray) { WorksheetFeatures = worksheetFeatures }, null, -1); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
-        { return Complete(new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons) { WorksheetFeatures = worksheetFeatures }); }
+        { return Complete(new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons) { WorksheetFeatures = worksheetFeatures }, null, -1); }
         if (characters > MaxFormulaLength && deferredDateValueCharacters == 0)
         { Limit("A formula exceeds the XLSX 8192-character bound."); }
         if (usesGeneratedText) { ComposeTextConcatenation(0); }
         var output = new StringBuilder(characters);
-        foreach (var token in tokens) { AppendToken(output, token); }
-        var formula = output.ToString();
+        var switchOffset = -1;
+        foreach (var token in tokens)
+        {
+            if (composedSwitch.Candidate is { } site && ReferenceEquals(token.Text, site.Native))
+            { switchOffset = switchOffset == -1 ? output.Length + (token.Before ? 1 : 0) : -2; }
+            AppendToken(output, token);
+        }
+        var assembled = output.ToString();
+        var formula = assembled;
         // Calc can misparse a validation name that performs arithmetic outside the DATEVALUE scope.
         if ((ordinaryIndexArithmetic || HasSeparateArithmeticScopes(formula) || validationDateExpression && deferredDateValueCharacters != 0)
             && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
@@ -914,9 +924,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         {
             UsesNumberCodePoints = usesNumberCodePoints,
             WorksheetFeatures = worksheetFeatures
-        });
+        }, assembled, switchOffset);
 
-        CellFormula? Complete(CellFormula converted)
+        CellFormula? Complete(CellFormula converted, string? assembled, int switchOffset)
         {
             if (authoredArray) { converted = converted with { Expression = PreserveReferenceArrayResult(converted.Expression) }; }
             if (LegacyLookupDisplay((0, tokens.Count)) is { } lookup)
@@ -940,6 +950,19 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (expression.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
                 CheckNesting(expression, "reference error", 0);
                 converted = converted with { Expression = expression };
+            }
+            // The token offset is only valid if assembly survived every final rewrite.
+            if (switchOffset >= 0 && !converted.Array && ReferenceEquals(converted.Expression, assembled)
+                && composedSwitch.Candidate is { } site)
+            {
+                var replacement = RenderTypedSwitch(site.Arguments);
+                var translated = converted.Expression.AsSpan();
+                if (translated.Length - site.Native.Length + replacement.Length <= MaxFormulaLength)
+                {
+                    var candidate = string.Concat(translated[..switchOffset], replacement,
+                        translated[(switchOffset + site.Native.Length)..]);
+                    if (FitsNesting(candidate, 0)) { converted = converted with { Expression = candidate }; }
+                }
             }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
             return converted;

@@ -787,7 +787,8 @@ internal sealed partial class OpenFormula
 
     private static string TestFormulaPresence(string reference) => $"IFERROR(_xlfn.ISFORMULA({reference}),FALSE())";
 
-    private string? CompileBranches(MappedCall call, bool projectedMathBranches, ReadOnlySpan<char> remaining)
+    private string? CompileBranches(MappedCall call, bool projectedMathBranches, ReadOnlySpan<char> remaining,
+        ref (ComposedSwitch? Candidate, bool Seen) composedSwitch)
     {
         var ifs = call.Name == Ifs;
         var count = call.Arguments.Count;
@@ -811,18 +812,40 @@ internal sealed partial class OpenFormula
             if (ComposeIfsPredicates(call, first, second, useOrdinal) is { } combined) { return combined; }
         }
         if (ifs && CompileDirectCellIfs(call) is { } direct) { return direct; }
-        if (!ifs && IsLiveAuthoredCell(call.Arguments[0])
-            && (projectedMathBranches || IsStandaloneNumericSwitch(call, remaining))
-            && CompileTypedSwitch(call, projectedMathBranches ? 0 : frames.Count - 1) is { } typed) { return typed; }
+        if (!ifs && IsLiveAuthoredCell(call.Arguments[0]))
+        {
+            var ordinary = !projectedMathBranches && IsOrdinaryNumericSwitch(call);
+            if (projectedMathBranches || ordinary && IsStandaloneSwitch(call, remaining))
+            {
+                var formula = RenderTypedSwitch(call.Arguments.Select(Argument).ToArray());
+                var enclosingGroups = projectedMathBranches ? 0 : frames.Count - 1;
+                if (formula.Length <= MaxFormulaLength - call.PrefixLength - enclosingGroups && FitsNesting(formula))
+                { return formula; }
+            }
+            else if (ordinary)
+            {
+                // A native call keeps its own text token until an enclosing renderer
+                // consumes it. Retain the same string instance as the site identity.
+                if (!composedSwitch.Seen)
+                {
+                    var arguments = call.Arguments.Select(Argument).ToArray();
+                    var native = FutureCall("SWITCH", arguments);
+                    composedSwitch = (new(native, arguments), true);
+                    return native;
+                }
+                composedSwitch.Candidate = null;
+            }
+        }
         // Calc treats an omitted IFS condition as false.
         return FutureCall(name, call.Arguments.Select(argument => argument.Start == argument.End ? "0=1" : Argument(argument)));
     }
 
-    private bool IsStandaloneNumericSwitch(MappedCall call, ReadOnlySpan<char> remaining)
+    private bool IsStandaloneSwitch(MappedCall call, ReadOnlySpan<char> remaining)
+        => functions == 0 && call.Opening == frames.Count - 1 && remaining.IndexOfAnyExcept(") \t\r\n") < 0;
+
+    private bool IsOrdinaryNumericSwitch(MappedCall call)
         => !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
-            // Later operands and enclosing functions can expand after SWITCH has been rendered.
-            && functions == 0 && call.Opening == frames.Count - 1 && remaining.IndexOfAnyExcept(") \t\r\n") < 0
-            && HasNumericSwitchKeys(call);
+            && !frames.Exists(static frame => frame.Mapped is not null) && HasNumericSwitchKeys(call);
 
     private bool HasNumericSwitchKeys(MappedCall call)
     {
@@ -833,9 +856,8 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private string? CompileTypedSwitch(MappedCall call, int enclosingGroups)
+    private static string RenderTypedSwitch(string[] arguments)
     {
-        var arguments = call.Arguments.Select(Argument).ToArray();
         var cell = arguments[0];
         arguments[0] = $"IF(ISBLANK({cell}),\"\",IF(ISLOGICAL({cell}),--{cell},{cell}))";
         // Calc compares a text selector with the locale's rendering of each numeric key.
@@ -845,8 +867,7 @@ internal sealed partial class OpenFormula
             var number = arguments[key];
             arguments[key] = $"IF(ISTEXT({cell}),({number})&\"\",{number})";
         }
-        var formula = FutureCall("SWITCH", arguments);
-        return formula.Length <= MaxFormulaLength - call.PrefixLength - enclosingGroups && FitsNesting(formula) ? formula : null;
+        return FutureCall("SWITCH", arguments);
     }
 
     private string? CompileDirectCellIfs(MappedCall call)

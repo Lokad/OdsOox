@@ -365,8 +365,10 @@ selector and numeric literal keys matches text against the editor's spelling
 of the keys. Physical blanks fall through, logicals match zero or one, and live
 numbers and errors retain their behavior. The mapping matches Calc in en-US
 and cs-CZ and Excel with a decimal point. Decimal spelling follows the
-editor's calculation locale. The formula uses native coercion if typed keys
-would exceed the XLSX limits. Other omissions and explicit unreduced ranges
+editor's calculation locale. A composed scalar expression uses the same keys
+when translation retains one eligible SWITCH call as-is. Rewritten or repeated
+calls use native coercion, as do calls where typed keys would exceed the XLSX
+limits. Other omissions and explicit unreduced ranges
 require loss permission. With two supported
 cell-to-number equalities and a `TRUE()` fallback condition, `IFS` shares
 comparison bindings for numeric, Boolean and text literals and supported

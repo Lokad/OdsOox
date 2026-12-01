@@ -376,6 +376,68 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("ABS(", ")")]
+    [InlineData("10+", "*2")]
+    [InlineData("", "&\"_xlfn.SWITCH(D6,0,7,1,8,9)\"")]
+    public async Task ComposedSwitchUsesTypedKeysAtTheSurvivingToken(string prefix, string suffix)
+    {
+        const string authored = "COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)";
+        const string typed = """_xlfn.SWITCH(IF(ISBLANK(D6),"",IF(ISLOGICAL(D6),--D6,D6)),IF(ISTEXT(D6),(0)&"",0),7,IF(ISTEXT(D6),(1)&"",1),8,9)""";
+        using var input = Input(Cell("of:=" + prefix + authored + suffix, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(prefix + typed + suffix, Cells(zip).Single().Element(S + "f")!.Value);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task ComposedSwitchMeasuresTheTranslatedSuffixBeforeEmittingTypedKeys()
+    {
+        var source = "of:=COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)"
+            + string.Concat(Enumerable.Repeat("+SQRT([.D7])", 16))
+            + string.Concat(Enumerable.Repeat("+1", 1060));
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.StartsWith("_xlfn.SWITCH(IF(ISBLANK(D6)", formula, StringComparison.Ordinal);
+        Assert.InRange(formula.Length, 8000, 8192);
+        Assert.Equal(17, formula.Split("SQRT(", StringSplitOptions.None).Length);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData(60, true)]
+    [InlineData(61, false)]
+    public async Task ComposedSwitchChecksTheCompleteFormulaNesting(int outerCalls, bool typed)
+    {
+        var source = "of:=" + string.Concat(Enumerable.Repeat("ABS(", outerCalls))
+            + "COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)" + new string(')', outerCalls);
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.Contains(typed ? "_xlfn.SWITCH(IF(ISBLANK(D6)" : "_xlfn.SWITCH(D6,0,7,1,8,9)",
+            formula, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)^2")]
+    [InlineData("COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)+COM.MICROSOFT.SWITCH([.D7];0;7;1;8;9)")]
+    public async Task LostOrMultipleComposedSwitchSitesKeepNativeKeys(string source)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.Contains("_xlfn.SWITCH(D6,0,7,1,8,9)", formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("ISBLANK(D6)", formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("ISBLANK(D7)", formula, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    [Theory]
     [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11;TRUE();19)", "IFS")]
     [InlineData("ERROR.TYPE(COM.MICROSOFT.IFS([.D6]=1;1/0;[.D6]=2;#NUM!;TRUE();NA()))", "IFS")]
     [InlineData("COM.MICROSOFT.IFS([.D6]=1;TRUE();[.D7]=2;11;TRUE();FALSE())", "CHOOSE")]
