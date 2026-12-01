@@ -564,11 +564,11 @@ position contributes false. Ordinary argument arithmetic uses scalar intersectio
 `ERROR.TYPE` classifies the seven standard errors and returns `#N/A` for other
 values. Complete scalar `SQRT`, `LN`, `LOG10` and `LOG` arguments preserve
 Calc's `#N/A` classification of domain errors, directly or through one `IFNA`
-with a literal value or qualified error fallback. Complete `IF`, `IFERROR`
-and `IFNA` arguments also classify math selected directly by a scalar `IF`
-arm or an error-handler fallback, with literal, qualified error or direct-cell
-math operands. An `IFNA` fallback requires a direct cell or qualified constant
-as its primary argument. Branch selection stays lazy, and `IFERROR` catches
+with a literal value or qualified error fallback. Complete `IF`, `CHOOSE`,
+`IFERROR` and `IFNA` arguments also classify directly selected scalar math
+with literal, qualified error or direct-cell operands. The `CHOOSE` selector
+and the primary argument for an `IFNA` fallback require a direct cell or
+qualified constant. Branch selection stays lazy, and `IFERROR` catches
 primary domain errors. A two-argument `LOG`
 classifier gives a first-operand error literal priority over a computed
 base error. Direct multi-cell areas, unions and `ORG.OPENOFFICE.ERRORTYPE`

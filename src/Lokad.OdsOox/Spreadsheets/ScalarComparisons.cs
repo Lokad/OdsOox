@@ -151,6 +151,9 @@ internal sealed partial class OpenFormula
 
     private Frame RememberScalarArgument(Frame frame)
     {
+        if (frame.Separators == 0 && tokens[frame.Opening].Text == "CHOOSE("
+            && IsQualifiedClassifierScalar((frame.Start, tokens.Count)))
+        { frame = frame with { QualifiedMathChooseSelector = true }; }
         if (frame.Mapped is not null || !CanShareComparisonArguments(tokens[frame.Opening].Text)) { return frame; }
         var result = ReadScalarResult(frame.Start, tokens.Count);
         return frame with

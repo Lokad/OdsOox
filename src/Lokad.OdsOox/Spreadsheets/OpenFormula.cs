@@ -1460,6 +1460,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public int Comparison { get; init; } = -1;
         public bool HasUnknownScalarArgument { get; init; }
         public int IfConditionEnd { get; init; }
+        public bool QualifiedMathChooseSelector { get; init; }
         public List<MathClassifierOperand>? ClassifyingMathBranches { get; init; }
         public ScalarResult ScalarThen { get; init; }
         public List<(int Start, int End)>? ComparisonSelectionArguments { get; init; }

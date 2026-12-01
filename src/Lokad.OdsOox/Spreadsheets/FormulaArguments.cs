@@ -688,6 +688,9 @@ internal sealed partial class OpenFormula
     private bool IsCompleteErrorClassifierArgument(int opening, ReadOnlySpan<char> remaining)
         => CompleteArgumentFrame(opening, remaining) is { Separators: 0, Mapped.Name: "ERROR.TYPE" };
 
+    private bool IsQualifiedClassifierScalar((int Start, int End) argument)
+        => IsQualifiedClassifierConstant(argument) || IsLiveAuthoredCell(argument);
+
     private bool IsQualifiedClassifierConstant((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);

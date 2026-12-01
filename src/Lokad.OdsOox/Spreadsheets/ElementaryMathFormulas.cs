@@ -26,10 +26,10 @@ internal sealed partial class OpenFormula
             if (frame is { Separators: 0, Mapped: { Name: "IFNA" } wrapper })
             { wrapper.ClassifyingMathPrimary = new(call, scope, Result(classify: true)); }
             else if (tokens[frame.Opening].Text is "IF(" && frame.Separators is 1 or 2
-                || tokens[frame.Opening].Text is ("IFERROR(" or "IFNA(") && frame.Separators == 1)
+                || tokens[frame.Opening].Text is ("IFERROR(" or "IFNA(") && frame.Separators == 1
+                || frame.QualifiedMathChooseSelector && frame.Separators > 0)
             {
-                if (call.Arguments.All(argument => argument.Start == argument.End || IsQualifiedClassifierConstant(argument)
-                    || IsLiveAuthoredCell(argument)))
+                if (call.Arguments.All(argument => argument.Start == argument.End || IsQualifiedClassifierScalar(argument)))
                 {
                     // Store the alternative on the native frame until its complete classifier argument is known.
                     var branches = frame.ClassifyingMathBranches ?? [];
@@ -92,7 +92,7 @@ internal sealed partial class OpenFormula
         var function = tokens[frame.Opening].Text;
         var first = frame.Mapped?.Arguments[0] ?? (Start: frame.Opening + 1, End: frame.IfConditionEnd);
         if (function == "IF(" && (first.Start >= first.End || !IsScalarTest(first))
-            || function == "IFNA(" && !IsQualifiedClassifierConstant(first) && !IsLiveAuthoredCell(first))
+            || function == "IFNA(" && !IsQualifiedClassifierScalar(first))
         { return; }
 
         // Keep the native branch and handler. The handler's primary argument must
