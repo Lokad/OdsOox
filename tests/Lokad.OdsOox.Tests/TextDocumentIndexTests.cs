@@ -205,7 +205,10 @@ public sealed class TextDocumentIndexTests
     private static string Selector(string style, string level) => $"<text:index-source-styles text:outline-level=\"{level}\">"
         + $"<text:index-source-style text:style-name=\"{style}\"/></text:index-source-styles>";
 
-    private static async Task RejectNamedSelectionAndKeepCache(MemoryStream input, string diagnostic)
+    private static Task RejectNamedSelectionAndKeepCache(MemoryStream input, string diagnostic)
+        => RejectNamedSelectionAndKeepCache(input, diagnostic, 1);
+
+    private static async Task RejectNamedSelectionAndKeepCache(MemoryStream input, string diagnostic, int diagnosticCount)
     {
         var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
@@ -217,7 +220,8 @@ public sealed class TextDocumentIndexTests
         var sink = new DiagnosticSink();
         await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Equal(0, budget.Current);
-        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(diagnosticCount, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, item => Assert.Equal(error.Diagnostic.Message, item.Message));
         await TextDocumentHeadingTests.Inspect(output.ToArray(), path =>
         {
             Assert.Empty(DocumentFields.Read(path).Values);
@@ -281,6 +285,108 @@ public sealed class TextDocumentIndexTests
             Assert.Equal(new[] { 0, 2 }, fields.Values.Select(f => f.Paragraph)); Assert.Equal(new[] { 1, 2 }, fields.Values.Select(f => f.EndParagraph));
         });
     }
+
+    [Theory]
+    [InlineData(true, true, "")]
+    [InlineData(false, true, " \\n \"1-1\"")]
+    [InlineData(false, false, " \\n")]
+    public async Task LinkedEntryTemplatesBindNativeStylesAndPageNumberIntervals(bool firstPage, bool secondPage, string pages)
+    {
+        var index = EntryToc("Contents", EntryTemplate(1, "Entry", firstPage) + EntryTemplate(2, "Detail", secondPage)
+            + "<text:table-of-content-entry-template text:outline-level=\"10\" text:style-name=\"Dormant\"/>", true);
+        using var input = Package(index + "<text:h>Heading</text:h>", "", EntryStyles);
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            var field = Assert.Single(DocumentFields.Read(path).Values);
+            Assert.Equal("TOC \\o \"1-2\" \\u \\h" + pages, field.Instruction);
+            Assert.Equal("saved entry", field.Result);
+            using var zip = ZipFile.OpenRead(path);
+            var styles = Read(zip, "word/styles.xml").Descendants(W + "style").ToDictionary(s => s.Attribute(W + "styleId")!.Value);
+            foreach (var (level, baseName) in new[] { (1, "Entry"), (2, "Detail") })
+            {
+                var style = styles[$"TOC{level}"];
+                Assert.Equal($"toc {level}", (string?)style.Element(W + "name")?.Attribute(W + "val"));
+                var original = Assert.Single(styles.Values, s => (string?)s.Element(W + "name")?.Attribute(W + "val") == baseName);
+                if (level == 1)
+                {
+                    Assert.Null(style.Element(W + "basedOn"));
+                    Assert.Empty(style.Descendants(W + "tab"));
+                    Assert.Equal("2B70BC", (string?)style.Descendants(W + "color").Single().Attribute(W + "val"));
+                    Assert.Equal("2880", (string?)Assert.Single(original.Descendants(W + "tab")).Attribute(W + "pos"));
+                }
+                else { Assert.Equal((string?)original.Attribute(W + "styleId"), (string?)style.Element(W + "basedOn")?.Attribute(W + "val")); }
+            }
+        });
+    }
+
+    [Fact]
+    public async Task NoncontiguousPageOmissionsRetainSavedEntriesWithLossPermission()
+    {
+        using var input = Package(EntryToc("Contents", EntryTemplate(1, "Entry", false)
+            + EntryTemplate(2, "Entry", true) + EntryTemplate(3, "Entry", false), false)
+            .Replace("outline-level=\"2\"><", "outline-level=\"3\"><", StringComparison.Ordinal), "", EntryStyles);
+        await RejectNamedSelectionAndKeepCache(input, "only one range of levels");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FirstSavedEntryTabMustAgreeWithTheGeneratedDotLeader(bool dotted)
+    {
+        var index = EntryToc("Contents", EntryTemplate(1, "Entry", true), false)
+            .Replace("<text:p>saved entry", "<text:p text:style-name=\"Entry\">saved entry", StringComparison.Ordinal);
+        var styles = dotted ? EntryStyles.Replace("style:position=\"2in\"", "style:position=\"2in\" style:leader-style=\"dotted\" style:leader-text=\".\"", StringComparison.Ordinal) : EntryStyles;
+        using var input = Package(index, "", styles);
+        if (!dotted)
+        {
+            await RejectNamedSelectionAndKeepCache(input, "first saved entry's tab stops");
+            return;
+        }
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            Assert.Single(DocumentFields.Read(path).Values);
+            using var zip = ZipFile.OpenRead(path);
+            var tab = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "tab"), node => node.Parent?.Name == W + "tabs");
+            Assert.Equal("dot", (string?)tab.Attribute(W + "leader"));
+        });
+    }
+
+    [Theory]
+    [InlineData("Entry", 2)]
+    [InlineData("Detail", 0)]
+    public async Task MultipleIndexesCanShareAStyleOnlyWhenTheirEntryBindingsAgree(string secondStyle, int fields)
+    {
+        var content = EntryToc("First", EntryTemplate(1, "Entry", true), false) + EntryToc("Second", EntryTemplate(1, secondStyle, true), false);
+        using var input = Package(content, "", EntryStyles);
+        if (fields == 0)
+        {
+            await RejectNamedSelectionAndKeepCache(input, "share Word's entry styles", 2);
+            return;
+        }
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            Assert.Equal(fields, DocumentFields.Read(path).Values.Count);
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"), s => (string?)s.Attribute(W + "styleId") == "TOC1");
+        });
+    }
+
+    private const string EntryStyles = "<office:styles>"
+        + "<style:style style:name=\"Entry\" style:family=\"paragraph\"><style:paragraph-properties><style:tab-stops>"
+        + "<style:tab-stop style:type=\"right\" style:position=\"2in\"/></style:tab-stops></style:paragraph-properties>"
+        + "<style:text-properties fo:color=\"#2b70bc\"/></style:style>"
+        + "<style:style style:name=\"Detail\" style:family=\"paragraph\"><style:text-properties fo:color=\"#2b70bc\"/></style:style></office:styles>";
+
+    private static string EntryToc(string name, string templates, bool emptyTitle)
+        => $"<text:table-of-content text:name=\"{name}\"><text:table-of-content-source text:outline-level=\"2\">"
+            + (emptyTitle ? "<text:index-title-template text:style-name=\"Entry\"></text:index-title-template>" : "")
+            + templates + "</text:table-of-content-source><text:index-body><text:p>saved entry</text:p></text:index-body></text:table-of-content>";
+
+    private static string EntryTemplate(int level, string style, bool numberedPages)
+        => $"<text:table-of-content-entry-template text:outline-level=\"{level}\" text:style-name=\"{style}\">"
+            + "<text:index-entry-link-start/><text:index-entry-chapter/><text:index-entry-text/>"
+            + (numberedPages ? "<text:index-entry-tab-stop style:type=\"right\" style:leader-char=\".\"/><text:index-entry-page-number/>" : "")
+            + "<text:index-entry-link-end/></text:table-of-content-entry-template>";
 
     [Fact]
     public async Task TableCachesKeepTheirCellsAndRequireLossForGeneration()

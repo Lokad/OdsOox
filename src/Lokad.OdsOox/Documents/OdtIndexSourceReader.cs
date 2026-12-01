@@ -6,8 +6,9 @@ namespace Lokad.OdsOox;
 internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budget, ConversionContext context)
 {
     private const string Text = OdfPackage.Text;
+    private const string Style = OdtStyleReader.Style;
 
-    public async Task<(WordField? Field, Dictionary<TextStyleDefinition, int>? NamedSources, int? MixedOutlineDepth)> ReadAsync(XmlPart xml)
+    public async Task ReadAsync(XmlPart xml, DocumentIndex index)
     {
         using var scratch = context.Reserve(budget, 65536);
         var r = xml.Reader;
@@ -28,6 +29,8 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
             (Text, "use-index-source-styles"), (Text, "index-scope"), (Text, "relative-tab-stop-position"));
         Dictionary<TextStyleDefinition, int>? namedSources = named ? [] : null;
         var sourceLevels = 0;
+        var templateLevels = 0;
+        var titleSeen = false;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
         {
@@ -37,7 +40,31 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
                 if (r.NodeType == XmlNodeType.Element)
                 {
                     if (xml.Is(Text, "index-title-template"))
-                    { context.Unsupported("The index title creation template has no native mapping; the complete saved title is retained separately from its TOC field."); }
+                    {
+                        if (titleSeen) { context.Invalid("A table of contents contains multiple title templates."); }
+                        titleSeen = true;
+                        index.EmptyTitleTemplate = await IsEmptyTitleTemplateAsync(xml).ConfigureAwait(false);
+                        if (!index.EmptyTitleTemplate)
+                        { context.Unsupported("The index title creation template has no native mapping; the complete saved title is retained separately from its TOC field."); }
+                        continue;
+                    }
+                    else if (xml.Is(Text, "table-of-content-entry-template"))
+                    {
+                        var entryLevel = ReadLevel(r.GetAttribute("outline-level", Text));
+                        var bit = 1 << (entryLevel - 1);
+                        if (entryLevel <= 9)
+                        {
+                            if ((templateLevels & bit) != 0) { context.Invalid("A table-of-contents entry template level is duplicated."); }
+                            templateLevels |= bit;
+                        }
+                        if (mapped && entryLevel <= level)
+                        {
+                            var template = await ReadEntryTemplateAsync(xml).ConfigureAwait(false);
+                            if (template is null) { mapped = false; }
+                            else { (index.EntryTemplates ??= new DocumentIndexEntry?[9])[entryLevel - 1] = template; }
+                            continue;
+                        }
+                    }
                     else if ((!byStyle || namedSources is not null) && xml.Is(Text, "index-source-styles"))
                     {
                         var sourceLevel = ReadLevel(r.GetAttribute("outline-level", Text));
@@ -67,12 +94,83 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
                 else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("An index source requires template elements."); }
             }
         }
-        if (!mapped) { return default; }
+        if (!mapped) { return; }
+        index.HeadingDepth = headings ? level : 0;
         if (namedSources is null)
-        { return (new("TOC \\o \"1-" + level.ToString(CultureInfo.InvariantCulture) + "\" \\u \\h", false) { Dirty = false }, null, null); }
-        if (namedSources.Count != 0) { return (null, namedSources, headings ? level : null); }
-        context.Unsupported("A table of contents driven by source styles requires a named paragraph style selection. Lossy conversion keeps the saved entries.");
-        return default;
+        { index.Field = new("TOC \\o \"1-" + level.ToString(CultureInfo.InvariantCulture) + "\" \\u \\h", false) { Dirty = false }; }
+        else if (namedSources.Count != 0) { index.NamedSources = namedSources; }
+        else { context.Unsupported("A table of contents driven by source styles requires a named paragraph style selection. Lossy conversion keeps the saved entries."); }
+    }
+
+    private static async Task<bool> IsEmptyTitleTemplateAsync(XmlPart xml)
+    {
+        var r = xml.Reader;
+        var empty = xml.CheckAttributes((Text, "style-name"));
+        if (r.IsEmptyElement) { return empty; }
+        var depth = r.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
+            if (r.NodeType == XmlNodeType.Element) { empty = false; await xml.SkipElementAsync().ConfigureAwait(false); }
+            else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            { empty &= r.Value.Length == 0; }
+        }
+        return empty;
+    }
+
+    private enum EntryToken { Unknown, LinkStart, Chapter, Text, Tab, Page, LinkEnd }
+
+    private async Task<DocumentIndexEntry?> ReadEntryTemplateAsync(XmlPart xml)
+    {
+        var r = xml.Reader;
+        var name = r.GetAttribute("style-name", Text);
+        if (string.IsNullOrEmpty(name)) { context.Invalid("An index entry template requires a paragraph style name."); }
+        var style = styles.LookupNamed(true, name);
+        var mapped = xml.CheckAttributes((Text, "outline-level"), (Text, "style-name")) && style is not null;
+        var seen = 0;
+        var prior = EntryToken.Unknown;
+        var depth = r.Depth;
+        if (!r.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
+                if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("An index entry template requires entry tokens."); }
+                if (r.NodeType != XmlNodeType.Element) { continue; }
+                var token = r.NamespaceURI == Text ? r.LocalName switch
+                {
+                    "index-entry-link-start" => EntryToken.LinkStart,
+                    "index-entry-chapter" => EntryToken.Chapter,
+                    "index-entry-text" => EntryToken.Text,
+                    "index-entry-tab-stop" => EntryToken.Tab,
+                    "index-entry-page-number" => EntryToken.Page,
+                    "index-entry-link-end" => EntryToken.LinkEnd,
+                    _ => EntryToken.Unknown
+                } : EntryToken.Unknown;
+                if (token <= prior) { mapped = false; }
+                prior = token;
+                seen |= 1 << (int)token;
+                if (token == EntryToken.Unknown) { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
+                mapped &= token switch
+                {
+                    EntryToken.LinkStart => IsPlainLink() && xml.CheckAttributes((Text, "style-name")),
+                    EntryToken.Tab => r.GetAttribute("type", Style) == "right" && r.GetAttribute("leader-char", Style) == "."
+                        && xml.CheckAttributes((Style, "type"), (Style, "leader-char")),
+                    _ => xml.CheckAttributes()
+                };
+                await xml.ConsumeEmptyAsync().ConfigureAwait(false);
+            }
+        }
+        var pages = Has(EntryToken.Page);
+        if (mapped && style is not null && Has(EntryToken.LinkStart) && Has(EntryToken.Text) && Has(EntryToken.LinkEnd) && Has(EntryToken.Tab) == pages)
+        { return new(style, pages, Has(EntryToken.Chapter)); }
+        xml.Unsupported("This index entry template has no qualified native regeneration mapping; its saved content is retained without generation.");
+        return null;
+
+        bool Has(EntryToken token) => (seen & (1 << (int)token)) != 0;
+
+        bool IsPlainLink() => r.GetAttribute("style-name", Text) is not { } link
+            || styles.LookupNamed(false, link) is { } definition && styles.Format(definition).Run == WordStyleFormat.Empty.Run;
     }
 
     private async Task<bool> ReadNamedSourcesAsync(XmlPart xml, Dictionary<TextStyleDefinition, int>? selected,

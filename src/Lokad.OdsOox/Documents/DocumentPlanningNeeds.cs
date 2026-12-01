@@ -15,6 +15,7 @@ internal sealed class DocumentPlanningNeeds
     public bool PageSequence { get; private set; }
     public bool NamedIndexSources { get; private set; }
     public bool MixedIndexSources { get; private set; }
+    public bool IndexEntryTemplates { get; private set; }
     public bool CheckFieldRefresh { private get; set; }
     public FieldRefreshNeeds FieldRefresh { get; private set; }
     public bool CheckHiddenTextPrinting { private get; set; }
@@ -40,6 +41,7 @@ internal sealed class DocumentPlanningNeeds
                 MixedIndexSources |= heading is null || OdfLexical.TryBoolean(heading.AsSpan().Trim(), out var outline) && outline;
             }
         }
+        IndexEntryTemplates |= xml.Is(OdfPackage.Text, "table-of-content-entry-template");
         Lists |= xml.Is(OdfPackage.Text, "list");
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
         if (CheckFieldRefresh) { FieldRefresh |= ObserveFieldRefresh(xml, bodyStory); }

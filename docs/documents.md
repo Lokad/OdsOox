@@ -893,11 +893,21 @@ The source heading levels and native style levels must agree within the
 selected depth. A heading selected by both rules uses its outline level.
 Style classes, ambiguous names, `Normal`, secondary-story styles and levels beyond the
 contents depth or Word's nine-level limit need loss permission. Marks, chapter
-scope, explicit templates, margin-relative entry tabs, other index families,
+scope, margin-relative entry tabs, other index families,
 nested/story/cell indexes and non-paragraph caches also need loss permission.
 Disabled style selectors have no effect. Word's `Normal` includes unstyled paragraphs.
 
-TOC titles stay outside the field. Caches keep text, tabs, formatting, links
+Entry templates support linked text, dotted right-edge page numbers and one
+range of levels without page numbers. Matching outlined styles support decimal
+chapter numbers followed by a space. Generated styles share the Word TOC level
+names and inherit compatible source formatting. Styles with custom tab stops
+copy their formatting to the generated style so Word supplies the right-edge
+tab. When the first saved entry has a custom stop, it must be a single dotted
+right tab for page-number regeneration. Conflicting level styles and other
+entry recipes need loss permission.
+
+TOC titles stay outside the field. A nonempty creation title needs loss permission.
+Caches keep text, tabs, formatting, links
 and nested fields, including stale entries. Fields start unlocked and clean.
 An empty cache gets a one-twip carrier. Unsupported generation keeps the
 supported cache as ordinary content. Index protection follows section protection.

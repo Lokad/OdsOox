@@ -1,15 +1,21 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocumentIndex(string name)
+internal sealed record DocumentIndexEntry(TextStyleDefinition Style, bool PageNumbers, bool ChapterNumbers);
+
+internal sealed class DocumentIndex
 {
-    public string Name { get; } = name;
     public WordField? Field { get; set; }
     public IReadOnlyDictionary<TextStyleDefinition, int>? NamedSources { get; set; }
-    public int? MixedOutlineDepth { get; set; }
+    public int HeadingDepth { get; set; }
+    public int EntryLevels { get; set; }
+    public DocumentIndexEntry?[]? EntryTemplates { get; set; }
+    public bool EmptyTitleTemplate { get; set; }
+    public bool UnqualifiedFirstEntryTabs { get; set; }
     public XmlSourcePosition? First { get; set; }
     public XmlSourcePosition? Last { get; set; }
     public bool Mapped { get; set; } = true;
@@ -19,7 +25,7 @@ internal sealed class DocumentIndex(string name)
 }
 
 // Retain generation settings and two cache endpoints, never the saved entry text.
-internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class DocumentIndexes(TextStyles styles, TextNumbering numbering, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Text = OdfPackage.Text;
     private const int MaximumStyleArgumentLength = 255;
@@ -29,17 +35,22 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
     private readonly Dictionary<XmlSourcePosition, DocumentIndex> starts = [];
     private readonly Dictionary<XmlSourcePosition, WordField> ends = [];
     private readonly HashSet<TextStyleDefinition> secondaryStyles = [];
+    private readonly HashSet<TextStyleDefinition> numberedStyles = [];
+    private readonly TextStyleDefinition?[] entryStyles = new TextStyleDefinition?[9];
     private long characters;
     private int firstIncompatibleOutline = BodyOutlineLevel;
+    private int incompatibleChapterLevels;
     private readonly record struct NativeStyle(string Name, int OutlineLevel);
-    private sealed record Frame(int Depth, Kind Kind, bool Native, bool OtherStory, bool InCell, DocumentIndex? Index);
+    private sealed record Frame(int Depth, Kind Kind, bool Native, bool OtherStory, bool InCell, bool InList, DocumentIndex? Index);
     private enum Kind { Block, Index, Body, Title, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Drawing, Omitted }
 
-    public async Task PlanAsync(XmlPart xml, bool story, bool observeNamedStyles, bool observeMixedOutline)
+    public IReadOnlyList<TextStyleDefinition?> EntryStyles => entryStyles;
+
+    public async Task PlanAsync(XmlPart xml, bool story, bool observeNamedStyles, bool observeMixedOutline, bool observeTemplates)
     {
         using var scratch = context.Reserve(budget, 65536);
         var frames = new List<Frame>(); var root = story ? xml.Reader.Depth : -1;
-        if (story && !xml.Reader.IsEmptyElement) { frames.Add(new(root, Kind.Block, false, true, false, null)); }
+        if (story && !xml.Reader.IsEmptyElement) { frames.Add(new(root, Kind.Block, false, true, false, false, null)); }
         if (story && xml.Reader.IsEmptyElement) { return; }
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -57,12 +68,12 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             if (r.NodeType != XmlNodeType.Element) { continue; }
             if (frames.Count == 0)
             {
-                if (xml.Is(OdfPackage.Office, "text") && r.Depth == 2) { Push(Kind.Block, true, false, false, null); }
+                if (xml.Is(OdfPackage.Office, "text") && r.Depth == 2) { Push(Kind.Block, true, false, false, false, null); }
                 else if (r.Depth == 1 && !xml.Is(OdfPackage.Office, "body")) { await xml.SkipElementAsync().ConfigureAwait(false); }
                 continue;
             }
             var parent = frames[^1]; var kind = Child(parent.Kind, r.NamespaceURI, r.LocalName);
-            if (observeNamedStyles && kind == Kind.Omitted && r.NamespaceURI == OdtGraphicStyleReader.Draw
+            if ((observeNamedStyles || observeTemplates) && kind == Kind.Omitted && r.NamespaceURI == OdtGraphicStyleReader.Draw
                 && parent.Kind is Kind.Block or Kind.Body or Kind.Cell or Kind.Paragraph or Kind.Inline or Kind.Drawing)
             {
                 kind = r.LocalName switch
@@ -75,13 +86,14 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             var current = parent.Index; var native = parent.Native;
             var otherStory = parent.OtherStory || kind is Kind.Note or Kind.Drawing;
             var inCell = parent.InCell || kind == Kind.Cell;
+            var inList = parent.InList || kind == Kind.List;
             if (kind == Kind.Index)
             {
                 if (parent.Kind == Kind.Body && parent.Index is { } enclosing)
                 { context.Unsupported("Nested index generation has no qualified outer TOC range; all saved content is retained."); enclosing.Mapped = false; native = false; }
                 var name = r.GetAttribute("name", Text); if (name is null) { context.Invalid("A table of contents requires a name."); }
                 characters = checked(characters + name.Length); Admit();
-                current = new(name) { Mapped = native };
+                current = new() { Mapped = native };
                 if (!indexes.TryAdd(name, current)) { context.Invalid("A table-of-contents name is duplicated."); }
                 if (!native) { context.Unsupported("Table-of-contents generation in a cell, note or header/footer has no qualified mapping; its saved content is retained."); }
             }
@@ -89,14 +101,11 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             {
                 if (current is null) { context.Invalid("An index source has no containing index."); }
                 if (++current.Sources != 1 || current.Bodies != 0) { context.Invalid("A table of contents requires one source before its body."); }
-                var source = await new OdtIndexSourceReader(styles, budget, context).ReadAsync(xml).ConfigureAwait(false);
-                current.Field = source.Field;
-                if (source.NamedSources is { } named)
+                await new OdtIndexSourceReader(styles, budget, context).ReadAsync(xml, current).ConfigureAwait(false);
+                if (current.NamedSources is { } named)
                 {
                     characters = checked(characters + named.Count * 16L);
                     Admit();
-                    current.NamedSources = named;
-                    current.MixedOutlineDepth = source.MixedOutlineDepth;
                 }
                 continue;
             }
@@ -108,8 +117,26 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             else if (parent.Kind == Kind.Body && current is not null)
             {
                 if (kind == Kind.Paragraph)
-                { current.First ??= xml.Position; current.Last = xml.Position; current.Entries = true; }
-                else if (kind == Kind.Title && !current.Entries) { }
+                {
+                    if (current.First is null)
+                    {
+                        current.First = xml.Position;
+                        if (current.EntryTemplates is not null)
+                        {
+                            var style = r.GetAttribute("style-name", Text) is { } name ? styles.LookupParagraph(name, story) : null;
+                            var format = style is null ? styles.Default : styles.ParagraphFormat(style);
+                            current.UnqualifiedFirstEntryTabs = format.Paragraph.Tabs is { Count: > 0 } tabs
+                                && (tabs.Count != 1 || tabs[0] is not { Alignment: "right", Leader: "dot" });
+                        }
+                    }
+                    current.Last = xml.Position;
+                    current.Entries = true;
+                }
+                else if (kind == Kind.Title && !current.Entries)
+                {
+                    if (current.EmptyTitleTemplate)
+                    { context.Unsupported("The empty index creation title differs from its saved title. Lossy conversion retains the saved title separately from its TOC field."); }
+                }
                 else
                 {
                     if (current.Mapped) { context.Unsupported("This index cache structure has no qualified native TOC field range; its complete saved content is retained without generation."); }
@@ -119,7 +146,8 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             if (kind is Kind.Cell or Kind.Note or Kind.Title or Kind.Drawing) { native = false; }
             if (kind == Kind.Paragraph)
             {
-                if ((observeNamedStyles && otherStory) || observeMixedOutline)
+                var heading = observeTemplates && xml.Is(Text, "h");
+                if ((observeNamedStyles && otherStory) || observeMixedOutline || heading || (observeTemplates && observeNamedStyles))
                 {
                     var sourceStyle = r.GetAttribute("style-name", Text) is { } name ? styles.LookupParagraph(name, story) : null;
                     if (otherStory && styles.CommonParagraphStyle(sourceStyle) is { } named && !secondaryStyles.Contains(named))
@@ -129,23 +157,47 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
                         secondaryStyles.Add(named);
                     }
                     if (observeMixedOutline) { ObserveMixedOutline(xml, sourceStyle, otherStory, inCell); }
+                    if (observeTemplates) { ObserveChapterNumbers(xml, sourceStyle, heading, inList, otherStory, observeNamedStyles); }
                 }
                 // Paragraph contents are still traversed: notes can contain an index.
-                Push(kind, native, otherStory, inCell, current);
+                Push(kind, native, otherStory, inCell, inList, current);
             }
-            else if (kind != Kind.Omitted) { Push(kind, native, otherStory, inCell, current); }
+            else if (kind != Kind.Omitted) { Push(kind, native, otherStory, inCell, inList, current); }
             else { await xml.SkipElementAsync().ConfigureAwait(false); }
         }
 
-        void Push(Kind kind, bool native, bool otherStory, bool inCell, DocumentIndex? index)
+        void Push(Kind kind, bool native, bool otherStory, bool inCell, bool inList, DocumentIndex? index)
         {
             if (xml.Reader.IsEmptyElement)
             { if (kind == Kind.Index && index is not null) { Complete(index); } return; }
             if (frames.Count == frames.Capacity)
             { var capacity = Math.Max(8, checked(frames.Capacity * 2)); context.Grow(scratch, checked(65536 + capacity * 512L)); frames.Capacity = capacity; }
-            frames.Add(new(xml.Reader.Depth, kind, native, otherStory, inCell, index));
+            frames.Add(new(xml.Reader.Depth, kind, native, otherStory, inCell, inList, index));
         }
     }
+
+    private void ObserveChapterNumbers(XmlPart xml, TextStyleDefinition? definition, bool heading, bool inList, bool otherStory, bool observeNamedStyles)
+    {
+        var format = definition is null ? styles.Default : styles.ParagraphFormat(definition);
+        var customNumber = inList || format.ListStyle is { Name.Length: > 0 };
+        if (heading)
+        {
+            var level = DocumentHeadings.ReadLevel(xml, context);
+            var numbered = HasChapterNumbers(level);
+            if (customNumber || otherStory || numbered && format.DefaultOutline != level + 1)
+            { incompatibleChapterLevels |= 1 << level; }
+            customNumber |= numbered;
+        }
+        if (observeNamedStyles && customNumber && styles.CommonParagraphStyle(definition) is { } named && !numberedStyles.Contains(named))
+        {
+            characters = checked(characters + 16);
+            Admit();
+            numberedStyles.Add(named);
+        }
+    }
+
+    private bool HasChapterNumbers(int level) => numbering.Outline?.Levels[level] is { } format
+        && (format.Format != "none" || format.LabelFormat is not null);
 
     private int NativeOutline(TextStyleDefinition? style)
         => style is null ? BodyOutlineLevel : styles.ParagraphFormat(style).NativeOutlineLevel ?? BodyOutlineLevel;
@@ -170,7 +222,25 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
         void Exclude(int level) => firstIncompatibleOutline = Math.Min(firstIncompatibleOutline, Math.Min(source, level));
     }
 
-    public void PrepareNamedSources()
+    public void PrepareFields()
+    {
+        var part = context.Part;
+        context.Part = "content.xml";
+        try
+        {
+            PrepareNamedSources();
+            PrepareEntryStyles();
+            foreach (var index in indexes.Values)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (index.Field is not null && index.First is { } first && index.Last is { } last)
+                { Admit(); starts.Add(first, index); ends.Add(last, index.Field); }
+            }
+        }
+        finally { context.Part = part; }
+    }
+
+    private void PrepareNamedSources()
     {
         if (!indexes.Values.Any(index => index.Mapped && index.NamedSources is not null)) { return; }
         using var scratch = context.Reserve(budget, 65536);
@@ -180,7 +250,7 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
         {
             var nativeNameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
             var nativeNames = new Dictionary<TextStyleDefinition, List<NativeStyle>>();
-            var hasMixed = indexes.Values.Any(index => index.Mapped && index.MixedOutlineDepth is not null);
+            var hasMixed = indexes.Values.Any(index => index.Mapped && index.NamedSources is not null && index.HeadingDepth != 0);
             long catalogBytes = 65536;
             if (styles.HasContextualSpacing) { Count(styles.WordContextualName(null)); }
             foreach (var style in styles.Definitions)
@@ -205,7 +275,7 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (!index.Mapped || index.NamedSources is not { } named) { continue; }
-                if (index.MixedOutlineDepth is { } depth && firstIncompatibleOutline < depth)
+                if (firstIncompatibleOutline < index.HeadingDepth)
                 {
                     context.Unsupported("A mixed table of contents needs the same heading levels on paragraphs and their native styles. Lossy conversion keeps the saved entries.");
                     continue;
@@ -223,7 +293,7 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
                     {
                         // The outline switch provides this entry. Listing the same
                         // style again would duplicate it in Writer.
-                        if (outline < index.MixedOutlineDepth) { continue; }
+                        if (outline < index.HeadingDepth) { continue; }
                         if (string.Equals(name, "Normal", StringComparison.OrdinalIgnoreCase))
                         {
                             failure = "A selected index style uses Word's default paragraph name, which also selects unstyled paragraphs. Lossy conversion keeps the saved entries.";
@@ -243,17 +313,17 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
                         }
                         if (argument.Length != 0) { argument.Append(','); }
                         argument.Append(name).Append(',').Append((char)('0' + level));
+                        index.EntryLevels |= 1 << (level - 1);
                     }
                     if (failure is not null) { break; }
                 }
                 if (failure is not null) { context.Unsupported(failure); continue; }
-                var heading = index.MixedOutlineDepth is { } levelLimit ? " \\o \"1-" + levelLimit.ToString(CultureInfo.InvariantCulture) + "\"" : "";
+                var heading = index.HeadingDepth == 0 ? "" : " \\o \"1-" + index.HeadingDepth.ToString(CultureInfo.InvariantCulture) + "\"";
                 var selection = argument.Length == 0 ? "" : " \\t \"" + argument + "\"";
                 var instruction = "TOC" + heading + selection + " \\h";
                 characters = checked(characters + argument.Length + heading.Length + 16);
                 Admit();
                 index.Field = new(instruction, false) { Dirty = false };
-                Complete(index);
             }
 
             void Count(string name)
@@ -272,12 +342,114 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
         finally { context.Part = priorPart; }
     }
 
+    private void PrepareEntryStyles()
+    {
+        if (!indexes.Values.Any(index => index.Field is not null && index.EntryTemplates is not null)) { return; }
+        var claims = new TextStyleDefinition?[9];
+        var claimed = 0;
+        var builtIn = 0;
+        var conflicts = 0;
+        foreach (var index in indexes.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (index.Field is null) { continue; }
+            index.EntryLevels |= (1 << index.HeadingDepth) - 1;
+            if (index.EntryTemplates is not null && !PrepareEntryTemplate(index)) { index.Field = null; continue; }
+            for (var level = 0; level < claims.Length; level++)
+            {
+                var bit = 1 << level;
+                if ((index.EntryLevels & bit) == 0) { continue; }
+                if (index.EntryTemplates?[level] is not { } entry) { builtIn |= bit; }
+                else if (claims[level] is { } existing && existing != entry.Style) { conflicts |= bit; }
+                else { claims[level] = entry.Style; claimed |= bit; }
+            }
+        }
+        conflicts |= builtIn & claimed;
+        foreach (var definition in styles.Definitions)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (!definition.Key.Paragraph) { continue; }
+            var name = styles.WordName(definition);
+            if (name.Length == 5 && name.AsSpan(0, 4).Equals("toc ", StringComparison.OrdinalIgnoreCase) && name[4] is >= '1' and <= '9')
+            { conflicts |= 1 << (name[4] - '1'); }
+        }
+        foreach (var index in indexes.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (index.Field is null || index.EntryTemplates is not { } templates) { continue; }
+            var selected = 0;
+            for (var level = 0; level < templates.Length; level++)
+            { if (templates[level] is not null) { selected |= 1 << level; } }
+            selected &= index.EntryLevels;
+            if ((selected & conflicts) != 0)
+            {
+                context.Unsupported("Tables of contents share Word's entry styles by level. Conflicting styles require loss permission; the saved entries are retained.");
+                index.Field = null;
+                continue;
+            }
+            for (var level = 0; level < templates.Length; level++)
+            { if ((selected & (1 << level)) != 0) { entryStyles[level] = claims[level]; } }
+        }
+    }
+
+    private bool PrepareEntryTemplate(DocumentIndex index)
+    {
+        var templates = index.EntryTemplates ?? throw new InvalidOperationException();
+        var headingLevels = (1 << index.HeadingDepth) - 1;
+        if ((headingLevels & incompatibleChapterLevels) != 0 || index.NamedSources?.Keys.Any(numberedStyles.Contains) == true)
+        { return Unsupported("This index entry template selects headings or styles with different native chapter numbering."); }
+        var withoutPages = 0;
+        for (var level = 0; level < templates.Length; level++)
+        {
+            var bit = 1 << level;
+            if ((index.EntryLevels & bit) == 0 || templates[level] is not { } entry) { continue; }
+            if ((headingLevels & bit) != 0 && HasChapterNumbers(level)
+                && (!entry.ChapterNumbers || numbering.Outline?.Levels[level] is not { Format: "decimal", Layout.Suffix: "space", LabelFormat: null }))
+            { return Unsupported("This index entry template has no equivalent native chapter number and separator."); }
+            if (!CanBind(entry.Style))
+            { return Unsupported("This index entry paragraph style requires formatting that Word cannot inherit in a generated entry."); }
+            if (!entry.PageNumbers) { withoutPages |= bit; }
+        }
+        if (index.UnqualifiedFirstEntryTabs && withoutPages != index.EntryLevels)
+        { return Unsupported("The first saved entry's tab stops have no qualified mapping to generated dotted page tabs in Word."); }
+        if (withoutPages == 0) { return true; }
+        var first = BitOperations.TrailingZeroCount((uint)withoutPages);
+        var last = BitOperations.Log2((uint)withoutPages);
+        var range = ((1 << (last - first + 1)) - 1) << first;
+        if ((range & index.EntryLevels) != withoutPages)
+        { return Unsupported("Word's contents field can omit page numbers in only one range of levels."); }
+        var field = index.Field ?? throw new InvalidOperationException();
+        var argument = withoutPages == index.EntryLevels ? "" : $" \"{(char)('1' + first)}-{(char)('1' + last)}\"";
+        index.Field = field with { Instruction = field.Instruction + " \\n" + argument };
+        return true;
+
+        bool Unsupported(string message)
+        {
+            context.Unsupported(message + " Lossy conversion retains the saved entries without generation.");
+            return false;
+        }
+    }
+
+    private bool CanBind(TextStyleDefinition style)
+    {
+        var format = styles.ParagraphFormat(style);
+        var paragraph = format.Paragraph;
+        var run = format.Run;
+        return styles.Default.Paragraph.Tabs is not { Count: > 0 } && !style.UsesDirectMargins
+            && !format.ControlsLayout && format.NativeOutlineLevel is not (< BodyOutlineLevel)
+            && format.ListStyle is not { Name.Length: > 0 } && paragraph.Direction is not ParagraphDirection.RightToLeft
+            && paragraph.Right.GetValueOrDefault() == 0 && paragraph.Borders is null && paragraph.ContextualSpacing != true
+            && !run.NeedsAsianFormatting && !run.NeedsComplexPosition && run.TextTransform is null or OdtTextTransform.None
+            && run.Outline != true && run.Relief is null or WordFontRelief.None && run.Shadow is not { Active: true }
+            && run.Combination.Active.Mode is null && (!styles.HasDoubleStrikethrough || run.Strike == default);
+    }
+
+    public static string EntryStyleName(int level) => "toc " + (char)('1' + level);
+
     private void Complete(DocumentIndex index)
     {
         if (index.Sources != 1 || index.Bodies != 1) { context.Invalid("A table of contents requires exactly one generation source and one saved body."); }
         if (!index.Mapped) { index.Field = null; }
-        if (index.Field is not null && index.First is { } first && index.Last is { } last)
-        { Admit(); starts.Add(first, index); ends.Add(last, index.Field); }
     }
 
     public DocumentIndex Find(XmlPart xml)
