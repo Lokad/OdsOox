@@ -38,6 +38,7 @@ internal sealed record WordTablePatch
     public int? LeftMargin { get; init; }
     public WordRowHeight RowHeight { get; init; }
     public bool? CannotSplit { get; init; }
+    public bool? TextChangesOnly { get; init; }
     public string? Fill { get; init; }
     public WordBorder? Left { get; init; }
     public WordBorder? Right { get; init; }
@@ -55,7 +56,8 @@ internal sealed record WordTablePatch
         RelativeColumn = child.RelativeColumn ?? RelativeColumn, Alignment = child.Alignment ?? Alignment,
         CollapsingBorders = child.CollapsingBorders ?? CollapsingBorders,
         LeftMargin = child.LeftMargin ?? LeftMargin, RowHeight = RowHeight.Overlay(child.RowHeight),
-        CannotSplit = child.CannotSplit ?? CannotSplit, Fill = child.Fill ?? Fill, Vertical = child.Vertical ?? Vertical,
+        CannotSplit = child.CannotSplit ?? CannotSplit, TextChangesOnly = child.TextChangesOnly ?? TextChangesOnly,
+        Fill = child.Fill ?? Fill, Vertical = child.Vertical ?? Vertical,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         CellBorderWidths = child.CellBorderWidths is { } widths ? CellBorderWidths?.Overlay(widths) ?? widths : CellBorderWidths,
         PaddingLeft = child.PaddingLeft ?? PaddingLeft, PaddingRight = child.PaddingRight ?? PaddingRight,
@@ -107,6 +109,7 @@ internal sealed class DocumentTableStyles : IDisposable
     public IReadOnlyList<WordTableInstanceStyle> Instances => instances;
     public bool HasLayoutControls { get; private set; }
     public bool HasVisibleBorders { get; private set; }
+    public bool HasTrackedRows { get; private set; }
 
     public DocumentTableStyles(TextStyles textStyles, IMemoryBudget budget, ConversionContext context)
     {
@@ -119,6 +122,7 @@ internal sealed class DocumentTableStyles : IDisposable
     {
         Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + aliases.Characters + patch.Text.Run.Characters + (patch.Text.MasterPage?.Length ?? 0)) * 8);
         HasVisibleBorders |= patch.Top?.Visible == true || patch.Left?.Visible == true || patch.Bottom?.Visible == true || patch.Right?.Visible == true;
+        HasTrackedRows |= patch.TextChangesOnly == false;
         HasLayoutControls |= key.Family == DocumentTableFamily.Table && patch.Text.ControlsLayout;
         var definition = new Definition(key, parent, patch, aliases, document, context.Part);
         if (isDefault)

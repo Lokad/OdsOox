@@ -848,6 +848,11 @@ Insertions and paragraph-based deletions in the main story and notes keep editab
 paragraphs and repeated cells. Inactive deleted content retains supported spans, links, fields and
 PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty current story.
 
+Writer table-row deletions retain the editable row and its cell text histories when
+every cell is a single paragraph with one deletion of character data and all share
+the same attribution. This covers unmerged, unrepeated, non-header body rows. Other
+structural row histories require loss permission and keep supported cell text history.
+
 Character-format changes with a prior text style use native run-property revisions within one
 ordinary paragraph. Rejecting a revision restores the prior run properties. A source change can
 split into independently editable native records for runs and paragraph marks.

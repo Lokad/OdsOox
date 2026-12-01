@@ -70,12 +70,14 @@ internal sealed class DocumentLinks : IDisposable
 
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
-    public async Task ReadBookmarksAsync(XmlPart xml, DocumentStory? pageStory, Action<XmlPart, bool, bool> observe, Action<XmlPart> observeNote, DocumentComments comments, DocumentRevisions revisions)
+    public async Task ReadBookmarksAsync(XmlPart xml, DocumentStory? pageStory, Action<XmlPart, bool, bool> observe, Action<XmlPart> observeNote,
+        DocumentComments comments, DocumentRevisions revisions, DocumentTableStyles? tables)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var story = pageStory is not null;
         var first = ordered.Count;
         using var memory = context.Reserve(budget, 64 * 1024);
+        using var rows = tables is { HasTrackedRows: true } ? revisions.ScanRows(tables) : null;
         var rootStory = ++nextStory;
         var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup, bool PageStoryFlow)>
             { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false, pageStory?.Display == true) };
@@ -83,6 +85,7 @@ internal sealed class DocumentLinks : IDisposable
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
+            rows?.Observe(xml);
             if (reader.NodeType == XmlNodeType.EndElement)
             {
                 if (!story)
@@ -121,6 +124,8 @@ internal sealed class DocumentLinks : IDisposable
                     if (!noteUses.Contains(noteName)) { Admit(2048 + noteName.Length * 8L); noteUses.Add(noteName); }
                 }
                 var sourceStory = kind is Grammar.Note or Grammar.Comment ? ++nextStory : frames[^1].Story;
+                if (rows is not null && kind == Grammar.Row && sourceStory == rootStory && !frames.Any(frame => frame.Kind == Grammar.Cell))
+                { rows.Begin(xml); }
                 if (!story)
                 {
                     if (sourceStory != frames[^1].Story) { revisions.ObserveFormattingBoundary(frames[^1].Story); }

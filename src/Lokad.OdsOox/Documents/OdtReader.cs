@@ -338,7 +338,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
                     if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
-                    await styleReader.Pages().ReadMastersAsync(xml, (source, story) => links.ReadBookmarksAsync(source, story, Observe, _ => { }, Comments, Revisions)).ConfigureAwait(false);
+                    await styleReader.Pages().ReadMastersAsync(xml, (source, story) => links.ReadBookmarksAsync(source, story, Observe, _ => { }, Comments, Revisions, null)).ConfigureAwait(false);
                 }
                 else if (!document && xml.Is(OdfPackage.Office, "scripts"))
                 {
@@ -349,7 +349,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (body) { context.Invalid("The text document body is duplicated."); }
                     body = true;
-                    await links.ReadBookmarksAsync(xml, null, Observe, Notes.Observe, Comments, Revisions).ConfigureAwait(false);
+                    await links.ReadBookmarksAsync(xml, null, Observe, Notes.Observe, Comments, Revisions, tables).ConfigureAwait(false);
                 }
                 else
                 {
@@ -613,7 +613,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && noteBody is null && !layouts.MultipleColumns;
         var width = bodyCellGeometry || !textBoxStory && (contentNeeds.TextBoxes || storyNeeds.TextBoxes) && !layouts.MultipleColumns
             ? ContainerWidth() : 0;
-        var table = new OdtTableReader(tables, stylesDocument, width,
+        var rowRevisions = IsMainStoryTable && !stylesDocument && !commentBody && noteBody is null ? Revisions : null;
+        var table = new OdtTableReader(tables, stylesDocument, width, rowRevisions,
             hasUnqualifiedRowHeightPolicy ? null : rowHeightIncludesBorders, budget, context);
         await table.WriteAsync(xml, writer, WriteCellAsync, WriteEmptyTableCellAsync, suppressIdentities).ConfigureAwait(false);
         hasUnqualifiedRowHeightPolicy |= table.HasUnqualifiedRowHeightPolicy;

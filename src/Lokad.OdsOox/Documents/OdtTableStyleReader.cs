@@ -148,6 +148,12 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                 if (value is "auto" or "always") { patch = patch with { CannotSplit = value == "always" }; }
                 else { Unsupported(); }
             }
+            else if (ns == OdfPackage.LibreOfficeExtension && name == "text-changes-only" && family == DocumentTableFamily.Row)
+            {
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var textOnly))
+                { context.Invalid("The tracked table row text-only flag is invalid."); }
+                patch = patch with { TextChangesOnly = textOnly };
+            }
             else if (ns == Style && name == "use-optimal-row-height" && family == DocumentTableFamily.Row)
             {
                 if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var automatic))
