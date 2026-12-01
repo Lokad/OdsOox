@@ -54,9 +54,30 @@ public sealed class DocumentListDeletionTests
         });
     }
 
+    [Fact]
+    public async Task HistoricalRestartRequiresLossPermissionButKeepsTheEditableDeletedItem()
+    {
+        using var strict = Input("history-restart");
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentInsertionBoundaryTests.Convert(
+            strict, UnsupportedContentHandling.Strict, strictSink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("explicit restart of a deleted numbered list item", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+
+        using var lossy = Input("history-restart");
+        var lossySink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentInsertionBoundaryTests.Convert(lossy, UnsupportedContentHandling.AllowLossy, lossySink);
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(lossySink.Diagnostics).Message);
+        using var ordinary = Input();
+        Assert.Equal(await ConvertBytes(ordinary), bytes);
+    }
+
     [Theory]
-    [InlineData("history-restart")]
     [InlineData("live-restart")]
+    [InlineData("history-and-live-restart")]
+    [InlineData("history-restart-complex")]
+    [InlineData("history-restart-outside-bound")]
+    [InlineData("sentinel-restart")]
     [InlineData("different-list")]
     [InlineData("different-paragraph")]
     [InlineData("complex-history")]
@@ -84,6 +105,8 @@ public sealed class DocumentListDeletionTests
             Assert.Equal(variant == "leading-item" ? ["Lead", retained, "Tail"] : ["Lead", "First item", retained, "Tail"], history.AcceptedParagraphs);
             Assert.Equal(history.AcceptedParagraphs, history.RejectedParagraphs);
             Assert.DoesNotContain(history.Atoms, atom => atom.Changes.Count != 0);
+            if (variant is "live-restart" or "history-and-live-restart")
+            { Assert.Equal(new string?[] { null, "4.", "9.", null }, DocumentNumbering.Labels(path)); }
         });
     }
 
@@ -118,13 +141,19 @@ public sealed class DocumentListDeletionTests
 
     private static MemoryStream Input(string? variant = null)
     {
-        var oldText = variant == "complex-history" ? "Removed <text:span>middle</text:span>" : "Removed middle";
+        var oldText = variant is "complex-history" or "history-restart-complex" ? "Removed <text:span>middle</text:span>" : "Removed middle";
         var oldStyle = variant == "different-paragraph" ? "<text:p>" : Paragraph;
         var sentinel = variant == "different-paragraph" ? "<text:p/>" : "<text:p text:style-name=\"P\"/>";
         var restoredList = variant == "different-list" ? "Other" : "N";
+        var historicalItem = variant switch
+        {
+            "history-restart" or "history-and-live-restart" or "history-restart-complex" => "<text:list-item text:start-value=\"9\">",
+            "history-restart-outside-bound" => "<text:list-item text:start-value=\"2147483648\">",
+            _ => "<text:list-item>"
+        };
+        var joinItem = variant == "sentinel-restart" ? "<text:list-item text:start-value=\"9\">" : "<text:list-item>";
         var deleted = $"<text:list text:style-name=\"{restoredList}\">"
-            + (variant == "history-restart" ? "<text:list-item text:start-value=\"9\">" : "<text:list-item>")
-            + oldStyle + oldText + "</text:p></text:list-item><text:list-item>" + sentinel + "</text:list-item></text:list>";
+            + historicalItem + oldStyle + oldText + "</text:p></text:list-item>" + joinItem + sentinel + "</text:list-item></text:list>";
         var lastText = variant switch
         {
             "nonleading" => "Prefix " + Point + "Last item",
@@ -133,7 +162,7 @@ public sealed class DocumentListDeletionTests
             _ => Point + "Last item"
         };
         var first = variant == "leading-item" ? "" : "<text:list-item>" + Paragraph + "First item</text:p></text:list-item>";
-        var last = variant == "live-restart" ? "<text:list-item text:start-value=\"9\">" : "<text:list-item>";
+        var last = variant is "live-restart" or "history-and-live-restart" ? "<text:list-item text:start-value=\"9\">" : "<text:list-item>";
         var tail = (variant == "unqualified-block-point" ? Point : "") + "<text:p>Tail</text:p>";
         return Package(Content("<text:p>Lead</text:p><text:list text:style-name=\"N\" text:continue-numbering=\"true\">"
             + first + last + Paragraph + lastText + "</text:p></text:list-item></text:list>" + tail, Deletion(deleted), null), Styles, "");

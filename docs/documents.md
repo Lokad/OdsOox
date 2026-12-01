@@ -854,9 +854,11 @@ row histories require loss permission and retain supported cell text history.
 A plain middle-item deletion in a top-level body list keeps the original editable
 numbering for decimal labels followed by a period. The saved list history must
 contain the removed and empty join paragraphs with matching list and paragraph
-styles. The change point starts the next plain item. Explicit item restarts,
-nested lists, complex history or incompatible change points require loss
-permission and keep the surviving list.
+styles. The change point starts the next plain item. An explicit restart on
+the deleted item requires loss permission. The editable deleted paragraph
+uses the surviving list's numbering. Restarts in the live list, nested
+lists, complex history or incompatible change points require loss permission
+and keep the surviving list.
 
 Character-format changes with a prior text style use native run-property
 revisions within one ordinary paragraph. Reject restores prior run properties.

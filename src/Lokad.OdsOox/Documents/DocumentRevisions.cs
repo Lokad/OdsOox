@@ -20,7 +20,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
 }
 
 internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bool PlainTableCell, DeletedNumberedItem? NumberedItem);
-internal sealed record DeletedNumberedItem(string ListStyle, string? ParagraphStyle);
+internal sealed record DeletedNumberedItem(string ListStyle, string? ParagraphStyle, bool HasRestart);
 internal sealed record TerminalDeletion(XmlSourcePosition Previous, RevisionSource? Next);
 
 internal readonly record struct WordRevision(int Id, bool Deletion, RevisionAttribution Attribution)
@@ -288,6 +288,10 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
             || !definitions.TryGetValue(point.Name, out var source) || source.NumberedUses != 1
             || source.Deletion?.NumberedItem is not { } item || item.ListStyle != listStyle || item.ParagraphStyle != paragraphStyle)
         { return null; }
+        if (item.HasRestart)
+        {
+            context.Unsupported("The explicit restart of a deleted numbered list item has no qualified native history mapping. Lossy conversion retains the editable deleted paragraph with its surrounding list's numbering.");
+        }
         source.NumberedAnchor = point.Position;
         return source;
     }
@@ -622,6 +626,7 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         var items = 0;
         var paragraph = false;
         var valid = true;
+        var hasRestart = false;
         string? paragraphStyle = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -629,9 +634,19 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
             if (!valid) { continue; }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (reader.Depth == depth + 1 && xml.Is(text, "list-item") && !reader.IsEmptyElement
-                    && items < 2 && xml.FirstUnsupportedAttribute() is null)
-                { items++; paragraph = false; }
+                if (reader.Depth == depth + 1 && xml.Is(text, "list-item") && !reader.IsEmptyElement && items < 2)
+                {
+                    if (items == 0 && reader.GetAttribute("start-value", text) is { } restart)
+                    {
+                        var value = restart.AsSpan().Trim();
+                        valid = xml.FirstUnsupportedAttribute((text, "start-value")) is null
+                            && !value.StartsWith("-", StringComparison.Ordinal)
+                            && int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _);
+                        hasRestart = valid;
+                    }
+                    else { valid = xml.FirstUnsupportedAttribute() is null; }
+                    if (valid) { items++; paragraph = false; }
+                }
                 else if (reader.Depth == depth + 2 && items > 0 && !paragraph && xml.Is(text, "p")
                     && xml.FirstUnsupportedAttribute((text, "style-name")) is null)
                 {
@@ -654,7 +669,7 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
             { valid = false; }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { valid = false; }
         }
-        return valid && items == 2 ? new(listStyle, paragraphStyle) : null;
+        return valid && items == 2 ? new(listStyle, paragraphStyle, hasRestart) : null;
     }
 
     private static async Task<bool> ReadPlainDeletedParagraphAsync(XmlPart xml)
