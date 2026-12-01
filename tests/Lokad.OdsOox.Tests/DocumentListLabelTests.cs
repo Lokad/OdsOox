@@ -14,6 +14,35 @@ public sealed class DocumentListLabelTests
     private const string List = "<text:list text:style-name=\"N\">" + Item + Item + "</text:list>";
 
     [Fact]
+    public void NativeLabelReaderResolvesUsedInstancesWithIndependentCounters()
+    {
+        var numbering = XDocument.Parse($$"""
+            <w:numbering xmlns:w="{{W}}">
+              <w:abstractNum w:abstractNumId="10">
+                <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+              </w:abstractNum>
+              <w:abstractNum w:abstractNumId="11"><w:lvl w:ilvl="unused"/></w:abstractNum>
+              <w:num w:numId="1"><w:abstractNumId w:val="10"/></w:num>
+              <w:num w:numId="2">
+                <w:abstractNumId w:val="10"/>
+                <w:lvlOverride w:ilvl="0">
+                  <w:startOverride w:val="4"/>
+                  <w:lvl w:ilvl="0"><w:numFmt w:val="upperLetter"/><w:lvlText w:val="%1)"/></w:lvl>
+                </w:lvlOverride>
+              </w:num>
+              <w:num w:numId="3"><w:abstractNumId w:val="11"/></w:num>
+            </w:numbering>
+            """);
+        var document = new XDocument(new XElement(W + "document",
+            new[] { "1", "2", "1", "2" }.Select(id =>
+                new XElement(W + "p", new XElement(W + "pPr", new XElement(W + "numPr",
+                    new XElement(W + "numId", new XAttribute(W + "val", id))))))));
+
+        Assert.Equal(new[] { "1.", "D)", "2.", "E)" }, DocumentNumbering.Labels(document, numbering));
+        Assert.Equal(new[] { "1.", "D)", "2.", "E)" }, DocumentNumbering.Labels(document, numbering));
+    }
+
+    [Fact]
     public async Task ATemplateNameAtTheWordLimitKeepsItsCommaAndSupplementaryCharacter()
     {
         var name = "List," + new string('a', 246) + "😀";

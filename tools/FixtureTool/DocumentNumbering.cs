@@ -50,19 +50,24 @@ public static class DocumentNumbering
         var w = NativeParagraphProperties.W;
         var abstracts = numbering.Descendants(w + "abstractNum").ToDictionary(n => Required(n, "abstractNumId"));
         var instances = numbering.Descendants(w + "num").ToDictionary(n => Required(n, "numId"));
-        var counters = new Dictionary<string, long?[]>();
+        var lists = new Dictionary<string, (Dictionary<int, XElement> Levels, Dictionary<int, XElement> Overrides, long?[] Counters)>();
         var result = new List<string?>();
         foreach (var paragraph in paragraphs)
         {
             var id = (string?)Find("numId")?.Attribute(w + "val");
             if (id is null or "0") { result.Add(null); continue; }
             var current = int.Parse((string?)Find("ilvl")?.Attribute(w + "val") ?? "0", CultureInfo.InvariantCulture);
-            var instance = instances[id];
-            var abstractId = Required(instance.Element(w + "abstractNumId"), "val");
-            var levels = abstracts[abstractId].Elements(w + "lvl").ToDictionary(l => int.Parse(Required(l, "ilvl"), CultureInfo.InvariantCulture));
-            var overrides = instance.Elements(w + "lvlOverride").ToDictionary(l => int.Parse(Required(l, "ilvl"), CultureInfo.InvariantCulture));
-            foreach (var (level, value) in overrides) { if (value.Element(w + "lvl") is { } replacement) { levels[level] = replacement; } }
-            if (!counters.TryGetValue(id, out var values)) { values = new long?[9]; counters.Add(id, values); }
+            if (!lists.TryGetValue(id, out var list))
+            {
+                var instance = instances[id];
+                var abstractId = Required(instance.Element(w + "abstractNumId"), "val");
+                var definitions = abstracts[abstractId].Elements(w + "lvl").ToDictionary(l => int.Parse(Required(l, "ilvl"), CultureInfo.InvariantCulture));
+                var changes = instance.Elements(w + "lvlOverride").ToDictionary(l => int.Parse(Required(l, "ilvl"), CultureInfo.InvariantCulture));
+                foreach (var (level, value) in changes) { if (value.Element(w + "lvl") is { } replacement) { definitions[level] = replacement; } }
+                list = (definitions, changes, new long?[9]);
+                lists.Add(id, list);
+            }
+            var (levels, overrides, values) = list;
             long Start(int level) => long.Parse((string?)overrides.GetValueOrDefault(level)?.Element(w + "startOverride")?.Attribute(w + "val")
                 ?? (string?)levels[level].Element(w + "start")?.Attribute(w + "val") ?? "0", CultureInfo.InvariantCulture);
             values[current] = values[current] is { } prior ? prior + 1 : Start(current);
