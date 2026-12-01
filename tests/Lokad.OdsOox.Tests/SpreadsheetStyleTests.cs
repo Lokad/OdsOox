@@ -196,6 +196,66 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Theory]
+    [InlineData("Arial", 12, "10.6640625")]
+    [InlineData("Aptos", 11, "12")]
+    [InlineData("Calibri", 11, "13.7109375")]
+    [InlineData("Times New Roman", 11, "13.7109375")]
+    [InlineData("Verdana", 10, "12")]
+    public async Task FixedColumnWidthsUseTheDefaultCellFont(string font, int size, string expected)
+    {
+        await WithOutput($"""
+            <office:styles>
+            <style:default-style style:family="table-cell"><style:text-properties fo:font-family="{font}" fo:font-size="{size}pt"/></style:default-style>
+            <style:default-style style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:default-style>
+            <style:style style:name="Normal" style:family="table-cell"><style:text-properties fo:font-family="Courier New"/></style:style>
+            <style:style style:name="Width" style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:style>
+            </office:styles>
+            """, "", """
+            <table:table table:name="Widths"><table:table-column table:style-name="Width"/>
+            <table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            Assert.Equal(expected, Assert.Single(sheet.Descendants(Main + "sheetFormatPr")).Attribute("defaultColWidth")?.Value);
+            Assert.Equal(expected, Assert.Single(sheet.Descendants(Main + "col")).Attribute("width")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task UnknownColumnWidthMetricsRequireLossPermissionOncePerAffectedSheet()
+    {
+        const string definitions = """
+            <office:styles>
+            <style:default-style style:family="table-cell"><style:text-properties fo:font-family="Courier New"/></style:default-style>
+            <style:style style:name="Narrow" style:family="table-column"><style:table-column-properties style:column-width="36pt"/></style:style>
+            <style:style style:name="Wide" style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:style>
+            </office:styles>
+            """;
+        const string tables = """
+            <table:table table:name="First"><table:table-column table:style-name="Narrow"/><table:table-column table:style-name="Wide"/></table:table>
+            <table:table table:name="Unchanged"><table:table-column/></table:table>
+            <table:table table:name="Last"><table:table-column table:style-name="Wide"/></table:table>
+            """;
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        using var strict = Package(definitions, "", tables);
+        using var discarded = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(strict, discarded, budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+
+        using var lossy = Package(definitions, "", tables);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(lossy, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(new[] { "First", "Last" }, sink.Diagnostics.Select(d => d.Sheet));
+        Assert.All(sink.Diagnostics, d => Assert.Equal(ConversionDiagnosticSeverity.Warning, d.Severity));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(new[] { "6.85546875", "13.7109375" },
+            Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "col").Select(c => c.Attribute("width")?.Value));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task InheritedRowHeightUsesPairedViewsOnlyForFixedSizing(bool optimal)

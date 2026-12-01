@@ -165,6 +165,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     {
         var row = styles.Layout(StyleFamily.Row, null);
         var column = styles.Layout(StyleFamily.Column, null);
+        int? digitWidth = null;
         if (column.Optimal == true) { context.Unsupported("Automatic default column sizing has no preservation mapping."); }
         if (row.Height is not null || row.Optimal is not null || column.Width is not null)
         {
@@ -198,6 +199,12 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteStartElementAsync(null, "sheetData", Main).ConfigureAwait(false);
+
+        string ColumnWidth(double points)
+        {
+            digitWidth ??= ColumnDigitWidth();
+            return (Math.Floor(points * (96.0 / 72) / digitWidth.Value * 256) / 256).ToString("R", CultureInfo.InvariantCulture);
+        }
     }
 
     public async Task WriteMergesAsync(XmlWriter writer, IReadOnlyList<MergeRange> merges)
@@ -849,13 +856,21 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private string ColumnWidth(double points)
+    private int ColumnDigitWidth()
     {
+        // Excel uses the default cell font for widths, even when a named Normal style differs.
         var font = styles.Fonts[styles.CellFont(0)];
-        if (font.Name != "Arial" || font.Size != 10 || font.Bold || font.Italic)
+        if (!font.Bold && !font.Italic)
         {
-            context.Unsupported("Physical column width requires the supported Arial 10 Normal font metrics; a 7-pixel digit-width approximation is used.");
+            // Maximum digit advances in pixels at 96 DPI.
+            switch (font.Name, font.Size)
+            {
+                case ("Arial", 10) or ("Calibri", 11) or ("Times New Roman", 11): return 7;
+                case ("Aptos", 11) or ("Verdana", 10): return 8;
+                case ("Arial", 12): return 9;
+            }
         }
-        return (Math.Floor(points * (96.0 / 72) / 7 * 256) / 256).ToString("R", CultureInfo.InvariantCulture);
+        context.Unsupported("Physical column widths use a 7-pixel approximation for this default cell font.");
+        return 7;
     }
 }

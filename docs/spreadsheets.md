@@ -168,7 +168,7 @@ remain. Blank intersections materialize only when combined formatting differs fr
 | Cell formatting | Solid RGB/transparent fill, outer/diagonal borders, left/center/right/justify, top/middle/bottom, wrap, shrink and rotations 0–90 or 270–359° |
 | Borders | Solid/dotted/dashed/double, 0.75/1.5/2.25 pt with 0.01-pt conversion tolerance; zero removes a line |
 | Style tables | Named styles ≤255 UTF-16 units; at most 65,490 distinct cell formats |
-| Physical lengths | pt, pc, in, cm, mm; row height ≤409 pt; column width ≤255 native units |
+| Physical lengths | pt, pc, in, cm, mm. Row height ≤409 pt and column width ≤1338.75 pt |
 
 Border shorthands must supply width/style/RGB; other widths require a warning before quantization.
 `style:diagonal-bl-tr` and `style:diagonal-tl-br` inherit/reset independently. XLSX shares one
@@ -207,10 +207,11 @@ The flattened native styles do not retain dormant RGB for future style edits. Au
 system dependent; adaptive dark-background printing and general Excel behavior are unqualified.
 
 Row-height/optimal-sizing flags and cached heights map without measuring text. An explicit default
-sizing flag without a cached height uses 15 pt. Column widths use 96-DPI Arial 10 Normal metrics,
-a 7-pixel maximum digit width and 1/256-character quantization. Other Normal fonts require diagnosed
-approximation; automatic/relative sizing is unsupported. The fallback style is
-Arial 10, General; supported source defaults override it. Native consumers handle fitting and layout.
+sizing flag without a cached height uses 15 pt. Fixed column widths use 96-DPI maximum digit widths
+for regular Arial 10/12, Aptos 11, Calibri 11, Times New Roman 11 and Verdana 10, in
+1/256-character units. Other default cell fonts require a diagnosed Arial 10 approximation.
+The displayed width varies with editor DPI and font substitution. Automatic and relative column
+sizing are unsupported. The fallback cell style is Arial 10, General.
 
 Table `style:writing-mode` retains horizontal column layout (`lr-tb`/`lr`, `rl-tb`/`rl`),
 including table defaults, named parents and explicit resets. `page` selects the page layout's
