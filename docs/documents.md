@@ -239,11 +239,13 @@ and drawing labels require loss permission.
 Line numbering supports left decimal labels, intervals of 1–100 (default 1),
 offsets up to 22 inches (default automatic), continuous or per-page restarts,
 and a named character style. Paragraph inclusion inherits and resets explicitly.
-`text:line-number` applies when its own group enables numbering. Disabled
-numbering discards inactive parameters. Local restarts, other margins or
-formats, skipping empty lines, counting text boxes, separators and native role
-collisions require loss permission. Readers can count empty paragraphs at
-section changes differently. The reader handles pagination.
+`text:line-number` applies when its own group enables numbering. An explicit
+disabled numbering configuration requires loss permission. Word drops its
+dormant parameters on save, and enabling numbering uses native defaults.
+Local restarts, other margins or formats, skipping empty lines, counting text
+boxes, separators and native role collisions require loss permission. Readers
+can count empty paragraphs at section changes differently. The reader handles
+pagination.
 
 #### Hyphenation
 

@@ -57,7 +57,14 @@ public sealed class DocumentLineNumberingTests
     public async Task DisabledNumberingWithoutOtherParametersHasNoNativeConfiguration(string flag)
     {
         using var source = Package("xmlns:n=\"urn:unused\" text:number-lines=\"" + flag + "\"", "");
-        using var control = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">Keep</text:p>", "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties/></style:style>", ""); Assert.Equal(await TextDocumentConversionTests.ConvertBytes(control), await TextDocumentConversionTests.ConvertBytes(source));
+        using var control = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">Keep</text:p>", "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties/></style:style>", "");
+        var (output, sink) = await Lossy(source);
+        Assert.Contains("inactive native parameter storage", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(control), output);
+
+        source.Position = 0;
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
     }
 
     [Theory]

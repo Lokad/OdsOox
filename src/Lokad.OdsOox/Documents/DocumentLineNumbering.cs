@@ -64,18 +64,8 @@ internal sealed class DocumentLineNumbering(bool enabled, int increment, int? di
             (style, "num-format"), (style, "num-letter-sync"));
         if (!enabled)
         {
-            var parameters = false;
-            if (reader.MoveToFirstAttribute())
-            {
-                do
-                {
-                    if (reader.NamespaceURI != "http://www.w3.org/2000/xmlns/" && !(reader.NamespaceURI == text && reader.LocalName == "number-lines"))
-                    { parameters = true; break; }
-                } while (reader.MoveToNextAttribute());
-                reader.MoveToElement();
-            }
-            if (parameters)
-            { context.Unsupported("Disabled line-number configuration has no inactive native parameter storage; line numbering remains disabled."); }
+            // Writer uses a different default distance when a configuration omits its offset.
+            context.Unsupported("Disabled line-number configuration has no inactive native parameter storage; line numbering remains disabled.");
         }
         else if (!empty || frames || position != "left" || format != "1" || letterSync is not null && letterSync.AsSpan().Trim(" \t\r\n") is "true" or "1")
         { context.Unsupported("This line-number counting, margin or numbering-format policy has no qualified native mapping; left decimal numbering of all body lines is retained."); }
