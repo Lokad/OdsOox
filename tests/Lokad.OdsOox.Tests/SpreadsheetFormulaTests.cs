@@ -1100,7 +1100,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=COM.MICROSOFT.CONCAT([$First.$A$1:$Last.$B$2])", "area spanning multiple worksheets")]
     [InlineData("of:=COM.MICROSOFT.FOO()", "Unsupported formula function: COM.MICROSOFT.FOO.")]
     [InlineData("""of:=CELL("WIDTH";[.B2])""", "width measurements differ")]
-    [InlineData("""of:=CELL("ADDRESS";[$Other.B2])""", "sheet qualifier")]
+    [InlineData("""of:=CELL("ADDRESS";[$Main.B2:$Other.B2])""", "reference on one worksheet")]
     [InlineData("""of:=CELL("CONTENTS")""", "omitted reference is circular")]
     [InlineData("""of:=CELL("ROW";IF([.B1];2;[.D4]))""", "must return a contiguous worksheet reference")]
     [InlineData("of:=TEXT([.B1];[.C1])", "TEXT requires a literal format")]

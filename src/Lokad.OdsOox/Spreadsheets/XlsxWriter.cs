@@ -438,6 +438,15 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             context.Sheet = null;
         }
         var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;
+        int? addressSheet = null;
+        if (worksheetFeatures.HasFlag(WorksheetFormulaFeatures.SheetAddresses))
+        {
+            if (authoredSheets > SheetGeometry.MaxRows)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "CELL addresses exceed the XLSX worksheet lookup row bound."); }
+            var candidate = 1;
+            addressSheet = workbook.AddAuxiliary(SheetAddressLookup.SheetPrefix, ref candidate);
+            context.Sheet = null;
+        }
         var generatedSheetCount = sheets.Count - authoredSheets;
         var needsIndices = worksheetFeatures.HasFlag(WorksheetFormulaFeatures.SheetIndices);
         var indices = needsIndices && generatedSheetCount != 0 ? new GeneratedSheetIndices(sheets, authoredSheets, context) : null;
@@ -467,6 +476,12 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         {
             await WritePartAsync("xl/worksheets/sheet" + Invariant(selectorIndex) + ".xml",
                 writer => WriteNamedSelectorPositionsAsync(writer, selectorIndex == authoredSheets + 1 ? indices : null)).ConfigureAwait(false);
+        }
+        if (addressSheet is int addressIndex)
+        {
+            await WritePartAsync("xl/worksheets/sheet" + Invariant(addressIndex) + ".xml",
+                writer => SheetAddressLookup.WriteAsync(writer, sheets, authoredSheets, context,
+                    addressIndex == authoredSheets + 1 ? indices : null)).ConfigureAwait(false);
         }
         await WritePartAsync("xl/workbook.xml", async writer =>
         {
@@ -574,6 +589,13 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 var range = indices is null ? "0" : OpenFormula.QuoteSheet(sheets[authoredSheets]) + "!$B$1:$B$" + Invariant(generatedSheetCount);
                 await WriteGeneratedNameAsync(OpenFormula.GeneratedSheetIndicesName, range, null).ConfigureAwait(false);
             }
+            if (addressSheet is int sheetIndex)
+            {
+                var name = OpenFormula.QuoteSheet(sheets[sheetIndex - 1]);
+                var lastRow = Invariant(authoredSheets);
+                await WriteGeneratedNameAsync(SheetAddressLookup.PositionsName, name + "!$A$1:$A$" + lastRow, null).ConfigureAwait(false);
+                await WriteGeneratedNameAsync(SheetAddressLookup.QualifiersName, name + "!$C$1:$C$" + lastRow, null).ConfigureAwait(false);
+            }
 
             for (var index = 0; index < sheets.Count; index++)
             {
@@ -605,7 +627,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await WriteTextAsync(writer, area).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
-            if (formulas.HasCells || namedSelectorSheet.HasValue || validations.HasRectangularProjections || settings.AutomaticCalculation is not null)
+            if (formulas.HasCells || namedSelectorSheet.HasValue || addressSheet.HasValue
+                || validations.HasRectangularProjections || settings.AutomaticCalculation is not null)
             {
                 var automatic = settings.AutomaticCalculation != false;
                 await writer.WriteStartElementAsync(null, "calcPr", Main).ConfigureAwait(false);

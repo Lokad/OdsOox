@@ -161,6 +161,7 @@ internal sealed class SheetNames : IDisposable
         // missing. Retain distinct referenced identities, never processed formula/link history.
         if (name.Length > 31 || !(name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith(NumberCodePoints.SheetPrefix, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(SheetAddressLookup.SheetPrefix, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith(SpreadsheetFormulas.OffsetAnchorSheetPrefix, StringComparison.OrdinalIgnoreCase))
             || unique.ContainsKey(name) || referenced.Contains(name)) { return; }
         referenceBytes = checked(referenceBytes + 512);

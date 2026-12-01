@@ -41,6 +41,48 @@ public sealed class SheetFunctionTests
     }
 
     [Fact]
+    public async Task CellAddressesUseLiveWorksheetPositionsAndExcludeTheirHelperFromSheetQueries()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Main"><table:table-row>
+              <table:table-cell table:formula="of:=CELL(&quot;ADDRESS&quot;;[$'Data.Set'.$B$2])"
+                office:value-type="string" office:string-value="$'Data.Set'.$B$2"/>
+              <table:table-cell table:formula="of:=CELL(&quot;ADDRESS&quot;;INDEX([.E10:.F11];1;2))"
+                office:value-type="string" office:string-value="$F$10"/>
+              <table:table-cell table:formula="of:=CELL(&quot;SHEET&quot;;[$'Data.Set'.$B$2])"
+                office:value-type="float" office:value="2"/>
+            </table:table-row></table:table>
+            <table:table table:name="Data.Set"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="_OdsOoxAddressSheets"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formulas = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Select(f => f.Value).ToArray();
+            Assert.Equal(3, formulas.Length);
+            Assert.Contains("ADDRESS(ROW('Data.Set'!$B$2),COLUMN('Data.Set'!$B$2))", formulas[0], StringComparison.Ordinal);
+            Assert.Contains("_OdsOox.AddressSheetQualifiers,MATCH(", formulas[0], StringComparison.Ordinal);
+            Assert.Contains("INDEX(E10:F11,1,2)", formulas[1], StringComparison.Ordinal);
+            Assert.Contains(GeneratedIndices, formulas[2], StringComparison.Ordinal);
+
+            var workbook = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var sheets = workbook.Descendants(S + "sheet").ToArray();
+            Assert.Equal(4, sheets.Length);
+            Assert.Equal("_OdsOoxAddressSheets2", (string?)sheets[3].Attribute("name"));
+            Assert.Equal("veryHidden", (string?)sheets[3].Attribute("state"));
+            var names = workbook.Descendants(S + "definedName").ToDictionary(n => Assert.IsType<XAttribute>(n.Attribute("name")).Value, n => n.Value);
+            Assert.Equal("'_OdsOoxAddressSheets2'!$A$1:$A$3", names["_OdsOox.AddressSheetPositions"]);
+            Assert.Equal("'_OdsOoxAddressSheets2'!$C$1:$C$3", names["_OdsOox.AddressSheetQualifiers"]);
+            Assert.Equal("'_OdsOoxAddressSheets2'!$B$1:$B$1", names[GeneratedIndices]);
+
+            var helper = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet4.xml");
+            var cells = helper.Descendants(S + "c").ToDictionary(c => Assert.IsType<XAttribute>(c.Attribute("r")).Value);
+            Assert.Equal("IFERROR(_xlfn.SHEET('Data.Set'!$A:$XFD),0)", cells["A2"].Element(S + "f")?.Value);
+            Assert.Contains("_xlfn.FORMULATEXT(A2)", cells["C2"].Element(S + "f")?.Value, StringComparison.Ordinal);
+            Assert.Equal("_xlfn.SHEET('_OdsOoxAddressSheets2'!$A$1)", cells["B1"].Element(S + "f")?.Value);
+        });
+    }
+
+    [Fact]
     public async Task CellSelectorsKeepTheirOrdinalAndErrorChecksInOneScope()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

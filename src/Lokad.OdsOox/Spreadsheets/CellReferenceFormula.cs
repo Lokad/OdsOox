@@ -41,9 +41,6 @@ internal sealed partial class OpenFormula
         var argument = arguments[1];
         // Calc distinguishes an explicitly empty reference slot from an omitted slot.
         if (argument.Start == argument.End) { return Checked("INDEX(0,2,1)"); }
-        if (query == CellProperty.Address)
-        { return UnsupportedReference("CELL ADDRESS with an explicit reference has no qualified mapping for its sheet qualifier."); }
-
         var (start, end) = Unwrap(argument);
         if (end != start + 1)
         { return UnsupportedReference("CELL requires a rectangular worksheet reference, fixed range name or qualified reference selector."); }
@@ -55,12 +52,17 @@ internal sealed partial class OpenFormula
         }
 
         if (reference.Choice is null && reference.ReferenceIndex is null)
-        { return Checked(DirectQuery(Formula(reference), reference.ScalarCell)); }
+        {
+            var direct = DirectQuery(Formula(reference), reference.ScalarCell);
+            if (query == CellProperty.Address && HasMultipleOffsetScopes(direct))
+            { return UnsupportedReference("A CELL reference with multiple formula scopes has no qualified mapping."); }
+            return Checked(direct);
+        }
         return CompileComputedCellReference(call, query, reference);
 
         string DirectQuery(string operand, bool scalar)
         {
-            var direct = CalendarScope(call, query == CellProperty.Sheet ? "Sheet" : "Cell");
+            var direct = CalendarScope(call, query switch { CellProperty.Sheet => "Sheet", CellProperty.Address => "Address", _ => "Cell" });
             var body = CellReferenceQuery(direct, query, operand, scalar);
             return direct.Count == 0 ? body : direct.Finish(call, body);
         }
@@ -190,6 +192,15 @@ internal sealed partial class OpenFormula
         var firstCell = scalar ? operand : $"INDEX({operand},1,1)";
         if (query == CellProperty.Column) { return $"COLUMN({firstCell})"; }
         if (query == CellProperty.Row) { return $"ROW({firstCell})"; }
+        if (query == CellProperty.Address)
+        {
+            worksheetFeatures |= WorksheetFormulaFeatures.SheetAddresses;
+            var valid = scope.Bind("valid", $"ISREF({operand})");
+            var sheet = scope.Bind("sheet", $"IF({valid},_xlfn.SHEET({operand}),0)");
+            var position = $"MATCH({sheet},{SheetAddressLookup.PositionsName},0)";
+            var qualifier = $"IF({sheet}=_xlfn.SHEET(),\"\",INDEX({SheetAddressLookup.QualifiersName},{position},1))";
+            return $"IF({valid},{qualifier}&ADDRESS(ROW({firstCell}),COLUMN({firstCell})),{operand})";
+        }
 
         var value = scope.Bind("value", firstCell);
         // Calc returns a value here, with empty cells and logicals represented as numbers.

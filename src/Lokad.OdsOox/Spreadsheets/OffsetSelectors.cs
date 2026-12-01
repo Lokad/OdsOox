@@ -38,7 +38,7 @@ internal sealed partial class OpenFormula
             { return frame.Separators is 0 or 2 ? ReferenceOperandRole.Database : ReferenceOperandRole.None; }
             if (frame.Mapped is { Name: "CELL", Arguments: [var property] })
             {
-                return ReadCellProperty(property) is CellProperty.Column or CellProperty.Row or CellProperty.Sheet or CellProperty.Contents
+                return ReadCellProperty(property) is not null
                     ? ReferenceOperandRole.Cell : ReferenceOperandRole.None;
             }
             if (frame.Mapped is not { OffsetSelector: true } selector || selector.Name switch

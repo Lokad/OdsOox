@@ -606,12 +606,14 @@ In scalar formulas, `IFERROR` and `IFNA` can select a reference for these
 queries, including through scalar `IF` and `CHOOSE` branches. Array error
 tests and primary operands with unknown extent require loss permission.
 
-`CELL` accepts literal `COL`, `ROW`, `SHEET` and `CONTENTS` with a
+`CELL` accepts literal `COL`, `ROW`, `SHEET`, `ADDRESS` and `CONTENTS` with a
 single-sheet range, a fixed range name or a qualified `INDEX`, `OFFSET`,
 `IF`, `CHOOSE`, `IFERROR` or `IFNA` reference. Scalar error selectors
 inspect the cell where the range intersects the formula's position.
-The query then uses the selected range's top-left cell.
-`CONTENTS` preserves text, numbers and errors,
+The query then uses the selected range's top-left cell. `ADDRESS` returns
+absolute A1 text. Cross-sheet qualifiers follow renames of converted sheets
+and use Microsoft 365 text and regex functions in Excel. `CONTENTS` preserves
+text, numbers and errors,
 with blank cells and logicals returned as numbers. Omitted references use
 the current cell for position queries and `ADDRESS`. An explicit empty
 reference returns `#REF!`. Other properties require loss permission.
