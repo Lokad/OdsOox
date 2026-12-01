@@ -803,9 +803,11 @@ loss permission with this policy.
 
 Section/chapter configurations, note masters, affixes, synchronized letters
 and continuation notices require loss permission, as do nested notes or
-notes in headers and footers. Inline pictures survive. Floating pictures
-become inline with loss permission. Shapes, groups and text frames retain
-only ordinary label text with loss permission.
+notes in headers and footers. Inline pictures survive. With loss permission,
+floating pictures become inline. Fixed-size, opaque solid rectangles at the inline
+baseline retain their paint and size as SVG pictures when they have no label,
+stroke, shadow or transform. Other shapes, groups and text frames keep ordinary
+label text with loss permission.
 
 Complete page-layout separators preserve solid or disabled paint, RGB,
 thickness, alignment, spacing and 0–100% body-relative width in 0.1% steps.
