@@ -32,8 +32,10 @@ internal sealed partial class OpenFormula
         var boundName = databaseOperand && name && (!namedDefinition || tokens[first].Text.Contains('!'))
             ? lookupNames.BindMatchingRange(tokens[first].Text, context.Sheet,
                 bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedReference: true) : null;
-        var possible = name ? new OffsetOperand(boundName?.Reference ?? Argument(arguments[0]), null)
-            : ReadOffsetReference(arguments[0], allowList: false, databaseOperand ? ReferenceOperandRole.Database : ReferenceOperandRole.Offset);
+        var brokenAnchor = IsSavedReferenceError(arguments[0]);
+        var possible = brokenAnchor ? new OffsetOperand(InvalidReferenceArgument, null)
+            : name ? new OffsetOperand(boundName?.Reference ?? Argument(arguments[0]), null)
+                : ReadOffsetReference(arguments[0], allowList: false, databaseOperand ? ReferenceOperandRole.Database : ReferenceOperandRole.Offset);
         if (possible is not { } anchor || validationOffsetList && !(last == first + 1 && (name || tokens[first].Area is not null || tokens[first].OffsetReference)))
         { return UnsupportedReference("OFFSET requires a contiguous worksheet reference, a defined name or a reference-form INDEX, IF, CHOOSE or OFFSET anchor."); }
         if (validationOffsetList && frames.Count == 1 && !KnownOne(3) && !KnownOne(4))
@@ -58,6 +60,19 @@ internal sealed partial class OpenFormula
             { return UnsupportedReference("OFFSET positions and dimensions require scalar operands."); }
             if (CompilePosition(argument, index) is not { } position) { return null; }
             translated[index] = position;
+        }
+        if (brokenAnchor)
+        {
+            // The saved error is an invalid reference argument. Calc still
+            // reports an error in the evaluated geometry before rejecting it.
+            if (arguments.Skip(1).All(argument => argument.Start == argument.End || TrySignedNumericLiteral(argument, out _)))
+            { return InvalidReferenceArgumentFormula; }
+            var scope = CalendarScope(call, "Offset");
+            var geometry = scope.Bind("geometry", string.Join("+", translated.Skip(1).Where(static position => position.Length > 0)
+                .Select(static position => "(" + position + ")")));
+            var failure = scope.Finish(call, $"IF(ISERROR({geometry}),{geometry},{InvalidReferenceArgumentFormula})");
+            CheckNesting(failure, call.Name);
+            return failure;
         }
 
         var changesGeometry = translated[1] != "0" || translated[2] != "0"

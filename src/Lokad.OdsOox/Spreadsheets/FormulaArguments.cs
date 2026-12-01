@@ -172,6 +172,12 @@ internal sealed partial class OpenFormula
         return (start, end);
     }
 
+    private bool IsSavedReferenceError((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start].Text == "#REF!";
+    }
+
     private bool TrySignedNumericLiteral((int Start, int End) argument, out double value)
     {
         var (first, last, _, negative) = UnwrapSignedOperand(argument);
@@ -679,7 +685,15 @@ internal sealed partial class OpenFormula
     {
         RequireArguments(call, arity);
         if (!ScalarArguments(call)) { return null; }
-        var expression = NativeCall(nativeName, call.Arguments.Select(Argument));
+        string expression;
+        if (nativeName == "ERROR.TYPE")
+        {
+            var operand = Argument(call.Arguments[0]);
+            // Calc's illegal-reference-argument error has no standard classification.
+            if (operand is InvalidReferenceArgumentFormula or "COLUMN(" + InvalidReferenceArgument + ")") { return "NA()"; }
+            expression = $"ERROR.TYPE({operand})";
+        }
+        else { expression = NativeCall(nativeName, call.Arguments.Select(Argument)); }
         return nativeName != "_xlfn.IFNA" && InLetComposition() ? CompileComposedNative(call, nativeName, expression) : expression;
     }
 

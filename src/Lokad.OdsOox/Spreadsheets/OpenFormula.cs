@@ -18,6 +18,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     // Both Excel and Calc evaluate an out-of-bounds INDEX to #REF!.
     private const string ReferenceErrorFormula = "INDEX(0,2,1)";
+    private const string InvalidReferenceArgument = "IF(TRUE(),0)";
+    private const string InvalidReferenceArgumentFormula = "ROW(" + InvalidReferenceArgument + ")";
     private const string MissingWorksheetOperator = "A formula combines an unresolved worksheet reference with explicit reference operators.";
     private const int MaxFormulaLength = 8192;
     private const double MaxNumberLiteral = 9.99999999999999E+307;
@@ -125,6 +127,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasSampleTestSyntax = null;
         bool? hasDatabaseSyntax = null;
         bool? hasTypedDatabaseSyntax = null;
+        var hasSavedReferenceError = source.Contains("#REF!", StringComparison.Ordinal);
         var hasUnreducedArea = false;
         var hasMissingOrdinalReference = false;
         var hasReferenceOperator = false;
@@ -141,7 +144,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
-                FinishArgument(frame, position > lastErrorInspector);
+                FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
                 if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "INDEX(")
                 {
                     // Excel needs a position argument. Zero on both axes preserves the source reference.
@@ -185,6 +188,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsDirectedRounding(call.Name) => CompileDirectedRounding(call),
                         _ when IsScalarFinance(call.Name) => CompileScalarFinance(call),
                         _ when call.OffsetSelector => CompileOffsetSelector(call),
+                        "IFERROR" or "IFNA" when hasSavedReferenceError && call.Arguments.Count == 2
+                            && IsSavedReferenceError(call.Arguments[0]) && InPositionReferenceArgument(frames.Count - 1)
+                            => call.Name == "IFERROR" ? Argument(call.Arguments[1]) : InvalidReferenceArgument,
                         "INDEX" when call.FinanceIndex && !call.IndexHasArea => TokenText((call.Opening, tokens.Count)) + ")",
                         "INDEX" when call.FinanceIndex || InScalarIndexContext() || IsFinanceIndexSelection(call) => CompileScalarIndex(call),
                         "INDEX" when CanProjectOrdinaryIndex(call, position) => CompileWorksheetIndexProjection(call,
@@ -318,7 +324,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, wholeFormula: false);
-                FinishArgument(frame, position > lastErrorInspector);
+                FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
                 frame = RememberScalarArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
                 Add(","); position++;
@@ -552,7 +558,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (position == source.Length || quote) { Invalid(); }
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
-                var reference = Reference(source[start..position++], out var area, out var explicitRange, out var scalarCell);
+                var reference = Reference(source[start..position++], hasSavedReferenceError,
+                    out var area, out var explicitRange, out var scalarCell);
                 if (reference is null) { return null; }
                 if (reference == ReferenceErrorFormula)
                 {
@@ -639,6 +646,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
                 composedBranch |= function is "ROW" or "COLUMN"
                     && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
+                composedBranch |= function == "IFERROR" && hasSavedReferenceError
+                    && InPositionReferenceArgument(frames.Count - 1);
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
                 composedBranch |= function == "CHOOSE" && (InRegexChoiceOperand() || InTextPictureChoiceOperand());
                 composedBranch |= function is "IF" or "IFERROR" or "IFNA"
@@ -772,6 +781,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("TRANSPOSE can return blank cells from this operand. The live target formula represents these as empty text."); }
         if (filtersPossibleBlanks)
         { context.Unsupported("FILTER can return blank cells from its data or fallback. The live target formula represents these as empty text."); }
+        if (hasSavedReferenceError) { RewriteSavedReferenceArgument(frames[0]); }
         ReducePower(frames[0], ref callSequence);
         ReduceScalarComparison(frames[0], wholeFormula: true);
         if (unqualifiedCaseComparison)
@@ -827,6 +837,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var expression = ApplyExactZTests(converted.Expression);
                 if (expression.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
                 CheckNesting(expression, "Z-test", 0);
+                converted = converted with { Expression = expression };
+            }
+            if (hasSavedReferenceError)
+            {
+                var expression = RenderFormulaReferenceErrors(converted.Expression);
+                if (expression.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
+                CheckNesting(expression, "reference error", 0);
                 converted = converted with { Expression = expression };
             }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
@@ -930,7 +947,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
     }
 
-    private string? Reference(string source, out FormulaArea? area, out bool explicitRange, out bool scalarCell)
+    private string? Reference(string source, bool retainArea, out FormulaArea? area, out bool explicitRange, out bool scalarCell)
     {
         area = null;
         explicitRange = false;
@@ -994,10 +1011,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (enclosing is not null)
             { return UnsupportedReference("A relative reference in a defined " + enclosing.Name + " expression has no qualified mapping."); }
             var offsetDefinition = InOffsetDefinition();
-            if (IsReferenceQuery(consumer?.Name) || offsetDefinition) { area = new(first.Value, inheritedEnd); }
+            if (retainArea || IsReferenceQuery(consumer?.Name) || offsetDefinition) { area = new(first.Value, inheritedEnd); }
             return NamedReference(first.Value, inheritedEnd, split >= 0, offsetDefinition);
         }
-        if (mappedFunctions != 0 || InComparisonIndexSource()) { area = new(first.Value, inheritedEnd); }
+        if (retainArea || mappedFunctions != 0 || InComparisonIndexSource()) { area = new(first.Value, inheritedEnd); }
         var sheet = first.Value.Sheet;
         if (last.Value.Sheet is { } end && !string.Equals(end, sheet, StringComparison.OrdinalIgnoreCase)) { sheet = (sheet ?? context.Sheet) + ":" + end; }
         var result = (sheet is null ? "" : QuoteSheet(sheet) + "!") + first.Value.Address;
@@ -1101,6 +1118,33 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
     }
 
+    private string RenderFormulaReferenceErrors(string expression)
+    {
+        const string literal = "#REF!";
+        if (!expression.Contains(literal, StringComparison.Ordinal)) { return expression; }
+        StringBuilder? output = null;
+        var start = 0;
+        var index = 0;
+        // Keep authored errors recognizable to the compiler. Expand only the
+        // finished expression because Calc imports the XLSX literal as #NAME?.
+        while (index < expression.Length)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (expression[index] is '"' or '\'')
+            {
+                SkipQuoted(expression, ref index);
+                continue;
+            }
+            if (!expression.AsSpan(index).StartsWith(literal, StringComparison.Ordinal))
+            { index++; continue; }
+            (output ??= new StringBuilder(expression.Length)).Append(expression.AsSpan(start, index - start))
+                .Append(ReferenceErrorFormula);
+            index += literal.Length;
+            start = index;
+        }
+        return output is null ? expression : output.Append(expression.AsSpan(start)).ToString();
+    }
+
     private string Quoted(string source, ref int position)
     {
         var (name, problem) = ParseQuoted(source, ref position);
@@ -1112,8 +1156,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         && name.AsSpan().IndexOfAny("[]:*?/\\") < 0 && !name.Any(c => c < ' ');
     internal static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
 
-    private void FinishArgument(Frame frame, bool noLaterErrorInspector)
+    private void FinishArgument(Frame frame, bool noLaterErrorInspector, bool hasSavedReferenceError)
     {
+        if (hasSavedReferenceError) { RewriteSavedReferenceArgument(frame); }
         if (usesGeneratedText && !frame.Union) { ComposeTextConcatenation(frame.Start); }
         if (frame.Mapped is null) { frame.ComparisonSelectionArguments?.Add((frame.Start, tokens.Count)); }
         if (frame.Mapped is { } call)
@@ -1133,6 +1178,48 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         tokens[frame.Start] = tokens[frame.Start] with { Before = true };
         tokens[^1] = tokens[^1] with { After = true };
         characters += 2; CheckLength();
+    }
+
+    private void RewriteSavedReferenceArgument(Frame frame)
+    {
+        var (start, end) = Unwrap((frame.Start, tokens.Count));
+        if (IsBrokenIntersection(start, end))
+        {
+            // The intersection tests geometry. A broken endpoint fails before
+            // either valid cell's value can be read.
+            ReplaceTail(frame.Start, ReferenceErrorFormula, false);
+            return;
+        }
+        if (end == start + 1 && tokens[start].Text == "#REF!" && frame.Function
+            && InPositionReferenceArgument(frames.Count - 1))
+        { ReplaceTail(frame.Start, InvalidReferenceArgument, false); }
+
+        bool IsBrokenIntersection(int first, int last)
+        {
+            if (last - first < 3) { return false; }
+            var operation = Math.Max(first, tokens[first].GroupEnd) + 1;
+            if (operation >= last - 1 || tokens[operation].Text != " ") { return false; }
+            var (left, leftEnd) = Unwrap((first, operation));
+            var (right, rightEnd) = Unwrap((operation + 1, last));
+            if (leftEnd != left + 1 || rightEnd != right + 1) { return false; }
+            var a = tokens[left];
+            var b = tokens[right];
+            return a.Text == "#REF!" && (b.Text == "#REF!" || b.Area is not null)
+                || b.Text == "#REF!" && a.Area is not null;
+        }
+    }
+
+    private bool InPositionReferenceArgument(int frameIndex)
+    {
+        for (var index = frameIndex; index > 0; index--)
+        {
+            var enclosing = frames[index];
+            if (!enclosing.Function) { continue; }
+            if (tokens[enclosing.Opening].Text is "ROW(" or "COLUMN(")
+            { return enclosing.Separators == 0; }
+            if (enclosing.Separators == 0 || tokens[enclosing.Opening].Text is not ("IF(" or "CHOOSE(")) { return false; }
+        }
+        return false;
     }
     private void Add(string text) => Add(text, null, numeric: false);
     private void Add(string text, FormulaArea? area, bool numeric)

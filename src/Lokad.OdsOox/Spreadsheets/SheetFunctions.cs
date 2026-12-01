@@ -208,6 +208,7 @@ internal sealed partial class OpenFormula
         if (last == first + 1)
         {
             if (token.Text == ReferenceErrorFormula) { return ReferenceErrorFormula; }
+            if (token.Text == "#REF!") { return count ? ReferenceErrorFormula : InvalidReferenceArgumentFormula; }
             if (IsError(token.Text)) { return nativeCall; }
             if (token.Area is not null || token.ScalarCell)
             {
@@ -291,6 +292,7 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("AREAS requires reference operators to occupy its complete argument."); }
         var scope = CalendarScope(call, "Areas");
         var argument = call.Arguments[0];
+        if (IsSavedReferenceError(argument)) { return InvalidReferenceArgumentFormula; }
         if (call.HasExplicitReferenceOperator)
         {
             var intersects = tokens.FindIndex(argument.Start, argument.End - argument.Start,

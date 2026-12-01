@@ -93,7 +93,7 @@ internal sealed partial class OpenFormula
             var (start, end) = Unwrap(argument);
             // Calc imports a bare #REF! in a generated LET as an unknown name.
             return !repetition && end == start + 1 && tokens[start].Text == "#REF!"
-                ? scope.Bind(stem + "raw", "INDEX(0,2,1)")
+                ? scope.Bind(stem + "raw", ReferenceErrorFormula)
                 : BindCalcScalarOperand(scope, stem, argument);
         }
 

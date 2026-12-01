@@ -393,6 +393,12 @@ internal sealed partial class OpenFormula
     private string? NameSelectorPosition(string expression, (int Start, int End) argument)
     {
         if (exactZTests.Count != 0) { expression = ApplyExactZTests(expression); }
+        var rendered = RenderFormulaReferenceErrors(expression);
+        if (!ReferenceEquals(rendered, expression))
+        {
+            expression = rendered;
+            CheckNesting(expression, "reference error", 0);
+        }
         if (HasMultipleOffsetScopes(expression))
         { return UnsupportedReference("A named selector position with multiple generated formula scopes has no qualified XLSX mapping."); }
         if (!PositionHasFixedContext(expression))

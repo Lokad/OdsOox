@@ -580,6 +580,11 @@ and unions. Both accept live worksheet `INDEX` positions in scalar worksheet
 formulas with default calendar settings. `ISFORMULA` intersects at the caller for
 zero positions. `ISREF` checks geometry even when a selected cell contains an error.
 
+Saved `[#REF!]` references and `#REF!` literals keep their error in value
+expressions and error handlers. Geometry queries on a saved error use the
+editor's invalid-argument result (`Err:504` in Calc and `#VALUE!` in Excel).
+`OFFSET` reports a position or size error before the invalid reference.
+
 `SHEET` returns the authored index of the current sheet, the first sheet in a
 reference or a case-insensitive text name. `SHEETS` counts authored sheets in
 a reference or, with no argument, the workbook. Indexes, counts and lookups
