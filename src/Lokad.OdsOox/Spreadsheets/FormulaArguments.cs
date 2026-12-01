@@ -17,6 +17,7 @@ internal sealed partial class OpenFormula
         public bool FinanceIndex { get; init; }
         public bool OffsetSelector { get; init; }
         public bool ClassifiesFailedOffset { get; set; }
+        public MathClassifierOperand? ClassifyingMathPrimary { get; set; }
         public bool OffsetArrayPredicate { get; set; }
         public bool LookupArrayResult { get; set; }
         public string? LegacyLookupDisplay { get; set; }
@@ -683,6 +684,23 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count != count || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
     }
+
+    private bool IsCompleteErrorClassifierArgument(MappedCall call, ReadOnlySpan<char> remaining)
+        => CompleteArgumentFrame(call.Opening, remaining) is { Separators: 0, Mapped.Name: "ERROR.TYPE" };
+
+    private bool IsQualifiedClassifierIfNaFallback((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return TrySignedNumericLiteral((start, end), out _) || IsLiteralOneDividedByZero(start, end)
+            || end == start + 1 && !tokens[start].ContainsAbsentWorksheet
+                && (IsError(tokens[start].Text) || (tokens[start].AuthoredLiteral ?? tokens[start].Text).StartsWith('"'))
+            || end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(" or "NA(") && tokens[start + 1].Text == ")";
+    }
+
+    private bool IsLiteralOneDividedByZero(int start, int end)
+        => end == start + 3 && tokens[start + 1].Text == "/"
+            && tokens[start].TryNumericLiteral(out var numerator) && numerator == 1
+            && tokens[start + 2].TryNumericLiteral(out var denominator) && denominator == 0;
 
     private string? CompileNativeScalar(MappedCall call, int arity, string nativeName)
     {

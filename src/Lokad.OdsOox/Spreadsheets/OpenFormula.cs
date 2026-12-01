@@ -286,6 +286,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                             || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when call.ClassifiesFailedOffset => CompileClassifyingOffsetIfNa(call, source.AsSpan(position + 1).TrimStart()),
+                        "IFNA" when call.ClassifyingMathPrimary is { } mathPrimary && call.Arguments is [_, var mathFallback]
+                            && IsCompleteErrorClassifierArgument(call, source.AsSpan(position + 1).TrimStart())
+                            && IsQualifiedClassifierIfNaFallback(mathFallback) => CompileClassifyingMathIfNa(call, mathPrimary, mathFallback),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
                         "IFNA" when ReferenceOrdinalContext() || InFindOperand() || InTextPictureValueOperand()
                             || hasComparisonSyntax && (hasComposedTextSyntax ??= HasComposedTextSyntax(source))

@@ -19,24 +19,14 @@ internal sealed partial class OpenFormula
             || IsLiteralOneDividedByZero(start, end);
     }
 
-    private bool IsLiteralOneDividedByZero(int start, int end)
-        => end == start + 3 && tokens[start + 1].Text == "/"
-            && tokens[start].TryNumericLiteral(out var numerator) && numerator == 1
-            && tokens[start + 2].TryNumericLiteral(out var denominator) && denominator == 0;
-
     private string? CompileClassifyingOffsetIfNa(MappedCall call, ReadOnlySpan<char> remaining)
     {
-        if (CompleteArgumentFrame(call.Opening, remaining) is not { Separators: 0, Mapped.Name: "ERROR.TYPE" })
+        if (!IsCompleteErrorClassifierArgument(call, remaining))
         { return UnsupportedReference("ERROR.TYPE of IFNA on a failed OFFSET requires a complete IFNA argument."); }
 
         var expression = CompileNativeScalar(call, 2, "_xlfn.IFNA");
         if (expression is null) { return null; }
-        var (start, end) = Unwrap(call.Arguments[1]);
-        if (TrySignedNumericLiteral((start, end), out _) || IsLiteralOneDividedByZero(start, end)
-            || end == start + 1 && !tokens[start].ContainsAbsentWorksheet
-                && (IsError(tokens[start].Text) || (tokens[start].AuthoredLiteral ?? tokens[start].Text).StartsWith('"'))
-            || end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(" or "NA(") && tokens[start + 1].Text == ")")
-        { return expression; }
+        if (IsQualifiedClassifierIfNaFallback(call.Arguments[1])) { return expression; }
         return UnsupportedReference("ERROR.TYPE of IFNA on a failed OFFSET requires a literal or a qualified explicit error fallback.");
     }
 
