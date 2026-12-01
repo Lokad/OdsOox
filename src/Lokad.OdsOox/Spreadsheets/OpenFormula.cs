@@ -131,6 +131,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var hasUnreducedArea = false;
         var absentWorksheetReferences = 0;
         var trackAbsentWorksheetChoices = source.Contains('[') && HasFunctionSyntax(source, "IFERROR(");
+        var trackConditionalUnions = source.Contains('~');
         var lastErrorInspector = LastErrorInspector(source, position);
         while (position < source.Length)
         {
@@ -142,7 +143,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (frames.Count == 1) { Invalid(); }
                 var frame = frames[^1];
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
-                if (!FinishReferenceTerm(ref frame, absentWorksheetReferences)) { return Unsupported(MissingWorksheetOperator); }
+                if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, source.AsSpan(position))) { return Unsupported(MissingWorksheetOperator); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
                 frame = CaptureFailedIndexArguments(frame);
@@ -165,6 +166,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
+                if (containsAbsence && TryCompileConditionalReferenceSum(frame, out var conditionalSum))
+                {
+                    if (conditionalSum is null) { return Unsupported(MissingWorksheetOperator); }
+                    if (frame.Mapped is not null) { mappedFunctions--; }
+                    CheckNesting(conditionalSum, "SUM");
+                    ReplaceTail(frame.Opening, conditionalSum, numeric: true);
+                    tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true };
+                    position++;
+                    operand = false;
+                    continue;
+                }
                 if (indexError is not null || containsAbsence && frame.Function && frame.Separators == 0
                     && tokens[frame.Opening].Text is "ROW(" or "COLUMN("
                     && IsAbsentWorksheetNameError((frame.Start, tokens.Count)))
@@ -373,7 +385,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 var frame = frames[^1];
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
-                if (!FinishReferenceTerm(ref frame, absentWorksheetReferences)) { return Unsupported(MissingWorksheetOperator); }
+                if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, source.AsSpan(position))) { return Unsupported(MissingWorksheetOperator); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, wholeFormula: false);
                 frame = CaptureFailedIndexArguments(frame);
@@ -396,7 +408,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 if (operand) { Invalid(); }
                 var frame = frames[^1];
-                if (!FinishReferenceTerm(ref frame, absentWorksheetReferences)) { return Unsupported(MissingWorksheetOperator); }
+                if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, default)) { return Unsupported(MissingWorksheetOperator); }
                 frames[^1] = frame;
                 Add("%"); position++; continue;
             }
@@ -408,7 +420,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     var frame = frames[^1];
                     if (!operand)
                     {
-                        if (!FinishReferenceTerm(ref frame, absentWorksheetReferences)) { return Unsupported(MissingWorksheetOperator); }
+                        if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, default)) { return Unsupported(MissingWorksheetOperator); }
                         ReducePower(frame, ref callSequence);
                     }
                     // A second caret closes the preceding power. The other binary
@@ -761,11 +773,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var captureSelection = hasComparisonSyntax && ((function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation()
                     || function == "INDEX" && CanProjectWorksheetIndex());
                 var failedIndexChoicePosition = FailedIndexChoicePosition(function);
+                var captureConditionalUnion = trackConditionalUnions && (function == "SUM" || function == "IF"
+                    && frames.FindLast(static frame => frame.Function) is { Function: true } unionParent
+                    && tokens[unionParent.Opening].Text == "SUM(");
                 frames.Add(new(tokens.Count - 1, tokens.Count, 0, 0, call)
                 {
                     AbsentAtOpen = absentWorksheetReferences,
                     FailedIndexChoicePosition = failedIndexChoicePosition,
-                    ComparisonSelectionArguments = captureSelection || failedIndexChoicePosition != 0
+                    ComparisonSelectionArguments = captureSelection || captureConditionalUnion || failedIndexChoicePosition != 0
                         || trackAbsentWorksheetChoices && function is "IF" or "CHOOSE" or "IFERROR" or "IFNA"
                         ? call?.Arguments ?? [] : null
                 });
@@ -821,7 +836,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
         if (operand || frames.Count != 1) { Invalid(); }
         var outer = frames[0];
-        if (!FinishReferenceTerm(ref outer, absentWorksheetReferences)) { return Unsupported(MissingWorksheetOperator); }
+        if (!FinishReferenceTerm(ref outer, absentWorksheetReferences, default)) { return Unsupported(MissingWorksheetOperator); }
         frames[0] = outer;
         if (arrayRequiringMatrixFunction is { } matrixFunction && hasUnreducedArea)
         {
@@ -1385,6 +1400,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public int QualifiedIndexChoiceEnd { get; init; }
         public AbsentWorksheetResult? AbsentWorksheetCell { get; init; }
         public int AbsentWorksheetSelectionEnd { get; init; }
+        public ConditionalSumUnion? ConditionalSumUnion { get; init; }
         public NativeReferenceCall? ReferenceCall { get; init; }
         public OffsetChoice? ProjectedListChoice { get; init; }
         public bool VectorListReference { get; init; }

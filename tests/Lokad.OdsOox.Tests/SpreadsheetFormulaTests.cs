@@ -69,6 +69,20 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUM([$First.$A$1:$Absent.$B$2])", "SUM(#NAME?)")]
     [InlineData("of:=SUM([.A1]~[$_OdsOoxOrdinals.$A1])", "SUM(INDEX(0,2,1))")]
     [InlineData("of:=SUM(([$Absent.$A1])~[.A1])", "SUM(INDEX(0,2,1))")]
+    [InlineData("of:=SUM(IF(TRUE();[$Other.$C$3];[$Absent.$E$5])~[$Other.$D$4])",
+        "IF(TRUE(),IFERROR(SUM(N('Other'!$C$3),N('Other'!$D$4)),SUM(('Other'!$C$3,'Other'!$D$4))),INDEX(0,2,1))")]
+    [InlineData("of:=SUM([$Other.$D$4]~IF(NA();[$Other.$C$3];[$Absent.$E$5]))",
+        "IF(NA(),IFERROR(SUM(N('Other'!$D$4),N('Other'!$C$3)),SUM(('Other'!$D$4,'Other'!$C$3))),INDEX(0,2,1))")]
+    [InlineData("of:=SUM(([.C3]~IF([.D2]>0;[.C3];[$Absent.$E$5])~[.D4]))",
+        "IF(IF(ISLOGICAL(D2),N(D2),D2)>0,IFERROR(SUM(N(C3),N(C3),N(D4)),SUM((C3,C3,D4))),INDEX(0,2,1))")]
+    [InlineData("of:=SUM(19;((IF(FALSE();[.C3];[$Absent.$E$5])~[.D4]));23)",
+        "IF(FALSE(),IFERROR(SUM(19,N(C3),N(D4),23),SUM(19,(C3,D4),23)),INDEX(0,2,1))")]
+    [InlineData("of:=SUM(-19;IF(TRUE();[.C3];[$Absent.$E$5])~[.D4];23)",
+        "IF(TRUE(),IFERROR(SUM(-19,N(C3),N(D4),23),SUM(-19,(C3,D4),23)),INDEX(0,2,1))")]
+    [InlineData("of:=IFERROR(SUM(IF(TRUE();[$Absent.$E$5];[.C3])~[.D4]);7)",
+        "IFERROR(IF(TRUE(),INDEX(0,2,1),IFERROR(SUM(N(C3),N(D4)),SUM((C3,D4)))),7)")]
+    [InlineData("of:=SUM(IF([.D2]>0;[.C3];[$Absent.$E$5])~[.D4])+SUM([.A1]~[.A2])",
+        "IF(IF(ISLOGICAL(D2),N(D2),D2)>0,IFERROR(SUM(N(C3),N(D4)),SUM((C3,D4))),INDEX(0,2,1))+SUM((A1,A2))")]
     [InlineData("of:=ISREF([.A1]~[$Absent.$A1])", "ISREF(INDEX(0,2,1))")]
     [InlineData("of:=IFERROR([.A1]~[$Absent.$A1];7)", "IFERROR(INDEX(0,2,1),7)")]
     [InlineData("of:=SUM([$Absent.$A1]~[$Gone.$A1:.$A2])", "SUM(#NAME?)")]
@@ -112,6 +126,12 @@ public sealed class SpreadsheetFormulaTests
     [Theory]
     [InlineData("of:=SUM([$Absent.$A1]![.A1:.B2])", "explicit reference operators")]
     [InlineData("of:=SUM([.A1]:[$Absent.$B2])", "explicit reference operators")]
+    [InlineData("of:=SUM(IF([.D1];[.A1];[$Absent.$A1])~[.C1])", "explicit reference operators")]
+    [InlineData("of:=SUM(IF(TRUE();[.A1:.B2];[$Absent.$A1])~[.C1])", "explicit reference operators")]
+    [InlineData("of:=SUM(IF(TRUE();[.A1];[$Absent.$A1])~[.C1];[.D2])", "explicit reference operators")]
+    [InlineData("of:=SUM(IF(TRUE();[.A1];[$Absent.$A1])~[.C1]+1)", "explicit reference operators")]
+    [InlineData("of:=SUM((IF(TRUE();[.A1];[$Absent.$A1])~[.C1])+1)", "explicit reference operators")]
+    [InlineData("of:=SUM((IF(TRUE();[.A1];[$Absent.$A1])~[.C1]);NA())", "explicit reference operators")]
     [InlineData("of:=OFFSET(([.A1]~[$Absent.$A1]);[.B1];0)", "fixed positions and dimensions")]
     [InlineData("of:=IFERROR(IFNA(NA();[$Absent.$A1]);7)", "computed selection")]
     [InlineData("of:=OFFSET([$Absent.$A1];0;0;-1;1)", "positive dimensions")]

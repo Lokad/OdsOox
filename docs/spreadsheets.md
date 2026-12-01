@@ -594,11 +594,20 @@ Invalid types and missing names return `#VALUE!`. Operand errors propagate.
 Generated ordinal worksheets cannot take the name of a referenced sheet.
 References to a sheet absent from the source workbook evaluate to `#REF!` for
 cells and `#NAME?` for ranges. `IFERROR` catches calculated errors but passes
-through a selected absent cell reference. Unions with an absent worksheet
-operand yield a catchable error. Reference queries preserve that error,
-including `CELL`, `AREAS`, `SHEET`, `SHEETS`, fixed `OFFSET` geometry and
-qualified `INDEX` positions. Live geometry with an absent cell endpoint and
-some computed reference selectors require loss permission.
+through a selected absent cell reference. Unions with a selected absent
+worksheet operand yield a catchable error. In scalar `SUM` formulas, a
+reference union can contain one `IF` that selects between a live cell and
+an absent cell using a supported scalar comparison or `TRUE()`, `FALSE()`,
+or `NA()`. The live branch counts logical cell values as numbers and
+preserves the order and repetitions of the referenced cells. The union
+may be parenthesized and can appear alongside numeric literals in the
+`SUM` argument list. A bare cell condition requires loss permission
+because text-to-logical conversion can differ between editors.
+Reference queries preserve resolved union errors, including `CELL`,
+`AREAS`, `SHEET`, `SHEETS`,
+fixed `OFFSET` geometry and qualified `INDEX` positions. Live geometry
+with an absent cell endpoint and some computed reference selectors require
+loss permission.
 `:` ranges used as complete arguments follow the outermost live reference
 endpoints, including across sheets. Calc's multi-argument `SHEETS` form adds
 each authored span count, including repetitions and overlaps.

@@ -3,11 +3,123 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private sealed record AbsentWorksheetResult(AbsentWorksheetChoice? Choice, bool Unqualified);
-    private sealed record AbsentWorksheetChoice(bool IsIf, string Selector, AbsentWorksheetResult?[] Missing, string[] Values);
+    private sealed record AbsentWorksheetChoice(bool IsIf, string Selector, AbsentWorksheetResult?[] Missing, string[] Values)
+    {
+        public bool QualifiedUnionChoice { get; init; }
+    }
     private static readonly AbsentWorksheetResult MissingCell = new(null, false);
     private static readonly AbsentWorksheetResult UnqualifiedMissingCellSelection = new(null, true);
 
-    private bool FinishReferenceTerm(ref Frame frame, int absentWorksheetReferences)
+    private sealed record ConditionalSumUnion(string Selector, bool MissingWhenTrue, IReadOnlyList<string> Cells);
+
+    private bool TryDeferConditionalSumUnion(ref Frame frame, int start, ReadOnlySpan<char> remaining)
+    {
+        if (start != frame.Start || namedDefinition || validationScalar || validationRange
+            || !IsCompleteSumArgument(remaining) || InArrayCalculation())
+        { return false; }
+        AbsentWorksheetChoice? choice = null;
+        List<string> cells = [];
+        var end = tokens.Count;
+        var index = start;
+        while (index < end)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index];
+            var next = Math.Max(index + 1, Math.Max(token.GroupEnd + 1, token.AbsentWorksheetSelectionEnd));
+            var argument = (index, next);
+            if (IsLiveAuthoredCell(argument)) { cells.Add(Argument(argument)); }
+            else if (choice is null && ReadAbsentWorksheetCell(argument)?.Choice is { QualifiedUnionChoice: true } selection)
+            {
+                choice = selection;
+                cells.Add(selection.Values[selection.Missing[0] is null ? 0 : 1]);
+            }
+            else { return false; }
+
+            index = next;
+            if (index == end) { break; }
+            if (!tokens[index++].UnionOperator) { return false; }
+        }
+        if (choice is null || cells.Count < 2) { return false; }
+
+        ReplaceTail(start, string.Join(',', cells), numeric: false);
+        tokens[^1] = tokens[^1] with
+        {
+            ContainsAbsentWorksheet = true,
+            ConditionalSumUnion = new(choice.Selector, choice.Missing[0] is not null, cells)
+        };
+        TrackReferenceOperators(InnermostMappedCall(), true, 1 - cells.Count);
+        frame = frame with { UnionCount = 0 };
+        return true;
+    }
+
+    private bool IsCompleteSumArgument(ReadOnlySpan<char> remaining)
+    {
+        var index = frames.Count - 1;
+        var frame = frames[index];
+        while (!frame.Function && index > 1)
+        {
+            var parent = frames[--index];
+            if (frame.Start != parent.Start + 1 || remaining[0] != ')') { return false; }
+            remaining = remaining[1..].TrimStart();
+            if (remaining.IsEmpty) { return false; }
+            frame = parent;
+        }
+        return frame.Function && tokens[frame.Opening].Text == "SUM(" && remaining[0] is ')' or ';';
+    }
+
+    private bool TryCompileConditionalReferenceSum(Frame frame, out string? expression)
+    {
+        expression = null;
+        if (!frame.Function || tokens[frame.Opening].Text != "SUM("
+            || (frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments) is not { } arguments)
+        { return false; }
+
+        ConditionalSumUnion? union = null;
+        var unionIndex = -1;
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            if (ReadUnion(arguments[index]) is not { } candidate) { continue; }
+            if (union is not null) { return true; }
+            union = candidate;
+            unionIndex = index;
+        }
+        if (union is null) { return false; }
+        if (arguments.Count + union.Cells.Count - 1 > 255) { return true; }
+        var orderedArguments = new string[arguments.Count];
+        var numericArguments = new string[arguments.Count];
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (index == unionIndex)
+            {
+                orderedArguments[index] = $"({Argument(arguments[index])})";
+                numericArguments[index] = string.Join(',', union.Cells.Select(static cell => $"N({cell})"));
+                continue;
+            }
+
+            // Other arguments must be free of evaluation errors. Their error
+            // precedence against the selected branch is otherwise significant.
+            if (!TryNumericLiteral(arguments[index], out _)) { return true; }
+            orderedArguments[index] = numericArguments[index] = Argument(arguments[index]);
+        }
+
+        // N counts logicals as numbers and ignores cell text. If that sum
+        // fails, the reference list returns the first cell error in both editors.
+        var orderedSum = $"SUM({string.Join(',', orderedArguments)})";
+        var numericSum = $"SUM({string.Join(',', numericArguments)})";
+        var sum = $"IFERROR({numericSum},{orderedSum})";
+        expression = union.MissingWhenTrue ? $"IF({union.Selector},{ReferenceErrorFormula},{sum})"
+            : $"IF({union.Selector},{sum},{ReferenceErrorFormula})";
+        return true;
+
+        ConditionalSumUnion? ReadUnion((int Start, int End) argument)
+        {
+            var (first, last) = Unwrap(argument);
+            return last == first + 1 ? tokens[first].ConditionalSumUnion : null;
+        }
+    }
+
+    private bool FinishReferenceTerm(ref Frame frame, int absentWorksheetReferences, ReadOnlySpan<char> remaining)
     {
         if (!frame.HasReferenceTermOperator) { return true; }
         frame = frame with { HasReferenceTermOperator = false };
@@ -15,6 +127,8 @@ internal sealed partial class OpenFormula
         var start = frame.ReferenceTermStart < 0 ? frame.Start : frame.ReferenceTermStart;
         if (tokens.FindIndex(start, tokens.Count - start, static token => token.ContainsAbsentWorksheet) < 0)
         { return true; }
+
+        if (!remaining.IsEmpty && TryDeferConditionalSumUnion(ref frame, start, remaining)) { return true; }
 
         // Check already-resolved operand errors in expression order before
         // dereferencing an absent cell in a concatenation.
@@ -149,7 +263,23 @@ internal sealed partial class OpenFormula
         {
             values[index] = index + 1 == arguments.Count ? "FALSE()" : TokenText(arguments[index + 1]);
         }
-        return new(new(isIf, TokenText(arguments[0]), missing, values), false);
+        var qualifiedUnionChoice = isIf && arguments.Count == 3 && IsUnionCondition(arguments[0])
+            && (missing[0] == MissingCell && IsLiveAuthoredCell(arguments[2])
+                || missing[1] == MissingCell && IsLiveAuthoredCell(arguments[1]));
+        return new(new(isIf, TokenText(arguments[0]), missing, values) { QualifiedUnionChoice = qualifiedUnionChoice }, false);
+
+        bool IsUnionCondition((int Start, int End) argument)
+        {
+            var (start, end) = Unwrap(argument);
+            return end == start + 1 && tokens[start].ScalarComparison
+                || end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(" or "NA(") && tokens[start + 1].Text == ")";
+        }
+    }
+
+    private bool IsLiveAuthoredCell((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start] is { AuthoredReference: true, ScalarCell: true, ContainsAbsentWorksheet: false };
     }
 
     private string? CatchValueError(AbsentWorksheetResult result, string fallback)
