@@ -570,7 +570,10 @@ with a literal value or qualified error fallback. Complete `IF`, `CHOOSE`,
 with literal, qualified error or direct-cell operands. The `CHOOSE` selector
 and the primary argument for an `IFNA` fallback require a direct cell or
 qualified constant. Branch selection stays lazy, and `IFERROR` catches
-primary domain errors. A two-argument `LOG`
+primary domain errors. `SWITCH` supports the same projection in paired
+result arms with literal numeric match keys and a direct-cell or qualified
+constant selector. An optional default uses the ordinary result mapping.
+A two-argument `LOG`
 classifier gives a first-operand error literal priority over a computed
 base error. Direct multi-cell areas, unions and `ORG.OPENOFFICE.ERRORTYPE`
 require loss permission.

@@ -27,7 +27,8 @@ internal sealed partial class OpenFormula
             { wrapper.ClassifyingMathPrimary = new(call, scope, Result(classify: true)); }
             else if (tokens[frame.Opening].Text is "IF(" && frame.Separators is 1 or 2
                 || tokens[frame.Opening].Text is ("IFERROR(" or "IFNA(") && frame.Separators == 1
-                || frame.QualifiedMathChooseSelector && frame.Separators > 0)
+                || frame.QualifiedMathChooseSelector && frame.Separators > 0
+                || frame is { Mapped.Name: Switch, Separators: >= 2 } && frame.Separators % 2 == 0)
             {
                 if (call.Arguments.All(argument => argument.Start == argument.End || IsQualifiedClassifierScalar(argument)))
                 {
@@ -92,7 +93,8 @@ internal sealed partial class OpenFormula
         var function = tokens[frame.Opening].Text;
         var first = frame.Mapped?.Arguments[0] ?? (Start: frame.Opening + 1, End: frame.IfConditionEnd);
         if (function == "IF(" && (first.Start >= first.End || !IsScalarTest(first))
-            || function == "IFNA(" && !IsQualifiedClassifierScalar(first))
+            || function == "IFNA(" && !IsQualifiedClassifierScalar(first)
+            || frame.Mapped is { Name: Switch } choice && !IsQualifiedMathSwitch(choice))
         { return; }
 
         // Keep the native branch and handler. The handler's primary argument must
@@ -105,6 +107,17 @@ internal sealed partial class OpenFormula
             tokens[start] = tokens[start] with { Text = expression, GeneratedLet = operand.Call.GeneratedLet };
         }
         CheckLength();
+    }
+
+    private bool IsQualifiedMathSwitch(MappedCall call)
+    {
+        if (!IsQualifiedClassifierScalar(call.Arguments[0])) { return false; }
+        // Paired numeric keys preserve the tested selector and match behavior.
+        for (var key = 1; key + 1 < call.Arguments.Count; key += 2)
+        {
+            if (!TrySignedNumericLiteral(call.Arguments[key], out _)) { return false; }
+        }
+        return true;
     }
 
     private string? CompileClassifyingMathIfNa(MappedCall call, MathClassifierOperand primary, (int Start, int End) fallback)
