@@ -34,6 +34,10 @@ internal static class XlsxPrintWriter
     public static async Task FinishAsync(XmlWriter writer, SheetPrintLayout print)
     {
         var layout = print.Layout;
+        var stories = print.Stories;
+        var header = stories?.ReservesHeader(layout.Header) == true;
+        var footer = stories?.ReservesFooter(layout.Footer) == true;
+        var scale = layout.Scale ?? 100;
         await writer.WriteStartElementAsync(null, "printOptions", Main).ConfigureAwait(false);
         await Flag("headings", layout.Headings == true).ConfigureAwait(false); await Flag("gridLines", layout.Grid == true).ConfigureAwait(false);
         await Flag("gridLinesSet", true).ConfigureAwait(false);
@@ -41,9 +45,8 @@ internal static class XlsxPrintWriter
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "pageMargins", Main).ConfigureAwait(false);
         await Number("left", layout.Left ?? 0).ConfigureAwait(false); await Number("right", layout.Right ?? 0).ConfigureAwait(false);
-        var header = print.Stories?.HasHeader == true; var footer = print.Stories?.HasFooter == true;
-        await Number("top", (layout.Top ?? 0) + (header ? (layout.Header?.Height ?? 0) + (layout.Header?.Gap ?? 0) : 0)).ConfigureAwait(false);
-        await Number("bottom", (layout.Bottom ?? 0) + (footer ? (layout.Footer?.Height ?? 0) + (layout.Footer?.Gap ?? 0) : 0)).ConfigureAwait(false);
+        await Number("top", (layout.Top ?? 0) + (header ? layout.Header?.Reservation(scale / 100.0) ?? 0 : 0)).ConfigureAwait(false);
+        await Number("bottom", (layout.Bottom ?? 0) + (footer ? layout.Footer?.Reservation(scale / 100.0) ?? 0 : 0)).ConfigureAwait(false);
         await Number("header", header ? layout.Top ?? 0 : 0).ConfigureAwait(false); await Number("footer", footer ? layout.Bottom ?? 0 : 0).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "pageSetup", Main).ConfigureAwait(false);
@@ -52,8 +55,8 @@ internal static class XlsxPrintWriter
         if (print.CustomHeight is { } height) { await Attribute("paperHeight", height.Native).ConfigureAwait(false); }
         await Attribute("orientation", print.Orientation).ConfigureAwait(false);
         await Attribute("pageOrder", layout.Order ?? "downThenOver").ConfigureAwait(false);
-        await Flag("usePrinterDefaults", false).ConfigureAwait(false);
-        await Integer("scale", layout.Scale ?? 100).ConfigureAwait(false);
+        // Excel ignores scale when usePrinterDefaults is false without printer settings.
+        await Integer("scale", scale).ConfigureAwait(false);
         if (layout.FitWidth is not null || layout.FitHeight is not null)
         { await Integer("fitToWidth", layout.FitWidth ?? 0).ConfigureAwait(false); await Integer("fitToHeight", layout.FitHeight ?? 0).ConfigureAwait(false); }
         var start = layout.Start ?? new PrintStart(1);
@@ -62,10 +65,9 @@ internal static class XlsxPrintWriter
         await Attribute("cellComments", layout.Annotations == true ? "atEnd" : "none").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "headerFooter", Main).ConfigureAwait(false);
-        var stories = print.Stories;
         var even = stories?.EvenHeader is not null || stories?.EvenFooter is not null;
         var firstPage = stories?.FirstHeader is not null || stories?.FirstFooter is not null;
-        if (stories is { HasHeader: true } or { HasFooter: true })
+        if (header || footer)
         {
             await Flag("scaleWithDoc", true).ConfigureAwait(false);
             await Flag("alignWithMargins", true).ConfigureAwait(false);

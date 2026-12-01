@@ -51,6 +51,7 @@ public sealed class SpreadsheetPrintTests
             var sheet = Sheet(zip); var setup = sheet.Element(S + "pageSetup");
             Assert.Equal(fit, (string?)sheet.Element(S + "sheetPr")?.Element(S + "pageSetUpPr")?.Attribute("fitToPage"));
             Assert.Equal(scale, (string?)setup?.Attribute("scale")); Assert.Equal(width, (string?)setup?.Attribute("fitToWidth")); Assert.Equal(height, (string?)setup?.Attribute("fitToHeight"));
+            Assert.Null(setup?.Attribute("usePrinterDefaults"));
         });
     }
 

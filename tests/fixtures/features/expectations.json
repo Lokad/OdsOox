@@ -2036,8 +2036,8 @@
           "even": true,
           "first": true,
           "margins": {
-            "top": 1.1,
-            "bottom": 1.0,
+            "top": 0.925,
+            "bottom": 0.84,
             "header": 0.5,
             "footer": 0.5
           },
@@ -2171,8 +2171,8 @@
           "even": false,
           "first": true,
           "margins": {
-            "top": 1.1,
-            "bottom": 1.0,
+            "top": 0.925,
+            "bottom": 0.84,
             "header": 0.5,
             "footer": 0.5
           },

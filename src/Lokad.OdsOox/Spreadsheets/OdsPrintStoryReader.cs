@@ -25,7 +25,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private bool lastWasField;
     private IMemoryReservation? scratch;
 
-    public async Task<string> ReadAsync(XmlPart xml, bool document)
+    public async Task<(string Text, bool Display)> ReadAsync(XmlPart xml, bool document)
     {
         using var owner = context.Reserve(budget, 65536); scratch = owner;
         var display = xml.Reader.GetAttribute("display", Style) is not { } flag || Boolean(flag);
@@ -65,7 +65,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         }
         FlushLiteral();
         if (!display && hasText) { context.Unsupported("Disabled print story text has no inactive native variant storage and is omitted."); }
-        return display ? output.ToString() : "";
+        return (display ? output.ToString() : "", display);
     }
 
     private void BeginRegion(string name)

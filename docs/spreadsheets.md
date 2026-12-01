@@ -1395,13 +1395,16 @@ permission. Custom dimensions serialize with loss permission. Excel ignores
 them and validators disagree.
 
 Headers and footers retain alignment, rich multiline text, first/even variants,
-explicit empties and ordinary fallback. Fixed areas and gaps reserve margins.
+explicit empties and ordinary fallback. Fixed heights include the gap and
+reserve body margins even for enabled blank stories. Percentage scaling
+adjusts that reservation. Fit-to-page with fixed heights requires loss permission.
 Live fields cover page number/count, sheet name, file name/path and unformatted
 current date/time. A zero offset keeps the current page live. Other offsets,
 fixed, formatted or unrecognized fields and explicit date/time values keep
 diagnosed caches. Script-specific fonts fall back to Latin for live names and dates
 with loss permission. Fractional sizes, automatic color, images, tables, dynamic
-sizing or spacing, borders and backgrounds also require loss permission. Empty
+sizing or spacing, borders and backgrounds also require loss permission. Excel
+can render lines that Calc clips inside fixed heights. Empty
 background-image resets are accepted. Encoded stories allow 255 UTF-16 units.
 
 Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and disabled

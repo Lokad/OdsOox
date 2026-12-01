@@ -8,11 +8,20 @@ internal sealed record PrintMeasure(double Inches, string Native);
 internal sealed record PrintStoryArea(double? Height, double? Gap, bool? Automatic)
 {
     public PrintStoryArea Overlay(PrintStoryArea child) => new(child.Height ?? Height, child.Gap ?? Gap, child.Automatic ?? Automatic);
+
+    // A fixed extent already includes the body gap. Calc scales that extent with
+    // the sheet, while Excel keeps the page margins fixed.
+    public double Reservation(double scale) => Automatic == false ? (Height ?? 0) * scale : (Height ?? 0) + (Gap ?? 0);
 }
 internal sealed record PrintStories(string? Header, string? Footer, string? EvenHeader, string? EvenFooter, string? FirstHeader, string? FirstFooter)
 {
-    public bool HasHeader => !string.IsNullOrEmpty(Header) || !string.IsNullOrEmpty(EvenHeader) || !string.IsNullOrEmpty(FirstHeader);
-    public bool HasFooter => !string.IsNullOrEmpty(Footer) || !string.IsNullOrEmpty(EvenFooter) || !string.IsNullOrEmpty(FirstFooter);
+    public bool HeaderDisabled { get; init; }
+    public bool FooterDisabled { get; init; }
+
+    public bool ReservesHeader(PrintStoryArea? area) => !HeaderDisabled && area?.Height is not null
+        || !string.IsNullOrEmpty(Header) || !string.IsNullOrEmpty(EvenHeader) || !string.IsNullOrEmpty(FirstHeader);
+    public bool ReservesFooter(PrintStoryArea? area) => !FooterDisabled && area?.Height is not null
+        || !string.IsNullOrEmpty(Footer) || !string.IsNullOrEmpty(EvenFooter) || !string.IsNullOrEmpty(FirstFooter);
 }
 internal sealed record PrintLayout
 {
@@ -133,10 +142,11 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                     var kind = xml.Reader.LocalName;
                     if (!seen.Add(kind)) { context.Invalid("A print header/footer variant is duplicated."); }
                     Retain(255); // Admit the retained string before the reader copies its bounded builder.
-                    var text = await new OdsPrintStoryReader(styles, budget, context).ReadAsync(xml, document).ConfigureAwait(false);
+                    var (text, display) = await new OdsPrintStoryReader(styles, budget, context).ReadAsync(xml, document).ConfigureAwait(false);
                     stories = kind switch
                     {
-                        "header" => stories with { Header = text }, "footer" => stories with { Footer = text },
+                        "header" => stories with { Header = text, HeaderDisabled = !display },
+                        "footer" => stories with { Footer = text, FooterDisabled = !display },
                         "header-left" => stories with { EvenHeader = text }, "footer-left" => stories with { EvenFooter = text },
                         "header-first" => stories with { FirstHeader = text }, _ => stories with { FirstFooter = text }
                     };
@@ -160,9 +170,13 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                 if (!layouts.TryGetValue((master.Document, reference), out var layout)) { context.Invalid("A master page references a missing page layout in its declaring part."); }
                 patch = patch.Overlay(layout);
             }
-            if (master.Stories.HasHeader && patch.Header?.Automatic != false
-                || master.Stories.HasFooter && patch.Footer?.Automatic != false)
+            var header = master.Stories.ReservesHeader(patch.Header);
+            var footer = master.Stories.ReservesFooter(patch.Footer);
+            if (header && patch.Header?.Automatic != false || footer && patch.Footer?.Automatic != false)
             { context.Unsupported("Automatic or minimum header/footer height has no dynamic native body-margin mapping; the declared minimum reservation is retained."); }
+            if ((patch.FitWidth is not null || patch.FitHeight is not null)
+                && (header && patch.Header is { Automatic: false, Height: > 0 } || footer && patch.Footer is { Automatic: false, Height: > 0 }))
+            { context.Unsupported("Fit-to-page scaling changes fixed print header/footer reservation; the unscaled extent is retained."); }
             Retain(0); resolved.Add(name, Prepare(patch) with { Stories = master.Stories });
         }
         if (defaults is not null) { Retain(0); defaultResolved = Prepare(defaults); }

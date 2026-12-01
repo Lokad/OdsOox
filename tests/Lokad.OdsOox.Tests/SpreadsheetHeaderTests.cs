@@ -9,9 +9,12 @@ public sealed class SpreadsheetHeaderTests
     internal const string Prefix = "&C&\"Arial,Regular\"&10&K000000";
     internal const string Geometry = "<style:header-style><style:header-footer-properties svg:height=\"0.5in\" fo:margin-bottom=\"0.1in\" style:dynamic-spacing=\"false\"/></style:header-style><style:footer-style><style:header-footer-properties svg:height=\"0.25in\" fo:margin-top=\"0.05in\" style:dynamic-spacing=\"false\"/></style:footer-style>";
     internal static MemoryStream Source(string stories, string geometry, string definitions)
+        => Source(stories, geometry, definitions, SpreadsheetPrintTests.Letter);
+
+    private static MemoryStream Source(string stories, string geometry, string definitions, string page)
     {
         var styles = "<office:styles>" + definitions + "</office:styles><office:automatic-styles><style:page-layout style:name=\"Page\"><style:page-layout-properties "
-            + SpreadsheetPrintTests.Letter + "/>" + geometry + "</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Master\" style:page-layout-name=\"Page\">"
+            + page + "/>" + geometry + "</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Master\" style:page-layout-name=\"Page\">"
             + stories + "</style:master-page></office:master-styles>";
         return SpreadsheetStyleTests.Package(styles, "", "<table:table table:name=\"Sheet\"><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\"><text:p>body</text:p></table:table-cell></table:table-row></table:table>");
     }
@@ -29,8 +32,34 @@ public sealed class SpreadsheetHeaderTests
         Assert.EndsWith("&A &F", text, StringComparison.Ordinal);
         Assert.Equal("1", (string?)header?.Attribute("scaleWithDoc"));
         var margins = SpreadsheetPrintTests.Sheet(zip).Element(SpreadsheetPrintTests.S + "pageMargins");
-        Assert.Equal(1.1, (double?)margins?.Attribute("top")); Assert.Equal(.5, (double?)margins?.Attribute("header"));
-        Assert.Equal(.5, (double?)margins?.Attribute("bottom")); Assert.Equal(0, (double?)margins?.Attribute("footer"));
+        Assert.Equal(1.0, (double?)margins?.Attribute("top")); Assert.Equal(.5, (double?)margins?.Attribute("header"));
+        Assert.Equal(.75, (double?)margins?.Attribute("bottom")); Assert.Equal(.5, (double?)margins?.Attribute("footer"));
+    }
+
+    [Fact]
+    public async Task BlankFixedHeaderReservesItsScaledHeightAndDisabledFooterDoesNot()
+    {
+        using var input = Source("<style:header/><style:footer style:display=\"false\"/>", Geometry, "",
+            SpreadsheetPrintTests.Letter + " style:scale-to=\"80%\"");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        var margins = sheet.Element(SpreadsheetPrintTests.S + "pageMargins");
+        Assert.Equal(.9, (double?)margins?.Attribute("top"));
+        Assert.Equal(.5, (double?)margins?.Attribute("bottom"));
+        Assert.Equal(.5, (double?)margins?.Attribute("header"));
+        Assert.Equal(0, (double?)margins?.Attribute("footer"));
+        var story = sheet.Element(SpreadsheetPrintTests.S + "headerFooter");
+        Assert.Equal("", story?.Element(SpreadsheetPrintTests.S + "oddHeader")?.Value);
+    }
+
+    [Fact]
+    public async Task FixedPrintStoryWithFitToPageRequiresLossPermission()
+    {
+        using var input = Source("<style:header/><style:footer style:display=\"false\"/>", Geometry, "",
+            SpreadsheetPrintTests.Letter + " style:scale-to-pages=\"1\"");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
     }
 
     [Fact]
@@ -180,7 +209,7 @@ public sealed class SpreadsheetHeaderTests
             zip.GetEntry("styles.xml")?.Delete(); using var stream = zip.CreateEntry("styles.xml").Open(); doc.Save(stream);
         }
         original.Position = 0; using var output = await SpreadsheetFormulaTests.Convert(original); using var result = new ZipArchive(output, ZipArchiveMode.Read, true);
-        Assert.Equal(1.1, (double?)SpreadsheetPrintTests.Sheet(result).Element(SpreadsheetPrintTests.S + "pageMargins")?.Attribute("top"));
+        Assert.Equal(1.0, (double?)SpreadsheetPrintTests.Sheet(result).Element(SpreadsheetPrintTests.S + "pageMargins")?.Attribute("top"));
     }
 
     [Theory]
