@@ -525,13 +525,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             if (maximumValue is null || maximumDigits.IndexOfAnyExcept('9') >= 0)
             {
-                if (maximumDigits.Length != 1 || denominator > 1)
+                if (maximumDigits.Length is < 1 or > 3 || denominator > maximumDigits.Length)
                 {
                     context.Unsupported("Variable fractions require an explicit maximum denominator of 9, 99, 999 or another all-nine integer; this fraction uses General in lossy mode.");
                     return "General";
                 }
 
-                context.Unsupported($"A maximum fraction denominator of {maximumDigits[0]} has no exact native picture. This fraction allows denominators through 9 in lossy mode.");
+                var widenedMaximum = "999".AsSpan(0, maximumDigits.Length);
+                context.Unsupported($"A maximum fraction denominator of {maximumDigits} has no exact native picture. This fraction allows denominators through {widenedMaximum} in lossy mode.");
             }
             if (maximumDigits.Length > 30) { Limit(); }
             if (denominator > maximumDigits.Length)

@@ -59,9 +59,11 @@ public sealed class SpreadsheetFractionTests
 
     [Theory]
     [InlineData("", "General")]
-    [InlineData("number:max-denominator-value=\"12\"", "General")]
+    [InlineData("number:max-denominator-value=\"1000\"", "General")]
     [InlineData("number:max-denominator-value=\"2\" number:min-denominator-digits=\"2\"", "General")]
     [InlineData("number:max-denominator-value=\"9\" number:min-denominator-digits=\"2\"", "General")]
+    [InlineData("number:max-denominator-value=\"42\" number:min-denominator-digits=\"3\"", "General")]
+    [InlineData("number:max-denominator-value=\"256\" number:min-denominator-digits=\"4\"", "General")]
     [InlineData("number:denominator-value=\"8\" number:min-denominator-digits=\"2\"", "?/8")]
     public async Task UnmappedChoicesRequireLossPermissionWithoutChangingNumericContent(string attributes, string expected)
     {
@@ -77,24 +79,37 @@ public sealed class SpreadsheetFractionTests
     [InlineData("1", "", "?/#")]
     [InlineData("2", "number:min-integer-digits=\"0\" number:min-numerator-digits=\"0\" number:min-denominator-digits=\"0\"", "# #/#")]
     [InlineData("8", "number:min-integer-digits=\"1\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"1\"", "0 ??/?")]
-    public async Task SingleDigitLimitsRequireLossPermissionAndReuseTheOneDigitPicture(string maximum, string minima, string picture)
+    public Task SingleDigitLimitsRequireLossPermissionAndReuseTheOneDigitPicture(string maximum, string minima, string picture)
+        => AssertFractionFallback(maximum, "9", minima, picture);
+
+    [Theory]
+    [InlineData("10", "99", "", "?/##")]
+    [InlineData("98", "99", "number:min-integer-digits=\"1\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"2\"", "0 ??/??")]
+    [InlineData("100", "999", "number:min-integer-digits=\"0\" number:min-numerator-digits=\"0\" number:min-denominator-digits=\"0\"", "# #/###")]
+    [InlineData("998", "999", "number:min-numerator-digits=\"3\" number:min-denominator-digits=\"2\"", "???/#??")]
+    public Task TwoAndThreeDigitLimitsUseTheCorrespondingNativeWidthWithLossPermission(string maximum, string widened, string minima, string picture)
+        => AssertFractionFallback(maximum, widened, minima, picture);
+
+    private static async Task AssertFractionFallback(string maximum, string widened, string minima, string picture)
     {
         var attributes = $"number:max-denominator-value=\"+00{maximum}\" {minima}";
+        var message = $"A maximum fraction denominator of {maximum} has no exact native picture. This fraction allows denominators through {widened} in lossy mode.";
         using var strict = Source(attributes);
         var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new()));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(message, error.Diagnostic.Message);
 
         using var lossy = Source(attributes);
-        using var supported = Source($"number:max-denominator-value=\"9\" {minima}");
+        using var supported = Source($"number:max-denominator-value=\"{widened}\" {minima}");
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var fallback = await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink);
         Assert.Equal(await Convert(supported, UnsupportedContentHandling.Strict, new()), fallback);
         var diagnostic = Assert.Single(sink.Diagnostics);
-        Assert.Contains($"denominator of {maximum}", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("allows denominators through 9", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(message, diagnostic.Message);
         await Inspect(fallback, zip =>
         {
             var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").Single();
+            Assert.Equal("n", (string?)cell.Attribute("t"));
             Assert.Equal(picture, Code(zip, cell));
             Assert.Equal("1234.567890123456789", cell.Element(S + "v")?.Value);
         });
