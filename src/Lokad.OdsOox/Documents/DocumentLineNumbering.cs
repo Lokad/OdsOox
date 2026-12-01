@@ -3,9 +3,9 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocumentLineNumbering(bool enabled, int increment, int? distance, bool restart, string? styleName)
+internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, int increment, int? distance, bool restart, string? styleName)
 {
-    public bool Enabled { get; } = enabled;
+    public bool Enabled => enabled && !offsetOmitted;
     public int Increment { get; } = increment;
     public int? Distance { get; } = distance;
     public bool Restart { get; } = restart;
@@ -18,7 +18,11 @@ internal sealed class DocumentLineNumbering(bool enabled, int increment, int? di
         try
         {
             var style = styles.FindNamed(false, StyleName);
-            if (Enabled)
+            if (enabled && offsetOmitted)
+            {
+                context.Unsupported("Enabled line numbering without an offset hides labels in Writer. Lossy conversion leaves line numbering off.");
+            }
+            else if (Enabled)
             {
                 foreach (var definition in styles.Definitions)
                 {
@@ -41,14 +45,15 @@ internal sealed class DocumentLineNumbering(bool enabled, int increment, int? di
         var reader = xml.Reader;
         var enabled = Flag("number-lines", true); var restart = Flag("restart-on-page", false);
         var empty = Flag("count-empty-lines", true); var frames = Flag("count-in-text-boxes", false);
-        var increment = 1;
+        var increment = 5;
         if (reader.GetAttribute("increment", text) is { } raw)
         {
             var value = NonNegativeInteger(raw, context);
             if (enabled && (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out increment) || increment is < 1 or > 100))
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Line-number increments exceed the native Word range 1 through 100."); }
         }
-        int? distance = reader.GetAttribute("offset", text) is { } offset ? properties.Length(offset, 20, false) : null;
+        var offset = reader.GetAttribute("offset", text);
+        var distance = offset is not null ? properties.Length(offset, 20, false) : null;
         if (enabled && distance > 31680)
         { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The line-number distance exceeds the native Word 22-inch bound."); }
         var position = reader.GetAttribute("number-position", text)?.AsSpan().Trim(" \t\r\n").ToString() ?? "left";
@@ -67,7 +72,7 @@ internal sealed class DocumentLineNumbering(bool enabled, int increment, int? di
             // Writer uses a different default distance when a configuration omits its offset.
             context.Unsupported("Disabled line-number configuration has no inactive native parameter storage; line numbering remains disabled.");
         }
-        else if (!empty || frames || position != "left" || format != "1" || letterSync is not null && letterSync.AsSpan().Trim(" \t\r\n") is "true" or "1")
+        else if (offset is not null && (!empty || frames || position != "left" || format != "1" || letterSync is not null && letterSync.AsSpan().Trim(" \t\r\n") is "true" or "1"))
         { context.Unsupported("This line-number counting, margin or numbering-format policy has no qualified native mapping; left decimal numbering of all body lines is retained."); }
         if (!reader.IsEmptyElement)
         {
@@ -80,7 +85,7 @@ internal sealed class DocumentLineNumbering(bool enabled, int increment, int? di
                 else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in line-number configuration."); }
             }
         }
-        return new(enabled, increment, distance, restart, name);
+        return new(enabled, offset is null, increment, distance, restart, name);
 
         bool Flag(string name, bool fallback)
         {

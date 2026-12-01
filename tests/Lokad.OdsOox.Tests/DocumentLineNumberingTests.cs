@@ -22,8 +22,23 @@ public sealed class DocumentLineNumberingTests
     [InlineData("1", 1)] [InlineData("005", 5)] [InlineData(" +005 ", 5)] [InlineData("100", 100)]
     public async Task NativeIncrementsRetainTheirDeclaredValue(string increment, int expected)
     {
-        using var source = Package("text:increment=\"" + increment + "\"", ""); var output = await TextDocumentConversionTests.ConvertBytes(source);
+        using var source = Package("text:offset=\"0.1in\" text:increment=\"" + increment + "\"", ""); var output = await TextDocumentConversionTests.ConvertBytes(source);
         await Inspect(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = expected, restart = "continuous" } } } }))));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("text:number-lines=\"true\" ")]
+    [InlineData("text:number-lines=\"1\" ")]
+    public async Task ActiveNumberingUsesWritersDefaultWhenTheIncrementIsOmitted(string activation)
+    {
+        const string offset = "text:offset=\"0.1in\"";
+        using var implicitFive = Package(activation + offset, "");
+        using var explicitFive = Package(activation + offset + " text:increment=\"5\"", "");
+        using var explicitOne = Package(activation + offset + " text:increment=\"1\"", "");
+        var output = await TextDocumentConversionTests.ConvertBytes(implicitFive);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(explicitFive), output);
+        Assert.NotEqual(await TextDocumentConversionTests.ConvertBytes(explicitOne), output);
     }
 
     [Theory]
@@ -47,8 +62,8 @@ public sealed class DocumentLineNumberingTests
     [InlineData("style:num-format=\"I\"")] [InlineData("style:num-letter-sync=\"true\"")]
     public async Task UnmappedPoliciesAreDiagnosedAndKeepTheQualifiedFallback(string attributes)
     {
-        using var source = Package(attributes, ""); var (output, sink) = await Lossy(source); Assert.Single(sink.Diagnostics);
-        await Inspect(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = 1, restart = "continuous" } } } }))));
+        using var source = Package("text:offset=\"0.1in\" " + attributes, ""); var (output, sink) = await Lossy(source); Assert.Single(sink.Diagnostics);
+        await Inspect(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = 5, restart = "continuous" } } } }))));
         source.Position = 0; await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
     }
 
@@ -68,6 +83,36 @@ public sealed class DocumentLineNumberingTests
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("text:number-lines=\"true\" text:increment=\"1\"")]
+    public async Task EnabledNumberingWithOmittedOffsetRequiresLossPermission(string attributes)
+    {
+        using var source = Package(attributes, "");
+        using var control = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">Keep</text:p>", "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties/></style:style>", "");
+        var (output, sink) = await Lossy(source);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal("styles.xml", diagnostic.Part);
+        Assert.Contains("hides labels in Writer", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(control), output);
+
+        source.Position = 0;
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+    }
+
+    [Fact]
+    public async Task AnUnmappedExplicitOffsetKeepsDiagnosedAutomaticDistance()
+    {
+        using var source = Package("text:offset=\"1px\" text:increment=\"5\"", "");
+        var (output, sink) = await Lossy(source);
+        Assert.Contains("unsupported text lengths", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var numbering = Assert.Single(TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "lnNumType"));
+        Assert.Equal("5", (string?)numbering.Attribute(W + "countBy"));
+        Assert.Null(numbering.Attribute(W + "distance"));
+    }
+
+    [Theory]
     [InlineData("5")] [InlineData("0")] [InlineData("999999999999999999999999999999")]
     public async Task InactiveParametersRequireLossPermissionWithoutEnablingNumbers(string increment)
     {
@@ -81,7 +126,7 @@ public sealed class DocumentLineNumberingTests
     [InlineData("text:line-number=\"41\" text:number-lines=\"1\"")]
     public async Task ParagraphLocalRestartsRequireLossPermissionEvenAtZero(string attributes)
     {
-        using var source = Package("", attributes); var (_, sink) = await Lossy(source); Assert.Single(sink.Diagnostics);
+        using var source = Package("text:offset=\"0.1in\"", attributes); var (_, sink) = await Lossy(source); Assert.Single(sink.Diagnostics);
         source.Position = 0; await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
     }
 
@@ -91,7 +136,7 @@ public sealed class DocumentLineNumberingTests
     [InlineData("text:number-lines=\"false\" text:line-number=\"9999999999999999999999999999999\"")]
     public async Task AStartValueWithoutAnEnabledFlagOnTheSamePropertyGroupIsIgnored(string attributes)
     {
-        using var source = Package("", attributes); var output = await TextDocumentConversionTests.ConvertBytes(source);
+        using var source = Package("text:offset=\"0.1in\"", attributes); var output = await TextDocumentConversionTests.ConvertBytes(source);
         await Inspect(output, path => { });
     }
 
@@ -114,7 +159,7 @@ public sealed class DocumentLineNumberingTests
     [Fact]
     public async Task ACollidingSourceCharacterStyleRequiresLossPermissionAndKeepsOneNativeRole()
     {
-        using var source = TextDocumentConversionTests.Package("<text:p>Keep</text:p>", "", "<office:styles><style:style style:name=\"Existing\" style:display-name=\"Line Number\" style:family=\"text\"><style:text-properties fo:font-family=\"Tahoma\" fo:font-size=\"12pt\"/></style:style><text:linenumbering-configuration/></office:styles>");
+        using var source = TextDocumentConversionTests.Package("<text:p>Keep</text:p>", "", "<office:styles><style:style style:name=\"Existing\" style:display-name=\"Line Number\" style:family=\"text\"><style:text-properties fo:font-family=\"Tahoma\" fo:font-size=\"12pt\"/></style:style><text:linenumbering-configuration text:offset=\"0.1in\"/></office:styles>");
         var (output, sink) = await Lossy(source); Assert.Single(sink.Diagnostics); Assert.Contains("collides", sink.Diagnostics[0].Message, StringComparison.Ordinal); Assert.Equal("styles.xml", sink.Diagnostics[0].Part);
         await Inspect(output, path => { using var zip = ZipFile.OpenRead(path); Assert.Single(TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(W + "style"), style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Line Number"); });
         source.Position = 0; await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
@@ -125,7 +170,7 @@ public sealed class DocumentLineNumberingTests
     {
         using var source = TextDocumentConversionTests.Package("<text:p text:style-name=\"Child\">Keep</text:p>",
             "<style:style style:name=\"Child\" style:family=\"paragraph\" style:parent-style-name=\"Parent\"><style:paragraph-properties text:line-number=\"41\"/></style:style>",
-            "<office:styles><style:style style:name=\"Parent\" style:family=\"paragraph\"><style:paragraph-properties text:number-lines=\"true\"/></style:style><text:linenumbering-configuration/></office:styles>");
+            "<office:styles><style:style style:name=\"Parent\" style:family=\"paragraph\"><style:paragraph-properties text:number-lines=\"true\"/></style:style><text:linenumbering-configuration text:offset=\"0.1in\"/></office:styles>");
         await Inspect(await TextDocumentConversionTests.ConvertBytes(source), path => Assert.Empty(ParagraphFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(new[] { new { index = 0, suppressLineNumbers = false } }))));
     }
 

@@ -236,9 +236,13 @@ or explicit lengths. An existing group with the flag off or omitted uses line sp
 That mode, independently styled runs, opaque leading content, numbered starts
 and drawing labels require loss permission.
 
-Line numbering supports left decimal labels, intervals of 1–100 (default 1),
-offsets up to 22 inches (default automatic), continuous or per-page restarts,
-and a named character style. Paragraph inclusion inherits and resets explicitly.
+Line numbering supports left decimal labels, intervals of 1–100, positive
+offsets up to 22 inches, continuous or per-page restarts, and a named character
+style. An omitted interval uses Writer's default of 5. Word places numbers
+automatically when the stored offset is zero. When an enabled configuration
+omits the offset, Writer hides the labels. This requires loss permission and
+the DOCX leaves line numbering off. Paragraph inclusion inherits and resets
+explicitly.
 `text:line-number` applies when its own group enables numbering. An explicit
 disabled numbering configuration requires loss permission. Word drops its
 dormant parameters on save, and enabling numbering uses native defaults.
