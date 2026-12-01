@@ -928,18 +928,14 @@ supported caches as ordinary content. Index protection follows section protectio
 
 ## Loss policy and working set
 
-Strict mode fails on unsupported content. `AllowLossy` permits diagnosed omissions.
-**Unknown blocks and inline elements can lose their entire subtree, including cached text.**
-Known character-only author, sender, file, template, sheet, chapter, page-continuation and
-database fields retain literal cached text and formatting with a warning. Their fixed flags
-and character-only content still need to be valid.
+**With `AllowLossy`, unknown blocks and inline elements can lose their entire subtree,
+including cached text.** Recognized author, sender, file, template, sheet, chapter,
+page-continuation and database fields retain literal cached text and formatting with a
+warning. Their fixed flags and character-only content must be valid.
 
 Other embedded objects, live user-context and database fields, and general
 computed dataflow remain unsupported.
 
-The shared [memory contract](memory.md#what-the-library-admits) describes admitted working sets,
-streaming paragraphs/stories and repeated-table storage.
-
-See [delivery checks](qualification.md), [reference policy](conversion-baseline.md) and the source
-checkout’s fixture evidence at `tests/fixtures/features/README.md`. Native schema/content checks do not
-establish universal editor behavior, reference package equality or pixel parity.
+See the shared [failure outcomes](memory.md#streams-and-outcomes),
+[working sets](memory.md#what-the-library-admits), [delivery checks](qualification.md)
+and [reference evidence](conversion-baseline.md#report-separate-evidence-levels).

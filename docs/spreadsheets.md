@@ -1552,13 +1552,11 @@ Core/application/custom values and saved statistics survive independently of cel
 
 ## Limits and evidence
 
-Broader drawing/chart/object content and unknown
-parts/extensions remain unsupported. `AllowLossy` reports omitted properties/subtrees/parts;
-formula caches and supported surrounding content survive where described. It cannot make every
-unsupported feature useful. Invalid merges/input, encryption, unsupported versions/scalar domains
-and target bounds still fail. Inspect the diagnostics.
+Unmapped drawings, charts, objects, parts and extensions require loss permission.
+`AllowLossy` reports omitted properties, subtrees and parts. Formula caches and supported
+surrounding content survive where described. Invalid input or merges, encryption, unsupported
+versions or scalar domains, and target bounds still fail.
 
-The authored fixtures (`tests/fixtures/features/README.md` in the source checkout) and graph/content checks
-exercise mappings and exclusions. Source validity, target SDK/XSD validity, semantic fidelity,
-reference package equality, editor operations and rendered pixels are separate results under the
-[reference policy](conversion-baseline.md). No universal reference or visual parity is claimed.
+See the shared [failure outcomes](memory.md#streams-and-outcomes),
+[working sets](memory.md#what-the-library-admits), [delivery checks](qualification.md)
+and [reference evidence](conversion-baseline.md#report-separate-evidence-levels).
