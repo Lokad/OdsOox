@@ -169,11 +169,15 @@ remain. Blank intersections materialize only when combined formatting differs fr
 | --- | --- |
 | Fonts and rich spans | Latin, East Asian and complex profiles; family/alias, absolute 1–409 pt size, bold/italic; shared underline, strike and RGB/automatic color; family names ≤31 UTF-16 units |
 | Cell formatting | Solid RGB/transparent fill, outer/diagonal borders, left/center/right/justify, top/middle/bottom, wrap, shrink and rotations 0–90 or 270–359° |
-| Borders | Solid/dotted/dashed/double, 0.75/1.5/2.25 pt with 0.01-pt conversion tolerance; zero removes a line |
+| Borders | Solid/dotted/dashed/double, native thin/medium/thick width profiles, with a zero width removing the line |
 | Style tables | Named styles ≤255 UTF-16 units; at most 65,490 distinct cell formats |
 | Physical lengths | pt, pc, in, cm, mm. Row height ≤409 pt and column width ≤255 units for the default cell font |
 
-Border shorthands must supply width/style/RGB; other widths require a warning before quantization.
+Border shorthands must supply a width, line style and RGB color. Solid horizontal and vertical
+cell borders from 0.255 mm inclusive to 0.275 mm exclusive map to native thin. This interval
+has the same effective 15-twip width in Calc as the 0.75 pt control. Other border profiles
+use a 0.01 pt conversion tolerance around 0.75, 1.5 and 2.25 pt. Widths outside their profile
+require loss permission before quantization.
 `style:diagonal-bl-tr` and `style:diagonal-tl-br` inherit/reset independently. XLSX shares one
 diagonal paint: conflicting colors/styles require loss permission, retaining top-left to bottom-right
 and omitting the other line. Independent double-line widths also require diagnosed loss.

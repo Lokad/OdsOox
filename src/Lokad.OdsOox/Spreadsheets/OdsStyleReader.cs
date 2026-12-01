@@ -271,13 +271,13 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 else if (property == "table-cell-properties")
                 {
                     if (ns == Fo && name == "background-color") { patch = patch with { Fill = value == "transparent" ? "none" : Color(value) }; }
-                    else if (ns == Fo && name == "border") { allBorders = Border(value); }
-                    else if (ns == Fo && name == "border-left") { patch = patch with { Left = Border(value) }; }
-                    else if (ns == Fo && name == "border-right") { patch = patch with { Right = Border(value) }; }
-                    else if (ns == Fo && name == "border-top") { patch = patch with { Top = Border(value) }; }
-                    else if (ns == Fo && name == "border-bottom") { patch = patch with { Bottom = Border(value) }; }
-                    else if (ns == Style && name == "diagonal-bl-tr") { patch = patch with { DiagonalUp = Border(value) }; }
-                    else if (ns == Style && name == "diagonal-tl-br") { patch = patch with { DiagonalDown = Border(value) }; }
+                    else if (ns == Fo && name == "border") { allBorders = Border(value, diagonal: false); }
+                    else if (ns == Fo && name == "border-left") { patch = patch with { Left = Border(value, diagonal: false) }; }
+                    else if (ns == Fo && name == "border-right") { patch = patch with { Right = Border(value, diagonal: false) }; }
+                    else if (ns == Fo && name == "border-top") { patch = patch with { Top = Border(value, diagonal: false) }; }
+                    else if (ns == Fo && name == "border-bottom") { patch = patch with { Bottom = Border(value, diagonal: false) }; }
+                    else if (ns == Style && name == "diagonal-bl-tr") { patch = patch with { DiagonalUp = Border(value, diagonal: true) }; }
+                    else if (ns == Style && name == "diagonal-tl-br") { patch = patch with { DiagonalDown = Border(value, diagonal: true) }; }
                     else if (ns == Style && name == "vertical-align")
                     {
                         var alignment = Enum(value, "top", "middle", "bottom");
@@ -596,7 +596,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         return mode;
     }
 
-    private BorderSide Border(string value)
+    private BorderSide Border(string value, bool diagonal)
     {
         var text = value.AsSpan().Trim(" \t\r\n");
         if (text is "none" or "hidden") { return new("none", null); }
@@ -608,6 +608,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             return new("none", null);
         }
         double? parsedWidth = null;
+        ReadOnlySpan<char> widthToken = default;
         string? line = null;
         string? color = null;
         foreach (var range in ranges[..count])
@@ -622,6 +623,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             {
                 if (parsedWidth is not null) { context.Invalid("A cell border has duplicate widths."); }
                 parsedWidth = Length(token.ToString(), 0, 409);
+                widthToken = token;
             }
             else if (line is null)
             {
@@ -636,6 +638,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             return new("none", null);
         }
         if (width == 0) { return new("none", null); }
+        // Calc rounds ODF widths to 0.01 mm and then to twips. The 15-twip solid cell
+        // edge spans 0.255 mm inclusive through 0.275 mm exclusive (9180 to 9900 EMUs).
+        if (!diagonal && line == "solid" && width is >= 0.72 and <= 0.78
+            && OdfDrawingLength.TryReadValue(widthToken, context, out var preciseWidth, "A cell border width")
+            && preciseWidth is >= 9180m and < 9900m)
+        { return new("thin", color); }
         var size = width <= 0.75 ? "thin" : width <= 1.5 ? "medium" : "thick";
         if (Math.Abs(width - 0.75) > 0.01 && Math.Abs(width - 1.5) > 0.01 && Math.Abs(width - 2.25) > 0.01)
         {

@@ -460,6 +460,12 @@ public sealed class SpreadsheetStyleTests
     [InlineData("0.75pt solid #123456")]
     [InlineData("solid #123456 0.75pt")]
     [InlineData("#123456 0.75pt solid")]
+    [InlineData("0.255mm solid #123456")]
+    [InlineData("0.274999mm solid #123456")]
+    [InlineData("solid #123456 0.74pt")]
+    [InlineData("0.7751pt solid #123456")]
+    [InlineData("#123456 0.77952755pt solid")]
+    [InlineData("0.01082677in solid #123456")]
     public async Task BorderShorthandComponentsAreIndependentOfOrder(string border)
     {
         await WithOutput("", "<office:automatic-styles><style:style style:name=\"Border\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\""
@@ -475,6 +481,40 @@ public sealed class SpreadsheetStyleTests
                 Assert.Equal("FF123456", result.Element(Main + side)?.Element(Main + "color")?.Attribute("rgb")?.Value);
             });
         });
+    }
+
+    [Theory]
+    [InlineData("fo:border-top", "0.254999mm solid", "top", "thin")]
+    [InlineData("fo:border-top", "0.275mm solid", "top", "medium")]
+    [InlineData("fo:border-top", "0.77952756pt solid", "top", "medium")]
+    [InlineData("fo:border-top", "0.78pt solid", "top", "medium")]
+    [InlineData("fo:border-top", "0.76pt dashed", "top", "mediumDashed")]
+    [InlineData("style:diagonal-tl-br", "0.76pt solid", "diagonal", "medium")]
+    public async Task ThinSolidEdgeProfileRetainsOtherBorderDiagnostics(string property, string widthAndLine, string side, string nativeStyle)
+    {
+        var automatic = "<office:automatic-styles><style:style style:name=\"Border\" style:family=\"table-cell\"><style:table-cell-properties "
+            + property + "=\"" + widthAndLine + " #123456\"/></style:style></office:automatic-styles>";
+        const string tables = "<table:table table:name=\"Border\"><table:table-row><table:table-cell table:style-name=\"Border\"/></table:table-row></table:table>";
+        using var input = Package("", automatic, tables);
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        using var strictOutput = new MemoryStream();
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, strictOutput, budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+
+        input.Position = 0;
+        using var output = new MemoryStream();
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        var warning = Assert.Single(lossy.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal("The border width is quantized to an XLSX thin, medium or thick line.", warning.Message);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c"));
+        var styles = Read(zip, "xl/styles.xml");
+        var border = Indexed(styles, "borders", "border", Format(styles, cell), "borderId");
+        Assert.Equal(nativeStyle, border.Element(Main + side)?.Attribute("style")?.Value);
     }
 
     [Fact]
