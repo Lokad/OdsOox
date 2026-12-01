@@ -281,10 +281,26 @@ internal sealed partial class OpenFormula
         return expression.Append(program.Result).Append(')').ToString();
     }
 
-    private string CompileComposedIf(MappedCall call)
+    private string CompileComposedIf(MappedCall call, ref ComposedSwitch? composedSwitch)
     {
-        var original = TokenText((call.Opening, tokens.Count));
-        original += call.Arguments.Count == 1 && call.Arguments[0].Start != call.Arguments[0].End ? ",TRUE(),FALSE())" : ")";
+        string original;
+        var switchToken = composedSwitch is { } candidate ? FindNativeIfSwitchArm(call, candidate) : -1;
+        if (switchToken >= 0 && composedSwitch is { } site)
+        {
+            var output = new StringBuilder();
+            AppendTokens(output, call.Opening, switchToken);
+            var offset = output.Length + (tokens[switchToken].Before ? 1 : 0) + site.Offset;
+            AppendTokens(output, switchToken, tokens.Count);
+            original = output.Append(')').ToString();
+            // Only the original native IF can carry this site. Alternate IF
+            // and scope renderers produce a different string and lose the site.
+            composedSwitch = site with { Carrier = original, Offset = offset };
+        }
+        else
+        {
+            original = TokenText((call.Opening, tokens.Count));
+            original += call.Arguments.Count == 1 && call.Arguments[0].Start != call.Arguments[0].End ? ",TRUE(),FALSE())" : ")";
+        }
         if (call.Arguments.Count is < 1 or > 3 || call.Arguments[0].Start == call.Arguments[0].End) { return original; }
         var predicate = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
         var whenTrue = call.Arguments.Count >= 2 ? GeneratedLetOperand(call.Arguments[1]) : null;
@@ -328,6 +344,24 @@ internal sealed partial class OpenFormula
             var formula = string.Concat("IF(", condition, tail);
             return FitsNesting(formula) ? formula : null;
         }
+    }
+
+    private int FindNativeIfSwitchArm(MappedCall call, ComposedSwitch site)
+    {
+        if (call.Arguments.Count != 3 || call.Arguments.Exists(static argument => argument.Start == argument.End)
+            || !IsScalarTest(call.Arguments[0])) { return -1; }
+        var (conditionStart, conditionEnd) = Unwrap(call.Arguments[0]);
+        // A complete comparison keeps its own scope. Arithmetic over generated
+        // scopes in the predicate has separate compatibility limits.
+        if (conditionEnd - conditionStart > 1 && tokens.FindIndex(conditionStart, conditionEnd - conditionStart,
+                static token => token.GeneratedLet is not null) >= 0) { return -1; }
+        for (var arm = 1; arm < 3; arm++)
+        {
+            var (first, last) = Unwrap(call.Arguments[arm]);
+            if (last == first + 1 && ReferenceEquals(tokens[first].Text, site.Carrier)
+                && IsScalarTest(call.Arguments[3 - arm])) { return first; }
+        }
+        return -1;
     }
 
     private bool IsConstantOffsetBranch((int Start, int End) argument)

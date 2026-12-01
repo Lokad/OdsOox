@@ -369,9 +369,11 @@ of the keys. Physical blanks fall through, logicals match zero or one, and live
 numbers and errors retain their behavior. The mapping matches Calc in en-US
 and cs-CZ and Excel with a decimal point. Decimal spelling follows the
 editor's calculation locale. A composed scalar expression uses the same keys
-when translation retains one eligible SWITCH call as-is. Rewritten or repeated
-calls use native coercion, as do calls where typed keys would exceed the XLSX
-limits. Other omissions and explicit unreduced ranges
+for one retained `SWITCH`, including a direct result arm of an unchanged
+three-argument scalar `IF`. Direct-call selection takes precedence. Rewritten
+or ambiguous sites keep native coercion, as do calls where typed keys would
+exceed the XLSX bounds.
+Other omissions and explicit unreduced ranges
 require loss permission. With two supported
 cell-to-number equalities and a `TRUE()` fallback condition, `IFS` shares
 comparison bindings for numeric, Boolean and text literals and supported

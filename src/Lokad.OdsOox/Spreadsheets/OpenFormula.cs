@@ -61,7 +61,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     public int NullYear { get; set; } = 1930;
     public string? RelativeBaseSheet => nameBase?.Sheet;
 
-    private readonly record struct ComposedSwitch(string Native, string[] Arguments);
+    private readonly record struct ComposedSwitch(string Carrier, int Offset, int Length, string[] Arguments);
 
     public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress, bool authoredArray)
     {
@@ -103,6 +103,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         (ComposedSwitch? Candidate, bool Seen) composedSwitch = default;
+        (ComposedSwitch? Candidate, bool Seen) composedIfSwitch = default;
+        (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingIfSwitch = default;
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
         var recalculate = false;
         var usesUnicodeTextPositions = false;
@@ -168,6 +170,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
+                ComposedSwitch? ifSwitch = null;
+                if (pendingIfSwitch.Owner is not null && ReferenceEquals(frame.Mapped, pendingIfSwitch.Owner))
+                {
+                    ifSwitch = pendingIfSwitch.Sites.Candidate;
+                    pendingIfSwitch = default;
+                }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
                 if (containsAbsence && TryCompileConditionalReferenceSum(frame, out var conditionalSum))
                 {
@@ -278,7 +286,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" or "IFERROR" when ConditionalMirrHasArea(call) => UnsupportedReference("MIRR has no qualified mapping for conditional payment areas."),
-                        "IF" => CompileComposedIf(call),
+                        "IF" => CompileComposedIf(call, ref ifSwitch),
                         "IFERROR" => CompileComposedIfError(call),
                         "ISNUMBER" when InnermostMappedCall() is { Name: Unique, Arguments.Count: 0 } => CompileUniqueNumericPredicate(call),
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
@@ -338,7 +346,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TYPE" => CompileType(call),
                         "ROW" or "COLUMN" => CompileLookupPositionQuery(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
-                        Ifs or Switch => CompileBranches(call, projectedMathBranches, source.AsSpan(position + 1), ref composedSwitch),
+                        Ifs or Switch => CompileBranches(call, projectedMathBranches, source.AsSpan(position + 1), ref composedSwitch, ref pendingIfSwitch),
                         XMatch or XLookup => CompileExtendedLookup(call),
                         "LOOKUP" => CompileVectorLookup(call),
                         Concatenate => CompileConcatenate(call),
@@ -352,7 +360,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (expression is null) { return null; }
                     if (call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE" && InFormulaPresenceBranch())
                     { call.PresenceStatus = CompileConditionalPresence(call); }
-                    ReplaceMapped(call, CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
+                    var rendered = CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name);
+                    if (ifSwitch is { } site && ReferenceEquals(rendered, site.Carrier))
+                    { composedIfSwitch = (composedIfSwitch.Seen ? null : site, true); }
+                    ReplaceMapped(call, rendered);
                     if (containsAbsence) { tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true }; }
                     if (qualifiesFailedChoice) { tokens[^1] = tokens[^1] with { QualifiedFailedReferenceChoiceEnd = tokens.Count }; }
                     if (selection is not null)
@@ -882,6 +893,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (hasSavedReferenceError) { RewriteSavedReferenceArgument(frames[0]); }
         ReducePower(frames[0], ref callSequence);
         ReduceScalarComparison(frames[0], wholeFormula: true);
+        // Keep the existing direct selection when a formula also contains mapped IF.
+        var switchSite = composedSwitch.Seen ? composedSwitch.Candidate : composedIfSwitch.Candidate;
         if (unqualifiedCaseComparison)
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (deferredIndexCharacters > 0 && (characters > MaxFormulaLength || tokens.Exists(static token => token is { IndexComparison: not null, Text.Length: 0 }))
@@ -896,8 +909,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var switchOffset = -1;
         foreach (var token in tokens)
         {
-            if (composedSwitch.Candidate is { } site && ReferenceEquals(token.Text, site.Native))
-            { switchOffset = switchOffset == -1 ? output.Length + (token.Before ? 1 : 0) : -2; }
+            if (switchSite is { } site && ReferenceEquals(token.Text, site.Carrier))
+            { switchOffset = switchOffset == -1 ? output.Length + (token.Before ? 1 : 0) + site.Offset : -2; }
             AppendToken(output, token);
         }
         var assembled = output.ToString();
@@ -953,14 +966,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             }
             // The token offset is only valid if assembly survived every final rewrite.
             if (switchOffset >= 0 && !converted.Array && ReferenceEquals(converted.Expression, assembled)
-                && composedSwitch.Candidate is { } site)
+                && switchSite is { } site)
             {
                 var replacement = RenderTypedSwitch(site.Arguments);
                 var translated = converted.Expression.AsSpan();
-                if (translated.Length - site.Native.Length + replacement.Length <= MaxFormulaLength)
+                if (translated.Length - site.Length + replacement.Length <= MaxFormulaLength)
                 {
                     var candidate = string.Concat(translated[..switchOffset], replacement,
-                        translated[(switchOffset + site.Native.Length)..]);
+                        translated[(switchOffset + site.Length)..]);
                     if (FitsNesting(candidate, 0)) { converted = converted with { Expression = candidate }; }
                 }
             }

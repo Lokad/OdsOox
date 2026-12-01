@@ -352,10 +352,14 @@ internal sealed partial class OpenFormula
 
     private string TokenText((int Start, int End) argument)
     {
-        var (start, end) = argument;
         var output = new StringBuilder();
-        for (var index = start; index < end; index++) { AppendToken(output, tokens[index]); }
+        AppendTokens(output, argument.Start, argument.End);
         return output.ToString();
+    }
+
+    private void AppendTokens(StringBuilder output, int start, int end)
+    {
+        for (var index = start; index < end; index++) { AppendToken(output, tokens[index]); }
     }
 
     private void AppendToken(StringBuilder output, Token token)
@@ -788,7 +792,8 @@ internal sealed partial class OpenFormula
     private static string TestFormulaPresence(string reference) => $"IFERROR(_xlfn.ISFORMULA({reference}),FALSE())";
 
     private string? CompileBranches(MappedCall call, bool projectedMathBranches, ReadOnlySpan<char> remaining,
-        ref (ComposedSwitch? Candidate, bool Seen) composedSwitch)
+        ref (ComposedSwitch? Candidate, bool Seen) composedSwitch,
+        ref (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingIfSwitch)
     {
         var ifs = call.Name == Ifs;
         var count = call.Arguments.Count;
@@ -814,7 +819,8 @@ internal sealed partial class OpenFormula
         if (ifs && CompileDirectCellIfs(call) is { } direct) { return direct; }
         if (!ifs && IsLiveAuthoredCell(call.Arguments[0]))
         {
-            var ordinary = !projectedMathBranches && IsOrdinaryNumericSwitch(call);
+            MappedCall? parent = null;
+            var ordinary = !projectedMathBranches && IsOrdinaryNumericSwitch(call, out parent);
             if (projectedMathBranches || ordinary && IsStandaloneSwitch(call, remaining))
             {
                 var formula = RenderTypedSwitch(call.Arguments.Select(Argument).ToArray());
@@ -822,18 +828,20 @@ internal sealed partial class OpenFormula
                 if (formula.Length <= MaxFormulaLength - call.PrefixLength - enclosingGroups && FitsNesting(formula))
                 { return formula; }
             }
-            else if (ordinary)
+            else if (ordinary && (parent is null || !composedSwitch.Seen))
             {
                 // A native call keeps its own text token until an enclosing renderer
                 // consumes it. Retain the same string instance as the site identity.
-                if (!composedSwitch.Seen)
+                if (parent is not null) { pendingIfSwitch.Owner = parent; }
+                ref var sites = ref (parent is null ? ref composedSwitch : ref pendingIfSwitch.Sites);
+                if (!sites.Seen)
                 {
                     var arguments = call.Arguments.Select(Argument).ToArray();
                     var native = FutureCall("SWITCH", arguments);
-                    composedSwitch = (new(native, arguments), true);
+                    sites = (new(native, 0, native.Length, arguments), true);
                     return native;
                 }
-                composedSwitch.Candidate = null;
+                sites.Candidate = null;
             }
         }
         // Calc treats an omitted IFS condition as false.
@@ -843,9 +851,18 @@ internal sealed partial class OpenFormula
     private bool IsStandaloneSwitch(MappedCall call, ReadOnlySpan<char> remaining)
         => functions == 0 && call.Opening == frames.Count - 1 && remaining.IndexOfAnyExcept(") \t\r\n") < 0;
 
-    private bool IsOrdinaryNumericSwitch(MappedCall call)
-        => !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
-            && !frames.Exists(static frame => frame.Mapped is not null) && HasNumericSwitchKeys(call);
+    private bool IsOrdinaryNumericSwitch(MappedCall call, out MappedCall? parent)
+    {
+        parent = null;
+        if (namedDefinition || validationRange || validationScalar || InArrayCalculation()) { return false; }
+        foreach (var frame in frames)
+        {
+            if (frame.Mapped is not { } mapped) { continue; }
+            if (parent is not null || mapped is not { Name: "IF", Arguments.Count: 1 or 2 }) { return false; }
+            parent = mapped;
+        }
+        return HasNumericSwitchKeys(call) && (parent is null || call.Arguments.Skip(1).All(IsScalarTest));
+    }
 
     private bool HasNumericSwitchKeys(MappedCall call)
     {

@@ -437,6 +437,103 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    private const string AuthoredIfSwitch = "COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)";
+    private const string NativeIfSwitch = "_xlfn.SWITCH(D6,0,7,1,8,9)";
+    private const string TypedIfSwitch = """_xlfn.SWITCH(IF(ISBLANK(D6),"",IF(ISLOGICAL(D6),--D6,D6)),IF(ISTEXT(D6),(0)&"",0),7,IF(ISTEXT(D6),(1)&"",1),8,9)""";
+
+    [Theory]
+    [InlineData("TRUE()", true)]
+    [InlineData("[.D7]=1", false)]
+    public async Task MappedIfKeepsTypedSwitchInItsNativeResultArm(string condition, bool firstArm)
+    {
+        var source = firstArm
+            ? $"IF({condition};({AuthoredIfSwitch});\"{NativeIfSwitch}\")"
+            : $"IF({condition};17;({AuthoredIfSwitch}))";
+        // POWER syntax causes IF to enter the mapped path without requiring an
+        // arithmetic scope for this independent literal POWER call.
+        var formula = await SwitchUnderMappedIf(source + "+POWER(2;3)");
+        Assert.StartsWith("IF(", formula, StringComparison.Ordinal);
+        Assert.EndsWith(firstArm ? $",({TypedIfSwitch}),\"{NativeIfSwitch}\")+POWER(2,3)"
+            : $",17,({TypedIfSwitch}))+POWER(2,3)", formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(8192)]
+    [InlineData(8193)]
+    public async Task MappedIfChecksTheFullTypedSwitchLength(int typedLength)
+    {
+        var padding = typedLength - $"IF(TRUE(),{TypedIfSwitch},17)+POWER(2,3)".Length;
+        var tail = string.Concat(Enumerable.Repeat("+1", padding / 2 - padding % 2)) + (padding % 2 == 0 ? "" : "+10");
+        var formula = await SwitchUnderMappedIf($"IF(TRUE();{AuthoredIfSwitch};17)+POWER(2;3){tail}");
+        var expected = typedLength == 8192 ? TypedIfSwitch : NativeIfSwitch;
+        Assert.Equal($"IF(TRUE(),{expected},17)+POWER(2,3){tail}", formula);
+    }
+
+    [Theory]
+    [InlineData(59, true)]
+    [InlineData(60, false)]
+    public async Task MappedIfChecksTheFullTypedSwitchNesting(int outerCalls, bool typed)
+    {
+        var prefix = string.Concat(Enumerable.Repeat("NOT(", outerCalls));
+        var suffix = new string(')', outerCalls);
+        var formula = await SwitchUnderMappedIf($"{prefix}IF(TRUE();{AuthoredIfSwitch};0){suffix}+POWER(2;3)");
+        Assert.Equal($"{prefix}IF(TRUE(),{(typed ? TypedIfSwitch : NativeIfSwitch)},0){suffix}+POWER(2,3)", formula);
+    }
+
+    [Theory]
+    [InlineData("IF(TRUE();{0};{0})+POWER(2;3)")]
+    [InlineData("IF(TRUE();{0};0)+IF(TRUE();{0};0)+POWER(2;3)")]
+    [InlineData("IF([.D7]=1;{0};POWER([.D8];2))")]
+    [InlineData("IF(([.D7]=1)+([.D8]=2);{0};0)+POWER(2;3)")]
+    [InlineData("IF(TRUE();{0})+POWER(2;3)")]
+    [InlineData("IF({0};11;17)+POWER(2;3)")]
+    public async Task MappedIfKeepsUnqualifiedSwitchSitesNative(string template)
+    {
+        var formula = await SwitchUnderMappedIf(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, AuthoredIfSwitch));
+        Assert.Contains(NativeIfSwitch, formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("ISBLANK(D6)", formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(";0")]
+    public async Task MappedIfSiteKeepsAnIndependentComposedSwitch(string falseArm)
+    {
+        var formula = await SwitchUnderMappedIf($"{AuthoredIfSwitch}+IF(TRUE();{AuthoredIfSwitch}{falseArm})+POWER(2;3)");
+        Assert.Equal($"{TypedIfSwitch}+IF(TRUE(),{NativeIfSwitch}{falseArm.Replace(';', ',')})+POWER(2,3)", formula);
+    }
+
+    [Fact]
+    public async Task MappedIfKeepsArrayAndNamedSwitchSitesNative()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:named-expressions><table:named-expression table:name="SwitchResult"
+              table:expression="of:=IF(TRUE();COM.MICROSOFT.SWITCH([$Entry.$D$6];0;7;1;8;9);17)+POWER(2;3)"/></table:named-expressions>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:formula="of:=IF(TRUE();{{AuthoredIfSwitch}};17)+POWER(2;3)" office:value-type="float" office:value="15"
+                table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"/>
+            </table:table-row></table:table>
+            """);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var expression = Cells(zip).Single().Element(S + "f")!;
+        Assert.Equal("array", (string?)expression.Attribute("t"));
+        Assert.Contains(NativeIfSwitch, expression.Value, StringComparison.Ordinal);
+        var definedName = Read(zip, "xl/workbook.xml").Descendants(S + "definedName").Single();
+        Assert.Contains("_xlfn.SWITCH('Entry'!$D$6,0,7,1,8,9)", definedName.Value, StringComparison.Ordinal);
+        await Validate(output);
+    }
+
+    private static async Task<string> SwitchUnderMappedIf(string source)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        await Validate(output);
+        return formula;
+    }
+
     [Theory]
     [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11;TRUE();19)", "IFS")]
     [InlineData("ERROR.TYPE(COM.MICROSOFT.IFS([.D6]=1;1/0;[.D6]=2;#NUM!;TRUE();NA()))", "IFS")]
