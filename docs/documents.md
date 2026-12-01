@@ -703,7 +703,10 @@ metrics outside grids.
 
 `TreatSingleColumnBreakAsPageBreak=true` turns break-before on later single-column
 body paragraphs into editable page breaks. Initial and break-after controls
-require loss permission. `false` warns and drops dormant breaks, retaining flow.
+require loss permission. `false` requires loss permission for the document policy.
+With `false` or an omitted setting, Writer leaves single-column breaks dormant.
+An omitted setting requires loss permission where a dormant break applies to a body
+block. The fallback keeps the current flow.
 Supported multicolumn breaks stay native. `text:page-sequence` retains even blank
 pages, masters, ordered page-anchored drawings and links between named frames.
 It is incompatible with flowing body blocks. Unsupported drawings and anchors

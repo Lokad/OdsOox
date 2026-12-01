@@ -122,15 +122,19 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             HasLocalColumns |= localColumns;
             var singleColumnPolicy = columns.Count == 1 ? singleColumnBreakAsPageBreak : null;
             var before = Break(format.Paragraph.BreakBefore);
-            if (singleColumnPolicy is { } startsPage)
+            if (columns.Count == 1)
             {
+                if (singleColumnPolicy is null && (before == "nextColumn" || pending == "nextColumn"))
+                {
+                    context.Unsupported("With TreatSingleColumnBreakAsPageBreak omitted, Writer leaves this single-column break dormant. Lossy conversion keeps the current flow without the editable column break.");
+                }
                 // Word promotes a native column break in one-column flow. Keep
                 // the break-before live when the author changes the column count.
-                if (!startsPage && before == "nextColumn") { before = null; }
+                if (singleColumnPolicy != true && before == "nextColumn") { before = null; }
                 // Writer leaves a break-after dormant in one-column flow.
                 if (pending == "nextColumn")
                 {
-                    if (startsPage) { context.Unsupported("A single-column break-after remains dormant in Writer. Lossy conversion keeps the current flow without the editable column break."); }
+                    if (singleColumnPolicy == true) { context.Unsupported("A single-column break-after remains dormant in Writer. Lossy conversion keeps the current flow without the editable column break."); }
                     pending = null;
                 }
             }

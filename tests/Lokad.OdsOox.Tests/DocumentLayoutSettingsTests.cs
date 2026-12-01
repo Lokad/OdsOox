@@ -116,7 +116,10 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("true", "after", false, false, "content.xml")]
     [InlineData("true", "after", true, true, null)]
     [InlineData("false", "before", true, true, "settings.xml")]
-    [InlineData(null, "before", false, true, null)]
+    [InlineData(null, "before", false, false, "content.xml")]
+    [InlineData(null, "after", false, false, "content.xml")]
+    [InlineData(null, "before", true, true, null)]
+    [InlineData(null, "after", true, true, null)]
     public async Task WriterColumnBreakPolicyUsesTheEffectiveBodyColumns(string? value, string side,
         bool multipleColumns, bool retainsBreak, string? diagnosticPart)
     {
@@ -145,6 +148,7 @@ public sealed class DocumentLayoutSettingsTests
             var warning = Assert.Single(sink.Diagnostics);
             Assert.Equal(diagnosticPart, warning.Part);
             Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+            if (value is null) { Assert.Contains("Writer leaves this single-column break dormant", warning.Message); }
         }
         await Inspect(bytes, path =>
         {
@@ -160,8 +164,10 @@ public sealed class DocumentLayoutSettingsTests
         });
     }
 
-    [Fact]
-    public async Task InitialWriterSingleColumnBreakDoesNotAddABlankPageInLossyMode()
+    [Theory]
+    [InlineData("true", "initial single-column break")]
+    [InlineData(null, "Writer leaves this single-column break dormant")]
+    public async Task InitialWriterSingleColumnBreakDoesNotAddABlankPageInLossyMode(string? value, string diagnostic)
     {
         const string style = """
             <style:style style:name="Break" style:family="paragraph">
@@ -169,11 +175,12 @@ public sealed class DocumentLayoutSettingsTests
             </style:style>
             """;
         using var input = TextDocumentConversionTests.Package("""<text:p text:style-name="Break">first</text:p>""", style, "");
-        DocumentSettingsTests.AddSettings(input, Group(Item("TreatSingleColumnBreakAsPageBreak", "boolean", "true")));
+        if (value is not null)
+        { DocumentSettingsTests.AddSettings(input, Group(Item("TreatSingleColumnBreakAsPageBreak", "boolean", value))); }
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Contains("initial single-column break", Assert.Single(sink.Diagnostics).Message);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message);
         input.Position = 0;
         sink.Diagnostics.Clear();
         var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
@@ -186,6 +193,7 @@ public sealed class DocumentLayoutSettingsTests
             Assert.Equal("first", TextDocumentConversionTests.Text(Assert.Single(document.Descendants(w + "p"))));
             Assert.Empty(document.Descendants(w + "sectPr"));
             Assert.Empty(document.Descendants(w + "pageBreakBefore"));
+            Assert.Empty(document.Descendants(w + "br"));
         });
     }
 
