@@ -6,6 +6,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
+    private const string Drawing = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const int MaxRows = 1_048_576;
     private readonly List<(FilterArea Area, string? Name)> ranges = [];
     private readonly Dictionary<string, SheetFilter> filters = new(StringComparer.Ordinal);
@@ -17,12 +18,14 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     private long characters;
     private long criteria;
     private long hiddenSpans;
+    public bool MayUseContentFontFaces { get; private set; }
 
     public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames)
     {
         context.Part = "content.xml";
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
+        xml.ObserveElementsUntil(ObserveFontFaceUse);
         var collections = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -52,6 +55,27 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         lookupNames.ResolveDependencies();
         RetainAmbiguousRows();
         context.Sheet = null;
+    }
+
+    private bool ObserveFontFaceUse(XmlReader reader)
+    {
+        const string style = OdsStyleReader.Style;
+        switch (reader.NamespaceURI)
+        {
+            case Drawing when reader.LocalName is "object" or "object-ole" or "applet" or "plugin" or "floating-frame":
+                break;
+            case style when reader.LocalName is "text-properties" or "list-level-properties":
+                // Observe the attribute name without materializing the alias.
+                if (!reader.MoveToAttribute("font-name", style) && !reader.MoveToAttribute("font-name-asian", style)
+                    && !reader.MoveToAttribute("font-name-complex", style))
+                { return false; }
+                reader.MoveToElement();
+                break;
+            default:
+                return false;
+        }
+        MayUseContentFontFaces = true;
+        return true;
     }
 
     private async Task ReadSheetPlanAsync(XmlPart xml, LookupRangeNames lookupNames)

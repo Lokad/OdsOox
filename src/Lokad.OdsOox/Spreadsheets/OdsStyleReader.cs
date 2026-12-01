@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext context)
+internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseContentFontFaces, ConversionContext context)
 {
     public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
@@ -27,7 +27,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             {
                 var name = Required(xml.Reader.GetAttribute("name", Style));
                 var family = FontName(Required(xml.Reader.GetAttribute("font-family", Svg)));
-                var hints = FontHints.Read(xml, false, true, context);
+                // Styles-part lookups cannot borrow a content-local declaration.
+                var reportPitch = stylesDocument || mayUseContentFontFaces || !xml.Reader.IsEmptyElement;
+                var hints = FontHints.Read(xml, document: false, namedFamily: true, reportPitch, context);
                 styles.AddFontName(stylesDocument, name, family, hints);
                 await FontHints.ReadSourcesAsync(xml, context).ConfigureAwait(false);
             }

@@ -70,7 +70,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             else if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 && reader.NamespaceURI == Office
                 && reader.LocalName is "styles" or "automatic-styles" or "master-styles" or "font-face-decls")
             {
-                await new OdsStyleReader(styles, context).ReadContainerAsync(xml, stylesOnly).ConfigureAwait(false);
+                await new OdsStyleReader(styles, filters.MayUseContentFontFaces, context).ReadContainerAsync(xml, stylesOnly).ConfigureAwait(false);
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {

@@ -166,9 +166,10 @@ modern, script and decorative hints in native fonts, including inherited cell st
 Direct hints require a face on the same property element; hints without one are ignored. Matching
 alias/direct names merge complementary hints in their source scope. Conflicting hints or differing
 names require loss permission and retain the alias declaration. Changing face clears a prior classification.
-System-family selection and pitch have no qualified native mapping and require diagnosed omission;
-explicit names survive. Conditional family changes and family hints in header/footer font commands
-remain diagnosed exclusions.
+System-family selection and active pitch require diagnosed omission. Explicit names survive.
+Empty content-local face declarations need no pitch-loss warning when the content has no
+font-alias references or embedded drawing objects with uncertain font scope. Conditional family
+changes and family hints in header/footer font commands remain diagnosed exclusions.
 
 Named styles and automatic styles keep their declaring-part scope. Named parents resolve within
 their family; cycles/missing references fail. Effective per-property lookup follows cell style

@@ -642,6 +642,131 @@ public sealed class FontHintTests
     }
 
     [Theory]
+    [InlineData("fixed")]
+    [InlineData("variable")]
+    public async Task UnusedContentDeclarationAdmitsPitchWithoutChangingNativeFonts(string pitch)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddContentFace(input, pitch, "swiss");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Fact]
+    public async Task UnusedContentDeclarationStillValidatesItsPitch()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddContentFace(input, "unrecognized", "swiss");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("content.xml", Assert.Single(sink.Diagnostics).Part);
+        Assert.Equal("A font pitch is invalid.", error.Diagnostic.Message);
+    }
+
+    [Fact]
+    public async Task UnusedContentDeclarationPreservesTheGenericFamilyDiagnostic()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddContentFace(input, "variable", "system");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Contains("System generic font selection", Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData("font-name")]
+    [InlineData("font-name-asian")]
+    [InlineData("font-name-complex")]
+    public async Task AnUnappliedContentStyleStillKeepsThePitchWarning(string attribute)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddContentFace(input, "fixed", "swiss");
+        Change(input, "content.xml", xml =>
+        {
+            xml.Descendants(Office + "automatic-styles").Single().Add(new XElement(Style + "style",
+                new XAttribute(Style + "name", "UnappliedCellStyle"), new XAttribute(Style + "family", "table-cell"),
+                new XElement(Style + "text-properties", new XAttribute(Style + attribute, "ProbeFace"))));
+        });
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", Assert.Single(sink.Diagnostics).Part);
+        Assert.Contains("no native pitch field", error.Diagnostic.Message);
+    }
+
+    [Fact]
+    public async Task AContentFaceDoesNotShadowAnUnappliedNamedStyleFont()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddContentFace(input, "fixed", "swiss");
+        AddStyles(input, """
+            <office:font-face-decls><style:font-face style:name="ProbeFace" svg:font-family="Courier New" style:font-family-generic="modern" style:font-pitch="variable"/></office:font-face-decls>
+            <office:styles><style:style style:name="NamedProbe" style:family="table-cell"><style:text-properties style:font-name="ProbeFace"/></style:style></office:styles>
+            """);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("styles.xml", warning.Part);
+        Assert.Contains("no native pitch field", warning.Message);
+        await Inspect(bytes, false, path =>
+        {
+            Assert.Empty(TargetValidation.Validate(path));
+            using var zip = ZipFile.OpenRead(path);
+            var styles = Read(zip, "xl/styles.xml");
+            var named = styles.Descendants(S + "cellStyle").Single(node => (string?)node.Attribute("name") == "NamedProbe");
+            var styleId = (int?)named.Attribute("xfId") ?? throw new InvalidDataException();
+            var style = styles.Descendants(S + "cellStyleXfs").Single().Elements(S + "xf").ElementAt(styleId);
+            var fontId = (int?)style.Attribute("fontId") ?? throw new InvalidDataException();
+            var font = styles.Descendants(S + "fonts").Single().Elements(S + "font").ElementAt(fontId);
+            Assert.Equal("Courier New", (string?)font.Element(S + "name")?.Attribute("val"));
+        });
+    }
+
+    [Fact]
+    public async Task AnOpaqueDrawingObjectKeepsTheEarlierPitchDiagnostic()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("live-column-charts.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddContentFace(input, "fixed", "swiss");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("no native pitch field", Assert.Single(sink.Diagnostics).Message);
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.AllowLossy, lossy));
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
+    }
+
+    [Fact]
+    public async Task AContentFaceWithSourceChildrenKeepsBothExistingDiagnostics()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddContentFace(input, "fixed", "swiss");
+        Change(input, "content.xml", xml => xml.Descendants(Style + "font-face").Single().Add(new XElement(Svg + "font-face-src",
+            new XElement(Svg + "font-face-name", new XAttribute(Svg + "name", "Arial")))));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Collection(sink.Diagnostics,
+            pitch => Assert.Contains("no native pitch field", pitch.Message),
+            source => Assert.Contains("Font-source declarations", source.Message));
+    }
+
+    private static void AddContentFace(MemoryStream input, string pitch, string generic)
+        => Change(input, "content.xml", xml => xml.Root?.AddFirst(new XElement(Office + "font-face-decls",
+            new XElement(Style + "font-face", new XAttribute(Style + "name", "ProbeFace"),
+                new XAttribute(Svg + "font-family", "Arial"), new XAttribute(Style + "font-family-generic", generic),
+                new XAttribute(Style + "font-pitch", pitch)))));
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task EqualAliasesInDifferentSourcePartsRetainTheirOwnFontAndHints(bool document)

@@ -25,6 +25,7 @@ internal sealed class XmlPart : IAsyncDisposable
     private readonly IReadOnlyList<XmlSourcePosition>? paragraphPositions;
     private int paragraphIndex;
     private readonly string sourcePart;
+    private Predicate<XmlReader>? stopObservingElements;
     public XmlReader Reader { get; }
     public XmlSourcePosition ListPosition { get; private set; }
     public XmlSourcePosition NotePosition { get; private set; }
@@ -63,6 +64,9 @@ internal sealed class XmlPart : IAsyncDisposable
         }
     }
 
+    // An existing planning pass can observe elements even inside skipped subtrees.
+    public void ObserveElementsUntil(Predicate<XmlReader> stop) => stopObservingElements = stop;
+
     public async ValueTask<bool> ReadAsync()
     {
         // Drain text in chunks before advancing, rather than asking XmlReader to accumulate
@@ -76,6 +80,8 @@ internal sealed class XmlPart : IAsyncDisposable
         try
         {
             var result = await Reader.ReadAsync().ConfigureAwait(false);
+            if (stopObservingElements is { } stop && result && Reader.NodeType == XmlNodeType.Element && stop(Reader))
+            { stopObservingElements = null; }
             if (result && Is(OdfPackage.Text, "list"))
             {
                 if (listPositions is not null) { ListPosition = listPositions[listIndex++]; }

@@ -47,7 +47,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 var name = Required(xml.Reader.GetAttribute("name", Style));
                 var declared = xml.Reader.GetAttribute("font-family", Svg);
                 var family = declared is not null && !declared.AsSpan().Trim(" \t\r\n").IsEmpty ? FontName(declared) : null;
-                var hints = FontHints.Read(xml, true, family is not null, context);
+                var hints = FontHints.Read(xml, document: true, namedFamily: family is not null, reportPitch: true, context);
                 styles.AddFont(document, name, family, hints);
                 await fonts.ReadSourcesAsync(xml, new(document, name, family, hints)).ConfigureAwait(false);
             }
