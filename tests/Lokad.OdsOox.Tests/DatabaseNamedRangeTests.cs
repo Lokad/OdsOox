@@ -77,6 +77,26 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Theory]
+    [InlineData("SQRT(PHI([.$H$1]))", "SQRT", false)]
+    [InlineData("MOD(10*PHI([.$H$1]);[.$I$1])", "MOD", true)]
+    [InlineData("LOG(PHI([.$H$1]);[.$I$1])", "LOG", true)]
+    public async Task NamedCallerMathKeepsOneScopeAndPreservesEagerOperandErrors(string source, string nativeFunction, bool eagerError)
+    {
+        using var input = ComputedSelector($"IF({source}>[.$J$1];2;1)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        Assert.Single(workbook.Descendants(S + "sheet"));
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        var calculations = definition.Value.Split("_xlfn.LET(", StringSplitOptions.None);
+        Assert.Equal(2, calculations.Length);
+        Assert.Contains(nativeFunction + "(", calculations[0], StringComparison.Ordinal);
+        Assert.Contains("_xlfn.NORM.S.DIST((INDIRECT(\"R1C8\",FALSE())),FALSE())", calculations[0], StringComparison.Ordinal);
+        Assert.Equal(eagerError, calculations[0].Contains("AND(ISERROR(", StringComparison.Ordinal));
+        Assert.Contains("STANDARDIZE(", calculations[1], StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("NOT(PHI([.$H$1])>[.$I$1])", "IF(NOT(", true)]
     [InlineData("AND(PHI([.$H$1])>[.$I$1];[.$J$1])", "IF(AND(", false)]
     [InlineData("OR(PHI([.$H$1])>[.$I$1];[.$J$1])", "IF(OR(", false)]

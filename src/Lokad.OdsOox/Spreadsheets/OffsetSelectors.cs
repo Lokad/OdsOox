@@ -404,6 +404,7 @@ internal sealed partial class OpenFormula
         };
         var inverse = call.Name is "NORMINV" or "COM.MICROSOFT.NORM.INV";
         var normalOrErrorFunction = call.Name is "PHI" or "GAUSS" || IsErrorFunction(call.Name);
+        var scalarMath = IsElementaryMath(call.Name) || call.Name == "MOD";
         var composedLogical = call.Name is "AND" or "OR" or "NOT" && call.GeneratedLet is { LogicalResult: true };
         var lognormalArity = call.Name switch
         {
@@ -411,7 +412,7 @@ internal sealed partial class OpenFormula
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => 3,
             _ => 0
         };
-        if (distribution is null && !inverse && lognormalArity == 0 && !normalOrErrorFunction && !composedLogical && !ComposesNativeArguments(call.Name)
+        if (distribution is null && !inverse && lognormalArity == 0 && !normalOrErrorFunction && !scalarMath && !composedLogical && !ComposesNativeArguments(call.Name)
             && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR" or "IFNA")) { return null; }
         var operands = new string[Math.Max(call.Arguments.Count, Math.Max(lognormalArity, cumulativeArity))];
         for (var index = 0; index < call.Arguments.Count; index++)
@@ -442,7 +443,17 @@ internal sealed partial class OpenFormula
             // A deviation above one keeps the scaled mean finite. Keep the native error if scaling also fails.
             return $"IFERROR({native},IFERROR(IF({deviation}*1>1,{scaled},NA()),{native}))";
         }
-        return NativeCall(distribution ?? (call.Name == "IFNA" ? "_xlfn.IFNA" : call.Name), operands);
+        var calculation = NativeCall(distribution ?? (call.Name == "IFNA" ? "_xlfn.IFNA" : call.Name), operands);
+        if ((call.Name is "MOD" or "LOG") && operands.Length == 2)
+        {
+            var (start, end) = Unwrap(call.Arguments[0]);
+            if (end != start + 1 || tokens[start].Area is null)
+            {
+                // Calc's XLSX import can pick a divisor or base error over an eager left operand.
+                return PreserveEagerOperandError(call.Arguments[0], operands[0], calculation, null);
+            }
+        }
+        return calculation;
     }
 
     private string? CalcOrderedLogicalSelector(MappedCall call, string[] operands)
