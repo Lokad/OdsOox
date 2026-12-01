@@ -11,6 +11,7 @@ public sealed class PowerFormulaIntentTests(PowerFormulaFixture fixture) : IClas
     [InlineData("C1", "<0,#NUM!,0)", "<0,#DIV/0!,0)", "calculations")]
     [InlineData("C2", "+0.5", "-0.5", "calculations")]
     [InlineData("D6", ",B6,", ",A6,", "calculations")]
+    [InlineData("D8", "_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\"", "TRUE()", "calculations")]
     [InlineData("C1", "-99", "0", "content")]
     public Task PowerResultsRemainIndependentOfSavedValues(string cell, string token, string replacement, string affected)
         => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, cell, token, replacement, affected);

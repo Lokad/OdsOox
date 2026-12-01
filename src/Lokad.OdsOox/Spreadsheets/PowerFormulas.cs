@@ -112,8 +112,11 @@ internal sealed partial class OpenFormula
         var absoluteExponent = BindPowerValue(scope, "x", $"ABS({exponent.Number})");
         var sign = BindPowerSign(call, scope, basis.Number, absoluteExponent, "1");
         var magnitude = BindPowerValue(scope, "m", $"POWER({absoluteBase},{exponent.Number})");
-        // The ungrouped Calc evaluator treats power range failures as #NUM!.
-        var arithmetic = $"IFERROR(IF({ComparePowerNumbers(magnitude, "POWER(2,-1022)")}<0,#NUM!,{sign}*{magnitude}),#NUM!)";
+        // Calc's native POWER already reports the platform's range errors. Excel can
+        // round a result below its normal range to zero, so retain the numeric error there.
+        var belowNormal = $"{ComparePowerNumbers(magnitude, "POWER(2,-1022)")}<0";
+        var underflowError = $"IF({belowNormal},NOT({CalcRegexAvailable}),FALSE())";
+        var arithmetic = $"IFERROR(IF({underflowError},#NUM!,{sign}*{magnitude}),#NUM!)";
         var result = $"IF({absoluteExponent}=0,1,IF({absoluteBase}=0,IF({exponent.Number}<0,#NUM!,0),{arithmetic}))";
         result = SelectScalarPowerErrors(call, basis, exponent, result);
         var expression = scope.Finish(call, result);

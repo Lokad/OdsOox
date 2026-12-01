@@ -629,9 +629,10 @@ ranges in these functions require loss permission.
 
 `POWER` and `^` keep grouping and use Calc's scalar coercion. Zero to the power
 zero returns one. Negative bases accept integer exponents and approximate
-reciprocals of odd integers. The scalar rules use `LET` when needed. Very small
-results can yield `#NUM!`, following Calc's ungrouped evaluation where its
-grouped evaluation can produce a number. In matrices, singleton axes broadcast
+reciprocals of odd integers. The scalar rules use `LET` when needed. Calc keeps
+its native range behavior, which can vary by platform and formula grouping.
+Excel returns `#NUM!` when a nonzero base raised to a nonzero exponent yields
+a magnitude below its normal range. In matrices, singleton axes broadcast
 and other axes crop to the shorter extent with `TAKE`. For negative bases, two
 matrix operands require integer exponents. One matrix can also take odd roots.
 Calc's matrix coercion and errors apply. Precision near numeric limits and in the
