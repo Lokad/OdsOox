@@ -1207,100 +1207,83 @@ members and malformed containers fail.
 
 ### Shapes and groups
 
-Groups with positive extents preserve nesting, member order, geometry and
-metadata for supported drawings. Sheet, fixed-cell and resizing-cell anchors
-apply to the whole group. Empty or collapsed groups, group effects and
-independent child anchors require loss permission.
+Groups with positive extents retain nesting, order, geometry and metadata.
+The whole group uses a sheet, fixed-cell or resizing-cell anchor. Empty or
+collapsed groups, group effects and independent child anchors require loss permission.
 
-Rectangles, circular rounded corners, circles/ellipses and straight lines
-stay editable. Center/radius and bounding-box geometry are supported.
-Bounds round to EMUs after resolving coordinates, including explicit zero
-sizes and negative positions. Shapes share picture anchors and repeats.
-Solid or absent fills and strokes retain RGB, opacity and width.
-Unqualified default paint needs loss permission. Native circular-corner
-guides retain resizing in Excel and can render differently in Calc.
+Editable primitives include plain and circular-corner rectangles, circles,
+ellipses and straight lines. Center/radius and bounding boxes are supported.
+Bounds round to EMUs, including explicit zero sizes and negative positions. Shapes share picture
+anchors and repeats. Solid or absent fills and strokes retain RGB, opacity
+and width. Unqualified default paint and elliptical corners require loss
+permission. Excel retains editable corner guides. Calc can render them differently.
 
-Shape labels keep styled paragraphs, supported script fonts, spaces, tabs,
-breaks, alignment and insets. `fo:wrap-option` inherits and resets, including
-in empty shapes. Graphic and paragraph styles preserve `style:punctuation-wrap`
-for labels and empty text insertion. Cell text, notes and print stories need
-loss permission for this policy. Calc can drop text wrapping on save. Automatic
-text color needs diagnosed fixed-color fallback. Elliptical corners, text links
-and other layout or paint effects require loss permission.
+Open arcs, chords and sectors need both angles in degrees, grads or radians.
+Missing angles require loss permission and omission of the shape and label.
+Distinct endpoints that collapse at 1/60000 degree and known collapsed bounds
+fail with `UnsupportedInput`. Equal endpoints give zero sweep. Native guides
+retain the ellipse when resized unequally along its axes.
 
-Partial ellipses use editable open arcs, chords or sectors with both angles
-explicit in degrees, grads or radians. Missing angles require omission of
-the object and its label. Bounds and angles must fit the native geometry.
-Distinct endpoints collapsing at 1/60000 degree, or known collapsed bounds,
-fail with `UnsupportedInput`. Equal endpoints keep zero sweep.
-Native guides keep the ellipse on unequal-axis resize.
+Polygons, polylines and SVG paths keep editable contours and view-box scaling.
+Paths support absolute and relative moves, lines, cubic and quadratic curves,
+smooth reflection and closure. Unrepresentable coordinate precision fails.
+Regular polygons and stars retain corner count, concavity and signed sharpness
+on a 2^30-unit axis grid. Degenerate models require loss permission.
+Round, bevel and miter joins and butt, round and square caps inherit. The miter
+limit is four. Deprecated or unspecified joins require loss permission. A
+zero view box is omitted with a warning. Viewports can scale to a native
+dimension of at most 2,147,483,647. Elliptical path arcs, mixed open and closed
+filled paths, empty paths and path groups are unsupported.
 
-Polygons, polylines and SVG paths retain view-box scaling and editable
-contours. Paths support relative/absolute moves and lines, cubic and
-quadratic curves, smooth reflection and closure. Coordinates with
-unrepresentable precision fail. Regular polygons and stars preserve explicit
-corner count, concavity and signed sharpness, with vertices quantized to a
-2^30-unit axis grid. Degenerate models need loss permission.
-Round/bevel/miter joins and butt/round/square caps inherit. Miter limit is
-four. Deprecated or unspecified joins need loss permission. Zero view boxes
-are omitted with a warning. Native dimensions up to 2,147,483,647 can
-represent larger equivalent viewports by scaling. Elliptical path arcs,
-mixed open/closed filled paths, empty paths and path groups are unsupported.
+Labels preserve styled paragraphs, supported script fonts, spaces, tabs,
+breaks, alignment and insets. `fo:wrap-option` inherits and resets even in empty shapes. Graphic
+and paragraph styles retain `style:punctuation-wrap`, including empty insertion.
+The punctuation policy needs loss permission in cells, notes and print stories.
+Calc can drop wrapping on save.
+Automatic color uses a warned fixed-color fallback. Text links and unsupported
+layout or paint effects require loss permission.
 
-Worksheet text boxes share shape text, anchors, paint and shadows. Fixed
-dimensions or cell endpoints are required. Active auto-growth falls back to
-fixed geometry with a warning. Linked boxes, nested lists or tables, and size
-constraints require loss permission. Calc can drop native text-box flags
-and empty insertion defaults on save.
+Shape flow can be horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`)
+or sideways. Paragraph direction controls start/end alignment. `page` uses
+the shape or anchor. Uniform vertical paragraphs can supply missing body
+orientation. Mixed orientations and automatic editing-time direction require
+loss permission. Unsupported direction in cells, notes and print stories is
+diagnosed. Calc can misrender Mongolian text and drop horizontal column direction.
 
-Shape text supports horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`)
-and sideways flow.
-Paragraph direction controls start/end alignment independently of shape
-flow. `page` uses the shape or anchor, and uniform vertical paragraphs can
-supply an unspecified body orientation. Mixed paragraph orientations
-and automatic editing-time direction require loss permission. Cell text,
-notes and print stories diagnose unsupported direction. Calc can misrender
-Mongolian text and discard native horizontal column direction.
+Shapes retain up to 32 editable left, center or right tab stops per paragraph,
+with inheritance and resets. Character alignment, leaders and default intervals
+need loss permission. Editors can differ beyond the explicit stops. Latin,
+East Asian and complex-script run languages inherit and accept span overrides.
+Empty insertion keeps one language. Conflicting insertion languages and
+language settings in cells, notes or print stories require loss permission.
+Automatic line height uses font metrics. Font-independent spacing needs loss
+permission. Excel applies explicit pair kerning and resets. Calc can ignore
+them on XLSX import.
 
-Worksheet shapes retain up to 32 explicit left, center and right tab stops
-per paragraph, including inherited lists and explicit resets. The stops
-remain editable. Character alignment, leaders and authored default intervals
-require loss permission. Editors can space tabs differently beyond the
-explicit stops.
+Text boxes share shape text, anchors, paint and shadows. They need fixed
+dimensions or cell endpoints. Auto-growth uses fixed geometry with a warning.
+Linked boxes, nested lists or tables, and size constraints need loss permission.
+Calc can drop text-box flags and empty insertion defaults on save.
 
-Shape text keeps the language of each Latin, East Asian and complex-script
-run, including inherited settings and span overrides. An empty insertion
-point can store one language. Conflicting insertion languages and language
-settings on cells, notes or print stories require loss permission.
-
-Automatic shape line height uses font metrics. Font-independent line
-spacing requires loss permission.
-
-Shape text retains explicit pair kerning and local resets. Excel applies
-the native setting. Calc can ignore the setting when importing XLSX.
+Connectors keep straight lines, orthogonal routes of two to five segments and
+open routes of one to four cubics that fit a DrawingML preset. Bends match within
+0.01 mm and cubic control points within 0.02 mm per axis. Attachments use matching
+side midpoints on ordinary rectangles on the same worksheet. With loss permission,
+a single open cubic path outside the presets stays editable as a freeform without
+routing or attachments. Other unsupported routes are omitted with a warning.
+Unresolved attachments need loss permission and keep the saved route. Excel can
+recompute bends after edits. Calc can drop links or drawings on import.
 
 Raster pictures accept standard color mode, 100% gamma, zero brightness,
-contrast and channel adjustments, and disabled inversion. Active color
-adjustments require loss permission.
+contrast and channel adjustments, and disabled inversion. Active adjustments
+require loss permission.
 
-Worksheet-level connectors retain straight lines, orthogonal routes of two to
-five segments, and open routes of one to four cubic segments that fit a curved
-DrawingML preset. Bends match within 0.01 mm and cubic control points within 0.02 mm
-per axis. Attachments resolve to matching side midpoints on ordinary rectangles
-on the same worksheet.
-With loss permission, a single open cubic path outside the presets stays editable
-as a freeform without connector routing or endpoint attachments. Other unsupported
-routes are omitted with a warning. Unresolved attachments require loss permission
-and leave the saved route visible.
-Excel can recompute bends after an edit. Tested Calc versions can drop
-connector links or the drawing during XLSX import.
-
-Shape, picture and note shadows retain inherited visibility, RGB, opacity
-and signed physical offsets. Visible shadows need both offsets and color.
-Hidden shadows store no inactive parameters. DrawingML uses EMUs and
-1/60000 degree. Legacy notes use Cartesian points and Excel rounds note
-opacity to a 16-bit fraction. Resizing keeps the physical offset and note
-visibility is independent. Blur is unsupported. Calc can ignore VML shadows.
+Shape, picture and note shadows inherit visibility, RGB, opacity and signed
+physical offsets. Visible shadows need both offsets and color. Hidden shadows
+omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Notes use
+Cartesian points and Excel rounds opacity to a 16-bit fraction. Resizing keeps
+the physical offset. Note visibility is independent. Blur is unsupported.
+Calc can ignore VML shadows.
 
 ### Charts
 
