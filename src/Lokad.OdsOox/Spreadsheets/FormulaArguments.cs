@@ -13,6 +13,7 @@ internal sealed partial class OpenFormula
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
         public int? StackEagerFrom { get; set; }
+        public bool LaterLogicalErrorInspector { get; init; }
         public bool FinanceIndex { get; init; }
         public bool OffsetSelector { get; init; }
         public bool OffsetArrayPredicate { get; set; }

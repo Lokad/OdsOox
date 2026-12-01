@@ -123,7 +123,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasDatabaseSyntax = null;
         bool? hasTypedDatabaseSyntax = null;
         var hasUnreducedArea = false;
-        var lastStackErrorInspector = LastStackErrorInspector(source, position);
+        var lastErrorInspector = LastErrorInspector(source, position);
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -136,7 +136,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
-                FinishArgument(frame, position > lastStackErrorInspector);
+                FinishArgument(frame, position > lastErrorInspector);
                 if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "INDEX(")
                 {
                     // Excel needs a position argument. Zero on both axes preserves the source reference.
@@ -227,7 +227,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                             || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
-                        "IFNA" when InFindOperand() || hasComparisonSyntax && (hasComposedTextSyntax ??= HasComposedTextSyntax(source))
+                        "IFNA" when ReferenceOrdinalContext() || InFindOperand() || hasComparisonSyntax && (hasComposedTextSyntax ??= HasComposedTextSyntax(source))
                             => CompileComposedIfError(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "MDETERM" or "MINVERSE" => CompileSquareMatrix(call),
@@ -309,7 +309,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
                 ReducePower(frame, ref callSequence);
                 ReduceScalarComparison(frame, wholeFormula: false);
-                FinishArgument(frame, position > lastStackErrorInspector);
+                FinishArgument(frame, position > lastErrorInspector);
                 frame = RememberScalarArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
                 Add(","); position++;
@@ -645,7 +645,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "AND" or "OR" or "NOT" && ReferenceOrdinalContext();
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative || offsetSelector
                     ? new MappedCall(function, tokens.Count, callSequence, characters)
-                    { FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex, OffsetSelector = offsetSelector } : null;
+                    {
+                        FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex, OffsetSelector = offsetSelector,
+                        LaterLogicalErrorInspector = namedReferenceSelector && function is "AND" or "OR" && position < lastErrorInspector
+                    } : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null)
                 {
@@ -1073,7 +1076,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         && name.AsSpan().IndexOfAny("[]:*?/\\") < 0 && !name.Any(c => c < ' ');
     internal static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
 
-    private void FinishArgument(Frame frame, bool noLaterStackErrorInspector)
+    private void FinishArgument(Frame frame, bool noLaterErrorInspector)
     {
         if (usesGeneratedText && !frame.Union) { ComposeTextConcatenation(frame.Start); }
         if (frame.Mapped is null) { frame.ComparisonSelectionArguments?.Add((frame.Start, tokens.Count)); }
@@ -1084,9 +1087,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns
                     or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter or TextSplit)
                 && call.Arguments.Count == (call.Name == "OFFSET" ? 5 : IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }
-            if (noLaterStackErrorInspector && call.Name is HStack or VStack)
+            if (noLaterErrorInspector && call.Name is HStack or VStack)
             { call.StackEagerFrom ??= call.Arguments.Count; }
-            if (!noLaterStackErrorInspector && call.Arguments.Count == 0 && call.Name is "MATCH" or "VLOOKUP" or "HLOOKUP")
+            if (!noLaterErrorInspector && call.Arguments.Count == 0 && call.Name is "MATCH" or "VLOOKUP" or "HLOOKUP")
             { call.LookupKeyErrorInspected = true; }
             call.Arguments.Add((frame.Start, tokens.Count));
         }

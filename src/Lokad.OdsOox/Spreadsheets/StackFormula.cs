@@ -88,9 +88,10 @@ internal sealed partial class OpenFormula
         return false;
     }
 
-    private int LastStackErrorInspector(string source, int start)
+    private int LastErrorInspector(string source, int start)
     {
-        if (!source.Contains(HStack, StringComparison.OrdinalIgnoreCase) && !source.Contains(VStack, StringComparison.OrdinalIgnoreCase)
+        var namedLogic = namedReferenceSelector && (HasFunctionSyntax(source, "AND(") || HasFunctionSyntax(source, "OR("));
+        if (!namedLogic && !source.Contains(HStack, StringComparison.OrdinalIgnoreCase) && !source.Contains(VStack, StringComparison.OrdinalIgnoreCase)
             && !source.Contains("MATCH", StringComparison.OrdinalIgnoreCase) && !source.Contains("LOOKUP", StringComparison.OrdinalIgnoreCase))
         { return -1; }
 

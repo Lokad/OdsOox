@@ -412,14 +412,14 @@ internal sealed partial class OpenFormula
             _ => 0
         };
         if (distribution is null && !inverse && lognormalArity == 0 && !normalOrErrorFunction && !composedLogical && !ComposesNativeArguments(call.Name)
-            && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
+            && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR" or "IFNA")) { return null; }
         var operands = new string[Math.Max(call.Arguments.Count, Math.Max(lognormalArity, cumulativeArity))];
         for (var index = 0; index < call.Arguments.Count; index++)
         {
             if (CalcSelectorArgument(call.Arguments[index]) is not { } argument) { return null; }
             operands[index] = argument;
         }
-        if (composedLogical && call.Name is ("AND" or "OR") && !LogicalErrorIsInspected())
+        if (composedLogical && call.Name is ("AND" or "OR") && !call.LaterLogicalErrorInspector)
         { return CalcOrderedLogicalSelector(call, operands); }
         if (lognormalArity != 0) { return CalcLognormalSelector(operands, call.Arguments.Count); }
         if (normalOrErrorFunction) { return CalcNormalOrErrorSelector(call.Name, operands); }
@@ -442,7 +442,7 @@ internal sealed partial class OpenFormula
             // A deviation above one keeps the scaled mean finite. Keep the native error if scaling also fails.
             return $"IFERROR({native},IFERROR(IF({deviation}*1>1,{scaled},NA()),{native}))";
         }
-        return NativeCall(distribution ?? call.Name, operands);
+        return NativeCall(distribution ?? (call.Name == "IFNA" ? "_xlfn.IFNA" : call.Name), operands);
     }
 
     private string? CalcOrderedLogicalSelector(MappedCall call, string[] operands)

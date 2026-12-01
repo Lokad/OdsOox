@@ -81,6 +81,8 @@ public sealed class DatabaseNamedRangeTests
     [InlineData("AND(PHI([.$H$1])>[.$I$1];[.$J$1])", "IF(AND(", false)]
     [InlineData("OR(PHI([.$H$1])>[.$I$1];[.$J$1])", "IF(OR(", false)]
     [InlineData("ISNA(AND(PHI([.$H$1])>[.$I$1];[.$J$1]))", "IF(ISNA(AND(", true)]
+    [InlineData("AND(IFNA(PHI([.$H$1])>[.$I$1];FALSE());GAUSS([.$J$1])>0.25)", "IF(AND(", true)]
+    [InlineData("AND(PHI([.$H$1])>[.$I$1];IFNA(GAUSS([.$J$1])>0.25;TRUE()))", "IF(AND(", true)]
     public async Task NamedCallerBooleanPredicatesKeepTheNativeErrorOrder(string predicate, string nativeCall, bool computedFirst)
     {
         using var input = ComputedSelector($"IF({predicate};2;1)");
@@ -97,6 +99,24 @@ public sealed class DatabaseNamedRangeTests
         var firstAddress = computedFirst ? "R1C8" : "R1C10";
         Assert.StartsWith($"INDIRECT(\"{firstAddress}\",FALSE())", calc[firstRead..], StringComparison.Ordinal);
         Assert.Equal(2, definition.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+    }
+
+    [Theory]
+    [InlineData("IFNA(IF(PHI([.$H$1])>[.$I$1];2;1);2)", "_xlfn.IFNA(IF(", false)]
+    [InlineData("IF(IFNA(AND(PHI([.$H$1])>[.$I$1];[.$J$1]);TRUE());2;1)", "_xlfn.IFNA(AND(", false)]
+    [InlineData("IF(IFNA(PHI([.$H$1])>[.$I$1];NOT(GAUSS([.$J$1])>0.25));2;1)", "_xlfn.IFNA(", true)]
+    public async Task NamedCallerIfNaKeepsTheSelectiveFallbackInBothCalculations(string position, string nativeFallback, bool guardedFallback)
+    {
+        using var input = ComputedSelector(position);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        var pieces = definition.Value.Split("_xlfn.LET(", StringSplitOptions.None);
+        Assert.Equal(2, pieces.Length);
+        Assert.Contains(nativeFallback, pieces[0], StringComparison.Ordinal);
+        Assert.Contains("_xlfn.IFNA(", pieces[1], StringComparison.Ordinal);
+        if (guardedFallback) { Assert.Contains("IF(ISNA(", pieces[1], StringComparison.Ordinal); }
     }
 
     [Fact]

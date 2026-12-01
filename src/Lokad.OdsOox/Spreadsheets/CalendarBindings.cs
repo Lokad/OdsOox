@@ -487,7 +487,7 @@ internal sealed partial class OpenFormula
         }
         if (declarations.Count is > 0 and <= MaxLetBindings)
         {
-            var result = (name is "AND" or "OR") && call.Arguments.Any(arg => ReturnsLogical(arg, GeneratedLetOperand(arg)))
+            var result = (name is "AND" or "OR") && (ReferenceOrdinalContext() || call.Arguments.Any(arg => ReturnsLogical(arg, GeneratedLetOperand(arg))))
                 ? OrderedLogicalResult(call, arguments, declarations)
                 : render?.Invoke(arguments) ?? NativeCall(name, arguments);
             call.GeneratedLet = new(declarations, result) { LogicalResult = IsLogicalFunction(name) };
@@ -507,8 +507,8 @@ internal sealed partial class OpenFormula
         List<LetDeclaration> checks = [];
         List<string> expressions = [];
         List<string> nativeErrors = [];
-        List<string> stack = [];
         var ordered = (string[])arguments.Clone();
+        var inspected = ReferenceOrdinalContext() ? call.LaterLogicalErrorInspector : LogicalErrorIsInspected();
         for (var index = 0; index < arguments.Length; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -522,7 +522,7 @@ internal sealed partial class OpenFormula
             {
                 var raw = binding + "v";
                 checks.Add(new(raw, argument));
-                expressions.Add(raw);
+                if (!inspected) { expressions.Add(raw); }
                 logical = $"IF(ISTEXT({raw}),#VALUE!,{name}({raw},{neutral}))";
             }
             else
@@ -532,15 +532,14 @@ internal sealed partial class OpenFormula
             }
             checks.Add(new(binding, logical));
             ordered[index] = binding;
-            stack.Add(binding);
-            (literal || computed || reference ? nativeErrors : expressions).Add(binding);
+            (literal || computed || reference || inspected ? nativeErrors : expressions).Add(binding);
         }
         if (checks.Count < 2) { return NativeCall(name, arguments); }
 
         const int ErrorGroupSize = 16;
-        // Outside an error handler Calc stops on a computed error before the
-        // native logical function reads references. The native stack reads backwards.
-        var candidates = LogicalErrorIsInspected() ? stack.AsEnumerable().Reverse() : expressions.Concat(nativeErrors.AsEnumerable().Reverse());
+        // After the last error inspector, an expression failure stops Calc.
+        // Earlier failures stay on the logical function's stack, read last first.
+        var candidates = expressions.Concat(nativeErrors.AsEnumerable().Reverse());
         var groups = candidates.Chunk(ErrorGroupSize).ToArray();
         var failure = prefix + "error";
         if (groups.Length > 1)
