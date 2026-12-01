@@ -111,7 +111,7 @@ and supported properties.
 
 | Feature | Editable mapping and limits |
 | --- | --- |
-| Ruby | Editable above-base annotation with alignment and formatting. With loss permission, interior base tabs and the guide remain editable in Word with different positioning. A below-base guide moves above. Other complex bases such as links, fields and nested ruby keep ordinary base content with the guide omitted. |
+| Ruby | Editable above-base annotation with alignment and formatting. With loss permission, tabs at the edges or within base text and the guide remain editable in Word with different positioning. A below-base guide moves above. Other complex bases such as links, fields and nested ruby keep ordinary base content with the guide omitted. |
 | Two-line text | One group across adjacent formatted runs, with no brackets or matched `()`, `[]`, `<>` and `{}`. Requires Word compatibility mode 14 or later. An unbound East Asian face uses the Latin face. Other brackets are omitted with a warning. Unbroken Latin words and digits require loss permission because Word displays them on one reduced line. |
 | Kumimoji | Combines up to five leading Han, kana, Bopomofo or fullwidth Latin letters and digits at one size. Later text stays ordinary. Unmapped glyphs, incompatible tracking or positioning, and markup within the prefix require loss permission and keep ordinary text. |
 

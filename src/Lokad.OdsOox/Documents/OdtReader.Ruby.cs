@@ -18,9 +18,9 @@ internal sealed partial class OdtReader
         var baseRuns = new List<RubyTextToken>();
         using var memory = context.Reserve(budget, 0);
         long characterCount = 0;
-        var hasBaseText = false;
+        var hasBaseCharacters = false;
+        var hasBaseSpaces = false;
         var hasTab = false;
-        var tabNeedsFollowingText = false;
         if (!native)
         {
             context.Unsupported("Ruby guides in shape labels or deleted text have no qualified native mapping; the base is retained.");
@@ -49,10 +49,10 @@ internal sealed partial class OdtReader
                 else if (xml.Is(OdfPackage.Text, "s"))
                 {
                     AddToken(new(RubyTokenKind.Spaces, 0, null, null, null, ReadInlineSpaces(xml)));
-                    hasBaseText = true;
+                    hasBaseSpaces = true;
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
-                else if (hasBaseText && xml.Is(OdfPackage.Text, "tab"))
+                else if (xml.Is(OdfPackage.Text, "tab"))
                 {
                     if (!checkedTabGrid)
                     {
@@ -61,7 +61,7 @@ internal sealed partial class OdtReader
                     }
                     xml.CheckAttributes();
                     AddToken(new(RubyTokenKind.Tab, 0, null, null, null, 0));
-                    hasTab = tabNeedsFollowingText = true;
+                    hasTab = true;
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (reader.NodeType == XmlNodeType.Element)
@@ -81,11 +81,7 @@ internal sealed partial class OdtReader
                     {
                         ReserveToken(count);
                         var text = xml.TextChunk(count);
-                        if (text.IndexOfAnyExcept(" \t\r\n") >= 0)
-                        {
-                            hasBaseText = true;
-                            tabNeedsFollowingText = false;
-                        }
+                        if (text.IndexOfAnyExcept(" \t\r\n") >= 0) { hasBaseCharacters = true; }
                         baseRuns.Add(new(RubyTokenKind.Text, 0, new string(text), null, null, 0));
                     }
                 }
@@ -98,11 +94,10 @@ internal sealed partial class OdtReader
         if (await ReadRubyChildAsync(xml, depth).ConfigureAwait(false)) { context.Invalid("Unexpected element after a ruby guide."); }
         if (native)
         {
+            var hasBaseText = hasBaseCharacters || hasBaseSpaces && !hasTab;
             if (!hasBaseText && guide.Length != 0)
             { context.Unsupported("A ruby guide without base text has no qualified Word layout and is omitted."); }
-            if (tabNeedsFollowingText && guide.Length != 0)
-            { context.Unsupported("A trailing ruby-base tab has no qualified native guide; its base is converted as ordinary inline content."); }
-            if (!hasBaseText || guide.Length == 0 || tabNeedsFollowingText) { await ReplayAsync(paragraph, baseRuns).ConfigureAwait(false); }
+            if (!hasBaseText || guide.Length == 0) { await ReplayAsync(paragraph, baseRuns).ConfigureAwait(false); }
             else
             {
                 if (hasTab)
