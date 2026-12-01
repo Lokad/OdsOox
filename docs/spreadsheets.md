@@ -604,10 +604,13 @@ may be parenthesized and can appear alongside numeric literals in the
 `SUM` argument list. A bare cell condition requires loss permission
 because text-to-logical conversion can differ between editors.
 Reference queries preserve resolved union errors, including `CELL`,
-`AREAS`, `SHEET`, `SHEETS`,
-fixed `OFFSET` geometry and qualified `INDEX` positions. Live geometry
-with an absent cell endpoint and some computed reference selectors require
-loss permission.
+`AREAS`, `SHEET`, `SHEETS`, fixed `OFFSET` geometry and qualified `INDEX`
+positions. On an absent or failed anchor, `OFFSET` also supports scalar
+`IF` positions and sizes that select bounded integers or explicit errors.
+`ERROR.TYPE` classifies a complete `OFFSET` argument in this form. Raw cell
+positions and `ERROR.TYPE(IFNA(OFFSET(...), ...))` require loss permission.
+Live range geometry with an absent endpoint and other unqualified reference
+selectors also require loss permission.
 `:` ranges used as complete arguments follow the outermost live reference
 endpoints, including across sheets. Calc's multi-argument `SHEETS` form adds
 each authored span count, including repetitions and overlaps.

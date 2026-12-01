@@ -4,7 +4,9 @@ internal sealed partial class OpenFormula
 {
     private const string InvalidIndexAreaFormula = "INDEX(0,-1,1)";
 
-    private string? FailedIndexSource((int Start, int End) argument)
+    private readonly record struct FailedReferenceChoicePosition(int Slot, bool Offset);
+
+    private string? FailedReferenceSourceError((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
         return end == start + 1 && tokens[start] is { ResolvedReferenceError: true }
@@ -15,32 +17,44 @@ internal sealed partial class OpenFormula
     {
         if (frame.Mapped is not null || frame.ComparisonSelectionArguments is not null || !frame.Function
             || frame.Separators != 0 || tokens[frame.Opening].Text != "INDEX("
-            || FailedIndexSource((frame.Start, tokens.Count)) is null)
+            || FailedReferenceSourceError((frame.Start, tokens.Count)) is null)
         { return frame; }
         return frame with { ComparisonSelectionArguments = [] };
     }
 
-    private int FailedIndexChoicePosition(string function)
+    private FailedReferenceChoicePosition FailedReferenceChoice(string function)
     {
-        if (function != "IF") { return 0; }
+        if (function != "IF") { return default; }
         var index = frames.FindLastIndex(static frame => frame.Function);
-        if (index < 0) { return 0; }
+        if (index < 0) { return default; }
         var parent = frames[index];
         var arguments = parent.Mapped?.Arguments ?? parent.ComparisonSelectionArguments;
-        return parent.Separators is >= 1 and <= 3 && tokens[parent.Opening].Text == "INDEX("
-            && arguments is { Count: > 0 } && FailedIndexSource(arguments[0]) is not null ? parent.Separators : 0;
+        if (arguments is not { Count: > 0 } || parent.Separators < 1) { return default; }
+        return tokens[parent.Opening].Text switch
+        {
+            "INDEX(" when parent.Separators <= 3 && FailedReferenceSourceError(arguments[0]) is not null
+                => new(parent.Separators, Offset: false),
+            "OFFSET(" when parent.Separators <= 4 && IsFailedOffsetAnchor(arguments[0])
+                => new(parent.Separators, Offset: true),
+            _ => default
+        };
     }
 
-    private bool QualifiesFailedIndexChoice(Frame frame)
+    private bool QualifiesFailedReferenceChoice(Frame frame)
     {
-        var index = frame.FailedIndexChoicePosition;
-        if (index == 0 || (frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments)
+        var position = frame.FailedGeometryChoice;
+        if (position.Slot == 0 || (frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments)
             is not [var condition, var whenTrue, var whenFalse]) { return false; }
+        if (position.Offset)
+        {
+            return IsQualifiedReferenceChoiceCondition(condition) && !InArrayCalculation()
+                && IsFailedOffsetChoiceBranch(whenTrue, position.Slot) && IsFailedOffsetChoiceBranch(whenFalse, position.Slot);
+        }
         return condition.Start != condition.End && !HasCalcArrayArgument(condition)
             && IsQualifiedBranch(whenTrue) && IsQualifiedBranch(whenFalse);
 
         bool IsQualifiedBranch((int Start, int End) argument) => ReferencePositionError(Unwrap(argument)) is not null
-            || TryIndexPosition(argument, index, out var ordinal) && (index != 3 || ordinal >= 1);
+            || TryIndexPosition(argument, position.Slot, out var ordinal) && (position.Slot != 3 || ordinal >= 1);
     }
 
     private string? CompileFailedIndex(IReadOnlyList<(int Start, int End)> arguments, string sourceError)
@@ -66,7 +80,7 @@ internal sealed partial class OpenFormula
                 continue;
             }
             if (ReferencePositionError(argument) is { } positionError) { error = positionError; continue; }
-            if (tokens[argument.Start].QualifiedIndexChoiceEnd != argument.End)
+            if (tokens[argument.Start].QualifiedFailedReferenceChoiceEnd != argument.End)
             { return UnsupportedReference("INDEX on a failed reference requires scalar positions with qualified numeric or error results."); }
             if (!inspect) { continue; }
             scope ??= new("", true, NextCompactDistributionBinding);

@@ -17,7 +17,7 @@ internal sealed partial class OpenFormula
     public IReadOnlyList<DefinedOffsetAnchor>? DefinedOffsetAnchors => definedOffsetAnchors;
     public IReadOnlyList<DefinedOffsetRange>? DefinedOffsetRanges => definedOffsetRanges;
 
-    private string? CompileOffset(MappedCall call)
+    private string? CompileOffset(MappedCall call, ReadOnlySpan<char> remaining)
     {
         var arguments = call.Arguments;
         if (arguments.Count is < 3 or > 5 || arguments[0].Start == arguments[0].End) { Invalid(); }
@@ -26,9 +26,13 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("This array or validation context has no qualified OFFSET mapping."); }
 
         var (first, last) = Unwrap(arguments[0]);
-        var failedReference = last == first + 1 && tokens[first] is { ResolvedReferenceError: true }
-            or { AbsentWorksheetError: true, Text: "#NAME?" };
-        if (failedReference)
+        var sourceError = FailedReferenceSourceError(arguments[0]);
+        var missingCell = ReadAbsentWorksheetCell(arguments[0]) == MissingCell;
+        var brokenAnchor = IsSavedReferenceError(arguments[0]);
+        if ((sourceError is ReferenceErrorFormula or "#NAME?" || brokenAnchor || missingCell && IsDirectAbsentOffsetCell(arguments[0]))
+            && TryCompileFailedOffsetChoice(call, remaining, sourceError, missingCell, out var selectedError))
+        { return selectedError; }
+        if (sourceError is not null)
         {
             string? positionError = null;
             var invalidDimension = false;
@@ -42,10 +46,9 @@ internal sealed partial class OpenFormula
                     continue;
                 }
                 if (ReferencePositionError(argument) is not { } error)
-                { return UnsupportedReference("OFFSET on a failed reference requires fixed positions and dimensions."); }
+                { return UnsupportedReference("OFFSET on a failed reference requires fixed positions and dimensions or qualified scalar IF geometry."); }
                 positionError ??= error;
             }
-            var sourceError = tokens[first].Text;
             if (!InspectsReferenceOperandError(out _)) { return sourceError; }
             if (positionError is not null) { return positionError; }
             // Calc displays the failed reference but an inspector observes OFFSET's
@@ -60,8 +63,7 @@ internal sealed partial class OpenFormula
         var boundName = databaseOperand && name && (!namedDefinition || tokens[first].Text.Contains('!'))
             ? lookupNames.BindMatchingRange(tokens[first].Text, context.Sheet,
                 bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedReference: true) : null;
-        var brokenAnchor = IsSavedReferenceError(arguments[0]);
-        if (ReadAbsentWorksheetCell(arguments[0]) == MissingCell)
+        if (missingCell)
         {
             for (var index = 1; index < arguments.Count; index++)
             {
@@ -70,7 +72,7 @@ internal sealed partial class OpenFormula
                 var bound = index is 1 or 3 ? 1048576 : 16384;
                 if (!TrySignedNumericLiteral(argument, out var value) || value != Math.Truncate(value)
                     || value < (index <= 2 ? -bound : 1) || value > bound)
-                { return UnsupportedReference("OFFSET on an absent worksheet requires fixed, in-bounds positions and positive dimensions."); }
+                { return UnsupportedReference("OFFSET on an absent worksheet requires fixed, in-bounds positions and positive dimensions or qualified scalar IF geometry."); }
             }
             return ReferenceErrorFormula;
         }

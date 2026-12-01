@@ -109,6 +109,43 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=ERROR.TYPE(IFNA(OFFSET(([.A1]~[$Absent.$A1]);0;0;1;0);17))", "NA()")]
     [InlineData("of:=ERROR.TYPE(IFERROR(OFFSET([$Absent.$A1:.$A2];0;0);17))", "ERROR.TYPE(IFERROR(ROW(IF(TRUE(),0)),17))")]
     [InlineData("of:=ERROR.TYPE(OFFSET([$Absent.$A1];0;0))", "ERROR.TYPE(INDEX(0,2,1))")]
+    [InlineData("of:=OFFSET([$Absent.$A1];IF([.$D$2]>0;1;NA());0)",
+        "_xlfn.LET(_xlpm.OdsOox.Offset.1,IF(IF(ISLOGICAL($D$2),N($D$2),$D$2)>0,1,NA()),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.1),_xlpm.OdsOox.Offset.1,INDEX(0,2,1)))")]
+    [InlineData("of:=OFFSET(([.A1]~[$Absent.$A1]);IF([.$D$2]>0;1;NA());0)", "INDEX(0,2,1)")]
+    [InlineData("of:=ERROR.TYPE((OFFSET([$Absent.$A1:.$A2];IF([.$D$2]>0;1;NA());IF([.$D$3]>0;1;1/0))))",
+        "ERROR.TYPE(_xlfn.LET(_xlpm.OdsOox.Offset.1,IF(IF(ISLOGICAL($D$2),N($D$2),$D$2)>0,1,NA()),"
+        + "_xlpm.OdsOox.Offset.2,IF(IF(ISLOGICAL($D$3),N($D$3),$D$3)>0,1,1/0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.1),_xlpm.OdsOox.Offset.1,IF(ISERROR(_xlpm.OdsOox.Offset.2),_xlpm.OdsOox.Offset.2,0))))")]
+    [InlineData("of:=IFNA(OFFSET([$Absent.$A1:.$A2];IF([.$D$2]>0;1;NA());0;IF([.$D$4]>0;1;0);1);17)",
+        "_xlfn.IFNA(_xlfn.LET(_xlpm.OdsOox.Offset.1,IF(IF(ISLOGICAL($D$2),N($D$2),$D$2)>0,1,NA()),"
+        + "_xlpm.OdsOox.Offset.3,IF(IF(ISLOGICAL($D$4),N($D$4),$D$4)>0,1,0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.1),_xlpm.OdsOox.Offset.1,IF(ISERROR(_xlpm.OdsOox.Offset.3),_xlpm.OdsOox.Offset.3,"
+        + "IF(_xlpm.OdsOox.Offset.3<1,INDEX(0,-1,1),ROW(IF(TRUE(),0)))))),17)")]
+    [InlineData("of:=ISNA(OFFSET(([.A1]~[$Absent.$A1:.$A2]);0;0;IF([.$D$4]>0;1;0);1))",
+        "ISNA(_xlfn.LET(_xlpm.OdsOox.Offset.3,IF(IF(ISLOGICAL($D$4),N($D$4),$D$4)>0,1,0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.3),_xlpm.OdsOox.Offset.3,IF(_xlpm.OdsOox.Offset.3<1,INDEX(0,-1,1),ROW(IF(TRUE(),0))))))")]
+    [InlineData("of:=OFFSET([#REF!];0;0;IF([.$D$4]>0;1;0);1)",
+        "_xlfn.LET(_xlpm.OdsOox.Offset.3,IF(IF(ISLOGICAL($D$4),N($D$4),$D$4)>0,1,0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.3),_xlpm.OdsOox.Offset.3,IF(_xlpm.OdsOox.Offset.3<1,INDEX(0,-1,1),ROW(IF(TRUE(),0)))))")]
+    [InlineData("of:=OFFSET([$Absent.$A1];[#REF!];IF([.$D$3]>0;1;1/0))",
+        "_xlfn.LET(_xlpm.OdsOox.Offset.2,IF(IF(ISLOGICAL($D$3),N($D$3),$D$3)>0,1,1/0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.2),_xlpm.OdsOox.Offset.2,INDEX(0,2,1)))")]
+    [InlineData("of:=OFFSET([#REF!];[#REF!];IF([.$D$3]>0;1;1/0))",
+        "_xlfn.LET(_xlpm.OdsOox.Offset.2,IF(IF(ISLOGICAL($D$3),N($D$3),$D$3)>0,1,1/0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.2),_xlpm.OdsOox.Offset.2,INDEX(0,2,1)))")]
+    [InlineData("of:=ERROR.TYPE(OFFSET([#REF!];[#REF!];IF([.$D$3]>0;1;1/0)))",
+        "ERROR.TYPE(_xlfn.LET(_xlpm.OdsOox.Offset.1,INDEX(0,2,1),_xlpm.OdsOox.Offset.2,IF(IF(ISLOGICAL($D$3),N($D$3),$D$3)>0,1,1/0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.1),_xlpm.OdsOox.Offset.1,IF(ISERROR(_xlpm.OdsOox.Offset.2),_xlpm.OdsOox.Offset.2,0))))")]
+    [InlineData("of:=OFFSET([#REF!];NA();IF([.$D$3]>0;1;1/0))",
+        "_xlfn.LET(_xlpm.OdsOox.Offset.1,NA(),_xlpm.OdsOox.Offset.2,IF(IF(ISLOGICAL($D$3),N($D$3),$D$3)>0,1,1/0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.1),_xlpm.OdsOox.Offset.1,IF(ISERROR(_xlpm.OdsOox.Offset.2),_xlpm.OdsOox.Offset.2,ROW(IF(TRUE(),0)))))")]
+    [InlineData("of:=OFFSET([#REF!];#N/A;IF([.$D$3]>0;1;1/0))",
+        "_xlfn.LET(_xlpm.OdsOox.Offset.2,IF(IF(ISLOGICAL($D$3),N($D$3),$D$3)>0,1,1/0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.2),_xlpm.OdsOox.Offset.2,#N/A))")]
+    [InlineData("of:=OFFSET([#REF!];#REF!;#N/A;IF([.$D$4]>0;1;0);1)",
+        "_xlfn.LET(_xlpm.OdsOox.Offset.3,IF(IF(ISLOGICAL($D$4),N($D$4),$D$4)>0,1,0),"
+        + "IF(ISERROR(_xlpm.OdsOox.Offset.3),_xlpm.OdsOox.Offset.3,INDEX(0,2,1)))")]
     [InlineData("of:=INDEX(([.A1]~[$Gone.$A1:.$A2]);1;1;2)", "#NAME?")]
     [InlineData("of:=ISNA(INDEX(([.A1]~[$Gone.$A1:.$A2]);NA();1;1))", "ISNA(NA())")]
     [InlineData("of:=ERROR.TYPE(INDEX(([.A1]~[$Gone.$A1:.$A2]);1;1;0))", "NA()")]
@@ -144,6 +181,9 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUM((IF(TRUE();[.A1];[$Absent.$A1])~[.C1])+1)", "explicit reference operators")]
     [InlineData("of:=SUM((IF(TRUE();[.A1];[$Absent.$A1])~[.C1]);NA())", "explicit reference operators")]
     [InlineData("of:=OFFSET(([.A1]~[$Absent.$A1]);[.B1];0)", "fixed positions and dimensions")]
+    [InlineData("of:=OFFSET(([.A1]~[$Absent.$A1]);IF([.D2];1;NA());0)", "fixed positions and dimensions")]
+    [InlineData("of:=OFFSET(([.A1]~[$Absent.$A1]);IF([.D2]>0;[.D3];NA());0)", "fixed positions and dimensions")]
+    [InlineData("of:=ERROR.TYPE(IFNA(OFFSET([$Absent.$A1:.$A2];IF([.D2]>0;1;NA());0);17))", "requires a complete OFFSET argument")]
     [InlineData("of:=IFERROR(IFNA(NA();[$Absent.$A1]);7)", "computed selection")]
     [InlineData("of:=OFFSET([$Absent.$A1];0;0;-1;1)", "positive dimensions")]
     public async Task UnqualifiedMissingWorksheetOperandsRequireLossPermission(string source, string diagnostic)

@@ -53,18 +53,20 @@ internal sealed partial class OpenFormula
     }
 
     private bool IsCompleteSumArgument(ReadOnlySpan<char> remaining)
+        => CompleteArgumentFrame(frames[^1].Start, remaining) is { } frame && tokens[frame.Opening].Text == "SUM(";
+
+    private Frame? CompleteArgumentFrame(int start, ReadOnlySpan<char> remaining)
     {
-        var index = frames.Count - 1;
-        var frame = frames[index];
-        while (!frame.Function && index > 1)
+        for (var index = frames.Count - 1; index > 0; index--)
         {
-            var parent = frames[--index];
-            if (frame.Start != parent.Start + 1 || remaining[0] != ')') { return false; }
+            var frame = frames[index];
+            if (remaining.IsEmpty || start != frame.Start) { return null; }
+            if (frame.Function) { return remaining[0] is ')' or ';' ? frame : null; }
+            if (remaining[0] != ')') { return null; }
+            start = frame.Start - 1;
             remaining = remaining[1..].TrimStart();
-            if (remaining.IsEmpty) { return false; }
-            frame = parent;
         }
-        return frame.Function && tokens[frame.Opening].Text == "SUM(" && remaining[0] is ')' or ';';
+        return null;
     }
 
     private bool TryCompileConditionalReferenceSum(Frame frame, out string? expression)
@@ -263,17 +265,17 @@ internal sealed partial class OpenFormula
         {
             values[index] = index + 1 == arguments.Count ? "FALSE()" : TokenText(arguments[index + 1]);
         }
-        var qualifiedUnionChoice = isIf && arguments.Count == 3 && IsUnionCondition(arguments[0])
+        var qualifiedUnionChoice = isIf && arguments.Count == 3 && IsQualifiedReferenceChoiceCondition(arguments[0])
             && (missing[0] == MissingCell && IsLiveAuthoredCell(arguments[2])
                 || missing[1] == MissingCell && IsLiveAuthoredCell(arguments[1]));
         return new(new(isIf, TokenText(arguments[0]), missing, values) { QualifiedUnionChoice = qualifiedUnionChoice }, false);
+    }
 
-        bool IsUnionCondition((int Start, int End) argument)
-        {
-            var (start, end) = Unwrap(argument);
-            return end == start + 1 && tokens[start].ScalarComparison
-                || end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(" or "NA(") && tokens[start + 1].Text == ")";
-        }
+    private bool IsQualifiedReferenceChoiceCondition((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start].ScalarComparison
+            || end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(" or "NA(") && tokens[start + 1].Text == ")";
     }
 
     private bool IsLiveAuthoredCell((int Start, int End) argument)

@@ -150,7 +150,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
                 var isIndex = frame.Function && tokens[frame.Opening].Text == "INDEX(";
                 var indexArguments = isIndex ? frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments : null;
-                var indexError = indexArguments is { Count: > 0 } ? FailedIndexSource(indexArguments[0]) : null;
+                var indexError = indexArguments is { Count: > 0 } ? FailedReferenceSourceError(indexArguments[0]) : null;
                 if (!operand && isIndex && frame.Separators == 0 && indexError is null)
                 {
                     // Excel needs a position argument. Zero on both axes preserves the source reference.
@@ -196,7 +196,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var selection = isIndex || !hasComparisonSyntax ? null : ReadComparisonSelection(frame);
                 var indexSelection = isIndex ? ReadComparisonIndex(frame) : null;
                 var reuseIndexProjection = indexSelection is { HasNestedSelection: false };
-                var qualifiesIndexChoice = QualifiesFailedIndexChoice(frame);
+                var qualifiesFailedChoice = QualifiesFailedReferenceChoice(frame);
                 var absentResult = containsAbsence ? ReadAbsentWorksheetResult(frame) : null;
                 if (containsAbsence && frame.Function && tokens[frame.Opening].Text == "IFERROR("
                     && (frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments) is [var primary, var fallback]
@@ -244,7 +244,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "INDEX" when CanProjectOrdinaryIndex(call, position) => CompileWorksheetIndexProjection(call,
                             InnermostMappedCall(), preciseOrdinals: reuseIndexProjection && call.WorksheetIndex == WorksheetIndexUse.Scalar),
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
-                        "OFFSET" => CompileOffset(call),
+                        "OFFSET" => CompileOffset(call, source.AsSpan(position + 1).TrimStart()),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "GCD" or "LCM" => CompileIntegerReduction(call),
                         "IRR" => CompileIrr(call),
@@ -345,7 +345,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     { call.PresenceStatus = CompileConditionalPresence(call); }
                     ReplaceMapped(call, CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
                     if (containsAbsence) { tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true }; }
-                    if (qualifiesIndexChoice) { tokens[^1] = tokens[^1] with { QualifiedIndexChoiceEnd = tokens.Count }; }
+                    if (qualifiesFailedChoice) { tokens[^1] = tokens[^1] with { QualifiedFailedReferenceChoiceEnd = tokens.Count }; }
                     if (selection is not null)
                     { tokens[^1] = tokens[^1] with { ComparisonSelection = selection }; }
                     if (absentResult is not null)
@@ -369,8 +369,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "IF(")
                 { Add(",TRUE(),FALSE()"); }
                 Add(")");
-                if (qualifiesIndexChoice)
-                { tokens[frame.Opening] = tokens[frame.Opening] with { QualifiedIndexChoiceEnd = tokens.Count }; }
+                if (qualifiesFailedChoice)
+                { tokens[frame.Opening] = tokens[frame.Opening] with { QualifiedFailedReferenceChoiceEnd = tokens.Count }; }
                 if (absentResult is not null)
                 {
                     tokens[frame.Opening] = tokens[frame.Opening] with
@@ -772,15 +772,15 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 position++;
                 var captureSelection = hasComparisonSyntax && ((function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation()
                     || function == "INDEX" && CanProjectWorksheetIndex());
-                var failedIndexChoicePosition = FailedIndexChoicePosition(function);
+                var failedGeometryChoice = FailedReferenceChoice(function);
                 var captureConditionalUnion = trackConditionalUnions && (function == "SUM" || function == "IF"
                     && frames.FindLast(static frame => frame.Function) is { Function: true } unionParent
                     && tokens[unionParent.Opening].Text == "SUM(");
                 frames.Add(new(tokens.Count - 1, tokens.Count, 0, 0, call)
                 {
                     AbsentAtOpen = absentWorksheetReferences,
-                    FailedIndexChoicePosition = failedIndexChoicePosition,
-                    ComparisonSelectionArguments = captureSelection || captureConditionalUnion || failedIndexChoicePosition != 0
+                    FailedGeometryChoice = failedGeometryChoice,
+                    ComparisonSelectionArguments = captureSelection || captureConditionalUnion || failedGeometryChoice.Slot != 0
                         || trackAbsentWorksheetChoices && function is "IF" or "CHOOSE" or "IFERROR" or "IFNA"
                         ? call?.Arguments ?? [] : null
                 });
@@ -1397,7 +1397,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ContainsAbsentWorksheet { get; init; }
         public bool AuthoredReference { get; init; }
         public bool ResolvedReferenceError { get; init; }
-        public int QualifiedIndexChoiceEnd { get; init; }
+        public int QualifiedFailedReferenceChoiceEnd { get; init; }
         public AbsentWorksheetResult? AbsentWorksheetCell { get; init; }
         public int AbsentWorksheetSelectionEnd { get; init; }
         public ConditionalSumUnion? ConditionalSumUnion { get; init; }
@@ -1448,7 +1448,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public int AbsentAtOpen { get; init; }
         public int ReferenceTermStart { get; init; } = -1;
         public bool HasReferenceTermOperator { get; init; }
-        public int FailedIndexChoicePosition { get; init; }
+        public FailedReferenceChoicePosition FailedGeometryChoice { get; init; }
         public int TermStart { get; init; } = -1;
         public int Power { get; init; } = -1;
         public int Comparison { get; init; } = -1;
