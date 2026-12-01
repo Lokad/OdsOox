@@ -818,57 +818,62 @@ Zero maximum footnote-area height is unbounded. Finite caps are unsupported.
 
 ## Comments
 
-Main-story comments include points and ranges that cross paragraphs and tables. Each repeated
-occurrence gets its own body and ID. Comment paragraphs and lists retain supported spans, links,
-bookmarks, fields and PNG/JPEG/SVG pictures. Resolved character formatting stays fixed when
-native styles are edited.
+Main-story comments support points and ranges, including ranges across paragraphs
+and tables. Each repeated occurrence gets its own body and ID. Paragraphs and
+lists retain supported spans, links, bookmarks, fields and PNG/JPEG/SVG pictures.
+Resolved character formatting stays fixed when native styles are edited.
 
-Authors, initials and typed dates retain their authored values or absence. Limits are 255 UTF-16
-units for authors, nine for initials and four-digit positive years. Excess values fail. Hour 24
-maps to the next midnight, preserving fractions and offsets.
+Authors and initials are limited to 255 and nine UTF-16 units, respectively.
+An absent author becomes an empty string. Initials and typed dates retain their
+values or absence. Dates require four-digit positive years. Hour 24 becomes the
+next midnight, preserving fractions and offsets. Values exceeding these limits fail.
 
-Range pairs must be unique and stay in one story. Point names may repeat, and unmatched ends are
-ignored. Across repeat boundaries, extra starts become points and extra ends are omitted with a
-warning. Comments within notes, headers, footers or other comments require loss permission, as do
-other block content, box geometry, initially open boxes and date display captions.
+Range names must be unique, and each range stays in one story. Point names may
+repeat and unmatched ends are ignored. Across repeat boundaries, extra starts
+become points and extra ends are omitted with a warning. Comments in notes,
+headers, footers or other comments are omitted with loss permission. Unsupported
+blocks, box geometry, initially open boxes and date captions also require loss
+permission.
 
 ## Tracked changes
 
-Insertions and paragraph-based deletions in the main story and notes keep editable revisions and
-[authored attribution](#comments). Paragraph marks keep joins and restored breaks across whole
-paragraphs and repeated cells. Inactive deleted content retains supported spans, links, fields and
-PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty current story.
+Insertions and paragraph-based deletions in the main story and notes retain
+editable revisions. The required author and typed date follow the
+[comment limits](#comments). Paragraph marks preserve joins and restored breaks
+across paragraphs and repeated cells. Deleted content retains supported spans,
+links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an
+empty current story.
 
-Writer table-row deletions retain the editable row and its cell text histories when
-every cell is a single paragraph with one deletion of character data and all share
-the same attribution. Tracked row insertions retain the row and its inline insertions
-when the first cell's insertion ends in Writer's single U+200D carrier and the
-remaining cells are empty or carry one plain insertion with the same attribution.
-The U+200D character remains in the cell text. Both mappings cover unmerged,
-unrepeated, non-header body rows. Other structural row histories require loss
-permission and keep supported cell text history.
+Native row revisions cover unmerged, unrepeated, non-header body rows with
+`loext:text-changes-only=false`. Deletion requires one plain deleted paragraph per
+cell. Insertion requires exactly one U+200D in the first cell's insertion, at
+its end, and empty remaining cells or one plain insertion per remaining cell.
+U+200D stays in the text. Cell revisions must share attribution. Other structural
+row histories require loss permission and retain supported cell text history.
 
-A tracked deletion of one plain middle item in a top-level body list keeps the
-item in the original editable numbering for decimal labels followed by a period.
-The saved list history must contain the removed paragraph and an empty join
-paragraph, with the change point at the start of the next surviving item.
-The list style and paragraph style must match. Explicit item restarts, nested
-lists, complex history and incompatible change points require loss permission
-and keep the surviving list.
+A plain middle-item deletion in a top-level body list keeps the original editable
+numbering for decimal labels followed by a period. The saved list history must
+contain the removed and empty join paragraphs with matching list and paragraph
+styles. The change point starts the next plain item. Explicit item restarts,
+nested lists, complex history or incompatible change points require loss
+permission and keep the surviving list.
 
-Character-format changes with a prior text style use native run-property revisions within one
-ordinary paragraph. Rejecting a revision restores the prior run properties. A source change can
-split into independently editable native records for runs and paragraph marks.
+Character-format changes with a prior text style use native run-property
+revisions within one ordinary paragraph. Reject restores prior run properties.
+One source change can produce separately editable run and paragraph-mark revisions.
 
-`text:track-changes` controls future recording and defaults to true. `ShowRedlineChanges` controls
-markup visibility independently and defaults to shown. Empty `RedlineProtectionKey` leaves
-tracking unlocked. A nonempty key enables recording and requires loss permission to omit its lock.
-Marks without a declaration in their text scope are ignored.
+`text:track-changes` controls future recording and defaults to true in a
+tracked-change declaration. Revision markup defaults to shown. See
+[`ShowRedlineChanges`](#editing-view-and-saved-state). An empty
+`RedlineProtectionKey` leaves tracking unlocked. A nonempty key requires loss
+permission to keep recording enabled and omit the lock.
 
-Ranges must balance within a story. Crossing repeats, overlapping paragraph-mark attribution,
-empty or unattached definitions, unsupported formatting history, comments on changes, tracking
-inside comments or page stories, mixed or overlapping histories, and other structural changes require
-diagnosed fallback. Deleted bookmark, note and variable bindings are omitted with a warning.
+Ranges must balance within a story. Marks with no scoped declaration are ignored.
+Crossing repeats, overlapping paragraph-mark attribution, empty deletion bodies,
+unattached changes, unsupported formatting history, comments on changes, tracking
+inside comments or page stories, mixed or overlapping histories and other
+structural changes require diagnosed fallback. Deleted bookmark, note and
+variable bindings are omitted with a warning.
 
 ## Fields, properties and indexes
 
