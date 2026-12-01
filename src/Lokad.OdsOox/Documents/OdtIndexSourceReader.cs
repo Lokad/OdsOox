@@ -7,7 +7,7 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
 {
     private const string Text = OdfPackage.Text;
 
-    public async Task<(WordField? Field, Dictionary<TextStyleDefinition, int>? NamedSources)> ReadAsync(XmlPart xml)
+    public async Task<(WordField? Field, Dictionary<TextStyleDefinition, int>? NamedSources, int? MixedOutlineDepth)> ReadAsync(XmlPart xml)
     {
         using var scratch = context.Reserve(budget, 65536);
         var r = xml.Reader;
@@ -19,15 +19,15 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
         if (scope is not ("document" or "chapter")) { context.Invalid("The table-of-contents scope is invalid."); }
         var relative = r.GetAttribute("relative-tab-stop-position", Text);
         if (relative is not null) { Boolean(relative, true); }
-        var mapped = headings != byStyle && !marks && scope == "document";
-        var namedOnly = mapped && byStyle;
+        var mapped = (headings || byStyle) && !marks && scope == "document";
+        var named = mapped && byStyle;
         if (!mapped)
         { context.Unsupported("This index source uses marks, source styles, chapter scope or disabled headings; its saved content is retained without a weakened native generation instruction."); }
         if (relative is not null)
         { context.Unsupported("Explicit index tab-position regeneration has no qualified native mapping; saved content is retained without generation."); mapped = false; }
         mapped &= xml.CheckAttributes((Text, "outline-level"), (Text, "use-outline-level"), (Text, "use-index-marks"),
             (Text, "use-index-source-styles"), (Text, "index-scope"), (Text, "relative-tab-stop-position"));
-        Dictionary<TextStyleDefinition, int>? namedSources = namedOnly ? [] : null;
+        Dictionary<TextStyleDefinition, int>? namedSources = named ? [] : null;
         var sourceLevels = 0;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
@@ -67,8 +67,8 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
         }
         if (!mapped) { return default; }
         if (namedSources is null)
-        { return (new("TOC \\o \"1-" + level.ToString(CultureInfo.InvariantCulture) + "\" \\u \\h", false) { Dirty = false }, null); }
-        if (namedSources.Count != 0) { return (null, namedSources); }
+        { return (new("TOC \\o \"1-" + level.ToString(CultureInfo.InvariantCulture) + "\" \\u \\h", false) { Dirty = false }, null, null); }
+        if (namedSources.Count != 0) { return (null, namedSources, headings ? level : null); }
         context.Unsupported("A table of contents driven by source styles requires a named paragraph style selection. Lossy conversion keeps the saved entries.");
         return default;
     }

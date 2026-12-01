@@ -150,7 +150,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     var inherited = parent is null ? styles.Default : styles.ParagraphFormat(parent);
                     if (parent is not null) { await Value(writer, "basedOn", parent.Id).ConfigureAwait(false); }
                     await WriteNextStyleAsync(next).ConfigureAwait(false);
-                    var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
+                    var outline = format.NativeOutlineLevel;
+                    var paragraph = outline == format.Paragraph.OutlineLevel ? format.Paragraph : format.Paragraph with { OutlineLevel = outline };
                     if (parent is not null)
                     {
                         var local = definition.Patch.Paragraph;

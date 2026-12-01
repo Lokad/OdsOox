@@ -13,7 +13,7 @@ internal sealed class DocumentHeadings(TextNumbering numbering, IMemoryBudget bu
     public (int Level, WordListParagraph? Numbering) Read(XmlPart xml, TextStyleReference? reference, WordListParagraph? enclosing, OdtListStyleReader values)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
-        var level = values.Integer(xml.Reader.GetAttribute("outline-level", OdfPackage.Text) ?? "1", 1, 9) - 1;
+        var level = ReadLevel(xml, context);
         var restart = xml.Reader.GetAttribute("restart-numbering", OdfPackage.Text) is { } reset && values.Boolean(reset);
         var header = xml.Reader.GetAttribute("is-list-header", OdfPackage.Text) is { } unnumbered && values.Boolean(unnumbered);
         var start = xml.Reader.GetAttribute("start-value", OdfPackage.Text) is { } initial ? values.Integer(initial, 0, int.MaxValue) : (int?)null;
@@ -73,6 +73,10 @@ internal sealed class DocumentHeadings(TextNumbering numbering, IMemoryBudget bu
     }
 
     public void Dispose() => memory.Dispose();
+
+    public static int ReadLevel(XmlPart xml, ConversionContext context)
+        => OdtListStyleReader.ReadInteger(xml.Reader.GetAttribute("outline-level", OdfPackage.Text) ?? "1", 1, 9, context) - 1;
+
     private sealed class Format
     {
         public ListLevelSpec[]? Levels { get; set; }

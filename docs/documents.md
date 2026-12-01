@@ -884,12 +884,14 @@ duplicate declarations and type conflicts fail. Hidden setters and case-safe
 aliases keep bindings independent of caches. Editing a `SET` updates its
 `REF` fields. Inserting another setter preserves existing bindings.
 
-Document-wide TOCs use headings or named paragraph styles. Heading fields
+Document-wide TOCs use headings, named paragraph styles or both. Heading fields
 keep outline bounds, applied outlines and hyperlinks. Style fields include
 automatic and contextual variants. Comma-separated names and levels must
 fit Word's 255-character argument. Regeneration uses its list separator.
-Mixed selection, style classes,
-ambiguous names, `Normal`, secondary-story styles and levels beyond the
+Mixed fields use the outline levels of the styles bound to paragraphs.
+The source heading levels and native style levels must agree within the
+selected depth. A heading selected by both rules uses its outline level.
+Style classes, ambiguous names, `Normal`, secondary-story styles and levels beyond the
 contents depth or Word's nine-level limit need loss permission. So do marks,
 chapter scope, explicit templates, other index families, nested/story/cell
 indexes and non-paragraph caches. Word's `Normal` includes unstyled paragraphs.

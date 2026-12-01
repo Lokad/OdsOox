@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 
@@ -8,6 +9,7 @@ internal sealed class DocumentIndex(string name)
     public string Name { get; } = name;
     public WordField? Field { get; set; }
     public IReadOnlyDictionary<TextStyleDefinition, int>? NamedSources { get; set; }
+    public int? MixedOutlineDepth { get; set; }
     public XmlSourcePosition? First { get; set; }
     public XmlSourcePosition? Last { get; set; }
     public bool Mapped { get; set; } = true;
@@ -21,20 +23,23 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
 {
     private const string Text = OdfPackage.Text;
     private const int MaximumStyleArgumentLength = 255;
+    private const int BodyOutlineLevel = 9;
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly Dictionary<string, DocumentIndex> indexes = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, DocumentIndex> starts = [];
     private readonly Dictionary<XmlSourcePosition, WordField> ends = [];
     private readonly HashSet<TextStyleDefinition> secondaryStyles = [];
     private long characters;
-    private sealed record Frame(int Depth, Kind Kind, bool Native, bool OtherStory, DocumentIndex? Index);
+    private int firstIncompatibleOutline = BodyOutlineLevel;
+    private readonly record struct NativeStyle(string Name, int OutlineLevel);
+    private sealed record Frame(int Depth, Kind Kind, bool Native, bool OtherStory, bool InCell, DocumentIndex? Index);
     private enum Kind { Block, Index, Body, Title, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Drawing, Omitted }
 
-    public async Task PlanAsync(XmlPart xml, bool story, bool observeNamedStyles)
+    public async Task PlanAsync(XmlPart xml, bool story, bool observeNamedStyles, bool observeMixedOutline)
     {
         using var scratch = context.Reserve(budget, 65536);
         var frames = new List<Frame>(); var root = story ? xml.Reader.Depth : -1;
-        if (story && !xml.Reader.IsEmptyElement) { frames.Add(new(root, Kind.Block, false, true, null)); }
+        if (story && !xml.Reader.IsEmptyElement) { frames.Add(new(root, Kind.Block, false, true, false, null)); }
         if (story && xml.Reader.IsEmptyElement) { return; }
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -52,7 +57,7 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             if (r.NodeType != XmlNodeType.Element) { continue; }
             if (frames.Count == 0)
             {
-                if (xml.Is(OdfPackage.Office, "text") && r.Depth == 2) { Push(Kind.Block, true, false, null); }
+                if (xml.Is(OdfPackage.Office, "text") && r.Depth == 2) { Push(Kind.Block, true, false, false, null); }
                 else if (r.Depth == 1 && !xml.Is(OdfPackage.Office, "body")) { await xml.SkipElementAsync().ConfigureAwait(false); }
                 continue;
             }
@@ -69,6 +74,7 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             }
             var current = parent.Index; var native = parent.Native;
             var otherStory = parent.OtherStory || kind is Kind.Note or Kind.Drawing;
+            var inCell = parent.InCell || kind == Kind.Cell;
             if (kind == Kind.Index)
             {
                 if (parent.Kind == Kind.Body && parent.Index is { } enclosing)
@@ -90,6 +96,7 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
                     characters = checked(characters + named.Count * 16L);
                     Admit();
                     current.NamedSources = named;
+                    current.MixedOutlineDepth = source.MixedOutlineDepth;
                 }
                 continue;
             }
@@ -112,29 +119,55 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             if (kind is Kind.Cell or Kind.Note or Kind.Title or Kind.Drawing) { native = false; }
             if (kind == Kind.Paragraph)
             {
-                if (observeNamedStyles && otherStory && r.GetAttribute("style-name", Text) is { } name
-                    && styles.LookupParagraph(name, story) is { } sourceStyle
-                    && styles.CommonParagraphStyle(sourceStyle) is { } named && !secondaryStyles.Contains(named))
+                if ((observeNamedStyles && otherStory) || observeMixedOutline)
                 {
-                    characters = checked(characters + 16);
-                    Admit();
-                    secondaryStyles.Add(named);
+                    var sourceStyle = r.GetAttribute("style-name", Text) is { } name ? styles.LookupParagraph(name, story) : null;
+                    if (otherStory && styles.CommonParagraphStyle(sourceStyle) is { } named && !secondaryStyles.Contains(named))
+                    {
+                        characters = checked(characters + 16);
+                        Admit();
+                        secondaryStyles.Add(named);
+                    }
+                    if (observeMixedOutline) { ObserveMixedOutline(xml, sourceStyle, otherStory, inCell); }
                 }
                 // Paragraph contents are still traversed: notes can contain an index.
-                Push(kind, native, otherStory, current);
+                Push(kind, native, otherStory, inCell, current);
             }
-            else if (kind != Kind.Omitted) { Push(kind, native, otherStory, current); }
+            else if (kind != Kind.Omitted) { Push(kind, native, otherStory, inCell, current); }
             else { await xml.SkipElementAsync().ConfigureAwait(false); }
         }
 
-        void Push(Kind kind, bool native, bool otherStory, DocumentIndex? index)
+        void Push(Kind kind, bool native, bool otherStory, bool inCell, DocumentIndex? index)
         {
             if (xml.Reader.IsEmptyElement)
             { if (kind == Kind.Index && index is not null) { Complete(index); } return; }
             if (frames.Count == frames.Capacity)
             { var capacity = Math.Max(8, checked(frames.Capacity * 2)); context.Grow(scratch, checked(65536 + capacity * 512L)); frames.Capacity = capacity; }
-            frames.Add(new(xml.Reader.Depth, kind, native, otherStory, index));
+            frames.Add(new(xml.Reader.Depth, kind, native, otherStory, inCell, index));
         }
+    }
+
+    private int NativeOutline(TextStyleDefinition? style)
+        => style is null ? BodyOutlineLevel : styles.ParagraphFormat(style).NativeOutlineLevel ?? BodyOutlineLevel;
+
+    private void ObserveMixedOutline(XmlPart xml, TextStyleDefinition? definition, bool otherStory, bool inCell)
+    {
+        var source = xml.Is(Text, "h") ? DocumentHeadings.ReadLevel(xml, context) : BodyOutlineLevel;
+        var direct = NativeOutline(definition);
+        var common = styles.CommonParagraphStyle(definition);
+        var contextual = common == definition ? direct : NativeOutline(common);
+        var spacing = definition is null ? null : styles.Format(definition).Paragraph.ContextualSpacing;
+        var native = (spacing ?? styles.Default.Paragraph.ContextualSpacing) == true ? contextual : direct;
+        // Word's outline TOC reads the paragraph style, including inherited outline levels.
+        // The applied paragraph outline can differ, even on ordinary text with a heading style.
+        if (otherStory || source != native) { Exclude(native); }
+        if (inCell && !spacing.HasValue && direct != contextual)
+        {
+            Exclude(direct);
+            Exclude(contextual);
+        }
+
+        void Exclude(int level) => firstIncompatibleOutline = Math.Min(firstIncompatibleOutline, Math.Min(source, level));
     }
 
     public void PrepareNamedSources()
@@ -146,7 +179,8 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
         try
         {
             var nativeNameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-            var nativeNames = new Dictionary<TextStyleDefinition, List<string>>();
+            var nativeNames = new Dictionary<TextStyleDefinition, List<NativeStyle>>();
+            var hasMixed = indexes.Values.Any(index => index.Mapped && index.MixedOutlineDepth is not null);
             long catalogBytes = 65536;
             if (styles.HasContextualSpacing) { Count(styles.WordContextualName(null)); }
             foreach (var style in styles.Definitions)
@@ -156,13 +190,14 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
                 var nativeName = styles.WordName(style);
                 Count(nativeName);
                 var source = styles.CommonParagraphStyle(style);
+                var outline = hasMixed ? NativeOutline(style) : BodyOutlineLevel;
                 if (source is not null && style.Key.Scope != TextStyleScope.StylesAutomatic)
-                { Add(source, nativeName); }
+                { Add(source, new(nativeName, outline)); }
                 if (styles.HasContextualVariant(style))
                 {
                     var contextual = styles.WordContextualName(style);
                     Count(contextual);
-                    Add(style, contextual);
+                    Add(style, new(contextual, outline));
                 }
             }
 
@@ -170,6 +205,11 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (!index.Mapped || index.NamedSources is not { } named) { continue; }
+                if (index.MixedOutlineDepth is { } depth && firstIncompatibleOutline < depth)
+                {
+                    context.Unsupported("A mixed table of contents needs the same heading levels on paragraphs and their native styles. Lossy conversion keeps the saved entries.");
+                    continue;
+                }
                 if (named.Keys.Any(secondaryStyles.Contains))
                 {
                     context.Unsupported("A selected index style occurs in a secondary story where Word cannot regenerate the same entry and page number. Lossy conversion keeps the saved entries.");
@@ -179,8 +219,11 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
                 string? failure = null;
                 foreach (var (source, level) in named)
                 {
-                    foreach (var name in nativeNames[source])
+                    foreach (var (name, outline) in nativeNames[source])
                     {
+                        // The outline switch provides this entry. Listing the same
+                        // style again would duplicate it in Writer.
+                        if (outline < index.MixedOutlineDepth) { continue; }
                         if (string.Equals(name, "Normal", StringComparison.OrdinalIgnoreCase))
                         {
                             failure = "A selected index style uses Word's default paragraph name, which also selects unstyled paragraphs. Lossy conversion keeps the saved entries.";
@@ -204,9 +247,12 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
                     if (failure is not null) { break; }
                 }
                 if (failure is not null) { context.Unsupported(failure); continue; }
-                characters = checked(characters + argument.Length + 16);
+                var heading = index.MixedOutlineDepth is { } levelLimit ? " \\o \"1-" + levelLimit.ToString(CultureInfo.InvariantCulture) + "\"" : "";
+                var selection = argument.Length == 0 ? "" : " \\t \"" + argument + "\"";
+                var instruction = "TOC" + heading + selection + " \\h";
+                characters = checked(characters + argument.Length + heading.Length + 16);
                 Admit();
-                index.Field = new("TOC \\t \"" + argument + "\" \\h", false) { Dirty = false };
+                index.Field = new(instruction, false) { Dirty = false };
                 Complete(index);
             }
 
@@ -217,7 +263,7 @@ internal sealed class DocumentIndexes(TextStyles styles, IMemoryBudget budget, C
                 nativeNameCounts[name] = nativeNameCounts.GetValueOrDefault(name) + 1;
             }
 
-            void Add(TextStyleDefinition source, string name)
+            void Add(TextStyleDefinition source, NativeStyle name)
             {
                 if (!nativeNames.TryGetValue(source, out var names)) { nativeNames.Add(source, names = []); }
                 names.Add(name);

@@ -14,6 +14,7 @@ internal sealed class DocumentPlanningNeeds
     public bool TextBoxChains { get; private set; }
     public bool PageSequence { get; private set; }
     public bool NamedIndexSources { get; private set; }
+    public bool MixedIndexSources { get; private set; }
     public bool CheckFieldRefresh { private get; set; }
     public FieldRefreshNeeds FieldRefresh { get; private set; }
     public bool CheckHiddenTextPrinting { private get; set; }
@@ -32,7 +33,12 @@ internal sealed class DocumentPlanningNeeds
         if (xml.Is(OdfPackage.Text, "table-of-content-source"))
         {
             var value = xml.Reader.GetAttribute("use-index-source-styles", OdfPackage.Text);
-            NamedIndexSources |= OdfLexical.TryBoolean(value.AsSpan().Trim(), out var enabled) && enabled;
+            if (OdfLexical.TryBoolean(value.AsSpan().Trim(), out var enabled) && enabled)
+            {
+                NamedIndexSources = true;
+                var heading = xml.Reader.GetAttribute("use-outline-level", OdfPackage.Text);
+                MixedIndexSources |= heading is null || OdfLexical.TryBoolean(heading.AsSpan().Trim(), out var outline) && outline;
+            }
         }
         Lists |= xml.Is(OdfPackage.Text, "list");
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");

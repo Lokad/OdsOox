@@ -306,8 +306,11 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
     }
 
     public int Integer(string value, int minimum, int maximum)
+        => ReadInteger(value, minimum, maximum, context);
+
+    public static int ReadInteger(string value, int minimum, int maximum, ConversionContext context)
     {
-        var digits = Digits(value, minimum != 0);
+        var digits = Digits(value, minimum != 0, context);
         if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var result) || result > maximum)
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A list number or level exceeds the native DOCX bound.");
@@ -322,6 +325,9 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
     }
 
     private ReadOnlySpan<char> Digits(string value, bool positive)
+        => Digits(value, positive, context);
+
+    private static ReadOnlySpan<char> Digits(string value, bool positive, ConversionContext context)
     {
         var digits = value.AsSpan().Trim();
         if (digits.StartsWith("+", StringComparison.Ordinal)) { digits = digits[1..]; }

@@ -74,6 +74,31 @@ public sealed class TextDocumentIndexTests
     }
 
     [Fact]
+    public async Task MixedTocUsesTheOutlineAndAddsOnlyTheRemainingNamedStyles()
+    {
+        const string selectors = "<text:index-source-styles text:outline-level=\"2\"><text:index-source-style text:style-name=\"HeadingEntry\"/>"
+            + "<text:index-source-style text:style-name=\"Entry\"/></text:index-source-styles>";
+        using var input = Package(MixedToc(selectors)
+            + "<text:h text:style-name=\"HeadingEntry\" text:outline-level=\" +001 \">Actual heading</text:h>"
+            + "<text:p text:style-name=\"Entry\">Named entry</text:p><text:h text:outline-level=\"3\">Excluded heading</text:h>", "", MixedStyles);
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            var field = Assert.Single(DocumentFields.Read(path).Values);
+            Assert.Equal("TOC \\o \"1-2\" \\t \"Entry,2\" \\h", field.Instruction);
+            Assert.Equal("saved entry", field.Result);
+        });
+    }
+
+    [Theory]
+    [InlineData("<text:h>Direct outline</text:h>")]
+    [InlineData("<text:p text:style-name=\"HeadingEntry\">Body use of a heading style</text:p>")]
+    public async Task AStyleAndParagraphOutlineDisagreementKeepsTheMixedCache(string paragraph)
+    {
+        using var input = Package(MixedToc(Selector("Entry", "2")) + paragraph, "", MixedStyles);
+        await RejectNamedSelectionAndKeepCache(input, "same heading levels");
+    }
+
+    [Fact]
     public async Task NamedSelectionIncludesTheContextualVariant()
     {
         using var input = Package(NamedToc(Selector("Entry", "1")) + "<text:p text:style-name=\"Entry\">entry</text:p>", "",
@@ -154,6 +179,13 @@ public sealed class TextDocumentIndexTests
     private static string NamedToc(string selectors) => "<text:table-of-content text:name=\"Contents\">"
         + "<text:table-of-content-source text:outline-level=\"2\" text:use-outline-level=\"false\" text:use-index-source-styles=\"true\">"
         + selectors + "</text:table-of-content-source><text:index-body><text:p>saved entry</text:p></text:index-body></text:table-of-content>";
+
+    private const string MixedStyles = "<office:styles>"
+        + "<style:style style:name=\"HeadingEntry\" style:family=\"paragraph\" style:default-outline-level=\"1\"/>"
+        + "<style:style style:name=\"Entry\" style:family=\"paragraph\"/></office:styles>";
+
+    private static string MixedToc(string selectors)
+        => NamedToc(selectors).Replace("text:use-outline-level=\"false\"", "text:use-outline-level=\"true\"", StringComparison.Ordinal);
 
     private static string Selector(string style, string level) => $"<text:index-source-styles text:outline-level=\"{level}\">"
         + $"<text:index-source-style text:style-name=\"{style}\"/></text:index-source-styles>";

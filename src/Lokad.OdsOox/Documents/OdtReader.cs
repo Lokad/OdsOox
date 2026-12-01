@@ -219,8 +219,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             context.Part = "content.xml";
             await using (var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false))
             await using (var xml = new XmlPart(stream, budget, context))
-            { await indexes.PlanAsync(xml, false, contentNeeds.NamedIndexSources).ConfigureAwait(false); }
-            await VisitStoriesAsync((xml, _) => indexes.PlanAsync(xml, true, contentNeeds.NamedIndexSources)).ConfigureAwait(false);
+            { await indexes.PlanAsync(xml, false, contentNeeds.NamedIndexSources, contentNeeds.MixedIndexSources).ConfigureAwait(false); }
+            await VisitStoriesAsync((xml, _) => indexes.PlanAsync(xml, true, contentNeeds.NamedIndexSources, contentNeeds.MixedIndexSources)).ConfigureAwait(false);
             indexes.PrepareNamedSources();
         }
         if (contentNeeds.Variables)

@@ -241,6 +241,7 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
     }
     public TextStyleReference? ListStyle { get; init; }
     public int? DefaultOutline { get; init; }
+    public int? NativeOutlineLevel => DefaultOutline is { } level ? (level == 0 ? 9 : level - 1) : Paragraph.OutlineLevel;
     public string? MasterPage { get; init; }
     public string? RubyAlignment { get; init; }
     public bool? RubyBelow { get; init; }
