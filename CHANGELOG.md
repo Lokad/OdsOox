@@ -2,39 +2,41 @@
 
 ## 0.1.0-dev — unreleased
 
-- Managed, dependency-free ODS → XLSX and ODT → DOCX converters for .NET 10 and .NET 11,
-  with borrowed streams, cooperative memory admission, cancellation and explicit loss diagnostics.
-- Spreadsheet support includes typed values, styles, rich text, formulas/scoped names,
-  merges, printing/views, sheet/cell protection, PNG/JPEG/SVG pictures, notes, validation, filters,
-  conditional styles and properties.
-- Compatible calculation settings retain formulas; literal and wildcard matching share the
-  criteria/lookup compiler, including conditional averages and up to 127 criteria pairs.
-  Active wildcards require a REGEXTEST-capable consumer.
-- DATE and TIME arguments retain sibling parenthesized expressions and their live operands.
-- DAYS keeps live operands, fractional numeric serials and Gregorian text dates.
-- Spreadsheet polygons/polylines retain scalable editable paths, inherited stroke joins and caps.
-- Regular polygons and stars retain signed sharpness as normalized, editable freeform contours.
-- SUMPRODUCT retains typed arrays, dimensions, scalar broadcasting and live argument dependencies.
-- Number formats support nine more regions, including es-MX, ja-JP and pt-BR.
-- Editable charts retain live worksheet ranges, including clustered, stacked and percentage
-  bars and columns, areas, straight lines, scatter plots, radar charts, pies and doughnuts. Two-dimensional
-  bubbles also retain editable X, Y and area ranges. Supported chart data labels retain live captions,
-  separators, positions and per-point overrides.
-- Settings-loss diagnostics identify each omitted key or registry without exposing scalar values.
-- Document settings retain independent font-embedding and common-system-font policies for editor saves.
-- Enabled Writer page-start spacing uses the compatible Word layout, with diagnostics for mode 15 conflicts.
-- Embedded document fonts retain original static TrueType/CFF bytes and native family/variant bindings.
-- Raster/SVG copying and XML lookahead admission handle fragmented asynchronous input reads.
-- Workbook settings preserve independent read-only recommendations and compatible legacy
-  password-to-modify verifiers, with explicit loss diagnostics for other verifier forms.
-- Embedded workbook windows retain aligned cell ranges on the first active sheet; partial crops
-  and unspecified geometry require explicit loss permission.
-- Document support includes paragraphs/styles, lists, tables, navigation, pictures, headings,
-  sections, headers/footers, notes, comments, fields, properties, variables/sequences and tables of contents.
-- SVG images retain encoded bytes and authored raster alternatives through native SVG bindings;
-  conversion does not rasterize them.
-- Complete producer theme palettes retain names and twelve RGB roles in linked native theme parts.
-- Authored fixtures, independent semantic checks, reference comparisons, benchmark tooling
-  and isolated local-package verification cover the declared profiles.
-- Broader format coverage, reference package equality and visual parity remain incomplete.
-  See the support profiles linked from [README](README.md).
+Managed, dependency-free ODS → XLSX and ODT → DOCX converters for .NET 10 and .NET 11.
+Both borrow streams and a memory budget, support cancellation, and report omitted
+settings by key or registry without exposing scalar values. See the [conversion contract](docs/memory.md).
+
+- [Spreadsheets](docs/spreadsheets.md) preserve typed values, styles, rich text,
+  merges, validation, filters, conditional styles, protection, printing and saved views.
+  Localized number formats include Japanese era dates. Read-only recommendations
+  and compatible legacy modify verifiers stay independent. Embedded cell windows
+  default missing or zero dimensions, snap partial cells with a warning and
+  require loss permission for unknown geometry.
+- [Formulas and scoped names](docs/spreadsheets.md#formulas-and-names) retain live operands
+  within supported calculation settings. Coverage includes `DATE`, `TIME` and
+  `DAYS`, typed arrays with scalar broadcasting in `SUMPRODUCT`, and up to 127
+  criteria pairs in supported functions. Active wildcards require `REGEXTEST`
+  support in the spreadsheet editor.
+- [Editable charts](docs/spreadsheets.md#charts) retain live worksheet ranges for bars,
+  columns, areas, lines, scatter, radar, pies, doughnuts and 2-D bubbles. Bars and
+  columns support clustered, stacked and percentage grouping. They and supported
+  primary-axis column-and-line combinations retain hierarchical categories.
+  Supported data labels retain linked values, captions, separators, positions
+  and point overrides.
+- [Documents](docs/documents.md) preserve paragraph and list formatting, headings,
+  tables, navigation, sections, headers and footers, notes, comments, fields,
+  variables and indexes. Supported [tracked changes](docs/documents.md#tracked-changes)
+  remain editable. Embedded static TrueType and CFF fonts retain their bytes and
+  family bindings. Font-embedding preferences stay independent, and incompatible
+  page-start spacing settings are diagnosed.
+- [Spreadsheet drawings](docs/spreadsheets.md#shapes-and-groups) retain editable
+  polygon, polyline and star paths, including supported joins, caps and signed
+  sharpness. Both converters preserve encoded PNG/JPEG/SVG bytes and native SVG
+  bindings with supported authored raster alternatives. Both map
+  [document properties and complete theme palettes](docs/properties.md).
+
+Strict conversion rejects unsupported content. Lossy conversion reports omissions,
+which can include entire unsupported subtrees. Reference packages and editor
+rendering can differ. The build pins the prerelease .NET 11 RC3 SDK
+`11.0.100-rc.3.26522.148`. See [delivery checks](docs/qualification.md) and
+[reference evidence](docs/conversion-baseline.md).
