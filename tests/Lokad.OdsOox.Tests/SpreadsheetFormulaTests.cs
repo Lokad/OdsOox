@@ -274,6 +274,32 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
+    [Theory]
+    [InlineData("COM.MICROSOFT.IFS([.D6];19)", 1)]
+    [InlineData("COM.MICROSOFT.IFS([.D6];TRUE();TRUE();\"fallback\")", 1)]
+    [InlineData("ERROR.TYPE(COM.MICROSOFT.IFS([.D6];1/0;TRUE();NA()))", 1)]
+    [InlineData("COM.MICROSOFT.IFS([.D6];\"first\";[.D7];FALSE();TRUE();79)", 2)]
+    [InlineData("COM.MICROSOFT.IFS([.D6];19;[.D7];7)", 0)]
+    [InlineData("COM.MICROSOFT.IFS([.D6]+0;19;TRUE();7)", 0)]
+    [InlineData("COM.MICROSOFT.IFS([.D6];[.D7];TRUE();7)", 0)]
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;19;[.D7]=2;7;TRUE();11)", 0)]
+    [InlineData("ERROR.TYPE(COM.MICROSOFT.IFS([.D6];SQRT([.D7]);TRUE();7))", 0)]
+    [InlineData("IF([.D6];TRUE();\"fallback\")", 0)]
+    public async Task IfsCoercesOnlyQualifiedDirectCellPredicates(string source, int coercions)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "5"), "", ReferenceSheets);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Cells(zip).Single().Element(S + "f")!.Value;
+        Assert.Equal(coercions + 1, formula.Split("=\"\",#VALUE!,IF(TRIM(").Length);
+        if (coercions != 0)
+        {
+            Assert.Contains("_xlfn.IFS(IF(ISTEXT(D6),IF(TRIM(D6)=\"\",#VALUE!", formula, StringComparison.Ordinal);
+            Assert.Contains("IF(TRIM(D6)=\"TRUE\",1,IF(TRIM(D6)=\"FALSE\",0,TRIM(D6)*1))),D6)", formula, StringComparison.Ordinal);
+        }
+        await Validate(output);
+    }
+
     [Fact]
     public async Task MathClassifierKeepsThePrimaryErrorSoTheHandlerSelectsItsFallback()
     {

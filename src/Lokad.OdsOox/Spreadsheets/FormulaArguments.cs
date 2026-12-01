@@ -810,8 +810,37 @@ internal sealed partial class OpenFormula
                 && IsNumericOrErrorResult(call.Arguments[5]));
             if (ComposeIfsPredicates(call, first, second, useOrdinal) is { } combined) { return combined; }
         }
+        if (ifs && CompileDirectCellIfs(call) is { } direct) { return direct; }
         // Calc treats an omitted IFS condition as false.
         return FutureCall(name, call.Arguments.Select(argument => argument.Start == argument.End ? "0=1" : Argument(argument)));
+    }
+
+    private string? CompileDirectCellIfs(MappedCall call)
+    {
+        var count = call.Arguments.Count;
+        if (count is not (2 or 4 or 6) || InArrayCalculation()) { return null; }
+        var cellConditionsEnd = count == 2 ? count : count - 2;
+        if (count > 2 && Argument(call.Arguments[^2]) != "TRUE()") { return null; }
+        var arguments = new string[count];
+        for (var index = 0; index < count; index += 2)
+        {
+            var condition = call.Arguments[index];
+            var result = call.Arguments[index + 1];
+            var direct = index < cellConditionsEnd;
+            if (direct && !IsLiveAuthoredCell(condition) || !IsQualifiedClassifierConstant(result)) { return null; }
+            arguments[index] = direct ? CoerceIfsPredicate(Argument(condition)) : "TRUE()";
+            arguments[index + 1] = Argument(result);
+        }
+        var formula = FutureCall("IFS", arguments);
+        return call.PrefixLength + formula.Length <= MaxFormulaLength && FitsNesting(formula) ? formula : null;
+    }
+
+    private static string CoerceIfsPredicate(string cell)
+    {
+        // Preserve the predicate's numeric/logical values, blanks and errors.
+        // Keep the text conversion inside the condition so native IFS retains selection and result types.
+        var text = $"TRIM({cell})";
+        return $"IF(ISTEXT({cell}),IF({text}=\"\",#VALUE!,{CoerceCalcScalarText(text)}),{cell})";
     }
 
     private bool IsNumericOrErrorResult((int Start, int End) argument)

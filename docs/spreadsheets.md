@@ -349,9 +349,12 @@ one cell with a numeric literal of magnitude at least `1E-280` and one arm uses 
 generated scope. This preserves the selected value's type in Calc.
 
 `COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches and
-use the editor's coercion and errors. `IFS` allows 127 pairs and treats an omitted
-condition as false. `SWITCH` allows 126 pairs plus an optional default. Other omissions
-and explicit unreduced ranges require loss permission. With two supported
+use editor coercion. `IFS` allows 127 pairs and treats an omitted condition as
+false. With literal results or supported explicit errors, it coerces text in
+one direct-cell condition, or one or two such conditions followed by a `TRUE()`
+fallback. Empty or unrecognized text yields `#VALUE!`. `SWITCH` allows 126 pairs and
+an optional default. Other omissions and explicit unreduced ranges require
+loss permission. With two supported
 cell-to-number equalities and a `TRUE()` fallback condition, `IFS` shares
 comparison bindings for numeric, Boolean and text literals and supported
 explicit errors. It checks the second condition only when the first is false.
