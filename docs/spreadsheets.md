@@ -304,7 +304,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | [Finance](#finance) | Cash flow, depreciation, schedules and returns |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, FIXED, TEXT, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, OFFSET, CHOOSE, SHEET, SHEETS, AREAS |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, FIXED, DOLLAR, TEXT, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, OFFSET, CHOOSE, SHEET, SHEETS, AREAS |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | DSUM, DCOUNT, DCOUNTA, DAVERAGE, DMIN, DMAX, DPRODUCT, DGET, DVAR, DVARP, DSTDEV, DSTDEVP, COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, LOOKUP, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
@@ -453,9 +453,12 @@ These parsers use Microsoft 365 regex functions in Excel.
 | `NUMBERVALUE` | Editable text and separators. Calc rules cover omitted separators, grouping before the decimal point, XML whitespace and trailing percentages. Excel also uses text functions and can round subnormals to zero, return `#VALUE!` or round large values to 15 significant digits. |
 | `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times. `DATEVALUE` requires the default epoch and applies the two-digit year window to short numeric and month-name dates. `TIMEVALUE` requires default date settings. Local spellings can vary by editor. |
 
-`FIXED` formats an editable scalar with optional grouping. Precision defaults
-to two, floors fractional values and accepts −15 through 15. Separators follow
-the editor locale. Scaling overflow gives `#NUM!` in Excel.
+`FIXED` adds optional grouping and `DOLLAR` adds locale-specific currency.
+Both format editable scalars with precision from −15 through 15. They floor
+fractional precision and default to two places. An explicit empty `DOLLAR`
+precision means zero places. The en-US currency pattern uses a leading minus.
+Excel can return `#NUM!` on scaling overflow and `#VALUE!` for extreme finite
+currency amounts. Currency and separators follow the editor locale.
 
 `TEXT` takes an editable worksheet scalar and a format up to 128 characters.
 `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select among supported literal

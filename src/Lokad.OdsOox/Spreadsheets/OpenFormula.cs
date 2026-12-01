@@ -260,7 +260,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "VALUE" => CompileValue(call),
                         _ when IsSignedRadixFunction(call.Name) => CompileSignedRadix(call),
                         "CLEAN" => CompileClean(call),
-                        "FIXED" => CompileFixed(call),
+                        "DOLLAR" or "FIXED" => CompileDecimalFormat(call),
                         "TEXT" => CompileTextPicture(call),
                         "NUMBERVALUE" => CompileNumberValue(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
@@ -608,7 +608,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
                     && (InLetComposition() || HasPowerSyntax() || HasNumeralSyntax() || (hasTextNumberSyntax ??= source.Contains("NUMBERVALUE", StringComparison.OrdinalIgnoreCase)
                             || source.Contains("DATEVALUE", StringComparison.OrdinalIgnoreCase) || source.Contains("TIMEVALUE", StringComparison.OrdinalIgnoreCase)
-                            || HasFunctionSyntax(source, "FIXED(") || HasFunctionSyntax(source, "TEXT("))
+                            || HasFunctionSyntax(source, "DOLLAR(") || HasFunctionSyntax(source, "FIXED(") || HasFunctionSyntax(source, "TEXT("))
                         || (hasErrorOrFisherSyntax ??= HasFunctionSyntax(source, "ERF(") || HasFunctionSyntax(source, "ERFC(")
                             || HasFunctionSyntax(source, "COM.MICROSOFT.ERF.PRECISE(") || HasFunctionSyntax(source, "COM.MICROSOFT.ERFC.PRECISE(")
                             || HasFunctionSyntax(source, "FISHER(") || HasFunctionSyntax(source, "FISHERINV("))
@@ -1259,7 +1259,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
         || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name)
         || IsQuotientFunction(name) || IsDirectedRounding(name) || IsScalarFinance(name);
-    private static bool IsMappedTextFunction(string name) => name is "CHAR" or "CODE" or "CLEAN" or "FIXED" or "TEXT" or "UNICHAR" or "NUMBERVALUE";
+    private static bool IsMappedTextFunction(string name) => name is "CHAR" or "CODE" or "CLEAN" or "DOLLAR" or "FIXED" or "TEXT" or "UNICHAR" or "NUMBERVALUE";
     private static bool IsMappedScalarFunction(string name) => IsMappedTextFunction(name) || IsMappedScalarMath(name);
     private string? ScalarFunctionRequirement(bool allowCombinatorialArrays)
     {

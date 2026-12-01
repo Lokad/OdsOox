@@ -268,6 +268,10 @@ internal sealed partial class OpenFormula
                 if (lengths.All(static length => length is not null)) { splitTextBound = lengths.Max(); }
             }
         }
+        var currencyBranch = call.Name is "IF" or "IFERROR" or "IFNA"
+            && call.GeneratedLet is { } program && program.Declarations.Any(static binding => binding.Name.StartsWith(CurrencyFormatBindingPrefix, StringComparison.Ordinal))
+            && (call.Name != "IF" || call.Arguments.Count == 3)
+            && call.Arguments.Skip(call.Name == "IF" ? 1 : 0).All(IsTextChoice);
         ReplaceTail(call.Opening, expression, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || IsDistributionFunction(call.Name) || IsChiSquareTest(call.Name) || IsZTest(call.Name)
             || ComposesNativeArguments(call.Name) || IsReferenceQuery(call.Name)
@@ -279,8 +283,8 @@ internal sealed partial class OpenFormula
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"
                 or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE" or "MDETERM",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
-        var returnsText = call.Name is "CHAR" or "FIXED" or "TEXT" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter or LibreOfficeRegex
-            || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal) || delimiterBranchText
+        var returnsText = call.Name is "CHAR" or "DOLLAR" or "FIXED" or "TEXT" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter or LibreOfficeRegex
+            || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal) || delimiterBranchText || currencyBranch
             || call.GeneratedLet is not null && IsNativeTextProducer(call.Name);
         var returnsLogical = typeOperand && IsLogicalFunction(call.Name);
         var matrixValue = call.Name switch
@@ -322,6 +326,12 @@ internal sealed partial class OpenFormula
         }
         if (cashFlowSelection is not null)
         { tokens[^1] = tokens[^1] with { CashFlowSelection = cashFlowSelection }; }
+
+        bool IsTextChoice((int Start, int End) argument)
+        {
+            var (first, last) = Unwrap(argument);
+            return last == first + 1 && (tokens[first].ReturnsText || tokens[first].Text.StartsWith('"'));
+        }
     }
 
     private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));
