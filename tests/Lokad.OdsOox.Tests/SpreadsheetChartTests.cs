@@ -1,11 +1,15 @@
 using System.IO.Compression;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetChartFixture() : SemanticFeatureFixture("live-column-charts.ods.xml",
-    "features/live-column-charts-expectations.json", ["content", "bindings", "layout"]) { }
+    Expectations, ["content", "bindings", "layout"])
+{
+    internal const string Expectations = "features/live-column-charts-expectations.json";
+}
 
 public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : IClassFixture<SpreadsheetChartFixture>
 {
@@ -126,6 +130,74 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
         var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("equally sized worksheet series in one direction", failure.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HierarchyIntentsDistinguishLiveCategoryBindingFromAxisDisplay()
+    {
+        using var source = await WithCategoryHierarchyAsync("A2:B4", "B2:B4", "C2:C4");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        var fixturePath = Path.Combine(AppContext.BaseDirectory, "fixtures", SpreadsheetChartFixture.Expectations);
+        var manifest = Assert.IsType<JsonObject>(JsonNode.Parse(await File.ReadAllTextAsync(fixturePath)));
+        var expectations = Assert.IsType<JsonObject>(manifest["spreadsheets"]);
+        var binding = Assert.IsType<JsonObject>(Assert.Single(Assert.IsType<JsonArray>(expectations["bindings"]?["chartBindings"])));
+        foreach (var item in Assert.IsType<JsonArray>(binding["series"]))
+        {
+            var series = Assert.IsType<JsonObject>(item);
+            series["categories"] = "'Chart data'!$A$2:$B$4";
+            series["hierarchicalCategories"] = true;
+        }
+        var layout = Assert.IsType<JsonObject>(Assert.Single(Assert.IsType<JsonArray>(expectations["layout"]?["chartLayout"])));
+        layout["xHierarchicalLabels"] = true;
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
+        var expected = Path.ChangeExtension(path, ".json");
+        var damaged = Path.ChangeExtension(path, ".damaged.xlsx");
+        try
+        {
+            await File.WriteAllBytesAsync(path, output.ToArray());
+            await File.WriteAllTextAsync(expected, manifest.ToJsonString());
+            Assert.Empty(TargetValidation.Validate(path));
+            foreach (var original in new[] { "content", "bindings", "layout" })
+            { Assert.Empty(ContentExpectations.Check(path, expected, original)); }
+            foreach (var mutation in new[] { "formula", "reference-kind", "missing-flag", "disabled-flag", "disconnected-flag" })
+            {
+                File.Copy(path, damaged, overwrite: true);
+                var bindingChanged = mutation is "formula" or "reference-kind";
+                NativeDocumentMutation.CheckSpreadsheetChartMutation(damaged, expected, "xl/charts/chart1.xml",
+                    chart => Mutate(chart, mutation), bindingChanged ? "bindings" : "layout", bindingChanged
+                        ? "The live chart categories reference differs." : "The live chart X axis label hierarchy differs.");
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(expected);
+            File.Delete(damaged);
+        }
+
+        static void Mutate(XDocument chart, string mutation)
+        {
+            if (mutation == "formula")
+            {
+                chart.Descendants(C + "multiLvlStrRef").First().SetElementValue(C + "f", "'Chart data'!$B$2:$C$4");
+                return;
+            }
+            if (mutation == "reference-kind")
+            {
+                chart.Descendants(C + "multiLvlStrRef").First().Name = C + "strRef";
+                return;
+            }
+            var axis = Assert.Single(chart.Descendants(C + "catAx"));
+            var flag = Assert.Single(axis.Elements(C + "noMultiLvlLbl"));
+            if (mutation == "disabled-flag") { flag.SetAttributeValue("val", "1"); return; }
+            if (mutation == "disconnected-flag")
+            {
+                var decoy = new XElement(axis);
+                Assert.Single(decoy.Elements(C + "axId")).SetAttributeValue("val", "3");
+                axis.AddBeforeSelf(decoy);
+            }
+            flag.Remove();
+        }
     }
 
     private static Task<MemoryStream> WithCategoryHierarchyAsync(string categories, string first, string second) => AlterAsync(zip =>

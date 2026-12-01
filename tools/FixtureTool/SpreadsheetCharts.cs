@@ -65,7 +65,9 @@ internal static class SpreadsheetCharts
                     }
                     else
                     {
-                        Binding("cat", "strRef", "categories");
+                        var hierarchy = expectedSeries.TryGetProperty("hierarchicalCategories", out var hierarchyIntent)
+                            && hierarchyIntent.GetBoolean();
+                        Binding("cat", hierarchy ? "multiLvlStrRef" : "strRef", "categories");
                         Binding("val", "numRef", "values");
                     }
                     if (expectedSeries.TryGetProperty("sizes", out _)) { Binding("bubbleSize", "numRef", "sizes"); }
@@ -103,9 +105,10 @@ internal static class SpreadsheetCharts
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "l")
                     : plot?.Element(c + "valAx");
                 var grouping = spec.TryGetProperty("grouping", out var expectedGrouping) ? expectedGrouping.GetString() : null;
+                var checkHierarchy = spec.TryGetProperty("xHierarchicalLabels", out var hierarchyIntent);
                 var firstAxis = numericX
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "b")
-                    : plot?.Element(c + "catAx");
+                    : checkHierarchy ? BoundCategoryAxis() : plot?.Element(c + "catAx");
                 var layoutMatches = kind switch
                 {
                     "bar" or "column" => BarLayoutMatches(kind == "bar"),
@@ -133,6 +136,14 @@ internal static class SpreadsheetCharts
                 Require(TitleMatches(verticalAxis?.Element(c + "title"), "yTitle"), "The chart Y axis title differs.");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
+                if (checkHierarchy)
+                {
+                    var expectedFlag = hierarchyIntent.GetBoolean();
+                    Require(firstAxis?.Name == c + "catAx" && (expectedFlag
+                        ? Value(firstAxis, "noMultiLvlLbl") is "0" or "false"
+                        : Value(firstAxis, "noMultiLvlLbl") is "1" or "true"),
+                        "The live chart X axis label hierarchy differs.");
+                }
                 Require(SeriesPaintMatches(), "The chart series paint differs.");
                 if (combo || kind is "line" or "scatter" || radar && spec.GetProperty("radarStyle").GetString() == "marker")
                 { Require(MarkersMatch(combo ? plots.Skip(1) : plots), "The chart markers differ."); }
@@ -513,15 +524,21 @@ internal static class SpreadsheetCharts
                     var group = spec.TryGetProperty("grouping", out var grouping) ? grouping.GetString() : "clustered";
                     var desiredOverlap = spec.TryGetProperty("overlap", out var overlap) ? overlap.GetInt32() : group == "clustered" ? 0 : 100;
                     var desiredGap = spec.TryGetProperty("gapWidth", out var gap) ? gap.GetInt32() : 100;
-                    var category = plot?.Element(c + "catAx");
                     return nativePlot.Name == c + "barChart" && Value(nativePlot, "barDir") == (horizontal ? "bar" : "col")
                         && Value(nativePlot, "grouping") == group
                         && nativePlot.Elements(c + "ser").All(series => Value(series, "invertIfNegative") == "0")
                         && ((int?)nativePlot.Element(c + "overlap")?.Attribute("val") ?? 0) == desiredOverlap
                         && ((int?)nativePlot.Element(c + "gapWidth")?.Attribute("val") ?? 150) == desiredGap
-                        && Value(category, "axPos") == (horizontal ? "l" : "b")
+                        && Value(firstAxis, "axPos") == (horizontal ? "l" : "b")
                         && Value(verticalAxis, "axPos") == (horizontal ? "b" : "l")
-                        && Value(verticalAxis, "crossBetween") == "between" && AxesMatch(nativePlot, category, verticalAxis);
+                        && Value(verticalAxis, "crossBetween") == "between" && AxesMatch(nativePlot, firstAxis, verticalAxis);
+                }
+                XElement? BoundCategoryAxis()
+                {
+                    var activeIds = nativePlot.Elements(c + "axId").Select(id => (uint?)id.Attribute("val")).ToHashSet();
+                    var matching = plot?.Elements(c + "catAx")
+                        .Where(axis => (uint?)axis.Element(c + "axId")?.Attribute("val") is { } id && activeIds.Contains(id)).ToArray();
+                    return matching is [var axis] ? axis : null;
                 }
                 bool CircularLayoutMatches(string nativeName) => nativePlot.Name == c + nativeName && Value(nativePlot, "varyColors") == "1"
                     && Value(nativePlot, "firstSliceAng") == spec.GetProperty("firstSliceAngle").GetString()
