@@ -71,6 +71,7 @@ internal static class XlsxChartWriter
         var circular = chart.IsCircular;
         var horizontal = chart.Bar.Horizontal;
         var categories = chart.Categories is { } range ? Formula(range) : null;
+        var hierarchicalCategories = chart.Categories is { IsRectangle: true };
         var reverseRings = chart.Kind == SpreadsheetChartKind.Doughnut && chart.XAxis.Reversed;
         await WritePlotAsync(chart.Kind, 0, chart.LineSeriesStart ?? chart.Series.Count, false).ConfigureAwait(false);
         var primaryLineEnd = chart.SecondaryAxis?.FirstLineSeries ?? chart.Series.Count;
@@ -205,7 +206,10 @@ internal static class XlsxChartWriter
                 }
                 else
                 {
-                    if (categories is not null) { await ReferenceAsync("cat", "strRef", categories).ConfigureAwait(false); }
+                    if (categories is not null)
+                    {
+                        await ReferenceAsync("cat", hierarchicalCategories ? "multiLvlStrRef" : "strRef", categories).ConfigureAwait(false);
+                    }
                     await ReferenceAsync("val", "numRef", Formula(series.Values)).ConfigureAwait(false);
                 }
                 if (line || scatter) { await Value("smooth", chart.Smooth ? "1" : "0").ConfigureAwait(false); }
@@ -463,6 +467,8 @@ internal static class XlsxChartWriter
             if (!numericX && kind == "valAx") { await Value("crossBetween", line || area || radar ? "midCat" : "between").ConfigureAwait(false); }
             if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
             if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
+            // Excel otherwise saves a hierarchical reference with its labels flattened.
+            if (kind == "catAx" && hierarchicalCategories) { await Value("noMultiLvlLbl", "0").ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
 

@@ -7,6 +7,7 @@ namespace Lokad.OdsOox;
 internal readonly record struct ChartRange(string Sheet, OdfCellReference First, OdfCellReference Last)
 {
     public int Count => Math.Max(Last.Row - First.Row, Last.Column - First.Column) + 1;
+    public bool IsRectangle => First.Row != Last.Row && First.Column != Last.Column;
 
     public bool RefersToSameCells(ChartRange other)
         => string.Equals(Sheet, other.Sheet, StringComparison.OrdinalIgnoreCase)
@@ -868,7 +869,21 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { context.Unsupported("A bubble chart's separate category labels are omitted. The chart uses its numeric X ranges."); }
             categories = null;
         }
-        if ((bars || radar) && (categories is not { } data || series.Any(value => value.Values.Count != data.Count)))
+        if (categories is { IsRectangle: true } hierarchy)
+        {
+            // The value vectors determine which dimension supplies the points, including a square range.
+            var firstValues = series[0].Values;
+            var columnSource = firstValues.First.Column == firstValues.Last.Column;
+            var points = columnSource ? hierarchy.Last.Row - hierarchy.First.Row + 1
+                : hierarchy.Last.Column - hierarchy.First.Column + 1;
+            if (lineSeriesStart.HasValue || series.Any(value => value.Values.Count != points
+                || (value.Values.First.Column == value.Values.Last.Column) != columnSource))
+            {
+                context.Unsupported("Hierarchical categories require a bar or column plot with equally sized worksheet series in one direction. The chart is omitted.");
+                return null;
+            }
+        }
+        else if ((bars || radar) && (categories is not { } data || series.Any(value => value.Values.Count != data.Count)))
         {
             context.Unsupported(radar
                 ? "A radar chart requires one category range and equally sized worksheet series. The chart is omitted."
@@ -1404,7 +1419,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                             await OmitAsync(xml, "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
                             return;
                         }
-                        axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet);
+                        axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet, allowRectangle: bars);
                         xml.CheckAttributes((Table, "cell-range-address"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart categories must be a worksheet range.")).ConfigureAwait(false);
                     }
@@ -1655,7 +1670,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
     }
 
-    private ChartRange? Range(string? source, string sheet)
+    private ChartRange? Range(string? source, string sheet) => Range(source, sheet, allowRectangle: false);
+
+    private ChartRange? Range(string? source, string sheet, bool allowRectangle)
     {
         if (string.IsNullOrWhiteSpace(source)) { return null; }
         Grow(checked(192 + source.Length * 8L));
@@ -1677,7 +1694,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var lastSheet = firstSheet;
         var last = separator < 0 ? first : OdfCellAddress.ReadQualifiedReference(text[(separator + 1)..], firstSheet, context, out lastSheet);
         if (first is not { } a || last is not { } b || !string.Equals(firstSheet, lastSheet, StringComparison.OrdinalIgnoreCase)
-            || a.Row > b.Row || a.Column > b.Column || a.Row != b.Row && a.Column != b.Column
+            || a.Row > b.Row || a.Column > b.Column || !allowRectangle && a.Row != b.Row && a.Column != b.Column
             || firstSheet.Length > 31 || firstSheet.AsSpan().IndexOfAny("[]:*?/\\") >= 0)
         { return null; }
         Admit(checked(192 + firstSheet.Length * 8L));

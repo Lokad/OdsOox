@@ -1244,7 +1244,9 @@ which the workbook application property preserves. Other chart metadata requires
   precedence and uses a percent scale. The local value-axis style sets a gap of 0–500% and
   overlap from −100% to 100% of a bar width. The gap defaults to 100%. Out-of-range spacing requires
   loss permission. Gaps represent blanks. Bars use light blue fills and black outlines by default
-  and retain series paint for negative values.
+  and retain series paint for negative values. Rectangular category ranges keep editable label
+  levels. Each worksheet value series must use the same direction and match the point count
+  along that direction.
 - **Areas** use categories at tick marks. Overlapping, stacked and percentage plots keep solid
   fills and outlines. Blanks default to zero. Overlapping areas also accept gaps. Rotated plots,
   gaps in stacks and connecting across blanks require loss permission.
@@ -1257,8 +1259,8 @@ which the workbook application property preserves. Other chart metadata requires
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns
   followed by ordinary lines. Series can name the primary value axis. Later lines can use a
   second value axis with its own scaling, ticks, title and format. Its hidden category axis shares
-  the primary categories and direction. Horizontal, percentage-stacked and interleaved combinations
-  require loss permission and omit the chart.
+  the primary categories and direction. Hierarchical categories, horizontal plots, percentage
+  stacks and interleaved combinations require loss permission and omit the chart.
 - **Radar** requires categories and equally sized values. Solid outlines, filled-radar paint
   and opacity, and marker and point overrides survive. Category and value directions are
   independent. Blanks follow the gap, zero or span policy. Stacks and axis titles require loss permission.

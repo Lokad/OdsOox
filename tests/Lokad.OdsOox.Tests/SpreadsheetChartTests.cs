@@ -90,6 +90,55 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
     }
 
     [Theory]
+    [InlineData("A2:B4", "C2:C4", "'Chart data'!$A$2:$B$4")]
+    [InlineData("A2:C3", "A4:C4", "'Chart data'!$A$2:$C$3")]
+    [InlineData("A2:B3", "C2:C3", "'Chart data'!$A$2:$B$3")]
+    [InlineData("A2:B3", "A4:B4", "'Chart data'!$A$2:$B$3")]
+    [InlineData("A2:C3", "D2:D3", "'Chart data'!$A$2:$C$3")]
+    public async Task CategoryHierarchyUsesTheValueVectorOrientation(string categories, string values, string expected)
+    {
+        using var source = await WithCategoryHierarchyAsync(categories, values, values);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var binding = chart.Descendants(C + "cat").ToArray();
+        Assert.Equal(2, binding.Length);
+        Assert.All(binding, category =>
+        {
+            var reference = Assert.Single(category.Elements());
+            Assert.Equal(C + "multiLvlStrRef", reference.Name);
+            Assert.Equal(expected, (string?)reference.Element(C + "f"));
+        });
+        Assert.Equal("0", (string?)Assert.Single(chart.Descendants(C + "noMultiLvlLbl")).Attribute("val"));
+        var series = chart.Descendants(C + "val").ToArray();
+        Assert.Equal(2, series.Length);
+        Assert.All(series, value =>
+            Assert.NotNull(value.Element(C + "numRef")?.Element(C + "f")));
+    }
+
+    [Theory]
+    [InlineData("C2:C4", "A2:C2")]
+    [InlineData("C2:C3", "D2:D3")]
+    public async Task CategoryHierarchyRejectsInconsistentSeriesGeometry(string first, string second)
+    {
+        using var source = await WithCategoryHierarchyAsync("A2:B4", first, second);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("equally sized worksheet series in one direction", failure.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    private static Task<MemoryStream> WithCategoryHierarchyAsync(string categories, string first, string second) => AlterAsync(zip =>
+    {
+        var chart = SpreadsheetConversionTests.ReadXml(zip, Embedded);
+        chart.Descendants(OdfChart + "categories").Single().SetAttributeValue(Table + "cell-range-address", "'Chart data'." + categories);
+        var series = chart.Descendants(OdfChart + "series").ToArray();
+        series[0].SetAttributeValue(OdfChart + "values-cell-range-address", "'Chart data'." + first);
+        series[1].SetAttributeValue(OdfChart + "values-cell-range-address", "'Chart data'." + second);
+        Write(zip, Embedded, chart);
+    });
+
+    [Theory]
     [InlineData("missing-sheet", ConversionFailure.InvalidInput)]
     [InlineData("missing-part", ConversionFailure.InvalidInput)]
     [InlineData("mismatched-count", ConversionFailure.UnsupportedContent)]
