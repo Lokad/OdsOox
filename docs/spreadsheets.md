@@ -782,7 +782,10 @@ underflow in Calc.
 at zero. Editor precision, coercion and domain errors apply.
 
 `POWER` and `^` keep grouping, use Calc’s scalar coercion and apply `LET` as
-needed. Zero to the power zero gives one. Negative bases accept integer
+needed. A formula with one retained scalar power operation parses text in
+Calc’s calculation locale and keeps Excel’s existing coercion. The original
+coercion applies if the locale branch would exceed XLSX formula limits.
+Zero to the power zero gives one. Negative bases accept integer
 exponents and approximate reciprocals of odd integers. Calc’s native range
 behavior can vary by platform and formula grouping. Excel gives `#NUM!`
 when powers of nonzero bases and exponents underflow its normal range.

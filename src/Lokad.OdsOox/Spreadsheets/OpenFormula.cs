@@ -103,6 +103,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         (ComposedSwitch? Candidate, bool Seen) composedSwitch = default;
+        (PowerTextSite? Candidate, bool Seen) powerText = default;
         (string? Parent, ComposedSwitch? Candidate) composedMappedSwitch = default;
         (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingMappedSwitch = default;
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
@@ -149,7 +150,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var frame = frames[^1];
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
                 if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, source.AsSpan(position))) { return Unsupported(MissingWorksheetOperator); }
-                ReducePower(frame, ref callSequence);
+                ReducePower(frame, ref callSequence, ref powerText);
                 ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
                 frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
@@ -240,7 +241,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsChiSquareTest(call.Name) => CompileChiSquareTest(call),
                         _ when IsZTest(call.Name) => CompileZTest(call),
                         "MOD" => CompileModulo(call),
-                        "POWER" => CompilePower(call, ref mappedSwitch),
+                        "POWER" => CompilePower(call, ref mappedSwitch, ref powerText),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
                         _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call, source.AsSpan(position + 1)),
                         _ when IsStepComparison(call.Name) => CompileStepComparison(call),
@@ -409,7 +410,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var frame = frames[^1];
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
                 if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, source.AsSpan(position))) { return Unsupported(MissingWorksheetOperator); }
-                ReducePower(frame, ref callSequence);
+                ReducePower(frame, ref callSequence, ref powerText);
                 ReduceScalarComparison(frame, wholeFormula: false);
                 frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
@@ -444,7 +445,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (!operand)
                     {
                         if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, default)) { return Unsupported(MissingWorksheetOperator); }
-                        ReducePower(frame, ref callSequence);
+                        ReducePower(frame, ref callSequence, ref powerText);
                     }
                     // A second caret closes the preceding power. The other binary
                     // arithmetic, concatenation and comparison operators start a new term.
@@ -894,7 +895,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (filtersPossibleBlanks)
         { context.Unsupported("FILTER can return blank cells from its data or fallback. The live target formula represents these as empty text."); }
         if (hasSavedReferenceError) { RewriteSavedReferenceArgument(frames[0]); }
-        ReducePower(frames[0], ref callSequence);
+        ReducePower(frames[0], ref callSequence, ref powerText);
         ReduceScalarComparison(frames[0], wholeFormula: true);
         // Keep existing direct selection ahead of mapped IF, then mapped POWER.
         var switchSite = composedSwitch.Seen ? composedSwitch.Candidate : composedMappedSwitch.Candidate;
@@ -902,18 +903,21 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (deferredIndexCharacters > 0 && (characters > MaxFormulaLength || tokens.Exists(static token => token is { IndexComparison: not null, Text.Length: 0 }))
             && ComposeIndexComparisons(out var indexArray) is { } indexFormula)
-        { return Complete(new(indexFormula, recalculate, WritesArrayFormula || indexArray) { WorksheetFeatures = worksheetFeatures }, null, -1); }
+        { return Complete(new(indexFormula, recalculate, WritesArrayFormula || indexArray) { WorksheetFeatures = worksheetFeatures }, null, -1, -1); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
-        { return Complete(new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons) { WorksheetFeatures = worksheetFeatures }, null, -1); }
+        { return Complete(new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons) { WorksheetFeatures = worksheetFeatures }, null, -1, -1); }
         if (characters > MaxFormulaLength && deferredDateValueCharacters == 0)
         { Limit("A formula exceeds the XLSX 8192-character bound."); }
         if (usesGeneratedText) { ComposeTextConcatenation(0); }
         var output = new StringBuilder(characters);
         var switchOffset = -1;
+        var powerOffset = -1;
         foreach (var token in tokens)
         {
             if (switchSite is { } site && ReferenceEquals(token.Text, site.Carrier))
             { switchOffset = switchOffset == -1 ? output.Length + (token.Before ? 1 : 0) + site.Offset : -2; }
+            if (powerText.Candidate is { } power && ReferenceEquals(token.Text, power.Carrier))
+            { powerOffset = powerOffset == -1 ? output.Length + (token.Before ? 1 : 0) : -2; }
             AppendToken(output, token);
         }
         var assembled = output.ToString();
@@ -940,9 +944,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         {
             UsesNumberCodePoints = usesNumberCodePoints,
             WorksheetFeatures = worksheetFeatures
-        }, assembled, switchOffset);
+        }, assembled, switchOffset, powerOffset);
 
-        CellFormula? Complete(CellFormula converted, string? assembled, int switchOffset)
+        CellFormula? Complete(CellFormula converted, string? assembled, int switchOffset, int powerOffset)
         {
             if (authoredArray) { converted = converted with { Expression = PreserveReferenceArrayResult(converted.Expression) }; }
             if (LegacyLookupDisplay((0, tokens.Count)) is { } lookup)
@@ -967,18 +971,28 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 CheckNesting(expression, "reference error", 0);
                 converted = converted with { Expression = expression };
             }
-            // The token offset is only valid if assembly survived every final rewrite.
-            if (switchOffset >= 0 && !converted.Array && ReferenceEquals(converted.Expression, assembled)
-                && switchSite is { } site)
+            // The token offsets are valid only if assembly survived every final rewrite.
+            if (!converted.Array && ReferenceEquals(converted.Expression, assembled))
             {
-                var replacement = RenderTypedSwitch(site.Arguments);
-                var translated = converted.Expression.AsSpan();
-                if (translated.Length - site.Length + replacement.Length <= MaxFormulaLength)
+                var switchGrowth = 0;
+                if (switchOffset >= 0 && switchSite is { } site)
                 {
-                    var candidate = string.Concat(translated[..switchOffset], replacement,
-                        translated[(switchOffset + site.Length)..]);
-                    if (FitsNesting(candidate, 0)) { converted = converted with { Expression = candidate }; }
+                    var replacement = RenderTypedSwitch(site.Arguments);
+                    var translated = converted.Expression.AsSpan();
+                    if (translated.Length - site.Length + replacement.Length <= MaxFormulaLength)
+                    {
+                        var candidate = string.Concat(translated[..switchOffset], replacement,
+                            translated[(switchOffset + site.Length)..]);
+                        if (FitsNesting(candidate, 0))
+                        {
+                            converted = converted with { Expression = candidate };
+                            switchGrowth = replacement.Length - site.Length;
+                        }
+                    }
                 }
+                if (powerOffset >= 0 && powerText.Candidate is { } power
+                    && RenderPowerTextSite(converted.Expression, power, powerOffset, switchOffset, switchGrowth) is { } projected)
+                { converted = converted with { Expression = projected }; }
             }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
             return converted;

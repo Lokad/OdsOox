@@ -552,7 +552,7 @@ public sealed class SpreadsheetFormulaTests
     public async Task PowerChecksTheFullTypedSwitchLength()
     {
         var source = $"POWER({AuthoredNumericSwitch};2)";
-        var core = await ReadSwitchFormula(source);
+        var core = WithoutPowerLocaleBranch(await ReadSwitchFormula(source), "b");
         Assert.Contains(TypedNumericSwitch, core, StringComparison.Ordinal);
         foreach (var limit in new[] { 8192, 8193 })
         {
@@ -562,6 +562,61 @@ public sealed class SpreadsheetFormulaTests
             var expected = limit == 8192 ? core : core.Replace(TypedNumericSwitch, NativeNumericSwitch, StringComparison.Ordinal);
             Assert.Equal(expected + tail, formula);
         }
+    }
+
+    [Theory]
+    [InlineData("POWER([.D6];2)", "b")]
+    [InlineData("POWER(2;[.D6])", "e")]
+    [InlineData("[.D6]^2", "b")]
+    [InlineData("2^[.D6]", "e")]
+    public async Task ScalarPowerAndCaretKeepTheOriginalExcelTextCoercion(string source, string operand)
+    {
+        var formula = await ReadSwitchFormula(source);
+        var (original, branch) = PowerCoercionArms(operand);
+        Assert.Contains(branch, formula, StringComparison.Ordinal);
+        Assert.Equal(2, formula.Split(original, StringSplitOptions.None).Length);
+    }
+
+    [Fact]
+    public async Task ScalarPowerTextCoercionUsesTheCompletedLengthBeforeEmission()
+    {
+        const string source = "POWER(2;[.D6])";
+        var core = await ReadSwitchFormula(source);
+        var original = WithoutPowerLocaleBranch(core, "e");
+        foreach (var targetLength in new[] { 8192, 8193 })
+        {
+            var padding = targetLength - core.Length;
+            var tail = string.Concat(Enumerable.Repeat("+1", padding / 2 - padding % 2)) + (padding % 2 == 0 ? "" : "+10");
+            Assert.Equal((targetLength == 8192 ? core : original) + tail, await ReadSwitchFormula(source + tail));
+        }
+    }
+
+    [Theory]
+    [InlineData("POWER([.D6];2)+POWER([.D7];2)")]
+    [InlineData("POWER(POWER([.D6];2);2)")]
+    public async Task ScalarPowerTextCoercionKeepsMultipleRenderingsNative(string source)
+    {
+        var formula = await ReadSwitchFormula(source);
+        var (original, branch) = PowerCoercionArms("b");
+        Assert.Contains(original, formula, StringComparison.Ordinal);
+        Assert.DoesNotContain(branch, formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+    }
+
+    private static string WithoutPowerLocaleBranch(string formula, string operand)
+    {
+        var (original, branch) = PowerCoercionArms(operand);
+        Assert.Contains(branch, formula, StringComparison.Ordinal);
+        return formula.Replace(branch, original, StringComparison.Ordinal);
+    }
+
+    private static (string Original, string Branch) PowerCoercionArms(string operand)
+    {
+        var raw = "_xlpm.pw0." + operand + "raw";
+        var parsed = "_xlpm.pw0." + operand + "txt";
+        const string guard = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
+        var original = $"IF({parsed}=\"TRUE\",1,IF({parsed}=\"FALSE\",0,{parsed}*1))";
+        return (original, $"IF(IF(ISTEXT({raw}),{guard},FALSE()),{raw}*1,{original})");
     }
 
     [Fact]

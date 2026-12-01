@@ -7,6 +7,16 @@ internal sealed partial class OpenFormula
     private const string PermutationProductBindingPrefix = "_xlpm.v";
     private const string ExtraPermutationProductBindingPrefix = "_xlpm.z";
 
+    private readonly record struct PowerTextOperand(int Offset, string Original, string Replacement)
+    {
+        public int Growth => Replacement.Length - Original.Length;
+    }
+
+    private readonly record struct PowerTextSite(string Carrier, PowerTextOperand First, PowerTextOperand? Second)
+    {
+        public int Growth => First.Growth + (Second?.Growth ?? 0);
+    }
+
     private static bool IsArithmeticBinding(LetDeclaration declaration) => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(ArabicBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(DecimalBindingPrefix, StringComparison.Ordinal)
@@ -62,7 +72,7 @@ internal sealed partial class OpenFormula
                 || validationDateExpression && program.Declarations.Any(IsSharedDateValueBinding))
             ? RenderCombinedScope(program, prefixLength, name) ?? expression : expression;
 
-    private void ReducePower(Frame frame, ref int callSequence)
+    private void ReducePower(Frame frame, ref int callSequence, ref (PowerTextSite? Candidate, bool Seen) powerText)
     {
         if (frame.Power < 0) { return; }
         var start = frame.TermStart < 0 ? frame.Start : frame.TermStart;
@@ -89,11 +99,11 @@ internal sealed partial class OpenFormula
         }
         var scalar = !InArrayCalculation() && IsScalarArithmetic(call.Arguments[0]) && IsScalarArithmetic(call.Arguments[1]);
         ComposedSwitch? switchSite = null;
-        ReplaceMapped(call, CompileScalarPower(call, ref switchSite));
+        ReplaceMapped(call, CompileScalarPower(call, ref switchSite, ref powerText));
         if (scalar) { tokens[^1] = tokens[^1] with { ScalarPower = true }; }
     }
 
-    private string CompilePower(MappedCall call, ref ComposedSwitch? switchSite)
+    private string CompilePower(MappedCall call, ref ComposedSwitch? switchSite, ref (PowerTextSite? Candidate, bool Seen) powerText)
     {
         if (call.Arguments.Count != 2) { Invalid(); }
         if (IsMatrixPower(call))
@@ -103,10 +113,10 @@ internal sealed partial class OpenFormula
             return InLetComposition() ? CompileComposedNative(call, call.Name, native) : native;
         }
         if (TryNativePower(call, out _)) { return NativeCall(call.Name, call.Arguments.Select(TokenText)); }
-        return CompileScalarPower(call, ref switchSite);
+        return CompileScalarPower(call, ref switchSite, ref powerText);
     }
 
-    private string CompileScalarPower(MappedCall call, ref ComposedSwitch? switchSite)
+    private string CompileScalarPower(MappedCall call, ref ComposedSwitch? switchSite, ref (PowerTextSite? Candidate, bool Seen) powerText)
     {
         // Number the bindings even at the root, where another caret can consume this term.
         var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
@@ -133,7 +143,65 @@ internal sealed partial class OpenFormula
         }
         else { expression = scope.Finish(call, result); }
         CheckNesting(expression, call.Name);
+        if ((!powerText.Seen || powerText.Candidate is not null)
+            && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
+            && (basis.Raw is not null || exponent.Raw is not null)
+            && ReadPowerTextSite(expression, call.GeneratedLet, scope.Prefix) is { } textSite)
+        { powerText = (powerText.Seen ? null : textSite, true); }
         return expression;
+    }
+
+    private static PowerTextSite? ReadPowerTextSite(string expression, LetProgram? program, string prefix)
+    {
+        // The declarations are the exact chosen LET rendering. A split scope
+        // and any later structural rewrite keep the original coercion.
+        if (program is null || program.Declarations.Count > MaxLetBindings) { return null; }
+        var basis = prefix + "bval";
+        var exponent = prefix + "eval";
+        PowerTextOperand? first = null;
+        PowerTextOperand? second = null;
+        var offset = LetOpen.Length;
+        foreach (var declaration in program.Declarations)
+        {
+            offset += declaration.Name.Length + 1;
+            if (declaration.Name == basis || declaration.Name == exponent)
+            {
+                var stem = declaration.Name[..^3];
+                var raw = stem + "raw";
+                var original = CoerceCalcScalarText(stem + "txt");
+                var exact = declaration.Value.IndexOf(original, StringComparison.Ordinal);
+                if (exact >= 0)
+                {
+                    var replacement = $"IF(IF(ISTEXT({raw}),{CalcRegexAvailable},FALSE()),{raw}*1,{original})";
+                    var operand = new PowerTextOperand(offset + exact, original, replacement);
+                    if (first is null) { first = operand; }
+                    else { second = operand; }
+                }
+            }
+            offset += declaration.Value.Length + 1;
+        }
+        return first is { } site ? new(expression, site, second) : null;
+    }
+
+    private string? RenderPowerTextSite(string expression, PowerTextSite site, int offset, int switchOffset, int switchGrowth)
+    {
+        if (expression.Length > MaxFormulaLength - site.Growth) { return null; }
+        var output = new System.Text.StringBuilder(expression.Length + site.Growth);
+        var previous = 0;
+        if (!Append(site.First) || site.Second is { } second && !Append(second)) { return null; }
+        var candidate = output.Append(expression.AsSpan(previous)).ToString();
+        return FitsNesting(candidate, 0) ? candidate : null;
+
+        bool Append(PowerTextOperand site)
+        {
+            var start = offset + site.Offset;
+            if (switchOffset < start) { start += switchGrowth; }
+            if (start < previous || start > expression.Length - site.Original.Length
+                || !expression.AsSpan(start, site.Original.Length).SequenceEqual(site.Original)) { return false; }
+            output.Append(expression.AsSpan(previous, start - previous)).Append(site.Replacement);
+            previous = start + site.Original.Length;
+            return true;
+        }
     }
 
     private string SelectScalarPowerErrors(MappedCall call, (string? Raw, string Number) basis,
