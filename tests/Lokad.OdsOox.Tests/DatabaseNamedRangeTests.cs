@@ -96,6 +96,29 @@ public sealed class DatabaseNamedRangeTests
         Assert.Contains($"_xlfn.{function}(INDIRECT(\"R1C8\",FALSE()){arguments})", definition.Value, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("PHI([.$H$1])", "_xlfn.NORM.S.DIST(")]
+    [InlineData("GAUSS([.$H$1])", "_xlfn.ERF.PRECISE(")]
+    [InlineData("ERF([.$H$1])", "_xlfn.ERF.PRECISE(")]
+    [InlineData("ERF([.$H$1];)", "_xlfn.ERF.PRECISE(")]
+    [InlineData("COM.MICROSOFT.ERF.PRECISE([.$H$1])", "_xlfn.ERF.PRECISE(")]
+    [InlineData("ERFC([.$H$1])", "_xlfn.ERFC.PRECISE(")]
+    [InlineData("COM.MICROSOFT.ERFC.PRECISE([.$H$1])", "_xlfn.ERFC.PRECISE(")]
+    [InlineData("ERF([.$H$1];[.$I$1])", "SUMPRODUCT({")]
+    [InlineData("ERF(;[.$I$1])", "SQRT(-1)")]
+    public async Task NamedCallerNormalAndErrorFunctionPositionsStayLive(string source, string calculation)
+    {
+        using var input = ComputedSelector($"1+2*MIN(MAX(0;SIGN({source}-[.$J$1]));0.75)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        var excel = definition.Value.IndexOf("_xlfn.LET(", StringComparison.Ordinal);
+        Assert.True(excel > 0);
+        Assert.Contains(calculation, definition.Value[..excel], StringComparison.Ordinal);
+        Assert.InRange(definition.Value.Length, 1, 8192);
+    }
+
     [Fact]
     public async Task NamedCallerInversePositionPreservesTheScaledFallback()
     {

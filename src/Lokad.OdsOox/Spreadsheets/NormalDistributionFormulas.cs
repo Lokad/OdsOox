@@ -103,7 +103,7 @@ internal sealed partial class OpenFormula
         {
             "CONFIDENCE" or "COM.MICROSOFT.CONFIDENCE.NORM" or "COM.MICROSOFT.CONFIDENCE.T"
                 => CompileConfidenceMargin(scope, value, Read(1, "s"), Read(2, "n"), call.Name == "COM.MICROSOFT.CONFIDENCE.T", pointwise),
-            "PHI" => $"IF(ABS({value})>64,0,_xlfn.NORM.S.DIST({value},FALSE()))",
+            "PHI" => StandardNormalDensity(value),
             "POISSON" or "COM.MICROSOFT.POISSON.DIST"
                 => CompilePoisson(scope, value, Read(1, "mean"), count == 2 ? "1" : Read(2, "c"), pointwise),
             "BINOMDIST" or "COM.MICROSOFT.BINOM.DIST"
@@ -150,7 +150,7 @@ internal sealed partial class OpenFormula
             "FISHER" => $"ATANH({value})",
             "FISHERINV" => $"TANH({value})",
             // The error function preserves the centered probability near zero.
-            "GAUSS" => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)",
+            "GAUSS" => CenteredNormalProbability(value),
             _ => Distribution()
         };
 
@@ -403,6 +403,12 @@ internal sealed partial class OpenFormula
 
     private static string LognormalLogDensity(string z, string logx, string deviation)
         => $"-({z}/2)*{z}-LN({deviation})-{logx}-LN(2*PI())/2";
+
+    private static string StandardNormalDensity(string value)
+        => $"IF(ABS({value})>64,0,_xlfn.NORM.S.DIST({value},FALSE()))";
+
+    private static string CenteredNormalProbability(string value)
+        => $"IF(ABS({value})>9,SIGN({value})/2,_xlfn.ERF.PRECISE({value}/SQRT(2))/2)";
 
     private static string DistributionExp(string exponent) => $"IFERROR(EXP({exponent}),IF({exponent}<0,0,#NUM!))";
 

@@ -403,13 +403,14 @@ internal sealed partial class OpenFormula
             _ => ((string?)null, 0)
         };
         var inverse = call.Name is "NORMINV" or "COM.MICROSOFT.NORM.INV";
+        var normalOrErrorFunction = call.Name is "PHI" or "GAUSS" || IsErrorFunction(call.Name);
         var lognormalArity = call.Name switch
         {
             "LOGNORMDIST" or "COM.MICROSOFT.LOGNORM.DIST" => 4,
             "LOGINV" or "COM.MICROSOFT.LOGNORM.INV" => 3,
             _ => 0
         };
-        if (distribution is null && !inverse && lognormalArity == 0 && !ComposesNativeArguments(call.Name)
+        if (distribution is null && !inverse && lognormalArity == 0 && !normalOrErrorFunction && !ComposesNativeArguments(call.Name)
             && call.Name is not ("STANDARDIZE" or "IF" or "IFERROR")) { return null; }
         var operands = new string[Math.Max(call.Arguments.Count, Math.Max(lognormalArity, cumulativeArity))];
         for (var index = 0; index < call.Arguments.Count; index++)
@@ -418,6 +419,7 @@ internal sealed partial class OpenFormula
             operands[index] = argument;
         }
         if (lognormalArity != 0) { return CalcLognormalSelector(operands, call.Arguments.Count); }
+        if (normalOrErrorFunction) { return CalcNormalOrErrorSelector(call.Name, operands); }
         if (cumulativeArity != 0)
         {
             // XLSX requires the cumulative argument. OpenFormula also distinguishes an empty slot.
