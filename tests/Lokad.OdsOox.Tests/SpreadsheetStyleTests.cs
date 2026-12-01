@@ -177,15 +177,62 @@ public sealed class SpreadsheetStyleTests
             </office:styles>
             """, "", """
             <table:table table:name="Defaults"><table:table-column table:number-columns-repeated="16384"/>
-            <table:table-row table:number-rows-repeated="1048576"><table:table-cell table:number-columns-repeated="16384"/></table:table-row></table:table>
+            <table:table-row><table:table-cell office:value-type="float" office:value="1"/></table:table-row>
+            <table:table-row table:number-rows-repeated="1048575"><table:table-cell table:number-columns-repeated="16384"/></table:table-row></table:table>
             """, zip =>
         {
             var sheet = Read(zip, "xl/worksheets/sheet1.xml");
             var format = Assert.Single(sheet.Descendants(Main + "sheetFormatPr"));
             Assert.Equal("18", format.Attribute("defaultRowHeight")?.Value);
             Assert.Equal("13.7109375", format.Attribute("defaultColWidth")?.Value);
-            Assert.Empty(sheet.Descendants(Main + "row"));
+            var row = Assert.Single(sheet.Descendants(Main + "row"));
+            Assert.Equal("1", row.Attribute("r")?.Value);
+            Assert.Equal("18", row.Attribute("ht")?.Value);
+            Assert.Equal("1", row.Attribute("customHeight")?.Value);
             Assert.Empty(sheet.Descendants(Main + "col"));
+            Assert.Single(Read(zip, "xl/workbook.xml").Descendants(Main + "workbookView"));
+            Assert.Equal("0", Assert.Single(sheet.Descendants(Main + "sheetView")).Attribute("workbookViewId")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InheritedRowHeightUsesPairedViewsOnlyForFixedSizing(bool optimal)
+    {
+        await WithOutput("""
+            <office:styles>
+            <style:style style:name="Parent" style:family="table-row"><style:table-row-properties style:row-height="23pt" style:use-optimal-row-height="true"/></style:style>
+            </office:styles>
+            """, $$"""
+            <office:automatic-styles>
+            <style:style style:name="Child" style:family="table-row" style:parent-style-name="Parent"><style:table-row-properties style:use-optimal-row-height="{{(optimal ? "true" : "false")}}"/></style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Front"><table:table-row><table:table-cell office:value-type="float" office:value="1"/></table:table-row></table:table>
+            <table:table table:name="Rows"><table:table-row table:style-name="Child"><table:table-cell office:value-type="float" office:value="2"/></table:table-row></table:table>
+            """, zip =>
+        {
+            var book = Read(zip, "xl/workbook.xml");
+            var first = Read(zip, "xl/worksheets/sheet1.xml");
+            var second = Read(zip, "xl/worksheets/sheet2.xml");
+            var row = Assert.Single(second.Descendants(Main + "row"));
+            Assert.Equal("23", row.Attribute("ht")?.Value);
+            Assert.Equal(optimal ? "0" : "1", row.Attribute("customHeight")?.Value);
+            if (optimal)
+            {
+                Assert.Empty(book.Descendants(Main + "workbookView"));
+                Assert.Empty(first.Descendants(Main + "sheetView"));
+                Assert.Empty(second.Descendants(Main + "sheetView"));
+                return;
+            }
+            Assert.Equal("0", Assert.Single(book.Descendants(Main + "workbookView")).Attribute("activeTab")?.Value);
+            var firstView = Assert.Single(first.Descendants(Main + "sheetView"));
+            var secondView = Assert.Single(second.Descendants(Main + "sheetView"));
+            Assert.Equal("0", firstView.Attribute("workbookViewId")?.Value);
+            Assert.Equal("0", secondView.Attribute("workbookViewId")?.Value);
+            Assert.Equal("1", firstView.Attribute("tabSelected")?.Value);
+            Assert.Equal("0", secondView.Attribute("tabSelected")?.Value);
         });
     }
 

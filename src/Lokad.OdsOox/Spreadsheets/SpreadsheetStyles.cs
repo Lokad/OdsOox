@@ -55,6 +55,7 @@ internal sealed record StylePatch
     public int? PictureOpacity { get; init; }
     public OdfImageCrop? ImageCrop { get; init; }
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
+    public double? FixedRowHeight => Optimal == true ? null : Height;
 
     public StylePatch Overlay(StylePatch child) => new()
     {
@@ -116,6 +117,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public IReadOnlyList<NamedCellStyle> NamedStyles => namedStyles;
     public bool HasScriptFonts { get; private set; }
     public bool MayHideTables { get; private set; }
+    public bool HasFixedRowHeights { get; private set; }
     public SpreadsheetNumberFormats Numbers { get; }
     public SpreadsheetPrintStyles Printing { get; }
     public SpreadsheetConditions Conditions { get; }
@@ -189,10 +191,13 @@ internal sealed class SpreadsheetStyles : IDisposable
         frozen = true;
         Numbers.Freeze();
         Printing.Freeze();
+        HasFixedRowHeights = Default(StyleFamily.Row).FixedRowHeight is not null;
         foreach (var (key, definition) in definitions)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             Resolve(key, definition);
+            if (key.Family == StyleFamily.Row && definition.Resolved?.FixedRowHeight is not null)
+            { HasFixedRowHeights = true; }
             if (definition.Resolved?.DataStyle is { } reference) { Numbers.ValidateReference(reference); }
         }
         var normal = Default(StyleFamily.Cell);

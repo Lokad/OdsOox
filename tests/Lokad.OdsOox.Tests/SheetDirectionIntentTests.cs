@@ -110,7 +110,11 @@ public sealed class SheetDirectionIntentTests(SheetDirectionFixture fixture) : I
 
     private static XDocument Read(ZipArchive zip, string part) => SpreadsheetConversionTests.ReadXml(zip, part);
     private static void InsertViews(XDocument sheet, XElement views)
-    { if (sheet.Root?.Element(S + "sheetPr") is { } properties) { properties.AddAfterSelf(views); } else { sheet.Root?.AddFirst(views); } }
+    {
+        if (sheet.Root?.Element(S + "sheetViews") is { } current) { current.ReplaceWith(views); }
+        else if (sheet.Root?.Element(S + "sheetPr") is { } properties) { properties.AddAfterSelf(views); }
+        else { sheet.Root?.AddFirst(views); }
+    }
     private static void Write(ZipArchive zip, string part, XDocument xml)
     { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
 }

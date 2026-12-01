@@ -1414,8 +1414,9 @@ Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and disabl
 
 Views retain active and selected sheets/cells, scrolling, visible-origin freezes,
 zoom, preview, and grid, header, zero, outline and tab flags. Explicit views
-override workbook defaults, which supply one view in their absence. Zoom
-defaults to 100%, or 60% in preview, and clamps to 10–400% with a warning.
+override workbook defaults. A fixed row height supplies a default view when
+needed for Excel. Fixed default heights apply to written rows and empty ranges.
+Zoom defaults to 100%, or 60% in preview, and clamps to 10–400% with a warning.
 Movable splits retain active-pane scrolling with loss permission. Dynamic fitting
 and unmapped settings also require it. Conflicting view and print-zero flags
 keep the view and data in lossy mode.

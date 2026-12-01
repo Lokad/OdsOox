@@ -63,6 +63,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             {
                 if (++spreadsheets != 1) { context.Invalid("The document must contain exactly one spreadsheet."); }
                 styles.Freeze();
+                // Excel recomputes fixed row heights on opening a sheet without a view.
+                if (styles.HasFixedRowHeights) { settings.RequireView(); }
                 await ReadSpreadsheetAsync(xml).ConfigureAwait(false);
             }
             else if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 && reader.NamespaceURI == Office
@@ -218,6 +220,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 hyperlinks.Add(row, rowNumber, repeat);
                 if (writer.HasRowOutput(row, format, geometry))
                 {
+                    // Excel also needs the fixed default on rows that are written.
+                    if (layoutName is null) { format = format with { Height = layout.FixedRowHeight }; }
                     for (var index = 0; index < repeat; index++)
                     {
                         await writer.WriteRowAsync(output, row, rowNumber + index, format, geometry).ConfigureAwait(false);
