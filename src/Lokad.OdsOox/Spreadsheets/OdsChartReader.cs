@@ -871,12 +871,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         if (categories is { IsRectangle: true } hierarchy)
         {
+            if (lineSeriesStart.HasValue && (grouping != ChartGrouping.Standard || secondaryLineStart.HasValue))
+            {
+                context.Unsupported("Hierarchical categories in a column and line chart require clustered columns and a single value axis. The chart is omitted.");
+                return null;
+            }
             // The value vectors determine which dimension supplies the points, including a square range.
             var firstValues = series[0].Values;
             var columnSource = firstValues.First.Column == firstValues.Last.Column;
             var points = columnSource ? hierarchy.Last.Row - hierarchy.First.Row + 1
                 : hierarchy.Last.Column - hierarchy.First.Column + 1;
-            if (lineSeriesStart.HasValue || series.Any(value => value.Values.Count != points
+            if (series.Any(value => value.Values.Count != points
                 || (value.Values.First.Column == value.Values.Last.Column) != columnSource))
             {
                 context.Unsupported("Hierarchical categories require a bar or column plot with equally sized worksheet series in one direction. The chart is omitted.");

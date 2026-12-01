@@ -17,6 +17,7 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 
     [Fact]
     public Task AlteredLineGroupingFailsOnlyLayout()
@@ -42,6 +43,50 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
         => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml",
             chart => chart.Descendants(C + "invertIfNegative").Single().SetAttributeValue("val", "1"),
             "layout", "The chart plot layout differs.");
+
+    [Fact]
+    public async Task ClusteredColumnsAndPrimaryLinesShareTheLiveCategoryHierarchy()
+    {
+        using var source = await WithCategoryHierarchyAsync(Source, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var area = Assert.Single(chart.Descendants(C + "plotArea"));
+        var categoryAxis = Assert.Single(area.Elements(C + "catAx"));
+        var valueAxis = Assert.Single(area.Elements(C + "valAx"));
+        Assert.Equal("0", (string?)Assert.Single(categoryAxis.Elements(C + "noMultiLvlLbl")).Attribute("val"));
+        var axes = new[] { (string?)categoryAxis.Element(C + "axId")?.Attribute("val"), (string?)valueAxis.Element(C + "axId")?.Attribute("val") };
+        var columns = Assert.Single(area.Elements(C + "barChart"));
+        var lines = Assert.Single(area.Elements(C + "lineChart"));
+        Assert.Single(columns.Elements(C + "ser"));
+        Assert.Equal(2, lines.Elements(C + "ser").Count());
+        Assert.Equal(new[] { "'Chart data'!$B$2:$B$4", "'Chart data'!$C$2:$C$4", "'Chart data'!$D$2:$D$4" },
+            area.Descendants(C + "val").Elements(C + "numRef").Elements(C + "f").Select(formula => formula.Value));
+        foreach (var group in new[] { columns, lines })
+        {
+            Assert.Equal(axes, group.Elements(C + "axId").Select(axis => (string?)axis.Attribute("val")));
+            foreach (var series in group.Elements(C + "ser"))
+            {
+                var categories = Assert.Single(series.Elements(C + "cat"));
+                var reference = Assert.Single(categories.Elements());
+                Assert.Equal(C + "multiLvlStrRef", reference.Name);
+                Assert.Equal("'Chart data'!$A$2:$B$4", (string?)reference.Element(C + "f"));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("stacked-column-line-chart.ods.xml", false, "clustered columns and a single value axis")]
+    [InlineData("secondary-column-line-chart.ods.xml", false, "clustered columns and a single value axis")]
+    [InlineData(Source, true, "equally sized worksheet series in one direction")]
+    public async Task UnqualifiedHierarchicalCombinationsStillRequireLossPermission(string fixturePath, bool shortLine, string message)
+    {
+        using var source = await WithCategoryHierarchyAsync(fixturePath, shortLine);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains(message, failure.Diagnostic.Message, StringComparison.Ordinal);
+    }
 
     [Theory]
     [InlineData("vertical")]
@@ -85,4 +130,14 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
         using var target = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.DoesNotContain(target.Entries, entry => entry.FullName.StartsWith("xl/charts/", StringComparison.Ordinal));
     }
+
+    private static Task<MemoryStream> WithCategoryHierarchyAsync(string fixturePath, bool shortLine) => SpreadsheetChartTests.AlterAsync(zip =>
+    {
+        const string part = "Chart1/content.xml";
+        var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+        chart.Descendants(Chart + "categories").Single().SetAttributeValue(Table + "cell-range-address", "'Chart data'.A2:B4");
+        if (shortLine)
+        { chart.Descendants(Chart + "series").Last().SetAttributeValue(Chart + "values-cell-range-address", "'Chart data'.D2:D3"); }
+        SpreadsheetChartTests.Write(zip, part, chart);
+    }, fixturePath);
 }
