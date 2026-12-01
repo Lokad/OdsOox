@@ -232,6 +232,14 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     public StylePatch Layout(StyleFamily family, string? name) => name is null ? Default(family) : Find(family, name).Definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
 
+    public (StylePatch Layout, double? DeclaredWidth) ColumnLayout(string? name)
+    {
+        if (name is null) { return (Default(StyleFamily.Column), null); }
+        var definition = Find(StyleFamily.Column, name).Definition;
+        var layout = definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
+        return (layout, definition.Declared?.Width);
+    }
+
     public StylePatch Declared(StyleFamily family, string? name) => name is null ? Empty
         : Find(family, name).Definition.Declared ?? throw new InvalidOperationException("Resolve styles before use.");
 

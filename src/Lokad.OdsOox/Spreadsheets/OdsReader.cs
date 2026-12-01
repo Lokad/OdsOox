@@ -250,12 +250,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var repeat = Repetitions(reader.GetAttribute("number-columns-repeated", Table), MaxColumns);
                 if (repeat > MaxColumns - declaredColumns) { FormatLimit("The sheet exceeds the XLSX column bound."); }
                 var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), false);
-                var layoutName = reader.GetAttribute("style-name", Table);
-                var layout = styles.Layout(StyleFamily.Column, layoutName);
+                var (layout, width) = styles.ColumnLayout(reader.GetAttribute("style-name", Table));
                 geometry.AddBreaks(declaredColumns + 1, repeat, layout, false);
                 CheckColumnSizing(layout);
                 var defaultStyle = ReadDefaultStyle(xml);
-                var width = layoutName is null ? null : layout.Width;
                 conditions.AddColumn(declaredColumns + 1, repeat, defaultStyle);
                 if (hidden || width is not null || defaultStyle is not null)
                 {

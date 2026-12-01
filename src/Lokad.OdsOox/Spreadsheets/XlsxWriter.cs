@@ -167,7 +167,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         var column = styles.Layout(StyleFamily.Column, null);
         int? digitWidth = null;
         if (column.Optimal == true) { context.Unsupported("Automatic default column sizing has no preservation mapping."); }
-        if (row.Height is not null || row.Optimal is not null || column.Width is not null)
+        var defaultWidth = column.Width is { } defaultPoints ? ColumnWidth(defaultPoints) : null;
+        if (row.Height is not null || row.Optimal is not null || defaultWidth is not null)
         {
             await writer.WriteStartElementAsync(null, "sheetFormatPr", Main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "defaultRowHeight", null, (row.Height ?? 15).ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);
@@ -175,7 +176,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             {
                 await writer.WriteAttributeStringAsync(null, "customHeight", null, row.Optimal == true ? "0" : "1").ConfigureAwait(false);
             }
-            if (column.Width is { } width) { await writer.WriteAttributeStringAsync(null, "defaultColWidth", null, ColumnWidth(width)).ConfigureAwait(false); }
+            if (defaultWidth is not null) { await writer.WriteAttributeStringAsync(null, "defaultColWidth", null, defaultWidth).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (columns.Count != 0)
@@ -188,9 +189,14 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "min", null, Invariant(range.First)).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "max", null, Invariant(range.Last)).ConfigureAwait(false);
                 if (range.Hidden) { await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false); }
-                if (range.Width is { } width)
+                // Zero keeps an inherited column hidden through default-width edits in Excel.
+                // Visible styled columns need the default width to open at their initial size.
+                var width = range.Hidden ? "0" : defaultWidth;
+                if (range.Width is { } points) { width = ColumnWidth(points); }
+                if (width is not null)
+                { await writer.WriteAttributeStringAsync(null, "width", null, width).ConfigureAwait(false); }
+                if (range.Hidden || range.Width is not null)
                 {
-                    await writer.WriteAttributeStringAsync(null, "width", null, ColumnWidth(width)).ConfigureAwait(false);
                     await writer.WriteAttributeStringAsync(null, "customWidth", null, "1").ConfigureAwait(false);
                 }
                 if (range.Style is { } style) { await writer.WriteAttributeStringAsync(null, "style", null, Invariant(styles.NativeFormat(styles.OwnFormat(style)))).ConfigureAwait(false); }

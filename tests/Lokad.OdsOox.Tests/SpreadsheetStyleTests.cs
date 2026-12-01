@@ -195,6 +195,47 @@ public sealed class SpreadsheetStyleTests
         });
     }
 
+    [Fact]
+    public async Task ColumnWidthInheritancePreservesPageBreaksCellStylesAndVisibility()
+    {
+        await WithOutput("""
+            <office:styles>
+            <style:default-style style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:default-style>
+            <style:style style:name="Break" style:family="table-column"><style:table-column-properties fo:break-after="page"/></style:style>
+            <style:style style:name="FromBreak" style:family="table-column" style:parent-style-name="Break"/>
+            <style:style style:name="SameWidth" style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:style>
+            <style:style style:name="FromWidth" style:family="table-column" style:parent-style-name="SameWidth"/>
+            <style:style style:name="Bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>
+            </office:styles>
+            """, "", """
+            <table:table table:name="Widths">
+              <table:table-column table:style-name="Break"/>
+              <table:table-column table:style-name="FromBreak" table:default-cell-style-name="Bold"/>
+              <table:table-column table:style-name="SameWidth"/>
+              <table:table-column table:style-name="FromWidth"/>
+              <table:table-column table:default-cell-style-name="Bold" table:visibility="collapse"/>
+              <table:table-column table:style-name="FromWidth" table:visibility="collapse"/>
+              <table:table-column/>
+              <table:table-row><table:table-cell/></table:table-row>
+            </table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            var width = Assert.Single(sheet.Descendants(Main + "sheetFormatPr")).Attribute("defaultColWidth")?.Value;
+            Assert.Equal("13.7109375", width);
+            var columns = sheet.Descendants(Main + "col").ToArray();
+            Assert.Equal(new[] { "2", "3", "5", "6" }, columns.Select(col => col.Attribute("min")?.Value));
+            Assert.Equal(new[] { "2", "4", "5", "6" }, columns.Select(col => col.Attribute("max")?.Value));
+            Assert.Equal(new[] { width, width, "0", width }, columns.Select(col => col.Attribute("width")?.Value));
+            Assert.Equal(new[] { null, "1", "1", "1" }, columns.Select(col => col.Attribute("customWidth")?.Value));
+            Assert.Equal(new[] { null, null, "1", "1" }, columns.Select(col => col.Attribute("hidden")?.Value));
+            var style = columns[0].Attribute("style");
+            Assert.NotNull(style);
+            Assert.Equal(style.Value, columns[2].Attribute("style")?.Value);
+            Assert.Equal(new[] { "1", "2" }, Assert.Single(sheet.Descendants(Main + "colBreaks")).Elements(Main + "brk").Select(brk => brk.Attribute("id")?.Value));
+        });
+    }
+
     [Theory]
     [InlineData("Arial", 12, "10.6640625")]
     [InlineData("Aptos", 11, "12")]

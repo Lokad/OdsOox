@@ -210,6 +210,9 @@ Row-height/optimal-sizing flags and cached heights map without measuring text. A
 sizing flag without a cached height uses 15 pt. Fixed column widths use 96-DPI maximum digit widths
 for regular Arial 10/12, Aptos 11, Calibri 11, Times New Roman 11 and Verdana 10, in
 1/256-character units. Other default cell fonts require a diagnosed Arial 10 approximation.
+In Excel, inherited columns follow the sheet default, including after unhiding.
+A width declared by a named column style remains fixed. Calc can use its application
+default when unhiding an inherited column from XLSX.
 The displayed width varies with editor DPI and font substitution. Automatic and relative column
 sizing are unsupported. The fallback cell style is Arial 10, General.
 
