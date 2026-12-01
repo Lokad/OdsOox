@@ -135,8 +135,8 @@ Number formats support 30 digit or decimal positions, seven fractional second di
 uses the lower end of Excel's documented range across language versions.
 [Excel number formats](https://support.microsoft.com/en-us/excel/get-started/available-number-formats-in-excel)
 
-Fraction number styles retain fixed denominators 1–32,768 or explicit variable maxima 9, 99, 999,
-up to 30 all-nine digits. Numerator/denominator alignment, integer padding and grouping remain
+Fraction number styles emit XLSX pictures for fixed denominators 1–32,768 or explicit all-nine
+maxima from one to 30 digits. Numerator/denominator alignment, integer padding and grouping remain
 independent. Missing `min-integer-digits` selects an improper fraction; explicit zero keeps an
 optional whole part. With loss permission, explicit non-all-nine maxima through eight digits
 use the all-nine bound of the same width. With the same permission, explicit maxima through
@@ -150,8 +150,10 @@ Pictures round the display without changing numbers, formula caches or source un
 Excel can render spacing and values near zero differently from Calc. With one denominator digit,
 Excel suppresses the mixed fraction at `±0.0625` and shows `0/1` for the improper picture, where
 Calc displays `±1/9`. At eight denominator digits, Excel likewise suppresses `±1/99999999`.
-Wider pictures can also produce different nonzero approximations in Excel and Calc. Excel has
-additional improper-fraction display limits. Other readers can ignore large maxima or source style scope.
+Wider pictures can produce different nonzero approximations. Excel also limits improper fractions.
+For all-nine maxima with zero or full denominator padding, pinned Calc displays General in both
+formats at widths 9–18. At widths 19–30, it displays a one-digit fraction in ODS and General in
+XLSX. Other readers can ignore large maxima or source style scope.
 
 Date/time/percentage/currency cells also retain source type/value/unit in an extension:
 `extLst/ext` URI `urn:lokad:odsoox:source-scalar:1`, child `scalar` in
