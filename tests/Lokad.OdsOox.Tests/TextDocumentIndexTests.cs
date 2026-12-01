@@ -38,6 +38,21 @@ public sealed class TextDocumentIndexTests
         await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path => Assert.Equal("TOC \\o \"" + range + "\" \\u \\h", Assert.Single(DocumentFields.Read(path).Values).Instruction));
     }
 
+    [Theory]
+    [InlineData("text:relative-tab-stop-position=\"true\"", "")]
+    [InlineData("text:relative-tab-stop-position=\" 1 \"", "")]
+    [InlineData("", "<text:index-source-styles text:outline-level=\"10\"><text:index-source-style text:style-name=\"Inactive\"/></text:index-source-styles>")]
+    [InlineData("text:use-index-source-styles=\"false\"", "<text:index-source-styles text:outline-level=\"1\"><text:index-source-style text:style-name=\"Inactive\"/></text:index-source-styles>")]
+    public async Task DefaultTabPositionAndInactiveStyleSelectorsLeaveOutlineGenerationUnchanged(string attributes, string selectors)
+    {
+        const string body = "<text:p>saved</text:p>";
+        using var baseline = Package(Toc("text:outline-level=\"2\"", body), "", "");
+        var toc = Toc("text:outline-level=\"2\" " + attributes, body)
+            .Replace("/><text:index-body>", ">" + selectors + "</text:table-of-content-source><text:index-body>", StringComparison.Ordinal);
+        using var input = Package(toc, "", "");
+        Assert.Equal(await ConvertBytes(baseline), await ConvertBytes(input));
+    }
+
     [Fact]
     public async Task AnEmptySavedBodyHasAnExplicitEmptyNativeField()
     {
@@ -216,8 +231,8 @@ public sealed class TextDocumentIndexTests
     [InlineData("text:use-index-marks=\"true\"")]
     [InlineData("text:use-index-source-styles=\"true\"")]
     [InlineData("text:index-scope=\"chapter\"")]
-    [InlineData("text:relative-tab-stop-position=\"true\"")]
     [InlineData("text:relative-tab-stop-position=\"false\"")]
+    [InlineData("text:relative-tab-stop-position=\"0\"")]
     public async Task UnmappedGenerationRetainsSavedContentOnlyWithLossPermission(string source)
     {
         using var input = Package(Toc(source, "<text:index-title text:name=\"Title\"><text:p>title</text:p></text:index-title><text:p>stale</text:p>"), "", "");
@@ -236,6 +251,7 @@ public sealed class TextDocumentIndexTests
     [InlineData("text:outline-level=\"0\"")]
     [InlineData("text:outline-level=\"-1\"")]
     [InlineData("text:use-outline-level=\"yes\"")]
+    [InlineData("text:relative-tab-stop-position=\"yes\"")]
     [InlineData("text:index-scope=\"page\"")]
     public async Task MalformedGenerationFailsAsInvalidInput(string source)
     {

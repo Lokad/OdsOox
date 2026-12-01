@@ -17,14 +17,13 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
         var byStyle = Boolean(r.GetAttribute("use-index-source-styles", Text), false);
         var scope = r.GetAttribute("index-scope", Text)?.Trim() ?? "document";
         if (scope is not ("document" or "chapter")) { context.Invalid("The table-of-contents scope is invalid."); }
-        var relative = r.GetAttribute("relative-tab-stop-position", Text);
-        if (relative is not null) { Boolean(relative, true); }
+        var relative = Boolean(r.GetAttribute("relative-tab-stop-position", Text), true);
         var mapped = (headings || byStyle) && !marks && scope == "document";
         var named = mapped && byStyle;
         if (!mapped)
         { context.Unsupported("This index source uses marks, source styles, chapter scope or disabled headings; its saved content is retained without a weakened native generation instruction."); }
-        if (relative is not null)
-        { context.Unsupported("Explicit index tab-position regeneration has no qualified native mapping; saved content is retained without generation."); mapped = false; }
+        if (!relative)
+        { context.Unsupported("Index tab positions relative to the margin have no qualified native mapping; saved content is retained without generation."); mapped = false; }
         mapped &= xml.CheckAttributes((Text, "outline-level"), (Text, "use-outline-level"), (Text, "use-index-marks"),
             (Text, "use-index-source-styles"), (Text, "index-scope"), (Text, "relative-tab-stop-position"));
         Dictionary<TextStyleDefinition, int>? namedSources = named ? [] : null;
@@ -39,19 +38,22 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
                 {
                     if (xml.Is(Text, "index-title-template"))
                     { context.Unsupported("The index title creation template has no native mapping; the complete saved title is retained separately from its TOC field."); }
-                    else if (namedSources is not null && xml.Is(Text, "index-source-styles"))
+                    else if ((!byStyle || namedSources is not null) && xml.Is(Text, "index-source-styles"))
                     {
                         var sourceLevel = ReadLevel(r.GetAttribute("outline-level", Text));
-                        if (sourceLevel > level)
+                        if (namedSources is not null)
                         {
-                            xml.Unsupported("This index style level exceeds the declared or native contents depth. Lossy conversion keeps the saved entries.");
-                            mapped = false;
-                            await xml.SkipElementAsync().ConfigureAwait(false);
-                            continue;
+                            if (sourceLevel > level)
+                            {
+                                xml.Unsupported("This index style level exceeds the declared or native contents depth. Lossy conversion keeps the saved entries.");
+                                mapped = false;
+                                await xml.SkipElementAsync().ConfigureAwait(false);
+                                continue;
+                            }
+                            var bit = 1 << (sourceLevel - 1);
+                            if ((sourceLevels & bit) != 0) { context.Invalid("An index source style level is duplicated."); }
+                            sourceLevels |= bit;
                         }
-                        var bit = 1 << (sourceLevel - 1);
-                        if ((sourceLevels & bit) != 0) { context.Invalid("An index source style level is duplicated."); }
-                        sourceLevels |= bit;
                         mapped &= await ReadNamedSourcesAsync(xml, namedSources, sourceLevel, scratch).ConfigureAwait(false);
                         continue;
                     }
@@ -73,7 +75,7 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
         return default;
     }
 
-    private async Task<bool> ReadNamedSourcesAsync(XmlPart xml, Dictionary<TextStyleDefinition, int> selected,
+    private async Task<bool> ReadNamedSourcesAsync(XmlPart xml, Dictionary<TextStyleDefinition, int>? selected,
         int level, IMemoryReservation memory)
     {
         var r = xml.Reader;
@@ -95,6 +97,11 @@ internal sealed class OdtIndexSourceReader(TextStyles styles, IMemoryBudget budg
                 var name = r.GetAttribute("style-name", Text);
                 if (string.IsNullOrEmpty(name)) { context.Invalid("An index source style requires a name."); }
                 mapped &= xml.CheckAttributes((Text, "style-name"));
+                if (selected is null)
+                {
+                    await xml.ConsumeEmptyAsync().ConfigureAwait(false);
+                    continue;
+                }
                 if (styles.LookupNamed(true, name) is not { } source)
                 {
                     xml.Unsupported("An index source names a style class or a style without a native paragraph binding. Lossy conversion keeps the saved entries.");

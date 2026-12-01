@@ -892,9 +892,10 @@ Mixed fields use the outline levels of the styles bound to paragraphs.
 The source heading levels and native style levels must agree within the
 selected depth. A heading selected by both rules uses its outline level.
 Style classes, ambiguous names, `Normal`, secondary-story styles and levels beyond the
-contents depth or Word's nine-level limit need loss permission. So do marks,
-chapter scope, explicit templates, other index families, nested/story/cell
-indexes and non-paragraph caches. Word's `Normal` includes unstyled paragraphs.
+contents depth or Word's nine-level limit need loss permission. Marks, chapter
+scope, explicit templates, margin-relative entry tabs, other index families,
+nested/story/cell indexes and non-paragraph caches also need loss permission.
+Disabled style selectors have no effect. Word's `Normal` includes unstyled paragraphs.
 
 TOC titles stay outside the field. Caches keep text, tabs, formatting, links
 and nested fields, including stale entries. Fields start unlocked and clean.
