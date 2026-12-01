@@ -59,7 +59,7 @@ XML whitespace is accepted. Malformed or duplicate settings fail.
 | `CollapseEmptyCellPara` | `true` uses native collapse for an empty trailing cell paragraph after nested content. | `false`. |
 | `TableRowKeep` | `true` uses native row keeps in ordinary body tables. | First-paragraph keeps in the first cell with `false`, nested tables, cell sections or secondary stories. Paragraph keeps survive. |
 | `InvertBorderSpacing` | False or omission includes side borders, padding and supported shadows in paragraph indents. True keeps authored indents. Cell borders are independent. |  |
-| `DropCapPunctuation` | Changes drop-cap sizing. | Drop caps. Paragraph text survives. |
+| `DropCapPunctuation` | Inactive without drop caps. | Drop caps. Paragraph text survives. |
 | `UseOldPrinterMetrics`, `OutlineLevelYieldsNumbering` | Both Boolean values are accepted. Pinned Writer ignores both flags. |  |
 
 ### Printing and refresh
