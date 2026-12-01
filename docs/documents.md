@@ -553,59 +553,62 @@ are outside the profile.
 
 ### Shapes and text frames
 
-Rectangles, circular rounded corners, full circles and ellipses, and straight lines remain editable
-in Word 2010 and later. Nested groups retain member order, geometry, names, alternative text and
-embedded pictures. Shapes share picture anchors and wrapping. Labels retain editable paragraphs,
-supported styles, spans, links, spaces, tabs and line breaks. Solid fills and strokes, opacity,
-line width, and supported shadows and text insets survive.
-Enhanced rectangles with full rectangular paths, full text areas and standard
-connection sites also remain editable. This includes Writer's literal view-box
-rectangles and imported rectangles built from width and height guides.
+Word 2010 and later can edit rectangles with or without circular rounded
+corners, full circles and ellipses, straight lines, and enhanced rectangles
+with full rectangular paths, full text areas and standard connection sites.
+Enhanced rectangles include Writer's literal view-box form and imported width and height guides. Shapes use the
+[anchors and wrapping for pictures](#pictures). Nested groups keep member order,
+geometry, names, alternative text and embedded pictures. Labels keep paragraphs,
+supported styles, spans, links, spaces, tabs and line breaks. Solid fills and
+strokes, opacity, line width, and supported shadows and text insets survive.
+Empty or collapsed groups, independent child anchors, group style effects,
+transforms and other contours require loss permission.
 
-Empty or collapsed groups, independent child anchors, group style effects, transformed shapes
-and other contours require loss permission.
+Grouped connectors preserve straight routes, orthogonal routes up to five segments,
+and one to four open cubic segments matching a DrawingML preset within 0.02 mm
+per control-point axis. Endpoints attach to side midpoints of ordinary sibling
+rectangles. Explicit sides allow two twips per axis of Writer rounding. Inferred
+sides need a unique match within 0.01 mm per axis. The saved route keeps its
+coordinates. Word reroutes after edits. Tested Writer DOCX imports lose live
+attachments.
 
-Drawing groups preserve straight connectors, orthogonal routes of up to five segments,
-and open routes of one to four cubic segments that fit a curved DrawingML preset. Cubic control
-points match within 0.02 mm per axis.
-Endpoints can attach to matching side midpoints on ordinary rectangles in the same group.
-An explicit side can differ from its saved point by up to two twips per axis to account for
-Writer rounding. Inferred sides require a unique match within 0.01 mm per axis. The saved
-route stays at its authored coordinates.
-Word reroutes after edits. Explicit routing distances and unresolved attachments require loss
-permission and keep the saved route. With loss permission, a single open cubic path outside
-the presets stays editable as a freeform without connector routing or endpoint attachments.
-Standalone connectors need loss permission. Straight endpoints and single open paths retain
-their geometry as a line or freeform under the same anchors as other shapes. Inline Writer
-paths with omitted start coordinates use the saved baseline position when the path agrees
-with the end displacement. The fallback loses routing and attachments. Unsupported routes
-are omitted with a warning.
-Two standard sites on sibling rectangles can establish a common translation for a saved path
-with free-floating, fixed paragraph offsets. On single-column pages with fixed margins,
-square-wrapped paths can retain horizontal overhangs outside the native wrap box.
-Tested Writer DOCX imports lose the live attachments.
+Routing distances and unresolved endpoints require loss permission. The saved
+route and qualified sites survive. With loss permission, standalone connectors
+retain straight endpoint geometry as editable lines and single open paths as
+freeforms. The same lossy fallback keeps a single open cubic path outside the
+presets. These fallbacks lose routing and attachments. Inline Writer paths with missing
+start coordinates use the saved baseline when the end displacement agrees. Two
+standard rectangle sites in the same paragraph can establish a common
+translation for a free-floating path with fixed paragraph offsets. On single-column pages with fixed margins,
+square-wrapped paths can keep horizontal overhangs outside the native wrap box.
+Unsupported routes are omitted with a warning.
 
-Editable text frames support fixed width, fixed or content-sized height, and inline or floating
-placement. Word can also fit unbounded, nonwrapping body text frames to their text width. The result uses
-Word's available width and font metrics. Frame stories keep supported paragraphs, lists, tables
-and links. Authored inline pictures stay editable. With loss permission, directly attached
-pictures in a fixed run-through frame can retain their offsets. Alignment can use the frame,
-its content area or its horizontal margins when the required insets are known. A frame and
-picture on the same side of body text use an editable group with Word's resizing and stacking behavior.
-Different layers use separate anchors when the paragraph-anchored frame has explicit
-offsets. Moving the frame leaves those pictures in place. Other floating pictures require
-loss permission and become inline. A standalone picture occupies its own paragraph.
-Solid backgrounds, uniform borders and padding survive. Fixed frames can join groups.
-Keeping an authored fixed width with nonwrapping text requires loss permission and uses wrapping.
-Width bounds, tables or manual line breaks in automatic-width frames, and Writer's `FrameAutowidthWithMorePara`
-editing rule require loss permission. The fallback keeps the editable frame and its contents.
-For the Writer rule, a frame that already contains multiple paragraphs uses its container width.
-Auto-height frames carry a positive initial extent so Word can lay out text and padding.
-Height caps and positive minimum heights require loss permission. A minimum only seeds the height.
-Named floating frames with fixed dimensions can share an editable chain within the body or within
-one header or footer. Continuations may contain an empty paragraph as a placeholder. Unmapped
-chains retain their frame stories independently in lossy mode. Repeated frames retain a link on
-the first expanded copy. Nested text boxes require loss permission.
+Text frames keep fixed widths, fixed or content-sized heights, inline or floating
+placement, solid backgrounds, uniform borders and padding. Fixed frames can join
+groups. Frame stories retain supported paragraphs, lists, tables, links and inline
+pictures. With loss permission, directly attached pictures in a fixed run-through
+frame can keep offsets from the frame, its content area or horizontal margins
+when required insets are known. Pictures on the frame's side of body text share an
+editable group with native resizing and stacking. Separate layers use independent
+anchors if the paragraph-anchored frame has explicit offsets. Moving the frame
+leaves those pictures in place. Other floating pictures need loss permission and
+become inline, with a separate paragraph for a standalone picture.
+
+In the single-column body, Word can size unbounded, nonwrapping frames to their
+text using Word's available width and font metrics. With loss permission,
+nonwrapping text in a fixed-width frame wraps to preserve the width. Other
+diagnosed sizing cases retain the editable frame and content, including variable
+width bounds, tables or manual line breaks in automatic-width frames, and the
+`FrameAutowidthWithMorePara` editing rule. Under that rule, existing multiple
+paragraphs use the container width. Equal positive bounds can define a fixed width
+or height. Auto-height starts with a positive extent for text and padding. With
+loss permission, auto-height omits caps and uses positive minima as initial heights.
+
+Named floating frames with fixed dimensions form editable chains within the body
+or within one header or footer. Continuations may have an empty placeholder
+paragraph. Unmapped chains require loss permission and keep separate frame stories.
+Repeated linked frames require loss permission. Only the first expanded copy
+retains its chain binding. Nested text boxes require loss permission.
 
 ### Equations
 
