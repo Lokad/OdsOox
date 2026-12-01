@@ -111,7 +111,8 @@ internal sealed partial class SpreadsheetValidations
                         band is null ? 0 : (int)ordinal).ConfigureAwait(false);
                 }
             }
-            if (row == 1 && source.Index == projectionErrorCell.Sheet) { await WriteProjectionErrorCellAsync(writer).ConfigureAwait(false); }
+            if (row == 1 && source.Index == projectionErrorCell.Sheet)
+            { await WriteProjectionErrorCellAsync(writer, XlsxWriter.ColumnName(projectionErrorCell.Column) + "1").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         return lastRow;
@@ -155,10 +156,10 @@ internal sealed partial class SpreadsheetValidations
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private async Task WriteProjectionErrorCellAsync(XmlWriter writer)
+    private static async Task WriteProjectionErrorCellAsync(XmlWriter writer, string address)
     {
         await writer.WriteStartElementAsync(null, "c", SpreadsheetXml).ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync(null, "r", null, XlsxWriter.ColumnName(projectionErrorCell.Column) + "1").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "t", null, "e").ConfigureAwait(false);
         await writer.WriteElementStringAsync(null, "v", SpreadsheetXml, "#N/A").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);

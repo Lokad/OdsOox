@@ -629,6 +629,73 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Fact]
+    public async Task GuardedAbsoluteListsShareExactSourcesAndKeepSeparateSpillColumns()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="Allow" table:condition="of:cell-content-is-in-list([$Other.$A$1:.$B$2])">
+                <table:error-message table:display="true" table:message-type="stop" table:title="Authored"><text:p>Keep this choice message.</text:p></table:error-message>
+              </table:content-validation>
+              <table:content-validation table:name="Reject" table:base-cell-address="$Entry.$D$1" table:allow-empty-cell="false"
+                table:condition="of:cell-content-is-in-list([$other.$B$2:.$A$1])"/>
+              <table:content-validation table:name="Distinct"
+                table:condition="of:cell-content-is-in-list([$Other.$C$1:.$D$2])"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Allow" office:value-type="string" office:string-value="stored"/>
+              <table:table-cell table:content-validation-name="Reject"/>
+              <table:table-cell table:content-validation-name="Distinct"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell table:content-validation-name="Allow"/></table:table-row></table:table>
+            <table:table table:name="_OdsOoxValidation"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(["A1", "C1"], sink.Diagnostics.Select(d => d.Cell));
+        Assert.All(sink.Diagnostics, d => Assert.Contains("256 entries in Calc", d.Message, StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal("_OdsOoxValidation2", (string?)book.Descendants(S + "sheet").Last().Attribute("name"));
+        var boxes = book.Descendants(S + "definedName").Where(n => ((string?)n.Attribute("name"))?.EndsWith(".Box", StringComparison.Ordinal) == true);
+        Assert.Equal(["'Other'!$A$1:$B$2", "'Other'!$C$1:$D$2"], boxes.Select(n => n.Value));
+        var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet4.xml");
+        Assert.Equal(["D1:D256", "H1:H256"], helper.Descendants(S + "f")
+            .Select(f => (string?)f.Attribute("ref")).OfType<string>());
+        Assert.Equal(["G1", "K1"], helper.Descendants(S + "c").Where(c => (string?)c.Attribute("t") == "e")
+            .Select(c => (string?)c.Attribute("r")));
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(["1", "0", "1"], rules.Select(r => (string?)r.Attribute("allowBlank")));
+        Assert.Equal("Authored", (string?)rules[0].Attribute("errorTitle"));
+        Assert.Equal("Keep this choice message.", (string?)rules[0].Attribute("error"));
+        Assert.Equal(rules[0].Element(X14 + "formula1")?.Value, rules[1].Element(X14 + "formula1")?.Value);
+        Assert.Equal(rules[0].Element(X14 + "formula1")?.Value, Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml")
+            .Descendants(X14 + "formula1")).Value);
+        Assert.Equal("stored", SpreadsheetPrintTests.Sheet(zip).Descendants(S + "t").Single().Value);
+    }
+
+    [Theory]
+    [InlineData("[.$A$1:.$B$2]")]
+    [InlineData("[$Other.$A1:.$B$2]")]
+    [InlineData("[$Other.$A$1:.$A$3]")]
+    [InlineData("[$Other.$A$1:.$B$129]")]
+    public async Task GuardedProjectionDoesNotChangeOtherListSources(string source)
+    {
+        using var input = Source(source);
+        using var strict = await SpreadsheetFormulaTests.Convert(input);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(strict.ToArray(), output.ToArray());
+    }
+
+    [Fact]
     public async Task RectangularListSplitsOnlyBetweenCompleteLists()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

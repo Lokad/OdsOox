@@ -43,7 +43,7 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
 internal readonly record struct CompiledValidationFormula(string Expression, bool UsesNumberCodePoints,
     WorksheetFormulaFeatures WorksheetFeatures, ValidationListRange? ListRange, IReadOnlyList<ValidationListRange>? OffsetRanges,
     bool ScopedOffsetExpression, ValidationListRange? RectangularList, IReadOnlyList<ValidationListRange>? ProjectedListRanges,
-    IReadOnlyList<string>? ProjectedPositions);
+    IReadOnlyList<string>? ProjectedPositions, bool FixedRectangularList);
 internal readonly record struct ValidationGeometryName(string Name, string Expression);
 
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
@@ -52,6 +52,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public string? PendingExpression { get; set; }
     public ValidationListRange? ListRange { get; set; }
     public ValidationListRange? RectangularList { get; set; }
+    public bool FixedRectangularList { get; set; }
     public IReadOnlyList<ValidationListRange>? ProjectedListRanges { get; set; }
     public bool HasRelativeProjection { get; set; }
     public IReadOnlyList<string>? ProjectedPositions { get; set; }
@@ -118,6 +119,7 @@ internal sealed partial class SpreadsheetValidations
         var named = predicateAllowEmpty is null && identifier is not null && OpenFormula.IsName(identifier);
         string? expression; string? baseSheet = null; string? pending = null;
         ValidationListRange? listRange = null, rectangularList = null;
+        var fixedRectangularList = false;
         var scoped = named || kind == ValidationFormulaKind.OffsetList;
         if (scoped && !formulas.TryValidationBase(basis, out baseSheet)) { return null; }
         if (named)
@@ -136,6 +138,7 @@ internal sealed partial class SpreadsheetValidations
                 expression = compiled?.Expression;
                 listRange = compiled?.ListRange;
                 rectangularList = compiled?.RectangularList;
+                fixedRectangularList = compiled?.FixedRectangularList == true;
             }
             else { pending = body.ToString(); expression = null; }
         }
@@ -144,7 +147,7 @@ internal sealed partial class SpreadsheetValidations
         var name = "_OdsOox.ValidationRange" + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
         Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0) + (listRange?.Sheet?.Length ?? 0));
         var reference = new ReferencedValidationSource(name, expression, baseSheet, scoped, kind, predicateAllowEmpty)
-        { PendingExpression = pending, ListRange = listRange, RectangularList = rectangularList };
+        { PendingExpression = pending, ListRange = listRange, RectangularList = rectangularList, FixedRectangularList = fixedRectangularList };
         references.Add(reference);
         if (basis is not null && pending is not null) { CompilePendingExpression(reference, pending, basis); }
         return reference;
@@ -247,6 +250,7 @@ internal sealed partial class SpreadsheetValidations
         reference.WorksheetFeatures = compiled?.WorksheetFeatures ?? WorksheetFormulaFeatures.None;
         reference.ListRange = compiled?.ListRange;
         reference.RectangularList = compiled?.RectangularList;
+        reference.FixedRectangularList = compiled?.FixedRectangularList == true;
         reference.ProjectedListRanges = compiled?.ProjectedListRanges;
         reference.HasRelativeProjection = compiled?.ProjectedListRanges?.Any(range => range.HasRelativeAxes) == true;
         reference.ProjectedPositions = compiled?.ProjectedPositions;
@@ -485,6 +489,7 @@ internal sealed partial class SpreadsheetValidations
         }
         foreach (var lookup in ProjectionLookupNames(workbook)) { yield return lookup; }
         foreach (var lookup in ExtendedProjectionLookupNames(workbook)) { yield return lookup; }
+        foreach (var fixedProjection in FixedProjectionNames(workbook)) { yield return fixedProjection; }
     }
 }
 
@@ -535,8 +540,11 @@ internal sealed partial class OpenFormula
                 context.Unsupported("Standalone text validation bounds have no qualified numeric or time mapping.");
                 return null;
             }
-            var area = kind == ValidationFormulaKind.ListReference && end == start + 1 && tokens[start].Area is { } range
-                ? ListGeometry(range) : (ValidationListRange?)null;
+            var directArea = kind == ValidationFormulaKind.ListReference && end == start + 1 ? tokens[start].Area : null;
+            var area = directArea is null ? (ValidationListRange?)null : ListGeometry(directArea);
+            var fixedRectangle = area is { IsVector: false } && directArea is
+                { First: { Absolute: true, Shape: 0, Sheet: { } sourceSheet }, Last: { Absolute: true, Shape: 0 } }
+                && lookupNames.ContainsWorksheet(sourceSheet);
             var formula = expression.Expression;
             List<ValidationListRange>? projectedRanges = null;
             List<string>? projectedPositions = null;
@@ -574,7 +582,8 @@ internal sealed partial class OpenFormula
                 }
             }
             return new(formula, expression.UsesNumberCodePoints, expression.WorksheetFeatures, area is { IsVector: true } ? area : null,
-                validationOffsetRanges, validationOffsetSelector, area is { IsVector: false } ? area : null, projectedRanges, projectedPositions);
+                validationOffsetRanges, validationOffsetSelector, area is { IsVector: false } ? area : null,
+                projectedRanges, projectedPositions, fixedRectangle);
         }
         finally
         {

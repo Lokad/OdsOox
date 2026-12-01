@@ -3,7 +3,7 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private const string NumberValueBindingPrefix = "_xlpm.nv.";
-    private const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
+    internal const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
 
     private string? CompileNumberValue(MappedCall call)
     {

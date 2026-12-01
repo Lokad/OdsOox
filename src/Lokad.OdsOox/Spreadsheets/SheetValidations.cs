@@ -100,7 +100,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                 var source = range.Rule.Condition is { } condition ? SpreadsheetValidations.ProjectedList(condition) : null;
                 if (source?.RectangularList is { } rectangle)
                 {
-                    foreach (var binding in definitions.BindRectangularList(range, rectangle, sheet, automaticCalculation)) { Add(binding); }
+                    foreach (var binding in definitions.BindRectangularList(range, rectangle, sheet, automaticCalculation,
+                        source.FixedRectangularList)) { Add(binding); }
                 }
                 else if (source is { HasRelativeProjection: true, ProjectedListRanges: { } relative })
                 {
@@ -179,7 +180,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (range.FirstColumn != range.LastColumn || range.FirstRow != range.LastRow)
         { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
         if (!extended) { await Attribute("sqref", address).ConfigureAwait(false); }
-        var formula = extended ? ExtendedFormula(condition)
+        var formula = extended ? binding.SourceFormula ?? ExtendedFormula(condition)
             : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
             : condition.First is { } first ? binding.SourceFormula ?? definitions.OperandFormula(first, cell, sheet, range)
             : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;

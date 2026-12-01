@@ -16,7 +16,7 @@ internal sealed partial class SpreadsheetValidations
     private readonly Dictionary<(int Scope, ProjectionBand? Band, ValidationListRange Range), ProjectionName> projectedNames = [];
     private readonly Dictionary<(ReferencedValidationSource Source, int Scope), ProjectionBand[]> projectedSelectors = [];
 
-    public bool HasRectangularProjections => projectionBands.Count != 0;
+    public bool HasRectangularProjections => projectionBands.Count != 0 || fixedProjections.Count != 0;
 
     public static ReferencedValidationSource? ProjectedList(ValidationCondition condition)
         => condition.First is ReferencedValidationOperand { ResolvedSource: ReferencedValidationSource source }
@@ -84,7 +84,7 @@ internal sealed partial class SpreadsheetValidations
     }
 
     public IEnumerable<BoundValidation> BindRectangularList(ValidationRange binding, ValidationListRange source, string sheet,
-        bool automaticCalculation)
+        bool automaticCalculation, bool fixedRectangle)
     {
         var scope = workbook.IndexOfSheet(sheet);
         if (scope < 0) { context.Invalid("A validation binding's worksheet does not exist."); }
@@ -102,6 +102,12 @@ internal sealed partial class SpreadsheetValidations
         {
             context.Cell = XlsxWriter.Address(validColumns.First, validRows.First);
             context.Unsupported("A rectangular validation list requires automatic calculation; its binding is omitted.");
+            yield break;
+        }
+        if (fixedRectangle && context.AllowsLossy
+            && (long)columns.At(1).Length * rows.At(1).Length <= FixedProjectionReserve)
+        {
+            yield return BindFixedProjection(binding, sheetName, columns.At(1), rows.At(1));
             yield break;
         }
         if (binding.FirstColumn < validColumns.First)
@@ -282,21 +288,25 @@ internal sealed partial class SpreadsheetValidations
             var left = XlsxWriter.ColumnName(band.Columns.First);
             var right = XlsxWriter.ColumnName(band.Columns.Last);
             var range = $"{OpenFormula.QuoteSheet(band.Source)}!${left}${Invariant(band.Rows.First)}:${right}${Invariant(band.Rows.Last)}";
-            var formula = $"_xlfn.TOCOL(IF(ISBLANK({range}),\"\",{range}))";
             var column = XlsxWriter.ColumnName(band.Column);
-            await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "r", null, column + "1").ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "cm", null, "1").ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "f", main).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "t", null, "array").ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "ref", null,
-                column + "1:" + column + Invariant(band.Rows.Length * band.Columns.Length)).ConfigureAwait(false);
-            await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await WriteProjectionCellAsync(writer, column, band.Rows.Length * band.Columns.Length, range).ConfigureAwait(false);
             if (band.Column == 1 && indices is not null) { await indices.WriteCellAsync(writer, 1).ConfigureAwait(false); }
         }
-        if (source.Index == projectionErrorCell.Sheet) { await WriteProjectionErrorCellAsync(writer).ConfigureAwait(false); }
+        if (source.Index == projectionErrorCell.Sheet)
+        { await WriteProjectionErrorCellAsync(writer, XlsxWriter.ColumnName(projectionErrorCell.Column) + "1").ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task WriteProjectionCellAsync(XmlWriter writer, string column, int height, string range)
+    {
+        await writer.WriteStartElementAsync(null, "c", SpreadsheetXml).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "r", null, column + "1").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "cm", null, "1").ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "f", SpreadsheetXml).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "t", null, "array").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "ref", null, column + "1:" + column + Invariant(height)).ConfigureAwait(false);
+        await XlsxWriter.WriteTextAsync(writer, $"_xlfn.TOCOL(IF(ISBLANK({range}),\"\",{range}))").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
