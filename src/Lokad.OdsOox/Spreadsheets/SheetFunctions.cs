@@ -208,6 +208,7 @@ internal sealed partial class OpenFormula
         if (last == first + 1)
         {
             if (token.Text == ReferenceErrorFormula) { return ReferenceErrorFormula; }
+            if (!count && token.AbsentWorksheetError) { return token.Text; }
             if (token.Text == "#REF!") { return count ? ReferenceErrorFormula : InvalidReferenceArgumentFormula; }
             if (IsError(token.Text)) { return nativeCall; }
             if (token.Area is not null || token.ScalarCell)

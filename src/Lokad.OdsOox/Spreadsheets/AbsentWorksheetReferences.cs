@@ -7,12 +7,65 @@ internal sealed partial class OpenFormula
     private static readonly AbsentWorksheetResult MissingCell = new(null, false);
     private static readonly AbsentWorksheetResult UnqualifiedMissingCellSelection = new(null, true);
 
+    private bool FinishReferenceTerm(ref Frame frame, int absentWorksheetReferences)
+    {
+        if (!frame.HasReferenceTermOperator) { return true; }
+        frame = frame with { HasReferenceTermOperator = false };
+        if (absentWorksheetReferences == 0) { return true; }
+        var start = frame.ReferenceTermStart < 0 ? frame.Start : frame.ReferenceTermStart;
+        if (tokens.FindIndex(start, tokens.Count - start, static token => token.ContainsAbsentWorksheet) < 0)
+        { return true; }
+
+        // Check already-resolved operand errors in expression order before
+        // dereferencing an absent cell in a concatenation.
+        string? error = null;
+        var missingArea = false;
+        var geometry = false;
+        var unions = 0;
+        var index = start;
+        while (index < tokens.Count)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var end = Math.Max(index, tokens[index].GroupEnd) + 1;
+            var (first, last) = Unwrap((index, end));
+            if (last != first + 1) { return false; }
+            var token = tokens[first];
+            if (!token.AuthoredReference && !token.ResolvedReferenceError) { return false; }
+            if (token.ContainsAbsentWorksheet && token.Text == "#NAME?")
+            {
+                missingArea = true;
+                error ??= token.Text;
+            }
+            else if (token.Text == "#REF!" || token.ResolvedReferenceError) { error ??= ReferenceErrorFormula; }
+
+            index = end;
+            if (index == tokens.Count) { break; }
+            var operation = tokens[index++];
+            if (operation.UnionOperator) { if (operation.Text == ",") { unions++; } }
+            else if (operation.Text is ":" or " ") { geometry = true; }
+            else { return false; }
+        }
+        if (geometry && !missingArea || ReferenceQueryConsumer(throughIndex: true, includeFrequency: true) is not null)
+        { return false; }
+
+        ReplaceTail(start, error ?? ReferenceErrorFormula, numeric: false);
+        tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true, ResolvedReferenceError = true };
+        frame = frame with { UnionCount = frame.UnionCount - unions };
+        return true;
+    }
+
     private AbsentWorksheetResult? ReadAbsentWorksheetCell((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
         if (start == end) { return null; }
         var token = tokens[start];
         return end == start + 1 || end == token.AbsentWorksheetSelectionEnd ? token.AbsentWorksheetCell : null;
+    }
+
+    private bool IsAbsentWorksheetNameError((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start] is { ContainsAbsentWorksheet: true, Text: "#NAME?" };
     }
 
     private AbsentWorksheetResult? ReadAbsentWorksheetResult(Frame frame)
