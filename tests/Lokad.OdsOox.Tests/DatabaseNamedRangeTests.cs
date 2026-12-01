@@ -97,6 +97,28 @@ public sealed class DatabaseNamedRangeTests
     }
 
     [Theory]
+    [InlineData("POWER([.$H$1];[.$I$1])", "POWER(")]
+    [InlineData("([.$H$1]^[.$I$1])", "POWER(")]
+    [InlineData("MOD(POWER([.$H$1];[.$I$1]);2)", "MOD(POWER(")]
+    public async Task NamedPowerPositionsKeepTheNativeCallAndScalarizeTheSharedScope(string source, string nativeCall)
+    {
+        using var input = ComputedSelector($"IF({source}>[.$J$1];2;1)");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(package, "xl/workbook.xml");
+        Assert.Single(workbook.Descendants(S + "sheet"));
+        var definition = Assert.Single(workbook.Descendants(S + "definedName"), item => (string?)item.Attribute("name") == "Selected_Area");
+        var calculations = definition.Value.Split("_xlfn.LET(", StringSplitOptions.None);
+        Assert.Equal(2, calculations.Length);
+        Assert.Contains(nativeCall + "INDIRECT(\"R1C8\",FALSE()),INDIRECT(\"R1C9\",FALSE()))", calculations[0], StringComparison.Ordinal);
+        Assert.Contains("SUM(IF(", calculations[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlpm.pw", calculations[1], StringComparison.Ordinal);
+        var call = Assert.Single(SpreadsheetFormulaTests.Read(package, "xl/worksheets/sheet1.xml").Descendants(S + "f"));
+        Assert.StartsWith("IF(ISREF(Selected_Area),_xlfn.LET(", call.Value, StringComparison.Ordinal);
+        Assert.Equal(4, call.Value.Split("Selected_Area", StringSplitOptions.None).Length);
+    }
+
+    [Theory]
     [InlineData("NOT(PHI([.$H$1])>[.$I$1])", "IF(NOT(", true)]
     [InlineData("AND(PHI([.$H$1])>[.$I$1];[.$J$1])", "IF(AND(", false)]
     [InlineData("OR(PHI([.$H$1])>[.$I$1];[.$J$1])", "IF(OR(", false)]

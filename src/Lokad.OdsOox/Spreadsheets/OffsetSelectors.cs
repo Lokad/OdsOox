@@ -333,7 +333,7 @@ internal sealed partial class OpenFormula
         var nameBindings = namedReferenceSelector && nestedScope;
         if (shareCalculations || nestedScope || compose)
         {
-            scope = compose || nameBindings ? new("", compose, NextCompactDistributionBinding)
+            scope = compose || nameBindings ? new("", true, NextCompactDistributionBinding)
                 : new(CalendarPrefix(call, "_xlpm.os." + Dimension(slot) + ".", nested: true), false);
             if (nestedScope)
             {
@@ -358,6 +358,13 @@ internal sealed partial class OpenFormula
         var expression = scope.Finish(ordinal, logical: false, out var program);
         if (nameBindings)
         {
+            if (program is not null && program.Declarations.Count <= CompactVariableBalanceLetters.Length
+                && program.Declarations.Any(static declaration => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal))
+                && !PositionHasFixedContext(expression))
+            {
+                // Compact the shared scope after composing the power with the surrounding selector.
+                expression = RenderProgram(CompactVariableBalanceBindings(program));
+            }
             return NameSelectorPosition(expression, argument) is { } reference ? (reference, null) : null;
         }
         return (expression, program is null ? null : new LetOperand(program, false));
@@ -404,7 +411,7 @@ internal sealed partial class OpenFormula
         };
         var inverse = call.Name is "NORMINV" or "COM.MICROSOFT.NORM.INV";
         var normalOrErrorFunction = call.Name is "PHI" or "GAUSS" || IsErrorFunction(call.Name);
-        var scalarMath = IsElementaryMath(call.Name) || call.Name == "MOD";
+        var scalarMath = IsElementaryMath(call.Name) || call.Name is "MOD" or "POWER";
         var composedLogical = call.Name is "AND" or "OR" or "NOT" && call.GeneratedLet is { LogicalResult: true };
         var lognormalArity = call.Name switch
         {
@@ -444,12 +451,12 @@ internal sealed partial class OpenFormula
             return $"IFERROR({native},IFERROR(IF({deviation}*1>1,{scaled},NA()),{native}))";
         }
         var calculation = NativeCall(distribution ?? (call.Name == "IFNA" ? "_xlfn.IFNA" : call.Name), operands);
-        if ((call.Name is "MOD" or "LOG") && operands.Length == 2)
+        if ((call.Name is "MOD" or "LOG" or "POWER") && operands.Length == 2)
         {
             var (start, end) = Unwrap(call.Arguments[0]);
             if (end != start + 1 || tokens[start].Area is null)
             {
-                // Calc's XLSX import can pick a divisor or base error over an eager left operand.
+                // Calc's XLSX import can pick the right operand error over an eager left operand.
                 return PreserveEagerOperandError(call.Arguments[0], operands[0], calculation, null);
             }
         }

@@ -876,8 +876,8 @@ areas on one worksheet. Computed positions in named `CHOOSE` and `INDEX`
 can use cells on a very hidden worksheet. Caller-relative positions support
 `NORMDIST`, `NORMINV`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`, `LOGNORMDIST`,
 `LOGINV`, `EXPONDIST`, `WEIBULL`, `PHI`, `GAUSS`, `ERF`, `ERFC`, `STANDARDIZE`,
-`MOD`, `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP`, the corresponding
-producer aliases, and native scalar formulas. A scalar
+`MOD`, `POWER`, `^`, `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP`,
+the corresponding producer aliases, and native scalar formulas. A scalar
 `IF` position supports all six comparisons between these computed numbers,
 cells or numeric literals. It also supports case-sensitive equality and
 inequality between cells. Use `AND`, `OR` and `NOT` with numeric

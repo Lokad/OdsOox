@@ -55,8 +55,13 @@ internal sealed partial class OpenFormula
         var (databaseReference, databaseChoice) = BindChoice(call.Arguments[0], database.Text);
         var (criteriaReference, criteriaChoice) = BindChoice(call.Arguments[2], criteria.Text);
         var boundChoice = databaseChoice || criteriaChoice;
-        var sourceRange = IsCompleteOffset(call.Arguments[0]) ? scope.Bind("databaseRange", databaseReference) : databaseReference;
-        var table = scope.BindName(CalendarPrefix(call, DatabaseBindingPrefix, nested: true) + "db", Capture(sourceRange));
+        var bindingPrefix = CalendarPrefix(call, DatabaseBindingPrefix, nested: true);
+        // Calc expands computed names in each use. Share the capture and blank mask,
+        // while the outer guard still checks the original reference.
+        var sourceRange = database.Bounds is not null ? databaseReference
+            : IsCompleteOffset(call.Arguments[0]) ? scope.Bind("databaseRange", databaseReference)
+            : scope.BindName(bindingPrefix + "ref", databaseReference);
+        var table = scope.BindName(bindingPrefix + "db", Capture(sourceRange));
         var headers = scope.Bind("headers", $"_xlfn.TAKE({table},1)&\"\"");
         var rows = scope.Bind("records", $"IF(ROWS({table})>1,_xlfn.DROP({table},1),{headers})");
         (string? Selector, string Index, string Position, string Column, string? Missing)? output = field is null ? null : BindField(field);

@@ -234,14 +234,14 @@ internal sealed partial class OpenFormula
                 if (EvaluationGuard is not null) { return BindSelectionStatus(raw, ReadReference($"IF(ISBLANK({text}),2,1)")); }
                 return new(raw, ScalarOperandType.Cell, text, false);
             }
-            if (token is { ScalarPower: true, GeneratedLet: { } power })
-            {
-                return new(scope.Bind("", Flatten(power, text)), ScalarOperandType.Number, null, true);
-            }
             if (AllowNamedNumbers && IsNamedComparisonNumber(token))
             {
                 // A one-cell array must become a scalar before it can select a reference.
                 return new(scope.Bind("", $"SUM({Flatten(token.GeneratedLet, text)})"), ScalarOperandType.Number, null, true);
+            }
+            if (token is { ScalarPower: true, GeneratedLet: { } power })
+            {
+                return new(scope.Bind("", Flatten(power, text)), ScalarOperandType.Number, null, true);
             }
             if (text.StartsWith('"')) { return new(text, ScalarOperandType.Text, null, false); }
             if (IsError(text) || text == "NA(") { return new(text == "NA(" ? "#N/A" : text, ScalarOperandType.Error, null, true); }
