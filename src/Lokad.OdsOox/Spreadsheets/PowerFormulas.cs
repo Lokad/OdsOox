@@ -12,28 +12,55 @@ internal sealed partial class OpenFormula
         public int Growth => Replacement.Length - Original.Length;
     }
 
-    private readonly record struct PowerTextSite(string Carrier, PowerTextOperand First, PowerTextOperand? Second)
+    private readonly record struct PowerTextSite(string Carrier, PowerTextOperand First, PowerTextOperand? Second, int Declarations)
     {
         public int Growth => First.Growth + (Second?.Growth ?? 0);
     }
 
     private struct PowerTextSites
     {
-        public PowerTextSite? First { get; private set; }
-        public PowerTextSite? Second { get; private set; }
-        public bool Ambiguous { get; private set; }
-        public PowerTextSite? Single => Second is null ? First : null;
+        private PowerTextSite? first;
+        private PowerTextSite? second;
+        private List<PowerTextSite>? additional;
+        private int declarations;
+
+        public bool OverBindingLimit { get; private set; }
+        public readonly PowerTextSite? Single => second is null ? first : null;
+        public readonly bool Multiple => second is not null;
+        public readonly int Count => additional is { } rest ? rest.Count + 2 : Multiple ? 2 : first.HasValue ? 1 : 0;
 
         public void Add(PowerTextSite site)
         {
-            if (First is null) { First = site; }
-            else if (Second is null) { Second = site; }
-            else
+            if (site.Declarations > MaxLetBindings - declarations)
             {
-                First = null;
-                Second = null;
-                Ambiguous = true;
+                this = default;
+                OverBindingLimit = true;
+                return;
             }
+            declarations += site.Declarations;
+            if (first is null) { first = site; }
+            else if (second is null) { second = site; }
+            else { (additional ??= []).Add(site); }
+        }
+
+        public readonly int IndexOf(string carrier)
+        {
+            if (first is { } a && ReferenceEquals(carrier, a.Carrier)) { return 0; }
+            if (second is { } b && ReferenceEquals(carrier, b.Carrier)) { return 1; }
+            if (additional is null) { return -1; }
+            for (var index = 0; index < additional.Count; index++)
+            {
+                if (ReferenceEquals(carrier, additional[index].Carrier)) { return index + 2; }
+            }
+            return -1;
+        }
+
+        public readonly IEnumerable<PowerTextSite> Enumerate()
+        {
+            if (first is { } a) { yield return a; }
+            if (second is { } b) { yield return b; }
+            if (additional is null) { yield break; }
+            foreach (var site in additional) { yield return site; }
         }
     }
 
@@ -163,7 +190,7 @@ internal sealed partial class OpenFormula
         }
         else { expression = scope.Finish(call, result); }
         CheckNesting(expression, call.Name);
-        if (!powerText.Ambiguous
+        if (!powerText.OverBindingLimit
             && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
             && (basis.Raw is not null || exponent.Raw is not null)
             && ReadPowerTextSite(expression, call.GeneratedLet, scope.Prefix) is { } textSite)
@@ -200,30 +227,39 @@ internal sealed partial class OpenFormula
             }
             offset += declaration.Value.Length + 1;
         }
-        return first is { } site ? new(expression, site, second) : null;
+        return first is { } site ? new(expression, site, second, program.Declarations.Count) : null;
     }
 
-    private string? RenderPowerTextConcatenation(PowerTextSite first, PowerTextSite second)
+    private string? RenderPowerTextConcatenation(in PowerTextSites sites)
     {
         if (requiresSingleCellArray || Unwrap((0, tokens.Count)) != (0, tokens.Count)) { return null; }
-        var firstCount = 0;
-        var secondCount = 0;
+        var count = sites.Count;
+        Span<bool> seen = stackalloc bool[count];
+        seen.Clear();
+        var retained = 0;
         var concatenates = false;
         foreach (var token in tokens)
         {
             if (token.Before || token.After) { return null; }
-            if (ReferenceEquals(token.Text, first.Carrier)) { firstCount++; }
-            else if (ReferenceEquals(token.Text, second.Carrier)) { secondCount++; }
+            var site = sites.IndexOf(token.Text);
+            if (site >= 0)
+            {
+                if (seen[site]) { return null; }
+                seen[site] = true;
+                retained++;
+            }
             else if (token.Text == "&") { concatenates = true; }
             else if (token.Text is not ("(" or ")") && !IsQuotedLiteral(token.Text)) { return null; }
         }
-        if (!concatenates || firstCount != 1 || secondCount != 1
+        if (!concatenates || retained != count
             || GeneratedLetArithmetic((0, tokens.Count), includeConstructedMatrices: false, includeTextConcatenation: true) is not { } joined
             || joined.Program.ArrayEagerError is not null || joined.Program.Declarations.Count > MaxLetBindings) { return null; }
 
         var declarations = joined.Program.Declarations.ToArray();
-        if (!Replace(first.First) || first.Second is { } firstOther && !Replace(firstOther)
-            || !Replace(second.First) || second.Second is { } secondOther && !Replace(secondOther)) { return null; }
+        foreach (var site in sites.Enumerate())
+        {
+            if (!Replace(site.First) || site.Second is { } other && !Replace(other)) { return null; }
+        }
 
         var candidate = RenderProgram(joined.Program with { Declarations = declarations });
         return candidate.Length <= MaxFormulaLength && FitsNesting(candidate, 0) ? candidate : null;

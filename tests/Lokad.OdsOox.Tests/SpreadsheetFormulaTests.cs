@@ -619,12 +619,57 @@ public sealed class SpreadsheetFormulaTests
 
     [Theory]
     [InlineData("CHOOSE([.A1];POWER(2;[.D6]);3^[.D7])")]
-    [InlineData("POWER(2;[.D6])&\"|\"&POWER(3;[.D7])&POWER(4;[.D8])")]
     [InlineData("POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])")]
     public async Task UnqualifiedPowerConcatenationKeepsTheExistingFormula(string source)
     {
         var formula = await ReadSwitchFormula(source);
         Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("POWER(2;[.D6])&\"|\"&(3^[.D7])&\"|\"&POWER(5;[.D8])", 3)]
+    [InlineData("(7^[.D9])&\"|\"&POWER(5;[.D8])&\"|\"&(3^[.D7])&\"|\"&POWER(2;[.D6])", 4)]
+    [InlineData("POWER([.D6];[.D7])&\"|\"&([.D8]^[.D9])&\"|\"&POWER([.E6];[.E7])", 6)]
+    public async Task EagerConcatenationSharesAdditionalRetainedPowerScopes(string source, int coercions)
+    {
+        var formula = await ReadSwitchFormula(source);
+        Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+        Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        Assert.Equal(coercions + 1, formula.Split("IF(IF(ISTEXT(_xlpm.pw", StringSplitOptions.None).Length);
+    }
+
+    [Theory]
+    [InlineData("CHOOSE([.A1];POWER(2;[.D6]);3^[.D7];POWER(5;[.D8]))")]
+    [InlineData("POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])&\"|\"&POWER(5;[.D8])")]
+    public async Task AdditionalPowerConcatenationRequiresEveryCarrierToSurvive(string source)
+    {
+        var formula = await ReadSwitchFormula(source);
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AdditionalPowerConcatenationKeepsTypedSwitchPriority()
+    {
+        var formula = await ReadSwitchFormula($"POWER({AuthoredNumericSwitch};2)&\"|\"&POWER(3;[.D7])&\"|\"&POWER(5;[.D8])");
+        Assert.Contains(TypedNumericSwitch, formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AdditionalPowerConcatenationChecksTheCompletedFormulaLength()
+    {
+        var calls = Enumerable.Range(1, 10).Select(index => $"POWER(2;[.$D${index}])").ToArray();
+        var source = string.Join("&\"|\"&", calls.Take(9));
+        var merged = await ReadSwitchFormula(source);
+        Assert.Equal(10, merged.Split("IF(IF(ISTEXT(_xlpm.pw", StringSplitOptions.None).Length);
+        var literal = "&\"" + new string('x', 8192 - merged.Length - 3) + "\"";
+        Assert.Equal(merged[..^1] + literal + ")", await ReadSwitchFormula(source + literal));
+        var tooLong = await ReadSwitchFormula(source + literal.Insert(literal.Length - 1, "x"));
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", tooLong, StringComparison.Ordinal);
+        Assert.Equal(10, tooLong.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        var tenCalls = await ReadSwitchFormula(string.Join("&\"|\"&", calls));
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", tenCalls, StringComparison.Ordinal);
+        Assert.Equal(11, tenCalls.Split("_xlfn.LET(", StringSplitOptions.None).Length);
     }
 
     [Fact]
