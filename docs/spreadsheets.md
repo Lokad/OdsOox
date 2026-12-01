@@ -577,10 +577,11 @@ qualified constant. Branch selection stays lazy, and `IFERROR` catches
 primary domain errors. `SWITCH` supports the same projection in paired
 result arms with literal numeric match keys and a direct-cell or qualified
 constant selector. An optional default uses the ordinary result mapping.
-A two-argument `LOG`
-classifier gives a first-operand error literal priority over a computed
-base error. Direct multi-cell areas, unions and `ORG.OPENOFFICE.ERRORTYPE`
-require loss permission.
+`IFS` supports directly selected math with one live cell condition and an
+optional `TRUE()` fallback. Other result arms must be qualified constants.
+A two-argument `LOG` classifier gives a first-operand error literal priority
+over a computed base error. Direct multi-cell areas, unions and
+`ORG.OPENOFFICE.ERRORTYPE` require loss permission.
 `TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors
 and 64 for arrays. Computed predicates retain their logical type, including
 inside supported scalar `IF` branches. Formula references use their evaluated

@@ -28,6 +28,7 @@ internal sealed partial class OpenFormula
             else if (tokens[frame.Opening].Text is "IF(" && frame.Separators is 1 or 2
                 || tokens[frame.Opening].Text is ("IFERROR(" or "IFNA(") && frame.Separators == 1
                 || frame.QualifiedMathChooseSelector && frame.Separators > 0
+                || frame is { Mapped.Name: Ifs, Separators: 1 or 3 }
                 || frame is { Mapped.Name: Switch, Separators: >= 2 } && frame.Separators % 2 == 0)
             {
                 if (call.Arguments.All(argument => argument.Start == argument.End || IsQualifiedClassifierScalar(argument)))
@@ -94,6 +95,7 @@ internal sealed partial class OpenFormula
         var first = frame.Mapped?.Arguments[0] ?? (Start: frame.Opening + 1, End: frame.IfConditionEnd);
         if (function == "IF(" && (first.Start >= first.End || !IsScalarTest(first))
             || function == "IFNA(" && !IsQualifiedClassifierScalar(first)
+            || frame.Mapped is { Name: Ifs } ifs && !IsQualifiedMathIfs(ifs, operands)
             || frame.Mapped is { Name: Switch } choice && !IsQualifiedMathSwitch(choice))
         { return; }
 
@@ -107,6 +109,20 @@ internal sealed partial class OpenFormula
             tokens[start] = tokens[start] with { Text = expression, GeneratedLet = operand.Call.GeneratedLet };
         }
         CheckLength();
+    }
+
+    private bool IsQualifiedMathIfs(MappedCall call, List<MathClassifierOperand> operands)
+    {
+        return IsLiveAuthoredCell(call.Arguments[0]) && QualifiedResult(call.Arguments[1])
+            && (call.Arguments.Count == 2 || call.Arguments.Count == 4
+                && Argument(call.Arguments[2]) == "TRUE()" && QualifiedResult(call.Arguments[3]));
+
+        bool QualifiedResult((int Start, int End) argument)
+        {
+            if (IsQualifiedClassifierConstant(argument)) { return true; }
+            var (start, end) = Unwrap(argument);
+            return end == start + 1 && operands.Exists(operand => operand.Call.Opening == start);
+        }
     }
 
     private bool IsQualifiedMathSwitch(MappedCall call)
