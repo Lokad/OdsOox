@@ -102,6 +102,65 @@ public sealed class DocumentRowRevisionTests
     }
 
     [Theory]
+    [InlineData(true, "false", true)]
+    [InlineData(false, "false", true)]
+    [InlineData(true, "true", false)]
+    public async Task RowInsertionRetainsTheAuthoredCarrierAndInlineMembership(bool filled, string flag, bool structural)
+    {
+        using var source = InsertedRow(filled, flag);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            Assert.Empty(TargetValidation.Validate(path));
+            using var zip = ZipFile.OpenRead(path);
+            var body = Read(zip, "word/document.xml").Root?.Element(W + "body");
+            Assert.NotNull(body);
+            Assert.Equal(["Lead", "Tail"], body.Elements(W + "p").Select(Text));
+            var rows = body.Descendants(W + "tr").ToArray();
+            Assert.Equal(3, rows.Length);
+            Assert.Empty(rows[0].Descendants(W + "ins"));
+            Assert.Empty(rows[2].Descendants(W + "ins"));
+            var properties = rows[1].Element(W + "trPr");
+            Assert.Equal("400", (string?)properties?.Element(W + "trHeight")?.Attribute(W + "val"));
+            Assert.Equal(structural, properties?.Element(W + "ins") is not null);
+            Assert.Equal(filled ? ["Insert A2\u200d", "Insert B2"] : ["\u200d", ""], rows[1].Elements(W + "tc").Select(Text));
+            var inline = rows[1].Elements(W + "tc").Descendants(W + "ins").ToArray();
+            Assert.Equal(filled ? ["Insert A2\u200d", "Insert B2"] : ["\u200d"], inline.Select(Text));
+            var marks = rows[1].Descendants(W + "ins").ToArray();
+            Assert.Equal(inline.Length + (structural ? 1 : 0), marks.Select(element => (string?)element.Attribute(W + "id")).Distinct().Count());
+            Assert.All(marks, element =>
+            {
+                Assert.Equal("Avery", (string?)element.Attribute(W + "author"));
+                Assert.Equal(Date, (string?)element.Attribute(W + "date"));
+            });
+        });
+    }
+
+    [Theory]
+    [InlineData("Avery", "Insert A2", "", 3)]
+    [InlineData("Avery", "Insert A2\u200d\u200d", "", 3)]
+    [InlineData("Avery", "Insert\u200d A2", "", 3)]
+    [InlineData("Avery", "Insert<text:line-break/>A2\u200d", "", 3)]
+    [InlineData("Blaire", "Insert A2\u200d", "", 3)]
+    [InlineData("Avery", "Insert A2\u200d", "table:number-rows-repeated=\"2\"", 4)]
+    public async Task UnqualifiedRowInsertionsKeepInlineHistory(string secondAuthor, string first, string rowAttributes, int rowCount)
+    {
+        using var source = Input("false", Insert("a", first), Insert("b", "Insert B2"),
+            DocumentInsertionTests.Definition("a", "Avery", Date) + DocumentInsertionTests.Definition("b", secondAuthor, Date), rowAttributes);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await AssertLossAsync(source, sink);
+        await DocumentOutputAssertions.Inspect(await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            Assert.Contains("no qualified structural revision mapping", Assert.Single(sink.Diagnostics).Message);
+            Assert.Empty(TargetValidation.Validate(path));
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            Assert.Equal(rowCount, document.Descendants(W + "tr").Count());
+            Assert.Empty(document.Descendants(W + "trPr").Elements(W + "ins"));
+            Assert.Equal((rowCount - 2) * 2, document.Descendants(W + "tc").Count(cell => cell.Descendants(W + "ins").Any()));
+        });
+    }
+
+    [Theory]
     [InlineData("Other", "<text:p>Remove B2</text:p>", SecondPoint, "", 3, 2)]
     [InlineData("Avery", "<text:p>Remove B2</text:p><text:p>Restored next paragraph</text:p>", SecondPoint, "", 3, 2)]
     [InlineData("Avery", "<text:p>Remove<text:line-break/>B2</text:p>", SecondPoint, "", 3, 2)]
@@ -161,10 +220,13 @@ public sealed class DocumentRowRevisionTests
         Assert.Contains("row text-only flag is invalid", Assert.Single(sink.Diagnostics).Message);
     }
 
-    [Fact]
-    public async Task RowPlanningAndDeletedCellReadsRefundEveryRefusalAndCancellation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RowPlanningAndCellHistoryRefundEveryRefusalAndCancellation(bool insertion)
     {
-        using var source = Input("false", FirstPoint, SecondPoint, Definitions("Avery", "<text:p>Remove B2</text:p>"), "");
+        using var source = insertion ? InsertedRow(true, "false")
+            : Input("false", FirstPoint, SecondPoint, Definitions("Avery", "<text:p>Remove B2</text:p>"), "");
         await ConversionAdmissionAssertions.SweepAsync(source.ToArray(), Convert, 32 * 1024 * 1024);
     }
 
@@ -196,6 +258,15 @@ public sealed class DocumentRowRevisionTests
 
     private static string Definitions(string author, string body)
         => Delete("a", "Avery", "<text:p>Remove A2</text:p>") + Delete("b", author, body);
+
+    private static MemoryStream InsertedRow(bool filled, string flag)
+    {
+        var definitions = DocumentInsertionTests.Definition("a", "Avery", Date);
+        if (filled) { definitions += DocumentInsertionTests.Definition("b", "Avery", Date); }
+        return Input(flag, Insert("a", filled ? "Insert A2\u200d" : "\u200d"), filled ? Insert("b", "Insert B2") : "", definitions, "");
+    }
+
+    private static string Insert(string id, string text) => DocumentInsertionTests.Start(id) + text + DocumentInsertionTests.End(id);
 
     private static string Delete(string id, string author, string body)
         => DocumentInsertionTests.Definition(id, author, Date).Replace("text:insertion", "text:deletion", StringComparison.Ordinal)

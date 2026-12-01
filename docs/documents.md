@@ -850,8 +850,12 @@ PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty current sto
 
 Writer table-row deletions retain the editable row and its cell text histories when
 every cell is a single paragraph with one deletion of character data and all share
-the same attribution. This covers unmerged, unrepeated, non-header body rows. Other
-structural row histories require loss permission and keep supported cell text history.
+the same attribution. Tracked row insertions retain the row and its inline insertions
+when the first cell's insertion ends in Writer's single U+200D carrier and the
+remaining cells are empty or carry one plain insertion with the same attribution.
+The U+200D character remains in the cell text. Both mappings cover unmerged,
+unrepeated, non-header body rows. Other structural row histories require loss
+permission and keep supported cell text history.
 
 Character-format changes with a prior text style use native run-property revisions within one
 ordinary paragraph. Rejecting a revision restores the prior run properties. A source change can

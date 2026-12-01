@@ -47,7 +47,7 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
     private readonly Dictionary<int, SourceStory> sourceStories = [];
     private readonly Dictionary<XmlSourcePosition, string[]> paragraphMarks = [];
     private readonly Dictionary<XmlSourcePosition, List<(XmlSourcePosition Position, string Name)>> deletionAnchors = [];
-    private readonly Dictionary<XmlSourcePosition, XmlSourcePosition[]> tableRowDeletions = [];
+    private readonly Dictionary<XmlSourcePosition, TableRowPlan> tableRowPlans = [];
     private readonly HashSet<string> tableRowCellNames = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, RevisionSource> deletionMarks = [];
     private readonly Dictionary<XmlSourcePosition, string> mixedDeletions = [];
@@ -76,90 +76,155 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
 
     public TableRowScan ScanRows(DocumentTableStyles tables) => new(this, tables, budget, context);
 
-    public WordRevision? TableRowDeletion(XmlSourcePosition position, int columnCount)
+    public WordRevision? TableRowRevision(XmlSourcePosition position, int columnCount)
     {
-        if (!read || !tableRowDeletions.TryGetValue(position, out var cells) || cells.Length != columnCount) { return null; }
+        if (!read || !tableRowPlans.TryGetValue(position, out var plan) || plan.Cells.Length != columnCount) { return null; }
         using var scratch = context.Reserve(budget, 4096);
         var changes = new HashSet<RevisionSource>();
         RevisionSource? first = null;
-        foreach (var cell in cells)
+        foreach (var cell in plan.Cells)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (!deletionAnchors.TryGetValue(cell, out var anchors) || anchors.Count != 1) { return null; }
-            var (anchor, name) = anchors[0];
-            var change = MarkerDefinition(name, "change");
-            if (OmittedDeletion(anchor) || change.Deletion is not { PlainTableCell: true } || !changes.Add(change)
-                || first is not null && first.Attribution != change.Attribution) { return null; }
+            RevisionSource change;
+            if (plan.Deletion)
+            {
+                var (anchor, name) = deletionAnchors[cell.Paragraph][0];
+                change = MarkerDefinition(name, "change");
+                if (OmittedDeletion(anchor) || change.Deletion is not { PlainTableCell: true }) { return null; }
+            }
+            else if (cell.Insertion is { } name)
+            {
+                change = MarkerDefinition(name, "change-start");
+                if (change.Kind != "insertion" || structural.Contains(name)) { return null; }
+            }
+            else { continue; }
+            if (!changes.Add(change) || first is not null && first.Attribution != change.Attribution) { return null; }
             first ??= change;
         }
         return first is null ? null : Next(first);
     }
 
-    private void RecordTableRowDeletion(XmlSourcePosition position, ReadOnlySpan<XmlSourcePosition> cells)
+    private void RecordTableRow(XmlSourcePosition position, ReadOnlySpan<TableRowCell> cells, bool deletion)
     {
-        foreach (var cell in cells)
+        if (deletion)
         {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            if (!deletionAnchors.TryGetValue(cell, out var anchors) || anchors.Count != 1) { return; }
+            foreach (var cell in cells)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!deletionAnchors.TryGetValue(cell.Paragraph, out var anchors) || anchors.Count != 1) { return; }
+            }
         }
         Admit(2048 + cells.Length * 32L);
-        tableRowDeletions.Add(position, cells.ToArray());
+        tableRowPlans.Add(position, new(cells.ToArray(), deletion));
+        if (!deletion) { return; }
         foreach (var cell in cells)
         {
-            var name = deletionAnchors[cell][0].Name;
+            var name = deletionAnchors[cell.Paragraph][0].Name;
             if (!tableRowCellNames.Contains(name)) { Admit(256); tableRowCellNames.Add(name); }
         }
     }
 
+    private sealed record TableRowPlan(TableRowCell[] Cells, bool Deletion);
+    private readonly record struct TableRowCell(XmlSourcePosition Paragraph, string? Insertion);
+
     // The existing body scan sees the original positions even in tables with collapsed borders.
-    // Keep only rows whose current cells are ordinary paragraphs containing one deletion point.
+    // The insertion carrier is Writer's tracked U+200D in the first ordinary cell paragraph.
     internal sealed class TableRowScan(DocumentRevisions owner, DocumentTableStyles tables, IMemoryBudget budget,
         ConversionContext context) : IDisposable
     {
         private readonly IMemoryReservation memory = context.Reserve(budget, 4096);
-        private readonly XmlSourcePosition[] cells = new XmlSourcePosition[63];
+        private readonly TableRowCell[] cells = new TableRowCell[63];
         private XmlSourcePosition position;
+        private XmlSourcePosition paragraph;
+        private string? insertion;
         private int depth = -1;
         private int cellCount;
-        private int paragraphCount;
-        private int pointCount;
+        private CellStage stage;
+        private bool deletion;
+        private bool hasInsertedText;
+        private int joiners;
+        private char lastCharacter;
         private bool valid;
 
-        public void Begin(XmlPart xml)
+        public void Begin(XmlPart xml, int story)
         {
             var reader = xml.Reader;
-            if (depth >= 0 || reader.IsEmptyElement
+            if (depth >= 0 || reader.IsEmptyElement || !owner.observed
+                || owner.sourceStories.TryGetValue(story, out var state) && state.Active.Count != 0
                 || !Single("number-rows-repeated", reader)
                 || tables.Find(DocumentTableFamily.Row, reader.GetAttribute("style-name", OdfPackage.Table)).TextChangesOnly != false)
             { return; }
             position = xml.Position; depth = reader.Depth;
-            cellCount = paragraphCount = pointCount = 0; valid = true;
+            cellCount = 0; valid = true;
         }
 
-        public void Observe(XmlPart xml)
+        public async ValueTask ObserveAsync(XmlPart xml)
         {
             if (depth < 0) { return; }
             var reader = xml.Reader;
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                if (valid && cellCount != 0 && cellCount == paragraphCount && cellCount == pointCount)
-                { owner.RecordTableRowDeletion(position, cells.AsSpan(0, cellCount)); }
+                if (valid && cellCount != 0) { owner.RecordTableRow(position, cells.AsSpan(0, cellCount), deletion); }
                 depth = -1;
+                return;
             }
-            else if (valid && reader.NodeType == XmlNodeType.Element)
+            if (!valid) { return; }
+            var childDepth = reader.Depth - depth;
+            if (reader.NodeType == XmlNodeType.Element)
             {
-                if (reader.Depth == depth + 1 && xml.Is(OdfPackage.Table, "table-cell") && !reader.IsEmptyElement
-                    && cellCount == pointCount && cellCount < cells.Length
+                if (childDepth == 1 && xml.Is(OdfPackage.Table, "table-cell") && !reader.IsEmptyElement && cellCount < cells.Length
                     && Single("number-columns-repeated", reader) && Single("number-columns-spanned", reader)
-                    && Single("number-rows-spanned", reader)) { cellCount++; }
-                else if (reader.Depth == depth + 2 && xml.Is(OdfPackage.Text, "p") && !reader.IsEmptyElement
-                    && paragraphCount < cellCount) { cells[paragraphCount++] = xml.ParagraphPosition; }
-                else if (reader.Depth == depth + 3 && xml.Is(OdfPackage.Text, "change") && pointCount < paragraphCount)
-                { pointCount++; }
+                    && Single("number-rows-spanned", reader))
+                {
+                    stage = CellStage.BeforeParagraph; insertion = null;
+                    joiners = 0; lastCharacter = default; hasInsertedText = false;
+                }
+                else if (childDepth == 2 && stage == CellStage.BeforeParagraph && xml.Is(OdfPackage.Text, "p"))
+                { paragraph = xml.ParagraphPosition; stage = CellStage.Paragraph; }
+                else if (childDepth == 3 && stage == CellStage.Paragraph && xml.Is(OdfPackage.Text, "change"))
+                { stage = CellStage.Deleted; }
+                else if (childDepth == 3 && stage == CellStage.Paragraph && xml.Is(OdfPackage.Text, "change-start"))
+                {
+                    stage = CellStage.Inserting;
+                    insertion = owner.ResolveName(reader.GetAttribute("change-id", OdfPackage.Text));
+                }
+                else if (childDepth == 3 && stage == CellStage.Inserting && xml.Is(OdfPackage.Text, "change-end")
+                    && hasInsertedText && insertion == owner.ResolveName(reader.GetAttribute("change-id", OdfPackage.Text)))
+                { stage = CellStage.Inserted; }
                 else { valid = false; }
+            }
+            else if (reader.NodeType == XmlNodeType.EndElement && childDepth == 1)
+            { CloseCell(); }
+            else if (childDepth == 3 && stage == CellStage.Inserting
+                && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            {
+                int count;
+                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                {
+                    var text = xml.TextChunk(count);
+                    hasInsertedText |= text.IndexOfAnyExcept(" \t\r\n") >= 0;
+                    if (cellCount == 0)
+                    {
+                        joiners = Math.Min(2, joiners + text.Count('\u200d'));
+                        lastCharacter = text[^1];
+                    }
+                }
             }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { valid = false; }
         }
+
+        private void CloseCell()
+        {
+            if (cellCount == 0)
+            {
+                deletion = stage == CellStage.Deleted;
+                valid = deletion || stage == CellStage.Inserted && joiners == 1 && lastCharacter == '\u200d';
+            }
+            else { valid = deletion ? stage == CellStage.Deleted : stage is CellStage.Paragraph or CellStage.Inserted; }
+            if (valid) { cells[cellCount++] = new(paragraph, insertion); }
+        }
+
+        private enum CellStage { BeforeParagraph, Paragraph, Deleted, Inserting, Inserted }
 
         private static bool Single(string attribute, XmlReader reader)
             => reader.GetAttribute(attribute, OdfPackage.Table) is not { } value

@@ -83,16 +83,16 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     bodyRows |= !header;
                     var repeat = Count(xml, "number-rows-repeated", uint.MaxValue);
                     var rowFormat = styles.Find(DocumentTableFamily.Row, reader.GetAttribute("style-name", Table), stylesDocument);
-                    WordRevision? deletion = null;
+                    WordRevision? revision = null;
                     if (rowFormat.TextChangesOnly == false)
                     {
                         if (revisions is not null && repeat == 1 && headerDepth is null && !suppressIdentities
                             && !merges.Any(merge => merge is not null && merge.EndRow >= rowNumber))
-                        { deletion = revisions.TableRowDeletion(xml.Position, columns.Count); }
-                        if (deletion is null)
+                        { revision = revisions.TableRowRevision(xml.Position, columns.Count); }
+                        if (revision is null)
                         { context.Unsupported("This Writer table row has no qualified structural revision mapping. Lossy conversion retains the row and supported cell text history."); }
                     }
-                    if (repeat == 1) { await EmitRowAsync(xml, rowFormat, header, false, suppressIdentities, deletion).ConfigureAwait(false); }
+                    if (repeat == 1) { await EmitRowAsync(xml, rowFormat, header, false, suppressIdentities, revision).ConfigureAwait(false); }
                     else
                     {
                         using var snapshot = new OdtSourceSnapshot(budget, context);
@@ -119,12 +119,12 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         if (borderRows is not null) { await borderRows.CompleteAsync().ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
 
-        Task EmitRowAsync(XmlPart source, WordTablePatch rowFormat, bool header, bool repeated, bool suppress, WordRevision? deletion)
-            => borderRows is null ? RowAsync(source, writer, rowFormat, header, repeated, suppress, deletion, null)
-                : borderRows.CaptureAsync((target, row) => RowAsync(source, target, rowFormat, header, repeated, suppress, deletion, row));
+        Task EmitRowAsync(XmlPart source, WordTablePatch rowFormat, bool header, bool repeated, bool suppress, WordRevision? revision)
+            => borderRows is null ? RowAsync(source, writer, rowFormat, header, repeated, suppress, revision, null)
+                : borderRows.CaptureAsync((target, row) => RowAsync(source, target, rowFormat, header, repeated, suppress, revision, row));
 
         async Task RowAsync(XmlPart source, XmlWriter target, WordTablePatch rowFormat, bool header, bool repeated, bool suppress,
-            WordRevision? deletion, WordTableBorderRow? captured)
+            WordRevision? revision, WordTableBorderRow? captured)
         {
             var rowCellStyle = styles.Explicit(DocumentTableFamily.Cell, source.Reader.GetAttribute("default-cell-style-name", Table), stylesDocument);
             source.CheckAttributes((Table, "style-name"), (Table, "default-cell-style-name"), (Table, "number-rows-repeated"));
@@ -132,7 +132,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
             var rowHeight = rowFormat.RowHeight.Effective;
             if (rowHeight is { Twips: > 31680 } or { Twips: 0, Exact: true })
             { Limit("The table row height is outside the native Word range of 0 to 31680 twips, with a positive minimum for exact heights."); }
-            await WordTableWriter.RowAsync(target, rowFormat.CannotSplit, rowHeight, header, deletion).ConfigureAwait(false);
+            await WordTableWriter.RowAsync(target, rowFormat.CannotSplit, rowHeight, header, revision).ConfigureAwait(false);
             var column = 0;
             var rowDepth = source.Reader.Depth;
             if (!source.Reader.IsEmptyElement)

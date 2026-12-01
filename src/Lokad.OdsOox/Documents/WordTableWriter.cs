@@ -37,7 +37,7 @@ internal static class WordTableWriter
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    public static async Task RowAsync(XmlWriter writer, bool? cannotSplit, (int Twips, bool Exact)? height, bool header, WordRevision? deletion)
+    public static async Task RowAsync(XmlWriter writer, bool? cannotSplit, (int Twips, bool Exact)? height, bool header, WordRevision? revision)
     {
         await Start(writer, "tr").ConfigureAwait(false);
         await Start(writer, "trPr").ConfigureAwait(false);
@@ -50,7 +50,7 @@ internal static class WordTableWriter
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (header) { await Value(writer, "tblHeader", "on").ConfigureAwait(false); }
-        if (deletion is { } history) { await history.EmptyAsync(writer).ConfigureAwait(false); }
+        if (revision is { } history) { await history.EmptyAsync(writer).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

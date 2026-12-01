@@ -85,7 +85,7 @@ internal sealed class DocumentLinks : IDisposable
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
-            rows?.Observe(xml);
+            if (rows is not null) { await rows.ObserveAsync(xml).ConfigureAwait(false); }
             if (reader.NodeType == XmlNodeType.EndElement)
             {
                 if (!story)
@@ -125,7 +125,7 @@ internal sealed class DocumentLinks : IDisposable
                 }
                 var sourceStory = kind is Grammar.Note or Grammar.Comment ? ++nextStory : frames[^1].Story;
                 if (rows is not null && kind == Grammar.Row && sourceStory == rootStory && !frames.Any(frame => frame.Kind == Grammar.Cell))
-                { rows.Begin(xml); }
+                { rows.Begin(xml, sourceStory); }
                 if (!story)
                 {
                     if (sourceStory != frames[^1].Story) { revisions.ObserveFormattingBoundary(frames[^1].Story); }
