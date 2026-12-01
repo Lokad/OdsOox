@@ -56,7 +56,7 @@ public sealed class SpreadsheetMeanTests
     }
 
     private static MemoryStream Source(string formula)
-        => SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
+        => SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "", "First", "Last");
 }
 
 public sealed class MeanFixture() : SemanticFeatureFixture("geometric-harmonic-means.ods.xml", "features/geometric-harmonic-means-expectations.json", ["content", "calculations"]);

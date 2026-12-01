@@ -33,6 +33,19 @@ internal sealed partial class OpenFormula
             ? lookupNames.BindMatchingRange(tokens[first].Text, context.Sheet,
                 bindWorkbookScope: true, qualifyLocal: namedDefinition, allowComputedReference: true) : null;
         var brokenAnchor = IsSavedReferenceError(arguments[0]);
+        if (ReadAbsentWorksheetCell(arguments[0]) == MissingCell)
+        {
+            for (var index = 1; index < arguments.Count; index++)
+            {
+                var argument = arguments[index];
+                if (argument.Start == argument.End) { continue; }
+                var bound = index is 1 or 3 ? 1048576 : 16384;
+                if (!TrySignedNumericLiteral(argument, out var value) || value != Math.Truncate(value)
+                    || value < (index <= 2 ? -bound : 1) || value > bound)
+                { return UnsupportedReference("OFFSET on an absent worksheet requires fixed, in-bounds positions and positive dimensions."); }
+            }
+            return ReferenceErrorFormula;
+        }
         var possible = brokenAnchor ? new OffsetOperand(InvalidReferenceArgument, null)
             : name ? new OffsetOperand(boundName?.Reference ?? Argument(arguments[0]), null)
                 : ReadOffsetReference(arguments[0], allowList: false, databaseOperand ? ReferenceOperandRole.Database : ReferenceOperandRole.Offset);

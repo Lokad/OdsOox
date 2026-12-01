@@ -59,7 +59,7 @@ public sealed class SpreadsheetPairedStatisticsTests(PairedStatisticsFixture fix
     [InlineData("SUMXMY2([$North.$B$2:$South.$D$4];[.H1:.J3])", ConversionFailure.UnsupportedContent)]
     public async Task RejectsMalformedCallsAndDiagnosesNonrectangularOperands(string expression, ConversionFailure failure)
     {
-        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "5"), "");
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "5"), "", "North", "South");
         using var target = new MemoryStream();
         using var budget = new TrackingBudget(8 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();

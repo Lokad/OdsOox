@@ -105,7 +105,7 @@ public sealed class FlattenFormulaTests
     [InlineData("SUM(COM.MICROSOFT.TOCOL({1;2}))+[.D1:.D2]", ConversionFailure.UnsupportedContent)]
     public async Task ChecksArityAndArrayContext(string source, ConversionFailure failure)
     {
-        using var input = Input(Cell("of:=" + source, "float", "17"), "");
+        using var input = Input(Cell("of:=" + source, "float", "17"), "", "Other");
         await SpreadsheetPrintTests.Reject(input, failure);
     }
 }

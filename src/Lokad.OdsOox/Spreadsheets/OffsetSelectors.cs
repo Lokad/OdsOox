@@ -150,8 +150,13 @@ internal sealed partial class OpenFormula
                 vector = vector && IsVectorListReference(arguments[index]);
                 continue;
             }
-            if (call.Name == "IF" && Argument(arguments[index]) is "NA()" or "#N/A")
+            var branch = Argument(arguments[index]);
+            if (call.Name == "IF" && branch is "NA()" or "#N/A")
             { branches[index - 1] = new("NA()", null); continue; }
+            var (first, last) = Unwrap(arguments[index]);
+            if (consumer == ReferenceOperandRole.Cell && last == first + 1
+                && (tokens[first].AbsentWorksheetError || tokens[first].AbsentWorksheetCell == MissingCell))
+            { branches[index - 1] = new(branch, null); continue; }
             return UnsupportedReference($"A {call.Name} branch used by {role} must return a contiguous worksheet reference.");
         }
         var hasErrorBranch = call.Name == "IF" && (branches[0].Formula == "NA()" || branches[1].Formula == "NA()");

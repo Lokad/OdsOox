@@ -76,7 +76,7 @@ public sealed class FrequencyFormulaTests
     [InlineData("SUM(FREQUENCY([.A2:.A4];[.B2:.B4]))+[.D2:.D4]", ConversionFailure.UnsupportedContent)]
     public async Task DiagnosesMalformedCallsAndUnqualifiedArrayContexts(string source, ConversionFailure failure)
     {
-        using var input = Input(Cell("of:=" + source, "float", "17"), "");
+        using var input = Input(Cell("of:=" + source, "float", "17"), "", "Other");
         await SpreadsheetPrintTests.Reject(input, failure);
     }
 }

@@ -50,6 +50,7 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("CELL requires a rectangular worksheet reference, fixed range name or qualified reference selector."); }
         var token = tokens[start];
         if (token.Text is ReferenceErrorFormula or "#REF!") { return Checked(ReferenceErrorFormula); }
+        if (token.AbsentWorksheetError) { return token.Text; }
         if (query == CellProperty.Type && token.Text == "#N/A") { return "NA()"; }
         if (ReadOffsetReference(argument, allowList: false, ReferenceOperandRole.Cell) is not { } reference)
         {
@@ -225,6 +226,7 @@ internal sealed partial class OpenFormula
         RequireArguments(call, 2);
         if (InArrayCalculation())
         { return UnsupportedReference($"A {call.Name} reference for CELL requires scalar evaluation."); }
+        if (ReadAbsentWorksheetCell(call.Arguments[0]) == MissingCell) { return ReferenceErrorFormula; }
         if (ReadBranch(call.Arguments[0]) is not { } primary || ReadBranch(call.Arguments[1]) is not { } fallback)
         { return UnsupportedReference($"A {call.Name} reference for CELL requires worksheet references or errors."); }
 

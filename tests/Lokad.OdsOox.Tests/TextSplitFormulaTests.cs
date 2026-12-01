@@ -79,7 +79,7 @@ public sealed class TextSplitFormulaTests
     [InlineData("COM.MICROSOFT.TEXTSPLIT(\"a,b\";[.$D$1:$Other.$D$2])", ConversionFailure.UnsupportedContent)]
     public async Task ValidatesArityAndOperandShape(string source, ConversionFailure failure)
     {
-        using var input = Input(Cell("of:=" + source, "float", "17"), "");
+        using var input = Input(Cell("of:=" + source, "float", "17"), "", "Other");
         await SpreadsheetPrintTests.Reject(input, failure);
     }
 

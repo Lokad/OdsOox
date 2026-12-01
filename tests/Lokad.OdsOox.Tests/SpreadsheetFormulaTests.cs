@@ -7,6 +7,7 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetFormulaTests
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static readonly string[] ReferenceSheets = ["Data O'Brien", "Main", "Other", "First", "Last"];
 
     [Theory]
     [InlineData("of:=SUM([.A1:.B1])", "SUM(A1:B1)")]
@@ -63,12 +64,19 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("""of:=CELL("COL";)""", "INDEX(0,2,1)")]
     [InlineData("of:=['Data O''Brien'.$B2]+[$Other.C$3]", "'Data O''Brien'!$B2+'Other'!C$3")]
     [InlineData("of:=SUM([$First.$A$1:$Last.$B$2])", "SUM('First:Last'!$A$1:$B$2)")]
+    [InlineData("of:=ERROR.TYPE([$Absent.$A$1])", "ERROR.TYPE(INDEX(0,2,1))")]
+    [InlineData("of:=ERROR.TYPE([$Absent.$A$1:.$A$2])", "ERROR.TYPE(#NAME?)")]
+    [InlineData("of:=SUM([$First.$A$1:$Absent.$B$2])", "SUM(#NAME?)")]
+    [InlineData("of:=IFERROR(([$Absent.$A$1]);7)", "INDEX(0,2,1)")]
+    [InlineData("of:=IFERROR(SUM([$_OdsOoxOrdinals.$A$1]);7)", "IFERROR(SUM(INDEX(0,2,1)),7)")]
+    [InlineData("of:=IFERROR(IF([.D2];[$Absent.$A$1];1);7)", "CHOOSE(IFERROR(IF(D2,2,3),1),7,INDEX(0,2,1),IFERROR(1,7))")]
+    [InlineData("""of:=CELL("ROW";[$Absent.$A$1:.$A$2])""", "#NAME?")]
     [InlineData("of:=Tax_Rate+$$Tax_Rate+'Other'.$$'Tax_Rate'", "Tax_Rate+Tax_Rate+'Other'!Tax_Rate")]
     [MemberData(nameof(TextJoinAtNativeArity))]
     [MemberData(nameof(BranchesAtNativeArity))]
     public async Task TokensPreserveOperatorsReferencesStringsAndArgumentBoundaries(string source, string expected)
     {
-        using var input = Input(Cell(source, "float", "5"), "");
+        using var input = Input(Cell(source, "float", "5"), "", ReferenceSheets);
         using var output = await Convert(input);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var cell = Cells(zip).Single();
@@ -78,11 +86,11 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
-    [InlineData("of:=SUM([$_OdsOoxOrdinals.$A1:.$A2])", "absent sheet")]
     [InlineData("of:=SUM([.A1]~[$_OdsOoxOrdinals.$A1])", "explicit reference operators")]
-    [InlineData("of:=SUM(([$_OdsOoxOrdinals.$A1])~[.A1])", "explicit reference operators")]
-    [InlineData("of:=IFERROR(SUM([$_OdsOoxOrdinals.$A1]);7)", "primary operand")]
-    public async Task UnqualifiedMissingOrdinalOperandsRequireLossPermission(string source, string diagnostic)
+    [InlineData("of:=SUM(([$Absent.$A1])~[.A1])", "explicit reference operators")]
+    [InlineData("of:=IFERROR(IFNA(NA();[$Absent.$A1]);7)", "computed selection")]
+    [InlineData("of:=OFFSET([$Absent.$A1];0;0;-1;1)", "positive dimensions")]
+    public async Task UnqualifiedMissingWorksheetOperandsRequireLossPermission(string source, string diagnostic)
     {
         using var input = Input(Cell(source, "float", "5"), "");
         using var output = new MemoryStream();
@@ -1153,7 +1161,7 @@ public sealed class SpreadsheetFormulaTests
     [MemberData(nameof(SwitchBeyondNativeArity))]
     public async Task UnsupportedFormulaKeepsItsCacheOnlyWithAnExplicitLossWarning(string formula, string message)
     {
-        using var input = Input(Cell(formula, "float", "5"), "");
+        using var input = Input(Cell(formula, "float", "5"), "", ReferenceSheets);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -1212,7 +1220,11 @@ public sealed class SpreadsheetFormulaTests
         return new("table-cell", new XAttribute("formula", formula), new XAttribute("value-type", type), new XAttribute(attribute, value));
     }
     internal static MemoryStream Input(XElement cell, string rowAttributes) => Input(new[] { cell }, rowAttributes);
+    internal static MemoryStream Input(XElement cell, string rowAttributes, params string[] worksheetNames)
+        => Input([cell], rowAttributes, worksheetNames);
     internal static MemoryStream Input(IEnumerable<XElement> cells, string rowAttributes)
+        => Input(cells, rowAttributes, []);
+    private static MemoryStream Input(IEnumerable<XElement> cells, string rowAttributes, string[] worksheetNames)
     {
         XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
         XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
@@ -1223,7 +1235,9 @@ public sealed class SpreadsheetFormulaTests
         }
         var xml = row.ToString(SaveOptions.DisableFormatting);
         if (rowAttributes.Length != 0) { xml = xml.Insert(xml.IndexOf(' '), " " + rowAttributes); }
-        return SpreadsheetStyleTests.Package("", "", "<table:table table:name=\"Formulas\">" + xml + "</table:table>");
+        var followingSheets = string.Concat(worksheetNames.Select(name =>
+            new XElement(table + "table", new XAttribute(table + "name", name)).ToString(SaveOptions.DisableFormatting)));
+        return SpreadsheetStyleTests.Package("", "", "<table:table table:name=\"Formulas\">" + xml + "</table:table>" + followingSheets);
     }
     internal static async Task<MemoryStream> Convert(MemoryStream input)
     {

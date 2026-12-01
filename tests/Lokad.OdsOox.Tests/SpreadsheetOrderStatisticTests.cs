@@ -131,7 +131,7 @@ public sealed class SpreadsheetOrderStatisticTests
     }
 
     private static MemoryStream Source(string expression)
-        => SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "987.125"), "");
+        => SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "987.125"), "", "First", "Last");
 }
 
 public sealed class OrderStatisticFixture() : SemanticFeatureFixture("order-statistics.ods.xml", "features/order-statistics-expectations.json", ["content", "calculations"]);

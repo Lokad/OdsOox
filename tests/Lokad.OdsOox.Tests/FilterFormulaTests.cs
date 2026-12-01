@@ -62,7 +62,7 @@ public sealed class FilterFormulaTests
     [InlineData("SUM(COM.MICROSOFT.FILTER({1|2};{1|0}))+[.D2:.D4]", ConversionFailure.UnsupportedContent)]
     public async Task DiagnosesMalformedCallsAndUnqualifiedArrayContexts(string source, ConversionFailure failure)
     {
-        using var input = Input(Cell("of:=" + source, "float", "17"), "");
+        using var input = Input(Cell("of:=" + source, "float", "17"), "", "Other");
         await SpreadsheetPrintTests.Reject(input, failure);
     }
 }

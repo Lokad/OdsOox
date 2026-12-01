@@ -77,7 +77,7 @@ public sealed class SortFormulaTests
     [InlineData("SUM(COM.MICROSOFT.SORT({1|2}))+[.D1:.D2]", ConversionFailure.UnsupportedContent)]
     public async Task DiagnosesMalformedCallsAndUnqualifiedOperands(string source, ConversionFailure failure)
     {
-        using var input = Input(Cell("of:=" + source, "float", "17"), "");
+        using var input = Input(Cell("of:=" + source, "float", "17"), "", "Other");
         await SpreadsheetPrintTests.Reject(input, failure);
     }
 }

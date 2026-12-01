@@ -122,9 +122,9 @@ public sealed class SpreadsheetListValidationTests
         {
             Assert.DoesNotContain(Read(zip, "xl/workbook.xml").Descendants(S + "sheet"), s => string.Equals((string?)s.Attribute("name"), missing, StringComparison.OrdinalIgnoreCase));
             Assert.Equal(["One", "Two"], ReadList(zip, SpreadsheetValidationTests.Single(zip)));
-            if (reference == "name") { Assert.Contains(missing, Read(zip, "xl/workbook.xml").Descendants(S + "definedName").Single(n => (string?)n.Attribute("name") == "BrokenReference").Value); }
+            if (reference == "name") { Assert.Equal("INDEX(0,2,1)", Read(zip, "xl/workbook.xml").Descendants(S + "definedName").Single(n => (string?)n.Attribute("name") == "BrokenReference").Value); }
             else if (reference == "hyperlink") { Assert.Contains(missing, (string?)SpreadsheetPrintTests.Sheet(zip).Descendants(S + "hyperlink").Single().Attribute("location") ?? ""); }
-            else { Assert.Contains(missing, SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Single().Value); }
+            else { Assert.Equal(reference == "three-dimensional" ? "SUM(#NAME?)" : "INDEX(0,2,1)", SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Single().Value); }
         });
     }
 

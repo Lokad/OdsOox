@@ -17,7 +17,7 @@ public sealed class SpreadsheetPercentRankingTests
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
         {
-            using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
+            using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "", "First", "Last");
             using var output = new MemoryStream();
             using var budget = new TrackingBudget(8 * 1024 * 1024);
             var sink = new SpreadsheetConversionTests.DiagnosticSink();

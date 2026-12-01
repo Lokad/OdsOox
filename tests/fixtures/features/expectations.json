@@ -3238,7 +3238,7 @@
             "G2": {
               "type": "number",
               "value": "99",
-              "formula": "'_OdsOoxValidation3'!$A$1",
+              "formula": "INDEX(0,2,1)",
               "undefinedSheet": "_OdsOoxValidation3"
             }
           },
