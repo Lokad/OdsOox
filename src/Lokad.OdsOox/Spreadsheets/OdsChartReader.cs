@@ -871,9 +871,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         if (categories is { IsRectangle: true } hierarchy)
         {
-            if (lineSeriesStart.HasValue && (grouping != ChartGrouping.Standard || secondaryLineStart.HasValue))
+            if (lineSeriesStart.HasValue && grouping != ChartGrouping.Standard)
             {
-                context.Unsupported("Hierarchical categories in a column and line chart require clustered columns and a single value axis. The chart is omitted.");
+                context.Unsupported("Hierarchical categories in a column and line chart require clustered columns. The chart is omitted.");
                 return null;
             }
             // The value vectors determine which dimension supplies the points, including a square range.

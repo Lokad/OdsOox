@@ -1311,10 +1311,10 @@ which the workbook application property preserves. Other chart metadata requires
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns
   followed by ordinary lines. Series can name the primary value axis. Later lines can use a
   second value axis with its own scaling, ticks, title and format. Its hidden category axis shares
-  the primary categories and direction. Clustered columns and lines on one value axis can share
-  a live rectangular category range when all series use one direction and match its point count.
-  Hierarchical categories with stacked columns or a second value axis, horizontal plots, percentage
-  stacks and interleaved combinations require loss permission and omit the chart.
+  the primary categories and direction. Clustered columns and lines can share one live rectangular
+  category range across both value axes when the series use one direction and match its point count.
+  Hierarchical categories with stacked columns, horizontal plots, percentage stacks and interleaved
+  combinations require loss permission and omit the chart.
 - **Radar** requires categories and equally sized values. Solid outlines, filled-radar paint
   and opacity, and marker and point overrides survive. Category and value directions are
   independent. Blanks follow the gap, zero or span policy. Stacks and axis titles require loss permission.

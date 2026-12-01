@@ -77,8 +77,8 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
     }
 
     [Theory]
-    [InlineData("stacked-column-line-chart.ods.xml", false, "clustered columns and a single value axis")]
-    [InlineData("secondary-column-line-chart.ods.xml", false, "clustered columns and a single value axis")]
+    [InlineData("stacked-column-line-chart.ods.xml", false, "require clustered columns")]
+    [InlineData("secondary-column-line-chart.ods.xml", true, "equally sized worksheet series in one direction")]
     [InlineData(Source, true, "equally sized worksheet series in one direction")]
     public async Task UnqualifiedHierarchicalCombinationsStillRequireLossPermission(string fixturePath, bool shortLine, string message)
     {
