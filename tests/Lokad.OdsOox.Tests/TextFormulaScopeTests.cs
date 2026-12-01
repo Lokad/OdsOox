@@ -59,6 +59,23 @@ public sealed class TextFormulaScopeTests
     }
 
     [Fact]
+    public async Task TextCalendarSharesItsScopeWithAnErrorFallback()
+    {
+        const string authored = """of:=IFERROR(TEXT([.B1];"yyyy-mm-dd");TEXT(3;"000"))""";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(authored, "string", "saved date"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+            Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+            Assert.Contains(".vraw,\"yyyy-mm-dd\")", formula, StringComparison.Ordinal);
+            Assert.Contains(".vraw,\"000\")", formula, StringComparison.Ordinal);
+            Assert.Equal("saved date", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
+
+    [Fact]
     public async Task TextJoinComposesItsDelimiterAndFlagAlongsideARange()
     {
         const string authored = "COM.MICROSOFT.TEXTJOIN(LEFT(IF([.B1]>3;\"🍑x\";\"😀y\");1);IF([.B1]>3;TRUE();FALSE());[.C1:.D2];\"\")";

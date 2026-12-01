@@ -304,7 +304,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | [Finance](#finance) | Cash flow, depreciation, schedules and returns |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, FIXED, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, OFFSET, CHOOSE, SHEET, SHEETS, AREAS |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, FIXED, TEXT, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, OFFSET, CHOOSE, SHEET, SHEETS, AREAS |
 | Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
 | Criteria/lookups | DSUM, DCOUNT, DCOUNTA, DAVERAGE, DMIN, DMAX, DPRODUCT, DGET, DVAR, DVARP, DSTDEV, DSTDEVP, COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, LOOKUP, MATCH, VLOOKUP, HLOOKUP |
 | Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
@@ -456,6 +456,16 @@ In Excel, the four parsers in this table require Microsoft 365 regex functions.
 `FIXED` formats a live scalar as text with optional grouping. Precision defaults
 to two, floors fractional values as Calc does, and accepts −15 through 15.
 Separators follow the editor locale. Excel returns `#NUM!` if scaling overflows.
+
+`TEXT` keeps its scalar worksheet input editable and takes a literal format
+string of up to 128 characters. Supported formats include decimal, grouping,
+scaling, percentage, scientific notation, quoted affixes, sign and zero
+sections, and two-section negative thresholds. Calendar formats include `yyyy-mm-dd`,
+`yyyy/mm/dd`, `dd.mm.yyyy`, both slash orders with two or four year digits,
+`yy`, `yyyy`, `mmm`, `mmmm`, `ddd`, `dddd` and `NNNN`. They use
+the default epoch and the Julian-to-Gregorian cutover. Names and separators
+follow the editor locale. Editable format strings, fraction formats and other
+unsupported format codes require loss permission.
 
 `COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` take separate scalars or
 rectangular areas. Unions and three-dimensional ranges require loss permission.

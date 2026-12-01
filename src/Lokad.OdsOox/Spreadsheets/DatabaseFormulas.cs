@@ -334,9 +334,9 @@ internal sealed partial class OpenFormula
 
         string ReplaceCompatible(string value, string pattern, string replacement)
         {
-            var source = RegexWorkbookString(pattern);
-            var excelReplacement = RegexWorkbookString(replacement);
-            var calcReplacement = RegexWorkbookString(replacement.Replace(@"\x{5C}", @"\\", StringComparison.Ordinal));
+            var source = WorkbookFormulaString(pattern);
+            var excelReplacement = WorkbookFormulaString(replacement);
+            var calcReplacement = WorkbookFormulaString(replacement.Replace(@"\x{5C}", @"\\", StringComparison.Ordinal));
             if (compact && source.Length > 26) { source = scope.Bind("wildcardPattern", source); }
             return scope.Bind("wildcardPart", $"IF({calcMode},_xlfn.ORG.LIBREOFFICE.REGEX({value},{source},{calcReplacement},\"g\"),_xlfn.REGEXREPLACE({value},{source},{excelReplacement}))");
         }

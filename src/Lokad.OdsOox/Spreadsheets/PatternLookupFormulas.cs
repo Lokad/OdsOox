@@ -30,7 +30,7 @@ internal sealed partial class OpenFormula
                 UnsupportedReference("This lookup pattern has no qualified ICU to Excel mapping.");
                 return null;
             }
-            patterns[i] = RegexWorkbookString("\\A(?:" + compiled.Expression + ")\\z");
+            patterns[i] = WorkbookFormulaString("\\A(?:" + compiled.Expression + ")\\z");
         }
         return new(choices, patterns, literals);
     }
@@ -40,7 +40,7 @@ internal sealed partial class OpenFormula
 
     private string BindLookupRegexChoice(LetScope scope, LookupRegex? regex, string operand)
         => regex is { Source.Values.Count: > 1 } ? scope.Bind("choice", string.Join('+', regex.Source.Values.Select((value, index) =>
-            $"IF(EXACT({operand},{RegexWorkbookString(value)}),{Dimension(index + 1)},0)"))) : "1";
+            $"IF(EXACT({operand},{WorkbookFormulaString(value)}),{Dimension(index + 1)},0)"))) : "1";
 
     private string PatternLookupPosition(string key, string vector, string sequence, int match, int search, bool lookup,
         LookupRegex? regex, string choice, bool excelOnly)
@@ -64,7 +64,7 @@ internal sealed partial class OpenFormula
         {
             var sourcePattern = WildcardRegexPattern(key);
             var position = LookupExtreme(search < 0, $"{positions}/_xlfn.REGEXTEST({printable},{sourcePattern},1)");
-            return $"IF(_xlfn.REGEXTEST({key},{RegexWorkbookString("[?*~]")},0),{position},{exact})";
+            return $"IF(_xlfn.REGEXTEST({key},{WorkbookFormulaString("[?*~]")},0),{position},{exact})";
         }
 
         string RegularExpression(LookupRegex plan)
@@ -80,7 +80,7 @@ internal sealed partial class OpenFormula
 
     private static string WildcardRegexPattern(string key)
         => WildcardRegexPattern(key, static (value, pattern, replacement) =>
-            $"_xlfn.REGEXREPLACE({value},{RegexWorkbookString(pattern)},{RegexWorkbookString(replacement)})");
+            $"_xlfn.REGEXREPLACE({value},{WorkbookFormulaString(pattern)},{WorkbookFormulaString(replacement)})");
 
     private static string WildcardRegexPattern(string key, Func<string, string, string, string> replace)
     {

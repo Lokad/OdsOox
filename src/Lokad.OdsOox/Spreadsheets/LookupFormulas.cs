@@ -477,7 +477,7 @@ internal sealed partial class OpenFormula
         }
         else
         {
-            var text = RegexLiteral(call.Arguments[0]);
+            var text = FormulaStringLiteral(call.Arguments[0]);
             if (text is null || MatchingSyntax == FormulaMatchSyntax.RegularExpression
                 && (text.Length == 0 || NeedsRegularExpressionLookup(text)))
             { return CompileLiveLegacyLookup(call, table, vector, horizontal, extent, 0, namedTable: false); }

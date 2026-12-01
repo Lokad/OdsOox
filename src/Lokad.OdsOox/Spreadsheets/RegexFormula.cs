@@ -60,7 +60,7 @@ internal sealed partial class OpenFormula
             }
             if (!compiled.RepeatedMatchesQualified && !firstMatchOnly)
             { return UnsupportedReference("REGEX can select an empty match. Later matches have no qualified ICU to Excel mapping."); }
-            excelPatterns[index] = RegexWorkbookString(compiled.Expression);
+            excelPatterns[index] = WorkbookFormulaString(compiled.Expression);
             if (replacements is null) { continue; }
             var captures = captureDependent ? compiled.ReplacementCaptures : (0, "");
             if (replacementPlans is not null && replacementPlans.TryGetValue(captures, out var previous))
@@ -71,7 +71,7 @@ internal sealed partial class OpenFormula
                 var translated = compiled.TranslateReplacement(replacements.Values[choice]);
                 if (translated is null)
                 { return UnsupportedReference("REGEX requires an authored replacement with qualified capture and escape syntax."); }
-                alternatives[choice] = RegexWorkbookString(translated);
+                alternatives[choice] = WorkbookFormulaString(translated);
             }
             var replacementPlan = SelectRegexChoice(ReplacementIndex, alternatives);
             if (distinctReplacements?.Add(replacementPlan) == true) { renderedReplacements += replacementPlan.Length; }
@@ -139,7 +139,7 @@ internal sealed partial class OpenFormula
         {
             if (raw is null || values.Count <= 1) { return "1"; }
             if (values.Count > 254) { Limit("A translated REGEX selection exceeds the XLSX CHOOSE argument bound."); }
-            var choices = values.Select((value, index) => $"IF(EXACT({raw},{RegexWorkbookString(value)}),{Dimension(index + 1)},0)");
+            var choices = values.Select((value, index) => $"IF(EXACT({raw},{WorkbookFormulaString(value)}),{Dimension(index + 1)},0)");
             var ordinal = string.Join('+', choices);
             if (ordinal.Length > MaxFormulaLength) { Limit("A translated REGEX selection exceeds the XLSX formula-length bound."); }
             return scope.Bind(name, ordinal);
@@ -162,7 +162,7 @@ internal sealed partial class OpenFormula
             var argument = arguments[3];
             if (TrySortLiteral(argument, out var numeric))
             { return numeric is < 0 or > int.MaxValue ? InvalidSort : Dimension((int)numeric); }
-            return RegexLiteral(argument) switch
+            return FormulaStringLiteral(argument) switch
             { null => null, "" => "1", "g" => hasReplacement ? "-1" : "1", _ => InvalidSort };
         }
 
@@ -211,7 +211,7 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string? RegexLiteral((int Start, int End) argument)
+    private string? FormulaStringLiteral((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
         if (end != start + 1) { return null; }
@@ -219,7 +219,7 @@ internal sealed partial class OpenFormula
         return literal.StartsWith('"') ? literal[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal) : null;
     }
 
-    private static string RegexWorkbookString(string value)
+    private static string WorkbookFormulaString(string value)
     {
         var literal = "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
         return literal.Contains('[') || literal.Contains(']') || literal.Contains(":,", StringComparison.Ordinal)

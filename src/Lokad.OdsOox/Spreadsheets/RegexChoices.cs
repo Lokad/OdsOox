@@ -18,7 +18,7 @@ internal sealed partial class OpenFormula
 
     private RegexChoices? ReadRegexChoices((int Start, int End) argument)
     {
-        if (RegexLiteral(argument) is { } literal) { return new([literal], null) { Literal = true }; }
+        if (FormulaStringLiteral(argument) is { } literal) { return new([literal], null) { Literal = true }; }
         var (start, end) = Unwrap(argument);
         if (end == start + 1)
         {

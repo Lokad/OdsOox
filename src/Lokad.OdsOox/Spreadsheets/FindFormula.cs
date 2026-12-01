@@ -53,7 +53,7 @@ internal sealed partial class OpenFormula
 
         var start = arguments.Count == 2 ? 1 : arguments[2].Start == arguments[2].End ? 0
             : TrySortLiteral(arguments[2], out var literal) ? Math.Truncate(literal) : (double?)null;
-        if (start == 1 && RegexLiteral(arguments[0]) is { Length: > 0 } && RegexLiteral(arguments[1]) is not null)
+        if (start == 1 && FormulaStringLiteral(arguments[0]) is { Length: > 0 } && FormulaStringLiteral(arguments[1]) is not null)
         { return NativeCall(call.Name, [Argument(arguments[0]), Argument(arguments[1])]); }
 
         var scope = new LetScope(VariableBalanceBindingPrefix, true, NextCompactDistributionBinding);
@@ -137,7 +137,7 @@ internal sealed partial class OpenFormula
         {
             var (first, last) = Unwrap(argument);
             if (last == first + 1 && (tokens[first].ScalarCell || tokens[first].Area is not null)
-                || RegexLiteral(argument) is not null || TrySortLiteral(argument, out _)) { return otherwise; }
+                || FormulaStringLiteral(argument) is not null || TrySortLiteral(argument, out _)) { return otherwise; }
             var program = GeneratedLetOperand(argument)?.Program;
             var reference = program?.ReferenceResult;
             var literalError = program?.LiteralErrorResult;
