@@ -9,6 +9,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private DocumentHeadings headings = new(numbering, budget, context);
     private readonly DocumentLayouts layouts = new(pages, styles, tables, budget, context);
     private readonly DocumentTemporalStyles temporal = new(budget, context);
+    private NumberedRestart? numberedRestart;
+
     private readonly DocumentIndexes indexes = new(styles, numbering, properties.Generator, budget, context);
     private readonly TextCombinationIds combinationIds = new(context);
     private readonly DocumentPlanningNeeds contentNeeds = new();
@@ -773,7 +775,30 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && indexStart is null && indexEnd is null && markFont is not { Authored: true }
             && Revisions.BindNumberedDeletion(continuation.Position, deletionListStyle, sourceStyle) is { } numberedDeletion)
         {
-            await WriteDeletedNumberedItemAsync(numberedDeletion, list, writer).ConfigureAwait(false);
+            var deletedList = list;
+            if (numberedDeletion.Deletion?.NumberedItem?.Restart is { } start)
+            {
+                var currentId = list.NumberingId.GetValueOrDefault();
+                var count = currentId != 0 && format.Paragraph.Direction != ParagraphDirection.RightToLeft
+                    ? Revisions.HistoricalRestartSuffix(continuation.Position, start, numbering.CurrentTopLevelValue(currentId)) : 0;
+                if (count != 0)
+                {
+                    context.Unsupported("The explicit restart of a deleted numbered list item requires loss permission because Word exposes the numbering formatting as a separate review decision. Lossy conversion retains the historical restart.");
+                    var historicalId = numbering.HistoricalRestart(currentId, start);
+                    numberedRestart = new(numberedDeletion, currentId, historicalId, count);
+                    deletedList = list with { NumberingId = historicalId };
+                }
+                else
+                {
+                    context.Unsupported("The explicit restart of a deleted numbered list item has no qualified native history mapping. Lossy conversion retains the editable deleted paragraph with its surrounding list's numbering.");
+                }
+            }
+            await WriteDeletedNumberedItemAsync(numberedDeletion, deletedList, writer).ConfigureAwait(false);
+        }
+        if (deletionBody is null && numberedRestart is { } history && list?.NumberingId == history.LiveId)
+        {
+            continuation = continuation with { NumberingHistory = new(Revisions.Next(history.Source), history.HistoricalId) };
+            numberedRestart = history.Remaining == 1 ? null : history with { Remaining = history.Remaining - 1 };
         }
         var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody || textBoxStory ? null : Revisions.ParagraphMark(continuation.Position);
         if (historicalEnd?.Properties is { } current)
@@ -1363,6 +1388,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         WordParagraphFormat NativeBase, (int? Before, int? After) Margins, int? FirstLineCharacters, bool RelativeTabs, WordParagraphMark? MarkFont, bool PageBreak,
         bool InheritsFixedLine, Func<XmlWriter, Task>? Ending, bool Heading)
     {
+        public WordParagraphNumberingHistory? NumberingHistory { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
 
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
@@ -1370,7 +1396,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
             var paragraph = InheritsFixedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, paragraph, List, NativeBase, RelativeTabs, MarkFont,
-                first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, FirstLineCharacters, context).ConfigureAwait(false);
+                first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, FirstLineCharacters, NumberingHistory, context).ConfigureAwait(false);
             if (columnBreak)
             {
                 await DocxWriter.Start(writer, "r").ConfigureAwait(false);
@@ -1381,6 +1407,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             }
         }
     }
+    private readonly record struct NumberedRestart(RevisionSource Source, int LiveId, int HistoricalId, int Remaining);
+
     private readonly record struct DeletedParagraphEnd(ParagraphContinuation? Properties, WordRevision? Revision);
 
     private async Task WriteParagraphNoteAsync(XmlPart xml, WordParagraph paragraph)

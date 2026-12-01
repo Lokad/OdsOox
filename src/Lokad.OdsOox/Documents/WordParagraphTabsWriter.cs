@@ -9,7 +9,7 @@ internal static class WordParagraphTabsWriter
     private const int MaximumPosition = 31680;
 
     public static async Task WriteAsync(XmlWriter writer, WordParagraphFormat format, WordParagraphFormat? nativeBase,
-        WordListParagraph? list, bool relative, ConversionContext context)
+        WordListParagraph? list, bool relative, bool reportLayout, ConversionContext context)
     {
         var current = format.Tabs; var numbered = list?.Layout.Tab;
         var inherited = current is null ? null : nativeBase?.Tabs;
@@ -30,7 +30,7 @@ internal static class WordParagraphTabsWriter
             if (position == source && current is not null)
             {
                 var stop = current[sourceIndex++];
-                if (numbered == position && (stop.Alignment != (format.Direction == ParagraphDirection.RightToLeft ? "right" : "left") || stop.Leader != "none"))
+                if (reportLayout && numbered == position && (stop.Alignment != (format.Direction == ParagraphDirection.RightToLeft ? "right" : "left") || stop.Leader != "none"))
                 { context.Unsupported("A differently aligned custom stop shares the list tab position; the custom stop is retained."); }
                 var alignment = numbered == position && stop.Alignment == (format.Direction == ParagraphDirection.RightToLeft ? "right" : "left") && stop.Leader == "none" ? "num" : stop.Alignment;
                 await Tab(alignment, position, stop.Leader).ConfigureAwait(false);

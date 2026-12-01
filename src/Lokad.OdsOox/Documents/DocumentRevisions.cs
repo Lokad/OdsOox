@@ -20,7 +20,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
 }
 
 internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bool PlainTableCell, DeletedNumberedItem? NumberedItem);
-internal sealed record DeletedNumberedItem(string ListStyle, string? ParagraphStyle, bool HasRestart);
+internal sealed record DeletedNumberedItem(string ListStyle, string? ParagraphStyle, int? Restart);
 internal sealed record TerminalDeletion(XmlSourcePosition Previous, RevisionSource? Next);
 
 internal readonly record struct WordRevision(int Id, bool Deletion, RevisionAttribution Attribution)
@@ -40,7 +40,7 @@ internal readonly record struct WordRevision(int Id, bool Deletion, RevisionAttr
 
 // Uses the existing identity pass to plan paragraph marks. Native run fragments receive
 // fresh IDs; source definitions and active memberships retain their shared attribution.
-internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed partial class DocumentRevisions(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string UnsupportedDeletedBlock = "This deleted block structure has no qualified native history mapping; the deletion body is omitted.";
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
@@ -288,10 +288,6 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
             || !definitions.TryGetValue(point.Name, out var source) || source.NumberedUses != 1
             || source.Deletion?.NumberedItem is not { } item || item.ListStyle != listStyle || item.ParagraphStyle != paragraphStyle)
         { return null; }
-        if (item.HasRestart)
-        {
-            context.Unsupported("The explicit restart of a deleted numbered list item has no qualified native history mapping. Lossy conversion retains the editable deleted paragraph with its surrounding list's numbering.");
-        }
         source.NumberedAnchor = point.Position;
         return source;
     }
@@ -626,7 +622,7 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         var items = 0;
         var paragraph = false;
         var valid = true;
-        var hasRestart = false;
+        int? restartValue = null;
         string? paragraphStyle = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -639,10 +635,10 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
                     if (items == 0 && reader.GetAttribute("start-value", text) is { } restart)
                     {
                         var value = restart.AsSpan().Trim();
-                        valid = xml.FirstUnsupportedAttribute((text, "start-value")) is null
+                        valid = int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var start)
                             && !value.StartsWith("-", StringComparison.Ordinal)
-                            && int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _);
-                        hasRestart = valid;
+                            && xml.FirstUnsupportedAttribute((text, "start-value")) is null;
+                        if (valid) { restartValue = start; }
                     }
                     else { valid = xml.FirstUnsupportedAttribute() is null; }
                     if (valid) { items++; paragraph = false; }
@@ -669,7 +665,7 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
             { valid = false; }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { valid = false; }
         }
-        return valid && items == 2 ? new(listStyle, paragraphStyle, hasRestart) : null;
+        return valid && items == 2 ? new(listStyle, paragraphStyle, restartValue) : null;
     }
 
     private static async Task<bool> ReadPlainDeletedParagraphAsync(XmlPart xml)

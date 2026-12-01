@@ -4,6 +4,8 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
+internal readonly record struct WordParagraphNumberingHistory(WordRevision Revision, int PriorId);
+
 internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentComments comments, DocumentRevisions revisions, DocumentVariables variables, DocumentFonts fonts, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, bool pageWideFootnotes, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -519,11 +521,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, int? firstLineCharacters, ConversionContext context)
         => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs,
             markFont is null ? null : new WordParagraphMark(markFont.WithoutGlyphEffects(), false), false, null, null,
-            (format.Before, format.After), firstLineCharacters, context).ConfigureAwait(false);
+            (format.Before, format.After), firstLineCharacters, null, context).ConfigureAwait(false);
 
     public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list,
         WordParagraphFormat? nativeBase, bool relativeTabs, WordParagraphMark? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending,
-        WordRevision? revision, (int? Before, int? After) margins, int? firstLineCharacters, ConversionContext context)
+        WordRevision? revision, (int? Before, int? After) margins, int? firstLineCharacters, WordParagraphNumberingHistory? numberingHistory,
+        ConversionContext context)
     {
         var borders = format.Borders;
         var inheritedBorders = nativeBase?.Borders;
@@ -543,70 +546,85 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 BorderSpacing(margins.After, format.After ?? nativeBase?.After, borders?.BottomInset ?? 0, inheritedBorders?.BottomInset ?? 0));
         }
         await Start(writer, "pPr").ConfigureAwait(false);
-        if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
-        if (format.KeepNext is { } keepNext) { await Value(writer, "keepNext", keepNext ? "1" : "0").ConfigureAwait(false); }
-        if (format.KeepLines is { } keepLines) { await Value(writer, "keepLines", keepLines ? "1" : "0").ConfigureAwait(false); }
-        if (pageBreakBefore) { await Value(writer, "pageBreakBefore", "1").ConfigureAwait(false); }
-        if (format.PaginationControl(context) is { } pagination) { await Value(writer, "widowControl", pagination ? "1" : "0").ConfigureAwait(false); }
-        if (list?.NumberingId is { } number)
-        {
-            await Start(writer, "numPr").ConfigureAwait(false);
-            await Value(writer, "ilvl", Invariant(list.Level)).ConfigureAwait(false);
-            await Value(writer, "numId", Invariant(number)).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
-        if (format.SuppressLineNumbers is { } suppress) { await Value(writer, "suppressLineNumbers", suppress ? "1" : "0").ConfigureAwait(false); }
-        if (borders is not null || inheritedBorders is not null)
-        { await WordParagraphBorders.WriteAsync(writer, borders, inheritedBorders).ConfigureAwait(false); }
-        if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
-        await WordParagraphTabsWriter.WriteAsync(writer, format, nativeBase, list, relativeTabs, context).ConfigureAwait(false);
-        if (format.Hyphenation.Enabled is { } hyphenate) { await Value(writer, "suppressAutoHyphens", hyphenate ? "0" : "1").ConfigureAwait(false); }
-        if (format.ForbiddenLineBreaks is { } forbidden) { await Value(writer, "kinsoku", forbidden ? "1" : "0").ConfigureAwait(false); }
-        if (format.HangingPunctuation is { } hanging) { await Value(writer, "overflowPunct", hanging ? "1" : "0").ConfigureAwait(false); }
-        if (format.AutoSpace is { } autoSpace)
-        {
-            await Value(writer, "autoSpaceDE", autoSpace ? "1" : "0").ConfigureAwait(false);
-            await Value(writer, "autoSpaceDN", autoSpace ? "1" : "0").ConfigureAwait(false);
-        }
-        // Containing layouts in this profile are LTR; keep that source reset
-        // distinct from explicit LTR throughout style inheritance.
-        if (format.Direction is { } direction) { await Value(writer, "bidi", direction == ParagraphDirection.RightToLeft ? "1" : "0").ConfigureAwait(false); }
-        if (format.SnapToGrid is { } snap) { await Value(writer, "snapToGrid", snap ? "1" : "0").ConfigureAwait(false); }
-        if (margins.Before is not null || margins.After is not null || format.LineSpacing is not null)
-        {
-            await Start(writer, "spacing").ConfigureAwait(false);
-            if (margins.Before is { } before) { await Attribute(writer, "before", Invariant(before)).ConfigureAwait(false); }
-            if (margins.After is { } after) { await Attribute(writer, "after", Invariant(after)).ConfigureAwait(false); }
-            if (format.LineSpacing is { } line)
-            {
-                await Attribute(writer, "line", Invariant(line.Value)).ConfigureAwait(false);
-                await Attribute(writer, "lineRule", line.Rule switch { WordLineSpacingRule.Auto => "auto", WordLineSpacingRule.Exact => "exact", _ => "atLeast" }).ConfigureAwait(false);
-            }
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
-        if (leftIndent is not null || rightIndent is not null || format.FirstLine is not null || firstLineCharacters is not null)
-        {
-            await Start(writer, "ind").ConfigureAwait(false);
-            if (leftIndent is { } left) { await Attribute(writer, "left", Invariant(left)).ConfigureAwait(false); }
-            if (rightIndent is { } right) { await Attribute(writer, "right", Invariant(right)).ConfigureAwait(false); }
-            if (format.FirstLine is { } first) { await Attribute(writer, first < 0 ? "hanging" : "firstLine", Math.Abs((long)first).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
-            if (firstLineCharacters is { } characters) { await Attribute(writer, "firstLineChars", Invariant(characters)).ConfigureAwait(false); }
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
-        if (format.ContextualSpacing is { } contextual) { await Value(writer, "contextualSpacing", contextual ? "1" : "0").ConfigureAwait(false); }
-        if (format.Alignment is { } alignment)
-        {
-            // Native left/right justification mirrors with bidi; explicit logical
-            // endpoints retain ODF's physical left/right alignment in RTL paragraphs.
-            if (format.Direction == ParagraphDirection.RightToLeft) { alignment = alignment switch { "left" => "end", "right" => "start", _ => alignment }; }
-            await Value(writer, "jc", alignment).ConfigureAwait(false);
-        }
-        if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
+        bool? pagination = null;
+        await WriteBaseAsync(list, reportLayout: true).ConfigureAwait(false);
         if (markFont is { } paragraphMark) { await WriteRunPropertiesAsync(writer, paragraphMark.Font, null, 0, false, revision, null, !paragraphMark.Authored, false, null, context).ConfigureAwait(false); }
         else if (revision is { } mark)
         { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
+        if (numberingHistory is { } history && list is not null)
+        {
+            await history.Revision.StartAsync(writer, "pPrChange").ConfigureAwait(false);
+            await Start(writer, "pPr").ConfigureAwait(false);
+            await WriteBaseAsync(list with { NumberingId = history.PriorId }, reportLayout: false).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+        async Task WriteBaseAsync(WordListParagraph? binding, bool reportLayout)
+        {
+            if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
+            if (format.KeepNext is { } keepNext) { await Value(writer, "keepNext", keepNext ? "1" : "0").ConfigureAwait(false); }
+            if (format.KeepLines is { } keepLines) { await Value(writer, "keepLines", keepLines ? "1" : "0").ConfigureAwait(false); }
+            if (pageBreakBefore) { await Value(writer, "pageBreakBefore", "1").ConfigureAwait(false); }
+            if (reportLayout) { pagination = format.PaginationControl(context); }
+            if (pagination is { } widowControl) { await Value(writer, "widowControl", widowControl ? "1" : "0").ConfigureAwait(false); }
+            if (binding?.NumberingId is { } number)
+            {
+                await Start(writer, "numPr").ConfigureAwait(false);
+                await Value(writer, "ilvl", Invariant(binding.Level)).ConfigureAwait(false);
+                await Value(writer, "numId", Invariant(number)).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (format.SuppressLineNumbers is { } suppress) { await Value(writer, "suppressLineNumbers", suppress ? "1" : "0").ConfigureAwait(false); }
+            if (borders is not null || inheritedBorders is not null)
+            { await WordParagraphBorders.WriteAsync(writer, borders, inheritedBorders).ConfigureAwait(false); }
+            if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
+            await WordParagraphTabsWriter.WriteAsync(writer, format, nativeBase, binding, relativeTabs, reportLayout, context).ConfigureAwait(false);
+            if (format.Hyphenation.Enabled is { } hyphenate) { await Value(writer, "suppressAutoHyphens", hyphenate ? "0" : "1").ConfigureAwait(false); }
+            if (format.ForbiddenLineBreaks is { } forbidden) { await Value(writer, "kinsoku", forbidden ? "1" : "0").ConfigureAwait(false); }
+            if (format.HangingPunctuation is { } hanging) { await Value(writer, "overflowPunct", hanging ? "1" : "0").ConfigureAwait(false); }
+            if (format.AutoSpace is { } autoSpace)
+            {
+                await Value(writer, "autoSpaceDE", autoSpace ? "1" : "0").ConfigureAwait(false);
+                await Value(writer, "autoSpaceDN", autoSpace ? "1" : "0").ConfigureAwait(false);
+            }
+            // Containing layouts in this profile are LTR; keep that source reset
+            // distinct from explicit LTR throughout style inheritance.
+            if (format.Direction is { } direction) { await Value(writer, "bidi", direction == ParagraphDirection.RightToLeft ? "1" : "0").ConfigureAwait(false); }
+            if (format.SnapToGrid is { } snap) { await Value(writer, "snapToGrid", snap ? "1" : "0").ConfigureAwait(false); }
+            if (margins.Before is not null || margins.After is not null || format.LineSpacing is not null)
+            {
+                await Start(writer, "spacing").ConfigureAwait(false);
+                if (margins.Before is { } before) { await Attribute(writer, "before", Invariant(before)).ConfigureAwait(false); }
+                if (margins.After is { } after) { await Attribute(writer, "after", Invariant(after)).ConfigureAwait(false); }
+                if (format.LineSpacing is { } line)
+                {
+                    await Attribute(writer, "line", Invariant(line.Value)).ConfigureAwait(false);
+                    await Attribute(writer, "lineRule", line.Rule switch { WordLineSpacingRule.Auto => "auto", WordLineSpacingRule.Exact => "exact", _ => "atLeast" }).ConfigureAwait(false);
+                }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (leftIndent is not null || rightIndent is not null || format.FirstLine is not null || firstLineCharacters is not null)
+            {
+                await Start(writer, "ind").ConfigureAwait(false);
+                if (leftIndent is { } left) { await Attribute(writer, "left", Invariant(left)).ConfigureAwait(false); }
+                if (rightIndent is { } right) { await Attribute(writer, "right", Invariant(right)).ConfigureAwait(false); }
+                if (format.FirstLine is { } first) { await Attribute(writer, first < 0 ? "hanging" : "firstLine", Math.Abs((long)first).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+                if (firstLineCharacters is { } characters) { await Attribute(writer, "firstLineChars", Invariant(characters)).ConfigureAwait(false); }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (format.ContextualSpacing is { } contextual) { await Value(writer, "contextualSpacing", contextual ? "1" : "0").ConfigureAwait(false); }
+            if (format.Alignment is { } alignment)
+            {
+                // Native left/right justification mirrors with bidi; explicit logical
+                // endpoints retain ODF's physical left/right alignment in RTL paragraphs.
+                if (format.Direction == ParagraphDirection.RightToLeft) { alignment = alignment switch { "left" => "end", "right" => "start", _ => alignment }; }
+                await Value(writer, "jc", alignment).ConfigureAwait(false);
+            }
+            if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
+        }
 
         int? BorderSpacing(int? direct, int? effective, int inset, int inheritedInset)
             => direct is null && inset == inheritedInset ? null

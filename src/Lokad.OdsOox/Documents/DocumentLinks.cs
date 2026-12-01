@@ -90,6 +90,8 @@ internal sealed class DocumentLinks : IDisposable
             {
                 revisions.ObserveNumberedPoint(xml, reader.Depth == depth + 4 && frames[^1].Kind == Grammar.Item
                     && xml.Is(OdfPackage.Text, "p"));
+                revisions.ObserveNumberedRestartScope(xml, depth + 2,
+                    xml.Is(OdfPackage.Text, "list") && Child(frames[^1].Kind, OdfPackage.Text, "list") == Grammar.List);
             }
             if (reader.NodeType == XmlNodeType.EndElement)
             {

@@ -334,6 +334,25 @@ internal sealed class TextNumbering : IDisposable
         return pattern;
     }
 
+    public int CurrentTopLevelValue(int id)
+        => instances[id - 1].Values[0] ?? throw new InvalidOperationException("The numbered paragraph has no assigned counter value.");
+
+    public int HistoricalRestart(int liveId, int start)
+    {
+        var current = instances[liveId - 1];
+        Admit(4096);
+        var starts = current.Starts.ToArray();
+        starts[0] = start;
+        return AddInstance(current.Pattern, starts, [], new WordListLevel?[9]).Id;
+    }
+
+    private WordNumberingInstance AddInstance(WordListPattern pattern, int[] starts, int?[] ancestors, WordListLevel?[] overrides)
+    {
+        var instance = new WordNumberingInstance(instances.Count + 1, pattern.Id, pattern, starts, ancestors, overrides);
+        instances.Add(instance);
+        return instance;
+    }
+
     public WordListParagraph Numbering(WordListPattern pattern, IReadOnlyList<ListCounter> counters, bool bindUncountedAncestors)
     {
         var level = counters.Count - 1;
@@ -406,8 +425,7 @@ internal sealed class TextNumbering : IDisposable
             var starts = pattern.Levels.Select(l => l.Start).ToArray();
             for (var index = 0; index < level; index++) { if (ancestors[index] is { } value) { starts[index] = value; } }
             if (counter.HasNumber) { starts[level] = counter.Value; }
-            instance = new(instances.Count + 1, pattern.Id, pattern, starts, ancestors, overrides);
-            instances.Add(instance);
+            instance = AddInstance(pattern, starts, ancestors, overrides);
             counter.Domain.Current = instance;
             ResetScratch();
         }
