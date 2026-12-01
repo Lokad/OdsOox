@@ -242,21 +242,24 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
-    [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11;TRUE();19)", true)]
-    [InlineData("ERROR.TYPE(COM.MICROSOFT.IFS([.D6]=1;1/0;[.D6]=2;#NUM!;TRUE();NA()))", true)]
-    [InlineData("COM.MICROSOFT.IFS([.D6]=1;TRUE();[.D6]=2;11;TRUE();FALSE())", false)]
-    [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11)", false)]
-    public async Task IfsSharesGeneratedEqualitiesOnlyForQualifiedResults(string source, bool sharedScope)
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11;TRUE();19)", "IFS")]
+    [InlineData("ERROR.TYPE(COM.MICROSOFT.IFS([.D6]=1;1/0;[.D6]=2;#NUM!;TRUE();NA()))", "IFS")]
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;TRUE();[.D7]=2;11;TRUE();FALSE())", "CHOOSE")]
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;TRUE();[.D7]=2;#N/A;TRUE();\"fallback\")", "CHOOSE")]
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;[.D7];[.D6]=2;11;TRUE();FALSE())", "")]
+    [InlineData("COM.MICROSOFT.IFS([.D6]=1;37;[.D6]=2;11)", "")]
+    public async Task IfsSharesGeneratedEqualitiesOnlyForQualifiedResults(string source, string selector)
     {
         using var input = Input(Cell("of:=" + source, "float", "5"), "", ReferenceSheets);
         using var output = await Convert(input);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var formula = Cells(zip).Single().Element(S + "f")!.Value;
-        Assert.Equal(sharedScope ? 2 : 3, formula.Split("_xlfn.LET(").Length);
-        if (sharedScope)
+        Assert.Equal(selector.Length == 0 ? 3 : 2, formula.Split("_xlfn.LET(").Length);
+        if (selector.Length != 0)
         {
             Assert.Contains(",IFERROR(NOT(_xlpm.ifs.", formula, StringComparison.Ordinal);
-            Assert.Contains(",_xlfn.IFS(_xlpm.ifs.", formula, StringComparison.Ordinal);
+            Assert.Contains(selector == "IFS" ? ",_xlfn.IFS(_xlpm.ifs." : "CHOOSE(_xlfn.LET(", formula,
+                StringComparison.Ordinal);
         }
         await Validate(output);
     }

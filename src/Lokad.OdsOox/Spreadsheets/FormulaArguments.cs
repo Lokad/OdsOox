@@ -803,11 +803,12 @@ internal sealed partial class OpenFormula
         if (ifs && count == 6 && !InArrayCalculation() && Argument(call.Arguments[4]) == "TRUE()"
             && GeneratedLetOperand(call.Arguments[0]) is { Negative: false, Program.LiteralComparison.Operator: "=" } first
             && GeneratedLetOperand(call.Arguments[2]) is { Negative: false, Program.LiteralComparison.Operator: "=" } second
-            && IsNumericOrErrorResult(call.Arguments[1]) && IsNumericOrErrorResult(call.Arguments[3])
-            && IsNumericOrErrorResult(call.Arguments[5])
-            && ComposeIfsPredicates(call, first, second) is { } combined)
+            && IsQualifiedClassifierConstant(call.Arguments[1]) && IsQualifiedClassifierConstant(call.Arguments[3])
+            && IsQualifiedClassifierConstant(call.Arguments[5]))
         {
-            return combined;
+            var useOrdinal = !(IsNumericOrErrorResult(call.Arguments[1]) && IsNumericOrErrorResult(call.Arguments[3])
+                && IsNumericOrErrorResult(call.Arguments[5]));
+            if (ComposeIfsPredicates(call, first, second, useOrdinal) is { } combined) { return combined; }
         }
         // Calc treats an omitted IFS condition as false.
         return FutureCall(name, call.Arguments.Select(argument => argument.Start == argument.End ? "0=1" : Argument(argument)));

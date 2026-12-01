@@ -408,7 +408,7 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string? ComposeIfsPredicates(MappedCall call, LetOperand first, LetOperand second)
+    private string? ComposeIfsPredicates(MappedCall call, LetOperand first, LetOperand second, bool useOrdinal)
     {
         var prefix = CalendarPrefix(call, "_xlpm.ifs.", nested: true);
         var initial = prefix + "first";
@@ -420,9 +420,21 @@ internal sealed partial class OpenFormula
             new(initial, AsLogical(first.Result)), new(guard, $"IFERROR(NOT({initial}),FALSE())")];
         AppendGuardedBindings(declarations, second.Program, guard, guardIsBinding: true);
         declarations.Add(new(later, $"IF({guard},{AsLogical(second.Result)},FALSE())") { GuardBinding = guard });
-        var result = FutureCall("IFS", [initial, Argument(call.Arguments[1]), later, Argument(call.Arguments[3]),
-            "TRUE()", Argument(call.Arguments[5])]);
-        return RenderCombinedScope(new(declarations, result), call.PrefixLength, call.Name);
+        var whenFirst = Argument(call.Arguments[1]);
+        var whenSecond = Argument(call.Arguments[3]);
+        var fallback = Argument(call.Arguments[5]);
+        if (!useOrdinal)
+        {
+            var result = FutureCall("IFS", [initial, whenFirst, later, whenSecond, "TRUE()", fallback]);
+            return RenderCombinedScope(new(declarations, result), call.PrefixLength, call.Name);
+        }
+        // Calc can turn a LET's logical result into 0 or 1. Return the selected
+        // arm from CHOOSE and limit the shared LET to selecting its ordinal.
+        var ordinal = new LetProgram(declarations, $"IF({initial},1,IF({later},2,3))");
+        var outerLength = "CHOOSE(,,,)".Length + whenFirst.Length + whenSecond.Length + fallback.Length;
+        if (RenderCombinedScope(ordinal, call.PrefixLength + outerLength, call.Name) is not { } selector) { return null; }
+        var formula = $"CHOOSE({selector},{whenFirst},{whenSecond},{fallback})";
+        return FitsNesting(formula) ? formula : null;
     }
 
     private bool ReturnsLogical((int Start, int End) argument, LetOperand? operand)

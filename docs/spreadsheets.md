@@ -351,10 +351,11 @@ generated scope. This preserves the selected value's type in Calc.
 use the editor's coercion and errors. `IFS` allows 127 pairs and treats an omitted
 condition as false. `SWITCH` allows 126 pairs plus an optional default. Other omissions
 and explicit unreduced ranges require loss permission. With two supported
-cell-to-number equalities, a `TRUE()` fallback, and numeric or explicit error
-results, `IFS` shares the comparison bindings and evaluates the second only
-when the first is false. `IFNA` needs two scalar arguments and uses its fallback
-only for `#N/A`. Other errors propagate.
+cell-to-number equalities and a `TRUE()` fallback condition, `IFS` shares
+comparison bindings for numeric, Boolean and text literals and supported
+explicit errors. It checks the second condition only when the first is false.
+Native `CHOOSE` preserves Boolean and text results. `IFNA` needs two scalar
+arguments and uses its fallback only for `#N/A`.
 
 With default calendar settings, direct worksheet `INDEX`, `ABS` and scalar arithmetic
 support live selectors over a single worksheet reference. Scalar uses intersect the
