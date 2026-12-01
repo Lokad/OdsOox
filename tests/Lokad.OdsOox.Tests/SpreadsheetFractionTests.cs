@@ -61,8 +61,7 @@ public sealed class SpreadsheetFractionTests
     [InlineData("", "General")]
     [InlineData("number:min-denominator-digits=\"2\"", "General")]
     [InlineData("number:min-numerator-digits=\"1\"", "General")]
-    [InlineData("number:min-numerator-digits=\"3\" number:min-denominator-digits=\"2\"", "General")]
-    [InlineData("number:min-numerator-digits=\"1\" number:min-denominator-digits=\"4\"", "General")]
+    [InlineData("number:min-numerator-digits=\"30\" number:min-denominator-digits=\"9\"", "General")]
     [InlineData("number:max-denominator-value=\"1000\"", "General")]
     [InlineData("number:max-denominator-value=\"9998\" number:min-denominator-digits=\"5\"", "General")]
     [InlineData("number:max-denominator-value=\"999999999\" number:min-denominator-digits=\"10\"", "General")]
@@ -96,6 +95,9 @@ public sealed class SpreadsheetFractionTests
     [InlineData("number:min-numerator-digits=\"0\" number:min-denominator-digits=\"0\"", "9", "#/#")]
     [InlineData("number:min-integer-digits=\"0\" number:min-numerator-digits=\"1\" number:min-denominator-digits=\"2\"", "99", "# ?/??")]
     [InlineData("number:min-numerator-digits=\"2\" number:min-denominator-digits=\"3\"", "999", "??/???")]
+    [InlineData("number:min-numerator-digits=\"3\" number:min-denominator-digits=\"0\"", "9", "???/#")]
+    [InlineData("number:min-integer-digits=\"0\" number:min-numerator-digits=\"30\" number:min-denominator-digits=\"8\"",
+        "99999999", "# " + "??????????" + "??????????" + "??????????" + "/????????")]
     public Task ExplicitMinimaWithoutAMaximumUseAFinitePictureWithLossPermission(string minima, string maximum, string picture)
         => AssertFractionFallback(minima, $"number:max-denominator-value=\"{maximum}\" {minima}",
             $"A variable fraction with explicit digit minima has no maximum denominator. This fraction allows denominators through {maximum} in lossy mode.",
