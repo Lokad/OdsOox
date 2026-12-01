@@ -165,7 +165,9 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     {
         var row = styles.Layout(StyleFamily.Row, null);
         var column = styles.Layout(StyleFamily.Column, null);
-        int? digitWidth = null;
+        var measuredDigitWidth = MeasuredColumnDigitWidth();
+        var digitWidth = measuredDigitWidth ?? 7;
+        var reportedApproximation = false;
         if (column.Optimal == true) { context.Unsupported("Automatic default column sizing has no preservation mapping."); }
         var defaultWidth = column.Width is { } defaultPoints ? ColumnWidth(defaultPoints) : null;
         if (row.Height is not null || row.Optimal is not null || defaultWidth is not null)
@@ -190,11 +192,12 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "max", null, Invariant(range.Last)).ConfigureAwait(false);
                 if (range.Hidden) { await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false); }
                 // Zero keeps an inherited column hidden through default-width edits in Excel.
-                // Visible styled columns need the default width to open at their initial size.
-                var width = range.Hidden ? "0" : defaultWidth;
+                // The implicit visible width uses eight digits and padding rounded up to a multiple of eight pixels.
+                string width;
                 if (range.Width is { } points) { width = ColumnWidth(points); }
-                if (width is not null)
-                { await writer.WriteAttributeStringAsync(null, "width", null, width).ConfigureAwait(false); }
+                else if (range.Hidden) { width = "0"; }
+                else { width = defaultWidth ??= QuantizedColumnWidth(8 + 8.0 / digitWidth); }
+                await writer.WriteAttributeStringAsync(null, "width", null, width).ConfigureAwait(false);
                 if (range.Hidden || range.Width is not null)
                 {
                     await writer.WriteAttributeStringAsync(null, "customWidth", null, "1").ConfigureAwait(false);
@@ -208,14 +211,18 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
 
         string ColumnWidth(double points)
         {
-            digitWidth ??= ColumnDigitWidth();
-            var width = points * (96.0 / 72) / digitWidth.Value;
+            if (measuredDigitWidth is null && !reportedApproximation)
+            {
+                context.Unsupported("Physical column widths use a 7-pixel approximation for this default cell font.");
+                reportedApproximation = true;
+            }
+            var width = points * (96.0 / 72) / digitWidth;
             if (width > 255)
             {
                 context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
                     "A column width exceeds 255 XLSX width units for the default cell font.");
             }
-            return (Math.Floor(width * 256) / 256).ToString("R", CultureInfo.InvariantCulture);
+            return QuantizedColumnWidth(width);
         }
     }
 
@@ -868,21 +875,21 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private int ColumnDigitWidth()
+    private static string QuantizedColumnWidth(double width) =>
+        (Math.Floor(width * 256) / 256).ToString("R", CultureInfo.InvariantCulture);
+
+    private int? MeasuredColumnDigitWidth()
     {
         // Excel uses the default cell font for widths, even when a named Normal style differs.
         var font = styles.Fonts[styles.CellFont(0)];
-        if (!font.Bold && !font.Italic)
+        if (font.Bold || font.Italic) { return null; }
+        // Maximum digit advances in pixels at 96 DPI.
+        return (font.Name, font.Size) switch
         {
-            // Maximum digit advances in pixels at 96 DPI.
-            switch (font.Name, font.Size)
-            {
-                case ("Arial", 10) or ("Calibri", 11) or ("Times New Roman", 11): return 7;
-                case ("Aptos", 11) or ("Verdana", 10): return 8;
-                case ("Arial", 12): return 9;
-            }
-        }
-        context.Unsupported("Physical column widths use a 7-pixel approximation for this default cell font.");
-        return 7;
+            ("Arial", 10) or ("Calibri", 11) or ("Times New Roman", 11) => 7,
+            ("Aptos", 11) or ("Verdana", 10) => 8,
+            ("Arial", 12) => 9,
+            _ => null
+        };
     }
 }
