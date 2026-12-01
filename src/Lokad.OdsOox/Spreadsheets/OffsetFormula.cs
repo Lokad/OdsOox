@@ -106,10 +106,13 @@ internal sealed partial class OpenFormula
         }
         if (brokenAnchor)
         {
-            // The saved error is an invalid reference argument. Calc still
-            // reports an error in the evaluated geometry before rejecting it.
+            // Illegal dimensions take precedence over the saved reference error.
+            // The evaluated geometry can still supply an earlier error.
             if (arguments.Skip(1).All(argument => argument.Start == argument.End || TrySignedNumericLiteral(argument, out _)))
-            { return InvalidReferenceArgumentFormula; }
+            {
+                return arguments.Skip(3).Any(argument => TrySignedNumericLiteral(argument, out var value) && value <= 0)
+                    ? InvalidIndexAreaFormula : InvalidReferenceArgumentFormula;
+            }
             var scope = CalendarScope(call, "Offset");
             var geometry = scope.Bind("geometry", string.Join("+", translated.Skip(1).Where(static position => position.Length > 0)
                 .Select(static position => "(" + position + ")")));

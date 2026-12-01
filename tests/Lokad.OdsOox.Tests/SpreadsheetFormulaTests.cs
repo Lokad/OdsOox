@@ -128,6 +128,12 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=OFFSET([#REF!];0;0;IF([.$D$4]>0;1;0);1)",
         "_xlfn.LET(_xlpm.OdsOox.Offset.3,IF(IF(ISLOGICAL($D$4),N($D$4),$D$4)>0,1,0),"
         + "IF(ISERROR(_xlpm.OdsOox.Offset.3),_xlpm.OdsOox.Offset.3,IF(_xlpm.OdsOox.Offset.3<1,INDEX(0,-1,1),ROW(IF(TRUE(),0)))))")]
+    [InlineData("of:=OFFSET([#REF!];0;0;-1;1)", "INDEX(0,-1,1)")]
+    [InlineData("of:=IFNA(OFFSET([#REF!];0;0;1;0);17)", "_xlfn.IFNA(INDEX(0,-1,1),17)")]
+    [InlineData("of:=ERROR.TYPE(OFFSET([#REF!];0;0;0;1))", "NA()")]
+    [InlineData("of:=ERROR.TYPE(IFNA(OFFSET([#REF!];0;0;1;-1);17))", "NA()")]
+    [InlineData("of:=ERROR.TYPE(IFNA(OFFSET([#REF!];0;0);17))", "NA()")]
+    [InlineData("of:=IFNA(OFFSET([#REF!];0;0;1;1);17)", "_xlfn.IFNA(ROW(IF(TRUE(),0)),17)")]
     [InlineData("of:=OFFSET([$Absent.$A1];[#REF!];IF([.$D$3]>0;1;1/0))",
         "_xlfn.LET(_xlpm.OdsOox.Offset.2,IF(IF(ISLOGICAL($D$3),N($D$3),$D$3)>0,1,1/0),"
         + "IF(ISERROR(_xlpm.OdsOox.Offset.2),_xlpm.OdsOox.Offset.2,INDEX(0,2,1)))")]
