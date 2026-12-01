@@ -1094,7 +1094,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=COM.MICROSOFT.FOO()", "Unsupported formula function: COM.MICROSOFT.FOO.")]
     [InlineData("of:=TEXT([.B1];[.C1])", "TEXT requires a literal format")]
     [InlineData("""of:=TEXT([.B1];"[<75]0;0")""", "format is outside the supported")]
-    [InlineData("""of:=TEXT([.B1];"# ?/?")""", "format is outside the supported")]
+    [InlineData("""of:=TEXT([.B1];"# ????/????")""", "format is outside the supported")]
     [InlineData("other:=SUM(1)", "formula namespace")]
     [InlineData("of:=['file:///unread.ods'#$Sheet.A1]", "External formula references")]
     [InlineData("of:={1;2|3;4}", "array or label")]

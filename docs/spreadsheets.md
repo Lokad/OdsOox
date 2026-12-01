@@ -464,8 +464,15 @@ negative thresholds. Calendar formats use the default epoch and the
 Julian-to-Gregorian cutover. They cover `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`,
 both slash orders with two or four year digits, `yy`, `yyyy`, `mmm`, `mmmm`,
 `ddd`, `dddd` and `NNNN`. Excel parses calendar text with Microsoft 365 regex
-functions. Names and separators follow the editor locale. Editable formats,
-fractions and other format codes require loss permission.
+functions. Names and separators follow the editor locale. Editable formats
+and other format codes require loss permission.
+
+Mixed fractions such as `# ?/?` use one to three `?` positions on each side
+of the slash. Fixed denominators such as `# ?/16` accept integers 1–9999
+without leading zeros. The result retains Calc's padding, rounding and
+`#FMT` text for inputs of 2³² or greater. For editable inputs, date text
+uses the default epoch and two-digit year window. Variable denominators
+use Microsoft 365 array functions in Excel.
 
 `COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and
 rectangles. Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a

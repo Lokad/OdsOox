@@ -76,6 +76,26 @@ public sealed class TextFormulaScopeTests
     }
 
     [Fact]
+    public async Task TextFractionsRetainLiveVariableAndFixedDenominatorArms()
+    {
+        const string authored = """of:=IFERROR(TEXT([.B1];"# ??/??");TEXT(3;"# ?/16"))""";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(authored, "string", "saved fraction"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var emitted = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f"));
+            Assert.Equal("array", emitted.Attribute("t")?.Value);
+            Assert.Equal("A1", emitted.Attribute("ref")?.Value);
+            var formula = emitted.Value;
+            Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+            Assert.Contains("_xlfn.XMATCH(", formula, StringComparison.Ordinal);
+            Assert.Contains(",\"# ??/??\")", formula, StringComparison.Ordinal);
+            Assert.Contains(",\"# ?/16\")", formula, StringComparison.Ordinal);
+            Assert.Equal("saved fraction", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
+
+    [Fact]
     public async Task TextJoinComposesItsDelimiterAndFlagAlongsideARange()
     {
         const string authored = "COM.MICROSOFT.TEXTJOIN(LEFT(IF([.B1]>3;\"🍑x\";\"😀y\");1);IF([.B1]>3;TRUE();FALSE());[.C1:.D2];\"\")";

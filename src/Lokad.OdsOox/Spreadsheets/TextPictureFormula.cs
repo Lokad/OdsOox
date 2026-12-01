@@ -16,6 +16,8 @@ internal sealed partial class OpenFormula
         TextPictureOptions);
     private static readonly Regex TextConditionalPicture = new(
         @"\A\[<(?:0|-[1-9][0-9]*)\]" + TextPictureDigits + TextPictureAffix + ";" + TextPictureNumber + @"\z", TextPictureOptions);
+    private static readonly Regex TextFractionPicture = new(
+        @"\A# (\?{1,3})/(\?{1,3}|[1-9][0-9]{0,3})\z", TextPictureOptions);
 
     private string? CompileTextPicture(MappedCall call)
     {
@@ -29,10 +31,14 @@ internal sealed partial class OpenFormula
         var date = picture.ToLowerInvariant();
         var calendar = date is "yyyy-mm-dd" or "yyyy/mm/dd" or "mm/dd/yyyy" or "dd/mm/yyyy" or "dd.mm.yyyy"
             or "mm/dd/yy" or "dd/mm/yy" or "yyyy" or "yy" or "mmm" or "mmmm" or "ddd" or "dddd" or "nnnn";
+        var fraction = TextFractionPicture.Match(picture);
+        var numericFraction = fraction.Success && IsNumericOperand(call.Arguments[0]);
         var excelPicture = picture;
         if (calendar && !DateCalendarSupported)
         { return UnsupportedReference("Calendar TEXT formats require the default epoch and a qualified two-digit year window."); }
-        if (!calendar && date != "general"
+        if (fraction.Success && !numericFraction && !DateCalendarSupported)
+        { return UnsupportedReference("Editable fraction TEXT inputs require the default epoch and a qualified two-digit year window for date text."); }
+        if (!calendar && !fraction.Success && date != "general"
             && date is not "\"@\"@" && !TextNumberPicture.IsMatch(picture))
         {
             if (!TextConditionalPicture.IsMatch(picture))
@@ -46,24 +52,33 @@ internal sealed partial class OpenFormula
         }
 
         usesGeneratedText = true;
-        var scope = new LetScope(CalendarPrefix(call, TextPictureBindingPrefix, nested: true), nested: true);
+        var prefix = CalendarPrefix(call, TextPictureBindingPrefix, nested: true);
+        var ordinal = 0;
+        var scope = fraction.Success ? new LetScope(prefix, nested: true, Allocate)
+            : new LetScope(prefix, nested: true);
         var raw = BindCalcScalarOperand(scope, "v", call.Arguments[0]);
         var text = scope.Bind("trim", $"TRIM({raw})");
         var value = scope.Bind("value", $"IF(ISBLANK({raw}),0,IF(ISLOGICAL({raw}),N({raw}),"
             + $"IF(ISTEXT({raw}),IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{raw})),{raw})))");
         var native = $"TEXT({raw},{WorkbookFormulaString(picture)})";
         var excel = $"TEXT({value},{WorkbookFormulaString(excelPicture)})";
+        var calc = CalcRegexAvailable;
         if (calendar) { excel = FormatTextCalendar(scope, value, date, excel); }
-        var result = scope.Finish(call, $"IF({CalcRegexAvailable},{native},IF(ISERROR({raw}),{raw},{excel}))");
+        if (fraction.Success)
+        {
+            calc = scope.Bind("calc", CalcRegexAvailable);
+            excel = FormatTextFraction(scope, value, fraction, excel, calc, numericFraction);
+        }
+        var result = scope.Finish(call, $"IF({calc},{native},IF(ISERROR({raw}),{raw},{excel}))");
         CheckNesting(result, call.Name);
         return result;
+
+        string Allocate() => prefix + XlsxWriter.ColumnName(++ordinal);
     }
 
     private string FormatTextCalendar(LetScope scope, string value, string picture, string fallback)
     {
-        var (parsed, _) = BindValueDate(scope, $"TRIM({value})");
-        var number = scope.Bind("number", $"IF(ISTEXT({value}),IF(TRIM({value})=\"\",{value},"
-            + $"IFERROR({parsed},IFERROR(VALUE({value}),{value}))),{value})");
+        var number = BindTextPictureNumber(scope, value);
         var serial = scope.Bind("ordinal", ApproximateDateFloor(number));
         // Five 400-year cycles avoid Excel's early serials and preserve weekdays.
         var shifted = scope.Bind("shifted", $"{serial}+IF({serial}<61,5*{GregorianCycleDays},0)");
@@ -105,5 +120,12 @@ internal sealed partial class OpenFormula
             };
         }
         return $"IF(ISNUMBER({number}),IF(AND({serial}>=-693595,{serial}<={MaxDateSerial}),{rendered},#VALUE!),{fallback})";
+    }
+
+    private string BindTextPictureNumber(LetScope scope, string value)
+    {
+        var (date, _) = BindValueDate(scope, $"TRIM({value})");
+        return scope.Bind("number", $"IF(ISTEXT({value}),IF(TRIM({value})=\"\",{value},"
+            + $"IFERROR({date},IFERROR(VALUE({value}),{value}))),{value})");
     }
 }
