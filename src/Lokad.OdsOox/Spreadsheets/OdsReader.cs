@@ -4,7 +4,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetNames sheets,
-    SpreadsheetStyles styles, SpreadsheetSettings settings, SpreadsheetFormulas formulas, SpreadsheetValidations validations, SpreadsheetFilters filters, PackageImages images, IMemoryBudget budget, ConversionContext context)
+    SpreadsheetStyles styles, SpreadsheetSettings settings, SpreadsheetFormulas formulas, SpreadsheetValidations validations, SpreadsheetFilters filters, PackageImages images, bool calcProducer, IMemoryBudget budget, ConversionContext context)
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
@@ -344,7 +344,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 row.AddPlacement(new(column, repeat, columns, rows, covered, sourceFormula is not null, matrix));
                 bindings.Add(xml.Reader.GetAttribute("content-validation-name", Table), column, repeat, rowNumber, rowRepeat);
                 var formula = formulas.ReadCell(xml, sourceFormula, matrix);
-                await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, comments, sheet, formula).ConfigureAwait(false);
+                await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, comments, sheet, formula,
+                    calcProducer && sourceFormula is null && !covered).ConfigureAwait(false);
                 column = checked(column + repeat);
                 row.NextColumn = column;
                 context.Cell = null;
@@ -359,7 +360,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     }
 
     private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows,
-        SheetDrawings pictures, SheetComments comments, string sheet, CellFormula? formula)
+        SheetDrawings pictures, SheetComments comments, string sheet, CellFormula? formula, bool calcLiteralCell)
     {
         if (formula is { } compiled) { row.Retain(compiled.Expression.Length); }
         var type = xml.Reader.GetAttribute("value-type", Office);
@@ -416,9 +417,12 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             (Office, "string-value"), (Office, "date-value"), (Office, "time-value"), (Office, "currency"), (Table, "number-columns-repeated"),
             (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "number-matrix-columns-spanned"), (Table, "number-matrix-rows-spanned"),
             (Table, "style-name"), (Table, "formula"), (Table, "content-validation-name"), (Table, "protected"), (CalcExtension, "value-type"));
-        var text = new CellTextBuilder(row, context, 32767);
+        var text = new CellTextBuilder(row, context, MaxText);
         var keepRuns = true;
         var paragraphs = 0;
+        var trackBareSpaces = calcLiteralCell && type == "string" && value is null && !errorValue;
+        var firstParagraphSpaces = 0;
+        var reportedBareSpaces = false;
         if (!xml.Reader.IsEmptyElement)
         {
             var depth = xml.Reader.Depth;
@@ -427,8 +431,20 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
                 if (xml.Is(Text, "p") && xml.Reader.Depth == depth + 1)
                 {
-                    if (paragraphs++ != 0) { text.Append("\n"); }
-                    await ReadParagraphAsync(xml, text, row, comments, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false);
+                    if (paragraphs++ != 0)
+                    {
+                        if (firstParagraphSpaces != 0)
+                        {
+                            PreserveCalcSpaces(firstParagraphSpaces);
+                            firstParagraphSpaces = 0;
+                        }
+                        text.Append("\n");
+                    }
+                    var bareSpaces = await ReadParagraphAsync(xml, text, row, comments, pictures, sheet, column,
+                        rowNumber, repeat, rows, trackBareSpaces).ConfigureAwait(false);
+                    // A first paragraph qualifies only once another paragraph is present.
+                    if (paragraphs == 1) { firstParagraphSpaces = bareSpaces; }
+                    else if (bareSpaces != 0) { PreserveCalcSpaces(bareSpaces); }
                 }
                 else if (xml.Is(Office, "annotation") && xml.Reader.Depth == depth + 1)
                 { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, repeat, rows).ConfigureAwait(false); }
@@ -538,9 +554,20 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             kind = CellKind.Error;
         }
         row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue, formula, text.ResolveLink(kind, value)));
+
+        void PreserveCalcSpaces(int count)
+        {
+            if (!reportedBareSpaces)
+            {
+                context.Unsupported("ODF whitespace normalization removes this bare space-only paragraph in a multiline literal string cell. Lossy conversion retains the spaces for LibreOffice Calc compatibility.");
+                reportedBareSpaces = true;
+            }
+            text.Spaces(count);
+        }
     }
 
-    private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row, SheetComments comments, SheetDrawings pictures, string sheet, int column, int rowNumber, int columns, int rows)
+    private async Task<int> ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row, SheetComments comments,
+        SheetDrawings pictures, string sheet, int column, int rowNumber, int columns, int rows, bool trackBareSpaces)
     {
         text.BeginParagraph();
         var defaults = styles.Layout(StyleFamily.Paragraph, null);
@@ -556,17 +583,32 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             cellParagraphLayoutChecked = true;
         }
         xml.CheckAttributes();
-        if (xml.Reader.IsEmptyElement) { return; }
+        if (xml.Reader.IsEmptyElement) { return 0; }
         var depth = xml.Reader.Depth;
+        var bareSpaces = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { text.EndParagraph(); return; }
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            {
+                text.EndParagraph();
+                return trackBareSpaces ? bareSpaces : 0;
+            }
+            trackBareSpaces = trackBareSpaces && reader.NodeType is XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace;
             if (reader.NodeType == XmlNodeType.EndElement) { text.Exit(reader.Depth); }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
                 int count;
-                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.AppendCharacters(xml.TextChunk(count)); }
+                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                {
+                    var chunk = xml.TextChunk(count);
+                    if (trackBareSpaces)
+                    {
+                        trackBareSpaces = chunk.IndexOfAnyExcept(' ') < 0;
+                        if (trackBareSpaces) { bareSpaces = Math.Min(MaxText + 1, bareSpaces + count); }
+                    }
+                    text.AppendCharacters(chunk);
+                }
             }
             else if (xml.Is(Office, "annotation"))
             { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, columns, rows).ConfigureAwait(false); }
@@ -595,6 +637,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
         }
+        return 0;
     }
 
     private Task RequireEmptyAsync(XmlPart xml) => OdsTextTokens.RequireEmptyAsync(xml, context);

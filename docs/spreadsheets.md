@@ -50,6 +50,9 @@ Error display captions or rich formatting that cannot survive need diagnosed los
 
 Paragraph raw tabs/CR/LF become spaces; raw space runs collapse across spans and lose leading/
 trailing spaces. Explicit `text:s`, tabs and breaks retain significance; NBSP remains unchanged.
+In LibreOffice multiline literal string cells without `office:string-value`,
+lossy conversion retains bare ASCII-space-only paragraphs with a warning.
+Strict conversion reports the ambiguity as unsupported.
 Scalar `office:string-value` preserves its literal value, including CR/LF. Paragraph boundaries,
 hard breaks and scalar LF enable native wrapping. An authored no-wrap conflict needs loss
 permission; lossy mode enables wrapping with a warning. Fixed row sizes remain fixed and can clip.
