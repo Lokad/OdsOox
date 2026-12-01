@@ -294,8 +294,9 @@ internal sealed partial class OpenFormula
             if (call.Arguments.Count == 3) { whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]); }
             if (KeepMixedConditional() is { } mixed) { return mixed; }
         }
-        if (predicate is null && (whenTrue is null && whenFalse is null && !InRegexTextOperand() && !InFindOperand()
-                || !IsScalarTest(call.Arguments[0]))) { return original; }
+        var textValue = InTextPictureValueOperand();
+        if (predicate is null && (whenTrue is null && whenFalse is null && !InRegexTextOperand() && !InFindOperand() && !textValue
+                || !IsScalarTest(call.Arguments[0]) && (!textValue || HasCalcArrayArgument(call.Arguments[0])))) { return original; }
         call.GeneratedLet = ComposeConditional(call, predicate, whenTrue, whenFalse, classifyType: false);
         if (call.GeneratedLet is { } program && predicate is { Program.LiteralComparison: { } comparison }
             && InnermostMappedCall() is { Name: "OFFSET", Arguments.Count: > 0 }
@@ -342,7 +343,7 @@ internal sealed partial class OpenFormula
         if (requiredBindings > MaxLetBindings) { return null; }
 
         var sheetSelection = !classifyType && InReferenceQueryBranch() && !InArrayCalculation();
-        var trackReference = !classifyType && (InRegexTextOperand() || InFindOperand() || IsZTestSampleSelection());
+        var trackReference = !classifyType && (InRegexTextOperand() || InFindOperand() || InTextPictureValueOperand() || IsZTestSampleSelection());
         var trueArgument = call.Arguments.Count >= 2 ? call.Arguments[1] : default;
         var falseArgument = call.Arguments.Count == 3 ? call.Arguments[2] : default;
         var logicalTrue = call.Arguments.Count == 1 || ReturnsLogical(trueArgument, whenTrue);
@@ -445,7 +446,7 @@ internal sealed partial class OpenFormula
         if (original is null || call.Arguments.Count != 2 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
         var value = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
         var fallback = GeneratedLetOperand(call.Arguments[1]) ?? GeneratedLetArithmetic(call.Arguments[1]);
-        var trackReference = InFindOperand() || IsZTestSampleSelection();
+        var trackReference = InFindOperand() || InTextPictureValueOperand() || IsZTestSampleSelection();
         if (value is null && fallback is null && !trackReference) { return original; }
         List<LetDeclaration> declarations = [];
         if (value is { } primary) { declarations.AddRange(primary.Program.Declarations); }

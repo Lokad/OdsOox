@@ -7,17 +7,30 @@ internal sealed partial class OpenFormula
 
     private bool InFindOperand() => frames.Exists(static frame => frame.Mapped?.Name == "FIND");
 
-    private string CompileFindChoice(MappedCall call)
+    private string CompileTrackedScalarChoice(MappedCall call)
     {
         var original = TokenText((call.Opening, tokens.Count)) + ")";
         var arguments = call.Arguments;
         if (arguments.Count < 2 || arguments.Any(argument => argument.Start == argument.End || HasCalcArrayArgument(argument)))
         { return original; }
 
-        var ordinal = CalendarPrefix(call, "_xlpm.fc.", nested: true) + "index";
+        var prefix = CalendarPrefix(call, "_xlpm.fc.", nested: true);
         List<LetDeclaration> declarations = [];
         var selector = BindValue(arguments[0], declarations);
-        declarations.Add(new(ordinal, $"TRUNC({selector})"));
+        string ordinal;
+        if (InTextPictureValueOperand())
+        {
+            var counter = 0;
+            var scope = new LetScope(prefix, nested: true, () => prefix + XlsxWriter.ColumnName(++counter));
+            ordinal = BindCalcChoiceIndex(scope, selector, coerceLogicalText: true);
+            scope.Finish(ordinal, logical: false, out var indexProgram);
+            declarations.AddRange((indexProgram ?? throw new InvalidOperationException("Missing scalar selector bindings.")).Declarations);
+        }
+        else
+        {
+            ordinal = prefix + "index";
+            declarations.Add(new(ordinal, $"TRUNC({selector})"));
+        }
         var values = new string[arguments.Count - 1];
         var references = new string[values.Length];
         var literalErrors = new string[values.Length];

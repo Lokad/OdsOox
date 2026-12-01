@@ -96,6 +96,22 @@ public sealed class TextFormulaScopeTests
     }
 
     [Fact]
+    public async Task ComputedTextPictureSharesTheCalendarParserWithFractions()
+    {
+        const string authored = """of:=TEXT([.B1];IF([.D1];"yyyy-mm-dd";"# ?/?"))""";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(authored, "string", "saved choice"), "");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var emitted = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f"));
+            Assert.Equal("array", emitted.Attribute("t")?.Value);
+            Assert.Equal(2, emitted.Value.Split("_xlfn.REGEXEXTRACT(", StringSplitOptions.None).Length);
+            Assert.Contains("IF(D1,\"yyyy-mm-dd\",\"# ?/?\")", emitted.Value, StringComparison.Ordinal);
+            Assert.Equal("saved choice", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
+
+    [Fact]
     public async Task TextJoinComposesItsDelimiterAndFlagAlongsideARange()
     {
         const string authored = "COM.MICROSOFT.TEXTJOIN(LEFT(IF([.B1]>3;\"🍑x\";\"😀y\");1);IF([.B1]>3;TRUE();FALSE());[.C1:.D2];\"\")";

@@ -19,30 +19,137 @@ internal sealed partial class OpenFormula
     private static readonly Regex TextFractionPicture = new(
         @"\A# (\?{1,3})/(\?{1,3}|[1-9][0-9]{0,3})\z", TextPictureOptions);
 
+    private readonly record struct TextPicturePlan(string Excel, string? Calendar, Match Fraction);
+    private readonly record struct TextCalendarInput(string Number, string Serial, string Shifted);
+    private readonly record struct TextCalendarFields(string Year, string Month, string Day);
+
+    private bool InTextPictureValueOperand() => frames.FindLast(static frame => frame.Mapped?.Name == "TEXT").Mapped
+        is { Arguments.Count: 0 };
+
+    private bool InTextPictureChoiceOperand() => frames.FindLast(static frame => frame.Mapped?.Name == "TEXT").Mapped
+        is { Arguments.Count: 1 };
+
     private string? CompileTextPicture(MappedCall call)
     {
         RequireArguments(call, 2);
         if (!ScalarArguments(call)) { return null; }
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation())
         { return UnsupportedReference("TEXT requires a scalar worksheet formula."); }
-        if (FormulaStringLiteral(call.Arguments[1]) is not { Length: <= 128 } picture)
-        { return UnsupportedReference("TEXT requires a literal format of at most 128 characters."); }
+        var choices = ReadAuthoredTextChoices(call.Arguments[1]);
+        if (choices is null || choices.Values.Any(static picture => picture.Length > 128))
+        { return UnsupportedReference("TEXT requires a literal format or a choice among authored formats of at most 128 characters."); }
 
+        var valueArgument = call.Arguments[0];
+        var numeric = IsNumericOperand(valueArgument);
+        var plans = new TextPicturePlan[choices.Values.Count];
+        for (var index = 0; index < plans.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (PlanTextPicture(choices.Values[index], numeric, out plans[index]) is { } error)
+            { return UnsupportedReference(error); }
+        }
+
+        usesGeneratedText = true;
+        var prefix = CalendarPrefix(call, TextPictureBindingPrefix, nested: true);
+        var counter = 0;
+        var scope = !choices.Literal || plans[0].Fraction.Success ? new LetScope(prefix, nested: true, Allocate)
+            : new LetScope(prefix, nested: true);
+        var valueProgram = choices.Literal ? null : GeneratedLetOperand(valueArgument);
+        var reference = valueProgram is { Negative: false } ? valueProgram.Value.Program.ReferenceResult : null;
+        var literalError = valueProgram is { Negative: false } ? valueProgram.Value.Program.LiteralErrorResult : null;
+        string raw;
+        if (valueProgram is { } selected && (reference is not null || literalError is not null))
+        {
+            foreach (var binding in selected.Program.Declarations) { scope.BindName(binding.Name, binding.Value); }
+            raw = scope.Bind("vraw", selected.Result);
+        }
+        else { raw = BindCalcScalarOperand(scope, "v", valueArgument); }
+        var text = scope.Bind("trim", $"TRIM({raw})");
+        var value = scope.Bind("value", $"IF(ISBLANK({raw}),0,IF(ISLOGICAL({raw}),N({raw}),"
+            + $"IF(ISTEXT({raw}),IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{raw})),{raw})))");
+
+        string? number = null;
+        TextCalendarInput? calendar = null;
+        TextCalendarFields? fields = null;
+        TextFractionInput? fraction = null;
+        string? calc = null;
+        string expression;
+        if (choices.Literal)
+        {
+            var native = $"TEXT({raw},{WorkbookFormulaString(choices.Values[0])})";
+            var excel = Render(plans[0], null);
+            expression = $"IF({calc ?? CalcRegexAvailable},{native},IF(ISERROR({raw}),{raw},{excel}))";
+        }
+        else
+        {
+            var format = choices.Program is { } program
+                ? scope.Bind("picture", RenderProgram(program), new(program, false))
+                : BindCalcScalarOperand(scope, "p", call.Arguments[1]);
+            if (choices.EncodesLiteralError)
+            { format = scope.Bind("decoded", $"IF(ISNUMBER({format}),CHOOSE({format},{string.Join(',', Errors)}),{format})"); }
+            var ordinal = BindAuthoredTextChoiceOrdinal(scope, "pictureindex", format, choices.Values, call.Name);
+            var alternatives = new string[plans.Length];
+            for (var index = 0; index < alternatives.Length; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                alternatives[index] = Render(plans[index], alternatives.Length == 1 ? null : $"{ordinal}<>{Dimension(index + 1)}");
+            }
+            var excel = alternatives.Length switch
+            {
+                0 => "#VALUE!",
+                1 => alternatives[0],
+                _ => $"CHOOSE({ordinal},{string.Join(',', alternatives)})"
+            };
+            expression = $"IF({calc ?? CalcRegexAvailable},TEXT({raw},{format}),{excel})";
+            expression = $"IF(ISERROR({format}),{format},IF(ISERROR({raw}),{raw},{expression}))";
+            if (reference is not null || literalError is not null)
+            {
+                var delayed = reference is null ? literalError : literalError is null ? reference : $"OR({reference},{literalError})";
+                expression = $"IF(IF(ISERROR({raw}),NOT(IFERROR({delayed},FALSE())),FALSE()),{raw},{expression})";
+            }
+            else { expression = PreserveEagerOperandError(valueArgument, raw, expression, null); }
+        }
+        var result = scope.Finish(call, expression);
+        CheckNesting(result, call.Name);
+        return result;
+
+        string Allocate() => prefix + XlsxWriter.ColumnName(++counter);
+        string Number() => number ??= numeric && !choices.Literal ? value : BindTextPictureNumber(scope, value);
+
+        string Render(TextPicturePlan plan, string? unselected)
+        {
+            var fallback = $"TEXT({value},{WorkbookFormulaString(plan.Excel)})";
+            if (plan.Calendar is { } date)
+            {
+                var input = calendar ??= BindTextCalendar(scope, Number());
+                if (date is "ddd" or "dddd" or "nnnn") { return FormatTextWeekday(input, date, fallback); }
+                return FormatTextCalendar(input, fields ??= BindTextCalendarFields(scope, input), date, fallback);
+            }
+            if (!plan.Fraction.Success) { return fallback; }
+            calc ??= scope.Bind("calc", CalcRegexAvailable);
+            var skipArray = unselected is null ? calc : $"IFERROR(OR({calc},{unselected}),TRUE())";
+            var fractions = fraction ??= BindTextFractionInput(scope, numeric ? value : Number());
+            return FormatTextFraction(scope, fractions, plan.Fraction, fallback, skipArray);
+        }
+    }
+
+    private string? PlanTextPicture(string picture, bool numeric, out TextPicturePlan plan)
+    {
+        plan = default;
         var date = picture.ToLowerInvariant();
         var calendar = date is "yyyy-mm-dd" or "yyyy/mm/dd" or "mm/dd/yyyy" or "dd/mm/yyyy" or "dd.mm.yyyy"
             or "mm/dd/yy" or "dd/mm/yy" or "yyyy" or "yy" or "mmm" or "mmmm" or "ddd" or "dddd" or "nnnn";
         var fraction = TextFractionPicture.Match(picture);
-        var numericFraction = fraction.Success && IsNumericOperand(call.Arguments[0]);
         var excelPicture = picture;
         if (calendar && !DateCalendarSupported)
-        { return UnsupportedReference("Calendar TEXT formats require the default epoch and a qualified two-digit year window."); }
-        if (fraction.Success && !numericFraction && !DateCalendarSupported)
-        { return UnsupportedReference("Editable fraction TEXT inputs require the default epoch and a qualified two-digit year window for date text."); }
+        { return "Calendar TEXT formats require the default epoch and a qualified two-digit year window."; }
+        if (fraction.Success && !numeric && !DateCalendarSupported)
+        { return "Editable fraction TEXT inputs require the default epoch and a qualified two-digit year window for date text."; }
         if (!calendar && !fraction.Success && date != "general"
             && date is not "\"@\"@" && !TextNumberPicture.IsMatch(picture))
         {
             if (!TextConditionalPicture.IsMatch(picture))
-            { return UnsupportedReference("The literal TEXT format is outside the supported number and calendar syntax."); }
+            { return "The literal TEXT format is outside the supported number and calendar syntax."; }
             if (picture.StartsWith("[<-", StringComparison.Ordinal))
             {
                 // Calc retains the sign below a negative threshold. Both
@@ -51,76 +158,68 @@ internal sealed partial class OpenFormula
             }
         }
 
-        usesGeneratedText = true;
-        var prefix = CalendarPrefix(call, TextPictureBindingPrefix, nested: true);
-        var ordinal = 0;
-        var scope = fraction.Success ? new LetScope(prefix, nested: true, Allocate)
-            : new LetScope(prefix, nested: true);
-        var raw = BindCalcScalarOperand(scope, "v", call.Arguments[0]);
-        var text = scope.Bind("trim", $"TRIM({raw})");
-        var value = scope.Bind("value", $"IF(ISBLANK({raw}),0,IF(ISLOGICAL({raw}),N({raw}),"
-            + $"IF(ISTEXT({raw}),IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{raw})),{raw})))");
-        var native = $"TEXT({raw},{WorkbookFormulaString(picture)})";
-        var excel = $"TEXT({value},{WorkbookFormulaString(excelPicture)})";
-        var calc = CalcRegexAvailable;
-        if (calendar) { excel = FormatTextCalendar(scope, value, date, excel); }
-        if (fraction.Success)
-        {
-            calc = scope.Bind("calc", CalcRegexAvailable);
-            excel = FormatTextFraction(scope, value, fraction, excel, calc, numericFraction);
-        }
-        var result = scope.Finish(call, $"IF({calc},{native},IF(ISERROR({raw}),{raw},{excel}))");
-        CheckNesting(result, call.Name);
-        return result;
-
-        string Allocate() => prefix + XlsxWriter.ColumnName(++ordinal);
+        plan = new(excelPicture, calendar ? date : null, fraction);
+        return null;
     }
 
-    private string FormatTextCalendar(LetScope scope, string value, string picture, string fallback)
+    private static TextCalendarInput BindTextCalendar(LetScope scope, string number)
     {
-        var number = BindTextPictureNumber(scope, value);
         var serial = scope.Bind("ordinal", ApproximateDateFloor(number));
         // Five 400-year cycles avoid Excel's early serials and preserve weekdays.
         var shifted = scope.Bind("shifted", $"{serial}+IF({serial}<61,5*{GregorianCycleDays},0)");
-        var historic = $"{serial}<{MinDateSerial}";
-        string rendered;
-        if (picture is "ddd" or "dddd" or "nnnn")
-        {
-            rendered = picture == "nnnn" ? $"TEXT({shifted},\"dddd\")&\", \"" : $"TEXT({shifted},\"{picture}\")";
-        }
-        else
-        {
-            // Invert the Julian day number before the Gregorian cutover. The
-            // epoch 1899-12-30 is JDN 2415019, plus 32082 for this Julian algorithm.
-            var julian = scope.Bind("julian", $"{serial}+2447101");
-            var cycle = scope.Bind("cycle", $"INT((4*{julian}+3)/1461)");
-            var rest = scope.Bind("rest", $"{julian}-INT(1461*{cycle}/4)");
-            var march = scope.Bind("march", $"INT((5*{rest}+2)/153)");
-            var offset = scope.Bind("offset", $"INT({march}/10)");
-            var year = scope.Bind("outyear", $"IF({historic},{cycle}-4800+{offset},YEAR({shifted})-IF({serial}<61,2000,0))");
-            var month = scope.Bind("outmonth", $"IF({historic},{march}+3-12*{offset},MONTH({shifted}))");
-            var day = scope.Bind("outday", $"IF({historic},{rest}-INT((153*{march}+2)/5)+1,DAY({shifted}))");
-            var shortYear = $"IF({year}<100,{year}&\"\",TEXT(MOD({year},100),\"00\"))";
-            var fullYear = $"TEXT({year},\"0000\")";
-            var mm = $"TEXT({month},\"00\")";
-            var dd = $"TEXT({day},\"00\")";
-            rendered = picture switch
-            {
-                "yyyy" => fullYear,
-                "yy" => shortYear,
-                "mmm" or "mmmm" => $"TEXT(DATE(2000,{month},1),\"{picture}\")",
-                "yyyy-mm-dd" => $"{fullYear}&\"-\"&{mm}&\"-\"&{dd}",
-                "yyyy/mm/dd" => $"{fullYear}&\"/\"&{mm}&\"/\"&{dd}",
-                "mm/dd/yyyy" => $"{mm}&\"/\"&{dd}&\"/\"&{fullYear}",
-                "dd/mm/yyyy" => $"{dd}&\"/\"&{mm}&\"/\"&{fullYear}",
-                "dd.mm.yyyy" => $"{dd}&\".\"&{mm}&\".\"&{fullYear}",
-                "mm/dd/yy" => $"{mm}&\"/\"&{dd}&\"/\"&{shortYear}",
-                "dd/mm/yy" => $"{dd}&\"/\"&{mm}&\"/\"&{shortYear}",
-                _ => throw new InvalidOperationException("The TEXT calendar format was not classified.")
-            };
-        }
-        return $"IF(ISNUMBER({number}),IF(AND({serial}>=-693595,{serial}<={MaxDateSerial}),{rendered},#VALUE!),{fallback})";
+        return new(number, serial, shifted);
     }
+
+    private static TextCalendarFields BindTextCalendarFields(LetScope scope, TextCalendarInput input)
+    {
+        var (_, serial, shifted) = input;
+        var historic = $"{serial}<{MinDateSerial}";
+        // Invert the Julian day number before the Gregorian cutover. The
+        // epoch 1899-12-30 is JDN 2415019, plus 32082 for this Julian algorithm.
+        var julian = scope.Bind("julian", $"{serial}+2447101");
+        var cycle = scope.Bind("cycle", $"INT((4*{julian}+3)/1461)");
+        var rest = scope.Bind("rest", $"{julian}-INT(1461*{cycle}/4)");
+        var march = scope.Bind("march", $"INT((5*{rest}+2)/153)");
+        var offset = scope.Bind("offset", $"INT({march}/10)");
+        var year = scope.Bind("outyear", $"IF({historic},{cycle}-4800+{offset},YEAR({shifted})-IF({serial}<61,2000,0))");
+        var month = scope.Bind("outmonth", $"IF({historic},{march}+3-12*{offset},MONTH({shifted}))");
+        var day = scope.Bind("outday", $"IF({historic},{rest}-INT((153*{march}+2)/5)+1,DAY({shifted}))");
+        return new(year, month, day);
+    }
+
+    private static string FormatTextWeekday(TextCalendarInput input, string picture, string fallback)
+    {
+        var shifted = input.Shifted;
+        var rendered = picture == "nnnn" ? $"TEXT({shifted},\"dddd\")&\", \"" : $"TEXT({shifted},\"{picture}\")";
+        return BoundTextCalendar(input, rendered, fallback);
+    }
+
+    private static string FormatTextCalendar(TextCalendarInput input, TextCalendarFields fields, string picture, string fallback)
+    {
+        var (year, month, day) = fields;
+        var shortYear = $"IF({year}<100,{year}&\"\",TEXT(MOD({year},100),\"00\"))";
+        var fullYear = $"TEXT({year},\"0000\")";
+        var mm = $"TEXT({month},\"00\")";
+        var dd = $"TEXT({day},\"00\")";
+        var rendered = picture switch
+        {
+            "yyyy" => fullYear,
+            "yy" => shortYear,
+            "mmm" or "mmmm" => $"TEXT(DATE(2000,{month},1),\"{picture}\")",
+            "yyyy-mm-dd" => $"{fullYear}&\"-\"&{mm}&\"-\"&{dd}",
+            "yyyy/mm/dd" => $"{fullYear}&\"/\"&{mm}&\"/\"&{dd}",
+            "mm/dd/yyyy" => $"{mm}&\"/\"&{dd}&\"/\"&{fullYear}",
+            "dd/mm/yyyy" => $"{dd}&\"/\"&{mm}&\"/\"&{fullYear}",
+            "dd.mm.yyyy" => $"{dd}&\".\"&{mm}&\".\"&{fullYear}",
+            "mm/dd/yy" => $"{mm}&\"/\"&{dd}&\"/\"&{shortYear}",
+            "dd/mm/yy" => $"{dd}&\"/\"&{mm}&\"/\"&{shortYear}",
+            _ => throw new InvalidOperationException("The TEXT calendar format was not classified.")
+        };
+        return BoundTextCalendar(input, rendered, fallback);
+    }
+
+    private static string BoundTextCalendar(TextCalendarInput input, string rendered, string fallback)
+        => $"IF(ISNUMBER({input.Number}),IF(AND({input.Serial}>=-693595,{input.Serial}<={MaxDateSerial}),{rendered},#VALUE!),{fallback})";
 
     private string BindTextPictureNumber(LetScope scope, string value)
     {

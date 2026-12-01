@@ -1093,6 +1093,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=COM.MICROSOFT.CONCAT([$First.$A$1:$Last.$B$2])", "area spanning multiple worksheets")]
     [InlineData("of:=COM.MICROSOFT.FOO()", "Unsupported formula function: COM.MICROSOFT.FOO.")]
     [InlineData("of:=TEXT([.B1];[.C1])", "TEXT requires a literal format")]
+    [InlineData("""of:=TEXT([.B1];IF([.C1];"000";"hh:mm"))""", "format is outside the supported")]
     [InlineData("""of:=TEXT([.B1];"[<75]0;0")""", "format is outside the supported")]
     [InlineData("""of:=TEXT([.B1];"# ????/????")""", "format is outside the supported")]
     [InlineData("other:=SUM(1)", "formula namespace")]

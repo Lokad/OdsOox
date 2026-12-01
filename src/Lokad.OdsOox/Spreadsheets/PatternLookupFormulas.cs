@@ -4,11 +4,11 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private sealed record LookupRegex(RegexChoices Source, string[] ExcelPatterns, string[] LiteralTests);
+    private sealed record LookupRegex(AuthoredTextChoices Source, string[] ExcelPatterns, string[] LiteralTests);
 
     private LookupRegex? ReadLookupRegex((int Start, int End) argument)
     {
-        if (ReadRegexChoices(argument) is not { } choices)
+        if (ReadAuthoredTextChoices(argument) is not { } choices)
         {
             UnsupportedReference("Regular expression lookup requires an authored pattern or a choice of authored patterns.");
             return null;

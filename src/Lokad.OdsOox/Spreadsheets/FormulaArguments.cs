@@ -212,8 +212,9 @@ internal sealed partial class OpenFormula
         var positiveListOrdinal = listOrdinalChoice && !arrayListOrdinal
             && (call is { Name: "IF", Arguments.Count: 3 } or { Name: "CHOOSE", Arguments.Count: >= 2 })
             && call.Arguments.Skip(1).All(IsPositiveListOrdinal);
-        var regexChoices = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE" && InRegexChoiceOperand()
-            ? ReadRegexChoices(call) : null;
+        var textChoices = call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE"
+            && (InRegexChoiceOperand() || InTextPictureChoiceOperand())
+            ? ReadAuthoredTextChoices(call) : null;
         var typeOperand = frames.Exists(static frame => frame.Mapped?.Name == "TYPE");
         var conditionalType = call.Name == "IF" && typeOperand
             ? ClassifyConditionalType(call) : null;
@@ -292,7 +293,7 @@ internal sealed partial class OpenFormula
             _ => MatrixValueKind.None
         };
         if (call.GeneratedLet is not null || calcSelector is not null || call.PresenceStatus is not null || returnsText || returnsLogical || conditionalType is not null
-            || regexChoices is not null
+            || textChoices is not null
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate
             || positiveListOrdinal || call.VectorListReference || lookupArrayResult || call.LookupQuery is not null
@@ -303,7 +304,7 @@ internal sealed partial class OpenFormula
                 GeneratedLet = call.GeneratedLet, CalcSelector = calcSelector, SheetSelection = sheetSelection, ScalarSheetSelector = scalarSheetSelector,
                 SingleSheetSelector = singleSheetSelector,
                 ReturnsText = returnsText, ReturnsLogical = returnsLogical, ConditionalType = conditionalType, TextSplitLengthBound = splitTextBound,
-                RegexChoices = regexChoices,
+                AuthoredTextChoices = textChoices,
                 MaterializedValues = branchValues, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
                 SortReturnsNumeric = call.SortReturnsNumeric,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,

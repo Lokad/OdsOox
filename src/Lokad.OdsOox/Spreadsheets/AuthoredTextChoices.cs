@@ -2,7 +2,7 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private sealed record RegexChoices(IReadOnlyList<string> Values, LetProgram? Program)
+    private sealed record AuthoredTextChoices(IReadOnlyList<string> Values, LetProgram? Program)
     {
         public bool Literal { get; init; }
         public bool EncodesLiteralError { get; init; }
@@ -16,14 +16,14 @@ internal sealed partial class OpenFormula
         => MatchingSyntax == FormulaMatchSyntax.RegularExpression && frames.FindLast(static frame => frame.Mapped?.Name
             is "MATCH" or "VLOOKUP" or "HLOOKUP").Mapped is { Arguments.Count: 0 };
 
-    private RegexChoices? ReadRegexChoices((int Start, int End) argument)
+    private AuthoredTextChoices? ReadAuthoredTextChoices((int Start, int End) argument)
     {
         if (FormulaStringLiteral(argument) is { } literal) { return new([literal], null) { Literal = true }; }
         var (start, end) = Unwrap(argument);
         if (end == start + 1)
         {
             var value = tokens[start];
-            if (value.RegexChoices is { } choices) { return choices; }
+            if (value.AuthoredTextChoices is { } choices) { return choices; }
             var ordinal = Array.IndexOf(Errors, value.Text) + 1;
             if (ordinal != 0) { return new([], new([], Dimension(ordinal))) { EncodesLiteralError = true }; }
         }
@@ -35,7 +35,27 @@ internal sealed partial class OpenFormula
         return null;
     }
 
-    private RegexChoices? ReadRegexChoices(MappedCall call)
+    private string BindAuthoredTextChoiceOrdinal(LetScope scope, string name, string raw,
+        IReadOnlyList<string> values, string function)
+    {
+        if (values.Count <= 1) { return "1"; }
+        if (values.Count > 254) { Limit($"A translated {function} selection exceeds the XLSX CHOOSE argument bound."); }
+        var choices = values.Select((value, index) => $"IF(EXACT({raw},{WorkbookFormulaString(value)}),{Dimension(index + 1)},0)");
+        var ordinal = string.Join('+', choices);
+        if (ordinal.Length > MaxFormulaLength) { Limit($"A translated {function} selection exceeds the XLSX formula-length bound."); }
+        return scope.Bind(name, ordinal);
+    }
+
+    private static string BindCalcChoiceIndex(LetScope scope, string selector, bool coerceLogicalText)
+    {
+        var number = coerceLogicalText
+            ? BindCalcScalarCoercion(scope, "", scope.Bind("selector", selector)) : $"{selector}*1";
+        // Any integer outside 1..254 is invalid.
+        var bounded = scope.Bind("bounded", $"MAX(0,MIN(255,{number}))");
+        return BindApproximateFloorOfBoundedMagnitude(scope, "", bounded);
+    }
+
+    private AuthoredTextChoices? ReadAuthoredTextChoices(MappedCall call)
     {
         var arguments = call.Arguments;
         var firstChoice = call.Name switch
@@ -48,7 +68,7 @@ internal sealed partial class OpenFormula
         if (firstChoice < 0 || arguments.Any(argument => argument.Start == argument.End
                 || HasCalcArrayArgument(argument) || HasThreeDimensionalMatrixOperand(argument))) { return null; }
 
-        var choices = new RegexChoices?[arguments.Count];
+        var choices = new AuthoredTextChoices?[arguments.Count];
         var values = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var encode = false;
@@ -57,7 +77,7 @@ internal sealed partial class OpenFormula
         for (var index = firstChoice; index < arguments.Count; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (ReadRegexChoices(arguments[index]) is not { } choice) { return null; }
+            if (ReadAuthoredTextChoices(arguments[index]) is not { } choice) { return null; }
             choices[index] = choice;
             foreach (var value in choice.Values)
             {
@@ -74,8 +94,9 @@ internal sealed partial class OpenFormula
             // Successful alternatives are text. Store literal error tokens as
             // numeric ordinals, leaving computed errors as worksheet errors.
             // Calc gives these two origins different priority in REGEX.
+            var textPicture = InTextPictureChoiceOperand() && !InRegexChoiceOperand();
             var prefix = CalendarPrefix(call, "_xlpm.rc.", nested: true);
-            var key = prefix + "key";
+            var key = prefix + (textPicture ? "k" : "key");
             var declarations = new List<LetDeclaration>();
             string result;
             if (firstChoice == 0)
@@ -102,13 +123,13 @@ internal sealed partial class OpenFormula
             else
             {
                 var selector = Read(0, null);
-                var round = new LetScope(prefix + "n.", nested: true);
-                // Any integer outside 1..254 is invalid. Bound the magnitude
-                // before emulating Calc's approximate integer conversion.
-                var bounded = round.Bind("bounded", $"MAX(0,MIN(255,{selector}*1))");
-                var indexValue = BindApproximateFloorOfBoundedMagnitude(round, "", bounded);
+                var nameIndex = 0;
+                var round = textPicture
+                    ? new LetScope(prefix + "n", nested: true, () => prefix + "n" + XlsxWriter.ColumnName(++nameIndex))
+                    : new LetScope(prefix + "n.", nested: true);
+                var indexValue = BindCalcChoiceIndex(round, selector, coerceLogicalText: textPicture);
                 round.Finish(indexValue, logical: false, out var rounded);
-                declarations.AddRange((rounded ?? throw new InvalidOperationException("Missing REGEX selector bindings.")).Declarations);
+                declarations.AddRange((rounded ?? throw new InvalidOperationException("Missing text selector bindings.")).Declarations);
                 declarations.Add(new(key, indexValue));
                 var branches = new string[arguments.Count - 1];
                 for (var index = 1; index < arguments.Count; index++)

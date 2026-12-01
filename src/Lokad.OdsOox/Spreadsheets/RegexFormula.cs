@@ -14,11 +14,11 @@ internal sealed partial class OpenFormula
                 && (HasCalcArrayArgument(argument) || HasThreeDimensionalMatrixOperand(argument))))
         { return UnsupportedReference("REGEX requires scalar worksheet operands outside defined expressions and validation rules."); }
 
-        var patterns = ReadRegexChoices(arguments[1]);
+        var patterns = ReadAuthoredTextChoices(arguments[1]);
         if (patterns is null)
         { return UnsupportedReference("REGEX requires an authored text pattern to qualify it for Excel."); }
         var hasReplacement = Present(2);
-        var replacements = hasReplacement ? ReadRegexChoices(arguments[2]) : null;
+        var replacements = hasReplacement ? ReadAuthoredTextChoices(arguments[2]) : null;
         if (hasReplacement && replacements is null)
         { return UnsupportedReference("REGEX requires an authored replacement with qualified capture and escape syntax."); }
 
@@ -31,7 +31,7 @@ internal sealed partial class OpenFormula
         var rawReplacement = replacements is { Literal: false } ? BindChoiceValue(2, "replace", replacements) : null;
         var hasComputedChoices = rawPattern is not null || rawReplacement is not null;
         var textOperand = arguments[0];
-        var textChoices = hasComputedChoices ? ReadRegexChoices(textOperand) : null;
+        var textChoices = hasComputedChoices ? ReadAuthoredTextChoices(textOperand) : null;
         var encodedText = textChoices?.EncodesLiteralError == true ? textChoices.Program : null;
         var composedText = GeneratedLetOperand(textOperand)
             ?? GeneratedLetArithmetic(textOperand, includeConstructedMatrices: false, includeTextConcatenation: true);
@@ -127,7 +127,7 @@ internal sealed partial class OpenFormula
 
         string ReplacementIndex() => replacementOrdinal ??= BindChoiceOrdinal("replaceindex", rawReplacement, replacements?.Values ?? []);
 
-        string BindChoiceValue(int index, string name, RegexChoices choices)
+        string BindChoiceValue(int index, string name, AuthoredTextChoices choices)
             => choices.Program is { } program ? scope.Bind(name + "raw", RenderProgram(program), new(program, false))
                 : BindCalcScalarOperand(scope, name, arguments[index]);
 
@@ -136,14 +136,7 @@ internal sealed partial class OpenFormula
                 : $"IF(IF(ISERROR({occurrence}),FALSE(),ISNUMBER({raw})),CHOOSE({raw},{string.Join(',', Errors)}),{otherwise})";
 
         string BindChoiceOrdinal(string name, string? raw, IReadOnlyList<string> values)
-        {
-            if (raw is null || values.Count <= 1) { return "1"; }
-            if (values.Count > 254) { Limit("A translated REGEX selection exceeds the XLSX CHOOSE argument bound."); }
-            var choices = values.Select((value, index) => $"IF(EXACT({raw},{WorkbookFormulaString(value)}),{Dimension(index + 1)},0)");
-            var ordinal = string.Join('+', choices);
-            if (ordinal.Length > MaxFormulaLength) { Limit("A translated REGEX selection exceeds the XLSX formula-length bound."); }
-            return scope.Bind(name, ordinal);
-        }
+            => raw is null ? "1" : BindAuthoredTextChoiceOrdinal(scope, name, raw, values, "REGEX");
 
         string BindText()
         {

@@ -218,7 +218,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IFERROR" => CompileComposedIfError(call),
                         "ISNUMBER" when InnermostMappedCall() is { Name: Unique, Arguments.Count: 0 } => CompileUniqueNumericPredicate(call),
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
-                        "CHOOSE" when InFindOperand() => CompileFindChoice(call),
+                        "CHOOSE" when InFindOperand() || InTextPictureValueOperand() => CompileTrackedScalarChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
                         TextJoin => CompileTextJoin(call),
                         Concat => CompileConcat(call),
@@ -227,7 +227,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                             || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
-                        "IFNA" when ReferenceOrdinalContext() || InFindOperand() || hasComparisonSyntax && (hasComposedTextSyntax ??= HasComposedTextSyntax(source))
+                        "IFNA" when ReferenceOrdinalContext() || InFindOperand() || InTextPictureValueOperand()
+                            || hasComparisonSyntax && (hasComposedTextSyntax ??= HasComposedTextSyntax(source))
                             => CompileComposedIfError(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "MDETERM" or "MINVERSE" => CompileSquareMatrix(call),
@@ -477,7 +478,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var braces = literal.Contains('{') || literal.Contains('}');
                 var legacyRegex = (opensBracket || closesBracket || colonComma || braces) && InLegacyRegexChoiceOperand();
                 var regex = (opensBracket || closesBracket || colonComma)
-                    && (frames.Exists(static frame => frame.Mapped?.Name == LibreOfficeRegex) || legacyRegex);
+                    && (frames.Exists(static frame => frame.Mapped?.Name == LibreOfficeRegex) || legacyRegex || InTextPictureChoiceOperand());
                 var find = (opensBracket || closesBracket) && InFindOperand();
                 var escapeClosing = closesBracket && (regex || find || InTextSplit());
                 if (escapeClosing || opensBracket && (regex || find || InTextDelimiter()) || regex && colonComma || legacyRegex && braces)
@@ -622,7 +623,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 composedBranch |= function is "ROW" or "COLUMN"
                     && (hasLookupSyntax ??= HasFunctionSyntax(source, XLookup + "("));
                 composedBranch |= function == "CHOOSE" && (ReferenceSelectionConsumer() is not null || InReferenceQuery());
-                composedBranch |= function == "CHOOSE" && InRegexChoiceOperand();
+                composedBranch |= function == "CHOOSE" && (InRegexChoiceOperand() || InTextPictureChoiceOperand());
+                composedBranch |= function is "IF" or "IFERROR" or "IFNA"
+                    && (InTextPictureChoiceOperand() || InTextPictureValueOperand());
                 composedBranch |= function is "IF" or "IFERROR" or "IFNA"
                     && (ExtendedLookupCall() is { Arguments.Count: 0 } || InLegacyRegexChoiceOperand());
                 composedBranch |= function is "IF" or "IFERROR" or "CHOOSE"
@@ -634,7 +637,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     MatchingSyntax == FormulaMatchSyntax.Literal && HasFunctionSyntax(source, "DSUM(")
                     || HasFunctionSyntax(source, "DCOUNT(") || HasFunctionSyntax(source, "DCOUNTA(")
                     || HasTypedDatabaseSyntax());
-                composedBranch |= function == "CHOOSE" && InFindOperand();
+                composedBranch |= function == "CHOOSE" && (InFindOperand() || InTextPictureValueOperand());
                 composedBranch |= ComposesTextArguments(function) && (HasNumeralSyntax() || hasComparisonSyntax);
                 composedBranch |= hasComparisonSyntax && IsNativeReductionFunction(function);
                 composedBranch |= hasComparisonSyntax && function is ("IF" or "IFERROR" or "AND" or "OR" or "ROUND" or "ROUNDUP" or "ROUNDDOWN" or "TRUNC" or "ATAN2")
@@ -1161,7 +1164,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReferenceIntersectionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public string? AuthoredLiteral { get; init; }
-        public RegexChoices? RegexChoices { get; init; }
+        public AuthoredTextChoices? AuthoredTextChoices { get; init; }
         public int? TextSplitLengthBound { get; init; }
         public bool ReturnsLogical { get; init; }
         public LetProgram? ConditionalType { get; init; }

@@ -457,15 +457,16 @@ These parsers use Microsoft 365 regex functions in Excel.
 to two, floors fractional values and accepts −15 through 15. Separators follow
 the editor locale. Scaling overflow gives `#NUM!` in Excel.
 
-`TEXT` takes an editable worksheet scalar and a literal format up to 128
-characters. Number formats cover decimals, grouping, scaling, percentages,
+`TEXT` takes an editable worksheet scalar and a format up to 128 characters.
+`IF`, `IFERROR`, `IFNA` and `CHOOSE` can select among supported literal
+formats. Number formats cover decimals, grouping, scaling, percentages,
 scientific notation, quoted affixes, sign and zero sections, and two-section
 negative thresholds. Calendar formats use the default epoch and the
 Julian-to-Gregorian cutover. They cover `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`,
 both slash orders with two or four year digits, `yy`, `yyyy`, `mmm`, `mmmm`,
 `ddd`, `dddd` and `NNNN`. Excel parses calendar text with Microsoft 365 regex
-functions. Names and separators follow the editor locale. Editable formats
-and other format codes require loss permission.
+functions. Names and separators follow the editor locale. Arbitrary format
+text and other format codes require loss permission.
 
 Mixed fractions such as `# ?/?` use one to three `?` positions on each side
 of the slash. Fixed denominators such as `# ?/16` accept integers 1–9999

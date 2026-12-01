@@ -4,16 +4,23 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private string FormatTextFraction(LetScope scope, string value, Match format, string fallback, string calc, bool numeric)
+    private readonly record struct TextFractionInput(string Number, string Integer, string Remainder);
+
+    private static TextFractionInput BindTextFractionInput(LetScope scope, string number)
+    {
+        var magnitude = scope.Bind("magnitude", $"ABS({number})");
+        var integer = BindNonnegativeFloor(scope, "whole", magnitude);
+        var fraction = scope.Bind("fraction", $"STANDARDIZE({magnitude},{integer},1)");
+        return new(number, integer, fraction);
+    }
+
+    private string FormatTextFraction(LetScope scope, TextFractionInput input, Match format, string fallback, string skipArray)
     {
         var numeratorWidth = Dimension(format.Groups[1].Length);
         var denominatorPicture = format.Groups[2].Value;
         var fixedDenominator = denominatorPicture[0] != '?';
         var denominatorWidth = Dimension(denominatorPicture.Length);
-        var number = numeric ? value : BindTextPictureNumber(scope, value);
-        var magnitude = scope.Bind("magnitude", $"ABS({number})");
-        var integer = BindNonnegativeFloor(scope, "whole", magnitude);
-        var fraction = scope.Bind("fraction", $"STANDARDIZE({magnitude},{integer},1)");
+        var (number, integer, fraction) = input;
         string numerator;
         string denominator;
         if (fixedDenominator)
@@ -29,7 +36,7 @@ internal sealed partial class OpenFormula
         else
         {
             requiresSingleCellArray = true;
-            (numerator, denominator) = BindTextFractionNeighbors(scope, fraction, denominatorPicture.Length, calc);
+            (numerator, denominator) = BindTextFractionNeighbors(scope, fraction, denominatorPicture.Length, skipArray);
         }
 
         var whole = scope.Bind("integer", $"{integer}+({numerator}>={denominator})");
@@ -49,10 +56,10 @@ internal sealed partial class OpenFormula
         return $"IF(ISNUMBER({number}),IF(SIGN(STANDARDIZE({number},{positiveLimit},1))>=0,\"#FMT\",{rendered}),{fallback})";
     }
 
-    private static (string Numerator, string Denominator) BindTextFractionNeighbors(LetScope scope, string fraction, int width, string calc)
+    private static (string Numerator, string Denominator) BindTextFractionNeighbors(LetScope scope, string fraction, int width, string skipArray)
     {
         var limit = new string('9', width);
-        var divisors = scope.Bind("divisors", $"IF({calc},1,_xlfn.SEQUENCE({limit}))");
+        var divisors = scope.Bind("divisors", $"IF({skipArray},1,_xlfn.SEQUENCE({limit}))");
         var numerators = scope.Bind("numerators", $"INT({fraction}*{divisors})");
         var lower = scope.Bind("lower", $"{numerators}/{divisors}");
         var upper = scope.Bind("upper", $"({numerators}+1)/{divisors}");
