@@ -1171,11 +1171,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (OdtShapeReader.IsDrawing(reader))
                 {
+                    var note = noteBody is not null && !textBoxStory;
+                    var rectangle = note && xml.Is(OdtGraphicStyleReader.Draw, "rect")
+                        && reader.GetAttribute("transform", OdtGraphicStyleReader.Draw) is null;
                     if (await ReadDrawingAsync(xml, format, null, shapeLabel || deletionBody is not null ? null : paragraph, false)
                         .ConfigureAwait(false) is { } drawing)
                     {
-                        if (noteBody is not null && !textBoxStory)
-                        { await paragraph.NoteDrawingAsync(drawing).ConfigureAwait(false); }
+                        if (note)
+                        { await paragraph.NoteDrawingAsync(drawing, images, rectangle).ConfigureAwait(false); }
                         else { await paragraph.DrawingAsync(drawing).ConfigureAwait(false); }
                     }
                 }

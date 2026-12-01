@@ -81,6 +81,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             modernFootnotes = false;
         }
         await images.WriteReferencedThumbnailAsync(archive, "word").ConfigureAwait(false);
+        await images.WriteGeneratedRectanglesAsync(archive, "word").ConfigureAwait(false);
         boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
         var modernLayout = modernFootnotes || boundaryHyphenation is { Allow: false };
         if (settings.ShrinkJustifiedLines is { } shrink && styles.HasJustifiedParagraphs && shrink != modernLayout)
@@ -397,7 +398,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await images.WriteThumbnailContentTypeAsync(writer).ConfigureAwait(false);
-            foreach (var image in images.Parts)
+            foreach (var image in images.Parts.Concat(images.GeneratedParts))
             {
                 await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "PartName", null, "/word/" + image.Part).ConfigureAwait(false);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Xml;
 
 namespace Lokad.OdsOox;
@@ -16,11 +17,13 @@ internal sealed class PackageImages : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation memory;
     private readonly Dictionary<string, PackageImage> images = new(StringComparer.Ordinal);
+    private readonly Dictionary<GeneratedRectangle, PackageImage> generatedRectangles = [];
     private readonly PackageImage? thumbnail;
     private bool thumbnailReferencedAsImage;
     private uint drawingId;
     public IEnumerable<PackageImage> Parts => thumbnail is null || thumbnailReferencedAsImage
         ? images.Values : images.Values.Where(image => !ReferenceEquals(image, thumbnail));
+    public IEnumerable<PackageImage> GeneratedParts => generatedRectangles.Values;
 
     public PackageImages(OdfPackage package, IMemoryBudget budget, ConversionContext context)
     {
@@ -57,6 +60,35 @@ internal sealed class PackageImages : IDisposable
         var first = drawingId + 1;
         drawingId += count;
         return first;
+    }
+
+    public PackageImage AddGeneratedRectangle(int width, int height, string color)
+    {
+        var rectangle = new GeneratedRectangle(width, height, color);
+        if (generatedRectangles.TryGetValue(rectangle, out var reused)) { return reused; }
+        context.Grow(memory, checked(memory.Bytes + 1024));
+        var ordinal = generatedRectangles.Count.ToString(CultureInfo.InvariantCulture);
+        var image = new PackageImage("", "image/svg+xml", "media/note-rectangle" + ordinal + ".svg", "noteRectangle" + ordinal);
+        generatedRectangles.Add(rectangle, image);
+        return image;
+    }
+
+    // Note drawings are known only after the authored media has already streamed.
+    public async Task WriteGeneratedRectanglesAsync(StreamingZipWriter archive, string directory)
+    {
+        if (generatedRectangles.Count == 0) { return; }
+        using var scratch = context.Reserve(budget, 4096);
+        foreach (var (rectangle, image) in generatedRectangles)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            // Use one view-box unit per point, as in the inline SVG control.
+            var width = (rectangle.Width / 12700m).ToString(CultureInfo.InvariantCulture);
+            var height = (rectangle.Height / 12700m).ToString(CultureInfo.InvariantCulture);
+            var svg = $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">"
+                + $"<rect x=\"0\" y=\"0\" width=\"{width}\" height=\"{height}\" fill=\"#{rectangle.Color}\"/></svg>";
+            await using var target = await archive.OpenPartAsync(directory + "/" + image.Part).ConfigureAwait(false);
+            await target.WriteAsync(Encoding.UTF8.GetBytes(svg), context.CancellationToken).ConfigureAwait(false);
+        }
     }
 
     // Media precedes content XML, so no content reader shares the package's cursor.
@@ -146,4 +178,6 @@ internal sealed class PackageImages : IDisposable
     }
 
     public void Dispose() => memory.Dispose();
+
+    private readonly record struct GeneratedRectangle(int Width, int Height, string Color);
 }

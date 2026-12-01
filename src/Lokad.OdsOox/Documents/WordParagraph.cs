@@ -227,12 +227,34 @@ internal sealed partial class WordParagraph : IDisposable
         content = fragmentWritten = true;
     }
 
-    public async Task NoteDrawingAsync(WordDrawingFrame frame)
+    public async Task NoteDrawingAsync(WordDrawingFrame frame, PackageImages images, bool rectangle)
     {
         if (frame is WordShapeFrame shape)
         {
             using (shape)
             {
+                if (rectangle && shape is { Inline: true, Width: > 0, Height: > 0, Shadow: null, Baseline: 0 }
+                    && shape.Drawing.Content is WordPrimitive
+                    { Preset: "rect", CornerRadius: null or 0, Label: null, FlipHorizontal: false, FlipVertical: false }
+                    && shape.Format is { Background: null or "transparent", HasVisibleBorder: false,
+                        ImageOpacity: null or 100000, Vertical: null or "bottom", VerticalRelative: null or "baseline",
+                        Left: null or 0, Right: null or 0, Top: null or 0, Bottom: null or 0 }
+                    && shape.Format.ImageCrop is not { IsEmpty: false }
+                    && shape.Format.Shape is { Fill: "solid", FillColor: { } color, FillOpacity: null or 100000,
+                        Stroke: "none", GrowHeight: not true, GrowWidth: not true })
+                {
+                    context.Unsupported("Word cannot render native shapes in footnotes or endnotes reliably. Lossy conversion retains the inline rectangle as an SVG picture without native shape editing.");
+                    var image = images.AddGeneratedRectangle(shape.Width, shape.Height, color);
+                    var picture = new ImageFrame(context.Reserve(budget, 1024))
+                    {
+                        Image = new(image, null), Id = shape.Id, Name = shape.Name, Title = shape.Title, Description = shape.Description,
+                        Anchor = shape.Anchor, Width = shape.Width, Height = shape.Height, X = shape.X, Y = shape.Y,
+                        Format = shape.Format, HorizontalRelative = shape.HorizontalRelative, VerticalRelative = shape.VerticalRelative,
+                        Baseline = shape.Baseline, ZOrder = shape.ZOrder
+                    };
+                    await DrawingAsync(picture).ConfigureAwait(false);
+                    return;
+                }
                 context.Unsupported("Word cannot render native shapes in footnotes or endnotes reliably. The drawing is omitted and its visible label text is retained in the note.");
                 using var scratch = context.Reserve(budget, 64 * 1024);
                 var characters = new char[4096];
