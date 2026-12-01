@@ -523,21 +523,35 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         else
         {
+            var width = maximumDigits.Length;
+            var overpadded = denominator > width;
+            // The two- and three-digit profiles have been checked against Calc's effective padding.
+            var canClamp = width is 2 or 3;
             if (maximumValue is null || maximumDigits.IndexOfAnyExcept('9') >= 0)
             {
-                if (maximumDigits.Length is < 1 or > 3 || denominator > maximumDigits.Length)
+                if (width is < 1 or > 3 || overpadded && !canClamp)
                 {
                     context.Unsupported("Variable fractions require an explicit maximum denominator of 9, 99, 999 or another all-nine integer; this fraction uses General in lossy mode.");
                     return "General";
                 }
 
-                var widenedMaximum = "999".AsSpan(0, maximumDigits.Length);
-                context.Unsupported($"A maximum fraction denominator of {maximumDigits} has no exact native picture. This fraction allows denominators through {widenedMaximum} in lossy mode.");
+                var widenedMaximum = "999".AsSpan(0, width);
+                context.Unsupported(overpadded
+                    ? $"Fraction denominator padding of {denominator} exceeds the width of maximum denominator {maximumDigits}. In lossy mode, the padding is limited to {width}, and the fraction allows denominators through {widenedMaximum}."
+                    : $"A maximum fraction denominator of {maximumDigits} has no exact native picture. This fraction allows denominators through {widenedMaximum} in lossy mode.");
             }
-            if (maximumDigits.Length > 30) { Limit(); }
-            if (denominator > maximumDigits.Length)
-            { context.Unsupported("Fraction denominator padding wider than its maximum has no qualified native picture; this fraction uses General in lossy mode."); return "General"; }
-            divisor = new string('#', maximumDigits.Length - denominator) + new string('?', denominator);
+            else if (width > 30) { Limit(); }
+            else if (overpadded)
+            {
+                if (!canClamp)
+                {
+                    context.Unsupported("Fraction denominator padding wider than its maximum has no qualified native picture; this fraction uses General in lossy mode.");
+                    return "General";
+                }
+                context.Unsupported($"Fraction denominator padding of {denominator} exceeds the width of maximum denominator {maximumDigits}. In lossy mode, the padding is limited to {width}.");
+            }
+            denominator = Math.Min(denominator, width);
+            divisor = new string('#', width - denominator) + new string('?', denominator);
         }
         return (integers is null ? "" : Digits(minimumIntegers, grouping) + " ")
             + (numerator == 0 ? "#" : new string('?', numerator)) + "/" + divisor;

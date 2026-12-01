@@ -62,8 +62,7 @@ public sealed class SpreadsheetFractionTests
     [InlineData("number:max-denominator-value=\"1000\"", "General")]
     [InlineData("number:max-denominator-value=\"2\" number:min-denominator-digits=\"2\"", "General")]
     [InlineData("number:max-denominator-value=\"9\" number:min-denominator-digits=\"2\"", "General")]
-    [InlineData("number:max-denominator-value=\"42\" number:min-denominator-digits=\"3\"", "General")]
-    [InlineData("number:max-denominator-value=\"256\" number:min-denominator-digits=\"4\"", "General")]
+    [InlineData("number:max-denominator-value=\"9999\" number:min-denominator-digits=\"5\"", "General")]
     [InlineData("number:denominator-value=\"8\" number:min-denominator-digits=\"2\"", "?/8")]
     public async Task UnmappedChoicesRequireLossPermissionWithoutChangingNumericContent(string attributes, string expected)
     {
@@ -80,7 +79,7 @@ public sealed class SpreadsheetFractionTests
     [InlineData("2", "number:min-integer-digits=\"0\" number:min-numerator-digits=\"0\" number:min-denominator-digits=\"0\"", "# #/#")]
     [InlineData("8", "number:min-integer-digits=\"1\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"1\"", "0 ??/?")]
     public Task SingleDigitLimitsRequireLossPermissionAndReuseTheOneDigitPicture(string maximum, string minima, string picture)
-        => AssertFractionFallback(maximum, "9", minima, picture);
+        => AssertWidenedFractionFallback(maximum, "9", minima, picture);
 
     [Theory]
     [InlineData("10", "99", "", "?/##")]
@@ -88,19 +87,39 @@ public sealed class SpreadsheetFractionTests
     [InlineData("100", "999", "number:min-integer-digits=\"0\" number:min-numerator-digits=\"0\" number:min-denominator-digits=\"0\"", "# #/###")]
     [InlineData("998", "999", "number:min-numerator-digits=\"3\" number:min-denominator-digits=\"2\"", "???/#??")]
     public Task TwoAndThreeDigitLimitsUseTheCorrespondingNativeWidthWithLossPermission(string maximum, string widened, string minima, string picture)
-        => AssertFractionFallback(maximum, widened, minima, picture);
+        => AssertWidenedFractionFallback(maximum, widened, minima, picture);
 
-    private static async Task AssertFractionFallback(string maximum, string widened, string minima, string picture)
+    [Theory]
+    [InlineData("99", "99", 30, 2, "", "?/??")]
+    [InlineData("999", "999", 4, 3, "number:min-integer-digits=\"0\"", "# ?/???")]
+    [InlineData("42", "99", 3, 2, "number:min-integer-digits=\"0\"", "# ?/??")]
+    [InlineData("998", "999", 4, 3, "", "?/???")]
+    public Task ExcessVariableDenominatorPaddingClampsWithLossPermission(string maximum, string nativeMaximum, int padding, int width, string integers, string picture)
     {
-        var attributes = $"number:max-denominator-value=\"+00{maximum}\" {minima}";
-        var message = $"A maximum fraction denominator of {maximum} has no exact native picture. This fraction allows denominators through {widened} in lossy mode.";
+        var correction = maximum == nativeMaximum ? $"limited to {width}." : $"limited to {width}, and the fraction allows denominators through {nativeMaximum}.";
+        var message = $"Fraction denominator padding of {padding} exceeds the width of maximum denominator {maximum}. In lossy mode, the padding is {correction}";
+        return AssertFractionFallback(
+            $"number:max-denominator-value=\"{maximum}\" number:min-denominator-digits=\"{padding}\" {integers}",
+            $"number:max-denominator-value=\"{nativeMaximum}\" number:min-denominator-digits=\"{width}\" {integers}",
+            message, picture);
+    }
+
+    private static Task AssertWidenedFractionFallback(string maximum, string widened, string minima, string picture)
+        => AssertFractionFallback(
+            $"number:max-denominator-value=\"+00{maximum}\" {minima}",
+            $"number:max-denominator-value=\"{widened}\" {minima}",
+            $"A maximum fraction denominator of {maximum} has no exact native picture. This fraction allows denominators through {widened} in lossy mode.",
+            picture);
+
+    private static async Task AssertFractionFallback(string attributes, string nativeAttributes, string message, string picture)
+    {
         using var strict = Source(attributes);
         var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new()));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Equal(message, error.Diagnostic.Message);
 
         using var lossy = Source(attributes);
-        using var supported = Source($"number:max-denominator-value=\"{widened}\" {minima}");
+        using var supported = Source(nativeAttributes);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var fallback = await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink);
         Assert.Equal(await Convert(supported, UnsupportedContentHandling.Strict, new()), fallback);

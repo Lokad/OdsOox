@@ -136,9 +136,10 @@ up to 30 all-nine digits. Numerator/denominator alignment, integer padding and g
 independent. Missing `min-integer-digits` selects an improper fraction; explicit zero keeps an
 optional whole part. Explicit maxima 1–8, 10–98 and 100–998 use native pictures allowing
 denominators through 9, 99 and 999, respectively, with loss permission and a warning.
-This fallback requires denominator padding to fit the picture. Unbounded and other maxima and
-overwide variable padding require loss permission and use General. Wider fixed-denominator
-padding is omitted with a warning.
+With loss permission, explicit two- and three-digit variable maxima use their native width
+when authored denominator padding exceeds it. The warning records the reduced padding and any
+widened maximum. Unbounded and other maxima and overwide variable padding outside those widths
+require loss permission and use General. Wider fixed-denominator padding is omitted with a warning.
 Pictures round the display without changing numbers, formula caches or source units.
 Excel can render spacing and values near zero differently from Calc and has additional
 improper-fraction display limits. Other readers can ignore large maxima or source style scope.
