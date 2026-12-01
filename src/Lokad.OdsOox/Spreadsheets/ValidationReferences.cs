@@ -397,13 +397,13 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
-    public IEnumerable<string> DirectListNameOperands()
+    public IEnumerable<(int Scope, string Name)> DirectListNameOperands()
     {
         foreach (var reference in references)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (reference is { Used: true, Scoped: true, Kind: ValidationFormulaKind.ListReference, Expression: { } name })
-            { yield return name; }
+            { yield return (workbook.IndexOfSheet(reference.Basis ?? workbook.Names[0]), name); }
         }
     }
 

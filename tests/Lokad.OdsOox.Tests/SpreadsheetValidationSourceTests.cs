@@ -128,6 +128,69 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData("Entry", false, true)]
+    [InlineData("Data O''Brien", false, true)]
+    [InlineData("Entry", true, true)]
+    [InlineData("Entry", false, false)]
+    public async Task CrossSheetWorkbookListsKeepTheirSourceAndLookupScopes(string basis, bool absoluteRows, bool bindList)
+    {
+        var first = absoluteRows ? "$A$3" : "$A3";
+        var last = absoluteRows ? "$A$5" : "$A5";
+        var binding = bindList ? """table:content-validation-name="List" """ : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$'{{basis}}'.$B$3"
+                table:allow-empty-cell="true" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Data O'Brien">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="Choices" table:cell-range-address="$'Data O''Brien'.$D$3:$'Data O''Brien'.$D$5"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Entry">
+              <table:table-row table:number-rows-repeated="2"><table:table-cell/></table:table-row>
+              <table:table-row>
+                <table:table-cell/>
+                <table:table-cell {{binding}}/>
+                <table:table-cell table:formula="of:=SUM(Choices)" office:value-type="float" office:value="5"/>
+              </table:table-row>
+            </table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:base-cell-address="$Entry.$B$3"
+                table:cell-range-address="$'Data O''Brien'.{{first}}:$'Data O''Brien'.{{last}}"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+            var names = book.Descendants(S + "definedName").ToArray();
+            var global = Assert.Single(names, n => (string?)n.Attribute("name") == "Choices" && n.Attribute("localSheetId") is null);
+            const string dataSheet = "'Data O''Brien'!";
+            const string grid = dataSheet + "$A$1:$XFD$1048576";
+            var caller = bindList && basis == "Entry" ? $"ROW({dataSheet}$A1)" : "ROW(!$A1)";
+            Assert.Equal(absoluteRows ? dataSheet + "$A$3:$A$5"
+                : $"INDEX({grid},{caller},1):INDEX({grid},IF({caller}+2>1048576,1048577,{caller}+2),1)", global.Value);
+            var local = Assert.Single(names, n => (string?)n.Attribute("name") == "Choices" && (string?)n.Attribute("localSheetId") == "0");
+            Assert.Equal(dataSheet + "$D$3:$D$5", local.Value);
+            var sheet = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml");
+            var ordinary = Assert.Single(sheet.Descendants(S + "c"), c => (string?)c.Attribute("r") == "C3");
+            Assert.Equal("SUM(Choices)", ordinary.Element(S + "f")?.Value);
+            Assert.Equal("5", ordinary.Element(S + "v")?.Value);
+            var rules = sheet.Descendants(S + "dataValidation");
+            if (!bindList) { Assert.Empty(rules); return; }
+
+            var rule = Assert.Single(rules);
+            var alias = Assert.Single(names, n => (string?)n.Attribute("hidden") == "1");
+            Assert.Equal("B3", (string?)rule.Attribute("sqref"));
+            Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+            Assert.Equal(basis == "Entry" ? "Choices" : dataSheet + "Choices", alias.Value);
+            Assert.Equal(basis == "Entry" ? "1" : "0", (string?)alias.Attribute("localSheetId"));
+            Assert.Equal($"'{basis}'!" + (string?)alias.Attribute("name"), rule.Element(S + "formula1")?.Value);
+        });
+    }
+
+    [Theory]
     [InlineData("INDEX([.$A$1:.$B$3];0;IF([.$E$1]>0;1;2))", "INDEX(")]
     [InlineData("INDEX([.$A$1:.$B$3];CHOOSE([.$E$1];1;2);0)", "INDEX(")]
     [InlineData("( IF(TRUE();INDEX([.$A$1:.$B$3];2;0);OFFSET([.$A$1:.$A$3];0;0)) )", "(IF(")]

@@ -1395,10 +1395,10 @@ existing cells and sheets. Unqualified areas follow the caller. Names resolve
 on the base sheet and use caller coordinates. Undefined names and sheets stay
 unresolved. Relative sheet displacement and multi-sheet areas require loss permission.
 
-On a single worksheet, a list can use a workbook name with a fixed sheet and
-column and two relative row endpoints. The range follows each validated row,
-including copies of the rule. Editing or renaming the workbook name keeps the
-list bound to that name.
+A list can use a workbook name with a fixed source sheet and column and two
+relative row endpoints. The range follows each validated row even on a
+different worksheet from the source, including copies on the binding sheet.
+Editing or renaming the workbook name keeps the list bound to that name.
 
 Sorted dropdowns keep authored order with a warning. Other unsupported rules
 are omitted with binding diagnostics. Rich messages and macros need loss

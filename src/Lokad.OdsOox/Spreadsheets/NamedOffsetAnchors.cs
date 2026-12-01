@@ -46,7 +46,8 @@ internal sealed partial class SpreadsheetFormulas
         return true;
     }
 
-    public int? BindNameReferences(int authoredSheets, IEnumerable<(int Scope, string Name)> listNames, IEnumerable<string> directListNames)
+    public int? BindNameReferences(int authoredSheets, IEnumerable<(int Scope, string Name)> listNames,
+        IEnumerable<(int Scope, string Name)> directListNames)
     {
         using var roots = listNames.Select(name => ((int?)name.Scope, name.Name)).Concat(lookupNames.UsedAliases).GetEnumerator();
         var haveRoots = (relativeNameRanges is not null || nameAliases is not null || pendingOffsetDefinitions is not null) && roots.MoveNext();
@@ -182,23 +183,24 @@ internal sealed partial class SpreadsheetFormulas
 
         void BindWorkbookListNames(HashSet<int>? rebasedNames)
         {
-            if (authoredSheets != 1 || relativeNameRanges is null) { return; }
-            var sheet = sheets.Names[0];
-            foreach (var name in directListNames)
+            if (relativeNameRanges is null) { return; }
+            foreach (var (scope, name) in directListNames)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var key = name.ToUpperInvariant();
-                if (names.ContainsKey((0, key)) || !names.TryGetValue((null, key), out var binding)
+                if (scope < 0 || scope >= authoredSheets || names.ContainsKey((scope, key)) || !names.TryGetValue((null, key), out var binding)
                     || binding.Definition is not int index || rebasedNames?.Contains(index) == true
                     || !relativeNameRanges.TryGetValue(index, out var range)
-                    || !string.Equals(range.Sheet, sheet, StringComparison.OrdinalIgnoreCase)
+                    || range.Sheet is not { } fixedSheet
                     || range.First.FixedRow || range.Last.FixedRow || range.HasRelativeColumns
                     || range.First.Column == 0 || range.First.Column != range.Last.Column || !range.UsesRangeSyntax)
                 { continue; }
 
+                var sourceSheet = sheets.IndexOfSheet(fixedSheet);
+                if (sourceSheet < 0 || sourceSheet >= authoredSheets) { continue; }
                 // Calc imports the caller row when the cell inside ROW names
-                // its worksheet explicitly.
-                Place(index, OpenFormula.ListRangeWithQualifiedRowCaller(range, sheet));
+                // the fixed source worksheet explicitly.
+                Place(index, OpenFormula.ListRangeWithQualifiedRowCaller(range, sheets.Names[sourceSheet]));
             }
         }
 
