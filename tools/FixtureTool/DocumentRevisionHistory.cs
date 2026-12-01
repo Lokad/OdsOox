@@ -16,22 +16,26 @@ public sealed record RevisionHistory(bool Tracking, IReadOnlyList<string> Accept
 public static class DocumentRevisionHistory
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    private sealed record RowRevision(int Table, int Row, RevisionAnnotation[] Changes);
 
-    public static RevisionHistory Read(string path)
+    public static RevisionHistory Read(string path) => ReadMainStory(path, null);
+
+    private static RevisionHistory ReadMainStory(string path, JsonElement? rowIntent)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
-        return main is null ? new(false, [], [], [], errors) : Read(zip, main, main, errors);
+        return main is null ? new(false, [], [], [], errors) : Read(zip, main, main, errors, rowIntent);
     }
     public static RevisionHistory Read(string path, string story)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
-        return main is null ? new(false, [], [], [], errors) : Read(zip, main, story, errors);
+        return main is null ? new(false, [], [], [], errors) : Read(zip, main, story, errors, null);
     }
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
-        var found = Read(path); var errors = found.Errors.ToList();
+        var found = ReadMainStory(path, intent.TryGetProperty("rowRevisions", out var rows) ? rows : null);
+        var errors = found.Errors.ToList();
         if (intent.TryGetProperty("runFormatting", out var formatting)) { errors.AddRange(RunFormattingExpectations.CheckHistorical(path, formatting)); }
         if (found.Tracking != intent.GetProperty("tracking").GetBoolean()) { errors.Add("Future-edit revision tracking differs."); }
         if (!found.AcceptedParagraphs.SequenceEqual(Strings("accepted"))) { errors.Add("Accepted revision text/paragraph boundaries differ."); }
@@ -43,8 +47,7 @@ public static class DocumentRevisionHistory
             for (var i = 0; i < Math.Min(expected.Length, found.Atoms.Count); i++)
             {
                 var item = expected[i]; var actual = found.Atoms[i];
-                var changes = item.GetProperty("changes").EnumerateArray().Select(c => new RevisionAnnotation(c.GetProperty("kind").GetString() ?? "", c.GetProperty("author").GetString() ?? "", c.TryGetProperty("date", out var date) ? date.GetString() : null));
-                if (actual.Kind != item.GetProperty("kind").GetString() || actual.Text != (item.TryGetProperty("text", out var text) ? text.GetString() : "") || !actual.Changes.SequenceEqual(Sort(changes)))
+                if (actual.Kind != item.GetProperty("kind").GetString() || actual.Text != (item.TryGetProperty("text", out var text) ? text.GetString() : "") || !actual.Changes.SequenceEqual(ExpectedAnnotations(item)))
                 { errors.Add("Revision content, attribution or membership differs."); }
             }
         }
@@ -52,7 +55,7 @@ public static class DocumentRevisionHistory
         IEnumerable<string?> Strings(string name) => intent.GetProperty(name).EnumerateArray().Select(p => p.GetString());
     }
 
-    private static RevisionHistory Read(ZipArchive zip, string main, string story, List<string> errors)
+    private static RevisionHistory Read(ZipArchive zip, string main, string story, List<string> errors, JsonElement? rowIntent)
     {
         var content = Load(story); var identities = new HashSet<int>();
         foreach (var revision in content.Descendants().Where(IsRevision))
@@ -61,6 +64,7 @@ public static class DocumentRevisionHistory
             { errors.Add("A native revision identity is invalid or duplicated."); }
             if (revision.Attribute(W + "author") is null) { errors.Add("A native revision author is missing."); }
         }
+        if (rowIntent is { } rows) { CheckRowRevisions(content, rows, errors); }
         var part = DocumentPackage.RelatedPart(zip, main, "settings", errors, false); var tracking = false;
         if (part is not null && Load(part).Root?.Element(W + "trackRevisions") is { } flag)
         {
@@ -133,9 +137,45 @@ public static class DocumentRevisionHistory
             return result.ToArray();
         }
     }
+
+    private static void CheckRowRevisions(XDocument content, JsonElement intent, List<string> errors)
+    {
+        // Ordinals are zero-based in the live story. Wrapped and nested rows
+        // occupy positions in their own nearest table.
+        var tables = content.Descendants(W + "tbl").Select((table, index) => (table, index))
+            .ToDictionary(item => item.table, item => item.index);
+        var rowOrdinals = new int[tables.Count];
+        var observed = new List<RowRevision>();
+        foreach (var row in content.Descendants(W + "tr"))
+        {
+            if (row.Ancestors(W + "tbl").FirstOrDefault() is not { } table) { continue; }
+            var ordinal = tables[table];
+            var index = rowOrdinals[ordinal]++;
+            var marks = row.Element(W + "trPr")?.Elements().Where(IsRevision);
+            if (marks is null) { continue; }
+            var changes = Annotations(marks);
+            if (changes.Length != 0) { observed.Add(new(ordinal, index, changes)); }
+        }
+
+        var expected = intent.EnumerateArray().Select(row => new RowRevision(row.GetProperty("table").GetInt32(),
+            row.GetProperty("row").GetInt32(), ExpectedAnnotations(row))).OrderBy(row => row.Table).ThenBy(row => row.Row).ToArray();
+        var actual = observed.OrderBy(row => row.Table).ThenBy(row => row.Row).ToArray();
+        if (expected.Length != actual.Length) { errors.Add("Native table row revision count differs."); }
+        for (var index = 0; index < Math.Min(expected.Length, actual.Length); index++)
+        {
+            var (table, row, changes) = expected[index];
+            var resolved = actual[index];
+            if (table != resolved.Table || row != resolved.Row || !changes.SequenceEqual(resolved.Changes))
+            { errors.Add("Native table row revision placement, direction or attribution differs."); }
+        }
+    }
+
     private static bool IsRevision(XElement node) => node.Name == W + "ins" || node.Name == W + "del";
     private static RevisionAnnotation[] Annotations(IEnumerable<XElement> nodes)
         => Sort(nodes.Select(n => new RevisionAnnotation(n.Name.LocalName, (string?)n.Attribute(W + "author") ?? "", (string?)n.Attribute(W + "date"))));
+    private static RevisionAnnotation[] ExpectedAnnotations(JsonElement item)
+        => Sort(item.GetProperty("changes").EnumerateArray().Select(change => new RevisionAnnotation(change.GetProperty("kind").GetString() ?? "",
+            change.GetProperty("author").GetString() ?? "", change.TryGetProperty("date", out var date) ? date.GetString() : null)));
     private static RevisionAnnotation[] Sort(IEnumerable<RevisionAnnotation> values)
         => values.OrderBy(c => c.Kind, StringComparer.Ordinal).ThenBy(c => c.Author, StringComparer.Ordinal).ThenBy(c => c.Date, StringComparer.Ordinal).ToArray();
 }

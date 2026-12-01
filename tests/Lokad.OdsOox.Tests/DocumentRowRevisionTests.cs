@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.Json;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
@@ -41,6 +42,61 @@ public sealed class DocumentRowRevisionTests
             {
                 Assert.Equal("Avery", (string?)element.Attribute(W + "author"));
                 Assert.Equal(Date, (string?)element.Attribute(W + "date"));
+            });
+        });
+    }
+
+    [Theory]
+    [InlineData("loss", "Native table row revision count differs.")]
+    [InlineData("placement", "Native table row revision placement, direction or attribution differs.")]
+    [InlineData("direction", "Native table row revision placement, direction or attribution differs.")]
+    [InlineData("author", "Native table row revision placement, direction or attribution differs.")]
+    [InlineData("date", "Native table row revision placement, direction or attribution differs.")]
+    [InlineData("identity", null)]
+    public async Task RowIntentChecksTheLiveStructuralMarkIndependentlyOfCellHistory(string mutation, string? error)
+    {
+        using var source = Input("false", FirstPoint, SecondPoint, Definitions("Avery", "<text:p>Remove B2</text:p>"), "");
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            var tracking = history.Tracking;
+            var accepted = history.AcceptedParagraphs;
+            var rejected = history.RejectedParagraphs;
+            var legacy = JsonSerializer.SerializeToElement(new { tracking, accepted, rejected });
+            var expected = RowIntent("del");
+            Assert.Empty(DocumentRevisionHistory.Check(path, expected));
+
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                const string part = "word/document.xml";
+                var document = Read(zip, part);
+                var properties = document.Descendants(W + "tr").Select(row => Assert.IsType<XElement>(row.Element(W + "trPr"))).ToArray();
+                var mark = Assert.IsType<XElement>(properties[1].Element(W + "del"));
+                switch (mutation)
+                {
+                    case "loss": mark.Remove(); break;
+                    case "placement": mark.Remove(); properties[0].Add(mark); break;
+                    case "direction": mark.Name = W + "ins"; break;
+                    case "author": mark.SetAttributeValue(W + "author", "Different Editor"); break;
+                    case "date": mark.SetAttributeValue(W + "date", "2026-11-17T12:34:56+02:30"); break;
+                    case "identity": mark.SetAttributeValue(W + "id", "100"); break;
+                }
+                NativeDocumentMutation.RedirectRelatedPart(zip, "", part, "word/live-row-intent.xml", "officeDocument", document);
+            }
+
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Equal(JsonSerializer.Serialize(history), JsonSerializer.Serialize(DocumentRevisionHistory.Read(path)));
+            Assert.Empty(DocumentRevisionHistory.Check(path, legacy));
+            var errors = DocumentRevisionHistory.Check(path, expected);
+            if (error is null) { Assert.Empty(errors); }
+            else { Assert.Equal(error, Assert.Single(errors)); }
+            if (mutation == "direction") { Assert.Empty(DocumentRevisionHistory.Check(path, RowIntent("ins"))); }
+
+            JsonElement RowIntent(string kind) => JsonSerializer.SerializeToElement(new
+            {
+                tracking, accepted, rejected,
+                rowRevisions = new[] { new { table = 0, row = 1, changes = new[] { new { kind, author = "Avery", date = Date } } } }
             });
         });
     }
