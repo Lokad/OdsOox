@@ -420,8 +420,9 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         var text = new CellTextBuilder(row, context, MaxText);
         var keepRuns = true;
         var paragraphs = 0;
-        var trackBareSpaces = calcLiteralCell && type == "string" && value is null && !errorValue;
+        var trackCalcSpaces = calcLiteralCell && type == "string" && value is null && !errorValue;
         var firstParagraphSpaces = 0;
+        var firstParagraphTerminalSpace = false;
         var reportedBareSpaces = false;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -440,10 +441,14 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                         }
                         text.Append("\n");
                     }
-                    var bareSpaces = await ReadParagraphAsync(xml, text, row, comments, pictures, sheet, column,
-                        rowNumber, repeat, rows, trackBareSpaces).ConfigureAwait(false);
-                    // A first paragraph qualifies only once another paragraph is present.
-                    if (paragraphs == 1) { firstParagraphSpaces = bareSpaces; }
+                    var (bareSpaces, terminalSpace) = await ReadParagraphAsync(xml, text, row, comments, pictures, sheet, column,
+                        rowNumber, repeat, rows, trackCalcSpaces).ConfigureAwait(false);
+                    // The space-only case needs another paragraph. A terminal space needs a single paragraph.
+                    if (paragraphs == 1)
+                    {
+                        firstParagraphSpaces = bareSpaces;
+                        firstParagraphTerminalSpace = terminalSpace;
+                    }
                     else if (bareSpaces != 0) { PreserveCalcSpaces(bareSpaces); }
                 }
                 else if (xml.Is(Office, "annotation") && xml.Reader.Depth == depth + 1)
@@ -457,6 +462,11 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a cell paragraph."); }
             }
+        }
+        if (paragraphs == 1 && firstParagraphTerminalSpace)
+        {
+            context.Unsupported("ODF whitespace normalization removes this terminal ASCII space in a literal string cell. Lossy conversion retains the space for LibreOffice Calc compatibility.");
+            text.Spaces(1);
         }
         CellKind kind;
         string? sourceValue = null;
@@ -566,10 +576,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task<int> ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row, SheetComments comments,
-        SheetDrawings pictures, string sheet, int column, int rowNumber, int columns, int rows, bool trackBareSpaces)
+    private async Task<(int BareSpaces, bool TerminalSpace)> ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row, SheetComments comments,
+        SheetDrawings pictures, string sheet, int column, int rowNumber, int columns, int rows, bool trackCalcSpaces)
     {
-        text.BeginParagraph();
+        text.BeginParagraph(trackCalcSpaces);
         var defaults = styles.Layout(StyleFamily.Paragraph, null);
         if (!cellParagraphLayoutChecked)
         {
@@ -582,33 +592,25 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             defaults.Font.ReportShapeTypographyLoss(context, OdsTextTokens.CellStory);
             cellParagraphLayoutChecked = true;
         }
+        var plainParagraph = !xml.Reader.HasAttributes;
         xml.CheckAttributes();
-        if (xml.Reader.IsEmptyElement) { return 0; }
+        if (xml.Reader.IsEmptyElement) { return default; }
         var depth = xml.Reader.Depth;
-        var bareSpaces = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                text.EndParagraph();
-                return trackBareSpaces ? bareSpaces : 0;
+                var (bareSpaces, terminalSpace) = text.EndParagraph();
+                return (bareSpaces, plainParagraph && terminalSpace);
             }
-            trackBareSpaces = trackBareSpaces && reader.NodeType is XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace;
+            if (reader.NodeType is not (XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace))
+            { text.StopTrackingCalcSpaces(); }
             if (reader.NodeType == XmlNodeType.EndElement) { text.Exit(reader.Depth); }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
                 int count;
-                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
-                {
-                    var chunk = xml.TextChunk(count);
-                    if (trackBareSpaces)
-                    {
-                        trackBareSpaces = chunk.IndexOfAnyExcept(' ') < 0;
-                        if (trackBareSpaces) { bareSpaces = Math.Min(MaxText + 1, bareSpaces + count); }
-                    }
-                    text.AppendCharacters(chunk);
-                }
+                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.AppendCharacters(xml.TextChunk(count)); }
             }
             else if (xml.Is(Office, "annotation"))
             { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, columns, rows).ConfigureAwait(false); }
@@ -637,7 +639,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
         }
-        return 0;
+        return default;
     }
 
     private Task RequireEmptyAsync(XmlPart xml) => OdsTextTokens.RequireEmptyAsync(xml, context);

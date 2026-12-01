@@ -193,6 +193,86 @@ public sealed class SpreadsheetConversionTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("Other/1.0", UnsupportedContentHandling.Strict)]
+    [InlineData("LibreOffice/26.8.2.2", UnsupportedContentHandling.Strict)]
+    [InlineData("LibreOffice/26.8.2.2", UnsupportedContentHandling.AllowLossy)]
+    public async Task CalcTerminalSpaceIsLimitedToPlainSingleParagraphLiterals(string generator, UnsupportedContentHandling policy)
+    {
+        using var input = CellParagraphPackage(generator, """
+            <table:table-cell office:value-type="string"><text:p>x </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>some words </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p> x </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>x  </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>x  y </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>x&#9; </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p><text:span>x</text:span> </text:p></table:table-cell>
+            <table:table-cell office:value-type="string" office:string-value="x"><text:p>x </text:p></table:table-cell>
+            <table:table-cell office:value-type="string" table:formula='of:="x"'><text:p>x </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>x </text:p><text:p>y </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>x&#160; </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>x&#10; </text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>x<text:s/></text:p></table:table-cell>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new DiagnosticSink();
+        var calc = generator.StartsWith("LibreOffice/", StringComparison.Ordinal);
+        var conversion = () => SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+        if (calc && policy == UnsupportedContentHandling.Strict)
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(conversion);
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal("A1", diagnostic.Cell);
+            Assert.Equal("content.xml", diagnostic.Part);
+            Assert.Contains("terminal ASCII space", diagnostic.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            await conversion();
+            Assert.Equal(calc ? ["A1", "B1"] : Array.Empty<string>(), sink.Diagnostics.Select(d => d.Cell));
+            Assert.All(sink.Diagnostics, d => Assert.Equal(ConversionDiagnosticSeverity.Warning, d.Severity));
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+            var sheet = ReadXml(zip, "xl/worksheets/sheet1.xml");
+            var text = sheet.Descendants(Main + "c").Select(c => c.Descendants(Main + "t").SingleOrDefault()?.Value
+                ?? c.Element(Main + "v")?.Value).ToArray();
+            Assert.Equal(calc ? "x " : "x", text[0]);
+            Assert.Equal(calc ? "some words " : "some words", text[1]);
+            Assert.Equal(new[] { "x", "x", "x y", "x", "x", "x", "x", "x\ny", "x\u00A0", "x", "x " }, text[2..]);
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData(32766, true)]
+    [InlineData(32767, false)]
+    public async Task CalcTerminalSpaceUsesExistingCellLengthLimit(int characters, bool fits)
+    {
+        var value = new string('x', characters) + " ";
+        using var input = CellParagraphPackage("LibreOffice/26.8.2.2", $"""
+            <table:table-cell office:value-type="string"><text:p>{value}</text:p></table:table-cell>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new DiagnosticSink();
+        var conversion = () => SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        if (fits)
+        {
+            await conversion();
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+            Assert.Equal(value, ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "t").Single().Value);
+            Assert.Single(sink.Diagnostics);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(conversion);
+            Assert.Equal(ConversionFailure.UnsupportedInput, failure.Failure);
+            Assert.Contains(sink.Diagnostics, d => d.Code == ConversionDiagnosticCode.FormatLimit);
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
     private static MemoryStream CellParagraphPackage(string generator, string cells)
     {
         using var source = Package("""

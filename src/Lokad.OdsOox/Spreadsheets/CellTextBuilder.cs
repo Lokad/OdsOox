@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Lokad.OdsOox;
@@ -11,6 +12,8 @@ internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context, 
     private FontPatch font = EmptyFont;
     private FontPatch? pendingSpace;
     private bool paragraphContent;
+    private bool trackCalcSpaces;
+    private int bareSpaces;
     private HyperlinkSpec? link;
     private HyperlinkSpec? pendingLink;
     private HyperlinkSpec? firstLink;
@@ -20,8 +23,25 @@ internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context, 
     public int MaximumLength => maximumLength;
     public bool HasFormatting => runs.Any(r => r.Font != EmptyFont);
 
-    public void BeginParagraph() { pendingSpace = null; paragraphContent = false; }
-    public void EndParagraph() => pendingSpace = null;
+    public void BeginParagraph() => BeginParagraph(trackCalcSpaces: false);
+
+    public void BeginParagraph(bool trackCalcSpaces)
+    {
+        pendingSpace = null;
+        paragraphContent = false;
+        this.trackCalcSpaces = trackCalcSpaces;
+        bareSpaces = 0;
+    }
+
+    public void StopTrackingCalcSpaces() => trackCalcSpaces = false;
+
+    public (int BareSpaces, bool TerminalSpace) EndParagraph()
+    {
+        var terminalSpace = trackCalcSpaces && paragraphContent && bareSpaces == 0 && pendingSpace is not null
+            && !char.IsWhiteSpace(text[^1]) && char.GetUnicodeCategory(text[^1]) is not (UnicodeCategory.Control or UnicodeCategory.Format);
+        pendingSpace = null;
+        return (trackCalcSpaces && !paragraphContent ? bareSpaces : 0, terminalSpace);
+    }
 
     public void AppendCharacters(ReadOnlySpan<char> value)
     {
@@ -33,6 +53,13 @@ internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context, 
         {
             if (value[index] is not (' ' or '\t' or '\r' or '\n')) { continue; }
             Append(value[start..index]);
+            if (trackCalcSpaces)
+            {
+                // The plain-text case permits one ASCII space per run after text.
+                if (value[index] != ' ' || paragraphContent && (bareSpaces != 0 || pendingSpace is not null))
+                { trackCalcSpaces = false; }
+                else if (!paragraphContent && bareSpaces <= maximumLength) { bareSpaces++; }
+            }
             if (paragraphContent && pendingSpace is null) { pendingSpace = font; pendingLink = link; }
             start = index + 1;
         }
