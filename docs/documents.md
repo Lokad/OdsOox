@@ -516,40 +516,37 @@ noncontiguous headers and weights without a total width require loss permission.
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG bytes survive, including recognized unreferenced
-members. Package IRIs accept escapes and ordinary dot segments. Validation
-checks containers and SVG XML without decoding pixels or resolving resources.
-The first supported alternative wins. SVG uses Office 2019+ binding and the
-first later PNG/JPEG fallback if supplied.
+Manifest PNG, JPEG and SVG bytes survive, including unreferenced images.
+Package IRIs allow escapes and ordinary dot segments. Validation checks containers
+and SVG XML without decoding pixels or resolving resources. Missing members and
+malformed containers fail. The first supported alternative wins. SVG uses Office
+2019+ binding and the first later PNG/JPEG fallback if supplied.
 
-Pictures support inline and paragraph/character/page anchors, fixed sizes,
-selected reference areas, alignment, offsets, square/top-bottom/run-through
-wrapping, stacking, mirrors, metadata and whole-image links. Repeats get
-distinct IDs. A standalone first-page frame before body blocks uses the first
-paragraph or a one-twip carrier. Later standalone page frames need explicit
-page sequences.
+Pictures keep inline, paragraph, character and page anchors, fixed sizes, selected
+reference areas, alignment, offsets, square, top-bottom and run-through wrapping,
+stacking, mirrors, metadata and whole-image links. Repeats get distinct IDs.
+Standalone first-page frames before body blocks use the first paragraph or a
+one-twip carrier. Standalone frames on later pages need explicit page sequences.
 
-`ImagePreferredDPI` controls the size of new Writer pictures. Zero and negative
-32-bit values use the default. Positive values require loss permission and use
-Word's insertion size while preserving existing pictures.
+Nonpositive 32-bit `ImagePreferredDPI` uses the default. Positive values require
+loss permission and use Word's size for new pictures. Existing pictures stay intact.
 
-| Picture effect | Supported subset |
-| --- | --- |
-| Baseline shift | Composes with the surrounding text shift within ±22 inches. |
-| Opacity | 0–100% at 0.001% precision, inherited with resets, multiplying pixel alpha. |
-| Raster color | Standard mode, 100% gamma, zero brightness, contrast and channel adjustments, and disabled inversion. Active color adjustments require loss permission. |
-| Crop | Signed physical insets on PNG/JPEG with density and without EXIF. Native values round to 0.001% of image size. `auto` resets. No visible area fails. SVG, missing density or EXIF require crop omission with loss permission. |
-| Transform | Ordered translation and rotation for fixed-size, run-through, page-offset pictures. Other anchors, group members, scale and shear require loss permission. |
-| Shadow | Inherited `draw:shadow` visibility, RGB, opacity and signed offsets. Visible shadows require color and both offsets. Inline flow reserves geometric extents at nonzero image and shadow opacity. Blur and `style:shadow` are unsupported. |
-| Wrap contour | Floating fixed-size raster pictures retain one polygon or straight-edged path within the original image, with outside or full wrapping and the authored wrap side. A path can close implicitly. Pixel coordinates follow the original bitmap. Physical values require encoded density. Crop, mirrors, contour recreation, curves, multiple rings and unsupported placements require loss permission. |
-| Contour paint | The same outline clips image paint by default. Writer’s `NoClippingWithWrapPolygon=true` keeps the full bitmap visible. Word stores the paint outline and wrap points separately. |
+| Picture effect | Native mapping and limits | Cases requiring loss permission |
+| --- | --- | --- |
+| Baseline shift | Combines with text shift within ±22 inches. | |
+| Opacity | Inherits and resets, multiplying pixel alpha by 0–100% at 0.001% precision. | |
+| Raster color | Standard mode, 100% gamma, zero brightness, contrast and channel adjustments, inversion off. | Active adjustments. |
+| Crop | PNG/JPEG with density and no EXIF keep signed physical insets rounded to 0.001% of image size. `auto` resets. Crops leaving no visible area fail. | SVG, missing density or EXIF lose the crop. |
+| Transform | Ordered translation and rotation for fixed-size, run-through pictures with page-relative offsets. | Other anchors, group members, scale and shear. |
+| Shadow | Inherited `draw:shadow` visibility, RGB, opacity and signed offsets. Visible shadows need color and both offsets. Inline flow reserves extents at nonzero picture and shadow opacity. | Blur and `style:shadow`. |
+| Wrap contour | Fixed-size floating rasters keep one polygon or straight-edged path inside the original bitmap, with implicit closure, outside or full wrapping and the authored wrap side. Pixel coordinates use the original bitmap. Physical coordinates require encoded density. | Crop, mirrors, contour recreation, curves, multiple rings or unsupported placement lose the contour. |
+| Contour paint | The outline clips image paint unless `NoClippingWithWrapPolygon=true`. Word stores paint and wrap geometry separately. | |
 
-External, base64 and other media, picture text, frame objects, conditional
-mirrors and dynamic wrap require loss permission. Missing frame dimensions
-use intrinsic size and aspect ratio from PNG/JFIF density or 96 dpi with loss
-permission. SVG-only frames without dimensions are omitted. Missing package
-members and malformed containers fail. EXIF orientation and color management
-are outside the profile.
+External, base64 and other media, picture text, frame objects, conditional mirrors
+and dynamic wrap require loss permission. Missing dimensions use intrinsic raster
+size and aspect ratio from PNG/JFIF density or 96 dpi with loss permission. Lossy
+conversion omits SVG-only frames missing either dimension. EXIF orientation and
+color management are outside the profile.
 
 ### Shapes and text frames
 
