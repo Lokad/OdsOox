@@ -103,8 +103,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         (ComposedSwitch? Candidate, bool Seen) composedSwitch = default;
-        (ComposedSwitch? Candidate, bool Seen) composedIfSwitch = default;
-        (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingIfSwitch = default;
+        (string? Parent, ComposedSwitch? Candidate) composedMappedSwitch = default;
+        (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingMappedSwitch = default;
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
         var recalculate = false;
         var usesUnicodeTextPositions = false;
@@ -170,11 +170,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
-                ComposedSwitch? ifSwitch = null;
-                if (pendingIfSwitch.Owner is not null && ReferenceEquals(frame.Mapped, pendingIfSwitch.Owner))
+                ComposedSwitch? mappedSwitch = null;
+                if (pendingMappedSwitch.Owner is not null && ReferenceEquals(frame.Mapped, pendingMappedSwitch.Owner))
                 {
-                    ifSwitch = pendingIfSwitch.Sites.Candidate;
-                    pendingIfSwitch = default;
+                    mappedSwitch = pendingMappedSwitch.Sites.Candidate;
+                    pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
                 if (containsAbsence && TryCompileConditionalReferenceSum(frame, out var conditionalSum))
@@ -240,7 +240,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsChiSquareTest(call.Name) => CompileChiSquareTest(call),
                         _ when IsZTest(call.Name) => CompileZTest(call),
                         "MOD" => CompileModulo(call),
-                        "POWER" => CompilePower(call),
+                        "POWER" => CompilePower(call, ref mappedSwitch),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
                         _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call, source.AsSpan(position + 1)),
                         _ when IsStepComparison(call.Name) => CompileStepComparison(call),
@@ -286,7 +286,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" or "IFERROR" when ConditionalMirrHasArea(call) => UnsupportedReference("MIRR has no qualified mapping for conditional payment areas."),
-                        "IF" => CompileComposedIf(call, ref ifSwitch),
+                        "IF" => CompileComposedIf(call, ref mappedSwitch),
                         "IFERROR" => CompileComposedIfError(call),
                         "ISNUMBER" when InnermostMappedCall() is { Name: Unique, Arguments.Count: 0 } => CompileUniqueNumericPredicate(call),
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
@@ -346,7 +346,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TYPE" => CompileType(call),
                         "ROW" or "COLUMN" => CompileLookupPositionQuery(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
-                        Ifs or Switch => CompileBranches(call, projectedMathBranches, source.AsSpan(position + 1), ref composedSwitch, ref pendingIfSwitch),
+                        Ifs or Switch => CompileBranches(call, projectedMathBranches, source.AsSpan(position + 1), ref composedSwitch, ref pendingMappedSwitch),
                         XMatch or XLookup => CompileExtendedLookup(call),
                         "LOOKUP" => CompileVectorLookup(call),
                         Concatenate => CompileConcatenate(call),
@@ -361,8 +361,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (call.Name is "IF" or "IFERROR" or "IFNA" or "CHOOSE" && InFormulaPresenceBranch())
                     { call.PresenceStatus = CompileConditionalPresence(call); }
                     var rendered = CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name);
-                    if (ifSwitch is { } site && ReferenceEquals(rendered, site.Carrier))
-                    { composedIfSwitch = (composedIfSwitch.Seen ? null : site, true); }
+                    if (mappedSwitch is { } site && ReferenceEquals(rendered, site.Carrier))
+                    {
+                        if (composedMappedSwitch.Parent == call.Name) { composedMappedSwitch.Candidate = null; }
+                        else if (composedMappedSwitch.Parent is null || call.Name == "IF") { composedMappedSwitch = (call.Name, site); }
+                    }
                     ReplaceMapped(call, rendered);
                     if (containsAbsence) { tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true }; }
                     if (qualifiesFailedChoice) { tokens[^1] = tokens[^1] with { QualifiedFailedReferenceChoiceEnd = tokens.Count }; }
@@ -893,8 +896,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (hasSavedReferenceError) { RewriteSavedReferenceArgument(frames[0]); }
         ReducePower(frames[0], ref callSequence);
         ReduceScalarComparison(frames[0], wholeFormula: true);
-        // Keep the existing direct selection when a formula also contains mapped IF.
-        var switchSite = composedSwitch.Seen ? composedSwitch.Candidate : composedIfSwitch.Candidate;
+        // Keep existing direct selection ahead of mapped IF, then mapped POWER.
+        var switchSite = composedSwitch.Seen ? composedSwitch.Candidate : composedMappedSwitch.Candidate;
         if (unqualifiedCaseComparison)
         { context.Unsupported("This comparison has no qualified case-sensitive mapping; the translated formula uses native text ordering or equality."); }
         if (deferredIndexCharacters > 0 && (characters > MaxFormulaLength || tokens.Exists(static token => token is { IndexComparison: not null, Text.Length: 0 }))

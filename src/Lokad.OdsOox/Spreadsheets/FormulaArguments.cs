@@ -793,7 +793,7 @@ internal sealed partial class OpenFormula
 
     private string? CompileBranches(MappedCall call, bool projectedMathBranches, ReadOnlySpan<char> remaining,
         ref (ComposedSwitch? Candidate, bool Seen) composedSwitch,
-        ref (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingIfSwitch)
+        ref (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingMappedSwitch)
     {
         var ifs = call.Name == Ifs;
         var count = call.Arguments.Count;
@@ -832,8 +832,8 @@ internal sealed partial class OpenFormula
             {
                 // A native call keeps its own text token until an enclosing renderer
                 // consumes it. Retain the same string instance as the site identity.
-                if (parent is not null) { pendingIfSwitch.Owner = parent; }
-                ref var sites = ref (parent is null ? ref composedSwitch : ref pendingIfSwitch.Sites);
+                if (parent is not null) { pendingMappedSwitch.Owner = parent; }
+                ref var sites = ref (parent is null ? ref composedSwitch : ref pendingMappedSwitch.Sites);
                 if (!sites.Seen)
                 {
                     var arguments = call.Arguments.Select(Argument).ToArray();
@@ -858,7 +858,8 @@ internal sealed partial class OpenFormula
         foreach (var frame in frames)
         {
             if (frame.Mapped is not { } mapped) { continue; }
-            if (parent is not null || mapped is not { Name: "IF", Arguments.Count: 1 or 2 }) { return false; }
+            if (parent is not null || mapped is not ({ Name: "IF", Arguments.Count: 1 or 2 }
+                    or { Name: "POWER", Arguments.Count: 0 or 1 })) { return false; }
             parent = mapped;
         }
         return HasNumericSwitchKeys(call) && (parent is null || call.Arguments.Skip(1).All(IsScalarTest));

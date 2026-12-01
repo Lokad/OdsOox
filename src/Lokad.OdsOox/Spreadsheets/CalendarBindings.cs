@@ -722,30 +722,36 @@ internal sealed partial class OpenFormula
         }
 
         public string Finish(MappedCall call, string result)
-            => Finish(call, result, logical: false, null, preferCompact: false);
+            => Finish(call, result, logical: false, null, preferCompact: false, null, out _);
+
+        public string Finish(MappedCall call, string result, (string Name, string Value) binding, out int bindingOffset)
+            => Finish(call, result, logical: false, null, preferCompact: false, binding, out bindingOffset);
 
         public string Finish(MappedCall call, string result, Func<LetProgram, LetProgram> compact)
-            => Finish(call, result, logical: false, compact, preferCompact: false);
+            => Finish(call, result, logical: false, compact, preferCompact: false, null, out _);
 
         public string FinishCompact(MappedCall call, string result, Func<LetProgram, LetProgram> compact)
-            => Finish(call, result, logical: false, compact, preferCompact: true);
+            => Finish(call, result, logical: false, compact, preferCompact: true, null, out _);
 
         // Calc can display a logical returned by LET as a number. Compare after LET to retain the logical type.
         public string FinishLogical(MappedCall call, string result)
-            => Finish(call, result, logical: true, null, preferCompact: false);
+            => Finish(call, result, logical: true, null, preferCompact: false, null, out _);
 
         public string Finish(string result, bool logical, out LetProgram? program)
-            => Render(result, logical, compose: false, retainDeclarations: nested, out program);
+            => Render(result, logical, compose: false, retainDeclarations: nested, null, out program, out _);
 
-        private string Finish(MappedCall call, string result, bool logical, Func<LetProgram, LetProgram>? compact, bool preferCompact)
+        private string Finish(MappedCall call, string result, bool logical, Func<LetProgram, LetProgram>? compact, bool preferCompact,
+            (string Name, string Value)? binding, out int bindingOffset)
         {
-            var formula = Render(result, logical, compose: true, retainDeclarations: nested || compact is not null, out var program);
+            var formula = Render(result, logical, compose: true, retainDeclarations: nested || compact is not null, binding, out var program, out bindingOffset);
             call.GeneratedLet = nested ? program : null;
-            if (preferCompact && Compact() is { } shorter) { return shorter; }
+            if (preferCompact && Compact() is { } shorter) { bindingOffset = -1; return shorter; }
             if (Fits(formula)) { return formula; }
-            formula = Render(result, logical, compose: false, retainDeclarations: nested, out var separate);
+            formula = Render(result, logical, compose: false, retainDeclarations: nested, binding, out var separate, out bindingOffset);
             call.GeneratedLet = separate;
-            return Fits(formula) || preferCompact ? formula : Compact() ?? formula;
+            if (Fits(formula) || preferCompact || Compact() is not { } compactFormula) { return formula; }
+            bindingOffset = -1;
+            return compactFormula;
 
             string? Compact()
             {
@@ -760,13 +766,15 @@ internal sealed partial class OpenFormula
             bool Fits(string expression) => expression.Length + call.PrefixLength <= MaxFormulaLength;
         }
 
-        private string Render(string result, bool logical, bool compose, bool retainDeclarations, out LetProgram? program)
+        private string Render(string result, bool logical, bool compose, bool retainDeclarations,
+            (string Name, string Value)? trackedBinding, out LetProgram? program, out int bindingOffset)
         {
             var output = new StringBuilder(LetOpen);
             List<LetDeclaration>? declarations = retainDeclarations ? [] : null;
             var count = bindings.Count;
             var emitted = 0;
             var scopes = 1;
+            var valueOffset = -1;
             HashSet<string>? declared = null;
             foreach (var binding in bindings)
             {
@@ -785,6 +793,7 @@ internal sealed partial class OpenFormula
             };
             // LET requires at least one declaration. Keep the result and its
             // composition metadata even when the scope has no bindings.
+            bindingOffset = valueOffset;
             var expression = emitted == 0 ? result : output.Append(result).Append(')', scopes).ToString();
             return logical ? AsLogical(expression) : expression;
 
@@ -797,7 +806,13 @@ internal sealed partial class OpenFormula
                     scopes++;
                     emitted = 0;
                 }
-                output.Append(declaration.Name).Append(',').Append(declaration.Value).Append(',');
+                output.Append(declaration.Name).Append(',');
+                if (trackedBinding is { } tracked && ReferenceEquals(declaration.Value, tracked.Value))
+                {
+                    // Track the original binding exactly once in this rendering.
+                    valueOffset = valueOffset == -1 && ReferenceEquals(declaration.Name, tracked.Name) ? output.Length : -2;
+                }
+                output.Append(declaration.Value).Append(',');
                 declarations?.Add(declaration);
                 emitted++;
             }

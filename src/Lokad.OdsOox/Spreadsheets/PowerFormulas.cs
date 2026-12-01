@@ -88,11 +88,12 @@ internal sealed partial class OpenFormula
             return;
         }
         var scalar = !InArrayCalculation() && IsScalarArithmetic(call.Arguments[0]) && IsScalarArithmetic(call.Arguments[1]);
-        ReplaceMapped(call, CompileScalarPower(call));
+        ComposedSwitch? switchSite = null;
+        ReplaceMapped(call, CompileScalarPower(call, ref switchSite));
         if (scalar) { tokens[^1] = tokens[^1] with { ScalarPower = true }; }
     }
 
-    private string CompilePower(MappedCall call)
+    private string CompilePower(MappedCall call, ref ComposedSwitch? switchSite)
     {
         if (call.Arguments.Count != 2) { Invalid(); }
         if (IsMatrixPower(call))
@@ -102,15 +103,17 @@ internal sealed partial class OpenFormula
             return InLetComposition() ? CompileComposedNative(call, call.Name, native) : native;
         }
         if (TryNativePower(call, out _)) { return NativeCall(call.Name, call.Arguments.Select(TokenText)); }
-        return CompileScalarPower(call);
+        return CompileScalarPower(call, ref switchSite);
     }
 
-    private string CompileScalarPower(MappedCall call)
+    private string CompileScalarPower(MappedCall call, ref ComposedSwitch? switchSite)
     {
         // Number the bindings even at the root, where another caret can consume this term.
         var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
-        var basis = BindPowerOperand(scope, "b", call.Arguments[0], out _);
-        var exponent = BindPowerOperand(scope, "e", call.Arguments[1], out _);
+        var switchText = switchSite is { } candidate && !InArrayCalculation()
+            && !call.Arguments.Exists(static argument => argument.Start == argument.End) ? candidate.Carrier : null;
+        var basis = BindPowerOperand(scope, "b", call.Arguments[0], switchText, out _, out var baseSite);
+        var exponent = BindPowerOperand(scope, "e", call.Arguments[1], switchText, out _, out var exponentSite);
         var absoluteBase = BindPowerValue(scope, "a", $"ABS({basis.Number})");
         var absoluteExponent = BindPowerValue(scope, "x", $"ABS({exponent.Number})");
         var sign = BindPowerSign(call, scope, basis.Number, absoluteExponent, "1");
@@ -122,7 +125,13 @@ internal sealed partial class OpenFormula
         var arithmetic = $"IFERROR(IF({underflowError},#NUM!,{sign}*{magnitude}),#NUM!)";
         var result = $"IF({absoluteExponent}=0,1,IF({absoluteBase}=0,IF({exponent.Number}<0,#NUM!,0),{arithmetic}))";
         result = SelectScalarPowerErrors(call, basis, exponent, result);
-        var expression = scope.Finish(call, result);
+        string expression;
+        if (switchSite is { } site && baseSite != exponentSite && (baseSite ? basis.Raw : exponent.Raw) is { } binding)
+        {
+            expression = scope.Finish(call, result, (binding, site.Carrier), out var offset);
+            switchSite = offset >= 0 ? site with { Carrier = expression, Offset = offset + site.Offset } : null;
+        }
+        else { expression = scope.Finish(call, result); }
         CheckNesting(expression, call.Name);
         return expression;
     }
@@ -178,8 +187,13 @@ internal sealed partial class OpenFormula
     }
 
     private (string? Raw, string Number) BindPowerOperand(LetScope scope, string stem, (int Start, int End) argument, out string? arrayError)
+        => BindPowerOperand(scope, stem, argument, null, out arrayError, out _);
+
+    private (string? Raw, string Number) BindPowerOperand(LetScope scope, string stem, (int Start, int End) argument,
+        string? switchText, out string? arrayError, out bool retainsSwitch)
     {
         arrayError = null;
+        retainsSwitch = false;
         if (argument.Start == argument.End) { return (null, "0"); }
         if (PowerOperandIncludesUnion(argument)) { return (null, "#VALUE!"); }
         if (TrySignedNumericLiteral(argument, out _)) { return (null, BindPowerValue(scope, stem + "val", TokenText(argument))); }
@@ -207,7 +221,9 @@ internal sealed partial class OpenFormula
             var negated = BindPowerValue(scope, stem + "neg", "-" + number);
             return (negated, negated);
         }
-        var raw = BindCalcScalarOperand(scope, stem, argument, out arrayError);
+        retainsSwitch = switchText is not null && end == start + 1
+            && tokens[start] is { Before: false, After: false, GeneratedLet: null } token && ReferenceEquals(token.Text, switchText);
+        var raw = BindCalcScalarOperand(scope, stem, argument, retainsSwitch ? switchText : null, out arrayError);
         return (raw, BindCalcNumberWithBlankCells(scope, stem, raw));
     }
 

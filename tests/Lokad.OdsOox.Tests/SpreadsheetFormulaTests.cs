@@ -437,9 +437,9 @@ public sealed class SpreadsheetFormulaTests
         await Validate(output);
     }
 
-    private const string AuthoredIfSwitch = "COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)";
-    private const string NativeIfSwitch = "_xlfn.SWITCH(D6,0,7,1,8,9)";
-    private const string TypedIfSwitch = """_xlfn.SWITCH(IF(ISBLANK(D6),"",IF(ISLOGICAL(D6),--D6,D6)),IF(ISTEXT(D6),(0)&"",0),7,IF(ISTEXT(D6),(1)&"",1),8,9)""";
+    private const string AuthoredNumericSwitch = "COM.MICROSOFT.SWITCH([.D6];0;7;1;8;9)";
+    private const string NativeNumericSwitch = "_xlfn.SWITCH(D6,0,7,1,8,9)";
+    private const string TypedNumericSwitch = """_xlfn.SWITCH(IF(ISBLANK(D6),"",IF(ISLOGICAL(D6),--D6,D6)),IF(ISTEXT(D6),(0)&"",0),7,IF(ISTEXT(D6),(1)&"",1),8,9)""";
 
     [Theory]
     [InlineData("TRUE()", true)]
@@ -447,14 +447,14 @@ public sealed class SpreadsheetFormulaTests
     public async Task MappedIfKeepsTypedSwitchInItsNativeResultArm(string condition, bool firstArm)
     {
         var source = firstArm
-            ? $"IF({condition};({AuthoredIfSwitch});\"{NativeIfSwitch}\")"
-            : $"IF({condition};17;({AuthoredIfSwitch}))";
+            ? $"IF({condition};({AuthoredNumericSwitch});\"{NativeNumericSwitch}\")"
+            : $"IF({condition};17;({AuthoredNumericSwitch}))";
         // POWER syntax causes IF to enter the mapped path without requiring an
         // arithmetic scope for this independent literal POWER call.
-        var formula = await SwitchUnderMappedIf(source + "+POWER(2;3)");
+        var formula = await ReadSwitchFormula(source + "+POWER(2;3)");
         Assert.StartsWith("IF(", formula, StringComparison.Ordinal);
-        Assert.EndsWith(firstArm ? $",({TypedIfSwitch}),\"{NativeIfSwitch}\")+POWER(2,3)"
-            : $",17,({TypedIfSwitch}))+POWER(2,3)", formula, StringComparison.Ordinal);
+        Assert.EndsWith(firstArm ? $",({TypedNumericSwitch}),\"{NativeNumericSwitch}\")+POWER(2,3)"
+            : $",17,({TypedNumericSwitch}))+POWER(2,3)", formula, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -462,10 +462,10 @@ public sealed class SpreadsheetFormulaTests
     [InlineData(8193)]
     public async Task MappedIfChecksTheFullTypedSwitchLength(int typedLength)
     {
-        var padding = typedLength - $"IF(TRUE(),{TypedIfSwitch},17)+POWER(2,3)".Length;
+        var padding = typedLength - $"IF(TRUE(),{TypedNumericSwitch},17)+POWER(2,3)".Length;
         var tail = string.Concat(Enumerable.Repeat("+1", padding / 2 - padding % 2)) + (padding % 2 == 0 ? "" : "+10");
-        var formula = await SwitchUnderMappedIf($"IF(TRUE();{AuthoredIfSwitch};17)+POWER(2;3){tail}");
-        var expected = typedLength == 8192 ? TypedIfSwitch : NativeIfSwitch;
+        var formula = await ReadSwitchFormula($"IF(TRUE();{AuthoredNumericSwitch};17)+POWER(2;3){tail}");
+        var expected = typedLength == 8192 ? TypedNumericSwitch : NativeNumericSwitch;
         Assert.Equal($"IF(TRUE(),{expected},17)+POWER(2,3){tail}", formula);
     }
 
@@ -476,8 +476,8 @@ public sealed class SpreadsheetFormulaTests
     {
         var prefix = string.Concat(Enumerable.Repeat("NOT(", outerCalls));
         var suffix = new string(')', outerCalls);
-        var formula = await SwitchUnderMappedIf($"{prefix}IF(TRUE();{AuthoredIfSwitch};0){suffix}+POWER(2;3)");
-        Assert.Equal($"{prefix}IF(TRUE(),{(typed ? TypedIfSwitch : NativeIfSwitch)},0){suffix}+POWER(2,3)", formula);
+        var formula = await ReadSwitchFormula($"{prefix}IF(TRUE();{AuthoredNumericSwitch};0){suffix}+POWER(2;3)");
+        Assert.Equal($"{prefix}IF(TRUE(),{(typed ? TypedNumericSwitch : NativeNumericSwitch)},0){suffix}+POWER(2,3)", formula);
     }
 
     [Theory]
@@ -489,8 +489,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("IF({0};11;17)+POWER(2;3)")]
     public async Task MappedIfKeepsUnqualifiedSwitchSitesNative(string template)
     {
-        var formula = await SwitchUnderMappedIf(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, AuthoredIfSwitch));
-        Assert.Contains(NativeIfSwitch, formula, StringComparison.Ordinal);
+        var formula = await ReadSwitchFormula(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, AuthoredNumericSwitch));
+        Assert.Contains(NativeNumericSwitch, formula, StringComparison.Ordinal);
         Assert.DoesNotContain("ISBLANK(D6)", formula, StringComparison.Ordinal);
     }
 
@@ -499,8 +499,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData(";0")]
     public async Task MappedIfSiteKeepsAnIndependentComposedSwitch(string falseArm)
     {
-        var formula = await SwitchUnderMappedIf($"{AuthoredIfSwitch}+IF(TRUE();{AuthoredIfSwitch}{falseArm})+POWER(2;3)");
-        Assert.Equal($"{TypedIfSwitch}+IF(TRUE(),{NativeIfSwitch}{falseArm.Replace(';', ',')})+POWER(2,3)", formula);
+        var formula = await ReadSwitchFormula($"{AuthoredNumericSwitch}+IF(TRUE();{AuthoredNumericSwitch}{falseArm})+POWER(2;3)");
+        Assert.Equal($"{TypedNumericSwitch}+IF(TRUE(),{NativeNumericSwitch}{falseArm.Replace(';', ',')})+POWER(2,3)", formula);
     }
 
     [Fact]
@@ -510,7 +510,7 @@ public sealed class SpreadsheetFormulaTests
             <table:named-expressions><table:named-expression table:name="SwitchResult"
               table:expression="of:=IF(TRUE();COM.MICROSOFT.SWITCH([$Entry.$D$6];0;7;1;8;9);17)+POWER(2;3)"/></table:named-expressions>
             <table:table table:name="Entry"><table:table-row>
-              <table:table-cell table:formula="of:=IF(TRUE();{{AuthoredIfSwitch}};17)+POWER(2;3)" office:value-type="float" office:value="15"
+              <table:table-cell table:formula="of:=IF(TRUE();{{AuthoredNumericSwitch}};17)+POWER(2;3)" office:value-type="float" office:value="15"
                 table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"/>
             </table:table-row></table:table>
             """);
@@ -518,13 +518,97 @@ public sealed class SpreadsheetFormulaTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var expression = Cells(zip).Single().Element(S + "f")!;
         Assert.Equal("array", (string?)expression.Attribute("t"));
-        Assert.Contains(NativeIfSwitch, expression.Value, StringComparison.Ordinal);
+        Assert.Contains(NativeNumericSwitch, expression.Value, StringComparison.Ordinal);
         var definedName = Read(zip, "xl/workbook.xml").Descendants(S + "definedName").Single();
         Assert.Contains("_xlfn.SWITCH('Entry'!$D$6,0,7,1,8,9)", definedName.Value, StringComparison.Ordinal);
         await Validate(output);
     }
 
-    private static async Task<string> SwitchUnderMappedIf(string source)
+    [Theory]
+    [InlineData("POWER(({0});2)", "braw")]
+    [InlineData("POWER(-8;{0})", "eraw")]
+    [InlineData("POWER({0};\"_xlfn.SWITCH(D6,0,7,1,8,9)\")", "braw")]
+    public async Task PowerKeepsTypedSwitchInItsOriginalRawBinding(string template, string binding)
+    {
+        var formula = await ReadSwitchFormula(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, AuthoredNumericSwitch));
+        Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+        Assert.Contains($"_xlpm.pw0.{binding},{TypedNumericSwitch},", formula, StringComparison.Ordinal);
+        Assert.Equal(2, formula.Split(TypedNumericSwitch, StringSplitOptions.None).Length);
+        if (template.Contains('"')) { Assert.Contains($"_xlpm.pw0.eraw,\"{NativeNumericSwitch}\",", formula, StringComparison.Ordinal); }
+    }
+
+    [Fact]
+    public async Task PowerKeepsSwitchErrorsInTheirExistingOperandOrder()
+    {
+        const string authored = "COM.MICROSOFT.SWITCH([.D6];0;7;1;NA();2;#DIV/0!;9)";
+        var formula = await ReadSwitchFormula($"POWER(#N/A;{authored})");
+        Assert.Contains("_xlpm.pw0.braw,#N/A,", formula, StringComparison.Ordinal);
+        Assert.Contains("_xlpm.pw0.eraw,_xlfn.SWITCH(IF(ISBLANK(D6)", formula, StringComparison.Ordinal);
+        Assert.Contains("NA(),IF(ISTEXT(D6),(2)&\"\",2),#DIV/0!,9)", formula, StringComparison.Ordinal);
+        Assert.Contains("IF(ISERROR(_xlpm.pw0.eraw)*NOT(ISREF(_xlpm.pw0.eraw)),_xlpm.pw0.eraw,_xlpm.pw0.braw)", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PowerChecksTheFullTypedSwitchLength()
+    {
+        var source = $"POWER({AuthoredNumericSwitch};2)";
+        var core = await ReadSwitchFormula(source);
+        Assert.Contains(TypedNumericSwitch, core, StringComparison.Ordinal);
+        foreach (var limit in new[] { 8192, 8193 })
+        {
+            var padding = limit - core.Length;
+            var tail = string.Concat(Enumerable.Repeat("+1", padding / 2 - padding % 2)) + (padding % 2 == 0 ? "" : "+10");
+            var formula = await ReadSwitchFormula(source + tail);
+            var expected = limit == 8192 ? core : core.Replace(TypedNumericSwitch, NativeNumericSwitch, StringComparison.Ordinal);
+            Assert.Equal(expected + tail, formula);
+        }
+    }
+
+    [Fact]
+    public async Task PowerRetainsTheExistingFullNestingLimitWithSwitch()
+    {
+        var power = $"POWER({AuthoredNumericSwitch};2)";
+        // The deepest translated POWER path includes 11 functions.
+        var atLimit = string.Concat(Enumerable.Repeat("NOT(", 53)) + power + new string(')', 53);
+        Assert.Contains(TypedNumericSwitch, await ReadSwitchFormula(atLimit), StringComparison.Ordinal);
+        using var input = Input(Cell("of:=NOT(" + atLimit + ")", "float", "0"), "");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedInput, failure.Failure);
+        Assert.Contains("64-function nesting bound", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("POWER({0};{0})")]
+    [InlineData("POWER({0};2)+POWER({0};2)")]
+    [InlineData("POWER({0}+1;2)")]
+    [InlineData("POWER(-{0};2)")]
+    [InlineData("POWER({0};)")]
+    [InlineData("POWER({0};2)^2")]
+    public async Task PowerKeepsDuplicateOrRewrittenSwitchSitesNative(string template)
+    {
+        var formula = await ReadSwitchFormula(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, AuthoredNumericSwitch));
+        Assert.Contains(NativeNumericSwitch, formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("ISBLANK(D6)", formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{0}+POWER({0};2)", false)]
+    [InlineData("IF(TRUE();{0};17)+POWER({0};2)", true)]
+    [InlineData("POWER({0};2)+IF(TRUE();{0};17)", true)]
+    public async Task PowerPreservesTheExistingSwitchSelectionPriority(string template, bool inIf)
+    {
+        var formula = await ReadSwitchFormula(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, AuthoredNumericSwitch));
+        var selected = inIf ? $"IF(TRUE(),{TypedNumericSwitch},17)" : TypedNumericSwitch + "+";
+        Assert.Contains(selected, formula, StringComparison.Ordinal);
+        Assert.Contains($".braw,{NativeNumericSwitch},", formula, StringComparison.Ordinal);
+        Assert.Equal(2, formula.Split(TypedNumericSwitch, StringSplitOptions.None).Length);
+    }
+
+    private static async Task<string> ReadSwitchFormula(string source)
     {
         using var input = Input(Cell("of:=" + source, "float", "5"), "");
         using var output = await Convert(input);

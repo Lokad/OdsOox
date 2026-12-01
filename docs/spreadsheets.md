@@ -369,7 +369,8 @@ numbers and errors retain their behavior. The mapping matches Calc in en-US
 and cs-CZ and Excel with a decimal point. Decimal spelling follows the
 editor's calculation locale. A composed scalar expression uses the same keys
 for one retained `SWITCH`, including a direct result arm of an unchanged
-three-argument scalar `IF`. Direct-call selection takes precedence. Rewritten
+three-argument scalar `IF` or a complete operand of scalar `POWER`. Selection
+prefers a direct call, then an `IF` arm, then a `POWER` operand. Rewritten
 or ambiguous sites keep native coercion, as do calls where typed keys would
 exceed the XLSX bounds.
 Other omissions and explicit unreduced ranges
