@@ -98,7 +98,33 @@ public sealed class SpreadsheetDateFormulaTests(DateFormulaFixture fixture) : IC
 
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsDateCompilationStorage()
-        => await ConversionAdmissionAssertions.SweepAsync(fixture.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+    {
+        const long limit = 32 * 1024 * 1024;
+        using var compact = SpreadsheetStyleTests.Package("", """
+            <office:automatic-styles>
+              <number:number-style style:name="N0"><number:number number:decimal-places="0" number:min-integer-digits="1"/></number:number-style>
+              <style:style style:name="Integer" style:family="table-cell" style:data-style-name="N0"/>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Date">
+              <table:table-column table:number-columns-repeated="4"/>
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="1900"/>
+                <table:table-cell office:value-type="float" office:value="2"/>
+                <table:table-cell office:value-type="float" office:value="29"/>
+                <table:table-cell table:style-name="Integer" table:formula="of:=DATE([.A1];[.B1];[.C1])" office:value-type="float" office:value="987.125"/>
+              </table:table-row>
+              <table:table-row>
+                <table:table-cell office:value-type="string"><text:p><text:s/>2024<text:s/></text:p></table:table-cell>
+                <table:table-cell office:value-type="float" office:value="2"/>
+                <table:table-cell office:value-type="float" office:value="29"/>
+                <table:table-cell table:style-name="Integer" table:formula="of:=DATE([.A2];[.B2];[.C2])" office:value-type="float" office:value="987.125"/>
+              </table:table-row>
+            </table:table>
+            """);
+        await ConversionAdmissionAssertions.SweepAsync(compact.ToArray(), SpreadsheetConversionTests.Convert, limit);
+        await ConversionAdmissionAssertions.CheckLastWriteAdmissionAsync(fixture.Input, SpreadsheetConversionTests.Convert, limit);
+    }
 
     private static void Write(ZipArchive zip, string part, XDocument xml)
     { zip.GetEntry(part)?.Delete(); using var target = zip.CreateEntry(part).Open(); xml.Save(target); }

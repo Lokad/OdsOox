@@ -74,8 +74,27 @@ public sealed class ClockComponentIntentTests(ClockComponentFixture fixture) : I
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsSharedFormulaStorage()
     {
-        var source = await FeatureFixtureSource.CreateAsync("clock-components.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        const long limit = 32 * 1024 * 1024;
+        using var compact = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Clock">
+              <table:table-column table:number-columns-repeated="4"/>
+              <table:table-row>
+                <table:table-cell office:value-type="string"><text:p>negative quarter</text:p></table:table-cell>
+                <table:table-cell office:value-type="float" office:value="-.25"/>
+                <table:table-cell table:formula="of:=MINUTE([.B1])" office:value-type="float" office:value="987.125"/>
+                <table:table-cell table:formula="of:=SECOND([.B1])" office:value-type="float" office:value="987.125"/>
+              </table:table-row>
+              <table:table-row>
+                <table:table-cell office:value-type="string"><text:p>clock text</text:p></table:table-cell>
+                <table:table-cell office:value-type="string"><text:p>13:25:39</text:p></table:table-cell>
+                <table:table-cell table:formula="of:=MINUTE([.B2])" office:value-type="float" office:value="987.125"/>
+                <table:table-cell table:formula="of:=SECOND([.B2])" office:value-type="float" office:value="987.125"/>
+              </table:table-row>
+            </table:table>
+            """);
+        await ConversionAdmissionAssertions.SweepAsync(compact.ToArray(), SpreadsheetConversionTests.Convert, limit);
+        var composed = await FeatureFixtureSource.ReadInputAsync("clock-components.ods.xml");
+        await ConversionAdmissionAssertions.CheckLastWriteAdmissionAsync(composed, SpreadsheetConversionTests.Convert, limit);
     }
 
     private static void Write(ZipArchive zip, XDocument xml)
