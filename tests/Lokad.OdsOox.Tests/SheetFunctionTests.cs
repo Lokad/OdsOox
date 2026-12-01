@@ -10,6 +10,37 @@ public sealed class SheetFunctionTests
     private const string GeneratedIndices = "_OdsOox.GeneratedSheetIndices";
 
     [Fact]
+    public async Task CellQueriesKeepScopeAndReturnAValueFromNamedRanges()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Start"><table:table-row>
+              <table:table-cell table:formula="of:=CELL(&quot;SHEET&quot;;[$'Data 2'.$B$1:.$C$2])"
+                office:value-type="float" office:value="2"/>
+              <table:table-cell table:formula="of:=ISREF(CELL(&quot;CONTENTS&quot;;ScopedRange))"
+                office:value-type="boolean" office:boolean-value="false"/>
+            </table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="ScopedRange" table:base-cell-address="$Start.$A$1"
+                  table:cell-range-address="$'Data 2'.$B$1:.$C$2"/>
+              </table:named-expressions>
+            </table:table>
+            <table:table table:name="Data 2"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var formulas = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Select(f => f.Value).ToArray();
+            Assert.Equal(2, formulas.Length);
+            Assert.Contains("_xlfn.SHEET('Data 2'!$B$1:$C$2)", formulas[0], StringComparison.Ordinal);
+            Assert.Contains(GeneratedIndices, formulas[0], StringComparison.Ordinal);
+            Assert.StartsWith("ISREF(_xlfn.LET(", formulas[1], StringComparison.Ordinal);
+            Assert.Contains("INDEX(ScopedRange,1,1)", formulas[1], StringComparison.Ordinal);
+            Assert.Contains("IF(ISBLANK(", formulas[1], StringComparison.Ordinal);
+            Assert.Contains("IF(ISLOGICAL(", formulas[1], StringComparison.Ordinal);
+            Assert.Contains("IFERROR(", formulas[1], StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task SheetReferencesKeepTheirShapeAndWorkbookCountGroupsWithArithmetic()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

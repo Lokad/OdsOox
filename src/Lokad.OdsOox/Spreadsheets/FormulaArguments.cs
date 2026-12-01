@@ -32,6 +32,7 @@ internal sealed partial class OpenFormula
         public bool HasExplicitReferenceOperator { get; set; }
         public bool HasNestedReferenceOperator { get; set; }
         public bool IndexHasArea { get; set; }
+        public CellProperty? CellQuery { get; set; }
         public string? FinanceSelectionFailure { get; set; }
         public string? ComparisonIndexReference { get; set; }
         public bool HasFinanceIndexProjection { get; set; }
@@ -193,6 +194,7 @@ internal sealed partial class OpenFormula
             "ABS" or "SIGN" or "INT" when call.Arguments.Count == 1 && InArrayCalculation() => StaticOperandExtent(call.Arguments[0]),
             "INDEX" when expression.StartsWith("INDEX(", StringComparison.Ordinal) && InArrayCalculation() => StaticIndexExtent(call),
             XLookup when call.ScalarLookupResult => (1, 1),
+            "CELL" => (1, 1),
             _ => null
         };
         var cashFlowSelection = call.Name == "INDEX" ? InnermostMappedCall() switch
@@ -280,10 +282,12 @@ internal sealed partial class OpenFormula
                 && IsNumericOperand(call.Arguments[1]) && IsNumericOperand(call.Arguments[2])
             || call.HasArrayDepreciation || numericRadixFallback || IsSignedRadixFunction(call.Name) && call.Name.EndsWith("DEC", StringComparison.Ordinal)
             || IsDatabaseFunction(call.Name)
+            || call.CellQuery is CellProperty.Column or CellProperty.Row or CellProperty.Sheet
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"
                 or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE" or "MDETERM",
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "CHAR" or "DOLLAR" or "FIXED" or "TEXT" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter or LibreOfficeRegex
+            || call.CellQuery == CellProperty.Address
             || IsSignedRadixFunction(call.Name) && !call.Name.EndsWith("DEC", StringComparison.Ordinal) || delimiterBranchText || currencyBranch
             || call.GeneratedLet is not null && IsNativeTextProducer(call.Name);
         var returnsLogical = typeOperand && IsLogicalFunction(call.Name);
