@@ -150,10 +150,11 @@ Pictures round the display without changing numbers, formula caches or source un
 Excel can render spacing and values near zero differently from Calc. With one denominator digit,
 Excel suppresses the mixed fraction at `±0.0625` and shows `0/1` for the improper picture, where
 Calc displays `±1/9`. At eight denominator digits, Excel likewise suppresses `±1/99999999`.
-Wider pictures can produce different nonzero approximations. Excel also limits improper fractions.
-For all-nine maxima with zero or full denominator padding, pinned Calc displays General in both
-formats at widths 9–18. At widths 19–30, it displays a one-digit fraction in ODS and General in
-XLSX. Other readers can ignore large maxima or source style scope.
+Wider pictures can produce different nonzero approximations. For all-nine maxima with zero or full
+denominator padding, Excel retains tested pictures at widths 8–30. Columns need enough room for
+the display. Pinned Calc displays General in both formats at widths 9–18. At widths 19–30, it
+displays a one-digit fraction in ODS and General in XLSX. Other readers can ignore large maxima or
+source style scope.
 
 Date/time/percentage/currency cells also retain source type/value/unit in an extension:
 `extLst/ext` URI `urn:lokad:odsoox:source-scalar:1`, child `scalar` in
