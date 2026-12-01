@@ -60,8 +60,6 @@ public sealed class SpreadsheetFractionTests
     [Theory]
     [InlineData("", "General")]
     [InlineData("number:max-denominator-value=\"1000\"", "General")]
-    [InlineData("number:max-denominator-value=\"2\" number:min-denominator-digits=\"2\"", "General")]
-    [InlineData("number:max-denominator-value=\"9\" number:min-denominator-digits=\"2\"", "General")]
     [InlineData("number:max-denominator-value=\"9999\" number:min-denominator-digits=\"5\"", "General")]
     [InlineData("number:denominator-value=\"8\" number:min-denominator-digits=\"2\"", "?/8")]
     public async Task UnmappedChoicesRequireLossPermissionWithoutChangingNumericContent(string attributes, string expected)
@@ -90,17 +88,19 @@ public sealed class SpreadsheetFractionTests
         => AssertWidenedFractionFallback(maximum, widened, minima, picture);
 
     [Theory]
+    [InlineData("2", "9", 2, 1, "number:min-integer-digits=\"0\"", "# ?/?")]
+    [InlineData("9", "9", 30, 1, "number:min-numerator-digits=\"0\"", "#/?")]
     [InlineData("99", "99", 30, 2, "", "?/??")]
     [InlineData("999", "999", 4, 3, "number:min-integer-digits=\"0\"", "# ?/???")]
     [InlineData("42", "99", 3, 2, "number:min-integer-digits=\"0\"", "# ?/??")]
     [InlineData("998", "999", 4, 3, "", "?/???")]
-    public Task ExcessVariableDenominatorPaddingClampsWithLossPermission(string maximum, string nativeMaximum, int padding, int width, string integers, string picture)
+    public Task ExcessVariableDenominatorPaddingClampsWithLossPermission(string maximum, string nativeMaximum, int padding, int width, string minima, string picture)
     {
         var correction = maximum == nativeMaximum ? $"limited to {width}." : $"limited to {width}, and the fraction allows denominators through {nativeMaximum}.";
         var message = $"Fraction denominator padding of {padding} exceeds the width of maximum denominator {maximum}. In lossy mode, the padding is {correction}";
         return AssertFractionFallback(
-            $"number:max-denominator-value=\"{maximum}\" number:min-denominator-digits=\"{padding}\" {integers}",
-            $"number:max-denominator-value=\"{nativeMaximum}\" number:min-denominator-digits=\"{width}\" {integers}",
+            $"number:max-denominator-value=\"{maximum}\" number:min-denominator-digits=\"{padding}\" {minima}",
+            $"number:max-denominator-value=\"{nativeMaximum}\" number:min-denominator-digits=\"{width}\" {minima}",
             message, picture);
     }
 

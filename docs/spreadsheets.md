@@ -136,13 +136,15 @@ up to 30 all-nine digits. Numerator/denominator alignment, integer padding and g
 independent. Missing `min-integer-digits` selects an improper fraction; explicit zero keeps an
 optional whole part. Explicit maxima 1–8, 10–98 and 100–998 use native pictures allowing
 denominators through 9, 99 and 999, respectively, with loss permission and a warning.
-With loss permission, explicit two- and three-digit variable maxima use their native width
+With loss permission, explicit one- through three-digit variable maxima use their native width
 when authored denominator padding exceeds it. The warning records the reduced padding and any
 widened maximum. Unbounded and other maxima and overwide variable padding outside those widths
 require loss permission and use General. Wider fixed-denominator padding is omitted with a warning.
 Pictures round the display without changing numbers, formula caches or source units.
-Excel can render spacing and values near zero differently from Calc and has additional
-improper-fraction display limits. Other readers can ignore large maxima or source style scope.
+Excel can render spacing and values near zero differently from Calc. With one denominator digit,
+Excel suppresses the mixed fraction at `±0.0625` and shows `0/1` for the improper picture, where
+Calc displays `±1/9`. Excel also has additional improper-fraction display limits. Other readers
+can ignore large maxima or source style scope.
 
 Date/time/percentage/currency cells also retain source type/value/unit in an extension:
 `extLst/ext` URI `urn:lokad:odsoox:source-scalar:1`, child `scalar` in

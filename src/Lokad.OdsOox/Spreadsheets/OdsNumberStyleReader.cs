@@ -525,11 +525,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             var width = maximumDigits.Length;
             var overpadded = denominator > width;
-            // The two- and three-digit profiles have been checked against Calc's effective padding.
-            var canClamp = width is 2 or 3;
             if (maximumValue is null || maximumDigits.IndexOfAnyExcept('9') >= 0)
             {
-                if (width is < 1 or > 3 || overpadded && !canClamp)
+                if (width is < 1 or > 3)
                 {
                     context.Unsupported("Variable fractions require an explicit maximum denominator of 9, 99, 999 or another all-nine integer; this fraction uses General in lossy mode.");
                     return "General";
@@ -543,7 +541,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else if (width > 30) { Limit(); }
             else if (overpadded)
             {
-                if (!canClamp)
+                // Calc's effective padding is qualified for the native one- through three-digit pictures.
+                if (width > 3)
                 {
                     context.Unsupported("Fraction denominator padding wider than its maximum has no qualified native picture; this fraction uses General in lossy mode.");
                     return "General";
