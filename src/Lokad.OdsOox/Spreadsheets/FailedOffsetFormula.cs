@@ -15,11 +15,29 @@ internal sealed partial class OpenFormula
     private bool IsFailedOffsetChoiceBranch((int Start, int End) argument, int slot)
     {
         var (start, end) = Unwrap(argument);
-        if (TryOffsetChoiceLiteral((start, end), slot, out _) || ReferencePositionError((start, end)) is not null)
-        { return true; }
-        return end == start + 3 && tokens[start + 1].Text == "/"
+        return TryOffsetChoiceLiteral((start, end), slot, out _) || ReferencePositionError((start, end)) is not null
+            || IsLiteralOneDividedByZero(start, end);
+    }
+
+    private bool IsLiteralOneDividedByZero(int start, int end)
+        => end == start + 3 && tokens[start + 1].Text == "/"
             && tokens[start].TryNumericLiteral(out var numerator) && numerator == 1
             && tokens[start + 2].TryNumericLiteral(out var denominator) && denominator == 0;
+
+    private string? CompileClassifyingOffsetIfNa(MappedCall call, ReadOnlySpan<char> remaining)
+    {
+        if (CompleteArgumentFrame(call.Opening, remaining) is not { Separators: 0, Mapped.Name: "ERROR.TYPE" })
+        { return UnsupportedReference("ERROR.TYPE of IFNA on a failed OFFSET requires a complete IFNA argument."); }
+
+        var expression = CompileNativeScalar(call, 2, "_xlfn.IFNA");
+        if (expression is null) { return null; }
+        var (start, end) = Unwrap(call.Arguments[1]);
+        if (TrySignedNumericLiteral((start, end), out _) || IsLiteralOneDividedByZero(start, end)
+            || end == start + 1 && !tokens[start].ContainsAbsentWorksheet
+                && (IsError(tokens[start].Text) || (tokens[start].AuthoredLiteral ?? tokens[start].Text).StartsWith('"'))
+            || end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(" or "NA(") && tokens[start + 1].Text == ")")
+        { return expression; }
+        return UnsupportedReference("ERROR.TYPE of IFNA on a failed OFFSET requires a literal or a qualified explicit error fallback.");
     }
 
     private bool TryOffsetChoiceLiteral((int Start, int End) argument, int slot, out double value)
@@ -67,10 +85,11 @@ internal sealed partial class OpenFormula
             result = sourceError;
             return true;
         }
-        var consumer = CompleteArgumentFrame(call.Opening, remaining) is { Separators: 0 } frame
-            ? tokens[frame.Opening].Text : null;
+        var consumerFrame = CompleteArgumentFrame(call.Opening, remaining);
+        var consumer = consumerFrame is { Separators: 0 } frame ? tokens[frame.Opening].Text : null;
+        var classifyingIfNa = nestedErrorType && consumer == "IFNA(" ? consumerFrame?.Mapped : null;
         if (inspect && (consumer is not ("ERROR.TYPE(" or "ISNA(" or "ISERR(" or "IFNA(" or "IFERROR(")
-            || nestedErrorType && consumer == "IFNA("))
+            || nestedErrorType && consumer == "IFNA(" && classifyingIfNa is null))
         {
             result = UnsupportedReference("An inspector of OFFSET on a failed reference requires a complete OFFSET argument.");
             return true;
@@ -80,9 +99,10 @@ internal sealed partial class OpenFormula
         {
             if (positions[slot] is { } position) { positions[slot] = scope.Bind(Dimension(slot), position); }
         }
-        // ERROR.TYPE has no class for either Calc-specific illegal-argument error.
-        // A non-error value lets the complete native classifier return #N/A.
-        var classify = consumer == "ERROR.TYPE(";
+        // A non-error value passes through IFNA like either illegal-argument error.
+        // It also lets the complete native ERROR.TYPE return #N/A.
+        if (classifyingIfNa is not null) { classifyingIfNa.ClassifiesFailedOffset = true; }
+        var classify = consumer == "ERROR.TYPE(" || classifyingIfNa is not null;
         var invalid = classify ? "0" : InvalidIndexAreaFormula;
         var failure = deferredPositionError ?? (invalidDimension ? invalid : missingCell ? ReferenceErrorFormula
             : classify ? "0" : InvalidReferenceArgumentFormula);

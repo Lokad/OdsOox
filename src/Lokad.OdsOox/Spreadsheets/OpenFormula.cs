@@ -285,6 +285,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                             || IsNativeReductionFunction(call.Name) && hasDatabaseSyntax == true
                             || call.Name is "AND" or "OR" or "NOT"
                             => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
+                        "IFNA" when call.ClassifiesFailedOffset => CompileClassifyingOffsetIfNa(call, source.AsSpan(position + 1).TrimStart()),
                         "IFNA" when InReferenceQueryBranch() => CompileSheetIfNa(call),
                         "IFNA" when ReferenceOrdinalContext() || InFindOperand() || InTextPictureValueOperand()
                             || hasComparisonSyntax && (hasComposedTextSyntax ??= HasComposedTextSyntax(source))

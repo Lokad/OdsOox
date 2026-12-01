@@ -16,6 +16,7 @@ internal sealed partial class OpenFormula
         public bool LaterLogicalErrorInspector { get; init; }
         public bool FinanceIndex { get; init; }
         public bool OffsetSelector { get; init; }
+        public bool ClassifiesFailedOffset { get; set; }
         public bool OffsetArrayPredicate { get; set; }
         public bool LookupArrayResult { get; set; }
         public string? LegacyLookupDisplay { get; set; }

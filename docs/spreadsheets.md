@@ -607,10 +607,10 @@ Reference queries preserve resolved union errors, including `CELL`,
 `AREAS`, `SHEET`, `SHEETS`, fixed `OFFSET` geometry and qualified `INDEX`
 positions. On an absent or failed anchor, `OFFSET` also supports scalar
 `IF` positions and sizes that select bounded integers or explicit errors.
-`ERROR.TYPE` classifies a complete `OFFSET` argument in this form. Raw cell
-positions and `ERROR.TYPE(IFNA(OFFSET(...), ...))` require loss permission.
-Live range geometry with an absent endpoint and other unqualified reference
-selectors also require loss permission.
+`ERROR.TYPE` classifies a complete `OFFSET` argument, directly or through
+`IFNA` with a literal value or qualified explicit error fallback. Live fallback
+cells, arithmetic within this classifier argument, raw cell positions and
+live range geometry with an absent endpoint require loss permission.
 `:` ranges used as complete arguments follow the outermost live reference
 endpoints, including across sheets. Calc's multi-argument `SHEETS` form adds
 each authored span count, including repetitions and overlaps.
