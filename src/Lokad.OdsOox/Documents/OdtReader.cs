@@ -1150,11 +1150,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var token = reader.LocalName == "tab" ? "tab" : "br";
                     if (token == "tab" && !checkedTabGrid)
                     {
-                        if (tabPlacement != TabPlacementPolicy.None)
-                        { ObserveTabPlacement(HasCustomTabStop(format, continuation?.List)); }
-                        styles.CheckAutomaticTabGrid(leadingIndent);
-                        if (continuation?.List?.BodyTabMayUseSkippedIndent == true)
-                        { context.Unsupported("Word can use the hanging indent for a body tab between an early ordinary stop and a later list stop. The authored tabs are retained."); }
+                        CheckInlineTabGrid(format, leadingIndent, continuation?.List);
                         checkedTabGrid = true;
                     }
                     xml.CheckAttributes();
@@ -1187,6 +1183,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             }
         }
         return checkedTabGrid;
+    }
+
+    private void CheckInlineTabGrid(WordParagraphFormat format, int leadingIndent, WordListParagraph? list)
+    {
+        if (tabPlacement != TabPlacementPolicy.None) { ObserveTabPlacement(HasCustomTabStop(format, list)); }
+        styles.CheckAutomaticTabGrid(leadingIndent);
+        if (list?.BodyTabMayUseSkippedIndent == true)
+        { context.Unsupported("Word can use the hanging indent for a body tab between an early ordinary stop and a later list stop. The authored tabs are retained."); }
     }
 
     private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml)

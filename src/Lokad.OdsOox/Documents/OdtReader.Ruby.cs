@@ -19,6 +19,8 @@ internal sealed partial class OdtReader
         using var memory = context.Reserve(budget, 0);
         long characterCount = 0;
         var hasBaseText = false;
+        var hasTab = false;
+        var tabNeedsFollowingText = false;
         if (!native)
         {
             context.Unsupported("Ruby guides in shape labels or deleted text have no qualified native mapping; the base is retained.");
@@ -50,6 +52,18 @@ internal sealed partial class OdtReader
                     hasBaseText = true;
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
+                else if (hasBaseText && xml.Is(OdfPackage.Text, "tab"))
+                {
+                    if (!checkedTabGrid)
+                    {
+                        CheckInlineTabGrid(format, leadingIndent, continuation?.List);
+                        checkedTabGrid = true;
+                    }
+                    xml.CheckAttributes();
+                    AddToken(new(RubyTokenKind.Tab, 0, null, null, null, 0));
+                    hasTab = tabNeedsFollowingText = true;
+                    await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
                 else if (reader.NodeType == XmlNodeType.Element)
                 {
                     xml.Unsupported("A ruby base with non-character inline content has no qualified native guide; its base is converted as ordinary inline content.");
@@ -67,7 +81,11 @@ internal sealed partial class OdtReader
                     {
                         ReserveToken(count);
                         var text = xml.TextChunk(count);
-                        hasBaseText |= text.IndexOfAnyExcept(" \t\r\n") >= 0;
+                        if (text.IndexOfAnyExcept(" \t\r\n") >= 0)
+                        {
+                            hasBaseText = true;
+                            tabNeedsFollowingText = false;
+                        }
                         baseRuns.Add(new(RubyTokenKind.Text, 0, new string(text), null, null, 0));
                     }
                 }
@@ -82,9 +100,13 @@ internal sealed partial class OdtReader
         {
             if (!hasBaseText && guide.Length != 0)
             { context.Unsupported("A ruby guide without base text has no qualified Word layout and is omitted."); }
-            if (!hasBaseText || guide.Length == 0) { await ReplayAsync(paragraph, baseRuns).ConfigureAwait(false); }
+            if (tabNeedsFollowingText && guide.Length != 0)
+            { context.Unsupported("A trailing ruby-base tab has no qualified native guide; its base is converted as ordinary inline content."); }
+            if (!hasBaseText || guide.Length == 0 || tabNeedsFollowingText) { await ReplayAsync(paragraph, baseRuns).ConfigureAwait(false); }
             else
             {
+                if (hasTab)
+                { context.Unsupported("Word places tabs and guides differently inside ruby. Lossy conversion retains the editable base, tabs and guide with native Word layout."); }
                 if (rubyStyle.RubyBelow == true)
                 { context.Unsupported("Word does not reserve space below the ruby base; the guide is placed above the base."); }
                 await paragraph.RubyAsync(rubyStyle.RubyAlignment, guide, guideFont, guideStyle, target => ReplayAsync(target, baseRuns)).ConfigureAwait(false);
@@ -165,13 +187,14 @@ internal sealed partial class OdtReader
             {
                 case RubyTokenKind.Text: await paragraph.CharactersAsync(run.Text ?? "").ConfigureAwait(false); break;
                 case RubyTokenKind.Spaces: await paragraph.SpacesAsync(run.Spaces).ConfigureAwait(false); break;
+                case RubyTokenKind.Tab: await paragraph.TokenAsync("tab", true).ConfigureAwait(false); break;
                 case RubyTokenKind.BeginSpan: paragraph.Enter(run.Depth, run.Font ?? WordStyleFormat.Empty.Run, run.Style); break;
                 case RubyTokenKind.EndSpan: paragraph.Exit(run.Depth); break;
             }
         }
     }
 
-    private enum RubyTokenKind { Text, Spaces, BeginSpan, EndSpan }
+    private enum RubyTokenKind { Text, Spaces, Tab, BeginSpan, EndSpan }
     private readonly record struct RubyTextToken(RubyTokenKind Kind, int Depth, string? Text, WordRunFormat? Font, string? Style, long Spaces);
 
     // The ordinary inline path also handles nested bases in lossy mode. These frames

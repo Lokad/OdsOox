@@ -103,6 +103,60 @@ public sealed class DocumentRubyTests
         Assert.Equal(["A", " D"], paragraph.Elements(W + "r").Elements(W + "t").Select(t => t.Value));
     }
 
+    [Theory]
+    [InlineData("A<text:tab/>B", "A\tB")]
+    [InlineData("A<text:tab/><text:tab/>B", "A\t\tB")]
+    [InlineData("A<text:tab/>B<text:tab/>C", "A\tB\tC")]
+    public async Task RubyBaseWithInteriorTabsRetainsEditableGuideAndTabRuns(string sourceBase, string expected)
+    {
+        using var source = Package(DefaultRuby.Replace(">Base<", ">" + sourceBase + "<", StringComparison.Ordinal), "", "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("places tabs and guides differently", Assert.Single(sink.Diagnostics).Message);
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("retains the editable base, tabs and guide", Assert.Single(sink.Diagnostics).Message);
+        await DocumentOutputAssertions.Inspect(bytes, path => Assert.Empty(TargetValidation.Validate(path)));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var ruby = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "ruby"));
+        Assert.Equal(expected, Text(Assert.Single(ruby.Elements(W + "rubyBase"))));
+        Assert.Equal("Reading", Text(Assert.Single(ruby.Elements(W + "rt"))));
+    }
+
+    [Fact]
+    public async Task RubyBaseWithATabAndAnUnmappedLineBreakRetainsBothInOrdinaryFlow()
+    {
+        using var source = Package(DefaultRuby.Replace(">Base<", ">A<text:tab/>B<text:line-break/>C<", StringComparison.Ordinal), "", "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("non-character inline content", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var paragraph = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "p"));
+        Assert.Empty(paragraph.Descendants(W + "ruby"));
+        Assert.Equal("A\tB\nC", Text(paragraph));
+        var inline = paragraph.Elements(W + "r").Elements().Where(e => e.Name != W + "rPr");
+        Assert.Equal([W + "t", W + "tab", W + "t", W + "br", W + "t"], inline.Select(e => e.Name));
+    }
+
+    [Theory]
+    [InlineData("<text:tab/>Base", "\tBase")]
+    [InlineData("Base<text:tab/>", "Base\t")]
+    public async Task RubyBaseWithAnEdgeTabRetainsOrdinaryBaseAndDiagnosesGuideOmission(string sourceBase, string expected)
+    {
+        using var source = Package(DefaultRuby.Replace(">Base<", ">" + sourceBase + "<", StringComparison.Ordinal), "", "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("no qualified native guide", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var paragraph = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "p"));
+        Assert.Empty(paragraph.Descendants(W + "ruby"));
+        Assert.Equal(expected, Text(paragraph));
+        Assert.Single(paragraph.Descendants(W + "tab"));
+    }
+
     [Fact]
     public async Task LossyRubyKeepsTheComplexBaseInOrdinaryInlineFlow()
     {
