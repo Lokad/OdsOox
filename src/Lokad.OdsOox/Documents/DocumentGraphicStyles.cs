@@ -72,6 +72,8 @@ internal sealed class DocumentGraphicStyles : IDisposable
     private readonly IMemoryReservation memory;
     private readonly Dictionary<(TextStyleScope Scope, string Name), Definition> styles = [];
     private Definition? standard;
+    private bool defaultHasActiveRasterColor;
+    private bool hasPendingWatermarks;
     private long bytes;
     public DocumentGraphicStyles(IMemoryBudget budget, ConversionContext context)
     {
@@ -79,15 +81,19 @@ internal sealed class DocumentGraphicStyles : IDisposable
         memory = context.Reserve(budget, 0);
     }
 
-    public void Add(TextStyleScope scope, string name, string? parent, GraphicFormat format, bool isDefault)
+    public void Add(TextStyleScope scope, string name, string? parent, GraphicFormat format, bool isDefault,
+        string? watermarkSource, bool activeRasterColor)
     {
-        bytes = checked(bytes + 4096 + (name.Length + (long)(parent?.Length ?? 0)) * 8);
+        bytes = checked(bytes + 4096 + (name.Length + (long)(parent?.Length ?? 0) + (watermarkSource?.Length ?? 0)) * 8);
         context.Grow(memory, checked((bytes + 65535) / 65536 * 65536));
-        var value = new Definition(scope, name, parent, format, context.Part);
+        var watermark = watermarkSource is null ? null : new RasterWatermark(context.Part, watermarkSource, OdtGraphicStyleReader.UnsupportedGraphicProperty);
+        var value = new Definition(scope, name, parent, format, context.Part, watermark);
+        hasPendingWatermarks |= watermark is not null;
         if (isDefault)
         {
             if (standard is not null) { context.Invalid("A default graphic style is duplicated."); }
             standard = value;
+            defaultHasActiveRasterColor = activeRasterColor;
         }
         else if (!styles.TryAdd((scope, name), value)) { context.Invalid("A graphic style identity is duplicated."); }
     }
@@ -101,12 +107,26 @@ internal sealed class DocumentGraphicStyles : IDisposable
     public GraphicFormat Find(string? name)
         => Find(name, false);
     public GraphicFormat Find(string? name, bool stylesDocument)
+        => Find(name, stylesDocument, out _);
+    public GraphicFormat Find(string? name, bool stylesDocument, out RasterWatermark? watermark)
     {
+        watermark = null;
         var fallback = standard is null ? new GraphicFormat() : Resolve(standard);
         if (name is null) { return fallback; }
         var definition = FindDefinition(name, stylesDocument);
         if (definition is null) { context.Invalid("A referenced graphic style is missing or has the wrong family."); }
+        if (!defaultHasActiveRasterColor) { watermark = definition.Watermark; }
         return fallback.Overlay(Resolve(definition));
+    }
+
+    public void ReportWatermarks()
+    {
+        if (!hasPendingWatermarks) { return; }
+        foreach (var value in styles.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            value.Watermark?.Report(context);
+        }
     }
 
     public bool TryFindAnchor(string? name, bool stylesDocument, out string? anchor)
@@ -142,13 +162,14 @@ internal sealed class DocumentGraphicStyles : IDisposable
     }
 
     public void Dispose() => memory.Dispose();
-    private sealed class Definition(TextStyleScope scope, string name, string? parent, GraphicFormat format, string part)
+    private sealed class Definition(TextStyleScope scope, string name, string? parent, GraphicFormat format, string part, RasterWatermark? watermark)
     {
         public TextStyleScope Scope { get; } = scope;
         public string Name { get; } = name;
         public string? Parent { get; } = parent;
         public GraphicFormat Format { get; } = format;
         public string Part { get; } = part;
+        public RasterWatermark? Watermark { get; } = watermark;
         public GraphicFormat? Resolved { get; set; }
     }
 }

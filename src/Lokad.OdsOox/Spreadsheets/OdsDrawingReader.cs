@@ -196,7 +196,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var sourceName = r.GetAttribute("name", Draw);
         var name = sourceName ?? (shape ? "Shape" : "Picture");
         var graphicStyle = r.GetAttribute("style-name", Draw);
-        var style = styles.Layout(StyleFamily.Graphic, graphicStyle);
+        var style = styles.Layout(StyleFamily.Graphic, graphicStyle, out var watermark);
         var paragraphStyle = r.GetAttribute("text-style-name", Draw);
         var endText = r.GetAttribute("end-cell-address", OdfPackage.Table);
         var transformText = r.GetAttribute("transform", Draw);
@@ -292,6 +292,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         }
         var representations = new ImageRepresentations();
         var imagePayload = false;
+        var multipleImages = false;
         var objectSeen = false;
         SpreadsheetChartContent? chart = null;
         var depth = r.Depth;
@@ -302,6 +303,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
                 if (xml.Is(Draw, "image"))
                 {
+                    multipleImages |= imagePayload;
                     if (chart is not null)
                     {
                         xml.Unsupported("The chart's image replacement is omitted while the live chart is retained.");
@@ -428,6 +430,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             if (!objectSeen || imagePayload) { context.Unsupported("The frame contains no supported image payload and is omitted."); }
             return;
         }
+        if (!image.Primary.IsSvg) { watermark?.ObserveUse(); }
         var rotation = 0;
         if (transformText is not null)
         {
@@ -451,7 +454,15 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var crop = style.ImageCrop?.Resolve(image, ref intrinsicX, ref intrinsicY, context);
         var resolvedWidth = end is not null ? 0 : width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX, false);
         var resolvedHeight = end is not null ? 0 : height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY, false);
-        add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000, crop, rotation) { Shadow = style.Shape.Shadow.Resolve(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
+        var approximate = watermark is not null && !grouped && start is null && end is null && !objectSeen
+            && !multipleImages && image.Primary.Metrics.IsSimpleOpaquePng && width is > 0 && height is > 0
+            && style.PictureOpacity is null or 100000 && style.ImageCrop is not { IsEmpty: false }
+            && transformText is null && style.PictureFlipHorizontal != true && style.PictureFlipVertical != true
+            && style.Shape.Fill is null or "none" && style.Shape.Stroke is null or "none" && style.Shape.FillOpacity is null or 100000
+            && style.Shape.StrokeJoin is null && style.Shape.StrokeCap is null && style.Shape.Shadow.Visible != true && paragraphStyle is null;
+        var picture = new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000, crop, rotation)
+        { Shadow = style.Shape.Shadow.Resolve(context), Watermark = approximate ? watermark : null };
+        add(new(picture, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
             style.PictureFlipHorizontal == true, style.PictureFlipVertical == true));
 
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;

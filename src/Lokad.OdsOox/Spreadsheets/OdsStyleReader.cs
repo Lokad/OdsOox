@@ -11,6 +11,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string LegacyTable = "http://openoffice.org/2009/table";
+    internal const string UnsupportedStyleProperty = "This source style property has no preservation mapping.";
 
     public async Task ReadContainerAsync(XmlPart xml, bool stylesDocument)
     {
@@ -83,6 +84,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             context.Unsupported("Display names for automatic or non-cell styles have no target style-gallery mapping.");
         }
         var patch = new StylePatch { DataStyle = dataStyle is null || family != StyleFamily.Cell ? null : new NumberStyleReference(document, dataStyle), MasterPage = master };
+        string? watermarkSource = null;
+        var activeRasterColor = false;
+        var deferWatermark = context.AllowsLossy && scope == StyleScope.ContentAutomatic && !isDefault && parent is null;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -111,7 +115,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                         continue;
                     }
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
-                    var next = ReadProperties(xml, property, document, family.Value, isDefault);
+                    var next = ReadProperties(xml, property, document, family.Value, isDefault,
+                        deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -122,11 +127,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a style definition."); }
             }
         }
-        if (isDefault) { styles.SetDefault(family.Value, patch); }
-        else { styles.Add(new(family.Value, scope, name), parent, displayName, patch); }
+        if (isDefault) { styles.SetDefault(family.Value, patch, activeRasterColor); }
+        else { styles.Add(new(family.Value, scope, name), parent, displayName, patch, watermarkSource); }
     }
 
-    private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault)
+    private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
+        bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
     {
         var patch = new StylePatch();
         var automatic = property == "text-properties" ? xml.Reader.GetAttribute("use-window-font-color", Style) : null;
@@ -236,7 +242,17 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                         } }; }
                     }
                     else if (ns == Draw && name == "image-opacity") { patch = patch with { PictureOpacity = OdfOpacity.Read(value, context) }; }
-                    else if (ns == Draw && OdfRasterColorDefaults.IsNeutral(name, value, context.CancellationToken)) { }
+                    else if (ns == Draw && OdfRasterColorDefaults.IsColorProperty(name))
+                    {
+                        if (!OdfRasterColorDefaults.IsNeutral(name, value, context.CancellationToken))
+                        {
+                            activeRasterColor = true;
+                            if (deferWatermark && name == "color-mode" && value.AsSpan().Trim(" \t\r\n").SequenceEqual("watermark")
+                                && OdfRasterColorDefaults.HasNeutralWatermarkCompanions(reader, context.CancellationToken))
+                            { watermarkSource = xml.DescribeUnsupported(""); }
+                            else { UnsupportedProperty(); }
+                        }
+                    }
                     else if (ns == Fo && name == "clip") { patch = patch with { ImageCrop = OdfImageCrop.Read(value, context) }; }
                     else if (ns == Style && name == "mirror")
                     {
@@ -359,7 +375,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             { Left = patch.Shape.Left ?? allShapePadding, Right = patch.Shape.Right ?? allShapePadding, Top = patch.Shape.Top ?? allShapePadding, Bottom = patch.Shape.Bottom ?? allShapePadding }
         };
 
-        void UnsupportedProperty() => xml.Unsupported("This source style property has no preservation mapping.");
+        void UnsupportedProperty() => xml.Unsupported(UnsupportedStyleProperty);
 
         FontProfile ReadHints(FontProfile profile, string suffix)
         {

@@ -83,6 +83,7 @@ public static class TextDocumentConverter
             package.CheckUnreadEquations();
             reader.Revisions.Finish();
             await writer.FinishPartsAsync(reader).ConfigureAwait(false);
+            graphics.ReportWatermarks();
             await archive.FinishAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
         }

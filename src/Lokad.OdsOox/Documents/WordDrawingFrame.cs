@@ -27,11 +27,14 @@ internal abstract class WordDrawingFrame(IMemoryReservation memory) : IDisposabl
 
 internal sealed class ImageFrame(IMemoryReservation memory) : WordDrawingFrame(memory)
 {
+    private bool watermarkEmitted;
     public required ImageContent Image { get; init; }
     public ImageCrop? Crop { get; init; }
+    public RasterWatermark? Watermark { get; init; }
     public int Rotation { get; init; }
     public IReadOnlyList<WordWrapPoint>? WrapPolygon { get; init; }
     public bool ClipToWrapPolygon { get; init; }
+    public void RecordWatermarkEmission() => Watermark?.RecordEmission(ref watermarkEmitted);
 }
 
 internal readonly record struct WordWrapPoint(int X, int Y)

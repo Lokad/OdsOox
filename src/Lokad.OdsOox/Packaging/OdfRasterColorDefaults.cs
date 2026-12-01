@@ -1,7 +1,26 @@
+using System.Xml;
+
 namespace Lokad.OdsOox;
 
 internal static class OdfRasterColorDefaults
 {
+    private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private static readonly string[] Companions = ["luminance", "contrast", "red", "green", "blue", "gamma", "color-inversion"];
+
+    public static bool IsColorProperty(string name)
+        => name is "color-mode" or "color-inversion" or "gamma" or "luminance" or "contrast" or "red" or "green" or "blue";
+
+    public static bool HasNeutralWatermarkCompanions(XmlReader reader, CancellationToken token)
+    {
+        if (reader.GetAttribute("image-opacity", Draw) is { } opacity
+            && !IsExactPercentage(opacity.AsSpan().Trim(" \t\r\n"), "100", token)) { return false; }
+        foreach (var name in Companions)
+        {
+            if (reader.GetAttribute(name, Draw) is { } value && !IsNeutral(name, value, token)) { return false; }
+        }
+        return true;
+    }
+
     public static bool IsNeutral(string name, string value, CancellationToken cancellationToken)
     {
         var text = value.AsSpan().Trim(" \t\r\n");

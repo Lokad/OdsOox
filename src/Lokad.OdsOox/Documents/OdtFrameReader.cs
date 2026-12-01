@@ -27,7 +27,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
         {
             var reader = xml.Reader;
             var name = reader.GetAttribute("name", Draw);
-            var format = styles.Find(reader.GetAttribute("style-name", Draw), stylesDocument);
+            var format = styles.Find(reader.GetAttribute("style-name", Draw), stylesDocument, out var watermark);
             var anchor = reader.GetAttribute("anchor-type", OdfPackage.Text) ?? format.Anchor ?? "paragraph";
             var inlineFallback = insideTextBox && !grouped && anchor is "char" or "paragraph" or "page" or "frame";
             // Writer can apply the graphic style's anchor over the element anchor.
@@ -69,6 +69,8 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             long owned = (name?.Length ?? 0) * 8L + (transformText?.Length ?? 0) * 8L;
             Admit(0);
             var representations = new ImageRepresentations();
+            var sawImage = false;
+            var multipleImages = false;
             var sawTextBox = false;
             var sawEquation = false;
             OdtPictureContour? contour = null;
@@ -94,6 +96,8 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                     }
                     else if (xml.Is(Draw, "image"))
                     {
+                        multipleImages |= sawImage;
+                        sawImage = true;
                         if (textBox is not null || equation is not null) { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
                         var href = reader.GetAttribute("href", DocumentLinks.Xlink);
                         var declared = reader.GetAttribute("mime-type", Draw);
@@ -180,6 +184,8 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                 }
             }
             var selected = representations.Selected;
+            if (equation is null && textBox is null && selected is { Primary.IsSvg: false })
+            { watermark?.ObserveUse(); }
             var usesContour = !grouped && OdtDrawingLayout.UsesContour(anchor, format);
             var canWritePolygon = usesContour && supported && equation is null && textBox is null
                 && selected is { Primary: { IsSvg: false, Metrics: { HasExif: false, HasAnimationControl: false } } }
@@ -253,9 +259,10 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             {
                 context.Unsupported("Word lays out pictures inside text frames inline. Lossy conversion retains the picture in the frame's text flow.");
             }
-            if (format.Shape.Stroke is not (null or "none") || format.Shape.Fill is not (null or "none") || format.Shape.FillOpacity is not (null or 100000)
+            var hasFramePaint = format.Shape.Stroke is not (null or "none") || format.Shape.Fill is not (null or "none") || format.Shape.FillOpacity is not (null or 100000)
                 || format.Background is not (null or "transparent") || format.HasVisibleBorder
-                || (format.Shape.Left ?? 0) != 0 || (format.Shape.Right ?? 0) != 0 || (format.Shape.Top ?? 0) != 0 || (format.Shape.Bottom ?? 0) != 0)
+                || (format.Shape.Left ?? 0) != 0 || (format.Shape.Right ?? 0) != 0 || (format.Shape.Top ?? 0) != 0 || (format.Shape.Bottom ?? 0) != 0;
+            if (hasFramePaint)
             { context.Unsupported("Unmapped image frame paint or padding is omitted."); }
             var metrics = image.Metrics;
             if ((width is null || height is null) && image.Raster is null)
@@ -290,9 +297,15 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                     rotation = placement.Rotation;
                 }
             }
+            var approximate = watermark is not null && canPlaceTextBoxPictures && !grouped && anchor == "paragraph"
+                && !multipleImages && image.Primary.Metrics.IsSimpleOpaquePng && width is > 0 && height is > 0
+                && format.ImageOpacity is null or 100000 && format.ImageCrop is not { IsEmpty: false }
+                && transformText is null && format.FlipHorizontal != true && format.FlipVertical != true
+                && !hasFramePaint && format.Shadow.Visible != true && contour is null;
             return new ImageFrame(memory)
             {
                 Image = image, Crop = crop, Rotation = rotation, WrapPolygon = polygon, ClipToWrapPolygon = !noClippingWithWrapPolygon,
+                Watermark = approximate ? watermark : null,
                 Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
                 Format = layout.Format, Anchor = inlineFallback && picturePosition is null ? "as-char" : anchor, PhysicalPage = physicalPage,
                 Width = resolvedWidth, Height = resolvedHeight, X = picturePosition?.X ?? x, Y = picturePosition?.Y ?? y,

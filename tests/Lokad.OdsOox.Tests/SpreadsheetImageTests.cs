@@ -12,8 +12,10 @@ public sealed class SpreadsheetImageTests
     internal static string Frame(string attributes) => "<draw:frame xmlns:draw=\"" + Draw + "\" draw:name=\"picture\" " + attributes
         + "><draw:image xlink:href=\"Pictures/image.png\" xlink:type=\"simple\"/><svg:title>Title</svg:title><svg:desc>Description _x0041_ 🧮</svg:desc></draw:frame>";
     internal static MemoryStream Source(string tables, string automatic, byte[] payload, string media)
+        => Source(tables, automatic, payload, media, "");
+    internal static MemoryStream Source(string tables, string automatic, byte[] payload, string media, string named)
     {
-        var output = SpreadsheetStyleTests.Package("", "<office:automatic-styles>" + automatic + "</office:automatic-styles>", tables);
+        var output = SpreadsheetStyleTests.Package(named, "<office:automatic-styles>" + automatic + "</office:automatic-styles>", tables);
         using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
         {
             var manifest = SpreadsheetConversionTests.ReadXml(zip, "META-INF/manifest.xml"); XNamespace m = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";

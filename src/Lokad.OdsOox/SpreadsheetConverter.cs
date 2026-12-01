@@ -63,6 +63,7 @@ public static class SpreadsheetConverter
             formulas.Complete();
             filters.Complete(formulas);
             await writer.FinishPartsAsync(validations).ConfigureAwait(false);
+            styles.ReportWatermarks();
             await archive.FinishAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
         }

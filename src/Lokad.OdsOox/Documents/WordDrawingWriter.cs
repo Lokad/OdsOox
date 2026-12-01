@@ -135,7 +135,8 @@ internal static class WordDrawingWriter
         await End().ConfigureAwait(false);
         await Start("pic", "cNvPicPr", Pic).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("pic", "blipFill", Pic).ConfigureAwait(false);
-        await ImageBlip.WriteFillAsync(writer, frame.Image, format.ImageOpacity ?? 100000, frame.Crop).ConfigureAwait(false);
+        await ImageBlip.WriteFillAsync(writer, frame.Image, format.ImageOpacity ?? 100000, frame.Crop, frame.Watermark is not null).ConfigureAwait(false);
+        frame.RecordWatermarkEmission();
         await End().ConfigureAwait(false);
         await Start("pic", "spPr", Pic).ConfigureAwait(false);
         await Start("a", "xfrm", A).ConfigureAwait(false);

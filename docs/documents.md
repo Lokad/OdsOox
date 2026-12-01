@@ -512,12 +512,17 @@ loss permission and use Word's size for new pictures. Existing pictures stay int
 | --- | --- | --- |
 | Baseline shift | Combines with text shift within ±22 inches. | |
 | Opacity | Inherits and resets, multiplying pixel alpha by 0–100% at 0.001% precision. | |
-| Raster color | Standard mode, 100% gamma, zero brightness, contrast and channel adjustments, inversion off. | Active adjustments. |
+| Raster color | Standard mode, 100% gamma, zero brightness, contrast and channel adjustments, inversion off. | Active adjustments, including the watermark approximation below. |
 | Crop | PNG/JPEG with density and no EXIF keep signed physical insets rounded to 0.001% of image size. `auto` resets. Crops leaving no visible area fail. | SVG, missing density or EXIF lose the crop. |
 | Transform | Ordered translation and rotation for fixed-size, run-through pictures with page-relative offsets. | Other anchors, group members, scale and shear. |
 | Shadow | Inherited `draw:shadow` visibility, RGB, opacity and signed offsets. Visible shadows need color and both offsets. Inline flow reserves extents at nonzero picture and shadow opacity. | Blur and `style:shadow`. |
 | Wrap contour | Fixed-size floating rasters keep one polygon or straight-edged path inside the original bitmap, with implicit closure, outside or full wrapping and the authored wrap side. Pixel coordinates use the original bitmap. Physical coordinates require encoded density. | Crop, mirrors, contour recreation, curves, multiple rings or unsupported placement lose the contour. |
 | Contour paint | The outline clips image paint unless `NoClippingWithWrapPolygon=true`. Word stores paint and wrap geometry separately. | |
+
+With loss permission, fixed-size ungrouped body pictures anchored to a paragraph can
+approximate a directly styled watermark using editable brightness and contrast. The
+automatic style must have no parent or conflicting effects. The picture keeps its opaque
+8-bit RGB PNG bytes, with full opacity and no ancillary chunks, interlace, crop or transform.
 
 External, base64 and other media, picture text, frame objects, conditional mirrors
 and dynamic wrap require loss permission. Missing dimensions use intrinsic raster

@@ -6,6 +6,7 @@ internal readonly record struct ImageMetrics(uint Width, uint Height, decimal Dp
     bool HasPhysicalDensity, bool HasExif, bool HasAnimationControl)
 {
     public static readonly ImageMetrics Unspecified = new(0, 0, 96, 96, false, false, false);
+    public bool IsSimpleOpaquePng { get; init; }
 }
 
 // Checks encoded containers and metadata while bytes are copied. It neither decodes pixels
@@ -26,6 +27,8 @@ internal sealed class ImageContainer(string media, ConversionContext context)
     private bool hasPhysicalDensity;
     private bool hasExif;
     private bool hasAnimationControl;
+    private bool opaquePngHeader;
+    private bool hasOnlyBasicPngChunks = true;
     private bool imageData;
     private bool palette;
     private byte color;
@@ -43,7 +46,8 @@ internal sealed class ImageContainer(string media, ConversionContext context)
     {
         if (!ended || !imageData) { Bad(); }
         var dimensions = Dimensions;
-        return new(dimensions.Width, dimensions.Height, dpiX, dpiY, hasPhysicalDensity, hasExif, hasAnimationControl);
+        return new(dimensions.Width, dimensions.Height, dpiX, dpiY, hasPhysicalDensity, hasExif, hasAnimationControl)
+        { IsSimpleOpaquePng = opaquePngHeader && hasOnlyBasicPngChunks };
     }
 
     public (uint Width, uint Height) Dimensions
@@ -98,6 +102,7 @@ internal sealed class ImageContainer(string media, ConversionContext context)
                 else
                 {
                     if (number != ~crc) { Bad(); }
+                    hasOnlyBasicPngChunks &= kind is 0x49484452 or 0x49444154 or 0x49454e44; // IHDR, IDAT, IEND.
                     if (kind == 0x49484452) { PngHeader(); }
                     else if (kind == 0x70485973 && capturedData == 9 && header[8] == 1)
                     {
@@ -137,6 +142,8 @@ internal sealed class ImageContainer(string media, ConversionContext context)
         var depth = header[8];
         var validDepth = color switch { 0 => depth is 1 or 2 or 4 or 8 or 16, 2 or 4 or 6 => depth is 8 or 16, 3 => depth is 1 or 2 or 4 or 8, _ => false };
         if (width == 0 || width > int.MaxValue || height == 0 || height > int.MaxValue || !validDepth || header[10] != 0 || header[11] != 0 || header[12] > 1) { Bad(); }
+        // The measured effect covers 8-bit RGB without interlace or ancillary chunks.
+        opaquePngHeader = color == 2 && depth == 8 && header[12] == 0;
     }
 
     private void Jpeg(byte value)

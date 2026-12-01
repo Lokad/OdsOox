@@ -1213,6 +1213,11 @@ groups, scaling and shear require loss permission for transforms. External
 images, embedded objects and picture links require loss permission. Missing
 members and malformed containers fail.
 
+With loss permission, fixed-size ungrouped sheet pictures can approximate a directly styled
+watermark using editable brightness and contrast. The automatic style must have no parent
+or conflicting effects. The picture keeps its opaque 8-bit RGB PNG bytes, with full opacity
+and no ancillary chunks, interlace, crop or transform.
+
 ### Shapes and groups
 
 Groups with positive extents retain nesting, order, geometry and metadata.

@@ -7,10 +7,17 @@ internal static class ImageBlip
 {
     private const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-    public static async Task WriteFillAsync(XmlWriter writer, ImageContent image, int opacity, ImageCrop? crop)
+    public static async Task WriteFillAsync(XmlWriter writer, ImageContent image, int opacity, ImageCrop? crop, bool approximateWatermark)
     {
         await writer.WriteStartElementAsync("a", "blip", A).ConfigureAwait(false);
         if (image.Raster is { } raster) { await writer.WriteAttributeStringAsync("r", "embed", R, raster.Relationship).ConfigureAwait(false); }
+        if (approximateWatermark)
+        {
+            await writer.WriteStartElementAsync("a", "lum", A).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "bright", null, "77500").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "contrast", null, "-70000").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         if (opacity != 100000)
         {
             await writer.WriteStartElementAsync("a", "alphaModFix", A).ConfigureAwait(false);

@@ -8,6 +8,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
     private const string Fo = OdtStyleReader.Fo;
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     public const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    internal const string UnsupportedGraphicProperty = "This graphic effect or layout property has no native preservation mapping and is omitted.";
 
     public async Task ReadAsync(XmlPart xml, TextStyleScope scope, bool document)
     {
@@ -18,6 +19,9 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
         if (isDefault) { xml.CheckAttributes((Style, "family")); }
         else { xml.CheckAttributes((Style, "family"), (Style, "name"), (Style, "display-name"), (Style, "parent-style-name")); }
         var format = new GraphicFormat();
+        string? watermarkSource = null;
+        var activeRasterColor = false;
+        var deferWatermark = context.AllowsLossy && scope == TextStyleScope.ContentAutomatic && !isDefault && parent is null;
         var seen = false;
         var paragraphSeen = false;
         var textSeen = false;
@@ -33,7 +37,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                 {
                     if (seen) { context.Invalid("Graphic properties are duplicated."); }
                     seen = true;
-                    format = ReadProperties(xml);
+                    (format, watermarkSource, activeRasterColor) = ReadProperties(xml, deferWatermark);
                     await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Is(Style, "paragraph-properties"))
@@ -60,16 +64,18 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             }
         }
         label = label with { Paragraph = label.Paragraph with { Hyphenation = label.Paragraph.Hyphenation.Overlay(textHyphenation) } };
-        styles.Add(scope, name, parent, format with { LabelStyle = label }, isDefault);
+        styles.Add(scope, name, parent, format with { LabelStyle = label }, isDefault, watermarkSource, activeRasterColor);
     }
 
-    private GraphicFormat ReadProperties(XmlPart xml)
+    private (GraphicFormat Format, string? WatermarkSource, bool ActiveRasterColor) ReadProperties(XmlPart xml, bool deferWatermark)
     {
         var value = new GraphicFormat();
         long? padding = null;
         FrameBorder? uniformBorder = null;
         bool? paddingKnown = null;
-        if (!xml.Reader.MoveToFirstAttribute()) { return value; }
+        string? watermarkSource = null;
+        var activeRasterColor = false;
+        if (!xml.Reader.MoveToFirstAttribute()) { return (value, null, false); }
         do
         {
             var reader = xml.Reader;
@@ -127,7 +133,17 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                 else { Unsupported(); }
             }
             else if (ns == Draw && name == "image-opacity") { value = value with { ImageOpacity = OdfOpacity.Read(reader.Value, context) }; }
-            else if (ns == Draw && OdfRasterColorDefaults.IsNeutral(name, reader.Value, context.CancellationToken)) { }
+            else if (ns == Draw && OdfRasterColorDefaults.IsColorProperty(name))
+            {
+                if (!OdfRasterColorDefaults.IsNeutral(name, reader.Value, context.CancellationToken))
+                {
+                    activeRasterColor = true;
+                    if (deferWatermark && name == "color-mode" && text == "watermark"
+                        && OdfRasterColorDefaults.HasNeutralWatermarkCompanions(reader, context.CancellationToken))
+                    { watermarkSource = xml.DescribeUnsupported(""); }
+                    else { Unsupported(); }
+                }
+            }
             else if (ns == Fo && name == "clip") { value = value with { ImageCrop = OdfImageCrop.Read(reader.Value, context) }; }
             else if (ns == Draw && value.Shadow.TryRead(name, reader.Value, context, out var shadow))
             { value = value with { Shadow = shadow }; }
@@ -229,7 +245,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
         { value = value with { Borders = new FrameSides<FrameBorder>(borderDefault, borderDefault, borderDefault, borderDefault).Overlay(value.Borders) }; }
         if (paddingKnown is { } uniformKnown)
         { value = value with { PaddingKnown = new FrameSides<bool>(uniformKnown, uniformKnown, uniformKnown, uniformKnown).Overlay(value.PaddingKnown) }; }
-        return value;
+        return (value, watermarkSource, activeRasterColor);
         FrameBorder ReadBorder(string text)
         {
             if (text == "none") { return new(0, null); }
@@ -241,7 +257,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             if (width > 20116800) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The frame border exceeds the native width bound."); }
             return width is { } length ? new(length, color) : default;
         }
-        void Unsupported() => xml.Unsupported("This graphic effect or layout property has no native preservation mapping and is omitted.");
+        void Unsupported() => xml.Unsupported(UnsupportedGraphicProperty);
         string Choice(string candidate, params ReadOnlySpan<string> choices)
         {
             foreach (var option in choices) { if (candidate == option) { return candidate; } }

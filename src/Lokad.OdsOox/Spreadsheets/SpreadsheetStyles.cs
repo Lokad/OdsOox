@@ -87,6 +87,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
+    private bool defaultHasActiveRasterColor;
+    private bool hasPendingWatermarks;
     private readonly Dictionary<StyleFamily, StylePatch> defaults = [];
     private readonly HashSet<StyleFamily> headerFamilies = [];
     private readonly Dictionary<(bool Document, string Name), FontFace> fontNames = [];
@@ -166,16 +168,18 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (!fontNames.TryAdd((document, name), new(family, hints))) { context.Invalid("A font-face name is duplicated in its document scope."); }
     }
 
-    public void Add(StyleKey key, string? parent, string? displayName, StylePatch patch)
+    public void Add(StyleKey key, string? parent, string? displayName, StylePatch patch, string? watermarkSource)
     {
         EnsureMutable();
-        Retain(checked(key.Name.Length + (parent?.Length ?? 0) + (displayName?.Length ?? 0) + PatchCharacters(patch)));
+        Retain(checked(key.Name.Length + (parent?.Length ?? 0) + (displayName?.Length ?? 0) + PatchCharacters(patch) + (watermarkSource?.Length ?? 0)));
         HasScriptFonts |= patch.Font.HasScriptProfiles;
         MayHideTables |= patch.TableVisible == false;
-        if (!definitions.TryAdd(key, new(parent, displayName, patch))) { context.Invalid("A style name is duplicated in its family and scope."); }
+        var watermark = watermarkSource is null ? null : new RasterWatermark(context.Part, watermarkSource, OdsStyleReader.UnsupportedStyleProperty);
+        hasPendingWatermarks |= watermark is not null;
+        if (!definitions.TryAdd(key, new(parent, displayName, patch, watermark))) { context.Invalid("A style name is duplicated in its family and scope."); }
     }
 
-    public void SetDefault(StyleFamily family, StylePatch patch)
+    public void SetDefault(StyleFamily family, StylePatch patch, bool activeRasterColor)
     {
         EnsureMutable();
         if (headerFamilies.Contains(family)) { context.Invalid("Default styles must precede master-page header/footer content."); }
@@ -183,6 +187,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         HasScriptFonts |= patch.Font.HasScriptProfiles;
         MayHideTables |= patch.TableVisible == false;
         if (!defaults.TryAdd(family, patch)) { context.Invalid("A default style is duplicated for its family."); }
+        if (family == StyleFamily.Graphic) { defaultHasActiveRasterColor = activeRasterColor; }
     }
 
     public void Freeze()
@@ -230,7 +235,25 @@ internal sealed class SpreadsheetStyles : IDisposable
         }
     }
 
-    public StylePatch Layout(StyleFamily family, string? name) => name is null ? Default(family) : Find(family, name).Definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
+    public StylePatch Layout(StyleFamily family, string? name) => Layout(family, name, out _);
+    public StylePatch Layout(StyleFamily family, string? name, out RasterWatermark? watermark)
+    {
+        watermark = null;
+        if (name is null) { return Default(family); }
+        var definition = Find(family, name).Definition;
+        if (!defaultHasActiveRasterColor) { watermark = definition.Watermark; }
+        return definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
+    }
+
+    public void ReportWatermarks()
+    {
+        if (!hasPendingWatermarks) { return; }
+        foreach (var value in definitions.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            value.Watermark?.Report(context);
+        }
+    }
 
     public (StylePatch Layout, double? DeclaredWidth) ColumnLayout(string? name)
     {
@@ -656,12 +679,13 @@ internal sealed class SpreadsheetStyles : IDisposable
         + (patch.MasterPage?.Length ?? 0) + (patch.TabColor?.Length ?? 0));
     public void Dispose() { Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 
-    private sealed class Definition(string? parent, string? displayName, StylePatch patch)
+    private sealed class Definition(string? parent, string? displayName, StylePatch patch, RasterWatermark? watermark)
     {
         public string? Parent { get; } = parent;
         public string? DisplayName { get; } = displayName;
         public int? NamedId { get; set; }
         public StylePatch Patch { get; } = patch;
+        public RasterWatermark? Watermark { get; } = watermark;
         public StylePatch? Resolved { get; set; }
         public StylePatch? Declared { get; set; }
         public bool Visiting { get; set; }

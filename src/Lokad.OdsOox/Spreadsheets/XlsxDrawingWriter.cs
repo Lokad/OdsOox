@@ -81,7 +81,8 @@ internal static class XlsxDrawingWriter
             await Start("pic").ConfigureAwait(false); await Start("nvPicPr").ConfigureAwait(false); await WriteIdentityAsync(writer, item).ConfigureAwait(false);
             await Start("cNvPicPr").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
             await Start("blipFill").ConfigureAwait(false);
-            await ImageBlip.WriteFillAsync(writer, image.Image, image.Opacity, image.Crop).ConfigureAwait(false);
+            await ImageBlip.WriteFillAsync(writer, image.Image, image.Opacity, image.Crop, image.Watermark is not null).ConfigureAwait(false);
+            image.RecordWatermarkEmission();
             await End().ConfigureAwait(false);
             await Start("spPr").ConfigureAwait(false);
             if (grouped || image.Rotation != 0 || drawing.FlipHorizontal || drawing.FlipVertical)
