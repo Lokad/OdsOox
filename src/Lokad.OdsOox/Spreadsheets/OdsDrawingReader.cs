@@ -255,6 +255,11 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var isPath = source is "polygon" or "polyline" or "path" or "regular-polygon";
         var path = isPath ? ReadPath() : null;
         if (isPath && path is null) { await xml.SkipElementAsync().ConfigureAwait(false); return; }
+        if (path is { Arc: not null, Fill: false } && style.Shape.Fill != "none")
+        {
+            context.Unsupported(OdfDrawingPath.UnsupportedArc);
+            await xml.SkipElementAsync().ConfigureAwait(false); return;
+        }
         if (path?.MixedClosure == true && style.Shape.Fill == "solid")
         {
             context.Unsupported("A filled path mixing open and closed contours has no qualified native mapping; the whole shape is omitted.");
@@ -631,7 +636,9 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 var box = r.GetAttribute("viewBox", Svg);
                 var data = source == "path" ? r.GetAttribute("d", Svg) : r.GetAttribute("points", Draw);
                 if (box is null || data is null) { context.Invalid("A drawing path requires a view box and coordinate sequence."); }
-                result = new OdfDrawingPath(source, data, memory, owned, context).Read(box);
+                var allowArc = source == "path" && !grouped && start is null && end is null && endText is null
+                    && transformText is null && width is > 0 && height is > 0;
+                result = new OdfDrawingPath(source, data, memory, owned, context).Read(box, allowArc);
             }
             if (result is not null) { owned = checked(owned + result.RetainedBytes); context.Grow(memory, checked(65536 + owned)); }
             return result;

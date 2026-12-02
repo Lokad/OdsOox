@@ -117,6 +117,12 @@ internal static class DrawingShapeWriter
         foreach (var command in path.Commands)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
+            if (command.Command == DrawingPathCommand.Arc && path.Arc is { } arc)
+            {
+                await WriteArcAsync(writer, arc.RadiusX.ToString(CultureInfo.InvariantCulture), arc.RadiusY.ToString(CultureInfo.InvariantCulture),
+                    arc.StartAngle.ToString(CultureInfo.InvariantCulture), arc.SweepAngle.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                continue;
+            }
             var element = command.Command switch
             {
                 DrawingPathCommand.Move => "moveTo", DrawingPathCommand.Line => "lnTo",

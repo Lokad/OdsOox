@@ -1266,13 +1266,19 @@ retain the ellipse when resized unequally along its axes.
 Polygons, polylines and SVG paths keep editable contours and view-box scaling.
 Paths support absolute and relative moves, lines, cubic and quadratic curves,
 smooth reflection and closure. Unrepresentable coordinate precision fails.
+An untransformed standalone worksheet path with an absolute anchor can contain
+one elliptical arc between cardinal points on an axis-aligned ellipse, with
+positive radii and a view box tight to its single contour. The contour may
+include straight segments and a final close. Open contours require an explicit
+no-fill style. Signed sweeps and the following line geometry remain native
+through whole-shape moves and resizes. Individual arc-point editing is unqualified.
 Regular polygons and stars retain corner count, concavity and signed sharpness
 on a 2^30-unit axis grid. Degenerate models require loss permission.
 Round, bevel and miter joins and butt, round and square caps inherit. The miter
 limit is four. Deprecated or unspecified joins require loss permission. A
 zero view box is omitted with a warning. Viewports can scale to a native
-dimension of at most 2,147,483,647. Elliptical path arcs, mixed open and closed
-filled paths, empty paths and path groups are unsupported.
+dimension of at most 2,147,483,647. Other elliptical path arcs, mixed open and
+closed filled paths, empty paths and path groups are unsupported.
 
 Labels preserve styled paragraphs, supported script fonts, spaces, tabs,
 breaks, alignment and insets. `fo:wrap-option` inherits and resets even in empty shapes. Graphic

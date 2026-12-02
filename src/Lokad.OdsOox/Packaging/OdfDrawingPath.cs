@@ -3,20 +3,25 @@ using System.Numerics;
 namespace Lokad.OdsOox;
 
 internal readonly record struct DrawingPathPoint(long X, long Y);
-internal enum DrawingPathCommand { Move, Line, Quadratic, Cubic, Close }
+internal enum DrawingPathCommand { Move, Line, Quadratic, Cubic, Close, Arc }
+internal sealed record DrawingPathArc(long RadiusX, long RadiusY, int StartAngle, int SweepAngle)
+{
+    public const long RetainedBytes = 48;
+}
 internal readonly record struct DrawingPathSegment(DrawingPathCommand Command, int PointStart)
 {
     public int PointCount => CountPoints(Command);
     public static int CountPoints(DrawingPathCommand command) => command switch
     {
-        DrawingPathCommand.Close => 0, DrawingPathCommand.Quadratic => 2, DrawingPathCommand.Cubic => 3,
+        DrawingPathCommand.Close or DrawingPathCommand.Arc => 0, DrawingPathCommand.Quadratic => 2, DrawingPathCommand.Cubic => 3,
         DrawingPathCommand.Move or DrawingPathCommand.Line => 1, _ => throw new InvalidOperationException("Unexpected drawing path command.")
     };
 }
 internal sealed record DrawingPathGeometry(long Width, long Height, bool Fill, bool MixedClosure,
     IReadOnlyList<DrawingPathSegment> Commands, IReadOnlyList<DrawingPathPoint> Points)
 {
-    public long RetainedBytes => 128L + Commands.Count * 8L + Points.Count * 16L;
+    public DrawingPathArc? Arc { get; init; }
+    public long RetainedBytes => 128L + Commands.Count * 8L + Points.Count * 16L + (Arc is null ? 0 : DrawingPathArc.RetainedBytes);
 }
 
 // Decimal coordinates stay exact through source parsing and relative moves.
@@ -25,26 +30,30 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
 {
     private const long Maximum = 27273042316900, Minimum = -27273042329600;
     private const int ViewportMaximum = int.MaxValue;
+    private const int QuarterTurn = 5400000;
     private const string Whitespace = " \t\r\n";
+    public const string UnsupportedArc = "Elliptical path arcs have no qualified native mapping; the whole shape is omitted.";
     private readonly record struct Number(Int128 Value, long Divisor)
     {
         public long Denominator => Divisor == 0 ? 1 : Divisor;
     }
     private readonly record struct Fraction(BigInteger Value, BigInteger Denominator);
     private readonly record struct Point(Number X, Number Y);
+    private readonly record struct CardinalArc(Point Start, Point Radii, int StartQuarter, int SweepQuarters);
     private readonly List<DrawingPathSegment> commands = [];
     private readonly List<Point> points = [];
     private int position;
     private long lattice = 1;
     private long originX, originY;
     private bool separator;
+    private CardinalArc? arc;
     private bool IsContour => source == "contour-path";
     public long ScratchBytes => commands.Capacity * 16L + points.Capacity * 64L;
 
     public bool VisitLinearContour(long x, long y, Action<decimal, decimal> visit)
     {
         originX = x; originY = y;
-        if (!Curve(null, out _, out _) || points.Count < 3) { return false; }
+        if (!Curve(null, false, out _, out _) || points.Count < 3) { return false; }
         // A wrap contour bounds an area. Its final edge can be implicit.
         var end = commands[^1].Command == DrawingPathCommand.Close ? commands.Count - 1 : commands.Count;
         // A second move requires another ring. Connecting it would add wrap geometry.
@@ -59,7 +68,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
 
     public bool VisitOpenPath(DrawingPathCommand? segment, Action<decimal, decimal> visit)
     {
-        if (!Curve(segment, out _, out _) || commands.Count < 2) { return false; }
+        if (!Curve(segment, false, out _, out _) || commands.Count < 2) { return false; }
         for (var index = 1; index < commands.Count; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -80,13 +89,15 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         }
     }
 
-    public DrawingPathGeometry? Read(string box)
+    public DrawingPathGeometry? Read(string box, bool allowArc)
     {
         var bounds = OdfDrawingCoordinates.ViewBox(box, context);
         originX = bounds.X; originY = bounds.Y;
         bool fill, mixed;
-        if (source == "path") { if (!Curve(null, out fill, out mixed)) { return null; } }
+        if (source == "path") { if (!Curve(null, allowArc, out fill, out mixed)) { return null; } }
         else { Vertices(); fill = source == "polygon"; mixed = false; }
+        if (arc is { } cardinal && !TightArcViewport(cardinal, bounds.Width, bounds.Height))
+        { context.Unsupported(UnsupportedArc); return null; }
         if (bounds.Width == 0 || bounds.Height == 0)
         { context.Unsupported("A drawing path with a zero-size view box has no qualified native mapping and is omitted."); return null; }
         return BuildGeometry(bounds.Width, bounds.Height, 0, 0, fill, mixed);
@@ -140,6 +151,11 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         if (lattice != 1 || width > ViewportMaximum || height > ViewportMaximum)
         {
             divisor = Gcd(width, height);
+            if (arc is { } cardinal)
+            {
+                divisor = Gcd(divisor, Scaled(cardinal.Radii.X));
+                divisor = Gcd(divisor, Scaled(cardinal.Radii.Y));
+            }
             foreach (var point in points)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -148,20 +164,25 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         }
         width /= divisor; height /= divisor;
         if (width > ViewportMaximum || height > ViewportMaximum) { Limit(); }
-        Admit(commands.Capacity, points.Capacity, checked(commands.Count * 8L + points.Count * 16L));
+        Admit(commands.Capacity, points.Capacity, checked(commands.Count * 8L + points.Count * 16L
+            + (arc is null ? 0 : DrawingPathArc.RetainedBytes)));
         var result = new DrawingPathPoint[points.Count]; var operations = commands.ToArray();
         for (var index = 0; index < result.Length; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested(); result[index] = Convert(points[index]);
         }
-        return new((long)width, (long)height, fill, mixed, operations, result);
+        DrawingPathArc? nativeArc = arc is { } retained
+            ? new(CheckedCoordinate(Scaled(retained.Radii.X) / divisor), CheckedCoordinate(Scaled(retained.Radii.Y) / divisor),
+                retained.StartQuarter * QuarterTurn, retained.SweepQuarters * QuarterTurn) : null;
+        return new((long)width, (long)height, fill, mixed, operations, result) { Arc = nativeArc };
 
         Int128 Scaled(Number value) => value.Value * (lattice / value.Denominator);
-        DrawingPathPoint Convert(Point point)
+        DrawingPathPoint Convert(Point point) => new(CheckedCoordinate((Scaled(point.X) - xOffset) / divisor),
+            CheckedCoordinate((Scaled(point.Y) - yOffset) / divisor));
+        long CheckedCoordinate(Int128 value)
         {
-            var x = (Scaled(point.X) - xOffset) / divisor; var y = (Scaled(point.Y) - yOffset) / divisor;
-            if (x < Minimum || x > Maximum || y < Minimum || y > Maximum) { Limit(); }
-            return new((long)x, (long)y);
+            if (value < Minimum || value > Maximum) { Limit(); }
+            return (long)value;
         }
     }
 
@@ -179,7 +200,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         if (source == "polygon") { Add(DrawingPathCommand.Close, default, default, default); }
     }
 
-    private bool Curve(DrawingPathCommand? openSegment, out bool fill, out bool mixed)
+    private bool Curve(DrawingPathCommand? openSegment, bool allowArc, out bool fill, out bool mixed)
     {
         Point current = default, start = default, control = default;
         var command = '\0'; var previous = DrawingPathCommand.Move; var closed = false; var active = false; var anyOpen = false; var anyClosed = false;
@@ -198,9 +219,9 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
                 || (IsContour || openSegment is not null) && kind is 'Q' or 'T'
                 || (IsContour || openSegment == DrawingPathCommand.Line) && kind is 'C' or 'S')
             { fill = mixed = false; return false; }
-            if (kind == 'A')
+            if (kind == 'A' && (!allowArc || arc is not null))
             {
-                context.Unsupported("Elliptical path arcs have no qualified native mapping; the whole shape is omitted.");
+                context.Unsupported(UnsupportedArc);
                 fill = mixed = false; return false;
             }
             if (kind == 'Z')
@@ -208,7 +229,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
                 if (!closed) { Add(DrawingPathCommand.Close, default, default, default); anyClosed = true; }
                 current = start; closed = true; active = false; previous = DrawingPathCommand.Close; command = '\0'; continue;
             }
-            if (kind is not ('M' or 'L' or 'H' or 'V' or 'C' or 'S' or 'Q' or 'T')) { Invalid(); }
+            if (kind is not ('M' or 'L' or 'H' or 'V' or 'C' or 'S' or 'Q' or 'T' or 'A')) { Invalid(); }
             if (kind != 'M' && closed)
             {
                 // SVG starts a subpath at the previous start after close; Excel needs moveTo.
@@ -233,6 +254,12 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
                     : current with { Y = relative ? Plus(current.Y, value) : Exact(value) };
                 Add(DrawingPathCommand.Line, Local(end), default, default); previous = DrawingPathCommand.Line;
             }
+            else if (kind == 'A')
+            {
+                if (!ReadArc(current, relative, out end))
+                { context.Unsupported(UnsupportedArc); fill = mixed = false; return false; }
+                Add(DrawingPathCommand.Arc, default, default, default); previous = DrawingPathCommand.Arc;
+            }
             else if (kind is 'C' or 'S')
             {
                 var first = kind == 'C' ? Pair(relative, current) : previous == DrawingPathCommand.Cubic ? Reflect(current, control) : current;
@@ -253,6 +280,93 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         return false;
     }
 
+    private bool ReadArc(Point current, bool relative, out Point end)
+    {
+        var rx = Scalar(); var ry = Scalar(); var rotation = Scalar();
+        var large = Flag(true); var clockwise = Flag(false);
+        end = Pair(relative, current);
+        if (rotation.Value != 0 || rx.Value <= 0 || ry.Value <= 0) { return false; }
+
+        var radii = new Point(Exact(rx), Exact(ry));
+        var start = Local(current); var finish = Local(end);
+        var deltaX = Difference(finish.X, start.X); var deltaY = Difference(finish.Y, start.Y);
+        var size = large ? 3 : 1;
+        var direction = clockwise ? 1 : -1;
+        for (var quarter = 0; quarter < 4; quarter++)
+        {
+            var from = Offset(radii, quarter);
+            // Both size flags describe the same directed sweep for diametrically opposed endpoints.
+            if (Match(size) || Match(2)) { return true; }
+
+            bool Match(int steps)
+            {
+                var sweep = steps * direction;
+                var to = Offset(radii, quarter + sweep);
+                if (Difference(to.X, from.X) != deltaX || Difference(to.Y, from.Y) != deltaY) { return false; }
+                Include(radii.X.Denominator); Include(radii.Y.Denominator);
+                arc = new(start, radii, quarter, sweep);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TightArcViewport(CardinalArc cardinal, long width, long height)
+    {
+        for (var index = 1; index < commands.Count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (commands[index].Command is not (DrawingPathCommand.Line or DrawingPathCommand.Arc or DrawingPathCommand.Close)) { return false; }
+        }
+        var edges = 0;
+        foreach (var point in points)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (!IncludePoint(point)) { return false; }
+        }
+        // A cardinal arc reaches all its extrema at the visited quarter-turn boundaries.
+        var from = Offset(cardinal.Radii, cardinal.StartQuarter);
+        var center = new Point(Difference(cardinal.Start.X, from.X), Difference(cardinal.Start.Y, from.Y));
+        var direction = Math.Sign(cardinal.SweepQuarters);
+        for (var step = 1; step <= Math.Abs(cardinal.SweepQuarters); step++)
+        {
+            var offset = Offset(cardinal.Radii, cardinal.StartQuarter + step * direction);
+            if (!IncludePoint(new(Sum(center.X, offset.X), Sum(center.Y, offset.Y)))) { return false; }
+        }
+        return edges == 15;
+
+        bool IncludePoint(Point point)
+        {
+            var x = point.X.Value; var y = point.Y.Value;
+            var right = (Int128)width * point.X.Denominator; var bottom = (Int128)height * point.Y.Denominator;
+            if (x < 0 || y < 0 || x > right || y > bottom) { return false; }
+            if (x == 0) { edges |= 1; }
+            if (y == 0) { edges |= 2; }
+            if (x == right) { edges |= 4; }
+            if (y == bottom) { edges |= 8; }
+            return true;
+        }
+    }
+
+    private static Point Offset(Point radii, int quarter)
+    {
+        var zero = new Number(0, 1);
+        return (quarter & 3) switch
+        {
+            0 => new(radii.X, zero), 1 => new(zero, radii.Y),
+            2 => new(Negate(radii.X), zero), _ => new(zero, Negate(radii.Y))
+        };
+    }
+
+    private bool Flag(bool requireSeparator)
+    {
+        var start = position; Space();
+        if (position < data.Length && data[position] == ',') { position++; Space(); }
+        else if (requireSeparator && start == position) { Invalid(); }
+        if (position == data.Length || data[position] is not ('0' or '1')) { Invalid(); }
+        return data[position++] == '1';
+    }
+
     private Point Pair(bool relative, Point current)
     {
         var x = Scalar(); var y = Scalar();
@@ -269,6 +383,8 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
     }
     private Point Reflect(Point current, Point control) => new(Sum(Sum(current.X, current.X), new(-control.X.Value, control.X.Denominator)), Sum(Sum(current.Y, current.Y), new(-control.Y.Value, control.Y.Denominator)));
     private Number Sum(Number left, Number right) => Plus(left, new((BigInteger)right.Value, right.Denominator));
+    private Number Difference(Number left, Number right) => Sum(left, Negate(right));
+    private static Number Negate(Number number) => new(-number.Value, number.Denominator);
     private Number Plus(Number left, Fraction right)
         => Exact(new((BigInteger)left.Value * right.Denominator + right.Value * left.Denominator, left.Denominator * right.Denominator));
     private Number Exact(Fraction value)
@@ -356,12 +472,12 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             if (!IsContour) { Include(point.X.Denominator); Include(point.Y.Denominator); }
             points.Add(point);
         }
-        void Include(long denominator)
-        {
-            var common = (Int128)lattice / Gcd(lattice, denominator) * denominator;
-            if (common > ViewportMaximum) { Limit(); }
-            lattice = (long)common;
-        }
+    }
+    private void Include(long denominator)
+    {
+        var common = (Int128)lattice / Gcd(lattice, denominator) * denominator;
+        if (common > ViewportMaximum) { Limit(); }
+        lattice = (long)common;
     }
     private void Admit(int commandCapacity, int pointCapacity, long overlap)
         => context.Grow(memory, checked(65536 + retainedBytes + commandCapacity * 16L + pointCapacity * 64L + overlap));
