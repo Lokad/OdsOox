@@ -6,8 +6,8 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count < 3)
         { return UnsupportedReference("AGGREGATE requires a function code, an option and data."); }
-        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (2 or 3 or 4 or 5 or 9 or 12 or 14 or 15 or 17))
-        { return UnsupportedReference("AGGREGATE requires a literal COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), MEDIAN (12), LARGE (14), SMALL (15), or QUARTILE.INC (17) function code."); }
+        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (1 or 2 or 3 or 4 or 5 or 9 or 12 or 14 or 15 or 17))
+        { return UnsupportedReference("AGGREGATE requires a literal AVERAGE (1), COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), MEDIAN (12), LARGE (14), SMALL (15), or QUARTILE.INC (17) function code."); }
         if (!TrySignedNumericLiteral(call.Arguments[1], out var option) || option is < 0 or > 7 || option != Math.Truncate(option))
         { return UnsupportedReference("AGGREGATE requires a literal integer option from 0 to 7."); }
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation())
@@ -35,9 +35,9 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("AGGREGATE requires exactly one explicit same-sheet data rectangle."); }
 
         var reductionName = function switch { 4 => "MAX", 5 => "MIN", 12 => "MEDIAN", _ => null };
-        if (reductionName is not null)
+        if (function == 1 || reductionName is not null)
         {
-            var requirement = function == 12 ? "MEDIAN requires" : "MAX and MIN require";
+            var requirement = function switch { 1 => "AVERAGE requires", 12 => "MEDIAN requires", _ => "MAX and MIN require" };
             if (option != 6)
             { return UnsupportedReference($"AGGREGATE {requirement} option 6."); }
             if (call.Opening != 0 || !remaining.IsEmpty)
@@ -66,6 +66,8 @@ internal sealed partial class OpenFormula
             { return UnsupportedReference("AGGREGATE LARGE and SMALL require a direct rank cell on the formula worksheet."); }
             return CompileAggregateRank(code, small: function == 15, reference, tokens[rankStart].Text);
         }
+        if (function == 1)
+        { return CompileAggregateAverage(reference); }
         if (reductionName is not null)
         { return CompileAggregateReduction(code, reductionName, reference, quartile: null); }
         if (quartile is { } q)

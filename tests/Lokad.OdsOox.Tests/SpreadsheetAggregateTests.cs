@@ -34,7 +34,7 @@ public sealed class SpreadsheetAggregateTests
 
     [Theory]
     [InlineData("AGGREGATE(9;6;[.D2:.D5])", "Unsupported formula function")]
-    [InlineData("COM.MICROSOFT.AGGREGATE([.D1];6;[.D2:.D5])", "literal COUNT")]
+    [InlineData("COM.MICROSOFT.AGGREGATE([.D1];6;[.D2:.D5])", "literal AVERAGE")]
     [InlineData("COM.MICROSOFT.AGGREGATE(14;6;[.D2:.D5];2)", "direct rank cell")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;[.D1];[.D2:.D5])", "literal integer option")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6.5;[.D2:.D5])", "literal integer option")]
@@ -42,7 +42,8 @@ public sealed class SpreadsheetAggregateTests
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6;[.D2:.D5]*2)", "ordered rectangle")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6;[.D2])", "ordered rectangle")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6;[.D5:.D2])", "ordered rectangle")]
-    [InlineData("COM.MICROSOFT.AGGREGATE(1;6;[.D2:.D5])", "literal COUNT")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(1;7;[.D2:.D5])", "AVERAGE requires option 6")]
+    [InlineData("1+COM.MICROSOFT.AGGREGATE(1;6;[.D2:.D5])", "AVERAGE requires a complete")]
     [InlineData("COM.MICROSOFT.AGGREGATE(12;5;[.D2:.D5])", "MEDIAN requires option 6")]
     [InlineData("ABS(COM.MICROSOFT.AGGREGATE(12;6;[.D2:.D5]))", "MEDIAN requires a complete")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;7;[.D2:.D5];2)", "QUARTILE.INC requires option 6")]
@@ -99,6 +100,31 @@ public sealed class SpreadsheetAggregateTests
         Assert.Contains("_xlpm.agxfirst,_xlfn.AGGREGATE(15,6,_xlpm.agxvalues,_xlpm.agxposition),"
             + "IF(MOD(_xlpm.agxcount,2),_xlpm.agxfirst,(_xlpm.agxfirst+_xlfn.AGGREGATE(15,6,_xlpm.agxvalues,_xlpm.agxposition+1))/2)",
             formula.Value);
+        await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Fact]
+    public async Task AverageKeepsOneColumnMajorFoldAndCountsZerosWithoutReplacingThePendingTerm()
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            "of:=COM.MICROSOFT.AGGREGATE(1;6;[.$D$2:.$E$5])", "float", "2.5"), "");
+        using var target = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetFilterTests.S;
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        var formula = cell.Element(ns + "f") ?? throw new InvalidDataException("Expected a live average formula.");
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Equal("2.5", cell.Element(ns + "v")?.Value);
+        const string data = "$D$2:$E$5";
+        Assert.Contains($"IF(ISREF({data}),_xlfn.AGGREGATE(1,6,INDEX({data},1,1):INDEX({data},ROWS({data}),COLUMNS({data}))),ROWS({data}))", formula.Value);
+        Assert.Equal(2, formula.Value.Split("_xlfn.REDUCE(", StringSplitOptions.None).Length);
+        Assert.Contains("_xlfn.REDUCE(_xlfn.HSTACK(0,0,0,0),_xlfn.SEQUENCE(_xlpm.agfsize,1,0)", formula.Value);
+        Assert.Contains($"ISBLANK(INDEX({data},MOD(_xlpm.agfi,_xlpm.agfrows)+1,INT(_xlpm.agfi/_xlpm.agfrows)+1))", formula.Value);
+        Assert.Contains("IF(_xlpm.agfitem*1=0,_xlfn.HSTACK(_xlpm.agftotal,_xlpm.agferror,_xlpm.agflast,_xlpm.agfn+1)", formula.Value);
+        Assert.Contains("IF(_xlpm.agfn=0,#DIV/0!,IF(_xlpm.agflast=0,0,", formula.Value);
+        Assert.Contains("_xlpm.agfg,IF((_xlpm.agfa<1E-280)*(_xlpm.agfb<1E-280),POWER(2,128),1)", formula.Value);
+        Assert.Contains("_xlpm.agft,IF(_xlpm.agfg=1,0,38),_xlpm.agfk,POWER(10,_xlpm.agfe+_xlpm.agft)*5E-15", formula.Value);
         await SpreadsheetFormulaTests.Validate(target);
     }
 
