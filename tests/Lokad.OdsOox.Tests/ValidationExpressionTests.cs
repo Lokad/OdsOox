@@ -91,12 +91,18 @@ public sealed class ValidationExpressionTests
     [InlineData("not-between", "time", "[.A2]", "[.B2]", false, false, true)]
     [InlineData("between", "time", "[.A2]", "[.B2]", true, false, true)]
     [InlineData("not-between", "time", "[.A2]", "[.B2]", true, false, true)]
-    [InlineData("between", "time", "[.A2]", "[.B2]", true, true, false)]
-    [InlineData("between", "time", "[.A2]", "[.B2]", false, true, false)]
+    [InlineData("between", "time", "[.A2]", "[.B2]", true, true, true)]
+    [InlineData("between", "time", "[.A2]", "[.B2]", false, true, true)]
+    [InlineData("not-between", "time", "[.A2]", "[.B2]", true, true, true)]
+    [InlineData("not-between", "time", "[.A2]", "[.B2]", false, true, true)]
     [InlineData("between", "time", "[.A1]", "[.B3]", false, true, false)]
     [InlineData("between", "time", "[.A2]", "[.$B2]", false, false, false)]
     [InlineData("between", "time", "0.25", "[.$B2]", false, false, false)]
     [InlineData("between", "time", "0.25", "[.B3]", true, true, false)]
+    [InlineData("between", "time", "0.25", "[.B2]", true, true, false)]
+    [InlineData("between", "time", "[.A$2]", "[.B2]", true, true, false)]
+    [InlineData("between", "time", "[.A2]", "[.$B2]", true, true, false)]
+    [InlineData("between", "decimal-number", "[.A2]", "[.B2]", true, true, false)]
     [InlineData("between", "decimal-number", "[.A2]", "[.B2]", false, false, false)]
     public async Task DirectTimeIntervalsKeepTheActualCallerOnlyInTheQualifiedShape(string interval,
         string sourceType, string first, string second, bool allowBlank, bool repeated, bool live)
@@ -129,13 +135,46 @@ public sealed class ValidationExpressionTests
             else
             {
                 Assert.StartsWith(allowBlank ? "IF(ISBLANK(C2),0," : "IF(ISBLANK(C2),NA(),", lower, StringComparison.Ordinal);
-                if (first.StartsWith('[')) { Assert.Contains("ROW(C2)", lower, StringComparison.Ordinal); }
+                if (first.StartsWith('[')) { Assert.Contains("COLUMN(C2)", lower, StringComparison.Ordinal); }
                 else { Assert.EndsWith("," + first + ")", lower, StringComparison.Ordinal); }
                 if (second.StartsWith('[')) { Assert.Contains("ROW(C2)", upper, StringComparison.Ordinal); }
                 else { Assert.EndsWith(second + (allowBlank ? ")" : ""), upper, StringComparison.Ordinal); }
                 if (allowBlank) { Assert.StartsWith("IF(ISBLANK(C2),0,", upper, StringComparison.Ordinal); }
             }
             Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
+        });
+    }
+
+    [Theory]
+    [InlineData("between", false, false, "C2:C3", "NA()")]
+    [InlineData("not-between", true, true, "C2:D3", "1")]
+    public async Task RepeatedTimeIntervalRowsKeepOneCallerRelativeNativeBinding(string interval, bool allowBlank,
+        bool repeatedColumns, string area, string blankBound)
+    {
+        var definition = SpreadsheetValidationTests.Rule(
+            $"of:cell-content-is-time() and cell-content-is-{interval}([.A2],[.F2])",
+            $"table:base-cell-address=\"$Entry.$C$2\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\"", "");
+        var cell = repeatedColumns ? SpreadsheetValidationTests.Cell.Replace("/>", " table:number-columns-repeated=\"2\"/>",
+            StringComparison.Ordinal) : SpreadsheetValidationTests.Cell;
+        var row = "<table:table-cell table:number-columns-repeated=\"2\"/>" + cell;
+        var rows = repeatedColumns
+            ? "<table:table-row>" + row + "</table:table-row><table:table-row>" + row + "</table:table-row>"
+            : "<table:table-row table:number-rows-repeated=\"2\">" + row + "</table:table-row>";
+        using var input = SpreadsheetValidationTests.Source(definition,
+            "<table:table-row/>" + rows);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            Assert.Equal("time", (string?)rule.Attribute("type"));
+            Assert.Equal(interval == "between" ? "between" : "notBetween", (string?)rule.Attribute("operator"));
+            Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+            Assert.Equal(area, (string?)rule.Attribute("sqref"));
+            var guard = "IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4)))," + blankBound + ",";
+            const string upper = "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()+3>16384,16385,COLUMN()+3))";
+            Assert.Equal(guard + "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-2<1,16385,COLUMN()-2)))",
+                Assert.Single(rule.Elements(s + "formula1")).Value);
+            Assert.Equal(allowBlank ? guard + upper + ")" : upper, Assert.Single(rule.Elements(s + "formula2")).Value);
         });
     }
 

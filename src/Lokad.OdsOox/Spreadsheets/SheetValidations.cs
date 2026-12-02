@@ -172,15 +172,16 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
         // Keep local time bounds and the blank check at the copied cell.
-        var callerRelativeTimeBound = range.FirstColumn == range.LastColumn
-            && range.FirstRow == range.LastRow
-            && condition is { Type: "time", First: { } lower }
+        var singleCell = range.FirstColumn == range.LastColumn && range.FirstRow == range.LastRow;
+        var callerRelativeTimeBound = condition is { Type: "time", First: { } lower }
             && (condition switch
             {
-                { Second: null } => IsRelativeCell(lower),
+                { Second: null } => singleCell && IsRelativeCell(lower, false),
+                // One grouped rule uses the same relative column offsets on each validated row.
                 { Operator: "between" or "notBetween", Second: { } upperBound } =>
-                    IsRelativeCell(lower) && (IsRelativeCell(upperBound) || FitsLiteral(upperBound, rule.AllowEmpty))
-                    || IsRelativeCell(upperBound) && FitsLiteral(lower, true),
+                    IsRelativeCell(lower, !singleCell) && (IsRelativeCell(upperBound, !singleCell)
+                        || singleCell && FitsLiteral(upperBound, rule.AllowEmpty))
+                    || singleCell && IsRelativeCell(upperBound, false) && FitsLiteral(lower, true),
                 _ => false
             });
         var operandCaller = callerRelativeTimeBound ? null : cell;
@@ -232,8 +233,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, XlsxWriter.EscapeName(value));
 
-        static bool IsRelativeCell(ValidationOperand operand)
-            => operand is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } };
+        static bool IsRelativeCell(ValidationOperand operand, bool requireSameRow)
+            => operand is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } offset }
+                && (!requireSameRow || offset.Row == 0);
 
         bool FitsLiteral(ValidationOperand operand, bool guarded)
             => operand is InlineValidationOperand literal && (!guarded

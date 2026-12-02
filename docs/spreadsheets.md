@@ -1535,7 +1535,9 @@ and reopen.
 Single-cell time comparisons with a fully relative local bound follow same-sheet
 and cross-sheet copies through save and reopen. Time intervals do the same with
 two such bounds or one such bound and a literal that fits the native formula
-limit. Bounds can refer to other rows. Editors can differ on text and error inputs.
+limit. A grouped time interval also follows copies if both bounds are fully
+relative cells on the current row. Single-cell bounds can refer to other rows.
+Editors can differ on text and error inputs.
 
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
