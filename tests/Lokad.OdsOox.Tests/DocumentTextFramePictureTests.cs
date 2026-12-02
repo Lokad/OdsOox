@@ -17,6 +17,7 @@ public sealed class DocumentTextFramePictureTests
     private static readonly XNamespace Picture = "http://schemas.openxmlformats.org/drawingml/2006/picture";
     private const string Padding = "fo:padding=\"18pt\" fo:padding-left=\"24pt\"";
     private const string Border = "fo:border=\"4pt solid #000000\"";
+    private const string Stroke = "draw:stroke=\"solid\" svg:stroke-width=\"6pt\" svg:stroke-color=\"#ad3369\"";
     private const string AsymmetricInsets = Padding + " " + Border + " fo:padding-right=\"8pt\" fo:padding-bottom=\"11pt\"";
     private const string PictureMargins = "fo:margin-left=\"3pt\" fo:margin-right=\"7pt\" fo:margin-top=\"4pt\" fo:margin-bottom=\"10pt\"";
 
@@ -251,6 +252,52 @@ public sealed class DocumentTextFramePictureTests
         Assert.Equal(x * 12700, (int?)position.Attribute("x"));
         Assert.Equal(y * 12700, (int?)position.Attribute("y"));
         AssertImage(zip, picture);
+    }
+
+    [Fact]
+    public async Task PicturesKeepContentOffsetsWhenTheUniformBorderReplacesADrawingStroke()
+    {
+        using var neutral = FloatingFrame("run-through", "foreground", "frame-content", "frame-content", 12, Padding + " " + Border, false);
+        var neutralSink = new DiagnosticSink();
+        var expected = await Convert(neutral, UnsupportedContentHandling.AllowLossy, neutralSink);
+
+        using var input = FloatingFrame("run-through", "foreground", "frame-content", "frame-content", 12, Padding + " " + Border + " " + Stroke, false);
+        var sink = new DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("simultaneous text frame border and drawing stroke", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        Assert.Equal(expected, await Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Collection(sink.Diagnostics,
+            paint => Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, paint),
+            geometry => Assert.Equal(Assert.Single(neutralSink.Diagnostics), geometry));
+    }
+
+    [Theory]
+    [InlineData("fo:border=\"none\"", false)]
+    [InlineData(Border + " fo:border-left=\"2pt solid #000000\"", true)]
+    public async Task DrawingStrokeWithoutAUniformBorderKeepsTheInlinePictureFallback(string border, bool unequal)
+    {
+        using var input = FloatingFrame("run-through", "foreground", "frame-content", "frame-content", 12, Padding + " " + border + " " + Stroke, false);
+        var sink = new DiagnosticSink();
+        using var zip = new ZipArchive(new MemoryStream(await Convert(input, UnsupportedContentHandling.AllowLossy, sink)));
+        if (unequal)
+        {
+            Assert.Collection(sink.Diagnostics,
+                paint => Assert.Contains("Unequal text frame borders", paint.Message, StringComparison.Ordinal),
+                geometry => Assert.Contains("its own inline paragraph", geometry.Message, StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Contains("its own inline paragraph", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        }
+        var doc = Read(zip, "word/document.xml");
+        Assert.Empty(doc.Descendants(Group + "wgp"));
+        AssertPicture(zip, Assert.Single(doc.Descendants(W + "txbxContent")));
     }
 
     [Theory]

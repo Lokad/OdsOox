@@ -97,8 +97,7 @@ internal static class OdtTextBoxReader
         xml.CheckAttributes((Fo, "min-height"), (Fo, "max-height"), (Fo, "min-width"), (Fo, "max-width"),
             (Draw, "corner-radius"), (Draw, "chain-next-name"));
 
-        var hasDrawingStroke = format.Shape.Stroke is not (null or "none");
-        format = ResolvePaint(format, xml);
+        format = ResolvePaint(format, xml, out var unresolvedDrawingStrokeInset);
         var shadow = format.Shadow.Resolve(context);
         if (link is { Sequence: > 0 })
         {
@@ -158,7 +157,7 @@ internal static class OdtTextBoxReader
         catch { pictures?.Dispose(); throw; }
 
         long? ContentInset(long? padding, bool? paddingKnown, FrameBorder? border)
-            => hasDrawingStroke || paddingKnown == false ? null : (padding ?? 0) + (border is { } side ? side.Width : 0);
+            => unresolvedDrawingStrokeInset || paddingKnown == false ? null : (padding ?? 0) + (border is { } side ? side.Width : 0);
 
         TextBoxContent Frame(XmlSnapshotBuffer? content, FrameRelativePictures? members) => new(resolvedWidth, initialHeight,
             new WordPrimitive("rect", radius, format, shadow, false, false, content) { TextBoxSizing = sizing, TextBoxLink = link }, members);
@@ -208,9 +207,10 @@ internal static class OdtTextBoxReader
         return units > 0;
     }
 
-    private static GraphicFormat ResolvePaint(GraphicFormat format, XmlPart xml)
+    private static GraphicFormat ResolvePaint(GraphicFormat format, XmlPart xml, out bool unresolvedDrawingStrokeInset)
     {
         var paint = format.Shape;
+        unresolvedDrawingStrokeInset = paint.Stroke is not (null or "none");
         if (paint.Fill is null && format.Background is { } background and not "transparent")
         { paint = paint with { Fill = "solid", FillColor = background }; }
         var borders = format.Borders;
@@ -218,9 +218,10 @@ internal static class OdtTextBoxReader
         {
             if (borders.Left is { Color: not null } uniform && uniform == borders.Right && uniform == borders.Top && uniform == borders.Bottom)
             {
-                if (paint.Stroke is not (null or "none"))
+                if (unresolvedDrawingStrokeInset)
                 { xml.Unsupported("A simultaneous text frame border and drawing stroke have no qualified combined mapping; the frame border is retained."); }
                 paint = paint with { Stroke = "solid", StrokeWidth = uniform.Width, StrokeColor = uniform.Color };
+                unresolvedDrawingStrokeInset = false;
             }
             else
             { xml.Unsupported("Unequal text frame borders have no native rectangular outline mapping and are omitted."); }

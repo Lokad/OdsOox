@@ -597,9 +597,11 @@ placement, solid backgrounds, uniform borders and padding. Fixed frames can join
 groups. Frame stories retain supported paragraphs, lists, tables, links and inline
 pictures. With loss permission, pictures attached directly to a fixed run-through
 frame keep offsets from the frame, its content area or horizontal margins when
-insets are known. Pictures on the frame's side of body text share an editable
-group with native resizing and stacking. With explicit paragraph-anchor offsets,
-separate layers use independent anchors and stay in place when the frame moves.
+insets are known. When a uniform visible border replaces a simultaneous drawing
+stroke, its width still contributes to the offsets. Pictures on the frame's side
+of body text share an editable group with native resizing and stacking. With
+explicit paragraph-anchor offsets, separate layers use independent anchors and
+stay in place when the frame moves.
 Other floating pictures require loss permission and become inline, in a separate
 paragraph when standalone.
 
