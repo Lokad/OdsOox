@@ -60,108 +60,110 @@ permission; lossy mode enables wrapping with a warning. Fixed row sizes remain f
 
 ### Calendar and number formats
 
-January 1, 1900 maps to 1, February 28 to 59 and March 1 to 61; no February 29 is invented.
-Before March 1900, Excel can display the previous weekday and pinned Calc can display the previous day.
-Years 1900–9999, unzoned clocks and XML end-of-day `24:00:00` are supported. Nonzero fractional
-precision is at most 100 ns. A value that rounds into another calendar day at target precision
-fails. Zoned/pre-1900 dates, negative durations and calendar-month/year durations are unmapped.
-Fixed durations must be below 2,958,466 days.
+January 1, 1900 maps to 1, February 28 to 59 and March 1 to 61. February 29 has no mapping.
+Before March 1900, Excel can show the previous weekday and pinned Calc the previous day.
+Years 1900–9999, unzoned clocks and XML end-of-day `24:00:00` use 100 ns fractional
+resolution. Rounding into another day fails. Zoned or pre-1900 dates, negative durations
+and calendar-month/year durations are unmapped. Fixed durations must be below 2,958,466 days.
 
-Numeric cells with calendar formats support only the common serial interval from March 1, 1900
-through year 9999. Early typed dates with numeric/elapsed formats also fail. A workbook combining
-pre-March-1900 typed dates with cell formulas or used value-validation predicates fails under
-both policies: date-system-aware dependencies are not translated. This conservative guard covers
-lists, numeric/date/time and text-length checks; unused rules and prompt-only controls do not trigger it.
-Compatible calculation parameters and qualified null-year windows are preserved without loss.
-Other epochs, displayed precision, partial-cell matching and iteration
-require diagnosed loss; dependent matching formulas are omitted. The application-defined
-`AutoCalculate` flag maps separately to the native automatic/manual policy.
+Calendar-formatted numbers require serials from March 1, 1900 through year 9999. Earlier typed
+dates with numeric or elapsed formats fail. Both policies reject pre-March-1900 typed dates
+with cell formulas or used value-validation predicates because date-system-aware
+dependencies are unmapped. The guard covers lists and numeric, date, time and text-length
+checks. Unused rules and prompt-only controls are exempt. Compatible calculation parameters
+and qualified null-year windows are preserved without loss. Other epochs, displayed precision,
+partial-cell matching and iteration require diagnosed loss. Dependent matching formulas are
+omitted. `AutoCalculate` independently selects native automatic or manual calculation.
 
 Number styles resolve in their declaring part, with common named fallback, inheritance and
-defaults. Explicit styles precede typed fallbacks: ISO date/clock, elapsed hours with milliseconds,
-two-place percentages, or two-place amounts with literal currency code. Formatting never replaces
-the stored number with a rounded display value.
+defaults. Explicit styles override typed fallbacks for ISO dates and clocks, elapsed hours
+with milliseconds, two-place percentages and two-place amounts with literal currency codes.
+Formatting preserves stored numbers.
 
-Supported pictures include digit padding/grouping, optional decimals, scientific notation,
-quoted literals, Gregorian fields, localized month/day names, clock/elapsed fields, AM/PM,
-percentage scaling and text placeholders. Explicit decimal pictures scale by powers of 1,000
-without changing the stored value. The maximum base-10 divisor exponent is 128 plus the decimal slots,
-with two more for percentages. Other display factors require loss permission.
-Engineering exponent intervals from 2 to 30 preserve mantissa padding, including at zero.
-Grouped mantissa padding wider than the interval and zero sections beyond the
-native format length require loss permission.
-`number:embedded-text` inserts literal text before integer digit positions 1 to 30, counted
-from the right, in explicit ungrouped decimal pictures. For shorter numbers, the text
-appears before the first digit.
-A single-space decimal replacement aligns optional digits in explicit decimal pictures.
-An empty replacement with only optional digits requires loss permission because Excel keeps
-the decimal point on whole values. Other replacement text requires loss permission when used.
-Fixed Microsoft locale IDs cover explicit script variants such as
-az-Cyrl-AZ and numeric regions such as en-029. Azerbaijani without a script uses Latin.
+Native pictures support digit padding and grouping, optional decimals, scientific notation,
+quoted literals, Gregorian fields and localized names, clock and elapsed fields, AM/PM,
+percentage scaling and text placeholders. Explicit decimal pictures scale by powers of
+1,000. The maximum base-10 divisor exponent is 128 plus decimal slots, plus two for
+percentages. Other display factors require loss permission. Engineering exponents at
+intervals 2–30 preserve mantissa padding, including zero. Grouped mantissa padding wider
+than the interval and zero sections beyond the native format length require loss
+permission.
+
+In explicit ungrouped decimal pictures, `number:embedded-text` inserts text at integer
+positions 1–30 from the right, or before the first digit in shorter numbers. A single-space
+replacement aligns optional digits in explicit decimal pictures. An empty replacement with
+only optional digits requires loss permission because Excel shows the decimal point on
+whole values. Other replacement text requires loss permission when used.
+
+`number:rfc-language-tag` overrides split two-letter language and country codes with an
+optional four-letter script. A lone `en` or `US` selects en-US. Fixed Microsoft locale IDs
+include explicit scripts and numeric regions such as az-Cyrl-AZ and en-029. Unscripted
+Azerbaijani uses Latin. Explicit chart locale tags need a fixed ID.
 [Microsoft locale IDs](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/a9eac961-e77d-41a6-90a5-ce1a8b0cdb9c).
-Worksheet formats retain the named tags fr-DZ, sw-TZ, gsw-CH, en-KE and ca-AD, with
-fr-FR, sw-KE, de-CH, en-GB and ca-ES as the corresponding standard fallbacks.
-Calc can use its profile locale for sw-KE. Calc resaves can drop named tags, and Excel
-resaves can replace the standard fallback with a locale placeholder. Explicit chart locale
-tags require a fixed ID.
-`number:rfc-language-tag` takes precedence over the split language, script and country attributes.
-Split attributes use two-letter language and country codes with an optional four-letter script.
-A lone `en` or `US` selects en-US.
-In ja-JP date styles, explicit `gengou` fields preserve short and long Japanese era names and
-numeric era years, including padding and mixed Gregorian years.
-In zh-TW date styles, explicit `ROC` fields preserve Minguo years and era names, including
-mixed Gregorian years. A saved date before 1912 with a Minguo year or era field requires
-loss permission because editor displays differ.
-Thai date styles support Gregorian and Buddhist fields with Western or Thai digits. Mixing
-Buddhist and Gregorian years in one style requires diagnosed fallback to Gregorian years.
-In fa-IR date styles, fields that all select `persian` use the Persian calendar. Mixed
-calendars require loss permission. Explicit short Persian transliteration preserves Persian
-digits in date and numeric pictures. Pinned Calc displays Gregorian dates and uses Western
-digits in scientific notation.
-Arabic and Hebrew date pictures select the Gregorian calendar. Arabic Gregorian dates and
-numeric pictures also support explicit short Arabic-Indic transliteration.
-Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese
-transliteration. Omitted transliteration uses Western digits. Calc can use a different digit
-system or render an ODS currency or fraction picture differently on import.
-Other calendar and numeral systems require diagnosed fallback.
-Editors use recognized tags for date names. On XLSX import, Calc uses its profile locale for tags including
-az-Cyrl-AZ, bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD
-and both Serbian scripts in BA.
-Month and weekday names, digit grouping, separators and AM/PM captions can vary by editor and region.
-Omitted decimal precision uses native General, whose display can differ from the source
-editor's default. Unmapped locales, automatic ordering, conditional or colored number-style
-properties and implicit currency symbols require diagnosed fallback.
-Number formats support 30 digit or decimal positions, seven fractional second digits,
-255 characters per code and 200 distinct custom codes per workbook. The workbook limit
-uses the lower end of Excel's documented range across language versions.
+
+Worksheet formats retain fr-DZ, sw-TZ, gsw-CH, en-KE and ca-AD. The respective standard
+fallbacks are fr-FR, sw-KE, de-CH, en-GB and ca-ES. Calc can use its profile locale for
+sw-KE and drop named tags on save. Excel can save a locale placeholder in place of the
+standard fallback.
+
+- Explicit ja-JP `gengou` fields support short and long era names and numeric era years,
+  with padding and mixed Gregorian years.
+- Explicit zh-TW `ROC` fields support Minguo years and era names, including mixed Gregorian
+  years. Saved dates before 1912 with a Minguo year or era field require loss permission
+  because editors display them differently.
+- Thai date styles support Gregorian and Buddhist fields with Western or Thai digits. Mixed
+  Gregorian and Buddhist years require diagnosed Gregorian fallback.
+- fa-IR date styles use the Persian calendar when all fields select `persian`. Mixed
+  calendars require loss permission. Explicit short Persian transliteration preserves
+  Persian digits in dates and numbers. Pinned Calc shows Gregorian dates and Western digits
+  in scientific notation.
+- Arabic and Hebrew date styles use the Gregorian calendar. Arabic Gregorian dates and
+  numeric pictures support explicit short Arabic-Indic transliteration.
+- Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese
+  transliteration. Omitted transliteration uses Western digits. Calc can change the digits
+  or the ODS currency or fraction display on XLSX import.
+
+Other calendar or numeral systems require diagnosed fallback. Editors use recognized tags
+for date names. On XLSX import, Calc uses its profile locale for tags including az-Cyrl-AZ,
+bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD
+and both Serbian scripts in BA. Month and weekday names, grouping, separators and AM/PM can
+vary by editor and region.
+
+Omitted decimal precision uses native General and can display differently from the source
+editor. Unmapped locales, automatic ordering, conditional or colored number-style
+properties and implicit currency symbols require diagnosed fallback. Limits are 30 digit or
+decimal positions, seven fractional second digits, 255 characters per code and 200 distinct
+custom codes per workbook, Excel's lower cross-language limit.
 [Excel number formats](https://support.microsoft.com/en-us/excel/get-started/available-number-formats-in-excel)
 
-Fraction number styles emit XLSX pictures for fixed denominators 1–32,768 or explicit all-nine
-maxima from one to 30 digits. Numerator/denominator alignment, integer padding and grouping remain
-independent. Missing `min-integer-digits` selects an improper fraction; explicit zero keeps an
-optional whole part. With loss permission, explicit non-all-nine maxima through eight digits
-use the all-nine bound of the same width. With the same permission, explicit maxima through
-eight digits clip excess denominator padding to the native width. One warning records any
-widened maximum and clipped padding. When the maximum is omitted, explicit numerator minima
-0–30 and denominator minima 0–8 use a finite picture with loss permission. A denominator minimum
-of zero keeps one optional slot. The warning records the chosen all-nine maximum, from 9 to 99,999,999.
-Other unspecified or unsupported maxima and excess padding outside these profiles use General
-with a warning. Wider fixed-denominator padding is omitted with a warning.
-Pictures round the display without changing numbers, formula caches or source units.
-Excel can render spacing and values near zero differently from Calc. With one denominator digit,
-Excel suppresses the mixed fraction at `±0.0625` and shows `0/1` for the improper picture, where
-Calc displays `±1/9`. At eight denominator digits, Excel likewise suppresses `±1/99999999`.
-Wider pictures can produce different nonzero approximations. For all-nine maxima with zero or full
-denominator padding, Excel retains tested pictures at widths 8–30. Columns need enough room for
-the display. Pinned Calc displays General in both formats at widths 9–18. At widths 19–30, it
-displays a one-digit fraction in ODS and General in XLSX. Other readers can ignore large maxima or
-source style scope.
+Fraction pictures support fixed denominators 1–32,768 and explicit all-nine maxima of one
+to 30 digits. Numerator and denominator alignment, integer padding and grouping stay
+independent. Missing `min-integer-digits` selects an improper fraction. Explicit zero keeps
+an optional whole part. Fraction fallbacks require loss permission.
 
-Date/time/percentage/currency cells also retain source type/value/unit in an extension:
-`extLst/ext` URI `urn:lokad:odsoox:source-scalar:1`, child `scalar` in
-`urn:lokad:odsoox:source-data:1`, with original ODF `office:*` attributes. Temporal values use
-canonical calendar/ISO-duration spelling. Native display/calculation uses normal floating-point
-precision; these exact source records are meaningful content, not disposable metadata.
+- Explicit maxima through eight digits widen to the all-nine bound of the same width when
+  needed and clip excess denominator padding. One warning records both adjustments when
+  applicable.
+- With no maximum, explicit numerator minima 0–30 and denominator minima 0–8 select a
+  finite picture. A zero denominator minimum keeps one optional slot. The warning gives the
+  chosen all-nine maximum, from 9 to 99,999,999.
+- Other unspecified or unsupported maxima and excess padding outside these profiles use
+  General with a warning. Wider fixed-denominator padding is omitted with a warning.
+
+Fraction rounding affects only display. Numbers, formula caches and source units stay
+intact. Excel spacing and values near zero can differ from Calc. At one denominator digit,
+Excel suppresses the mixed picture at `±0.0625` and shows `0/1` for the improper picture.
+Calc displays `±1/9`. At eight digits, Excel suppresses `±1/99999999`. Wider pictures can
+yield different nonzero approximations. Excel retains all-nine pictures at widths 8–30 with
+zero or full denominator padding. Columns need display room. At widths 9–18, pinned Calc
+shows General in both formats. At widths 19–30, it shows a one-digit fraction in ODS and
+General in XLSX. Other readers can ignore large maxima or source style scope.
+
+Date, time, percentage and currency cells also retain exact source type, value and unit.
+The `extLst/ext` with URI `urn:lokad:odsoox:source-scalar:1` contains `scalar` in
+`urn:lokad:odsoox:source-data:1` with original ODF `office:*` attributes. Temporal values
+use canonical calendar or ISO-duration spelling. Native display and calculation use
+floating-point precision.
 
 ## Styles and geometry
 
