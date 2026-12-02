@@ -879,6 +879,11 @@ numeric values, and ignore data errors.
   INC accepts 0 and 1. EXC requires an interior percentile whose rank lies
   inside the sample, such as `0.5` for a one-value sample. Both interpolate
   between ordered neighbors.
+- PERCENTILE.INC, PERCENTILE.EXC and QUARTILE.EXC also accept an authored
+  saved `[#REF!]` sample with a direct local cell, numeric literal or
+  `NA()` selector. QUARTILE.EXC also accepts a local cell plus zero.
+  Invalid numeric selectors report an invalid argument. The exclusive
+  functions propagate selector errors.
 
 - LARGE (14) and SMALL (15) take a direct rank cell on the same worksheet.
   Rank errors propagate, and empty or invalid ranks return `#VALUE!`.

@@ -52,7 +52,10 @@ public sealed class SpreadsheetAggregateTests
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];IF(ISBLANK([.F1]);3;[.F1]))", "qualified quartile cell selector")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];IF(ISBLANK([.F1]);3;[.F1])+0)", "qualified quartile cell selector")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[#REF!];[.F1]+1)", "qualified quartile cell selector")]
-    [InlineData("COM.MICROSOFT.AGGREGATE(19;6;[#REF!];[.F1])", "ordered rectangle")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(18;6;#REF!;[.F1])", "ordered rectangle")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(16;6;[#REF!];[.F1]+0)", "saved sample requires")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(18;6;[#REF!];IF(ISBLANK([.F1]);0.5;[.F1]))", "saved sample requires")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(19;6;[#REF!];[.F1]+1)", "qualified scalar quartile")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;#REF!;[.F1])", "ordered rectangle")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];1.5)", "literal integer quartile")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];5)", "literal integer quartile")]
@@ -177,6 +180,53 @@ public sealed class SpreadsheetAggregateTests
         Assert.Equal("INDEX({0},2,1)", formula.Value);
         Assert.Null(formula.Attribute("t"));
         await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Theory]
+    [InlineData(16, "[.$F$1]", "$F$1", "ap", "$F$1", false)]
+    [InlineData(18, "[.$F$1]", "$F$1", "ap", "$F$1", false)]
+    [InlineData(19, "[.$F$1]+0", "$F$1+0", "aqe", "$F$1", true)]
+    [InlineData(16, "1.25", "1.25", "ap", null, false)]
+    [InlineData(18, "0", "0", "ap", null, false)]
+    [InlineData(19, "4", "4", "aqe", null, false)]
+    [InlineData(18, "NA()", "NA()", "ap", null, false)]
+    public async Task SavedQuantilesPreserveTheirOwnOrdinalAndErrorRules(int code, string authored, string selector,
+        string prefix, string? guardedCell, bool addZero)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            $"of:=COM.MICROSOFT.AGGREGATE({code};6;[#REF!];{authored})", "float", "61"), "");
+        using var target = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetFilterTests.S;
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(zip).Single().Elements(ns + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        const string referenceError = "INDEX({0},2,1)";
+        const string firstBranch = "IF(IFERROR(ISTEXT(_xlfn.BASE(2^53,2)),FALSE()),";
+        Assert.StartsWith(guardedCell is null ? firstBranch : $"IF(ISREF({guardedCell}),{firstBranch}", formula.Value);
+        Assert.Contains($"_xlfn.AGGREGATE({code},6,{referenceError},{selector})", formula.Value);
+        var value = $"_xlpm.{prefix}k";
+        var expectedError = code == 16 ? referenceError : value;
+        Assert.Contains($"IF(ISERROR({value}),{expectedError},", formula.Value);
+        var invalid = code switch
+        {
+            16 => $"OR({value}<0,SIGN(STANDARDIZE({value},1,1))>0)",
+            18 => $"OR({value}<=0,SIGN(STANDARDIZE({value},1,1))>=0)",
+            _ => "OR(_xlpm.aqeordinalwhole<1,_xlpm.aqeordinalwhole>3)"
+        };
+        Assert.Contains($"IF({invalid},#VALUE!,{referenceError})", formula.Value);
+        if (addZero) { Assert.Contains("_xlpm.aqearg*1)+0,IF(ISERROR(", formula.Value); }
+        Assert.DoesNotContain("ROWS(", formula.Value);
+        await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Fact]
+    public async Task SavedQuantilesRequireTheSelectorCellOnTheFormulaWorksheet()
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            "of:=COM.MICROSOFT.AGGREGATE(18;6;[#REF!];[Other.F1])", "float", "61"), "", "Other");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Contains("saved sample requires a direct same-sheet selector", error.Message);
     }
 
     [Fact]

@@ -35,18 +35,22 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private string? InclusiveQuartileSelectorCell((int Start, int End) argument, out string? addZeroCell)
+    private string? AggregateQuantileSelectorCell((int Start, int End) argument, bool allowAddZero, out string? addZeroCell)
     {
         addZeroCell = null;
         var (start, end) = Unwrap(argument);
         Token cell;
         if (IsLiveAuthoredCell((start, end))) { cell = tokens[start]; }
-        else if (TryAggregateQuantileAddZeroCell(start, end, out cell)) { addZeroCell = cell.Text; }
+        else if (allowAddZero && TryAggregateQuantileAddZeroCell(start, end, out cell)) { addZeroCell = cell.Text; }
         else { return null; }
 
         return cell is { ExplicitRange: false, Area: { } area }
             && string.Equals(area.First.Sheet ?? context.Sheet, context.Sheet, StringComparison.OrdinalIgnoreCase) ? cell.Text : null;
     }
+
+    private bool IsSavedAggregateQuantileConstant((int Start, int End) argument)
+        => TrySignedNumericLiteral(argument, out _)
+            || argument.End == argument.Start + 2 && tokens[argument.Start].Text == "NA(" && tokens[argument.Start + 1].Text == ")";
 
     private bool IsAggregateQuantileBlankChoice(MappedCall call)
     {
@@ -71,16 +75,21 @@ internal sealed partial class OpenFormula
             && string.Equals(tokens[condition + 1].Text, reference.Text, StringComparison.OrdinalIgnoreCase);
     }
 
-    private string CompileAggregatePercentile(string code, bool exclusive, string reference, string selector)
+    private string CompileAggregatePercentile(string code, bool exclusive, string? reference, string selector, string? selectorCell)
     {
         const string prefix = "_xlpm.ap";
-        var numeric = AggregateNumericEligibility(reference);
-        var sample = AggregateNumericValues(reference, "#VALUE!");
         var operand = new LetScope(prefix, nested: false);
         var percentile = BindAggregateQuantileSelector(operand, selector, addZeroCell: null);
         var boundary = exclusive ? "=" : "";
         var invalid = $"OR({percentile}<{boundary}0,SIGN(STANDARDIZE({percentile},1,1))>{boundary}0)";
+        if (reference is null)
+        {
+            var checkedOrdinal = $"IF({invalid},#VALUE!,{AggregateReferenceError})";
+            return RenderSavedAggregateQuantile(code, selector, selectorCell, operand, percentile, checkedOrdinal, exclusive);
+        }
 
+        var numeric = AggregateNumericEligibility(reference);
+        var sample = AggregateNumericValues(reference, "#VALUE!");
         var extent = new LetScope(prefix, nested: false);
         var size = extent.Bind("size", $"ROWS({reference})*COLUMNS({reference})");
         var countScope = new LetScope(prefix, nested: false);
@@ -125,12 +134,8 @@ internal sealed partial class OpenFormula
         var invalid = exclusive ? $"OR({quartile}<1,{quartile}>3)" : $"OR(SIGN({value})<0,{quartile}>4)";
         if (reference is null)
         {
-            // Calc reloads the deleted sample as a value error. A coerced but
-            // invalid ordinal still takes precedence over that saved error.
-            var calc = $"_xlfn.AGGREGATE({code},6,{AggregateReferenceError},{selector})";
             var checkedOrdinal = FinishAggregateScope(rounded, $"IF({invalid},#VALUE!,{AggregateReferenceError})");
-            var saved = FinishAggregateScope(operand, $"IF(ISERROR({value}),{AggregateReferenceError},{checkedOrdinal})");
-            return RenderAggregateArray(calc, saved);
+            return RenderSavedAggregateQuantile(code, selector, selectorCell, operand, value, checkedOrdinal, exclusive);
         }
 
         var sample = AggregateNumericValues(reference, "#VALUE!");
@@ -179,6 +184,17 @@ internal sealed partial class OpenFormula
 
     private static string AggregateExclusiveRankOutside(string rank, string count)
         => $"OR(SIGN(STANDARDIZE({rank},1,1))<0,SIGN(STANDARDIZE({rank},{count},1))>0)";
+
+    private string RenderSavedAggregateQuantile(string code, string selector, string? selectorCell, LetScope operand,
+        string value, string checkedOrdinal, bool exclusive)
+    {
+        // A numeric ordinal can still be invalid. An exclusive function also
+        // propagates selector errors before the permanently broken sample.
+        var calc = $"_xlfn.AGGREGATE({code},6,{AggregateReferenceError},{selector})";
+        var selectorError = exclusive ? value : AggregateReferenceError;
+        var excel = FinishAggregateScope(operand, $"IF(ISERROR({value}),{selectorError},{checkedOrdinal})");
+        return RenderAggregateArray(calc, excel, selectorCell);
+    }
 
     private string RenderLiveAggregateQuantile(string code, string reference, string selector, string excel, string? selectorCell)
     {

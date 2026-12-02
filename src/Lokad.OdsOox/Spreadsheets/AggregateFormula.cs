@@ -45,7 +45,7 @@ internal sealed partial class OpenFormula
             { quartile = (int)selected; }
             else
             {
-                inclusiveQuartileCell = InclusiveQuartileSelectorCell(call.Arguments[3], out selectorAddZeroCell);
+                inclusiveQuartileCell = AggregateQuantileSelectorCell(call.Arguments[3], allowAddZero: true, out selectorAddZeroCell);
                 if (inclusiveQuartileCell is null)
                 { return UnsupportedReference("AGGREGATE QUARTILE.INC requires a literal integer quartile from 0 to 4 or a qualified quartile cell selector on the formula worksheet."); }
             }
@@ -67,11 +67,24 @@ internal sealed partial class OpenFormula
         }
 
         var (start, end) = Unwrap(call.Arguments[2]);
-        if (function == 17 && IsSavedReferenceError((start, end)) && tokens[start].AuthoredReference)
+        if ((quantile || function == 17) && IsSavedReferenceError((start, end)) && tokens[start].AuthoredReference)
         {
-            if (inclusiveQuartileCell is not { } savedSelectorCell) { return AggregateReferenceError; }
-            var selector = selectorAddZeroCell is null ? savedSelectorCell : savedSelectorCell + "+0";
-            return CompileAggregateLiveQuartile("17", exclusive: false, reference: null, selector, selectorAddZeroCell, selectorCell: null);
+            if (function == 17)
+            {
+                if (inclusiveQuartileCell is not { } savedSelectorCell) { return AggregateReferenceError; }
+                var selector = selectorAddZeroCell is null ? savedSelectorCell : savedSelectorCell + "+0";
+                return CompileAggregateLiveQuartile("17", exclusive: false, reference: null, selector, selectorAddZeroCell, selectorCell: null);
+            }
+
+            var argument = Unwrap(call.Arguments[3]);
+            var selectorCell = AggregateQuantileSelectorCell(argument, allowAddZero: function == 19, out var savedAddZeroCell);
+            if (selectorCell is null && !IsSavedAggregateQuantileConstant(argument))
+            { return UnsupportedReference("AGGREGATE with a saved sample requires a direct same-sheet selector, a numeric literal or NA. QUARTILE.EXC also accepts a same-sheet cell plus zero."); }
+            var savedSelector = Argument(argument);
+            var savedCode = Dimension((int)function);
+            return function == 19
+                ? CompileAggregateLiveQuartile(savedCode, exclusive: true, reference: null, savedSelector, savedAddZeroCell, selectorCell)
+                : CompileAggregatePercentile(savedCode, exclusive: function == 18, reference: null, savedSelector, selectorCell);
         }
 
         if (end != start + 1 || tokens[start] is not { ExplicitRange: true, Area: { } area }
@@ -100,7 +113,7 @@ internal sealed partial class OpenFormula
             var selector = Argument(call.Arguments[3]);
             return function == 19
                 ? CompileAggregateLiveQuartile(code, exclusive: true, reference, selector, selectorAddZeroCell, selectorCell: null)
-                : CompileAggregatePercentile(code, exclusive: function == 18, reference, selector);
+                : CompileAggregatePercentile(code, exclusive: function == 18, reference, selector, selectorCell: null);
         }
         if (function == 1)
         { return CompileAggregateAverage(reference); }
@@ -244,8 +257,13 @@ internal sealed partial class OpenFormula
         => $"IF({AggregateNumericEligibility(reference)},{reference}*1,{excluded})";
 
     private string RenderAggregateArray(string calc, string excel)
+        => RenderAggregateArray(calc, excel, savedSelectorCell: null);
+
+    private string RenderAggregateArray(string calc, string excel, string? savedSelectorCell)
     {
         var expression = $"IF({NativeBaseSupportsWideValues},{calc},{excel})";
+        if (savedSelectorCell is not null)
+        { expression = $"IF(ISREF({savedSelectorCell}),{expression},{AggregateReferenceError})"; }
         // Excel otherwise implicitly intersects the projected data argument.
         requiresSingleCellArray = true;
         CheckNesting(expression, "AGGREGATE");
