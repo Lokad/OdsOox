@@ -800,7 +800,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
                 || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine);
         var usesStyleIndents = definition is { UseStyleIndents: true }
-            && (ordinaryBody || ordinaryCell && definition.IndentOwnership == StyleIndentOwnership.NamedChild)
+            && (ordinaryBody || ordinaryCell
+                && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.AuthorsOnlyTopMargin))
             && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,

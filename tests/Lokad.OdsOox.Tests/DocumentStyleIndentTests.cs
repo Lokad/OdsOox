@@ -195,6 +195,7 @@ public sealed class DocumentStyleIndentTests
         await CheckAsync("""style:column-width="203pt" """, "center", "4060", false);
         await CheckAsync("""style:rel-column-width="1*" """, "center", "4080", false);
         await CheckAsync("""style:column-width="204pt" """, "left", "4080", true);
+        await CheckAsync("""style:column-width="204pt" """, "right", "4080", true);
 
         static async Task CheckAsync(string secondColumn, string alignment, string rightWidth, bool styleOwned)
         {
@@ -204,11 +205,16 @@ public sealed class DocumentStyleIndentTests
                   <table:table-column table:style-name="Second"/>
                   <table:table-row>
                     <table:table-cell><text:p text:style-name="Child">first</text:p></table:table-cell>
-                    <table:table-cell table:style-name="Padded"><text:p text:style-name="Deep">second</text:p></table:table-cell>
+                    <table:table-cell table:style-name="Padded">
+                      <text:p text:style-name="Deep">second</text:p>
+                      <text:p text:style-name="AutoTop">auto top</text:p>
+                      <text:p text:style-name="AutoDeep">auto deep</text:p>
+                    </table:table-cell>
                   </table:table-row>
                   <table:table-row>
                     <table:table-cell table:style-name="Fallback">
                       <text:p>fallback</text:p><text:p text:style-name="Child">overlap</text:p>
+                      <text:p text:style-name="AutoTop">auto overlap</text:p>
                     </table:table-cell>
                     <table:table-cell><text:p>plain</text:p></table:table-cell>
                   </table:table-row>
@@ -230,7 +236,10 @@ public sealed class DocumentStyleIndentTests
                 <style:style style:name="Fallback" style:family="table-cell">
                   <style:paragraph-properties fo:margin-left="7pt" fo:margin-right="9pt" fo:text-indent="-4pt"/>
                 </style:style>
-                """;
+                <style:style style:name="AutoDeep" style:family="paragraph" style:parent-style-name="Child">
+                  <style:paragraph-properties fo:margin-top="5pt"/>
+                </style:style>
+                """ + Auto("AutoTop", """fo:margin-top="5pt" """);
             var named = Parent + Auto("Child", "") + """
                 <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Child">
                   <style:paragraph-properties fo:margin-right="30pt"/>
@@ -245,15 +254,21 @@ public sealed class DocumentStyleIndentTests
             var margins = second.Parent?.Element(W + "tcPr")?.Element(W + "tcMar");
             Assert.Equal("220", (string?)margins?.Element(W + "left")?.Attribute(W + "w"));
             Assert.Equal("340", (string?)margins?.Element(W + "right")?.Attribute(W + "w"));
-            foreach (var (label, style) in new[] { ("first", "Child"), ("second", "Deep") })
+            foreach (var (label, style) in new[] { ("first", "Child"), ("second", "Deep"), ("auto top", "AutoTop") })
             {
                 var paragraph = Paragraph(doc, label);
                 Assert.Equal(Id(FindStyle(styles, style)), Binding(paragraph));
                 AssertIndent(paragraph, styleOwned ? null : "360", styleOwned ? null : "600", styleOwned ? null : "240", null);
             }
             AssertIndent(FindStyle(styles, "Deep"), null, "600", null, null);
+            var autoTop = FindStyle(styles, "AutoTop");
+            Assert.Equal(Id(FindStyle(styles, "Parent")), (string?)autoTop.Element(W + "basedOn")?.Attribute(W + "val"));
+            Assert.Equal("100", (string?)autoTop.Descendants(W + "spacing").Single().Attribute(W + "before"));
+            AssertIndent(autoTop, null, null, null, null);
             AssertIndent(Paragraph(doc, "fallback"), "140", "180", null, "80");
             AssertIndent(Paragraph(doc, "overlap"), "360", "600", "240", null);
+            AssertIndent(Paragraph(doc, "auto overlap"), "360", "600", "240", null);
+            AssertIndent(Paragraph(doc, "auto deep"), "360", "600", "240", null);
         }
     }
 
