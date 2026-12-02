@@ -126,9 +126,9 @@ and both Serbian scripts in BA. Month and weekday names, grouping, separators an
 vary by editor and region.
 
 Omitted decimal precision uses native General and can display differently from the source
-editor. In en-US worksheet pictures, an explicit fixed-precision decimal, USD or percentage
-format can use parentheses and optional red for negatives when one `value()>=0` map selects
-the matching plain picture for zero and positives. The existing cell font stays editable.
+editor. Fixed-precision worksheet decimals and percentages in en-US and en-GB, and USD in
+en-US, support parentheses and optional red for negatives. One `value()>=0` map selects the
+matching plain picture for zero and positives. The cell font stays independently editable.
 Other conditional or colored number styles, unmapped locales, automatic ordering and implicit
 currency symbols require diagnosed fallback. Limits are 30 digit or
 decimal positions, seven fractional second digits, 255 characters per code and 200 distinct

@@ -113,6 +113,15 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NonnegativeMapKeepsEditableSignSectionsAndIndependentCellFont(string family, string prefix, string suffix,
         bool red, string expected) => AssertEditableSignSections(family, prefix, DecimalSignField, suffix, suffix + ClosingSignText, "en", "US", red, expected);
 
+    [Fact]
+    public Task BritishDecimalSignSectionsKeepFixedPrecisionAndFont() =>
+        AssertEditableSignSections("number", "", DecimalSignField, "", ClosingSignText, "en", "GB", false, "[$-809]0.00;\\(0.00\\)");
+
+    [Fact]
+    public Task BritishGroupedPercentageSignSectionsKeepGroupingAndScale() =>
+        AssertEditableSignSections("percentage", "", "<number:number number:decimal-places=\"3\" number:grouping=\"true\"/>",
+            "<number:text>%</number:text>", "<number:text>%)</number:text>", "en", "GB", true, "[$-809]#,##0.000%;[RED]\\(#,##0.000%\\)");
+
     [Theory]
     [InlineData(MixedFractionSignField, true, "[$-409]# ??/??;[RED]\\(# ??/??\\)")]
     [InlineData(MixedFractionSignField, false, "[$-409]# ??/??;\\(# ??/??\\)")]
@@ -255,8 +264,8 @@ public sealed class SpreadsheetNumberFormatTests
         AssertSignFallback(("en", "GB", MixedFractionSignField), ("fr", "FR", MixedFractionSignField), "[$-809]\"(\"# ??/??\")\"");
 
     [Fact]
-    public Task BritishDecimalSignSectionsContinueToRequireLossPermission() =>
-        AssertSignFallback(("en", "GB", DecimalSignField), ("en", "GB", DecimalSignField), "[$-809]\"(\"0.00\")\"");
+    public Task FrenchDecimalSignSectionsRequireLossPermission() =>
+        AssertSignFallback(("fr", "FR", DecimalSignField), ("fr", "FR", DecimalSignField), "[$-40C]\"(\"0.00\")\"");
 
     [Fact]
     public Task MatchingFractionSignMapsRequireTheSameFractionPicture() =>

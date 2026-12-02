@@ -64,8 +64,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
-        var signProfile = !chart && kind is (NumberFormatKind.Number or NumberFormatKind.Currency or NumberFormatKind.Percentage)
-            && (locale == UsEnglishLocale || kind == NumberFormatKind.Number && locale is (BritishEnglishLocale or FrenchLocale))
+        var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
+        var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+            || locale == UsEnglishLocale && kind == NumberFormatKind.Currency
+            || locale == FrenchLocale && kind == NumberFormatKind.Number)
             && selection.Name is null && digits == DigitSystem.Western;
         string? volatileDiagnostic = null;
         if (signProfile && xml.Reader.GetAttribute("volatile", Style) == "true"
@@ -232,7 +234,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             CheckFieldAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
                             var ordinary = code;
                             code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
-                            if (signProfile && locale == UsEnglishLocale && decimals >= 0 && minimumDecimals == decimals && minimumIntegers > 0
+                            if (signProfile && englishSignLocale && decimals >= 0 && minimumDecimals == decimals && minimumIntegers > 0
                                 && replacement is null && displayScale is null && code == ordinary)
                             { signMask = code; }
                         }
