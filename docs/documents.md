@@ -748,55 +748,48 @@ requires loss permission and Word uses its application preference.
 
 ### Headers and footers
 
-Native headers and footers retain ordinary/left/first variants and local links
-and images. Missing variants use the ordinary story. Absent or disabled stories
-clear inheritance, with disabled content preserved in unused parts. First-page
-activation follows master changes. Continuous column sections inherit prior
-stories. Paragraphs, lists, tables, pictures, headings and navigation use
-declaring-part styles and separate heading counters.
+Headers and footers keep ordinary, left and first variants with local links and images.
+Missing variants use the ordinary story. Absent and disabled stories clear inheritance.
+Unused parts retain disabled content. Master changes control first-page activation.
+Continuous column sections inherit prior stories. Paragraphs, lists, tables, pictures,
+headings and navigation keep declaring-part styles and separate heading counters.
 
-Fixed and minimum story heights, body gaps, indents and dynamic spacing use
-native margins, borderless tables and one-twip carriers. Extents must leave
-positive content and body height. Nonzero outer margins, borders, backgrounds,
-padding, page or column controls, notes and variable updates in stories require
-loss permission. Automatic next-master changes to different stories are unsupported.
+Native margins, borderless tables and one-twip carriers preserve fixed and minimum heights,
+body gaps, indents and dynamic spacing. Story and body content need positive height.
+Nonzero outer margins, borders, backgrounds, padding, page or column controls, notes and
+variable updates require loss permission. Automatic next-master changes to different stories
+are unsupported.
 
 ### Footnotes and endnotes
 
-Body notes keep editable references and cross-story links, separate parts,
-custom marks, supported number formats and starts, continuous numbering and
-footnote page restarts. Defaults start at one, with decimal footnotes at the
-page bottom and lower-Roman endnotes at the document end. Repeats get distinct
-IDs and bodies. Custom marks leave the counter unchanged.
+Body notes keep editable references, cross-story links, separate parts, custom marks,
+supported number formats and starts, continuous numbering and footnote page restarts.
+Defaults count from one, with decimal footnotes at the page bottom and lower-Roman endnotes
+at the document end. Each repeat gets its own ID and body. Custom marks leave counters unchanged.
 
-`text:citation-body-style-name` styles the body reference and
-`text:citation-style-name` styles the note mark. Existing paragraphs keep
-inherited styles. The unmapped `text:default-style-name` governs new notes.
-Files with a LibreOffice `meta:generator` use a zero-based start offset.
-Page restarts begin at one. Other inputs use the declared first number.
+`text:citation-body-style-name` styles the body reference and `text:citation-style-name` styles
+the note mark. Existing paragraphs keep inherited styles. The unmapped `text:default-style-name`
+governs new notes. A LibreOffice `meta:generator` selects a zero-based start offset. Other inputs
+use the declared first number. Page restarts begin at one.
 
-`NoGapAfterNoteNumber=true` uses native spacing. A visible automatic hanging
-number gap requires loss permission and retains the note, indent and authored
-whitespace. Writer's `FootnoteInColumnToPageEnd` places footnotes
-across single-column pages with multicolumn sections. This uses Word mode 15
-and one note column per section. Multicolumn pages, positive hyphenation
-zones, disabled external leading or enabled page-start spacing require
-loss permission with this policy.
+`NoGapAfterNoteNumber=true` uses native spacing. Lossy conversion omits a visible automatic
+hanging number gap and keeps the note, indent and authored whitespace. `FootnoteInColumnToPageEnd`
+uses Word mode 15 and one note column per section on single-column pages with multicolumn
+sections. Multicolumn pages, positive hyphenation zones, disabled external leading and enabled
+page-start spacing need loss permission with this policy.
 
-Section/chapter configurations, note masters, affixes, synchronized letters
-and continuation notices require loss permission, as do nested notes or
-notes in headers and footers. Inline pictures survive. With loss permission,
-floating pictures become inline. Fixed-size, opaque solid rectangles at the inline
-baseline retain their paint and size as SVG pictures when they have no label,
-stroke, shadow or transform. Other shapes, groups and text frames keep ordinary
-label text with loss permission.
+Section/chapter configurations, note masters, affixes, synchronized letters, continuation
+notices, nested notes and notes in headers and footers require loss permission. Inline pictures
+survive. Floating pictures become inline with loss permission. Unlabeled fixed-size opaque
+solid rectangles at the inline baseline retain paint and size as SVG pictures when stroke,
+shadow and transform are absent. Other shapes, groups and text frames keep ordinary label
+text with loss permission.
 
-Complete page-layout separators preserve solid or disabled paint, RGB,
-thickness, alignment, spacing and 0–100% body-relative width in 0.1% steps.
-The first selected body layout chooses the rule for ordinary and continued
-notes, even with no notes yet. Conflicting layouts, patterns, incomplete
-declarations and unsupported percentages require loss permission.
-Zero maximum footnote-area height is unbounded. Finite caps are unsupported.
+Complete page-layout separators preserve solid or disabled paint, RGB, thickness, alignment,
+spacing and 0–100% body-relative width in 0.1% steps. The first selected body layout supplies
+the rule for ordinary and continued notes, including documents with no notes yet. Conflicting
+layouts, patterns, incomplete declarations and unsupported percentages require loss permission.
+Zero maximum footnote-area height means unbounded. Finite caps are unsupported.
 
 ## Comments
 
