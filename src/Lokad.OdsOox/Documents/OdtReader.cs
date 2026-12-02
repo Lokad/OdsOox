@@ -640,10 +640,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         var bodyCellGeometry = considerWrapOnObjectPosition == true && cellDepth == 0 && !stylesDocument && !textBoxStory && !commentBody
             && noteBody is null && !layouts.MultipleColumns;
-        var width = bodyCellGeometry || !textBoxStory && (contentNeeds.TextBoxes || storyNeeds.TextBoxes) && !layouts.MultipleColumns
-            ? ContainerWidth() : 0;
-        var rowRevisions = IsMainStoryTable && !stylesDocument && !commentBody && noteBody is null ? Revisions : null;
-        var table = new OdtTableReader(tables, stylesDocument, width, rowRevisions,
+        var drawingCellGeometry = bodyCellGeometry
+            || !textBoxStory && (contentNeeds.TextBoxes || storyNeeds.TextBoxes) && !layouts.MultipleColumns;
+        var ordinaryBodyTable = IsMainStoryTable && !stylesDocument && !commentBody && noteBody is null;
+        var namedIndentGeometry = ordinaryBodyTable && !layouts.MultipleColumns;
+        var width = drawingCellGeometry || namedIndentGeometry ? ContainerWidth() : 0;
+        var rowRevisions = ordinaryBodyTable ? Revisions : null;
+        var table = new OdtTableReader(tables, stylesDocument, drawingCellGeometry ? width : 0, namedIndentGeometry ? width : 0, rowRevisions,
             hasUnqualifiedRowHeightPolicy ? null : rowHeightIncludesBorders, budget, context);
         await table.WriteAsync(xml, writer, WriteCellAsync, WriteEmptyTableCellAsync, suppressIdentities).ConfigureAwait(false);
         hasUnqualifiedRowHeightPolicy |= table.HasUnqualifiedRowHeightPolicy;

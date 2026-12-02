@@ -5,7 +5,7 @@ namespace Lokad.OdsOox;
 
 internal readonly record struct TableCellLayout(bool VerticallyAligned, bool SupportsNamedIndents, long Width, long Height);
 
-internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, int availableWidth,
+internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, int availableWidth, int namedIndentBodyWidth,
     DocumentRevisions? revisions, bool? rowHeightIncludesBorders,
     IMemoryBudget budget, ConversionContext context)
 {
@@ -68,9 +68,12 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     {
                         if (columns.Count == 0) { context.Invalid("A text table must declare its columns."); }
                         widths = Widths(format);
+                        var tableInset = format.LeftMargin.GetValueOrDefault();
                         namedIndentGrid = format.Width is > 0 && format.PercentWidth is null
                             && (columns.Count == 1 && widths[0] == format.Width && format.Alignment is "left" or "center"
-                                || columns.Count > 1 && format.Alignment == "center"
+                                || columns.Count > 1 && (format.Alignment == "center"
+                                    || format.Alignment == "left" && tableInset >= 0
+                                        && format.Width.Value + (long)tableInset <= namedIndentBodyWidth)
                                     && columns.All(column => column.Format is { Width: > 0, RelativeColumn: null })
                                     && widths.Sum(width => (long)width.GetValueOrDefault()) == format.Width);
                         if (availableWidth > 0)
