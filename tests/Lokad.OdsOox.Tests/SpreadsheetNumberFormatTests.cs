@@ -75,6 +75,8 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     private const string DecimalSignField = "<number:number number:decimal-places=\"2\"/>";
+    private const string ClosingSignText = "<number:text>)</number:text>";
+    private const string FeetSignText = "<number:text> ft</number:text>";
     private const string MixedFractionSignField = """
         <number:fraction number:min-integer-digits="0" number:min-numerator-digits="2" number:min-denominator-digits="2"
             number:max-denominator-value="99" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
@@ -94,7 +96,7 @@ public sealed class SpreadsheetNumberFormatTests
         "[$$-409]0.00;[RED]\\([$$-409]0.00\\)")]
     [InlineData("percentage", "", "<number:text>%</number:text>", true, "[$-409]0.00%;[RED]\\(0.00%\\)")]
     public Task NonnegativeMapKeepsEditableSignSectionsAndIndependentCellFont(string family, string prefix, string suffix,
-        bool red, string expected) => AssertEditableSignSections(family, prefix, DecimalSignField, suffix, "en", "US", red, expected);
+        bool red, string expected) => AssertEditableSignSections(family, prefix, DecimalSignField, suffix, suffix + ClosingSignText, "en", "US", red, expected);
 
     [Theory]
     [InlineData(MixedFractionSignField, true, "[$-409]# ??/??;[RED]\\(# ??/??\\)")]
@@ -102,7 +104,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(ImproperFractionSignField, true, "[$-409]??/??;[RED]\\(??/??\\)")]
     [InlineData(FixedFractionSignField, true, "[$-409]# ?/16;[RED]\\(# ?/16\\)")]
     public Task NonnegativeMapKeepsEditableFractionSignSections(string field, bool red, string expected) =>
-        AssertEditableSignSections("number", "", field, "", "en", "US", red, expected);
+        AssertEditableSignSections("number", "", field, "", ClosingSignText, "en", "US", red, expected);
 
     [Theory]
     [InlineData("en", "GB", MixedFractionSignField, true, "[$-809]# ??/??;[RED]\\(# ??/??\\)")]
@@ -112,23 +114,32 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("fr", "FR", ImproperFractionSignField, true, "[$-40C]??/??;[RED]\\(??/??\\)")]
     [InlineData("fr", "FR", FixedFractionSignField, true, "[$-40C]# ?/16;[RED]\\(# ?/16\\)")]
     public Task LocalizedFractionSignSectionsKeepTheirExplicitLocale(string language, string country, string field, bool red, string expected) =>
-        AssertEditableSignSections("number", "", field, "", language, country, red, expected);
+        AssertEditableSignSections("number", "", field, "", ClosingSignText, language, country, red, expected);
 
-    private static async Task AssertEditableSignSections(string family, string prefix, string field, string suffix, string language, string country,
+    [Theory]
+    [InlineData("en", "GB", FeetSignText, "<number:text> ft)</number:text>", true, "[$-809]# ??/??\" ft\";[RED]\\(# ??/??\" ft)\"")]
+    [InlineData("fr", "FR", "<number:text> </number:text><number:text>ft</number:text>",
+        "<number:text> f</number:text><number:text>t</number:text>" + ClosingSignText, false, "[$-40C]# ??/??\" ft\";\\(# ??/??\" ft)\"")]
+    public Task LocalizedFractionSignSectionsKeepOrderedFeetSuffix(string language, string country, string positiveTail, string negativeTail,
+        bool red, string expected) =>
+        AssertEditableSignSections("number", "", MixedFractionSignField, positiveTail, negativeTail, language, country, red, expected);
+
+    private static async Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
+        string language, string country,
         bool red, string expected)
     {
         var color = red ? "<style:text-properties fo:color=\"#FF0000\"/>" : "";
         var named = $"""
             <office:styles>
               <number:{family}-style style:name="Nonnegative" style:volatile="true" number:language="{language}" number:country="{country}">
-                {prefix}{field}{suffix}
+                {prefix}{field}{positiveTail}
               </number:{family}-style>
             </office:styles>
             """;
         var automatic = $"""
             <office:automatic-styles>
               <number:{family}-style style:name="Negative" number:language="{language}" number:country="{country}">
-                {color}<number:text>(</number:text>{prefix}{field}{suffix}<number:text>)</number:text>
+                {color}<number:text>(</number:text>{prefix}{field}{negativeTail}
                 <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
               </number:{family}-style>
               <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Negative">
@@ -212,6 +223,21 @@ public sealed class SpreadsheetNumberFormatTests
     [Fact]
     public Task MatchingFractionSignMapsRequireTheSameFractionPicture() =>
         AssertSignFallback(("en", "US", MixedFractionSignField), ("en", "US", ImproperFractionSignField), "[$-409]\"(\"# ??/??\")\"");
+
+    [Fact]
+    public Task FractionSignMapsRequireMatchingLiteralSuffixes() =>
+        AssertSignFallback(("en", "GB", MixedFractionSignField + FeetSignText), ("en", "GB", MixedFractionSignField),
+            "[$-809]\"(\"# ??/??\" ft\"\")\"");
+
+    [Fact]
+    public Task ReorderedFractionLiteralPiecesRequireLossPermission() =>
+        AssertSignFallback(("fr", "FR", MixedFractionSignField + "<number:text> t</number:text><number:text>f</number:text>"),
+            ("fr", "FR", MixedFractionSignField + FeetSignText), "[$-40C]\"(\"# ??/??\" t\"\"f\"\")\"");
+
+    [Fact]
+    public Task LocalizedFractionSuffixDoesNotAdmitADifferentNegativeMask() =>
+        AssertSignFallback(("fr", "FR", ImproperFractionSignField + FeetSignText),
+            ("fr", "FR", MixedFractionSignField + FeetSignText), "[$-40C]\"(\"??/??\" ft\"\")\"");
 
     private static async Task AssertSignFallback((string Language, string Country, string Field) negative,
         (string Language, string Country, string Field) nonnegative, string expected)

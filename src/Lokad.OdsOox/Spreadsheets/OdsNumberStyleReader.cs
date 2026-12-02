@@ -489,11 +489,28 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 _ => null
             };
             if (body is null) { return null; }
-            if (signMaps == 0 && signColors == 0 && mainCode == body)
-            { return new(signMask, locale, null, false, context.Part, volatileDiagnostic); }
-            if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && mainCode == "\"(\"" + body + "\")\"")
-            { return new(signMask, locale, nonnegativeStyle, signColors == 1, context.Part, null); }
+            var feetSuffix = locale is (BritishEnglishLocale or FrenchLocale) && signMask == "# ??/??" &&
+                (signMaps == 0 ? MatchesFractionLiteralTail(0, " ft")
+                    : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, " ft)"));
+            var mask = feetSuffix ? signMask + "\" ft\"" : signMask;
+            if (signMaps == 0 && signColors == 0 && (mainCode == body || feetSuffix))
+            { return new(mask, locale, null, false, context.Part, volatileDiagnostic, null); }
+            if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || feetSuffix))
+            { return new(mask, locale, nonnegativeStyle, signColors == 1, context.Part, null, feetSuffix ? signMask + "\" ft)\"" : null); }
             return null;
+
+            bool MatchesFractionLiteralTail(int fieldIndex, ReadOnlySpan<char> expected)
+            {
+                if (tokens.Count <= fieldIndex + 1 || tokens[fieldIndex].Code != signMask) { return false; }
+                for (var index = fieldIndex + 1; index < tokens.Count; index++)
+                {
+                    var literal = tokens[index].Code.AsSpan();
+                    if (literal.Length < 2 || literal[0] != '"' || literal[^1] != '"'
+                        || !expected.StartsWith(literal[1..^1], StringComparison.Ordinal)) { return false; }
+                    expected = expected[(literal.Length - 2)..];
+                }
+                return expected.IsEmpty;
+            }
         }
 
         string FormatCode(string localePrefix) => zeroCode is null ? localePrefix + mainCode

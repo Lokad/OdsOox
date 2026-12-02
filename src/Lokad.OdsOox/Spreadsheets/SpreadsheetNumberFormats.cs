@@ -7,7 +7,8 @@ internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, 
 internal readonly record struct NumberFormatPicture(string StandardCode, string? ExtendedCode);
 internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra, NumberSignStyle? Sign);
 
-internal sealed record NumberSignStyle(string Mask, string LocaleId, string? NonnegativeStyle, bool Red, string Part, string? VolatileDiagnostic)
+internal sealed record NumberSignStyle(string Mask, string LocaleId, string? NonnegativeStyle, bool Red, string Part, string? VolatileDiagnostic,
+    string? NegativeBody)
 {
     public string? Composite { get; set; }
     public NumberSignStyle? VolatilePartner { get; set; }
@@ -43,7 +44,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     {
         if (frozen) { context.Invalid("Number styles must precede the spreadsheet body."); }
         Admit(checked(key.Name.Length + PictureCharacters(picture) + (sign?.Mask.Length ?? 0)
-            + (sign?.NonnegativeStyle?.Length ?? 0) + (sign?.VolatileDiagnostic?.Length ?? 0)));
+            + (sign?.NonnegativeStyle?.Length ?? 0) + (sign?.VolatileDiagnostic?.Length ?? 0) + (sign?.NegativeBody?.Length ?? 0)));
         if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra, sign))) { context.Invalid("A number-style name is duplicated in its scope."); }
         hasSignMappingsOrVolatileStyles |= sign?.NonnegativeStyle is not null || sign?.VolatileDiagnostic is not null;
     }
@@ -63,7 +64,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var locale = unit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
             var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask;
             var color = sign.Red ? "[RED]" : "";
-            var composite = $"{locale}{body};{color}\\({unit}{body}\\)";
+            var composite = sign.NegativeBody is { } negativeBody ? $"{locale}{body};{color}\\({unit}{negativeBody}"
+                : $"{locale}{body};{color}\\({unit}{body}\\)";
             if (composite.Length > 255) { continue; }
             Admit(composite.Length);
             sign.Composite = composite;

@@ -150,8 +150,10 @@ independent. Missing `min-integer-digits` selects an improper fraction. Explicit
 an optional whole part. Fraction fallbacks require loss permission.
 
 The same sign-section rule supports `# ??/??`, `??/??` and `# ?/16` in en-US, en-GB and
-fr-FR when both branches use the same picture and locale. The fixed picture uses standard
-fraction attributes. Grouped and literal-suffix fraction sign sections require loss permission.
+fr-FR when both branches use the same picture and locale. The en-GB and fr-FR `# ??/??`
+picture also supports the literal ` ft` after the fraction in both branches. Grouped
+sign sections and other fraction sign suffixes require loss permission. The fixed picture uses
+standard fraction attributes.
 With Calc's maximum numerator width extension on a fixed fraction, lossy conversion keeps
 the single-section fallback.
 
