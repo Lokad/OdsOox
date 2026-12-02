@@ -805,12 +805,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && (ordinaryBody || namedLine.Rule == WordLineSpacingRule.Exact)
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
                     && (ordinaryBody || namedLineTextBox?.Mode == TextBoxLineInheritance.Floating)
-                || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine
+                || namedLine.Rule != WordLineSpacingRule.AtLeast
+                    && definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine
                     && (ordinaryBody || definition.AuthorsPairedMarginsWithContextualReset)
                 || ordinaryBody && namedLine is { Value: 240, Rule: WordLineSpacingRule.Auto }
                     && styles.InheritsWriterStandardSingleSpacing(definition) && nativeBase.LineSpacing == namedLine
                 || ordinaryBody && namedLine is { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false }
-                    && definition is { Key.Scope: TextStyleScope.Named } && definition.Patch.Paragraph.LineSpacing == namedLine
+                    && definition is { Key.Scope: TextStyleScope.Named }
+                    && (definition.Patch.Paragraph.LineSpacing == namedLine
+                        || definition.InheritsNamedLine && nativeBase.LineSpacing == namedLine)
                     && markFont is null && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
                     && TextStyles.SupportsNamedLineGeometry(format));
         var usesStyleIndents = definition is { UseStyleIndents: true }

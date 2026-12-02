@@ -532,7 +532,7 @@ internal sealed class TextStyles : IDisposable
             try { borders.Validate(context); }
             finally { context.Part = part; }
         }
-        var useNamedFixedLine = hasMasterStyles && SupportsNamedLineGeometry(Default);
+        var useNamedLineGraph = hasMasterStyles && SupportsNamedLineGeometry(Default);
         foreach (var value in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value);
@@ -564,7 +564,12 @@ internal sealed class TextStyles : IDisposable
                     Paragraph: { Borders: null, Tabs: null, Direction: null or ParagraphDirection.LeftToRight,
                         AutomaticFirstLineIndent: not true, ContextualSpacing: not true, SnapToGrid: not true }
                 };
-            if (useNamedFixedLine && value.PlainNamedLineChild && value.HasNamedFixedLineChain)
+            if (useNamedLineGraph && value.PlainNamedLineChild
+                && (value.HasNamedFixedLineChain
+                    || value.Patch == WordStyleFormat.Empty
+                        && FindNamed(true, value.Parent) is
+                            { Patch.Paragraph.LineSpacing: { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false } }
+                        && SupportsNamedLineGeometry(ParagraphFormat(value))))
             {
                 // Style edits must also reach descendants applied after conversion.
                 value.InheritsNamedLine = true;

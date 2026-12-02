@@ -375,7 +375,9 @@ the parent's height on save.
 In eligible ordinary body paragraphs, a named style or its top-margin-only automatic child
 keeps fixed height, authored 50% to 100% spacing and values mapping above single spacing live.
 Directly applied named styles keep their authored minimum height editable in ordinary
-single-section body paragraphs without a line grid.
+single-section body paragraphs without a line grid. With a master-style group, a plain
+named child can inherit the minimum directly from its named parent. Authored overrides
+keep their own height.
 Automatic children with only top and bottom margins keep fixed height live. Adding
 `style:contextual-spacing="false"` also keeps above-single spacing live. With a master-style
 group, plain named descendants retain fixed height in ordinary body paragraphs and when applied

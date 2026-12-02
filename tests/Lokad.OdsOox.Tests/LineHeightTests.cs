@@ -84,6 +84,68 @@ public sealed class LineHeightTests
     }
 
     [Fact]
+    public async Task PlainNamedMinimumChildKeepsOneEditableEdgeOnlyInOrdinaryBody()
+    {
+        using var input = TextDocumentConversionTests.Package(
+            """
+            <text:p text:style-name="Child">inherits</text:p>
+            <text:p text:style-name="Equal">authored equal floor</text:p>
+            <text:p text:style-name="Grandchild">two named links</text:p>
+            """, "",
+            """
+            <office:styles>
+              <style:style style:name="Floor" style:family="paragraph">
+                <style:paragraph-properties style:line-height-at-least="24pt"/>
+              </style:style>
+              <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Floor"/>
+              <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Floor">
+                <style:paragraph-properties style:line-height-at-least="24pt"/>
+              </style:style>
+              <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+            </office:styles>
+            <office:automatic-styles>
+              <style:page-layout style:name="Layout">
+                <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in"/>
+              </style:page-layout>
+            </office:automatic-styles>
+            <office:master-styles>
+              <style:master-page style:name="Page" style:page-layout-name="Layout">
+                <style:header><text:p text:style-name="Child">header keeps its direct floor</text:p></style:header>
+              </style:master-page>
+            </office:master-styles>
+            """);
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var styles = Read(zip, "word/styles.xml");
+        var parent = FindStyle(styles, "Floor");
+        var child = FindStyle(styles, "Child");
+        Assert.Equal((string?)parent.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Null(Spacing(child));
+        AssertFloor(parent);
+        AssertFloor(FindStyle(styles, "Equal"));
+        AssertFloor(FindStyle(styles, "Grandchild"));
+
+        var body = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal((string?)child.Attribute(W + "styleId"),
+            (string?)body[0].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        Assert.Null(Spacing(body[0]));
+        Assert.Null(Spacing(body[1]));
+        AssertFloor(body[2]);
+        var header = Assert.Single(Read(zip, "word/header1.xml").Descendants(W + "p"),
+            paragraph => TextDocumentConversionTests.Text(paragraph) == "header keeps its direct floor");
+        AssertFloor(header);
+
+        static XElement? Spacing(XElement owner) => owner.Element(W + "pPr")?.Element(W + "spacing");
+        static void AssertFloor(XElement owner)
+        {
+            var spacing = Spacing(owner);
+            Assert.Equal("480", (string?)spacing?.Attribute(W + "line"));
+            Assert.Equal("atLeast", (string?)spacing?.Attribute(W + "lineRule"));
+        }
+    }
+
+    [Fact]
     public async Task TheFormer115PercentPaginationExclusionPreservesBothControls()
     {
         using var input = Package("fo:orphans=\"2\" fo:widows=\"2\"");
