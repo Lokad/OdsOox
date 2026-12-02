@@ -45,6 +45,11 @@ public sealed class SpreadsheetAggregateTests
     [InlineData("COM.MICROSOFT.AGGREGATE(1;6;[.D2:.D5])", "literal COUNT")]
     [InlineData("COM.MICROSOFT.AGGREGATE(12;5;[.D2:.D5])", "MEDIAN requires option 6")]
     [InlineData("ABS(COM.MICROSOFT.AGGREGATE(12;6;[.D2:.D5]))", "MEDIAN requires a complete")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(17;7;[.D2:.D5];2)", "QUARTILE.INC requires option 6")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];[.F1])", "literal integer quartile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];1.5)", "literal integer quartile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];5)", "literal integer quartile")]
+    [InlineData("1+COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];3)", "QUARTILE.INC requires a complete")]
     public async Task UnqualifiedReductionReportsItsLossAndRetainsItsCache(string formula, string diagnostic)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "61");
@@ -94,6 +99,37 @@ public sealed class SpreadsheetAggregateTests
         Assert.Contains("_xlpm.agxfirst,_xlfn.AGGREGATE(15,6,_xlpm.agxvalues,_xlpm.agxposition),"
             + "IF(MOD(_xlpm.agxcount,2),_xlpm.agxfirst,(_xlpm.agxfirst+_xlfn.AGGREGATE(15,6,_xlpm.agxvalues,_xlpm.agxposition+1))/2)",
             formula.Value);
+        await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task InclusiveQuartilesRetainTheirLiteralAndUseTheCorrectReduction(int quartile)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            $"of:=COM.MICROSOFT.AGGREGATE(17;6;[.$D$2:.$D$2];{quartile})", "float", "-7"), "");
+        using var target = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetFilterTests.S;
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        var formula = cell.Element(ns + "f") ?? throw new InvalidDataException("Expected a live quartile formula.");
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Equal("-7", cell.Element(ns + "v")?.Value);
+        const string data = "$D$2:$D$2";
+        Assert.Contains($"_xlfn.AGGREGATE(17,6,INDEX({data},1,1):INDEX({data},ROWS({data}),COLUMNS({data})),{quartile})", formula.Value);
+        Assert.Contains($"IF(_xlpm.aqtsize=1,IF(ISNUMBER({data})+ISLOGICAL({data}),{data}*1,#VALUE!),", formula.Value);
+        if (quartile == 2)
+        { Assert.Contains("IF(MOD(_xlpm.aqtcount,2),_xlpm.aqtfirst,(_xlpm.aqtfirst+", formula.Value); }
+        else
+        {
+            Assert.Contains($"_xlpm.aqtrank,(_xlpm.aqtcount-1)*{quartile}/4", formula.Value);
+            Assert.Contains("IF(_xlpm.aqtfrac=0,_xlpm.aqtfirst,_xlpm.aqtfirst+_xlpm.aqtfrac*STANDARDIZE(", formula.Value);
+        }
         await SpreadsheetFormulaTests.Validate(target);
     }
 

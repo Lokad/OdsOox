@@ -6,19 +6,30 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count < 3)
         { return UnsupportedReference("AGGREGATE requires a function code, an option and data."); }
-        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (2 or 3 or 4 or 5 or 9 or 12 or 14 or 15))
-        { return UnsupportedReference("AGGREGATE requires a literal COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), MEDIAN (12), LARGE (14), or SMALL (15) function code."); }
+        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (2 or 3 or 4 or 5 or 9 or 12 or 14 or 15 or 17))
+        { return UnsupportedReference("AGGREGATE requires a literal COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), MEDIAN (12), LARGE (14), SMALL (15), or QUARTILE.INC (17) function code."); }
         if (!TrySignedNumericLiteral(call.Arguments[1], out var option) || option is < 0 or > 7 || option != Math.Truncate(option))
         { return UnsupportedReference("AGGREGATE requires a literal integer option from 0 to 7."); }
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation())
         { return UnsupportedReference("AGGREGATE requires a scalar worksheet formula."); }
         var rank = function is 14 or 15;
+        int? quartile = null;
         if (rank)
         {
             if (option != 6 || call.Arguments.Count != 4)
             { return UnsupportedReference("AGGREGATE LARGE and SMALL require option 6 and one rank argument."); }
             if (call.Opening != 0 || !remaining.IsEmpty)
             { return UnsupportedReference("AGGREGATE LARGE and SMALL require a complete scalar worksheet formula."); }
+        }
+        else if (function == 17)
+        {
+            if (option != 6 || call.Arguments.Count != 4)
+            { return UnsupportedReference("AGGREGATE QUARTILE.INC requires option 6 and one quartile argument."); }
+            if (call.Opening != 0 || !remaining.IsEmpty)
+            { return UnsupportedReference("AGGREGATE QUARTILE.INC requires a complete scalar worksheet formula."); }
+            if (!TrySignedNumericLiteral(call.Arguments[3], out var selected) || selected is < 0 or > 4 || selected != Math.Truncate(selected))
+            { return UnsupportedReference("AGGREGATE QUARTILE.INC requires a literal integer quartile from 0 to 4."); }
+            quartile = (int)selected;
         }
         else if (call.Arguments.Count != 3)
         { return UnsupportedReference("AGGREGATE requires exactly one explicit same-sheet data rectangle."); }
@@ -56,7 +67,9 @@ internal sealed partial class OpenFormula
             return CompileAggregateRank(code, small: function == 15, reference, tokens[rankStart].Text);
         }
         if (reductionName is not null)
-        { return CompileAggregateReduction(code, reductionName, reference); }
+        { return CompileAggregateReduction(code, reductionName, reference, quartile: null); }
+        if (quartile is { } q)
+        { return CompileAggregateReduction(code, "QUARTILE.INC", reference, q); }
 
         var mode = Dimension((int)option);
         const string prefix = "_xlpm.agg";
@@ -124,35 +137,42 @@ internal sealed partial class OpenFormula
         return RenderAggregateArray(calc, excel);
     }
 
-    private string CompileAggregateReduction(string code, string reduction, string reference)
+    private string CompileAggregateReduction(string code, string reduction, string reference, int? quartile)
     {
         // A one-cell array can collapse to scalar text, which MAX/MIN reject.
-        var empty = reduction == "MEDIAN" ? "#VALUE!" : "0";
+        var orderStatistic = quartile.HasValue || reduction == "MEDIAN";
+        var empty = orderStatistic ? "#VALUE!" : "0";
         var single = AggregateNumericValues(reference, empty);
-        const string prefix = "_xlpm.agx";
+        var prefix = quartile.HasValue ? "_xlpm.aqt" : "_xlpm.agx";
         var extent = new LetScope(prefix, nested: false);
         var size = extent.Bind("size", $"ROWS({reference})*COLUMNS({reference})");
-        var result = reduction == "MEDIAN"
-            ? AggregateMedian(prefix, reference)
+        var result = orderStatistic
+            ? AggregateQuartile(prefix, reference, quartile ?? 2)
             : $"{reduction}({AggregateNumericValues(reference, "\"\"")})";
         var excel = extent.Finish($"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{single},{result}))",
             logical: false, out _);
-        var calc = $"_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)})";
+        var selector = quartile is { } q ? $",{Dimension(q)}" : "";
+        var calc = $"_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)}{selector})";
         return RenderAggregateArray(calc, excel);
     }
 
-    private static string AggregateMedian(string prefix, string reference)
+    private static string AggregateQuartile(string prefix, string reference, int quartile)
     {
         var sample = new LetScope(prefix, nested: false);
         var count = sample.Bind("count", $"SUMPRODUCT(ISNUMBER({reference})+ISLOGICAL({reference}))");
         var center = new LetScope(prefix, nested: false);
-        var position = center.Bind("position", $"INT(({count}+1)/2)");
+        var rank = quartile == 2 ? null : center.Bind("rank", $"({count}-1)*{Dimension(quartile)}/4");
+        var position = center.Bind("position", rank is null ? $"INT(({count}+1)/2)" : $"INT({rank})");
+        var fraction = rank is null ? null : center.Bind("frac", $"{rank}-{position}");
         var values = center.Bind("values", AggregateNumericValues(reference, "#VALUE!"));
-        var first = center.Bind("first", AggregateOrderStatistic("15", values, position));
-        var next = AggregateOrderStatistic("15", values, position + "+1");
-        // For an even count Calc adds the two centers before division, so
-        // the sum can overflow even though the mathematical midpoint fits.
-        var result = center.Finish($"IF(MOD({count},2),{first},({first}+{next})/2)", logical: false, out _);
+        var first = center.Bind("first", AggregateOrderStatistic("15", values, fraction is null ? position : position + "+1"));
+        var next = AggregateOrderStatistic("15", values, fraction is null ? position + "+1" : position + "+2");
+        // Calc adds the two central values for an even median. Other quartiles
+        // interpolate by subtracting the neighbors before scaling the difference.
+        var projected = fraction is null
+            ? $"IF(MOD({count},2),{first},({first}+{next})/2)"
+            : $"IF({fraction}=0,{first},{first}+{fraction}*STANDARDIZE({next},{first},1))";
+        var result = center.Finish(projected, logical: false, out _);
         return sample.Finish($"IF({count}=0,#VALUE!,{result})", logical: false, out _);
     }
 

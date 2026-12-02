@@ -324,7 +324,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 MAX, MIN, MEDIAN, LARGE, SMALL) |
+| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 MAX, MIN, MEDIAN, LARGE, SMALL, QUARTILE.INC) |
 | [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Matrices | FREQUENCY, MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
@@ -844,6 +844,11 @@ complete worksheet formulas stored as single-cell arrays. They count logicals
 as 1/0, include hidden and nested numeric values, and ignore data errors. An
 empty numeric sample gives zero for MAX and MIN and `#VALUE!` for MEDIAN.
 For an even sample, MEDIAN adds the two center values before dividing by two.
+
+QUARTILE.INC (17) supports option 6 with a literal integer quartile from 0 to 4
+as a complete worksheet formula stored as a single-cell array. It shares the
+typed sample rules and returns `#VALUE!` for an empty sample. Quartile 2 uses
+the median rule. Quartiles 1 and 3 interpolate between neighboring values.
 
 LARGE and SMALL take a direct rank cell on the same worksheet. Rank errors
 propagate, and empty or invalid ranks return `#VALUE!`. LARGE rounds positive
