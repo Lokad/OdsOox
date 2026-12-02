@@ -344,9 +344,9 @@ Line height inherits as normal, proportional, fixed or minimum. Local `fo:line-h
 minimum height and extra leading. An eligible ordinary body paragraph can inherit fixed height
 through a named style or a top-margin-only automatic child. Explicit line-height overrides stay
 direct. Proportions round to 1/240 of a line and lengths to twips. Nonpositive or unrepresentable
-heights fail with `FormatLimit`. An exact zero length in standalone `style:line-spacing` resets to normal.
-Font-independent spacing, pixels, other extra leading and concurrent minimum and extra leading
-need loss permission. Writer can clamp percentages below 50%.
+heights fail with `FormatLimit`. An exact zero length in standalone `style:line-spacing` resets
+to normal. Other extra leading, nonzero pixel lengths, font-independent spacing and concurrent
+minimum and extra leading need loss permission. Writer can clamp percentages below 50%.
 
 Word uses paragraph-mark metrics for blank paragraphs and final empty lines. Differences from
 Writer's paragraph defaults or break formatting under font-dependent spacing, including differently
@@ -811,10 +811,9 @@ next midnight, preserving fractions and offsets. Values exceeding these limits f
 
 Range names must be unique, and each range stays in one story. Point names may
 repeat and unmatched ends are ignored. Across repeat boundaries, extra starts
-become points and extra ends are omitted with a warning. Comments in notes,
-headers, footers or other comments are omitted with loss permission. Unsupported
-blocks, box geometry, initially open boxes and date captions also require loss
-permission.
+become points and extra ends are omitted with a warning. Comments anchored in notes, headers,
+footers, text frames or other comments require loss permission and are omitted. Unsupported
+blocks, box geometry, initially open boxes and date captions also require loss permission.
 
 ## Tracked changes
 
