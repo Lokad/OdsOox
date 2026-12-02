@@ -146,7 +146,7 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("bottom", "b")]
     public async Task PairedLocalLegendPaintKeepsLiteralDataAndIndependentWall(string side, string nativeSide)
     {
-        using var source = await LocalLegendAsync(chart =>
+        using var source = await LocalLegendAsync("outline-wall", chart =>
             Assert.Single(chart.Elements(OdfChart + "legend")).SetAttributeValue(OdfChart + "legend-position", side));
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
@@ -171,7 +171,7 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("incomplete", "style-name")]
     public async Task UnqualifiedLocalLegendKeepsTheChartOmissionAndDiagnosesBothFeatures(string mutation, string first)
     {
-        using var source = await LocalLegendAsync(chart =>
+        using var source = await LocalLegendAsync("outline-wall", chart =>
         {
             if (mutation == "incomplete")
             {
@@ -202,9 +202,9 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
     }
 
-    private static async Task<MemoryStream> LocalLegendAsync(Action<XElement> change)
+    private static async Task<MemoryStream> LocalLegendAsync(string mutation, Action<XElement> change)
     {
-        var source = await LocalChartAsync("Planned", "72", "outline-wall");
+        var source = await LocalChartAsync("Planned", "72", mutation);
         try
         {
             using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
@@ -276,6 +276,30 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(new[] { "10", "72.125", "15" }, Points(series, "numLit"));
         Assert.Empty(chart.Descendants(C + "f"));
         Assert.Equal(holeSize, (string?)plot.Element(C + "holeSize")?.Attribute("val"));
+    }
+
+    [Theory]
+    [InlineData("pie", "pieChart", "end", "r")]
+    [InlineData("ring", "doughnutChart", "bottom", "b")]
+    public async Task CircularLocalLegendPaintKeepsItsOwnFillAndOutline(string kind, string nativePlot, string side, string nativeSide)
+    {
+        using var source = await LocalLegendAsync(kind, chart =>
+            Assert.Single(chart.Elements(OdfChart + "legend")).SetAttributeValue(OdfChart + "legend-position", side));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var legend = Assert.Single(chart.Descendants(C + "legend"));
+        var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+        Assert.Equal(nativeSide, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+        Assert.Equal("EFC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("6C21AA", (string?)paint.Element(A + "ln")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("19080", (string?)paint.Element(A + "ln")?.Attribute("w"));
+        var plot = Assert.Single(chart.Descendants(C + nativePlot));
+        Assert.Null(plot.Element(C + "spPr"));
+        var series = Assert.Single(plot.Elements(C + "ser"));
+        Assert.Equal(new[] { "10", "72", "15" }, Points(series, "numLit"));
+        Assert.Empty(chart.Descendants(C + "f"));
     }
 
     [Theory]

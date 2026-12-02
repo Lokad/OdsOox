@@ -803,6 +803,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var clockwiseCircularSlices = false;
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = link == "..";
+        var supportsLegendPaint = worksheetLinked && (line || bars) || chartLocal && (bars || circular);
         var localTable = false;
         ChartLocalData? localData = null;
         List<ChartSeries> series = [];
@@ -893,14 +894,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 Once(ref legendSeen);
                 var location = reader.GetAttribute("legend-position", Chart);
                 var name = reader.GetAttribute("style-name", Chart);
-                if ((line || bars) && (worksheetLinked || chartLocal) && location is "bottom" or "end"
+                if (supportsLegendPaint && location is "bottom" or "end"
                     && name is not null && styles is not null
                     && styles.TryGetValue(name, out var candidate) && candidate.IsLegendPaintOnly
                     && (line || candidate.Graphic is { Fill.Kind: "solid", Stroke.Kind: "solid" })
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position"), (Chart, "style-name")) is null
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position")) is { } diagnostic)
                 {
-                    // The ODF legend precedes its plot. Column legends also require a single plot type.
+                    // The ODF legend precedes the plot and its chart-local data.
                     legendPaint = (candidate, diagnostic);
                 }
                 else { xml.CheckAttributes((Chart, "legend-position")); }
