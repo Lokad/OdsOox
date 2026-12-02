@@ -110,6 +110,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         (ComposedSwitch? Candidate, bool Seen) composedSwitch = default;
         var powerText = new PowerTextSites();
         (string? Parent, ComposedSwitch? Candidate) composedMappedSwitch = default;
+        string? aggregatePercentileBlankChoice = null;
         (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingMappedSwitch = default;
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
         var recalculate = false;
@@ -278,7 +279,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "FIND" => CompileFind(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
-                        AuthoredAggregate => CompileAuthoredAggregate(call, source.AsSpan(position + 1).TrimStart()),
+                        AuthoredAggregate => CompileAuthoredAggregate(call, source.AsSpan(position + 1).TrimStart(), aggregatePercentileBlankChoice),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "SUM" when call.HasOrdinaryIndex => CompileWorksheetSum(call),
                         "SUM" when authoredArray && call.Arguments.Any(IsCompleteOffset) => CompileOffsetArraySum(call),
@@ -375,6 +376,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         if (composedMappedSwitch.Parent == call.Name) { composedMappedSwitch.Candidate = null; }
                         else if (composedMappedSwitch.Parent is null || call.Name == "IF") { composedMappedSwitch = (call.Name, site); }
                     }
+                    // ReplaceMapped retains this string on the IF token. The
+                    // outer percentile requires it as the whole selector.
+                    if (call.Name == "IF" && InAggregatePercentileArgument()
+                        && IsAggregatePercentileBlankChoice(call) && ReferenceEquals(rendered, expression))
+                    { aggregatePercentileBlankChoice = rendered; }
                     ReplaceMapped(call, rendered);
                     if (containsAbsence) { tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true }; }
                     if (qualifiesFailedChoice) { tokens[^1] = tokens[^1] with { QualifiedFailedReferenceChoiceEnd = tokens.Count }; }
@@ -771,7 +777,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (hasLegacyValueLookupSyntax ??= HasFunctionSyntax(source, "VLOOKUP(") || HasFunctionSyntax(source, "HLOOKUP(")
                         || HasFunctionSyntax(source, "LOOKUP("));
                 composedBranch |= function == "SUM" && (hasVectorLookupSyntax ??= HasFunctionSyntax(source, "LOOKUP("));
-                composedBranch |= function == "IF" && HasTypedDatabaseSyntax();
+                composedBranch |= function == "IF" && (HasTypedDatabaseSyntax() || InAggregatePercentileArgument());
                 composedBranch |= IsNativeReductionFunction(function) && (hasDatabaseSyntax ??=
                     MatchingSyntax == FormulaMatchSyntax.Literal && HasFunctionSyntax(source, "DSUM(")
                     || HasFunctionSyntax(source, "DCOUNT(") || HasFunctionSyntax(source, "DCOUNTA(")

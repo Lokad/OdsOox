@@ -51,6 +51,15 @@ public sealed class SpreadsheetAggregateTests
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];1.5)", "literal integer quartile")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];5)", "literal integer quartile")]
     [InlineData("1+COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];3)", "QUARTILE.INC requires a complete")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(16;7;[.D2:.D5];0.5)", "PERCENTILE.INC requires option 6")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(18;6;[.D2:.D5])", "PERCENTILE.EXC requires option 6 and one")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(18;6;[.D2:.D5];[.F1:.F2])", "requires a qualified scalar percentile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(16;6;[.D2:.D5];IF(ISBLANK([.F1]);0.5;[.G1]))", "requires a qualified scalar percentile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(16;6;[.D2:.D5];IF(ISBLANK([.F1]);0.5;[.F1])+1)", "requires a qualified scalar percentile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(16;6;[.D2:.D5];ABS(IF(ISBLANK([.F1]);0.5;[.F1])))", "requires a qualified scalar percentile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(18;6;[.D2:.D5];IF(TRUE();0;IF(ISBLANK([.F1]);0.5;[.F1])))", "requires a qualified scalar percentile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(18;6;[.D2:.D5];0.5)+1", "PERCENTILE.EXC requires a complete")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(16;6;[.D2:.D5];)", "requires a qualified scalar percentile")]
     public async Task UnqualifiedReductionReportsItsLossAndRetainsItsCache(string formula, string diagnostic)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "61");
@@ -157,6 +166,55 @@ public sealed class SpreadsheetAggregateTests
             Assert.Contains("IF(_xlpm.aqtfrac=0,_xlpm.aqtfirst,_xlpm.aqtfirst+_xlpm.aqtfrac*STANDARDIZE(", formula.Value);
         }
         await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Theory]
+    [InlineData(16, "0.5", "0.5")]
+    [InlineData(18, "[.$F$1]", "$F$1")]
+    [InlineData(18, "IF(ISBLANK([.$F$1]);0.5;[.$F$1])", "IF(ISBLANK($F$1),0.5,$F$1)")]
+    [InlineData(16, "NA()", "NA()")]
+    [InlineData(16, "TRUE()", "TRUE()")]
+    [InlineData(18, "\"0.5\"", "\"0.5\"")]
+    [InlineData(18, "1/3", "1/3")]
+    public async Task PercentilesKeepTypedLiveSelectorsAndStructuralErrorOrder(int code, string authored, string selector)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            $"of:=COM.MICROSOFT.AGGREGATE({code};6;[.$D$2:.$D$2];{authored})", "float", "-7"), "");
+        using var target = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetFilterTests.S;
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        var formula = cell.Element(ns + "f") ?? throw new InvalidDataException("Expected a live percentile formula.");
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Equal("-7", cell.Element(ns + "v")?.Value);
+        const string data = "$D$2:$D$2";
+        const string typed = $"ISNUMBER({data})+ISLOGICAL({data})";
+        Assert.Contains($"IF(ISREF({data}),_xlfn.AGGREGATE({code},6,INDEX({data},1,1):INDEX({data},ROWS({data}),COLUMNS({data})),{selector}),"
+            + $"_xlfn.AGGREGATE({code},6,{data},{selector}))", formula.Value);
+        Assert.Contains($"_xlpm.aparg,{selector},_xlpm.apk,IF(ISTEXT(_xlpm.aparg)", formula.Value);
+        Assert.Contains("IF(ISERROR(_xlpm.apk),_xlpm.apk,IF(OR(_xlpm.apk<", formula.Value);
+        Assert.Contains($"#VALUE!,IF(NOT(ISREF({data})),#REF!,", formula.Value);
+        Assert.Contains($"_xlpm.apcount,SUMPRODUCT({typed})", formula.Value);
+        Assert.Contains($"_xlpm.apvals,IF({typed},{data}*1,#VALUE!)", formula.Value);
+        Assert.Contains("_xlpm.apordinalwhole,", formula.Value);
+        Assert.Contains("AGGREGATE(15,6,_xlpm.apvals,_xlpm.apordinalwhole+1)", formula.Value);
+        Assert.Contains("_xlpm.apsize>1048576", formula.Value);
+        Assert.Contains(code == 16 ? "IF(_xlpm.apfrac<=0," : "IF(_xlpm.apfrac=0,", formula.Value);
+        Assert.Equal(code == 18, formula.Value.Contains("SIGN(STANDARDIZE(_xlpm.aprank,_xlpm.apcount,1))>0", StringComparison.Ordinal));
+        await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Fact]
+    public async Task RepeatedPercentileSelectorObeysTheExpandedFormulaBound()
+    {
+        var selector = "0.5" + string.Concat(Enumerable.Repeat("+0", 1350));
+        var expression = $"of:=COM.MICROSOFT.AGGREGATE(16;6;[.D2:.E5];{selector})";
+        Assert.True(expression.Length < 8192);
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(expression, "float", "61"), "");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+        Assert.Contains("8192-character bound", error.Diagnostic.Message);
     }
 
     [Fact]

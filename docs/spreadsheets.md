@@ -324,7 +324,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 AVERAGE, MAX, MIN, MEDIAN, LARGE, SMALL, QUARTILE.INC) |
+| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 AVERAGE, MAX, MIN, MEDIAN, LARGE, SMALL, PERCENTILE.INC, QUARTILE.INC, PERCENTILE.EXC) |
 | [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Matrices | FREQUENCY, MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
@@ -853,6 +853,13 @@ QUARTILE.INC (17) supports option 6 with a literal integer quartile from 0 to 4
 as a complete worksheet formula stored as a single-cell array. It shares the
 typed sample rules and returns `#VALUE!` for an empty sample. Quartile 2 uses
 the median rule. Quartiles 1 and 3 interpolate between neighboring values.
+
+PERCENTILE.INC (16) and PERCENTILE.EXC (18) share the option-6 typed sample.
+Complete worksheet formulas retain scalar percentile selectors, including
+literals, direct cells, scalar arithmetic, and `IF(ISBLANK(cell), number, cell)`.
+Selector errors propagate before the range is read. INC includes 0 and 1.
+EXC requires an interior percentile whose rank falls within the sample, such
+as `0.5` for a one-value sample. Both interpolate between ordered neighbors.
 
 LARGE and SMALL take a direct rank cell on the same worksheet. Rank errors
 propagate, and empty or invalid ranks return `#VALUE!`. LARGE rounds positive
