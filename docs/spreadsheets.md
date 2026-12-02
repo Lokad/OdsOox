@@ -141,9 +141,10 @@ independent. Missing `min-integer-digits` selects an improper fraction. Explicit
 an optional whole part. Fraction fallbacks require loss permission.
 
 When both branches share a picture and locale, the sign-section rule supports `# ??/??`,
-`??/??`, `# ???/???`, `???/???` and `# ?/16` in en-US, en-GB and fr-FR. In en-GB and
-fr-FR, `# ??/??` also accepts ` ft` in both branches. En-US and en-GB support grouped
-pictures `#,##0 ??/??` and `#,##0 ???/???` with an optional ` ft` in both branches.
+`??/??`, `# ???/???`, `???/???`, `# ?/8`, `# ?/16` and `# ??/32` in en-US, en-GB and fr-FR.
+In en-GB and fr-FR, `# ??/??` also accepts ` ft` in both branches. En-US and en-GB support grouped
+pictures `#,##0 ??/??` and `#,##0 ???/???` with an optional ` ft` in both branches, plus
+fixed pictures `#,##0 ?/8` and `#,##0 ???/100`.
 A Calc maximum numerator width equal to the explicit minimum is redundant on a fixed
 worksheet fraction.
 Calc and Excel can round halfway values differently in fixed fractions.

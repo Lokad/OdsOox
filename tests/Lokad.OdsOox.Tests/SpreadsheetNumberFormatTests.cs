@@ -135,6 +135,29 @@ public sealed class SpreadsheetNumberFormatTests
         AssertEditableSignSections("number", "", field, "", ClosingSignText, "en", "US", red, expected);
 
     [Theory]
+    [InlineData("en", "US", false, 1, 8, "[$-409]# ?/8;[RED]\\(# ?/8\\)")]
+    [InlineData("en", "GB", false, 2, 32, "[$-809]# ??/32;[RED]\\(# ??/32\\)")]
+    [InlineData("fr", "FR", false, 1, 8, "[$-40C]# ?/8;[RED]\\(# ?/8\\)")]
+    [InlineData("en", "US", true, 1, 8, "[$-409]#,##0 ?/8;[RED]\\(#,##0 ?/8\\)")]
+    [InlineData("en", "GB", true, 3, 100, "[$-809]#,##0 ???/100;[RED]\\(#,##0 ???/100\\)")]
+    public Task LocalizedFixedDenominatorsKeepEditableSignSections(string language, string country, bool grouping,
+        int numeratorWidth, int denominator, string expected) =>
+        AssertEditableSignSections("number", "", FixedSignField(grouping, numeratorWidth, denominator), "", ClosingSignText,
+            language, country, true, expected);
+
+    [Fact]
+    public Task FrenchGroupedFixedFractionRetainsItsDiagnostic()
+    {
+        var field = FixedSignField(true, 1, 8);
+        return AssertSignFallback(("fr", "FR", field), ("fr", "FR", field), "[$-40C]\"(\"#,##0 ?/8\")\"");
+    }
+
+    private static string FixedSignField(bool grouping, int numeratorWidth, int denominator) => $"""
+        <number:fraction number:min-integer-digits="{(grouping ? 1 : 0)}" number:grouping="{(grouping ? "true" : "false")}"
+            number:min-numerator-digits="{numeratorWidth}" number:denominator-value="{denominator}"/>
+        """;
+
+    [Theory]
     [InlineData("en", "US", MixedFractionSignField, "2", "[$-409]# 00/??;[RED]\\(# 00/??\\)")]
     [InlineData("en", "GB", ThreeDigitMixedFractionSignField, "3", "[$-809]# 000/???;[RED]\\(# 000/???\\)")]
     [InlineData("fr", "FR", MixedFractionSignField, "2", "[$-40C]# 00/??;[RED]\\(# 00/??\\)")]

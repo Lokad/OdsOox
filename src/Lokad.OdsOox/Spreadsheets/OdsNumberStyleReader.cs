@@ -157,10 +157,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             var fraction = ReadFraction(xml);
                             if (signProfile && kind == NumberFormatKind.Number
-                                && (fraction is ("# ??/??" or "??/??" or "# ???/???" or "???/???" or "# ?/16"
+                                && (fraction is ("# ??/??" or "??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ?/16" or "# ??/32"
                                         or "# 00/??" or "00/??" or "# 000/???" or "000/???")
                                     || IsGroupedSignFraction(fraction)
-                                    || englishSignLocale && fraction is ("#,##0 00/??" or "#,##0 000/???")))
+                                    || englishSignLocale && fraction is ("#,##0 00/??" or "#,##0 000/???" or "#,##0 ?/8" or "#,##0 ???/100")))
                             { signMask = fraction; }
                             Add(fraction, '\0');
                             await EmptyAsync(xml).ConfigureAwait(false);
