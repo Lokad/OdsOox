@@ -13,7 +13,7 @@ internal static class OdsTextTokens
         {
             var name = xml.Reader.GetAttribute("style-name", OdfPackage.Text);
             xml.CheckAttributes((OdfPackage.Text, "style-name"));
-            var patch = name is null ? FontPatch.Empty : styles.TextPatch(name);
+            var patch = name is null ? FontPatch.Empty : styles.TextPatch(name, shapeText);
             if (!xml.Reader.IsEmptyElement)
             { text.Enter(xml.Reader.Depth, shapeText ? patch : patch.WithoutShapeTypography(context, CellStory)); }
             return true;

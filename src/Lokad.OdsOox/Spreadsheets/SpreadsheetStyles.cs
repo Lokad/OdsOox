@@ -449,10 +449,17 @@ internal sealed class SpreadsheetStyles : IDisposable
         Retain(0); scalarFontIds.Add((style, kind, formula), id); return id;
     }
 
-    public FontPatch TextPatch(string name)
+    public FontPatch TextPatch(string name) => TextPatch(name, false);
+
+    public FontPatch TextPatch(string name, bool shapeText)
     {
-        var (_, definition) = Find(StyleFamily.Text, name);
+        var (key, definition) = Find(StyleFamily.Text, name);
         var patch = definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
+        // Calc writes a local single solid underline with its color selector but omits the type.
+        // Keep this source convention scoped to a directly authored automatic shape span.
+        if (shapeText && key.Scope == StyleScope.ContentAutomatic && definition.Parent is null
+            && definition.Patch.Font is { UnderlineStyle: "solid", UnderlineType: null, UnderlineColor: not null })
+        { return patch.Font with { UnderlineType = "single", ImplicitShapeUnderlineType = false }; }
         return patch.Font;
     }
 

@@ -8,6 +8,11 @@ public sealed class SpreadsheetShapeUnderlineTests
     private static readonly XNamespace A = SpreadsheetImageTests.A;
     private const string Solid = """style:text-underline-style="solid" """;
     private const string Double = """style:text-underline-style="solid" style:text-underline-type="double" """;
+    private const string ThreeRuns = """
+        <table:shapes><draw:frame draw:style-name="Shape" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
+          <draw:text-box><text:p>Before<text:span text:style-name="Untyped">Untyped</text:span>After</text:p></draw:text-box>
+        </draw:frame></table:shapes>
+        """;
     private const string Shapes = """
         <table:shapes><draw:frame draw:style-name="Shape" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="2in">
           <draw:text-box>
@@ -69,19 +74,41 @@ public sealed class SpreadsheetShapeUnderlineTests
         });
     }
 
-    [Fact]
-    public async Task InheritedDoubleTypeWithAnUntypedSolidSpanStillNeedsLossPermission()
+    [Theory]
+    [InlineData("#33CC44", "33CC44")]
+    [InlineData("font-color", "follow")]
+    public async Task AutomaticSpanWithItsOwnColorSelectorUsesSingleOverAnInheritedDouble(string selector, string fill)
     {
-        var styles = Styles.Replace(Solid, Double, StringComparison.Ordinal).Replace("</office:styles>", """
+        using var source = Package(Styles.Replace(Solid, Double, StringComparison.Ordinal), ThreeRuns, "", $"""
+            <office:automatic-styles>
+              <style:style style:name="Untyped" style:family="text">
+                <style:text-properties style:text-underline-style="solid" style:text-underline-color="{selector}"/>
+              </style:style>
+            </office:automatic-styles>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var runs = Drawing(package).Descendants(A + "r").ToArray();
+        Assert.Equal([("Before", "dbl", "CC2222"), ("Untyped", "sng", fill), ("After", "dbl", "CC2222")],
+            runs.Select(run => (run.Element(A + "t")!.Value, (string?)run.Element(A + "rPr")?.Attribute("u"), Fill(run.Element(A + "rPr")))));
+    }
+
+    [Theory]
+    [InlineData("named")]
+    [InlineData("inherited-color")]
+    public async Task InheritedDoubleTypeWithAnUntypedSolidSpanStillNeedsLossPermission(string boundary)
+    {
+        var named = boundary == "named";
+        var color = named ? """ style:text-underline-color="#CC2222" """ : "";
+        var child = $"""
             <style:style style:name="Untyped" style:family="text">
-              <style:text-properties style:text-underline-style="solid"/>
-            </style:style></office:styles>
-            """, StringComparison.Ordinal);
-        using var source = Package(styles, """
-            <table:shapes><draw:frame draw:style-name="Shape" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
-              <draw:text-box><text:p>Before<text:span text:style-name="Untyped">Untyped</text:span>After</text:p></draw:text-box>
-            </draw:frame></table:shapes>
-            """, "");
+              <style:text-properties style:text-underline-style="solid"{color}/>
+            </style:style>
+            """;
+        var styles = Styles.Replace(Solid, Double, StringComparison.Ordinal);
+        if (named) { styles = styles.Replace("</office:styles>", child + "</office:styles>", StringComparison.Ordinal); }
+        using var source = Package(styles, ThreeRuns, "", named ? "" : "<office:automatic-styles>" + child + "</office:automatic-styles>");
         await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
         source.Position = 0;
         using var output = new MemoryStream();
@@ -146,7 +173,9 @@ public sealed class SpreadsheetShapeUnderlineTests
         Assert.Empty(drawing.Descendants(A + "t"));
     }
 
-    private static MemoryStream Package(string styles, string shapes, string cell) => SpreadsheetStyleTests.Package(styles, "", $"""
+    private static MemoryStream Package(string styles, string shapes, string cell) => Package(styles, shapes, cell, "");
+
+    private static MemoryStream Package(string styles, string shapes, string cell, string automaticStyles) => SpreadsheetStyleTests.Package(styles, automaticStyles, $"""
         <table:table table:name="Shapes" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0">
           {shapes}<table:table-row>{cell}</table:table-row>
         </table:table>
