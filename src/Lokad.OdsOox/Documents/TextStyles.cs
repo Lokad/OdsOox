@@ -401,6 +401,7 @@ internal sealed class TextStyles : IDisposable
     }
     private long retained;
     private Dictionary<string, string>? repairedWordNames;
+    private TextStyleDefinition? writerBodyText;
     private bool hasNamedParagraphDisplayAliases;
     private bool? declaredRelativeTabs;
     private bool hasTabOrigin;
@@ -472,7 +473,7 @@ internal sealed class TextStyles : IDisposable
         fontHints[family] = hints;
     }
 
-    public void Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault,
+    public TextStyleDefinition Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault,
         bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight, bool ownsStyleIndents)
     {
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
@@ -489,6 +490,7 @@ internal sealed class TextStyles : IDisposable
             if (!defaults.TryAdd(key.Family, value)) { context.Invalid("A default text style is duplicated."); }
         }
         else if (!definitions.TryAdd(key, value)) { context.Invalid("A text style identity is duplicated."); }
+        return value;
     }
 
     public void Prepare(bool? configuredRelativeTabs)
@@ -546,7 +548,10 @@ internal sealed class TextStyles : IDisposable
         }
     }
 
-    public string WordName(TextStyleDefinition value) => repairedWordNames?.GetValueOrDefault(value.Id) ?? value.DisplayName;
+    public void UseWriterBodyTextName(TextStyleDefinition body) => writerBodyText = body;
+
+    public string WordName(TextStyleDefinition value) => value == writerBodyText ? WriterBodyTextStyle.NativeName
+        : repairedWordNames?.GetValueOrDefault(value.Id) ?? value.DisplayName;
     public string WordAsianName(TextStyleDefinition? value) => value is null ? "Default" + WordStyleNames.AsianSuffix
         : repairedWordNames?.GetValueOrDefault(DocxWriter.AsianStyleId(value.Id)) ?? value.DisplayName + WordStyleNames.AsianSuffix;
     public string WordContextualName(TextStyleDefinition? value) => value is null ? "Default" + WordStyleNames.ContextualSuffix
@@ -587,7 +592,7 @@ internal sealed class TextStyles : IDisposable
             context.CancellationToken.ThrowIfCancellationRequested();
             var name = value.DisplayName;
             if (!WordStyleNames.Fits(name)) { continue; }
-            names.Add(name);
+            names.Add(WordName(value));
             if (HasAsianFormatting && FitsVariant(name, WordStyleNames.AsianSuffix)) { names.Add(WordAsianName(value)); }
             if (HasContextualVariant(value) && FitsVariant(name, WordStyleNames.ContextualSuffix)) { names.Add(WordContextualName(value)); }
         }

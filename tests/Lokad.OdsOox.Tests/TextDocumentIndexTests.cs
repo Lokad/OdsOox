@@ -98,6 +98,46 @@ public sealed class TextDocumentIndexTests
     }
 
     [Fact]
+    public async Task WriterBodyClassUsesTheNativeNameForBothDefinitionsAndIndexes()
+    {
+        const string definitions = """
+            <office:styles>
+              <style:style style:name="Standard" style:family="paragraph"/>
+              <style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph"
+                 style:parent-style-name="Standard" style:class="text"/>
+              <style:style style:name="Heading" style:family="paragraph" style:next-style-name="Text_20_body"/>
+              <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Text_20_body"/>
+            </office:styles>
+            """;
+        const string text = """
+            <text:p text:style-name="Heading">heading</text:p>
+            <text:p text:style-name="Text_20_body">body</text:p>
+            <text:p text:style-name="Child">child</text:p>
+            """;
+        using var input = Package(NamedToc(Selector("Text_20_body", "1")) + text, "", definitions);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            var field = Assert.Single(DocumentFields.Read(path).Values);
+            Assert.Equal("TOC \\t \"Body Text,1\" \\h", field.Instruction);
+            Assert.Equal("saved entry", field.Result);
+            using var zip = ZipFile.OpenRead(path);
+            var styles = Read(zip, "word/styles.xml").Descendants(W + "style").ToDictionary(
+                style => style.Attribute(W + "styleId")!.Value);
+            Assert.Equal("Body Text", Value("S1", "name"));
+            Assert.Equal("S0", Value("S1", "basedOn"));
+            Assert.Equal("S1", Value("S2", "next"));
+            Assert.Equal("S1", Value("S3", "basedOn"));
+            Assert.Null(Value("S1", "aliases"));
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p");
+            Assert.Equal(["S2", "S1", "S3"], paragraphs.Select(p => p.Element(W + "pPr")?.Element(W + "pStyle"))
+                .OfType<System.Xml.Linq.XElement>().Select(p => p.Attribute(W + "val")!.Value));
+
+            string? Value(string id, string name) => (string?)styles[id].Element(W + name)?.Attribute(W + "val");
+        });
+    }
+
+    [Fact]
     public async Task MixedTocUsesTheOutlineAndAddsOnlyTheRemainingNamedStyles()
     {
         const string selectors = "<text:index-source-styles text:outline-level=\"2\"><text:index-source-style text:style-name=\"HeadingEntry\"/>"

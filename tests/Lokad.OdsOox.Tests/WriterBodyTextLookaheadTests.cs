@@ -1,0 +1,206 @@
+using System.IO.Compression;
+using System.Text;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+using DiagnosticSink = Lokad.OdsOox.Tests.SpreadsheetConversionTests.DiagnosticSink;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class WriterBodyTextLookaheadTests
+{
+    private const string Body = """
+        <style:style style:name="Standard" style:family="paragraph"/>
+        <style:style style:name="Text_20_body" style:family="paragraph" style:display-name="Text body"
+          style:parent-style-name="Standard" style:class="text"/>
+        """;
+    private const string EmptyAutomatic = "<office:automatic-styles></office:automatic-styles>";
+    private const string AutomaticChild = """
+        <office:automatic-styles>
+          <style:style style:name="Unseen" style:family="paragraph" style:parent-style-name="Text_20_body"/>
+        </office:automatic-styles>
+        """;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyTheNormalReaderReportsMalformedXml(bool declarations)
+    {
+        using var source = Sample(true, "");
+        ChangeContent(source, declarations
+            ? text => text.Replace(EmptyAutomatic, "<office:automatic-styles><unbound:style/>", StringComparison.Ordinal)
+            : text => text.Replace("</text:p>", "</text:h>", StringComparison.Ordinal));
+
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Run(source, budget, strict, UnsupportedContentHandling.Strict));
+        var diagnostic = Assert.Single(strict.Diagnostics);
+        Assert.Same(error.Diagnostic, diagnostic);
+        Assert.Equal(declarations ? ConversionFailure.UnsupportedContent : ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal(declarations ? "styles.xml" : "content.xml", diagnostic.Part);
+        source.Position = 0;
+        var lossy = new DiagnosticSink();
+        error = await Assert.ThrowsAsync<ConversionException>(() => Run(source, budget, lossy, UnsupportedContentHandling.AllowLossy));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal(ConversionDiagnosticCode.InvalidXml, error.Diagnostic.Code);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Equal(declarations ? 2 : 1, lossy.Diagnostics.Count);
+        if (declarations)
+        {
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, lossy.Diagnostics[0].Severity);
+            Assert.Equal("styles.xml", lossy.Diagnostics[0].Part);
+            Assert.Contains("}class on element", lossy.Diagnostics[0].Message, StringComparison.Ordinal);
+        }
+        Assert.Same(error.Diagnostic, lossy.Diagnostics[^1]);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("content", false)]
+    [InlineData("content", true)]
+    [InlineData("styles", true)]
+    public async Task AbsentOrLateStyleGroupsKeepTheOriginalClassDiagnostic(string part, bool late)
+    {
+        using var source = Sample(true, part == "styles" ? "<office:master-styles/>" + AutomaticChild : "");
+        if (part == "content")
+        {
+            ChangeContent(source, text => text.Replace(EmptyAutomatic, "", StringComparison.Ordinal)
+                .Replace("</office:document-content>", (late ? AutomaticChild : "") + "</office:document-content>", StringComparison.Ordinal));
+        }
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Run(source, budget, sink, UnsupportedContentHandling.Strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains("}class on element", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Same(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        source.Position = 0;
+        var warnings = new DiagnosticSink();
+        await Run(source, budget, warnings, UnsupportedContentHandling.AllowLossy);
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(warnings.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task CancellationKeepsBothReadersAdmittedUntilThePendingReadReturns()
+    {
+        var baseline = await CancelAtFirstContentRead(false);
+        var qualified = await CancelAtFirstContentRead(true);
+        Assert.True(qualified - baseline >= 128 * 1024, $"Additional admitted bytes were {qualified - baseline}.");
+
+        static async Task<long> CancelAtFirstContentRead(bool classified)
+        {
+            using var source = Sample(classified, "");
+            using var input = new ParsingGateStream(source, ZipPartReadStream.FindPayload(source.ToArray(), "content.xml"));
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            using var cancellation = new CancellationTokenSource();
+            var sink = new DiagnosticSink();
+            var conversion = Run(input, budget, sink, UnsupportedContentHandling.Strict, cancellation.Token);
+            await input.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            var heldBytes = budget.Current;
+            cancellation.Cancel();
+            Assert.False(conversion.IsCompleted);
+            Assert.Equal(heldBytes, budget.Current);
+            input.Release.SetResult();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion);
+            Assert.Empty(sink.Diagnostics);
+            Assert.Equal(0, budget.Current);
+            Assert.False(input.Disposed);
+            source.Position = 0;
+            await Run(source, budget, sink, UnsupportedContentHandling.Strict);
+            Assert.Equal(0, budget.Current);
+            return heldBytes;
+        }
+    }
+
+    [Theory]
+    [InlineData(UnsupportedContentHandling.Strict)]
+    [InlineData(UnsupportedContentHandling.AllowLossy)]
+    public async Task ARefusedLookaheadReportsOneResourceFailureAndDoesNotUseLossyFallback(UnsupportedContentHandling policy)
+    {
+        using var source = Sample(true, "");
+        var payload = ZipPartReadStream.FindPayload(source.ToArray(), "content.xml");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        budget.BeforeAdmission = () =>
+        {
+            if (source.Position == payload && budget.Requests[^1] == 128 * 1024) { budget.RefuseAt = budget.Admissions; }
+        };
+        var sink = new DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Run(source, budget, sink, policy));
+        Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
+        Assert.Equal(ConversionDiagnosticCode.MemoryRefused, error.Diagnostic.Code);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Same(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        Assert.Equal(0, budget.Current);
+        Assert.True(source.CanRead);
+    }
+
+    [Fact]
+    public async Task InputAndSinkFailuresPropagateAndRefundBorrowedMemory()
+    {
+        using var source = Sample(true, "");
+        var offset = ZipPartReadStream.FindPayload(source.ToArray(), "content.xml");
+        using var input = new FailingRead(source, offset);
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new DiagnosticSink();
+        Assert.Same(input.Error, await Assert.ThrowsAsync<IOException>(() => Run(input, budget, sink, UnsupportedContentHandling.AllowLossy)));
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        Assert.False(input.Disposed);
+
+        source.Position = 0;
+        budget.BeforeAdmission = () =>
+        {
+            if (source.Position == offset && budget.Requests[^1] == 128 * 1024) { budget.RefuseAt = budget.Admissions; }
+        };
+        var throwing = new ThrowingSink();
+        Assert.Same(throwing.Failure, await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Run(source, budget, throwing, UnsupportedContentHandling.Strict)));
+        Assert.Equal(0, budget.Current);
+        Assert.False(budget.Disposed);
+    }
+
+    private static Task Run(Stream source, TrackingBudget budget, IConversionDiagnosticSink sink, UnsupportedContentHandling policy)
+        => Run(source, budget, sink, policy, CancellationToken.None);
+
+    private static async Task Run(Stream source, TrackingBudget budget, IConversionDiagnosticSink sink, UnsupportedContentHandling policy, CancellationToken cancellation)
+    {
+        using var output = new MemoryStream();
+        await TextDocumentConverter.ConvertAsync(source, output, new(policy), budget, sink, cancellation);
+    }
+
+    private static MemoryStream Sample(bool classified, string extraStyles)
+    {
+        var styles = classified ? Body : Body.Replace(" style:class=\"text\"", "", StringComparison.Ordinal);
+        var source = Package("<text:p>keep</text:p>", "", "<office:styles>" + styles + "</office:styles>" + extraStyles);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        return source;
+    }
+
+    private static void ChangeContent(MemoryStream source, Func<string, string> change)
+    {
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var entry = zip.GetEntry("content.xml") ?? throw new InvalidDataException("A test part is missing.");
+            string current;
+            using (var reader = new StreamReader(entry.Open(), Encoding.UTF8)) { current = reader.ReadToEnd(); }
+            var changed = change(current);
+            Assert.NotEqual(current, changed);
+            entry.Delete();
+            using var stream = zip.CreateEntry("content.xml").Open();
+            stream.Write(Encoding.UTF8.GetBytes(changed));
+        }
+        source.Position = 0;
+    }
+
+    private sealed class FailingRead(Stream source, long offset) : AsyncOnlyStream(source, true)
+    {
+        public IOException Error { get; } = new("The borrowed input could not be read.");
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+            => Position == offset ? ValueTask.FromException<int>(Error) : base.ReadAsync(buffer, cancellationToken);
+    }
+
+    private sealed class ThrowingSink : IConversionDiagnosticSink
+    {
+        public InvalidOperationException Failure { get; } = new("The borrowed sink refused the diagnostic.");
+        public void Report(ConversionDiagnostic diagnostic) => throw Failure;
+    }
+}

@@ -166,7 +166,10 @@ returns or ASCII commas. Invalid names and exact duplicate named paragraph label
 loss permission. A matching source key or the first declaration keeps a duplicated label.
 Generated replacements fit the same limits and keep bindings. Table captions keep their
 authored names. Writer's canonical `Heading`, `List`, `Caption` and `Index` paragraph
-classes use native style identities. Other named classes require loss permission.
+classes use native style identities. A qualified `Text body` based on `Standard` uses
+Word's `Body Text` name for paragraphs, next-style links and named TOC selections.
+Conflicting names, contextual spacing, automatic child styles and ambiguous declaration
+order require loss permission for this class. Other named classes also require loss permission.
 
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
 fixed/variable pitch hints. Direct hints need a name on the same property element.

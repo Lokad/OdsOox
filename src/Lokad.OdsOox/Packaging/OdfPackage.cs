@@ -57,35 +57,40 @@ internal sealed class OdfPackage
         .Where(entry => entry.Media is "image/png" or "image/jpeg" or "image/svg+xml").Select(entry => (entry.Name, entry.Media ?? ""));
     public IEnumerable<string> Fonts => identities.Values.Where(entry => entry.Media == "font/sfnt").Select(entry => entry.Name);
 
-    public ValueTask<Stream> OpenPartAsync(string part)
+    public ValueTask<Stream> OpenPartAsync(string part) => OpenPartAsync(part, context);
+
+    private ValueTask<Stream> OpenPartAsync(string part, ConversionContext readContext)
     {
-        context.Part = part;
+        readContext.Part = part;
         if (!identities.TryGetValue(part, out var identity))
         {
-            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A required package part is missing.");
+            readContext.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A required package part is missing.");
         }
-        context.CancellationToken.ThrowIfCancellationRequested();
+        readContext.CancellationToken.ThrowIfCancellationRequested();
         input.Position = identity.DataOffset;
         Stream stream = new EntrySlice(input, identity.CompressedLength);
         if (identity.Method == 8) { stream = new DeflateStream(stream, CompressionMode.Decompress, false); }
-        return ValueTask.FromResult<Stream>(new CheckedEntryStream(stream, identity, context));
+        return ValueTask.FromResult<Stream>(new CheckedEntryStream(stream, identity, readContext));
     }
 
     // The outer XML reader is suspended until the nested reader has finished all I/O.
-    public async Task<T> ReadNestedPartAsync<T>(string part, Func<XmlPart, Task<T>> read)
+    public Task<T> ReadNestedPartAsync<T>(string part, Func<XmlPart, Task<T>> read)
+        => ReadNestedPartAsync(part, context, read);
+
+    public async Task<T> ReadNestedPartAsync<T>(string part, ConversionContext readContext, Func<XmlPart, Task<T>> read)
     {
         var position = input.Position;
-        var outerPart = context.Part;
+        var outerPart = readContext.Part;
         try
         {
-            await using var stream = await OpenPartAsync(part).ConfigureAwait(false);
-            await using var xml = new XmlPart(stream, budget, context);
+            await using var stream = await OpenPartAsync(part, readContext).ConfigureAwait(false);
+            await using var xml = new XmlPart(stream, budget, readContext);
             return await read(xml).ConfigureAwait(false);
         }
         finally
         {
             input.Position = position;
-            context.Part = outerPart;
+            readContext.Part = outerPart;
         }
     }
 

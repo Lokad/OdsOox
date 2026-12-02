@@ -10,14 +10,27 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+    private static readonly (string Namespace, string Name)[] NamedAttributes =
+    [
+        (Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"),
+        (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name"), (Style, "class")
+    ];
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
     private List<string>? defaultHyphenationLimits;
+    private bool? writerBodyTextAvailable;
     private bool hasAutomaticHyphenation;
     public bool HasParagraphBorderSpacing { get; private set; }
     public bool HasHiddenText { get; private set; }
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
     public void UseTextOpacity() => styles.UseTextOpacity();
     public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => styles.ResolveFonts(run, aliases, document);
+
+    internal static bool TryContextualSpacing(string value, out bool enabled)
+    {
+        var token = value.AsSpan().Trim(" \t\r\n");
+        enabled = token is "true";
+        return enabled || token is "false";
+    }
 
     public void CheckDefaultHyphenationLimits()
     {
@@ -31,7 +44,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         finally { context.Part = part; }
     }
 
-    public async Task ReadContainerAsync(XmlPart xml, bool document, bool writer, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
+    public async Task ReadContainerAsync(XmlPart xml, OdfPackage package, bool document, bool writer, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
     {
         var container = xml.Reader.LocalName;
         var scope = container == "automatic-styles"
@@ -53,7 +66,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
             {
-                await ReadStyleAsync(xml, scope, document, writer).ConfigureAwait(false);
+                await ReadStyleAsync(xml, package, scope, document, writer).ConfigureAwait(false);
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(OdfPackage.Text, "list-style") || xml.Is(OdfPackage.Text, "outline-style")))
             {
@@ -93,7 +106,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
     }
 
-    private async Task ReadStyleAsync(XmlPart xml, TextStyleScope scope, bool document, bool writer)
+    private async Task ReadStyleAsync(XmlPart xml, OdfPackage package, TextStyleScope scope, bool document, bool writer)
     {
         var family = xml.Reader.GetAttribute("family", Style);
         if (family == "ruby") { await ReadRubyStyleAsync(xml, scope, document).ConfigureAwait(false); return; }
@@ -136,17 +149,21 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         if (list is not null && family != "paragraph") { context.Unsupported("List styles on non-paragraph styles have no preservation mapping."); }
         // Writer derives these classes from its built-in identities. The displayed
         // name must also survive the existing native style-name mapping.
-        var builtInClass = writer && document && !isDefault && scope == TextStyleScope.Named && family == "paragraph"
-            && (name, display ?? name, xml.Reader.GetAttribute("class", Style)) is
+        var writerParagraph = writer && document && !isDefault && scope == TextStyleScope.Named && family == "paragraph";
+        var classification = (name, display ?? name, writerParagraph ? xml.Reader.GetAttribute("class", Style) : null);
+        var builtInClass = classification is
                 ("Heading", "Heading", "chapter") or ("List", "List", "list")
                 or ("Caption", "Caption", "extra") or ("Index", "Index", "index");
-        ReadOnlySpan<(string Namespace, string Name)> namedAttributes =
-        [
-            (Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"),
-            (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name"), (Style, "class")
-        ];
+        var writerBodyClass = classification is (WriterBodyTextStyle.SourceKey, WriterBodyTextStyle.SourceName, "text")
+            && parent == "Standard" && next is null && list is null && outline is null && master is null
+            && !styles.HasContextualSpacing && xml.FirstUnsupportedAttribute(NamedAttributes) is null;
+        if (writerBodyClass)
+        {
+            writerBodyClass = writerBodyTextAvailable ??= await WriterBodyTextStyle.IsAvailableAsync(package, context).ConfigureAwait(false);
+        }
+        ReadOnlySpan<(string Namespace, string Name)> namedAttributes = NamedAttributes;
         var mappedAttributes = isDefault ? xml.CheckAttributes((Style, "family"))
-            : xml.CheckAttributes(builtInClass ? namedAttributes : namedAttributes[..^1]);
+            : xml.CheckAttributes(builtInClass || writerBodyClass ? namedAttributes : namedAttributes[..^1]);
         simpleParagraphStyle &= mappedAttributes && list is null && outline is null && master is null;
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
@@ -193,9 +210,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var ownsStyleIndents = simpleParagraphStyle && (indentDeclaration == ParagraphIndentDeclaration.Root
             && scope == TextStyleScope.Named && parent is null
             || indentDeclaration == ParagraphIndentDeclaration.Local && automaticChild);
-        styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
+        var definition = styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master },
             aliases, document, isDefault, simpleParagraphStyle && automaticChild && onlyTopMargin, halfToSingleLineHeight, ownsStyleIndents);
+        if (writerBodyClass) { styles.UseWriterBodyTextName(definition); }
     }
 
     private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
@@ -656,9 +674,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
             else if (reader.NamespaceURI == Style && name == "contextual-spacing")
             {
-                var token = value.AsSpan().Trim(" \t\r\n");
-                if (token is not ("true" or "false")) { context.Invalid("Paragraph contextual spacing is not an ODF boolean."); }
-                var enabled = token is "true";
+                if (!TryContextualSpacing(value, out var enabled))
+                { context.Invalid("Paragraph contextual spacing is not an ODF boolean."); }
                 format = format with { ContextualSpacing = enabled };
                 if (enabled) { styles.UseContextualSpacing(); }
             }

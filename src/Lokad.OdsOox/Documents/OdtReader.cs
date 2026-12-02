@@ -341,7 +341,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (!containers.Add(reader.LocalName)) { context.Invalid("A document style container is duplicated."); }
                     if (!document && reader.LocalName == "styles") { context.Invalid("Named document styles belong in styles.xml."); }
-                    await styleReader.ReadContainerAsync(xml, document, writer, fonts, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
+                    await styleReader.ReadContainerAsync(xml, package, document, writer, fonts, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
                 }
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {

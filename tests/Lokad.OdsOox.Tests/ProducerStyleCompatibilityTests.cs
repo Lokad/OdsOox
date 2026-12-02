@@ -205,6 +205,94 @@ public sealed class ProducerStyleCompatibilityTests
         }
     }
 
+    private const string BodyText = """
+        <style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph"
+            style:parent-style-name="Standard" style:class="text"/>
+        """;
+    private const string Standard = """<style:style style:name="Standard" style:family="paragraph"/>""";
+    private const string AutomaticBody = """
+        <style:style style:name="Automatic" style:family="paragraph" style:parent-style-name="Text_20_body"/>
+        """;
+
+    [Theory]
+    [InlineData("destination collision")]
+    [InlineData("source collision")]
+    [InlineData("styles automatic")]
+    [InlineData("content automatic")]
+    [InlineData("contextual")]
+    public async Task UnqualifiedWriterBodyGraphsKeepTheClassWarningAndOriginalPackage(string exclusion)
+    {
+        using var input = MakeBodyClassPackage(BodyText);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains("}class on element", error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+        using var control = MakeBodyClassPackage(BodyText.Replace(" style:class=\"text\"", "", StringComparison.Ordinal));
+        Assert.Equal(await ConvertBytes(control), output.ToArray());
+
+        MemoryStream MakeBodyClassPackage(string bodyDefinition)
+        {
+            var companion = exclusion switch
+            {
+                "destination collision" => """<style:style style:name="Owner" style:display-name="body text" style:family="paragraph"/>""",
+                "source collision" => """<style:style style:name="Owner" style:display-name="text body" style:family="paragraph"/>""",
+                "contextual" => """
+                    <style:style style:name="Context" style:family="paragraph">
+                      <style:paragraph-properties style:contextual-spacing="true"/>
+                    </style:style>
+                    """,
+                _ => ""
+            };
+            var named = "<office:styles>" + Standard + bodyDefinition + companion + "</office:styles>";
+            if (exclusion == "styles automatic") { named += "<office:automatic-styles>" + AutomaticBody + "</office:automatic-styles>"; }
+            var content = exclusion == "content automatic" ? AutomaticBody : "";
+            var part = Package("<text:p text:style-name=\"Text_20_body\">keep</text:p>", content, named);
+            MetadataTestPackages.WithMetadata(part, WriterGenerator);
+            return part;
+        }
+    }
+
+    [Fact]
+    public async Task AWriterBodyClassKeepsItsPositionWhenALaterDeclarationBlocksIt()
+    {
+        using var input = Sample("");
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Contains("}class on element", strict.Diagnostic.Message, StringComparison.Ordinal);
+        using var earlier = Sample(" style:earlier=\"true\"");
+        var early = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(earlier));
+        Assert.Contains("}earlier on element", early.Diagnostic.Message, StringComparison.Ordinal);
+        earlier.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(earlier, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Collection(sink.Diagnostics,
+            item => Assert.Contains("}earlier on element", item.Message, StringComparison.Ordinal),
+            item =>
+            {
+                Assert.Equal("styles.xml", item.Part);
+                Assert.Equal(strict.Diagnostic.Message, item.Message);
+            },
+            item => Assert.Contains("}later on element", item.Message, StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+
+        static MemoryStream Sample(string earlyAttribute)
+        {
+            var standard = $"<style:style style:name=\"Standard\" style:family=\"paragraph\"{earlyAttribute}/>";
+            var collision = """<style:style style:name="Owner" style:display-name="Body Text" style:family="paragraph" style:later="false"/>""";
+            var input = Package("<text:p>keep</text:p>", "", "<office:styles>" + standard + BodyText + collision + "</office:styles>");
+            MetadataTestPackages.WithMetadata(input, WriterGenerator);
+            return input;
+        }
+    }
+
     [Theory]
     [InlineData(false, "S1")]
     [InlineData(true, "S0")]
