@@ -30,7 +30,7 @@ internal sealed partial class SpreadsheetValidations
             var start = XlsxWriter.ColumnName(columns.First);
             var end = XlsxWriter.ColumnName(columns.Last);
             var box = $"{sourceSheet}!${start}${Invariant(rows.First)}:${end}${Invariant(rows.Last)}";
-            projection = RegisterFixedProjection(box);
+            projection = RegisterFixedProjection(box, localBox: false);
             sources.Add((columns, rows), projection);
         }
 
@@ -52,19 +52,19 @@ internal sealed partial class SpreadsheetValidations
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             context.Unsupported($"The named rectangular validation list '{source}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
-            projection = RegisterFixedProjection(source);
+            projection = RegisterFixedProjection(source, rectangle.LocalProjectionBox);
             (namedFixedProjections ??= new(StringComparer.OrdinalIgnoreCase)).Add(source, projection);
         }
         return new(binding, projection.Rule) { UsesExtendedList = true };
     }
 
-    private FixedProjection RegisterFixedProjection(string box)
+    private FixedProjection RegisterFixedProjection(string box, bool localBox)
     {
         // Charge the plan, lookup, named ranges, and transient formula text. The
         // reserve is an array extent, with one serialized formula.
         Retain(384 + box.Length);
         var name = "_OdsOox.ValidationFixed" + Invariant(fixedProjections.Count + 1);
-        var projection = new FixedProjection(box, name);
+        var projection = new FixedProjection(box, name, localBox);
         fixedProjections.Add(projection);
         return projection;
     }
@@ -95,7 +95,9 @@ internal sealed partial class SpreadsheetValidations
             var auxiliary = OpenFormula.QuoteSheet(workbook.Names[projection.Sheet - 1]);
             var spill = XlsxWriter.ColumnName(projection.Column);
             var scalar = XlsxWriter.ColumnName(projection.Column + 2);
-            yield return new(projection.Name + ".Box", null, projection.Box);
+            // Only formulas on the projection sheet use Box. Its local scope
+            // prevents Calc from resolving a shadow on the first authored sheet.
+            yield return new(projection.Name + ".Box", projection.LocalBox ? projection.Sheet - 1 : null, projection.Box);
             yield return new(projection.Name + ".Slots", null, $"{auxiliary}!${spill}$1");
             yield return new(projection.Name + ".Count", null, $"{auxiliary}!${scalar}$1");
             yield return new(projection.Name + ".Overflow", null, $"{auxiliary}!${scalar}$2");
@@ -146,9 +148,10 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
-    private sealed class FixedProjection(string box, string name)
+    private sealed class FixedProjection(string box, string name, bool localBox)
     {
         public string Box { get; } = box;
+        public bool LocalBox { get; } = localBox;
         public string Name { get; } = name;
         public string Rule { get; } = $"OFFSET({name}.Slots,0,IF({name}.Overflow,{FixedProjectionErrorOffset},0),"
             + $"IF({name}.Overflow,1,{name}.Count),1)";

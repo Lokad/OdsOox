@@ -789,6 +789,62 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
     }
 
+    [Fact]
+    public async Task WorkbookRectangleBoxUsesTheProjectionScopeWhenALocalNameShadowsIt()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="Workbook" table:base-cell-address="$Data.$A$1"
+                table:condition="of:cell-content-is-in-list(CHOICES)"/>
+              <table:content-validation table:name="WorkbookAlias" table:base-cell-address="$Data.$A$1"
+                table:condition="of:cell-content-is-in-list(ALIASCHOICES)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Workbook"/>
+              <table:table-cell table:content-validation-name="WorkbookAlias"/>
+            </table:table-row><table:named-expressions>
+              <table:named-range table:name="cHoIcEs" table:cell-range-address="$Data.$C$1:$Data.$D$2"/>
+              <table:named-range table:name="aliaschoices" table:cell-range-address="$Data.$C$3:$Data.$D$4"/>
+            </table:named-expressions></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Data.$A$1:$Data.$B$2"/>
+              <table:named-range table:name="UniqueChoices" table:cell-range-address="$Data.$A$3:$Data.$B$4"/>
+              <table:named-expression table:name="AliasChoices" table:expression="of:=UniqueChoices"/>
+            </table:named-expressions>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(["A1", "B1"], sink.Diagnostics.Select(d => d.Cell));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var names = book.Descendants(S + "definedName").ToDictionary(n => (string)n.Attribute("name")!, StringComparer.Ordinal);
+        Assert.Equal("0", (string?)names["cHoIcEs"].Attribute("localSheetId"));
+        Assert.Equal("'Data'!$C$1:$D$2", names["cHoIcEs"].Value);
+        Assert.Null(names["Choices"].Attribute("localSheetId"));
+        Assert.Equal("'Data'!$A$1:$B$2", names["Choices"].Value);
+        Assert.Equal("0", (string?)names["aliaschoices"].Attribute("localSheetId"));
+        Assert.Null(names["AliasChoices"].Attribute("localSheetId"));
+        Assert.Equal("UniqueChoices", names["AliasChoices"].Value);
+        var boxes = names.Where(n => n.Key.EndsWith(".Box", StringComparison.Ordinal)).Select(n => n.Value).ToArray();
+        Assert.Equal(["Choices", "AliasChoices"], boxes.Select(n => n.Value));
+        Assert.All(boxes, box => Assert.Equal("2", (string?)box.Attribute("localSheetId")));
+        Assert.All(names.Values.Where(n => n.Attribute("hidden") is not null && !boxes.Contains(n)),
+            n => Assert.Null(n.Attribute("localSheetId")));
+        var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        Assert.Equal(["_xlfn.TOCOL(IF(ISBLANK(_OdsOox.ValidationFixed1.Box),\"\",_OdsOox.ValidationFixed1.Box))",
+            "_xlfn.TOCOL(IF(ISBLANK(_OdsOox.ValidationFixed2.Box),\"\",_OdsOox.ValidationFixed2.Box))"],
+            helper.Descendants(S + "f").Where(f => f.Attribute("ref") is not null).Select(f => f.Value));
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "formula1").Select(f => f.Value).ToArray();
+        Assert.Equal(2, rules.Length);
+        Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rules[0], StringComparison.Ordinal);
+        Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed2.Slots,", rules[1], StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("$B$2", false, "requires automatic calculation")]
     [InlineData("$B$129", true, "exceeds the 256-entry initial Calc reserve")]

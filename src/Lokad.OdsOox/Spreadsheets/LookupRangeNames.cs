@@ -9,7 +9,7 @@ internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds,
     public bool ScalarDatabaseResult { get; init; }
     public bool ComputedReference { get; init; }
 }
-internal readonly record struct NamedValidationRectangle(string Name, long Cells);
+internal readonly record struct NamedValidationRectangle(string Name, long Cells, bool LocalProjectionBox);
 internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name, string Target);
 
 internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context) : IDisposable
@@ -43,7 +43,8 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     private readonly List<RangeDependency> dependencies = [];
     private readonly List<(int? Scope, string Name)> usedAliases = [];
     private readonly Dictionary<(string Worksheet, string Target), WorkbookRangeAlias> workbookRanges = [];
-    private Dictionary<string, bool>? validationAliasShadows;
+    private Dictionary<string, bool>? localNameShadows;
+    private bool hasLocalNames;
     private IMemoryReservation? reservation;
     private long bytes;
     private int nameOrder;
@@ -200,26 +201,27 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (binding.Dependency is { Selector: false, Targets: [{ Sheet: null } target] })
         {
             if (!global.TryGetValue(target.Name, out source) || source.FixedRangeSheet is null
-                || IsShadowedValidationAlias(target.Name)) { return null; }
+                || HasLocalName(target.Name)) { return null; }
         }
         // Keep the original identifier in the projection. Two aliases can be
         // edited independently even when they initially resolve to the same range.
         return source.FixedRangeSheet is { } sheet && ContainsWorksheet(sheet)
             && source.Range.Bounds is { Rows: > 1, Columns: > 1 } bounds
-            ? new(binding.Name, (long)bounds.Rows * bounds.Columns) : null;
+            ? new(binding.Name, (long)bounds.Rows * bounds.Columns, HasLocalName(binding.Name)) : null;
     }
 
-    private bool IsShadowedValidationAlias(string target)
+    private bool HasLocalName(string target)
     {
+        if (!hasLocalNames) { return false; }
         var shadowed = false;
-        if (validationAliasShadows?.TryGetValue(target, out shadowed) == true) { return shadowed; }
+        if (localNameShadows?.TryGetValue(target, out shadowed) == true) { return shadowed; }
         foreach (var sheet in local.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (sheet.Names?.ContainsKey(target) == true) { shadowed = true; break; }
         }
         Retain(96 + 2L * target.Length);
-        (validationAliasShadows ??= new(StringComparer.OrdinalIgnoreCase)).Add(target, shadowed);
+        (localNameShadows ??= new(StringComparer.OrdinalIgnoreCase)).Add(target, shadowed);
         return shadowed;
     }
 
@@ -316,6 +318,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             {
                 Retain(352);
                 scope.Names = new(StringComparer.OrdinalIgnoreCase);
+                hasLocalNames = true;
             }
             names = scope.Names;
         }
