@@ -335,17 +335,30 @@ internal sealed partial class SpreadsheetValidations
 
     public string DateIntervalFormula(ValidationCondition condition, string caller, string sheet, ValidationRange binding)
     {
+        if (condition is not { First: { } first, Second: { } second })
+        { throw new InvalidOperationException("A date interval requires both bounds."); }
+        var firstUsesZero = UsesZeroFallback(first, second);
+        var secondUsesZero = UsesZeroFallback(second, first);
+        // Calc can retain the original A1 reference when saving a cross-sheet copy.
+        // ROW and COLUMN make the predicate evaluate at each actual destination.
+        var value = firstUsesZero || secondUsesZero ? "INDIRECT(ADDRESS(ROW(),COLUMN(),4))" : caller;
         // Calc sorts the bounds. MEDIAN tests the inclusive interval with each bound evaluated once.
         var operation = condition.Operator == "between" ? "=" : "<>";
-        var lower = NumericBound(condition.First!, condition.Second!);
-        var upper = NumericBound(condition.Second!, condition.First!);
-        var inRange = "MEDIAN(" + caller + "," + lower + "," + upper + ")" + operation + caller;
+        var lower = NumericBound(first, firstUsesZero);
+        var upper = NumericBound(second, secondUsesZero);
+        var inRange = "MEDIAN(" + value + "," + lower + "," + upper + ")" + operation + value;
         var blank = binding.Rule.AllowEmpty ? "ISBLANK(" + caller + ")" : "FALSE()";
-        var formula = "IF(ISNUMBER(" + caller + "),IFERROR(" + inRange + ",FALSE())," + blank + ")";
+        var formula = "IF(ISNUMBER(" + value + "),IFERROR(" + inRange + ",FALSE())," + blank + ")";
         Bound(formula.Length, 255, "A computed date interval exceeds the native validation formula bound.");
         return formula;
 
-        string NumericBound(ValidationOperand operand, ValidationOperand other)
+        // Calc uses zero for a failing DATEVALUE in this interval shape.
+        bool UsesZeroFallback(ValidationOperand operand, ValidationOperand other)
+            => !binding.Rule.AllowEmpty
+                && operand is ReferencedValidationOperand { Source: ReferencedValidationSource { IsRelativeCellDateValue: true } }
+                && other is LocalValidationOperand { Offset: { FixedColumn: false, FixedRow: false } };
+
+        string NumericBound(ValidationOperand operand, bool useZeroFallback)
         {
             var expression = operand switch
             {
@@ -354,12 +367,7 @@ internal sealed partial class SpreadsheetValidations
                 _ => OperandFormula(operand, caller, sheet, binding)
             };
             var numeric = "(" + expression + ")*1";
-            // Calc uses zero for a failing DATEVALUE in this interval shape.
-            // Keep the other bound's text or error behavior and the outer blank test.
-            return !binding.Rule.AllowEmpty
-                && operand is ReferencedValidationOperand { Source: ReferencedValidationSource { IsRelativeCellDateValue: true } }
-                && other is LocalValidationOperand { Offset: { FixedColumn: false, FixedRow: false } }
-                ? "IFERROR(" + numeric + ",0)" : numeric;
+            return useZeroFallback ? "IFERROR(" + numeric + ",0)" : numeric;
         }
 
         static string Indirect(OpenFormula.LocalValidationOffset offset) => "INDIRECT(\"" + offset.R1C1() + "\",FALSE())";

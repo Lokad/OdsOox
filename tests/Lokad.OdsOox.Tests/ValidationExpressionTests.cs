@@ -137,14 +137,41 @@ public sealed class ValidationExpressionTests
             const string reference = "(INDIRECT(\"RC[2]\",FALSE()))*1";
             if (usesZeroFallback)
             {
-                var inRange = interval == "between" ? fallback + "," + reference + ")=A1" : reference + "," + fallback + ")<>A1";
-                Assert.Equal("IF(ISNUMBER(A1),IFERROR(MEDIAN(A1," + inRange + ",FALSE()),FALSE())", formula);
+                const string destination = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+                var inRange = interval == "between" ? fallback + "," + reference + ")=" : reference + "," + fallback + ")<>";
+                Assert.Equal("IF(ISNUMBER(" + destination + "),IFERROR(MEDIAN(" + destination + "," + inRange
+                    + destination + ",FALSE()),FALSE())", formula);
             }
             else
             {
                 Assert.DoesNotContain("IFERROR((_OdsOox.ValidationRange", formula, StringComparison.Ordinal);
+                Assert.StartsWith("IF(ISNUMBER(A1),IFERROR(MEDIAN(A1,", formula, StringComparison.Ordinal);
                 Assert.EndsWith(allowBlank ? ",ISBLANK(A1))" : ",FALSE())", formula, StringComparison.Ordinal);
             }
+        });
+    }
+
+    [Fact]
+    public async Task CallerRelativeDateIntervalFitsTheNativeFormulaBoundAtTheGridEdge()
+    {
+        var unused = SpreadsheetValidationTests.Rule("cell-content-is-decimal-number() and cell-content()>[.A1]+1", "", "");
+        var definitions = string.Concat(Enumerable.Range(1, 99).Select(index =>
+            unused.Replace("table:name=\"Rule\"", $"table:name=\"Unused{index}\"", StringComparison.Ordinal)));
+        definitions += SpreadsheetValidationTests.Rule("of:cell-content-is-date() and cell-content-is-not-between(DATEVALUE([.B1]),[.A1])",
+            "table:base-cell-address=\"$Entry.$XFD$1048576\" table:allow-empty-cell=\"false\"", "");
+        using var input = SpreadsheetValidationTests.Source(definitions,
+            "<table:table-row table:number-rows-repeated=\"1048575\"/><table:table-row>"
+            + "<table:table-cell table:number-columns-repeated=\"16383\"/>" + SpreadsheetValidationTests.Cell + "</table:table-row>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            Assert.Equal("XFD1048576", (string?)rule.Attribute("sqref"));
+            var formula = Assert.Single(rule.Elements(s + "formula1")).Value;
+            Assert.Contains("IFERROR((_OdsOox.ValidationRange100)*1,0)", formula, StringComparison.Ordinal);
+            Assert.Contains("(INDIRECT(\"R[-1048575]C[-16383]\",FALSE()))*1", formula, StringComparison.Ordinal);
+            Assert.Equal(3, formula.Split("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", StringSplitOptions.None).Length - 1);
+            Assert.Equal(242, formula.Length);
         });
     }
 

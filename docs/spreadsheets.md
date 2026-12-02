@@ -1485,8 +1485,10 @@ entries stay in stored values and caches.
 | Custom | `is-true-formula` uses scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. The expression handles blanks with `allowBlank` off, including blank-only constraints. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
 A computed date interval with blanks disallowed uses zero for a failing
-`DATEVALUE([.B1])`-style bound when the other
-bound is a direct fully caller-relative cell.
+`DATEVALUE([.B1])`-style bound when the other bound is a direct fully
+caller-relative cell. The same live destination lookup applies in either
+operand order and follows same-sheet and cross-sheet copies through save
+and reopen.
 
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
