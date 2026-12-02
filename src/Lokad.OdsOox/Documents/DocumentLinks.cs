@@ -95,6 +95,7 @@ internal sealed class DocumentLinks : IDisposable
         var hasDeletedGetters = false;
         var plainDeletion = false;
         var plainCommentDeletion = false;
+        var plainMixedCrossing = false;
         XmlSourcePosition? deletedAnnotation = null;
         XmlSourcePosition? deletedAnnotationEnd = null;
         string? deletedAnnotationHelper = null;
@@ -145,11 +146,19 @@ internal sealed class DocumentLinks : IDisposable
                             && deletedBookmarks == (secondDeletedHelper is null ? 1 : 2))
                         {
                             Admit(secondDeletedHelper is null ? 256 : 512);
-                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(helper, secondDeletedHelper));
+                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(helper, secondDeletedHelper, null));
                         }
                     }
-                    if (frames[^1].Kind == Grammar.DeletedParagraph && plainCommentDeletion && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
-                    { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, deletedAnnotationHelper); }
+                    if (frames[^1].Kind == Grammar.DeletedParagraph && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
+                    {
+                        if (plainCommentDeletion)
+                        { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, deletedAnnotationHelper); }
+                        else if (plainMixedCrossing && deletedAnnotationHelper is { } crossingHelper)
+                        {
+                            Admit(256);
+                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(crossingHelper, null, annotation));
+                        }
+                    }
                     frames.RemoveAt(frames.Count - 1);
                 }
             }
@@ -235,6 +244,7 @@ internal sealed class DocumentLinks : IDisposable
                         hasDeletedGetters = false;
                         plainDeletion = true;
                         plainCommentDeletion = true;
+                        plainMixedCrossing = false;
                         deletedAnnotation = null;
                         deletedAnnotationEnd = null;
                         deletedAnnotationHelper = null;
@@ -305,6 +315,19 @@ internal sealed class DocumentLinks : IDisposable
                     { deletedAnnotationHelper = helper; }
                     else if (!xml.Is(OdfPackage.Text, "s") || deletedAnnotationHelper is not null && deletedAnnotation is null)
                     { plainCommentDeletion = false; }
+                }
+                if (parent == Grammar.DeletedParagraph && !plainCommentDeletion)
+                {
+                    if (plainMixedCrossing)
+                    { plainMixedCrossing = xml.Is(OdfPackage.Text, "s"); }
+                    else if (plainDeletion && !hasDeletedGetters && deletedBookmarks == 1 && openDeletedRanges == 0
+                        && deletedAnnotationHelper is not null && secondDeletedHelper is null && textAfterDeletedHelper
+                        && deletedAnnotation is null && xml.Is(OdfPackage.Office, "annotation"))
+                    {
+                        // This shape is eligible only if the earlier helper binds the live range.
+                        plainMixedCrossing = true;
+                        deletedAnnotation = xml.AnnotationPosition;
+                    }
                 }
                 if (parent == Grammar.DeletedParagraph && !bookmarkToken && !xml.Is(OdfPackage.Text, "s"))
                 {

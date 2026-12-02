@@ -2,9 +2,10 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct WriterCrossingHelpers(string First, string? Second);
+internal readonly record struct WriterCrossingHelpers(string First, string? Second, XmlSourcePosition? InteriorPoint);
 
-internal readonly record struct CrossingCommentStarts(string FirstHelper, int FirstId, string? SecondHelper, int SecondId)
+internal readonly record struct CrossingCommentStarts(string FirstHelper, int FirstId, string? SecondHelper, int SecondId,
+    XmlSourcePosition? InteriorPoint)
 {
     public int? ForHelper(string? name)
         => name == FirstHelper ? FirstId : SecondHelper is not null && name == SecondHelper ? SecondId : null;
@@ -106,20 +107,24 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    public CrossingCommentStarts? StartCrossings(XmlSourcePosition change, WriterCrossingHelpers? helpers)
+    public CrossingCommentStarts? StartCrossings(XmlSourcePosition change, WriterCrossingHelpers pair)
     {
-        if (helpers is not { } pair || crossingStarts is null || !crossingStarts.TryGetValue(change, out var sources)) { return null; }
+        if (crossingStarts is null || !crossingStarts.TryGetValue(change, out var planned)) { return null; }
         if (pair.Second is not { } secondHelper)
         {
-            return sources.Second is null && Matches(pair.First, sources.First)
-                ? new CrossingCommentStarts(pair.First, Start(sources.First), null, 0) : null;
+            // An apparent historical point may acquire a range end later in the source.
+            if (pair.InteriorPoint is { } position && (!sources.TryGetValue(position, out var point)
+                || point.Range || !IsWriterAnnotationName(point.Name.AsSpan()))) { return null; }
+            return planned.Second is null && Matches(pair.First, planned.First)
+                ? new CrossingCommentStarts(pair.First, Start(planned.First), null, 0, pair.InteriorPoint) : null;
         }
-        if (sources.Second is not { } second) { return null; }
-        var inLiveOrder = Matches(pair.First, sources.First) && Matches(secondHelper, second);
-        if (!inLiveOrder && !(Matches(pair.First, second) && Matches(secondHelper, sources.First))) { return null; }
-        var firstId = Start(sources.First);
+        if (planned.Second is not { } second) { return null; }
+        var inLiveOrder = Matches(pair.First, planned.First) && Matches(secondHelper, second);
+        if (!inLiveOrder && !(Matches(pair.First, second) && Matches(secondHelper, planned.First))) { return null; }
+        var firstId = Start(planned.First);
         var secondId = Start(second);
-        return inLiveOrder ? new(pair.First, firstId, secondHelper, secondId) : new(pair.First, secondId, secondHelper, firstId);
+        return inLiveOrder ? new(pair.First, firstId, secondHelper, secondId, null)
+            : new(pair.First, secondId, secondHelper, firstId, null);
 
         int Start(Source source)
         {

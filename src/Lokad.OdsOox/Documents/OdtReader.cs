@@ -1222,7 +1222,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (xml.Is(OdfPackage.Office, "annotation"))
                 {
-                    var historicalStart = deletionBody is not null && paragraph.GroupedDeletion && Comments.IsHistoricalStart(xml);
+                    var historicalStart = deletionBody is not null && paragraph.GroupedDeletion
+                        && (Comments.IsHistoricalStart(xml) || paragraph.CrossingComments?.InteriorPoint == xml.AnnotationPosition);
                     if ((deletionBody is not null && !historicalStart) || commentBody || stylesDocument || noteBody is not null)
                     {
                         context.Unsupported(deletionBody is not null
@@ -1353,9 +1354,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var plainHistoricalFragment = xml.Reader.Depth == 4 && body.Count == 1 && !current.Heading && current.List is null
                         && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities;
                     // The live annotation can be read before a deletion queued behind pending whitespace.
+                    var positions = body.Source.Positions.Paragraphs;
                     var crossing = plainHistoricalFragment && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0
-                        && body.Source.Positions.Paragraphs is [var deletedParagraph]
-                        ? Comments.StartCrossings(position, links.CrossingHelpers(deletedParagraph)) : null;
+                        && positions is [var deletedParagraph, ..] && links.CrossingHelpers(deletedParagraph) is { } helpers
+                        // The interior comment's body has separate paragraph positions in the same spool.
+                        && (positions.Count == 1 || helpers.InteriorPoint.HasValue)
+                        ? Comments.StartCrossings(position, helpers) : null;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
                         plainHistoricalFragment, crossing)).ConfigureAwait(false);
                 }
