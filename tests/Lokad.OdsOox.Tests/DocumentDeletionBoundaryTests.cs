@@ -37,7 +37,7 @@ public sealed class DocumentDeletionBoundaryTests
 
     [Theory]
     [InlineData("table")] [InlineData("nested-bookmark")] [InlineData("reused-bookmark")]
-    [InlineData("crossing-bookmark")] [InlineData("note")] [InlineData("nested-history")]
+    [InlineData("crossing-bookmark")] [InlineData("group-crossing-bookmark")] [InlineData("note")] [InlineData("nested-history")]
     public async Task UnmappedDeletedStructureAndBindingsRequireExplicitLoss(string kind)
     {
         var deleted = kind switch
@@ -46,11 +46,12 @@ public sealed class DocumentDeletionBoundaryTests
             "nested-bookmark" => "<text:p><text:span><text:bookmark text:name='old-target'/>old</text:span></text:p>",
             "reused-bookmark" => "<text:p>old<text:bookmark text:name='old-target'/></text:p>",
             "crossing-bookmark" => "<text:p>old<text:bookmark-start text:name='old-target'/>text</text:p>",
+            "group-crossing-bookmark" => "<text:p>old<text:bookmark text:name='inside'/><text:bookmark-start text:name='old-target'/>text</text:p>",
             "note" => "<text:p>old" + TextDocumentNoteTests.Note("footnote", "1", "<text:p>old note</text:p>", "") + "</text:p>",
             _ => "<text:p>old" + Start("d") + End("d") + "</text:p>"
         };
         const string change = "<text:change text:change-id='d'/>";
-        var suffix = kind switch { "reused-bookmark" => change, "crossing-bookmark" => "<text:bookmark-end text:name='old-target'/>", _ => "" };
+        var suffix = kind switch { "reused-bookmark" => change, "crossing-bookmark" or "group-crossing-bookmark" => "<text:bookmark-end text:name='old-target'/>", _ => "" };
         var active = "<text:p>before" + change + "after" + suffix + "</text:p>";
         using var strict = Source(active, Deletion(deleted), null);
         Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()))).Failure);

@@ -67,6 +67,40 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData("[<text:bookmark text:name='First'/>AB <text:bookmark text:name='Second'/>CD EF]", 1, 1, 4, 4)]
+    [InlineData("[<text:bookmark-start text:name='First'/>AB<text:bookmark-end text:name='First'/> CD <text:bookmark-start text:name='Second'/>EF<text:bookmark-end text:name='Second'/>]", 1, 3, 7, 9)]
+    [InlineData("[AB <text:bookmark text:name='First'/>CD <text:bookmark-start text:name='Second'/>EF<text:bookmark-end text:name='Second'/>]", 4, 4, 7, 9)]
+    [InlineData("[<text:bookmark-start text:name='First'/>AB <text:bookmark-start text:name='Second'/>CD<text:bookmark-end text:name='Second'/> EF<text:bookmark-end text:name='First'/>]", 1, 9, 4, 6)]
+    [InlineData("[<text:bookmark-start text:name='First'/>AB <text:bookmark-start text:name='Second'/>CD<text:bookmark-end text:name='First'/> EF<text:bookmark-end text:name='Second'/>]", 1, 6, 4, 9)]
+    public async Task WhollyDeletedBookmarksKeepIndependentOffsetsInOneRevision(string markup, int firstStart, int firstEnd, int secondStart, int secondEnd)
+    {
+        using var input = Source("<text:p>Lead <text:change text:change-id='d'/><text:s/>Tail</text:p>",
+            Deletion("<text:p>" + markup + "</text:p>"), null);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(new[] { "Lead  Tail" }, history.AcceptedParagraphs);
+            Assert.Equal(new[] { "Lead [AB CD EF] Tail" }, history.RejectedParagraphs);
+            using var zip = ZipFile.OpenRead(path);
+            var body = Read(zip, "word/document.xml");
+            var revision = Assert.Single(body.Descendants(W + "del"));
+            Assert.Equal(2, body.Descendants(W + "bookmarkStart").Count());
+            Assert.Equal(2, body.Descendants(W + "bookmarkEnd").Count());
+            AssertAnchor("First", firstStart, firstEnd);
+            AssertAnchor("Second", secondStart, secondEnd);
+
+            void AssertAnchor(string name, int expectedStart, int expectedEnd)
+            {
+                var start = Assert.Single(revision.Elements(W + "bookmarkStart"), marker => (string?)marker.Attribute(W + "name") == name);
+                var end = Assert.Single(revision.Elements(W + "bookmarkEnd"), marker => (string?)marker.Attribute(W + "id") == (string?)start.Attribute(W + "id"));
+                Assert.Equal(expectedStart, start.ElementsBeforeSelf().Sum(item => item.Value.Length));
+                Assert.Equal(expectedEnd, end.ElementsBeforeSelf().Sum(item => item.Value.Length));
+            }
+        });
+    }
+
+    [Theory]
     [InlineData(2)] [InlineData(3)]
     public async Task DeletedParagraphMarksJoinTheCurrentViewAndRestoreEveryPriorBreak(int count)
     {

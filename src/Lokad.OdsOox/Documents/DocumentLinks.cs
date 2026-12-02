@@ -11,6 +11,7 @@ internal sealed record WordHyperlink(string? Relationship, string? Anchor, strin
 internal sealed record DocumentBookmark(string Name, int Id, bool Range)
 {
     public int SourceStory { get; init; }
+    public XmlSourcePosition? DeletedParagraph { get; init; }
     public string NativeName { get; set; } = "";
     public bool Eligible { get; set; }
     public bool Closed { get; set; }
@@ -24,7 +25,7 @@ internal sealed class DocumentLinks : IDisposable
     private readonly IMemoryReservation retained;
     private readonly IMemoryReservation scratch;
     private readonly Dictionary<string, DocumentBookmark> bookmarks = new(StringComparer.Ordinal);
-    private readonly Dictionary<XmlSourcePosition, DocumentBookmark> deletedBookmarks = [];
+    private readonly HashSet<XmlSourcePosition> deletedBookmarkParagraphs = [];
     private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
     private readonly Dictionary<string, NoteTarget> noteTargets = new(StringComparer.Ordinal);
@@ -87,7 +88,8 @@ internal sealed class DocumentLinks : IDisposable
         var pageMarker = false;
         var declarationsDepth = -1;
         XmlSourcePosition deletedParagraph = default;
-        DocumentBookmark? deletedBookmark = null;
+        var openDeletedRanges = 0;
+        var hasDeletedBookmarks = false;
         var plainDeletion = false;
         var deletedText = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -115,10 +117,10 @@ internal sealed class DocumentLinks : IDisposable
                 if (frames[^1].Depth == reader.Depth)
                 {
                     if (frames[^1].Section is { } region) { region.Closed = true; }
-                    if (frames[^1].Kind == Grammar.DeletedParagraph && plainDeletion && deletedText && deletedBookmark is { Closed: true })
+                    if (frames[^1].Kind == Grammar.DeletedParagraph && plainDeletion && deletedText && hasDeletedBookmarks && openDeletedRanges == 0)
                     {
                         Admit(256);
-                        deletedBookmarks.Add(deletedParagraph, deletedBookmark);
+                        deletedBookmarkParagraphs.Add(deletedParagraph);
                     }
                     frames.RemoveAt(frames.Count - 1);
                 }
@@ -174,7 +176,8 @@ internal sealed class DocumentLinks : IDisposable
                     if (kind == Grammar.DeletedParagraph)
                     {
                         deletedParagraph = xml.ParagraphPosition;
-                        deletedBookmark = null;
+                        openDeletedRanges = 0;
+                        hasDeletedBookmarks = false;
                         plainDeletion = true;
                         deletedText = false;
                     }
@@ -230,18 +233,27 @@ internal sealed class DocumentLinks : IDisposable
                         if (entry.SourceStory != sourceStory) { context.Invalid("A bookmark range crosses a note/body/header/footer story boundary."); }
                         entry.Closed = true;
                         entry.Eligible &= eligible;
-                        if (historical && !ReferenceEquals(entry, deletedBookmark)) { plainDeletion = false; }
+                        if (historical)
+                        {
+                            if (entry.DeletedParagraph == deletedParagraph) { openDeletedRanges--; }
+                            else { plainDeletion = false; }
+                        }
                     }
                     else
                     {
                         Admit(1024 + name.Length * 12L);
-                        var entry = new DocumentBookmark(name, ordered.Count, reader.LocalName == "bookmark-start") { Eligible = eligible, Closed = reader.LocalName == "bookmark", SourceStory = sourceStory };
+                        var range = reader.LocalName == "bookmark-start";
+                        var entry = new DocumentBookmark(name, ordered.Count, range)
+                        {
+                            Eligible = eligible, Closed = !range, SourceStory = sourceStory,
+                            DeletedParagraph = historical ? deletedParagraph : null
+                        };
                         if (!bookmarks.TryAdd(name, entry)) { context.Invalid("A source bookmark name is duplicated."); }
                         ordered.Add(entry);
                         if (historical)
                         {
-                            if (deletedBookmark is null) { deletedBookmark = entry; }
-                            else { plainDeletion = false; }
+                            hasDeletedBookmarks = true;
+                            if (range) { openDeletedRanges++; }
                         }
                     }
                 }
@@ -348,10 +360,11 @@ internal sealed class DocumentLinks : IDisposable
         return suppress || !bookmark.Eligible ? null : bookmark;
     }
 
-    public bool HasDeletedBookmark(XmlSourcePosition paragraph) => deletedBookmarks.ContainsKey(paragraph);
+    public bool HasDeletedBookmarks(XmlSourcePosition paragraph) => deletedBookmarkParagraphs.Contains(paragraph);
 
     public DocumentBookmark? DeletedBookmark(XmlPart xml)
-        => deletedBookmarks.TryGetValue(xml.ParagraphPosition, out var bookmark) && bookmark.Name == Name(xml) ? bookmark : null;
+        => HasDeletedBookmarks(xml.ParagraphPosition) && bookmarks.TryGetValue(Name(xml), out var bookmark)
+            && bookmark.DeletedParagraph == xml.ParagraphPosition ? bookmark : null;
 
     public DocumentBookmark? Section(XmlPart xml, bool suppress)
     {
