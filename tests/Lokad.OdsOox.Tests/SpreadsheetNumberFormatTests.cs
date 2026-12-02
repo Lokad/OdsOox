@@ -134,6 +134,12 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NonnegativeMapKeepsEditableFractionSignSections(string field, bool red, string expected) =>
         AssertEditableSignSections("number", "", field, "", ClosingSignText, "en", "US", red, expected);
 
+    [Fact]
+    public Task RedundantFixedNumeratorWidthKeepsBritishFractionSignSections() =>
+        AssertEditableSignSections("number", "", FixedFractionSignField.Replace("/>", """
+             xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:max-numerator-digits="1"/>
+            """, StringComparison.Ordinal), "", ClosingSignText, "en", "GB", true, "[$-809]# ?/16;[RED]\\(# ?/16\\)");
+
     [Theory]
     [InlineData("en", "GB", MixedFractionSignField, true, "[$-809]# ??/??;[RED]\\(# ??/??\\)")]
     [InlineData("en", "GB", ImproperFractionSignField, true, "[$-809]??/??;[RED]\\(??/??\\)")]

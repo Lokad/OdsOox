@@ -672,17 +672,22 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var maximumDigits = maximumValue is null ? ReadOnlySpan<char>.Empty : Positive(maximumValue);
         var maximumNumerator = xml.Reader.GetAttribute("max-numerator-digits", Loext);
         var zeroNumeratorValue = xml.Reader.GetAttribute("zeros-numerator-digits", Loext);
+        var maximumNumeratorMatchesMinimum = maximumNumerator is not null
+            && int.TryParse(maximumNumerator, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maximumNumeratorDigits)
+            && maximumNumeratorDigits == numerator;
+        var worksheetNumerator = !chart && numeratorValue is not null && numerator > 0
+            && xml.Reader.GetAttribute("zeros-denominator-digits", Loext) is null;
         var zeroNumerator = 0;
-        var extendedDigits = (maximumNumerator is not null || zeroNumeratorValue is not null) && !chart && fixedValue is null
+        var extendedDigits = (maximumNumerator is not null || zeroNumeratorValue is not null) && worksheetNumerator && fixedValue is null
             && maximumDigits.Length is 2 or 3 && maximumDigits.IndexOfAnyExcept('9') < 0
-            && numeratorValue is not null && numerator > 0 && denominatorValue is not null && denominator <= maximumDigits.Length
-            && xml.Reader.GetAttribute("zeros-denominator-digits", Loext) is null
-            && (maximumNumerator is null || int.TryParse(maximumNumerator, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maximumNumeratorDigits)
-                && maximumNumeratorDigits == numerator)
+            && denominatorValue is not null && denominator <= maximumDigits.Length
+            && (maximumNumerator is null || maximumNumeratorMatchesMinimum)
             && (zeroNumeratorValue is null || int.TryParse(zeroNumeratorValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out zeroNumerator)
                 && zeroNumerator >= 0 && zeroNumerator <= numerator);
+        var redundantFixedWidth = worksheetNumerator && fixedValue is not null && maximumValue is null
+            && maximumNumeratorMatchesMinimum && zeroNumeratorValue is null;
         if (!extendedDigits) { zeroNumerator = 0; }
-        xml.CheckAttributes(extendedDigits ? ExtendedFractionAttributes : FractionAttributes);
+        xml.CheckAttributes(extendedDigits || redundantFixedWidth ? ExtendedFractionAttributes : FractionAttributes);
         string divisor;
         if (fixedValue is not null)
         {

@@ -144,10 +144,9 @@ When both branches share a picture and locale, the sign-section rule supports `#
 `??/??`, `# ???/???`, `???/???` and `# ?/16` in en-US, en-GB and fr-FR. In en-GB and
 fr-FR, `# ??/??` also accepts ` ft` in both branches. En-US and en-GB support grouped
 pictures `#,##0 ??/??` and `#,##0 ???/???` with an optional ` ft` in both branches.
-Other grouped fraction sign sections and other suffixes require loss permission. The fixed
-picture uses standard fraction attributes.
-With Calc's maximum numerator width extension on a fixed fraction, lossy conversion keeps
-the single-section fallback.
+Other grouped fraction sign sections and suffixes require loss permission. A Calc maximum
+numerator width equal to the explicit minimum is redundant on a fixed worksheet fraction.
+Calc and Excel can round halfway values differently in fixed fractions.
 
 Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or
 999 with explicit minima. An explicit maximum numerator width must equal its minimum.

@@ -15,6 +15,7 @@ public sealed class SpreadsheetFractionTests
     [InlineData("number:min-integer-digits=\"0\" number:denominator-value=\"8\"", "# ?/8")]
     [InlineData("number:min-integer-digits=\"1\" number:denominator-value=\"+00032768\"", "0 ?/32768")]
     [InlineData("number:min-integer-digits=\"4\" number:grouping=\" true \" number:denominator-value=\"16\"", "#,0,000 ?/16")]
+    [InlineData(FractionExtension + "number:min-integer-digits=\"0\" number:denominator-value=\"32\" number:min-numerator-digits=\"2\" loext:max-numerator-digits=\"2\"", "# ??/32")]
     [InlineData("number:min-integer-digits=\"0\" number:max-denominator-value=\"9\" number:min-denominator-digits=\"1\"", "# ?/?")]
     [InlineData("number:min-integer-digits=\"0\" number:max-denominator-value=\"99\" number:min-denominator-digits=\"1\"", "# ?/#?")]
     [InlineData("number:min-integer-digits=\"0\" number:min-numerator-digits=\"2\" number:max-denominator-value=\"99\" number:min-denominator-digits=\"2\"", "# ??/??")]
@@ -60,6 +61,7 @@ public sealed class SpreadsheetFractionTests
     [InlineData(TwoDigitFraction, "loext:zeros-numerator-digits=\"31\"", "zeros-numerator-digits")]
     [InlineData(TwoDigitFraction, "loext:zeros-numerator-digits=\"-1\"", "zeros-numerator-digits")]
     [InlineData(TwoDigitFraction + "number:denominator-value=\"16\" ", "loext:zeros-numerator-digits=\"1\"", "zeros-numerator-digits")]
+    [InlineData("number:denominator-value=\"16\" number:min-numerator-digits=\"2\" ", "loext:max-numerator-digits=\"3\"", "max-numerator-digits")]
     [InlineData("number:max-denominator-value=\"9999\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"4\" ", "loext:zeros-numerator-digits=\"1\"", "zeros-numerator-digits")]
     [InlineData("number:max-denominator-value=\"9\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"1\" ", "loext:zeros-numerator-digits=\"1\"", "zeros-numerator-digits")]
     public async Task OtherExtendedFractionProfilesRetainTheirLossyFallback(string standard, string extension, string attribute)
