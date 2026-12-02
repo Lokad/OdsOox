@@ -11,6 +11,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Loext = OdfPackage.LibreOfficeExtension;
     private const string UsEnglishLocale = "409";
+    private const string BritishEnglishLocale = "809";
+    private const string FrenchLocale = "40C";
     private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
     private const string MyanmarLocale = "455";
@@ -63,7 +65,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
         var signProfile = !chart && kind is (NumberFormatKind.Number or NumberFormatKind.Currency or NumberFormatKind.Percentage)
-            && locale == UsEnglishLocale && selection.Name is null && digits == DigitSystem.Western;
+            && (locale == UsEnglishLocale || kind == NumberFormatKind.Number && locale is (BritishEnglishLocale or FrenchLocale))
+            && selection.Name is null && digits == DigitSystem.Western;
         string? volatileDiagnostic = null;
         if (signProfile && xml.Reader.GetAttribute("volatile", Style) == "true"
             && xml.FirstUnsupportedAttribute(VolatileNumberStyleAttributes) is null)
@@ -227,7 +230,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             CheckFieldAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
                             var ordinary = code;
                             code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
-                            if (signProfile && decimals >= 0 && minimumDecimals == decimals && minimumIntegers > 0
+                            if (signProfile && locale == UsEnglishLocale && decimals >= 0 && minimumDecimals == decimals && minimumIntegers > 0
                                 && replacement is null && displayScale is null && code == ordinary)
                             { signMask = code; }
                         }
@@ -477,7 +480,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
         NumberSignStyle? SignStyle()
         {
-            if (signMask is null || numericFields != 1 || omittedFields || context.WarningsReported != initialWarnings) { return null; }
+            if (locale is null || signMask is null || numericFields != 1 || omittedFields || context.WarningsReported != initialWarnings) { return null; }
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
@@ -487,9 +490,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             if (body is null) { return null; }
             if (signMaps == 0 && signColors == 0 && mainCode == body)
-            { return new(signMask, null, false, context.Part, volatileDiagnostic); }
+            { return new(signMask, locale, null, false, context.Part, volatileDiagnostic); }
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && mainCode == "\"(\"" + body + "\")\"")
-            { return new(signMask, nonnegativeStyle, signColors == 1, context.Part, null); }
+            { return new(signMask, locale, nonnegativeStyle, signColors == 1, context.Part, null); }
             return null;
         }
 
@@ -854,7 +857,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "cs-cz" => "405",
             "el-gr" => "408",
             "en-us" => UsEnglishLocale,
-            "en-gb" => "809",
+            "en-gb" => BritishEnglishLocale,
             "en-au" => "C09",
             "en-ca" => "1009",
             "en-nz" => "1409",
@@ -875,7 +878,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "fr-ch" => "100C",
             "fr-ci" => "300C",
             "fr-cm" => "2C0C",
-            "fr-fr" => "40C",
+            "fr-fr" => FrenchLocale,
             "fr-ht" => "3C0C",
             "fr-lu" => "140C",
             "fr-ma" => "380C",

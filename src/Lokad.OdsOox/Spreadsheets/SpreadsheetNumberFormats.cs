@@ -7,7 +7,7 @@ internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, 
 internal readonly record struct NumberFormatPicture(string StandardCode, string? ExtendedCode);
 internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra, NumberSignStyle? Sign);
 
-internal sealed record NumberSignStyle(string Mask, string? NonnegativeStyle, bool Red, string Part, string? VolatileDiagnostic)
+internal sealed record NumberSignStyle(string Mask, string LocaleId, string? NonnegativeStyle, bool Red, string Part, string? VolatileDiagnostic)
 {
     public string? Composite { get; set; }
     public NumberSignStyle? VolatilePartner { get; set; }
@@ -58,9 +58,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (definition.Sign is not { NonnegativeStyle: { } target } sign) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
             if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null } nonnegative } partner
-                || partner.Kind != definition.Kind || nonnegative.Mask != sign.Mask) { continue; }
+                || partner.Kind != definition.Kind || nonnegative.Mask != sign.Mask || nonnegative.LocaleId != sign.LocaleId) { continue; }
             var unit = definition.Kind == NumberFormatKind.Currency ? "[$$-409]" : "";
-            var locale = unit.Length != 0 ? unit : "[$-409]";
+            var locale = unit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
             var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask;
             var color = sign.Red ? "[RED]" : "";
             var composite = $"{locale}{body};{color}\\({unit}{body}\\)";

@@ -94,7 +94,7 @@ public sealed class SpreadsheetNumberFormatTests
         "[$$-409]0.00;[RED]\\([$$-409]0.00\\)")]
     [InlineData("percentage", "", "<number:text>%</number:text>", true, "[$-409]0.00%;[RED]\\(0.00%\\)")]
     public Task NonnegativeMapKeepsEditableSignSectionsAndIndependentCellFont(string family, string prefix, string suffix,
-        bool red, string expected) => AssertEditableSignSections(family, prefix, DecimalSignField, suffix, red, expected);
+        bool red, string expected) => AssertEditableSignSections(family, prefix, DecimalSignField, suffix, "en", "US", red, expected);
 
     [Theory]
     [InlineData(MixedFractionSignField, true, "[$-409]# ??/??;[RED]\\(# ??/??\\)")]
@@ -102,22 +102,32 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(ImproperFractionSignField, true, "[$-409]??/??;[RED]\\(??/??\\)")]
     [InlineData(FixedFractionSignField, true, "[$-409]# ?/16;[RED]\\(# ?/16\\)")]
     public Task NonnegativeMapKeepsEditableFractionSignSections(string field, bool red, string expected) =>
-        AssertEditableSignSections("number", "", field, "", red, expected);
+        AssertEditableSignSections("number", "", field, "", "en", "US", red, expected);
 
-    private static async Task AssertEditableSignSections(string family, string prefix, string field, string suffix,
+    [Theory]
+    [InlineData("en", "GB", MixedFractionSignField, true, "[$-809]# ??/??;[RED]\\(# ??/??\\)")]
+    [InlineData("en", "GB", ImproperFractionSignField, true, "[$-809]??/??;[RED]\\(??/??\\)")]
+    [InlineData("en", "GB", FixedFractionSignField, true, "[$-809]# ?/16;[RED]\\(# ?/16\\)")]
+    [InlineData("fr", "FR", MixedFractionSignField, false, "[$-40C]# ??/??;\\(# ??/??\\)")]
+    [InlineData("fr", "FR", ImproperFractionSignField, true, "[$-40C]??/??;[RED]\\(??/??\\)")]
+    [InlineData("fr", "FR", FixedFractionSignField, true, "[$-40C]# ?/16;[RED]\\(# ?/16\\)")]
+    public Task LocalizedFractionSignSectionsKeepTheirExplicitLocale(string language, string country, string field, bool red, string expected) =>
+        AssertEditableSignSections("number", "", field, "", language, country, red, expected);
+
+    private static async Task AssertEditableSignSections(string family, string prefix, string field, string suffix, string language, string country,
         bool red, string expected)
     {
         var color = red ? "<style:text-properties fo:color=\"#FF0000\"/>" : "";
         var named = $"""
             <office:styles>
-              <number:{family}-style style:name="Nonnegative" style:volatile="true" number:language="en" number:country="US">
+              <number:{family}-style style:name="Nonnegative" style:volatile="true" number:language="{language}" number:country="{country}">
                 {prefix}{field}{suffix}
               </number:{family}-style>
             </office:styles>
             """;
         var automatic = $"""
             <office:automatic-styles>
-              <number:{family}-style style:name="Negative" number:language="en" number:country="US">
+              <number:{family}-style style:name="Negative" number:language="{language}" number:country="{country}">
                 {color}<number:text>(</number:text>{prefix}{field}{suffix}<number:text>)</number:text>
                 <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
               </number:{family}-style>
@@ -192,16 +202,28 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Fact]
-    public async Task MatchingFractionSignMapsRequireTheSameFractionPicture()
+    public Task FractionSignMapsRequireMatchingLocales() =>
+        AssertSignFallback(("en", "GB", MixedFractionSignField), ("fr", "FR", MixedFractionSignField), "[$-809]\"(\"# ??/??\")\"");
+
+    [Fact]
+    public Task BritishDecimalSignSectionsContinueToRequireLossPermission() =>
+        AssertSignFallback(("en", "GB", DecimalSignField), ("en", "GB", DecimalSignField), "[$-809]\"(\"0.00\")\"");
+
+    [Fact]
+    public Task MatchingFractionSignMapsRequireTheSameFractionPicture() =>
+        AssertSignFallback(("en", "US", MixedFractionSignField), ("en", "US", ImproperFractionSignField), "[$-409]\"(\"# ??/??\")\"");
+
+    private static async Task AssertSignFallback((string Language, string Country, string Field) negative,
+        (string Language, string Country, string Field) nonnegative, string expected)
     {
         using var source = SpreadsheetStyleTests.Package("", $$"""
             <office:automatic-styles>
-              <number:number-style style:name="Negative" number:language="en" number:country="US">
-                <number:text>(</number:text>{{MixedFractionSignField}}<number:text>)</number:text>
+              <number:number-style style:name="Negative" number:language="{{negative.Language}}" number:country="{{negative.Country}}">
+                <number:text>(</number:text>{{negative.Field}}<number:text>)</number:text>
                 <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
               </number:number-style>
-              <number:number-style style:name="Nonnegative" number:language="en" number:country="US">
-                {{ImproperFractionSignField}}
+              <number:number-style style:name="Nonnegative" number:language="{{nonnegative.Language}}" number:country="{{nonnegative.Country}}">
+                {{nonnegative.Field}}
               </number:number-style>
               <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Negative"/>
             </office:automatic-styles>
@@ -214,7 +236,7 @@ public sealed class SpreadsheetNumberFormatTests
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Equal("Conditional, colored or extended number-format properties are not implemented.", Assert.Single(sink.Diagnostics).Message);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
-        Assert.Equal("[$-409]\"(\"# ??/??\")\"", Code(zip, Cell(zip)));
+        Assert.Equal(expected, Code(zip, Cell(zip)));
     }
 
     [Fact]

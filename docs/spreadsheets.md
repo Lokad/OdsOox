@@ -149,8 +149,9 @@ to 30 digits. Numerator and denominator alignment, integer padding and grouping 
 independent. Missing `min-integer-digits` selects an improper fraction. Explicit zero keeps
 an optional whole part. Fraction fallbacks require loss permission.
 
-The same en-US sign-section rule supports `# ??/??`, `??/??` and `# ?/16` when both
-branches use the same picture. The fixed picture uses standard fraction attributes.
+The same sign-section rule supports `# ??/??`, `??/??` and `# ?/16` in en-US, en-GB and
+fr-FR when both branches use the same picture and locale. The fixed picture uses standard
+fraction attributes. Grouped and literal-suffix fraction sign sections require loss permission.
 With Calc's maximum numerator width extension on a fixed fraction, lossy conversion keeps
 the single-section fallback.
 
