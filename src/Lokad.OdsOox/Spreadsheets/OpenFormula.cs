@@ -194,13 +194,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     operand = false;
                     continue;
                 }
-                if (containsAbsence && TryCompileConditionalReferenceSum(frame, out var conditionalSum))
+                if (trackConditionalUnions && TryCompileConditionalReferenceSum(frame, out var conditionalSum))
                 {
                     if (conditionalSum is null) { return Unsupported(MissingWorksheetOperator); }
                     if (frame.Mapped is not null) { mappedFunctions--; }
                     CheckNesting(conditionalSum, "SUM");
                     ReplaceTail(frame.Opening, conditionalSum, numeric: true);
-                    tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true };
+                    tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = containsAbsence };
                     position++;
                     operand = false;
                     continue;
@@ -226,6 +226,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var reuseIndexProjection = indexSelection is { HasNestedSelection: false };
                 var qualifiesFailedChoice = QualifiesFailedReferenceChoice(frame);
                 var absentResult = containsAbsence ? ReadAbsentWorksheetResult(frame) : null;
+                var liveUnionChoice = trackConditionalUnions && !containsAbsence ? ReadLiveConditionalSumChoice(frame) : null;
                 if (containsAbsence && frame.Function && tokens[frame.Opening].Text == "IFERROR("
                     && (frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments) is [var primary, var fallback]
                     && ReadAbsentWorksheetCell(primary) is { } missing)
@@ -390,6 +391,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         && IsAggregateQuantileBlankChoice(call) && ReferenceEquals(rendered, expression))
                     { aggregateQuantileBlankChoice = rendered; }
                     ReplaceMapped(call, rendered);
+                    if (liveUnionChoice is not null)
+                    { tokens[^1] = tokens[^1] with { ConditionalSumChoice = liveUnionChoice with { End = tokens.Count } }; }
                     if (containsAbsence) { tokens[^1] = tokens[^1] with { ContainsAbsentWorksheet = true }; }
                     if (qualifiesFailedChoice) { tokens[^1] = tokens[^1] with { QualifiedFailedReferenceChoiceEnd = tokens.Count }; }
                     if (selection is not null)
@@ -415,6 +418,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!operand && frame.Function && frame.Separators == 0 && tokens[frame.Opening].Text == "IF(")
                 { Add(",TRUE(),FALSE()"); }
                 Add(")");
+                if (liveUnionChoice is not null)
+                { tokens[frame.Opening] = tokens[frame.Opening] with { ConditionalSumChoice = liveUnionChoice }; }
                 if (qualifiesFailedChoice)
                 { tokens[frame.Opening] = tokens[frame.Opening] with { QualifiedFailedReferenceChoiceEnd = tokens.Count }; }
                 if (absentResult is not null)
@@ -1502,6 +1507,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public AbsentWorksheetResult? AbsentWorksheetCell { get; init; }
         public int AbsentWorksheetSelectionEnd { get; init; }
         public ConditionalSumUnion? ConditionalSumUnion { get; init; }
+        public ConditionalSumChoice? ConditionalSumChoice { get; init; }
         public NativeReferenceCall? ReferenceCall { get; init; }
         public OffsetChoice? ProjectedListChoice { get; init; }
         public bool VectorListReference { get; init; }

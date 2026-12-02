@@ -71,6 +71,11 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUM([$First.$A$1:$Absent.$B$2])", "SUM(#NAME?)")]
     [InlineData("of:=SUM([.A1]~[$_OdsOoxOrdinals.$A1])", "SUM(INDEX(0,2,1))")]
     [InlineData("of:=SUM(([$Absent.$A1])~[.A1])", "SUM(INDEX(0,2,1))")]
+    [InlineData("of:=SUM(19;([.C3]~IF([.D2]>0;[.D4];[.E5])~[.C3]);23)",
+        "IF(IF(ISLOGICAL(D2),N(D2),D2)>0,IFERROR(SUM(19,N(C3),N(D4),N(C3),23),SUM(19,(C3,D4,C3),23)),IFERROR(SUM(19,N(C3),N(E5),N(C3),23),SUM(19,(C3,E5,C3),23)))")]
+    [InlineData("of:=SUM(IF([.D2];[.D4];[.E5])~[.C3])", "SUM((IF(D2,D4,E5),C3))")]
+    [InlineData("of:=SUM(IF(TRUE();[.D4];[.E5])~[.C3];[.D2])", "SUM((IF(TRUE(),D4,E5),C3),D2)")]
+    [InlineData("of:=SUM(IF(TRUE();[.D4];[.E5])~[.C3];)", "SUM((IF(TRUE(),D4,E5),C3),)")]
     [InlineData("of:=SUM(IF(TRUE();[$Other.$C$3];[$Absent.$E$5])~[$Other.$D$4])",
         "IF(TRUE(),IFERROR(SUM(N('Other'!$C$3),N('Other'!$D$4)),SUM(('Other'!$C$3,'Other'!$D$4))),INDEX(0,2,1))")]
     [InlineData("of:=SUM([$Other.$D$4]~IF(NA();[$Other.$C$3];[$Absent.$E$5]))",

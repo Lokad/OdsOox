@@ -664,11 +664,13 @@ missing names give `#VALUE!`. Operand errors propagate.
 Absent sheets give `#REF!` for cells and `#NAME?` for ranges. `IFERROR`
 catches calculated errors and passes through a selected absent cell
 reference. A selected absent sheet operand in a union gives a catchable
-error. Scalar `SUM` accepts one `IF` in a reference union choosing a live or
-absent cell via supported scalar comparison, `TRUE()`, `FALSE()` or `NA()`.
-It counts live logicals numerically and preserves order and repeats. The
-union can use parentheses or sit alongside numeric literals. Bare cell
-conditions require loss permission for editor-dependent text coercion.
+error. Scalar `SUM` lowers a reference union with one `IF` that selects between
+two live single cells or between a live and an absent cell. It supports
+compiled scalar comparisons, `TRUE()`, `FALSE()` and `NA()` as conditions.
+The union counts live logicals numerically and preserves reference order and
+repeats. It can use parentheses or sit alongside numeric literals. A bare
+cell condition in a live/absent union requires loss permission for
+editor-dependent text coercion.
 
 Complete `:` arguments follow the outermost live endpoints, including across
 sheets. `!` intersects bracketed single-sheet references, qualified
