@@ -18,12 +18,33 @@ public sealed class FindFormulaTests
             Assert.Contains("F1", expression, StringComparison.Ordinal);
             Assert.Contains("FIND(", expression, StringComparison.Ordinal);
             Assert.Contains("MID(", expression, StringComparison.Ordinal);
+            Assert.DoesNotContain("_xlfn.SCAN(", expression, StringComparison.Ordinal);
             Assert.Contains("#VALUE!", expression, StringComparison.Ordinal);
             Assert.EndsWith("+2", expression, StringComparison.Ordinal);
             Assert.Equal("42", cell.Element(spreadsheet + "v")?.Value);
             XNamespace compatibility = "http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion";
             var version = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(compatibility + "version"));
             Assert.Equal("2", (string?)version.Attribute("setVersion"));
+        });
+    }
+
+    [Theory]
+    [InlineData("FIND([.D1];[.E1];[.F1])", true)]
+    [InlineData("FIND(\"b\";\"😀b\";3)", true)]
+    [InlineData("FIND(\"b\";\"ab\";[.F1])", false)]
+    [InlineData("FIND([.D1];[.E1])", false)]
+    [InlineData("FIND([.D1];[.E1];1)", false)]
+    public async Task TranslatesUtf16StartsOnlyInTheQualifiedScalarShape(string formula, bool translates)
+    {
+        using var input = Input(formula);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var expression = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
+            Assert.Equal(translates, expression.Contains("LEN(_xlfn.UNICHAR(128512))=2", StringComparison.Ordinal));
+            Assert.Equal(translates, expression.Contains("_xlfn.SCAN(", StringComparison.Ordinal));
+            Assert.Equal(translates, expression.Contains("SUMPRODUCT(--(IFERROR(_xlfn.UNICODE(MID(", StringComparison.Ordinal));
+            Assert.Equal("42", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
         });
     }
 

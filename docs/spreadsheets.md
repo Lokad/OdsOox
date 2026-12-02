@@ -1144,6 +1144,9 @@ Empty needles give `#VALUE!`. Text arguments coerce logicals to `1` or `0`.
 Authored arrays apply these rules per position. `LEN`, `LEFT`, `RIGHT`, `MID`,
 `REPLACE`, `FIND` and `SEARCH` request Excel Compatibility Version 2 to count
 supplementary characters once. Older Excel can count them twice.
+Standalone scalar `FIND` with direct cell or literal operands can preserve
+Calc's explicit UTF-16 start offset while returning a character position.
+The mapping also handles workbooks reopened without the compatibility flag.
 
 | Lookup | Qualified arguments and limits |
 | --- | --- |

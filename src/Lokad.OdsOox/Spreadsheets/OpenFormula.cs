@@ -276,7 +276,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "XNPV" => CompileXnpv(call),
                         "FVSCHEDULE" => CompileFutureValueSchedule(call),
                         "SEARCH" => CompileSearch(call),
-                        "FIND" => CompileFind(call),
+                        "FIND" => CompileFind(call, source.AsSpan(position + 1).Trim(" \t\r\n").IsEmpty),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
                         AuthoredAggregate => CompileAuthoredAggregate(call, source.AsSpan(position + 1).TrimStart(), aggregateQuantileBlankChoice),

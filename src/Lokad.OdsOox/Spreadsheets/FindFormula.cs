@@ -2,6 +2,7 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string FindSupplementaryWidth = "LEN(_xlfn.UNICHAR(128512))";
     private sealed record FindOperand(string? Reference, string Raw, string Text);
     private sealed record FindOperands(FindOperand Needle, FindOperand Subject);
 
@@ -56,7 +57,7 @@ internal sealed partial class OpenFormula
         string Choose(string[] branches) => $"CHOOSE({ordinal},{string.Join(',', branches)})";
     }
 
-    private string CompileFind(MappedCall call)
+    private string CompileFind(MappedCall call, bool atEnd)
     {
         var arguments = call.Arguments;
         if (arguments.Count is < 2 or > 3 || arguments.Take(2).Any(argument => argument.Start == argument.End)) { Invalid(); }
@@ -102,29 +103,60 @@ internal sealed partial class OpenFormula
         }
 
         var length = scope.Bind("size", $"LEN({text})");
-        // Slice on character positions before calling FIND. Calc's explicit
-        // native start uses a UTF-16 offset even though it returns a position.
-        var search = position == "1" ? $"FIND({needle},{text})"
+        var legacySearch = position == "1" ? $"FIND({needle},{text})"
             : $"(FIND({needle},MID({text},{position},{length}))+{position}-1)";
-        var result = Propagate(rawNeedle, $"IF({needle}=\"\",#VALUE!,{search})");
-        result = $"IF(({position}<1)+({position}>{length}),#VALUE!,{result})";
-        result = Propagate(rawText, result);
-        if (startError is not null) { result = Propagate(startError, result); }
-        if (IsLiteralOperandError(arguments[1])) { result = Propagate(rawText, result); }
-        else if (GeneratedLetOperand(arguments[1])?.Program.LiteralErrorResult is { } literalTextError)
-        { result = $"IF(IFERROR({literalTextError},FALSE()),{rawText},{result})"; }
-
-        // Eager expression errors precede Calc's coercion of stack operands.
-        if (rawStart is not null) { result = PreserveExpressionError(arguments[2], rawStart, result); }
-        result = PreserveExpressionError(arguments[1], rawText, result);
-        result = PreserveExpressionError(arguments[0], rawNeedle, result);
-        var expression = scope.Finish(call, result);
+        var useUtf16Start = atEnd && call.Opening == 0 && frames.Count == 1
+            && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
+            && arguments.Count == 3 && position is not ("0" or "1")
+            && (needleReference is not null || FormulaStringLiteral(arguments[0]) is { Length: > 0 })
+            && (textReference is not null || FormulaStringLiteral(arguments[1]) is { } literalSubject
+                && literalSubject.Any(char.IsSurrogate))
+            && (start is not null || SingleCellReference(arguments[2]) is not null);
+        string? utf16Expression = null;
+        if (useUtf16Start)
+        {
+            var exceedsLength = ExceedsUtf16Length();
+            // Keep the bound native call in a separate Calc branch so its
+            // LET importer resolves the operands before the Excel selectors.
+            var native = WithOperandErrors($"FIND({needle},{text},{position})", exceedsLength);
+            var excel = WithOperandErrors(FindWithUtf16Start(needle, text, position, length), exceedsLength);
+            utf16Expression = scope.Finish(call, $"IF({NativeBaseSupportsWideValues},{native},{excel})");
+        }
+        var expression = utf16Expression is not null && utf16Expression.Length + call.PrefixLength <= MaxFormulaLength
+            ? utf16Expression : scope.Finish(call, WithOperandErrors(legacySearch, $"({position}>{length})"));
         if (!pointwise && call.GeneratedLet is { } plan)
         { call.GeneratedLet = plan with { FindInputs = new(boundNeedle, boundText) }; }
         CheckNesting(expression, call.Name);
         return expression;
 
         static string Propagate(string value, string otherwise) => $"IF(ISERROR({value}),{value},{otherwise})";
+
+        string ExceedsUtf16Length()
+        {
+            if (needleReference is null) { return "FALSE()"; }
+            // A needle reference error loses to an invalid start. Only an
+            // error with a start past LEN needs the exact UTF-16 length.
+            var extra = FindSupplementaryCount(text, length);
+            var utf16Length = $"IF(({length}>0)*({FindSupplementaryWidth}=1),{length}+{extra},{length})";
+            return $"IF(ISERROR({rawNeedle})*({position}>{length}),{position}>{utf16Length},FALSE())";
+        }
+
+        string WithOperandErrors(string search, string exceedsLength)
+        {
+            var result = Propagate(rawNeedle, $"IF({needle}=\"\",#VALUE!,{search})");
+            result = $"IF(({position}<1)+{exceedsLength},#VALUE!,{result})";
+            result = Propagate(rawText, result);
+            if (startError is not null) { result = Propagate(startError, result); }
+            if (IsLiteralOperandError(arguments[1])) { result = Propagate(rawText, result); }
+            else if (GeneratedLetOperand(arguments[1])?.Program.LiteralErrorResult is { } literalTextError)
+            { result = $"IF(IFERROR({literalTextError},FALSE()),{rawText},{result})"; }
+
+            // Eager expression errors precede Calc's coercion of stack operands.
+            if (rawStart is not null) { result = PreserveExpressionError(arguments[2], rawStart, result); }
+            result = PreserveExpressionError(arguments[1], rawText, result);
+            result = PreserveExpressionError(arguments[0], rawNeedle, result);
+            return result;
+        }
 
         FindOperand BindText(int index, string stem, string? reference)
         {
@@ -162,5 +194,40 @@ internal sealed partial class OpenFormula
             var selection = reference is null ? literalError : literalError is null ? reference : $"OR({reference},{literalError})";
             return $"IF(IF(ISERROR({raw}),NOT(IFERROR({selection},FALSE())),FALSE()),{raw},{otherwise})";
         }
+    }
+
+    private string FindWithUtf16Start(string needle, string text, string position, string length)
+    {
+        var utf16 = new LetScope(VariableBalanceBindingPrefix, nested: true, NextCompactDistributionBinding);
+        var native = $"FIND({needle},{text},{position})";
+        var found = utf16.Bind("found", native);
+        var pairedPrefix = FindSupplementaryCount(text, $"{found}-1");
+        var legacy = utf16.Finish($"IF({found}=1,1,{found}-{pairedPrefix})", logical: false, out _);
+
+        // Excel v2 starts at a character boundary. Count the character starts
+        // strictly before the requested UTF-16 offset.
+        var forward = new LetScope(VariableBalanceBindingPrefix, nested: true, NextCompactDistributionBinding);
+        var index = NextCompactDistributionBinding();
+        var previous = NextCompactDistributionBinding();
+        var unit = NextCompactDistributionBinding();
+        var scalars = FutureCall("UNICODE", [$"MID({text},{index},1)"]);
+        var width = forward.Bind("width", FutureCall("MAP", [FutureCall("SEQUENCE", [length]),
+            FutureCall("LAMBDA", [index, $"IF(IFERROR({scalars},0)>65535,2,1)"])]));
+        var end = forward.Bind("end", FutureCall("SCAN", ["0", width, FutureCall("LAMBDA", [previous, unit, $"{previous}+{unit}"])]));
+        var start = forward.Finish($"FIND({needle},{text},1+SUMPRODUCT(--({end}-{width}+1<{position})))", logical: false, out _);
+        var versionTwo = $"IF({position}=1,FIND({needle},{text}),{start})";
+        // Keep both probes inside the outer editor dispatch. When the paired
+        // control moved the detector around the v2 LET, Calc prefixed its
+        // dormant MAP and LAMBDA calls on resave and could not evaluate it.
+        var versionTwoOrCalc = $"IF({NativeBaseSupportsWideValues},{native},{versionTwo})";
+        var versionOne = $"IF({NativeBaseSupportsWideValues},FALSE(),{FindSupplementaryWidth}=2)";
+        return $"IF({length}=0,#VALUE!,IF({versionOne},{legacy},{versionTwoOrCalc}))";
+    }
+
+    private static string FindSupplementaryCount(string text, string length)
+    {
+        var places = FutureCall("SEQUENCE", [length]);
+        var points = FutureCall("UNICODE", [$"MID({text},{places},2)"]);
+        return $"SUMPRODUCT(--(IFERROR({points},0)>65535))";
     }
 }
