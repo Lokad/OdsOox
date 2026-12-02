@@ -840,9 +840,10 @@ ranges. Reject restores their starts by annotation name. Two separate deletions
 in one paragraph can each hold one crossing start when the first range ends
 before the second deletion and both helpers are unreferenced. A helper can sit
 between two direct text-only styled spans. Their supported formatting stays in
-the deleted revision. A single crossing
-range can share its deletion with one or two distinct interior points separated
-by text. Accept removes the points and reject restores them at their historical
+the deleted revision. With those styled spans, the live start can be direct or
+inside an annotation-only styled span, and the surviving text can use a separate
+styled span before the direct range end. A single crossing range can share its
+deletion with one or two distinct interior points separated by text. Accept removes the points and reject restores them at their historical
 positions along with the earlier range start.
 
 ## Tracked changes

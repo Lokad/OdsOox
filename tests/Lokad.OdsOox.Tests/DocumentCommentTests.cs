@@ -416,6 +416,85 @@ public sealed class DocumentCommentTests
     }
 
     [Theory]
+    [InlineData("wrapped")]
+    [InlineData("unwrapped")]
+    [InlineData("single-direct-start")]
+    [InlineData("text-in-start")]
+    [InlineData("plain-history")]
+    public async Task WriterWrappedLiveStartsAndStyledSurvivorsKeepSeparateCrossingRanges(string variant)
+    {
+        const string firstName = "__Annotation__17_9531";
+        const string secondName = "__Annotation__18_9531";
+        const string styles = "<style:style style:name='History' style:family='text'><style:text-properties fo:color='#1254a1'/></style:style>"
+            + "<style:style style:name='Survivor' style:family='text'><style:text-properties fo:color='#a21936' fo:font-size='15pt'/></style:style>";
+        var single = variant == "single-direct-start";
+        var supported = variant is "wrapped" or "unwrapped" or "single-direct-start";
+        var firstHistory = History(firstName, "A");
+        var secondHistory = History(secondName, "B").Replace("\"d\"", "\"other\"", StringComparison.Ordinal);
+        var body = "<text:tracked-changes>" + (single ? "" : firstHistory) + secondHistory + "</text:tracked-changes><text:p>Before | "
+            + (single ? "" : "<text:change text:change-id='d'/>" + Live(firstName, "A", "")
+                + (variant == "unwrapped" ? ". Middle | " : Span("Survivor", ". Middle | ")))
+            + "<text:change text:change-id='other'/>" + Live(secondName, "B", variant == "text-in-start" ? "Extra" : "") + ".</text:p>";
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(input,
+            supported ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Equal(single ? 1 : 2, comments.Length);
+            if (!single) { CheckRange("A"); }
+            CheckRange("B");
+
+            void CheckRange(string letter)
+            {
+                var comment = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == "Review " + letter);
+                Assert.Equal("Reviewer " + letter, (string?)comment.Attribute(W + "author"));
+                var id = (string?)comment.Attribute(W + "id");
+                var start = Assert.Single(document.Descendants(W + "commentRangeStart"), e => (string?)e.Attribute(W + "id") == id);
+                var end = Assert.Single(document.Descendants(W + "commentRangeEnd"), e => (string?)e.Attribute(W + "id") == id);
+                Assert.Equal(supported, start.Ancestors(W + "del").Any());
+                Assert.Empty(end.Ancestors(W + "del"));
+                var survivor = Assert.Single(document.Descendants(W + "t"), n => n.Value.EndsWith("Survive" + letter, StringComparison.Ordinal));
+                if (variant != "unwrapped")
+                {
+                    Assert.Equal(" | Survive" + letter, survivor.Value);
+                    var run = survivor.Parent?.Element(W + "rPr");
+                    Assert.Equal("A21936", (string?)run?.Element(W + "color")?.Attribute(W + "val"));
+                    Assert.Equal("30", (string?)run?.Element(W + "sz")?.Attribute(W + "val"));
+                }
+                if (!supported) { return; }
+                var history = Assert.Single(start.Ancestors(W + "del"));
+                Assert.Equal("Removed" + letter + " Scope" + letter, string.Concat(history.Descendants(W + "delText").Select(n => n.Value)));
+                Assert.True(XNode.CompareDocumentOrder(start, survivor) < 0 && XNode.CompareDocumentOrder(survivor, end) < 0);
+            }
+        });
+        if (supported) { Assert.Empty(sink.Diagnostics); }
+        else if (variant == "text-in-start") { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("Bookmark identities in deleted content", StringComparison.Ordinal)); }
+
+        string History(string name, string letter)
+        {
+            var left = "Removed" + letter + " ";
+            var right = "Scope" + letter;
+            return DocumentDeletionTests.Deletion("<text:p>" + (variant == "plain-history" ? left : Span("History", left))
+                + "<text:bookmark text:name='" + name + "____ Copy 1'/>" + (variant == "plain-history" ? right : Span("History", right)) + "</text:p>");
+        }
+
+        string Live(string name, string letter, string extraText)
+        {
+            var start = Annotation(name, "<dc:creator>Reviewer " + letter + "</dc:creator>", "<text:p>Review " + letter + "</text:p>");
+            var tail = "<text:s/>| Survive" + letter;
+            var taggedStart = variant == "unwrapped" || single ? start : Span("Survivor", extraText + start);
+            return taggedStart + (variant == "unwrapped" ? tail : Span("Survivor", tail))
+                + "<office:annotation-end office:name='" + name + "'/>";
+        }
+
+        static string Span(string style, string content) => "<text:span text:style-name='" + style + "'>" + content + "</text:span>";
+    }
+
+    [Theory]
     [InlineData("matched")]
     [InlineData("referenced-helper")]
     [InlineData("later-point-end")]

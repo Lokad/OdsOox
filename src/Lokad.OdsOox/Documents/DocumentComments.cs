@@ -7,7 +7,10 @@ internal readonly record struct InteriorCommentPoints(XmlSourcePosition? First, 
     public bool Contains(XmlSourcePosition position) => First == position || Second == position;
 }
 
-internal readonly record struct WriterCrossingHelpers(string First, string? Second, InteriorCommentPoints InteriorPoints);
+internal readonly record struct WriterCrossingHelpers(string First, string? Second, InteriorCommentPoints InteriorPoints)
+{
+    public bool Styled { get; init; }
+}
 
 internal readonly record struct CrossingCommentStarts(string FirstHelper, int FirstId, string? SecondHelper, int SecondId,
     InteriorCommentPoints InteriorPoints)
@@ -31,7 +34,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private readonly Dictionary<XmlSourcePosition, Source> sources = [];
     private readonly Dictionary<XmlSourcePosition, Source> ends = [];
     private Dictionary<XmlSourcePosition, HistoricalAnchors>? historicalAnchors;
-    private Dictionary<XmlSourcePosition, (Source First, Source? Second, bool RequiresPartner)>? crossingStarts;
+    private Dictionary<XmlSourcePosition, (Source First, Source? Second, bool RequiresPartner, bool Wrapped)>? crossingStarts;
     private readonly Dictionary<string, Source> names = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, List<DocumentComment>> occurrences = [];
     private readonly Dictionary<Source, DocumentComment> open = [];
@@ -107,7 +110,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             && IsWriterAnnotationName(name[..^WriterHelperSuffix.Length]);
 
     public void PlanCrossingStarts(XmlSourcePosition change, XmlSourcePosition start, XmlSourcePosition end,
-        XmlSourcePosition? secondStart, XmlSourcePosition? secondEnd, bool requiresPartner)
+        XmlSourcePosition? secondStart, XmlSourcePosition? secondEnd, bool requiresPartner, bool wrapped)
     {
         var first = PairedSource(start, end);
         if (first is null) { return; }
@@ -118,7 +121,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             if (second is null) { return; }
         }
         Admit(256);
-        (crossingStarts ??= []).Add(change, (first, second, requiresPartner));
+        (crossingStarts ??= []).Add(change, (first, second, requiresPartner, wrapped));
 
         Source? PairedSource(XmlSourcePosition from, XmlSourcePosition to)
         {
@@ -132,6 +135,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         DocumentRevisions revisions, DocumentLinks links)
     {
         if (crossingStarts is null || !crossingStarts.TryGetValue(change, out var planned)
+            || planned.Wrapped && !pair.Styled
             || planned.RequiresPartner && !revisions.HasIndependentCrossingPair(paragraph, this, links)) { return null; }
         if (pair.Second is not { } secondHelper)
         {
@@ -165,7 +169,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public bool MatchesIndependentCrossing(XmlSourcePosition position, WriterCrossingHelpers? helpers)
         => helpers is { Second: null, InteriorPoints.First: null } pair && crossingStarts is not null
             && crossingStarts.TryGetValue(position, out var planned) && planned.RequiresPartner && planned.Second is null
-            && Matches(pair.First, planned.First);
+            && (!planned.Wrapped || pair.Styled) && Matches(pair.First, planned.First);
 
     private static bool Matches(string helper, Source source)
         => helper.AsSpan(0, helper.Length - WriterHelperSuffix.Length).SequenceEqual(source.Name.AsSpan());

@@ -112,6 +112,7 @@ internal sealed class DocumentLinks : IDisposable
         string? formattedCrossingHelper = null;
         LiveCrossing? liveCrossing = null;
         LiveCrossing? firstCrossing = null;
+        LiveCrossingSpan? liveSpan = null;
         var liveChangeMarks = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -123,6 +124,29 @@ internal sealed class DocumentLinks : IDisposable
                     && xml.Is(OdfPackage.Text, "p"));
                 revisions.ObserveNumberedRestartScope(xml, depth + 2,
                     xml.Is(OdfPackage.Text, "list") && Child(frames[^1].Kind, OdfPackage.Text, "list") == Grammar.List);
+            }
+            if (liveSpan is { } span)
+            {
+                if (reader.Depth == depth + 3 && reader.NodeType == XmlNodeType.EndElement)
+                {
+                    if (liveCrossing is { } pending)
+                    {
+                        liveCrossing = span.Kind switch
+                        {
+                            LiveSpanKind.Start when span.Annotation is { } start => pending with { Start = start, Wrapped = true },
+                            LiveSpanKind.Tail when span.HasText => pending with { HasText = true, Wrapped = true, AdjacentStart = false },
+                            LiveSpanKind.Gap when span.HasText => pending with { HasTrailingText = true },
+                            LiveSpanKind.Gap => pending,
+                            _ => null
+                        };
+                    }
+                    liveSpan = null;
+                }
+                else if (reader.Depth == depth + 4)
+                {
+                    liveSpan = span.Observe(xml);
+                    if (liveSpan is null && span.Kind != LiveSpanKind.Gap) { liveCrossing = null; }
+                }
             }
             if (reader.NodeType == XmlNodeType.EndElement)
             {
@@ -147,11 +171,12 @@ internal sealed class DocumentLinks : IDisposable
                         if (liveCrossing is { Start: { } start, End: { } end } crossing)
                         {
                             if (liveChangeMarks == 1)
-                            { comments.PlanCrossingStarts(crossing.Change, start, end, crossing.SecondStart, crossing.SecondEnd, false); }
-                            else if (firstCrossing is { Start: { } priorStart, End: { } priorEnd } prior && crossing.SecondStart is null)
+                            { comments.PlanCrossingStarts(crossing.Change, start, end, crossing.SecondStart, crossing.SecondEnd, false, crossing.Wrapped); }
+                            else if (firstCrossing is { Start: { } priorStart, End: { } priorEnd } prior
+                                && crossing.SecondStart is null && prior.Wrapped == crossing.Wrapped)
                             {
-                                comments.PlanCrossingStarts(prior.Change, priorStart, priorEnd, null, null, true);
-                                comments.PlanCrossingStarts(crossing.Change, start, end, null, null, true);
+                                comments.PlanCrossingStarts(prior.Change, priorStart, priorEnd, null, null, true, prior.Wrapped);
+                                comments.PlanCrossingStarts(crossing.Change, start, end, null, null, true, crossing.Wrapped);
                             }
                         }
                         liveCrossing = firstCrossing = null;
@@ -172,7 +197,7 @@ internal sealed class DocumentLinks : IDisposable
                     if (frames[^1].Kind == Grammar.DeletedParagraph && formattedCrossingElements == 3 && formattedCrossingHelper is { } styledHelper)
                     {
                         Admit(256);
-                        (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(styledHelper, null, default));
+                        (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(styledHelper, null, default) { Styled = true });
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
                     {
@@ -246,10 +271,14 @@ internal sealed class DocumentLinks : IDisposable
                                 ? crossing with { SecondEnd = xml.AnnotationPosition, HasText = false }
                                 : crossing with { End = xml.AnnotationPosition };
                         }
-                        else if (crossing.Start is not null && xml.Is(OdfPackage.Text, "s"))
+                        else if (!crossing.Wrapped && crossing.Start is not null && xml.Is(OdfPackage.Text, "s"))
                         { liveCrossing = crossing with { AdjacentStart = false }; }
+                        else if ((crossing.Start is null || crossing.Wrapped && !crossing.HasText || crossing.AdjacentStart) && IsNamedTextSpan(xml))
+                        { liveSpan = new(crossing.Start is null ? LiveSpanKind.Start : LiveSpanKind.Tail); }
                         else { liveCrossing = null; }
                     }
+                    else if (liveChangeMarks == 1 && liveCrossing is { Wrapped: true, HasTrailingText: false } && IsNamedTextSpan(xml))
+                    { liveSpan = new(LiveSpanKind.Gap); }
                 }
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
                 // Bookmark markers in one plain, deleted body paragraph can be retained as history.
@@ -328,9 +357,7 @@ internal sealed class DocumentLinks : IDisposable
                 if (formattedSpanDepth >= 0) { formattedCrossingElements = -1; }
                 else if (parent == Grammar.DeletedParagraph && formattedCrossingElements >= 0)
                 {
-                    if (formattedCrossingElements is 0 or 2 && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
-                        && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
-                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
+                    if (formattedCrossingElements is 0 or 2 && IsNamedTextSpan(xml))
                     {
                         formattedCrossingElements++;
                         formattedSpanDepth = reader.Depth;
@@ -480,9 +507,9 @@ internal sealed class DocumentLinks : IDisposable
             {
                 if (crossing.End.HasValue)
                 {
-                    if (reader.NodeType == XmlNodeType.Text) { liveCrossing = crossing with { HasTrailingText = true }; }
+                    if (!crossing.Wrapped && reader.NodeType == XmlNodeType.Text) { liveCrossing = crossing with { HasTrailingText = true }; }
                 }
-                else if (crossing.Start is null) { liveCrossing = null; }
+                else if (crossing.Start is null || crossing.Wrapped) { liveCrossing = null; }
                 else
                 {
                     liveCrossing = crossing with { HasText = crossing.HasText || reader.NodeType == XmlNodeType.Text, AdjacentStart = false };
@@ -515,7 +542,41 @@ internal sealed class DocumentLinks : IDisposable
         public bool AdjacentStart { get; init; }
         public bool HasText { get; init; }
         public bool HasTrailingText { get; init; }
+        public bool Wrapped { get; init; }
     }
+
+    private enum LiveSpanKind { Start, Tail, Gap }
+
+    // Writer puts a live start in an annotation-only span and the selected
+    // text (possibly with a leading text:s) in the following span.
+    private readonly record struct LiveCrossingSpan(LiveSpanKind Kind)
+    {
+        public XmlSourcePosition? Annotation { get; init; }
+        public bool HasText { get; init; }
+        private bool HasSpace { get; init; }
+
+        public LiveCrossingSpan? Observe(XmlPart xml)
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (Kind == LiveSpanKind.Start && Annotation is null && xml.Is(OdfPackage.Office, "annotation"))
+                { return this with { Annotation = xml.AnnotationPosition }; }
+                if (Kind == LiveSpanKind.Tail && !HasText && !HasSpace && reader.IsEmptyElement && xml.Is(OdfPackage.Text, "s")
+                    && xml.FirstUnsupportedAttribute() is null)
+                { return this with { HasSpace = true }; }
+                return null;
+            }
+            if (reader.NodeType == XmlNodeType.Text)
+            { return Kind == LiveSpanKind.Start ? null : this with { HasText = true }; }
+            return reader.NodeType is XmlNodeType.EndElement or XmlNodeType.Comment or XmlNodeType.ProcessingInstruction ? this : null;
+        }
+    }
+
+    private static bool IsNamedTextSpan(XmlPart xml)
+        => xml.Is(OdfPackage.Text, "span") && !xml.Reader.IsEmptyElement
+            && xml.Reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
+            && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null;
 
     private static string? ReadWriterHelper(XmlPart xml)
         => xml.Is(OdfPackage.Text, "bookmark") && xml.Reader.IsEmptyElement
