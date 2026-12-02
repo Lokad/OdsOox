@@ -21,7 +21,9 @@ internal sealed record DrawingPathGeometry(long Width, long Height, bool Fill, b
     IReadOnlyList<DrawingPathSegment> Commands, IReadOnlyList<DrawingPathPoint> Points)
 {
     public DrawingPathArc? Arc { get; init; }
-    public long RetainedBytes => 128L + Commands.Count * 8L + Points.Count * 16L + (Arc is null ? 0 : DrawingPathArc.RetainedBytes);
+    public DrawingPathArc? SecondArc { get; init; }
+    public long RetainedBytes => 128L + Commands.Count * 8L + Points.Count * 16L
+        + DrawingPathArc.RetainedBytes * (SecondArc is not null ? 2 : Arc is not null ? 1 : 0);
 }
 
 // Decimal coordinates stay exact through source parsing and relative moves.
@@ -47,6 +49,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
     private long originX, originY;
     private bool separator;
     private CardinalArc? arc;
+    private CardinalArc? secondArc;
     private bool IsContour => source == "contour-path";
     public long ScratchBytes => commands.Capacity * 16L + points.Capacity * 64L;
 
@@ -96,7 +99,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         bool fill, mixed;
         if (source == "path") { if (!Curve(null, allowArc, out fill, out mixed)) { return null; } }
         else { Vertices(); fill = source == "polygon"; mixed = false; }
-        if (arc is { } cardinal && !TightArcViewport(cardinal, bounds.Width, bounds.Height))
+        if (arc is not null && !TightArcViewport(bounds.Width, bounds.Height))
         { context.Unsupported(UnsupportedArc); return null; }
         if (bounds.Width == 0 || bounds.Height == 0)
         { context.Unsupported("A drawing path with a zero-size view box has no qualified native mapping and is omitted."); return null; }
@@ -151,11 +154,8 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         if (lattice != 1 || width > ViewportMaximum || height > ViewportMaximum)
         {
             divisor = Gcd(width, height);
-            if (arc is { } cardinal)
-            {
-                divisor = Gcd(divisor, Scaled(cardinal.Radii.X));
-                divisor = Gcd(divisor, Scaled(cardinal.Radii.Y));
-            }
+            if (arc is { } first) { IncludeRadii(first); }
+            if (secondArc is { } second) { IncludeRadii(second); }
             foreach (var point in points)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -165,18 +165,27 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
         width /= divisor; height /= divisor;
         if (width > ViewportMaximum || height > ViewportMaximum) { Limit(); }
         Admit(commands.Capacity, points.Capacity, checked(commands.Count * 8L + points.Count * 16L
-            + (arc is null ? 0 : DrawingPathArc.RetainedBytes)));
+            + DrawingPathArc.RetainedBytes * (secondArc is not null ? 2 : arc is not null ? 1 : 0)));
         var result = new DrawingPathPoint[points.Count]; var operations = commands.ToArray();
         for (var index = 0; index < result.Length; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested(); result[index] = Convert(points[index]);
         }
-        DrawingPathArc? nativeArc = arc is { } retained
-            ? new(CheckedCoordinate(Scaled(retained.Radii.X) / divisor), CheckedCoordinate(Scaled(retained.Radii.Y) / divisor),
-                retained.StartQuarter * QuarterTurn, retained.SweepQuarters * QuarterTurn) : null;
-        return new((long)width, (long)height, fill, mixed, operations, result) { Arc = nativeArc };
+        return new((long)width, (long)height, fill, mixed, operations, result)
+        {
+            Arc = arc is { } firstArc ? ConvertArc(firstArc) : null,
+            SecondArc = secondArc is { } nextArc ? ConvertArc(nextArc) : null
+        };
 
         Int128 Scaled(Number value) => value.Value * (lattice / value.Denominator);
+        void IncludeRadii(CardinalArc cardinal)
+        {
+            divisor = Gcd(divisor, Scaled(cardinal.Radii.X));
+            divisor = Gcd(divisor, Scaled(cardinal.Radii.Y));
+        }
+        DrawingPathArc ConvertArc(CardinalArc cardinal)
+            => new(CheckedCoordinate(Scaled(cardinal.Radii.X) / divisor), CheckedCoordinate(Scaled(cardinal.Radii.Y) / divisor),
+                cardinal.StartQuarter * QuarterTurn, cardinal.SweepQuarters * QuarterTurn);
         DrawingPathPoint Convert(Point point) => new(CheckedCoordinate((Scaled(point.X) - xOffset) / divisor),
             CheckedCoordinate((Scaled(point.Y) - yOffset) / divisor));
         long CheckedCoordinate(Int128 value)
@@ -219,7 +228,7 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
                 || (IsContour || openSegment is not null) && kind is 'Q' or 'T'
                 || (IsContour || openSegment == DrawingPathCommand.Line) && kind is 'C' or 'S')
             { fill = mixed = false; return false; }
-            if (kind == 'A' && (!allowArc || arc is not null))
+            if (kind == 'A' && (!allowArc || secondArc is not null))
             {
                 context.Unsupported(UnsupportedArc);
                 fill = mixed = false; return false;
@@ -304,14 +313,16 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
                 var to = Offset(radii, quarter + sweep);
                 if (Difference(to.X, from.X) != deltaX || Difference(to.Y, from.Y) != deltaY) { return false; }
                 Include(radii.X.Denominator); Include(radii.Y.Denominator);
-                arc = new(start, radii, quarter, sweep);
+                var match = new CardinalArc(start, radii, quarter, sweep);
+                if (arc is null) { arc = match; }
+                else { secondArc = match; }
                 return true;
             }
         }
         return false;
     }
 
-    private bool TightArcViewport(CardinalArc cardinal, long width, long height)
+    private bool TightArcViewport(long width, long height)
     {
         for (var index = 1; index < commands.Count; index++)
         {
@@ -324,16 +335,22 @@ internal sealed class OdfDrawingPath(string source, string data, IMemoryReservat
             context.CancellationToken.ThrowIfCancellationRequested();
             if (!IncludePoint(point)) { return false; }
         }
-        // A cardinal arc reaches all its extrema at the visited quarter-turn boundaries.
-        var from = Offset(cardinal.Radii, cardinal.StartQuarter);
-        var center = new Point(Difference(cardinal.Start.X, from.X), Difference(cardinal.Start.Y, from.Y));
-        var direction = Math.Sign(cardinal.SweepQuarters);
-        for (var step = 1; step <= Math.Abs(cardinal.SweepQuarters); step++)
-        {
-            var offset = Offset(cardinal.Radii, cardinal.StartQuarter + step * direction);
-            if (!IncludePoint(new(Sum(center.X, offset.X), Sum(center.Y, offset.Y)))) { return false; }
-        }
+        if (arc is { } first && !IncludeArc(first) || secondArc is { } second && !IncludeArc(second)) { return false; }
         return edges == 15;
+
+        bool IncludeArc(CardinalArc cardinal)
+        {
+            // A cardinal arc reaches all its extrema at the visited quarter-turn boundaries.
+            var from = Offset(cardinal.Radii, cardinal.StartQuarter);
+            var center = new Point(Difference(cardinal.Start.X, from.X), Difference(cardinal.Start.Y, from.Y));
+            var direction = Math.Sign(cardinal.SweepQuarters);
+            for (var step = 1; step <= Math.Abs(cardinal.SweepQuarters); step++)
+            {
+                var offset = Offset(cardinal.Radii, cardinal.StartQuarter + step * direction);
+                if (!IncludePoint(new(Sum(center.X, offset.X), Sum(center.Y, offset.Y)))) { return false; }
+            }
+            return true;
+        }
 
         bool IncludePoint(Point point)
         {

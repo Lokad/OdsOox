@@ -114,11 +114,14 @@ internal static class DrawingShapeWriter
         await Start(writer, "pathLst").ConfigureAwait(false); await Start(writer, "path").ConfigureAwait(false);
         await Number(writer, "w", path.Width).ConfigureAwait(false); await Number(writer, "h", path.Height).ConfigureAwait(false);
         if (!path.Fill) { await Attr(writer, "fill", "none").ConfigureAwait(false); }
+        var arcIndex = 0;
         foreach (var command in path.Commands)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (command.Command == DrawingPathCommand.Arc && path.Arc is { } arc)
+            if (command.Command == DrawingPathCommand.Arc)
             {
+                var arc = (arcIndex++ == 0 ? path.Arc : path.SecondArc)
+                    ?? throw new InvalidOperationException("A drawing path arc must have radii and angles.");
                 await WriteArcAsync(writer, arc.RadiusX.ToString(CultureInfo.InvariantCulture), arc.RadiusY.ToString(CultureInfo.InvariantCulture),
                     arc.StartAngle.ToString(CultureInfo.InvariantCulture), arc.SweepAngle.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
                 continue;

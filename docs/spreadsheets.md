@@ -1274,11 +1274,12 @@ Polygons, polylines and SVG paths keep editable contours and view-box scaling.
 Paths support absolute and relative moves, lines, cubic and quadratic curves,
 smooth reflection and closure. Unrepresentable coordinate precision fails.
 An untransformed standalone worksheet path with an absolute anchor can contain
-one elliptical arc between cardinal points on an axis-aligned ellipse, with
-positive radii and a view box tight to its single contour. The contour may
+one or two elliptical arcs between cardinal points on axis-aligned ellipses,
+with positive radii and a view box tight to the entire single contour. The contour may
 include straight segments and a final close. Open contours require an explicit
 no-fill style. Signed sweeps and the following line geometry remain native
-through whole-shape moves and resizes. Individual arc-point editing is unqualified.
+through whole-shape moves and resizes. Calc also retains tested tail-point and
+radius edits in a two-arc path.
 Regular polygons and stars retain corner count, concavity and signed sharpness
 on a 2^30-unit axis grid. Degenerate models require loss permission.
 Round, bevel and miter joins and butt, round and square caps inherit. The miter
