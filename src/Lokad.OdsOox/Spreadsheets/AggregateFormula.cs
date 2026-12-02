@@ -2,18 +2,19 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private string? CompileAuthoredAggregate(MappedCall call, ReadOnlySpan<char> remaining, string? percentileBlankChoice)
+    private string? CompileAuthoredAggregate(MappedCall call, ReadOnlySpan<char> remaining, string? quantileBlankChoice)
     {
         if (call.Arguments.Count < 3)
         { return UnsupportedReference("AGGREGATE requires a function code, an option and data."); }
-        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (1 or 2 or 3 or 4 or 5 or 9 or 12 or 14 or 15 or 16 or 17 or 18))
-        { return UnsupportedReference("AGGREGATE requires a literal AVERAGE (1), COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), MEDIAN (12), LARGE (14), SMALL (15), PERCENTILE.INC (16), QUARTILE.INC (17), or PERCENTILE.EXC (18) function code."); }
+        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (1 or 2 or 3 or 4 or 5 or 9 or 12 or 14 or 15 or 16 or 17 or 18 or 19))
+        { return UnsupportedReference("AGGREGATE requires a literal AVERAGE (1), COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), MEDIAN (12), LARGE (14), SMALL (15), PERCENTILE.INC (16), QUARTILE.INC (17), PERCENTILE.EXC (18), or QUARTILE.EXC (19) function code."); }
         if (!TrySignedNumericLiteral(call.Arguments[1], out var option) || option is < 0 or > 7 || option != Math.Truncate(option))
         { return UnsupportedReference("AGGREGATE requires a literal integer option from 0 to 7."); }
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation())
         { return UnsupportedReference("AGGREGATE requires a scalar worksheet formula."); }
         var rank = function is 14 or 15;
-        var percentile = function is 16 or 18;
+        var quantile = IsLiveAggregateQuantile(function);
+        string? selectorAddZeroCell = null;
         int? quartile = null;
         if (rank)
         {
@@ -22,15 +23,16 @@ internal sealed partial class OpenFormula
             if (call.Opening != 0 || !remaining.IsEmpty)
             { return UnsupportedReference("AGGREGATE LARGE and SMALL require a complete scalar worksheet formula."); }
         }
-        else if (percentile)
+        else if (quantile)
         {
-            var name = function == 16 ? "PERCENTILE.INC" : "PERCENTILE.EXC";
+            var name = function switch { 16 => "PERCENTILE.INC", 18 => "PERCENTILE.EXC", _ => "QUARTILE.EXC" };
+            var kind = function == 19 ? "quartile" : "percentile";
             if (option != 6 || call.Arguments.Count != 4)
-            { return UnsupportedReference($"AGGREGATE {name} requires option 6 and one percentile argument."); }
+            { return UnsupportedReference($"AGGREGATE {name} requires option 6 and one {kind} argument."); }
             if (call.Opening != 0 || !remaining.IsEmpty)
             { return UnsupportedReference($"AGGREGATE {name} requires a complete scalar worksheet formula."); }
-            if (!IsAggregatePercentileSelector(call.Arguments[3], percentileBlankChoice))
-            { return UnsupportedReference($"AGGREGATE {name} requires a qualified scalar percentile argument."); }
+            if (!TryAggregateQuantileSelector(call.Arguments[3], quantileBlankChoice, function == 19, out selectorAddZeroCell))
+            { return UnsupportedReference($"AGGREGATE {name} requires a qualified scalar {kind} argument."); }
         }
         else if (function == 17)
         {
@@ -77,8 +79,13 @@ internal sealed partial class OpenFormula
             { return UnsupportedReference("AGGREGATE LARGE and SMALL require a direct rank cell on the formula worksheet."); }
             return CompileAggregateRank(code, small: function == 15, reference, tokens[rankStart].Text);
         }
-        if (percentile)
-        { return CompileAggregatePercentile(code, exclusive: function == 18, reference, Argument(call.Arguments[3])); }
+        if (quantile)
+        {
+            var selector = Argument(call.Arguments[3]);
+            return function == 19
+                ? CompileAggregateExclusiveQuartile(code, reference, selector, selectorAddZeroCell)
+                : CompileAggregatePercentile(code, exclusive: function == 18, reference, selector);
+        }
         if (function == 1)
         { return CompileAggregateAverage(reference); }
         if (reductionName is not null)
@@ -185,11 +192,14 @@ internal sealed partial class OpenFormula
         // Calc adds the two central values for an even median. Other quartiles
         // interpolate by subtracting the neighbors before scaling the difference.
         var projected = fraction is null
-            ? $"IF(MOD({count},2),{first},({first}+{next})/2)"
+            ? AggregateMedianExpression(count, first, next)
             : $"IF({fraction}=0,{first},{first}+{fraction}*STANDARDIZE({next},{first},1))";
         var result = center.Finish(projected, logical: false, out _);
         return sample.Finish($"IF({count}=0,#VALUE!,{result})", logical: false, out _);
     }
+
+    private static string AggregateMedianExpression(string count, string first, string next)
+        => $"IF(MOD({count},2),{first},({first}+{next})/2)";
 
     private static string AggregateOrderStatistic(string code, string data, string ordinal)
         => $"_xlfn.AGGREGATE({code},6,{data},{ordinal})";

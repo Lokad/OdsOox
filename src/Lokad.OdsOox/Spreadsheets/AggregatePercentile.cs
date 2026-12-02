@@ -2,21 +2,32 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private bool InAggregatePercentileArgument()
-        => InnermostMappedCall() is { Name: AuthoredAggregate, Arguments.Count: 3 } parent
-            && TrySignedNumericLiteral(parent.Arguments[0], out var code) && code is 16 or 18;
+    private static bool IsLiveAggregateQuantile(double code) => code is 16 or 18 or 19;
 
-    private bool IsAggregatePercentileSelector((int Start, int End) argument, string? blankChoice)
+    private bool InAggregateQuantileArgument()
+        => InnermostMappedCall() is { Name: AuthoredAggregate, Arguments.Count: 3 } parent
+            && TrySignedNumericLiteral(parent.Arguments[0], out var code) && IsLiveAggregateQuantile(code);
+
+    private bool TryAggregateQuantileSelector((int Start, int End) argument, string? blankChoice, bool exclusiveQuartile, out string? addZeroCell)
     {
+        addZeroCell = null;
         var (start, end) = Unwrap(argument);
         if (start == end) { return false; }
         if (end == start + 1 && ReferenceEquals(tokens[start].Text, blankChoice)) { return true; }
         // Qualified arithmetic has no implicit intersection or array expansion.
-        return IsScalarTest((start, end)) && tokens.FindIndex(start, end - start,
-            static token => token.ExplicitRange || token.ContainsAbsentWorksheet) < 0;
+        if (!IsScalarTest((start, end)) || tokens.FindIndex(start, end - start,
+                static token => token.ExplicitRange || token.ContainsAbsentWorksheet) >= 0) { return false; }
+        if (!exclusiveQuartile || IsQualifiedClassifierScalar((start, end))) { return true; }
+
+        // The qualified arithmetic form reads a single cell plus zero. Coerce
+        // that cell before the addition so Excel can accept logical text.
+        if (end != start + 3 || tokens[start + 1].Text != "+" || tokens[start + 2].Text != "0"
+            || !IsLiveAuthoredCell((start, start + 1))) { return false; }
+        addZeroCell = tokens[start].Text;
+        return true;
     }
 
-    private bool IsAggregatePercentileBlankChoice(MappedCall call)
+    private bool IsAggregateQuantileBlankChoice(MappedCall call)
     {
         if (call.Arguments is not [var predicate, var fallback, var populated] || !TrySignedNumericLiteral(fallback, out _)
             || !IsLiveAuthoredCell(populated)) { return false; }
@@ -45,8 +56,7 @@ internal sealed partial class OpenFormula
         var numeric = AggregateNumericEligibility(reference);
         var sample = AggregateNumericValues(reference, "#VALUE!");
         var operand = new LetScope(prefix, nested: false);
-        var raw = operand.Bind("arg", selector);
-        var percentile = operand.Bind("k", $"IF(ISTEXT({raw}),{CoerceCalcScalarText($"TRIM({raw})", raw)},{raw}*1)");
+        var percentile = BindAggregateQuantileSelector(operand, selector, addZeroCell: null);
         var boundary = exclusive ? "=" : "";
         var invalid = $"OR({percentile}<{boundary}0,SIGN(STANDARDIZE({percentile},1,1))>{boundary}0)";
 
@@ -66,23 +76,81 @@ internal sealed partial class OpenFormula
         var next = AggregateOrderStatistic("15", values, position + "+2");
         // INC returns the selected value when the approximate floor rounded
         // the index up. EXC interpolates with any nonzero signed fraction.
-        var result = Finish(interpolation, Finish(firstScope,
+        var result = FinishAggregateScope(interpolation, FinishAggregateScope(firstScope,
             $"IF({fraction}{(exclusive ? "=" : "<=")}0,{first},{first}+{fraction}*STANDARDIZE({next},{first},1))"));
         if (exclusive)
         {
-            result = $"IF(OR(SIGN(STANDARDIZE({rank},1,1))<0,SIGN(STANDARDIZE({rank},{count},1))>0),#VALUE!,{result})";
+            result = $"IF({AggregateExclusiveRankOutside(rank, count)},#VALUE!,{result})";
         }
-        result = Finish(countScope, $"IF({count}=0,#VALUE!,{Finish(rankScope, result)})");
+        result = FinishAggregateScope(countScope, $"IF({count}=0,#VALUE!,{FinishAggregateScope(rankScope, result)})");
         var single = exclusive ? $"IF(SIGN(STANDARDIZE({percentile},0.5,1))=0,{sample},#VALUE!)" : sample;
-        result = Finish(extent, $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{single},{result}))");
-        var excel = Finish(operand, $"IF(ISERROR({percentile}),{percentile},IF({invalid},#VALUE!,IF(NOT(ISREF({reference})),#REF!,{result})))");
+        result = FinishAggregateScope(extent, $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{single},{result}))");
+        var excel = FinishAggregateScope(operand, $"IF(ISERROR({percentile}),{percentile},IF({invalid},#VALUE!,IF(NOT(ISREF({reference})),#REF!,{result})))");
 
+        return RenderLiveAggregateQuantile(code, reference, selector, excel);
+    }
+
+    private string CompileAggregateExclusiveQuartile(string code, string reference, string selector, string? addZeroCell)
+    {
+        const string prefix = "_xlpm.aqe";
+        var sample = AggregateNumericValues(reference, "#VALUE!");
+        var operand = new LetScope(prefix, nested: false);
+        var value = BindAggregateQuantileSelector(operand, selector, addZeroCell);
+        var rounded = new LetScope(prefix, nested: false);
+        // Every value outside this interval gives an inadmissible quartile.
+        var safe = rounded.Bind("safe", $"MIN(4,MAX(0,{value}))");
+        var quartile = BindApproximateFloorOfBoundedMagnitude(rounded, "ordinal", safe);
+
+        var extent = new LetScope(prefix, nested: false);
+        var size = extent.Bind("size", $"ROWS({reference})*COLUMNS({reference})");
+        var countScope = new LetScope(prefix, nested: false);
+        var count = countScope.Bind("count", $"SUMPRODUCT({AggregateNumericEligibility(reference)})");
+        var sampleScope = new LetScope(prefix, nested: false);
+        var values = sampleScope.Bind("values", sample);
+        var center = new LetScope(prefix, nested: false);
+        var midpoint = center.Bind("center", $"INT(({count}+1)/2)");
+        var lower = center.Bind("lower", AggregateOrderStatistic("15", values, midpoint));
+        var median = FinishAggregateScope(center, AggregateMedianExpression(count, lower, AggregateOrderStatistic("15", values, midpoint + "+1")));
+
+        var rankScope = new LetScope(prefix, nested: false);
+        var rank = rankScope.Bind("rank", $"({count}+1)*{quartile}/4");
+        var interpolation = new LetScope(prefix, nested: false);
+        var index = interpolation.Bind("index", $"STANDARDIZE({rank},1,1)");
+        // Quartiles 1 and 3 give exactly representable quarter steps in a bounded worksheet sample.
+        var position = interpolation.Bind("position", $"INT({index})");
+        var fraction = interpolation.Bind("frac", $"STANDARDIZE({index},{position},1)");
+        var first = interpolation.Bind("first", AggregateOrderStatistic("15", values, position + "+1"));
+        var next = AggregateOrderStatistic("15", values, position + "+2");
+        var interpolated = FinishAggregateScope(interpolation,
+            $"IF({fraction}=0,{first},{first}+{fraction}*STANDARDIZE({next},{first},1))");
+        var ranked = FinishAggregateScope(rankScope, $"IF({AggregateExclusiveRankOutside(rank, count)},#VALUE!,{interpolated})");
+        var ordered = FinishAggregateScope(sampleScope, $"IF({quartile}=2,{median},{ranked})");
+        var counted = FinishAggregateScope(countScope, $"IF({count}=0,#VALUE!,{ordered})");
+        var result = FinishAggregateScope(extent,
+            $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,IF({quartile}=2,{sample},#VALUE!),{counted}))");
+        var selection = FinishAggregateScope(rounded, $"IF(OR({quartile}<1,{quartile}>3),#VALUE!,IF(NOT(ISREF({reference})),#REF!,{result}))");
+        var excel = FinishAggregateScope(operand, $"IF(ISERROR({value}),{value},{selection})");
+        return RenderLiveAggregateQuantile(code, reference, selector, excel);
+    }
+
+    private static string BindAggregateQuantileSelector(LetScope scope, string selector, string? addZeroCell)
+    {
+        var raw = scope.Bind("arg", addZeroCell ?? selector);
+        var addition = addZeroCell is null ? "" : "+0";
+        return scope.Bind("k", $"IF(ISTEXT({raw}),{CoerceCalcScalarText($"TRIM({raw})", raw)},{raw}*1){addition}");
+    }
+
+    private static string AggregateExclusiveRankOutside(string rank, string count)
+        => $"OR(SIGN(STANDARDIZE({rank},1,1))<0,SIGN(STANDARDIZE({rank},{count},1))>0)";
+
+    private string RenderLiveAggregateQuantile(string code, string reference, string selector, string excel)
+    {
         // Preserve the selector's precedence after structural deletion. An
         // INDEX normalization on an already failed area can mask that error.
         var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)},{selector}),"
             + $"_xlfn.AGGREGATE({code},6,{reference},{selector}))";
         return RenderAggregateArray(calc, excel);
-
-        static string Finish(LetScope scope, string expression) => scope.Finish(expression, logical: false, out _);
     }
+
+    private static string FinishAggregateScope(LetScope scope, string expression) => scope.Finish(expression, logical: false, out _);
 }

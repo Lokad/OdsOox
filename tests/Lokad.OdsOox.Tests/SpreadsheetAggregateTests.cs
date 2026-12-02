@@ -60,6 +60,12 @@ public sealed class SpreadsheetAggregateTests
     [InlineData("COM.MICROSOFT.AGGREGATE(18;6;[.D2:.D5];IF(TRUE();0;IF(ISBLANK([.F1]);0.5;[.F1])))", "requires a qualified scalar percentile")]
     [InlineData("COM.MICROSOFT.AGGREGATE(18;6;[.D2:.D5];0.5)+1", "PERCENTILE.EXC requires a complete")]
     [InlineData("COM.MICROSOFT.AGGREGATE(16;6;[.D2:.D5];)", "requires a qualified scalar percentile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(19;7;[.D2:.D5];2)", "QUARTILE.EXC requires option 6")]
+    [InlineData("ABS(COM.MICROSOFT.AGGREGATE(19;6;[.D2:.D5];2))", "QUARTILE.EXC requires a complete")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(19;6;[.D2:.D5];[.F1]+1)", "qualified scalar quartile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(19;6;[.D2:.D5];[.F1:.F1]+0)", "qualified scalar quartile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(19;6;[.D2:.D5];IF(ISBLANK([.F1]);2;[.G1]))", "qualified scalar quartile")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(19;6;[.D2:.E1048576];2)", "within the XLSX vector height")]
     public async Task UnqualifiedReductionReportsItsLossAndRetainsItsCache(string formula, string diagnostic)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "61");
@@ -202,6 +208,41 @@ public sealed class SpreadsheetAggregateTests
         Assert.Contains("_xlpm.apsize>1048576", formula.Value);
         Assert.Contains(code == 16 ? "IF(_xlpm.apfrac<=0," : "IF(_xlpm.apfrac=0,", formula.Value);
         Assert.Equal(code == 18, formula.Value.Contains("SIGN(STANDARDIZE(_xlpm.aprank,_xlpm.apcount,1))>0", StringComparison.Ordinal));
+        await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Theory]
+    [InlineData("1.75", "1.75", "1.75", false)]
+    [InlineData("[.$F$1]", "$F$1", "$F$1", false)]
+    [InlineData("IF(ISBLANK([.$F$1]);2;[.$F$1])", "IF(ISBLANK($F$1),2,$F$1)", "IF(ISBLANK($F$1),2,$F$1)", false)]
+    [InlineData("[.$F$1]+0", "$F$1+0", "$F$1", true)]
+    [InlineData("\"2.25\"", "\"2.25\"", "\"2.25\"", false)]
+    [InlineData("1/0", "1/0", "1/0", false)]
+    public async Task ExclusiveQuartilesKeepTheirSelectorAndDistinguishTheMedianFromEdgeRanks(string authored, string selector,
+        string operand, bool addZero)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            $"of:=COM.MICROSOFT.AGGREGATE(19;6;[.$D$2:.$D$2];{authored})", "float", "-7"), "");
+        using var target = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetFilterTests.S;
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        var formula = cell.Element(ns + "f") ?? throw new InvalidDataException("Expected a live quartile formula.");
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Equal("-7", cell.Element(ns + "v")?.Value);
+        const string data = "$D$2:$D$2";
+        Assert.Contains($"IF(ISREF({data}),_xlfn.AGGREGATE(19,6,INDEX({data},1,1):INDEX({data},ROWS({data}),COLUMNS({data})),{selector}),"
+            + $"_xlfn.AGGREGATE(19,6,{data},{selector}))", formula.Value);
+        Assert.Contains($"_xlpm.aqearg,{operand},_xlpm.aqek,IF(ISTEXT(_xlpm.aqearg)", formula.Value);
+        Assert.Contains($"_xlpm.aqearg*1){(addZero ? "+0" : "")},IF(ISERROR(_xlpm.aqek),_xlpm.aqek,", formula.Value);
+        Assert.Contains("_xlpm.aqesafe,MIN(4,MAX(0,_xlpm.aqek))", formula.Value);
+        Assert.Contains($"IF(OR(_xlpm.aqeordinalwhole<1,_xlpm.aqeordinalwhole>3),#VALUE!,IF(NOT(ISREF({data})),#REF!,", formula.Value);
+        Assert.Contains("_xlpm.aqesize>1048576", formula.Value);
+        Assert.Contains("_xlpm.aqesize=1,IF(_xlpm.aqeordinalwhole=2,", formula.Value);
+        Assert.Contains("IF(MOD(_xlpm.aqecount,2),_xlpm.aqelower,(_xlpm.aqelower+_xlfn.AGGREGATE(15,6,_xlpm.aqevalues,_xlpm.aqecenter+1))/2)", formula.Value);
+        Assert.Contains("(_xlpm.aqecount+1)*_xlpm.aqeordinalwhole/4", formula.Value);
+        Assert.Contains("IF(_xlpm.aqefrac=0,_xlpm.aqefirst,_xlpm.aqefirst+_xlpm.aqefrac*STANDARDIZE(", formula.Value);
         await SpreadsheetFormulaTests.Validate(target);
     }
 
