@@ -533,6 +533,68 @@ public sealed class LineHeightTests
     }
 
     [Fact]
+    public async Task InlinePairedMarginsKeepNamedPitchWithBottomAlignmentAndOrdinaryOwner()
+    {
+        const string automatic = """
+            <style:style style:name="Bottom" style:family="graphic">
+              <style:graphic-properties style:vertical-pos="bottom" style:vertical-rel="baseline"/>
+            </style:style>
+            <style:style style:name="Top" style:family="graphic">
+              <style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline"/>
+            </style:style>
+            <style:style style:name="Inset" style:family="graphic">
+              <style:graphic-properties fo:margin-bottom="2pt" style:vertical-pos="bottom" style:vertical-rel="baseline"/>
+            </style:style>
+            <style:style style:name="Margins" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="false"/>
+            </style:style>
+            """;
+        const string named = """
+            <office:styles>
+              <style:style style:name="Fixed" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="24pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string fixedHeight = """ svg:height="42mm" """;
+        var body = Frame("Bottom", fixedHeight, "Margins", "", "paired")
+            + Frame("Top", fixedHeight, "Margins", "", "raised")
+            + Frame("Inset", fixedHeight, "Margins", "", "outer margin")
+            + Frame("Bottom", "", "Margins", "", "content height")
+            + Frame("Bottom", fixedHeight, "Margins", """ text:style-name="Fixed" """, "fixed owner")
+            + Frame("Bottom", fixedHeight, "Fixed", "", "direct named style");
+        using var source = TextDocumentConversionTests.Package(body, automatic, named);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var target = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("Inline text frame margins", Assert.Single(sink.Diagnostics).Message);
+        await Inspect(target, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(target));
+        var styles = Read(zip, "word/styles.xml");
+        var paired = FindStyle(styles, "Margins");
+        var fixedId = (string?)FindStyle(styles, "Fixed").Attribute(W + "styleId");
+        Assert.Equal(fixedId, (string?)paired.Element(W + "basedOn")?.Attribute(W + "val"));
+        var spacing = paired.Element(W + "pPr")?.Element(W + "spacing");
+        Assert.Equal("100", (string?)spacing?.Attribute(W + "before"));
+        Assert.Equal("140", (string?)spacing?.Attribute(W + "after"));
+        var frames = Read(zip, "word/document.xml").Descendants(W + "txbxContent").Elements(W + "p").ToArray();
+        Assert.Equal(6, frames.Length);
+        Assert.Equal((string?)paired.Attribute(W + "styleId"),
+            (string?)frames[0].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        foreach (var (paragraph, expected) in frames.Zip(new string?[] { null, "480", "480", "480", "480", "480" }))
+        {
+            var actual = paragraph.Element(W + "pPr")?.Element(W + "spacing");
+            Assert.Equal(expected, (string?)actual?.Attribute(W + "line"));
+            Assert.Equal(expected is null ? null : "exact", (string?)actual?.Attribute(W + "lineRule"));
+        }
+
+        static string Frame(string graphic, string height, string local, string owner, string text) => $"""
+            <text:p{owner}><draw:frame draw:style-name="{graphic}" text:anchor-type="as-char" svg:width="58mm"{height}>
+              <draw:text-box><text:p text:style-name="{local}">{text}</text:p></draw:text-box>
+            </draw:frame></text:p>
+            """;
+    }
+
+    [Fact]
     public async Task StoryCellNoteAndListParagraphsUseTheSameMinimumHeight()
     {
         using var input = TextDocumentConversionTests.Package("<table:table><table:table-column/><table:table-row><table:table-cell><text:p text:style-name=\"P\">cell<text:note text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name=\"P\">note</text:p></text:note-body></text:note></text:p></table:table-cell></table:table-row></table:table><text:list><text:list-item><text:p text:style-name=\"P\">list</text:p></text:list-item></text:list>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties style:line-height-at-least=\"24pt\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"Layout\"><style:page-layout-properties fo:page-width=\"8.5in\" fo:page-height=\"11in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Page\" style:page-layout-name=\"Layout\"><style:header><text:p text:style-name=\"P\">header</text:p></style:header></style:master-page></office:master-styles>");

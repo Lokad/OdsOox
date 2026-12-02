@@ -104,7 +104,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private DocumentNote? noteBody;
     private bool commentBody;
     private bool textBoxStory;
-    private int? namedLineTextBoxParagraphDepth;
+    private (int Depth, TextBoxLineInheritance Mode)? namedLineTextBox;
     private LinkedTextFrames? linkedFrames;
     private TextFrameBindings? frameBindings;
     private bool noteMarkerPending;
@@ -532,7 +532,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
             if (textBoxStory && xml.Is(OdtGraphicStyleReader.Draw, "frame"))
             {
-                if (await ReadDrawingAsync(xml, styles.Default.Paragraph, null, null, true, pictures).ConfigureAwait(false) is { } picture)
+                if (await ReadDrawingAsync(xml, styles.Default.Paragraph, null, null, true, false, pictures).ConfigureAwait(false) is { } picture)
                 {
                     if (pictures is not null && picture is ImageFrame { Anchor: "frame" } member)
                     {
@@ -609,7 +609,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }
-                var image = await ReadDrawingAsync(xml, styles.Default.Paragraph, 1, null, false).ConfigureAwait(false);
+                var image = await ReadDrawingAsync(xml, styles.Default.Paragraph, 1, null, false, false).ConfigureAwait(false);
                 if (image is not null) { pendingImages.Enqueue(image); }
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -800,10 +800,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var ordinaryCell = ordinaryStory && cellLayout.SupportsNamedIndents && cellDepth == 1 && xml.Reader.Depth == 6
             && !stylesDocument && !textBoxStory && deletionBody is null;
         // A direct copy of the named style's geometry can block later style edits.
-        var ordinaryTextBox = ordinaryParagraph && cellDepth == 0 && xml.Reader.Depth == namedLineTextBoxParagraphDepth;
+        var ordinaryTextBox = ordinaryParagraph && cellDepth == 0 && xml.Reader.Depth == namedLineTextBox?.Depth;
         var inheritsNamedLine = (ordinaryBody || ordinaryTextBox) && format.Paragraph.LineSpacing is { } namedLine
             && (ordinaryBody || namedLine.Rule == WordLineSpacingRule.Exact)
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
+                    && (ordinaryBody || namedLineTextBox?.Mode == TextBoxLineInheritance.Floating)
                 || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine
                     && (ordinaryBody || definition.AuthorsPairedMarginsWithContextualReset));
         var usesStyleIndents = definition is { UseStyleIndents: true }
@@ -814,7 +815,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak, inheritsNamedLine, usesStyleIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
-            xml.Is(OdfPackage.Text, "h"));
+            xml.Is(OdfPackage.Text, "h")) { OrdinaryBody = ordinaryBody };
         if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
             && Revisions.ActiveCount == 0 && !format.ControlsLayout && end is null && !columnBreak && !pageBreak
             && indexStart is null && indexEnd is null && markFont is not { Authored: true }
@@ -1273,7 +1274,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var note = noteBody is not null && !textBoxStory;
                     var rectangle = note && xml.Is(OdtGraphicStyleReader.Draw, "rect")
                         && reader.GetAttribute("transform", OdtGraphicStyleReader.Draw) is null;
-                    if (await ReadDrawingAsync(xml, format, null, shapeLabel || deletionBody is not null ? null : paragraph, false)
+                    if (await ReadDrawingAsync(xml, format, null, shapeLabel || deletionBody is not null ? null : paragraph,
+                            false, continuation is { OrdinaryBody: true })
                         .ConfigureAwait(false) is { } drawing)
                     {
                         if (note)
@@ -1475,6 +1477,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         bool InheritsNamedLine, bool UseStyleIndents, Func<XmlWriter, Task>? Ending, bool Heading)
     {
         public WordParagraphNumberingHistory? NumberingHistory { get; init; }
+        public bool OrdinaryBody { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
 
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
@@ -1541,7 +1544,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, int? pageLimit,
-        WordParagraph? equationParagraph, bool textBoxBlock, FrameRelativePictures? pictures = null)
+        WordParagraph? equationParagraph, bool textBoxBlock, bool ordinaryInlineOwner, FrameRelativePictures? pictures = null)
     {
         var boxWidth = default(TextBoxWidth);
         if (!textBoxStory && deletionBody is null && (contentNeeds.TextBoxes || storyNeeds.TextBoxes))
@@ -1556,7 +1559,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && deletionBody is null && cellDepth == 0 && pageLimit is null;
         var frames = new OdtFrameReader(package, images, graphics, StyleReader(), stylesDocument, textBoxStory,
             textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync, boxWidth,
-            canPlaceTextBoxPictures, pictures,
+            ordinaryInlineOwner, canPlaceTextBoxPictures, pictures,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
             suppressIdentities, checkFloatingPictureClipping && !hasUnqualifiedFloatingPictureClipping, noClippingWithWrapPolygon, budget, context);
         var isFrame = xml.Is(OdtGraphicStyleReader.Draw, "frame");
@@ -1868,7 +1871,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private enum PageCaptureNeeds { None = 0, PageBounds = 1, FlowConstraint = 2, CharacterOrigin = 4, TableAnchor = 8, OffPageOverride = 16 }
 
     private async Task<TextBoxBlocks> WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle,
-        FrameRelativePictures? pictures, bool inheritsNamedLine)
+        FrameRelativePictures? pictures, TextBoxLineInheritance lineInheritance)
     {
         var previousLists = lists;
         var previousHeadings = headings;
@@ -1880,7 +1883,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         try
         {
             textBoxStory = true;
-            namedLineTextBoxParagraphDepth = inheritsNamedLine ? xml.Reader.Depth + 1 : null;
+            namedLineTextBox = lineInheritance == TextBoxLineInheritance.None ? null : (xml.Reader.Depth + 1, lineInheritance);
             textBoxBlockCount = 0;
             textBoxHasTable = false;
             textBoxHasLineBreak = false;
@@ -1898,7 +1901,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally
         {
             textBoxStory = false;
-            namedLineTextBoxParagraphDepth = null;
+            namedLineTextBox = null;
             lists = previousLists;
             headings = previousHeadings;
             inherited = previousInherited;
@@ -1956,7 +1959,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 { context.Invalid("An explicit page sequence cannot be repeated or mixed with flowing body blocks."); }
                 if (OdtShapeReader.IsDrawing(reader))
                 {
-                    if (await ReadDrawingAsync(xml, styles.Default.Paragraph, sections.Count, null, false).ConfigureAwait(false) is not { } drawing) { continue; }
+                    if (await ReadDrawingAsync(xml, styles.Default.Paragraph, sections.Count, null, false, false).ConfigureAwait(false) is not { } drawing) { continue; }
                     try
                     {
                         context.Grow(placementMemory, checked(4096 + ++count * 512));

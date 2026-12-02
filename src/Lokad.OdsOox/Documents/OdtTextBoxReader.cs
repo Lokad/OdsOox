@@ -6,13 +6,14 @@ namespace Lokad.OdsOox;
 internal sealed record TextBoxContent(int Width, int Height, WordPrimitive Shape, FrameRelativePictures? Pictures);
 internal readonly record struct TextBoxBlocks(bool Multiple, bool HasTable, bool HasLineBreak);
 internal readonly record struct TextBoxWidth(int Available, bool CanFitText, bool ExpandForMultipleParagraphs);
+internal enum TextBoxLineInheritance { None, Floating, InlinePairedMargins }
 
 internal static class OdtTextBoxReader
 {
     public static async Task<TextBoxContent?> ReadAsync(XmlPart xml, GraphicFormat format, int? width, int? height,
         TextBoxWidth widthPolicy, bool grouped, bool inline, WordTextBoxLink? link, bool repeated,
-        bool canPlacePictures, bool ordinaryParagraphFrame, FramePictureAnchor? detachedAnchor,
-        Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, bool, Task<TextBoxBlocks>> writeStory,
+        bool canPlacePictures, TextBoxLineInheritance lineInheritance, FramePictureAnchor? detachedAnchor,
+        Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, TextBoxLineInheritance, Task<TextBoxBlocks>> writeStory,
         Action<long> admit, ConversionContext context)
     {
         const string Fo = OdtStyleReader.Fo;
@@ -23,9 +24,10 @@ internal static class OdtTextBoxReader
         var reader = xml.Reader;
         var chainNext = reader.GetAttribute("chain-next-name", Draw);
         var unlinked = link is null && !repeated && chainNext is null;
-        var inheritsNamedLine = ordinaryParagraphFrame && unlinked && width is > 0 && height is > 0
+        var inheritsNamedLine = lineInheritance != TextBoxLineInheritance.None && unlinked && width is > 0 && height is > 0
             && reader.GetAttribute("min-height", Fo) is null && reader.GetAttribute("max-height", Fo) is null
-            && reader.GetAttribute("min-width", Fo) is null && reader.GetAttribute("max-width", Fo) is null;
+            && reader.GetAttribute("min-width", Fo) is null && reader.GetAttribute("max-width", Fo) is null
+            ? lineInheritance : TextBoxLineInheritance.None;
         if (format.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a text frame has no qualified native mapping and is omitted."); }
         var minHeight = Length("min-height");
         var maxHeight = Length("max-height");

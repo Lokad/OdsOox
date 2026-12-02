@@ -5,7 +5,8 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, bool insideTextBox,
-    Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, bool, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
+    Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, TextBoxLineInheritance, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
+    bool ordinaryInlineOwner,
     bool canPlaceTextBoxPictures, FrameRelativePictures? frameRelativePictures,
     TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping, bool noClippingWithWrapPolygon,
     IMemoryBudget budget, ConversionContext context)
@@ -157,12 +158,21 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                             { xml.Unsupported("A repeated linked text frame retains its chain binding only on the first expanded copy."); }
                             var detachedAnchor = canPlaceTextBoxPictures
                                 ? OdtDrawingLayout.DetachedPictureAnchor(anchor, format, paragraph, left, top) : null;
-                            var ordinaryParagraphFrame = !grouped && !suppressIdentities && depth == 4 && transformText is null
-                                && detachedAnchor is { Horizontal: "column", Vertical: "paragraph" }
-                                && format is { Anchor: null or "paragraph", HorizontalRelative: "paragraph",
-                                    VerticalRelative: "paragraph", Wrap: "run-through", Behind: not true };
+                            var lineInheritance = TextBoxLineInheritance.None;
+                            if (canPlaceTextBoxPictures && !grouped && !suppressIdentities && depth == 4 && transformText is null)
+                            {
+                                if (detachedAnchor is { Horizontal: "column", Vertical: "paragraph" }
+                                    && format is { Anchor: null or "paragraph", HorizontalRelative: "paragraph",
+                                        VerticalRelative: "paragraph", Wrap: "run-through", Behind: not true })
+                                { lineInheritance = TextBoxLineInheritance.Floating; }
+                                else if (ordinaryInlineOwner && anchor == "as-char" && left == 0 && top == 0
+                                    && paragraph.LineSpacing is null or { Rule: WordLineSpacingRule.Auto, Value: 240 }
+                                    && format is { Anchor: null or "as-char" or "paragraph", Vertical: "bottom", VerticalRelative: "baseline",
+                                        Left: null or 0, Right: null or 0, Top: null or 0, Bottom: null or 0 })
+                                { lineInheritance = TextBoxLineInheritance.InlinePairedMargins; }
+                            }
                             textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, boxWidth, grouped, anchor == "as-char",
-                                repeated ? null : binding, repeated, canPlaceTextBoxPictures, ordinaryParagraphFrame,
+                                repeated ? null : binding, repeated, canPlaceTextBoxPictures, lineInheritance,
                                 detachedAnchor, writeTextBox, Admit, context).ConfigureAwait(false);
                             if (textBox?.Shape.Label is { } buffer)
                             { owned = checked(owned + buffer.Capacity + (textBox.Pictures?.Bytes ?? 0)); }
