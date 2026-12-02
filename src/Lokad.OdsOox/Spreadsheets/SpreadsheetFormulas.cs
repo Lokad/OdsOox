@@ -6,9 +6,9 @@ namespace Lokad.OdsOox;
 internal readonly record struct DefinedFormula(string Name, int? Sheet, string Expression);
 
 internal sealed partial class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters filters, LookupRangeNames lookupNames,
-    IMemoryBudget budget, ConversionContext context) : IDisposable
+    bool calcProducer, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
-    private readonly OpenFormula compiler = new(sheets, filters, lookupNames, context);
+    private readonly OpenFormula compiler = new(sheets, filters, lookupNames, calcProducer, context);
     private readonly List<DefinedFormula> definitions = [];
     private readonly Dictionary<(int? Sheet, string Name), AuthoredName> names = [];
     private Dictionary<int, ValidationListRange>? relativeNameRanges;

@@ -100,7 +100,7 @@ internal sealed partial class OpenFormula
         // Calc's numeric predicate includes logical cells. This result feeds
         // UNIQUE, which carries logical values in its result as numbers.
         call.SortReturnsNumeric = true;
-        return scope.Finish(call, $"(ISNUMBER({operand})+ISLOGICAL({operand})>0)");
+        return scope.Finish(call, CalcNumberPredicate(operand));
     }
 
     private bool HasSimpleUniqueLiteral((int Start, int End) argument)

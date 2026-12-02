@@ -44,7 +44,8 @@ public static class SpreadsheetConverter
         using var filters = new SpreadsheetFilters(scope, context);
         using var lookupNames = new LookupRangeNames(scope, context);
         await filters.ReadAsync(package, lookupNames, sheets, styles.TabIntervals, styles.ShapeUnderlines, styles.Decorations).ConfigureAwait(false);
-        using var formulas = new SpreadsheetFormulas(sheets, filters, lookupNames, scope, context);
+        var calcProducer = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
+        using var formulas = new SpreadsheetFormulas(sheets, filters, lookupNames, calcProducer, scope, context);
         using var validations = new SpreadsheetValidations(formulas, sheets, scope, context);
         using var settings = new SpreadsheetSettings(scope, context);
         await settings.ReadAsync(package).ConfigureAwait(false);
@@ -54,7 +55,6 @@ public static class SpreadsheetConverter
         {
             await images.WritePartsAsync(archive, "xl").ConfigureAwait(false);
             var writer = new XlsxWriter(archive, sheets, styles, formulas, settings, images, properties, package.Rdf, scope, context);
-            var calcProducer = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
             await new OdsReader(package, writer, sheets, styles, settings, formulas, validations, filters, images, calcProducer, scope, context)
                 .ConvertAsync().ConfigureAwait(false);
             styles.TabIntervals.Report();

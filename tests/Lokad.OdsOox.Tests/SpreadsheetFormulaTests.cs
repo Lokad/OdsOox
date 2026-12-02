@@ -1126,6 +1126,44 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("LibreOffice/26.8", "of:=ISNUMBER([.B2])", "(ISNUMBER(B2)+ISLOGICAL(B2)>0)", true)]
+    [InlineData("LibreOffice/26.8", "of:=ISNUMBER([.B2])", "(ISNUMBER(B2)+ISLOGICAL(B2)>0)", false)]
+    [InlineData("LibreOffice/26.8", "of:=ISLOGICAL(ISNUMBER([.B2]))", "ISLOGICAL(ISNUMBER(B2))", true)]
+    [InlineData(null, "of:=ISNUMBER([.B2])", "ISNUMBER(B2)", false)]
+    [InlineData("Other Spreadsheet/1", "of:=ISNUMBER([.B2])", "ISNUMBER(B2)", false)]
+    public async Task DirectNumberPredicateRetainsItsFormulaAndSavedBoolean(
+        string? generator, string source, string expression, bool savedValue)
+    {
+        using var input = Input(Cell(source, "boolean", savedValue ? "true" : "false"), "");
+        if (generator is not null) { MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.Equal(expression, formula.Value);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal(savedValue ? "1" : "0", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("LibreOffice/26.8", """of:=IF(ISNUMBER([.B2]);[.B2]*2;"n/a")""",
+        """IF((ISNUMBER(B2)+ISLOGICAL(B2)>0),B2*2,"n/a")""")]
+    [InlineData("LibreOffice/26.8", "of:=IF(ISNUMBER([.B2]);[.C2];-[.D2])",
+        "IF((ISNUMBER(B2)+ISLOGICAL(B2)>0),C2,-D2)")]
+    [InlineData("LibreOffice/26.8", "of:=IF(ISNUMBER([.B2]);[.C2]*2;0)", "IF(ISNUMBER(B2),C2*2,0)")]
+    [InlineData(null, "of:=IF(ISNUMBER([.B2]);[.C2];-[.D2])", "IF(ISNUMBER(B2),C2,-D2)")]
+    [InlineData("Other Spreadsheet/1", "of:=IF(ISNUMBER([.B2]);[.C2];-[.D2])", "IF(ISNUMBER(B2),C2,-D2)")]
+    public async Task WorksheetNumberGuardRespectsProducer(string? generator, string source, string expression)
+    {
+        using var input = Input(Cell(source, "float", "1"), "");
+        if (generator is not null) { MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expression, Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
     [InlineData("of:=([.A2]+0)=[.B2]", "_xlfn.ISFORMULA(A2)")]
     [InlineData("of:=([.A2]-[.B2])=0", "STANDARDIZE(")]
     [InlineData("of:=([.A2]&\"\")=\"X\"", "EXACT(")]

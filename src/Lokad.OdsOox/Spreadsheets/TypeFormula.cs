@@ -2,6 +2,44 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private static string CalcNumberPredicate(string cell) => $"(ISNUMBER({cell})+ISLOGICAL({cell})>0)";
+
+    private string? TryCompileWorksheetNumberPredicate(Frame frame, ReadOnlySpan<char> remaining)
+    {
+        if (!calcProducer || frame.Opening != 0 || frame.Mapped is not null || tokens[0].Text is not ("ISNUMBER(" or "IF(")
+            || !remaining.TrimStart().IsEmpty || namedDefinition || validationScalar || validationRange || InArrayCalculation())
+        { return null; }
+
+        if (tokens[0].Text == "ISNUMBER(" && frame.Separators == 0
+            && IsLiveAuthoredCell((frame.Start, tokens.Count)))
+        { return CalcNumberPredicate(Argument((frame.Start, tokens.Count))); }
+
+        if (tokens[0].Text != "IF("
+            || frame.ComparisonSelectionArguments is not [var condition, var whenTrue, var whenFalse])
+        { return null; }
+
+        var (start, end) = Unwrap(condition);
+        if (end < start + 3 || tokens[start].Text != "ISNUMBER(" || tokens[end - 1].Text != ")"
+            || !IsLiveAuthoredCell((start + 1, end - 1)))
+        { return null; }
+
+        var cell = Argument((start + 1, end - 1));
+        return QualifiedArm(whenTrue) && QualifiedArm(whenFalse)
+            ? NativeCall("IF", [CalcNumberPredicate(cell), TokenText(whenTrue), TokenText(whenFalse)])
+            : null;
+
+        bool QualifiedArm((int Start, int End) argument)
+        {
+            if (IsQualifiedClassifierScalar(argument)) { return true; }
+            var (first, last) = Unwrap(argument);
+            if (last == first + 2 && tokens[first].Text == "-" && IsLiveAuthoredCell((first + 1, last)))
+            { return true; }
+            return last == first + 3 && tokens[first + 1].Text == "*"
+                && IsLiveAuthoredCell((first, first + 1)) && tokens[first].Text == cell
+                && tokens[first + 2].NumericLiteral;
+        }
+    }
+
     private string? CompileType(MappedCall call)
     {
         RequireArguments(call, 1);

@@ -13,7 +13,7 @@ internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
 
 // The two grammars have the same operator precedence. Tokens are translated without
 // evaluating expressions or changing their grouping. Explicit frames avoid recursive parsing.
-internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters filters, LookupRangeNames lookupNames, ConversionContext context)
+internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters filters, LookupRangeNames lookupNames, bool calcProducer, ConversionContext context)
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     // Both Excel and Calc evaluate an out-of-bounds INDEX to #REF!.
@@ -186,6 +186,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
+                if (TryCompileWorksheetNumberPredicate(frame, source.AsSpan(position + 1)) is { } numberPredicate)
+                {
+                    ReplaceTail(frame.Opening, numberPredicate, numeric: false);
+                    position++;
+                    operand = false;
+                    continue;
+                }
                 if (TryCompileFindFallback(frame, source.AsSpan(position + 1)) is { } findFallback)
                 {
                     if (frame.Mapped is not null) { mappedFunctions--; }
@@ -833,6 +840,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 position++;
                 var captureSelection = hasComparisonSyntax && ((function is "IF" or "CHOOSE" or "IFERROR" or "IFNA") && !InArrayCalculation()
                     || function == "INDEX" && CanProjectWorksheetIndex());
+                var captureWorksheetNumberCondition = calcProducer && function == "IF" && tokens.Count == 1 && call is null
+                    && source.AsSpan(position).TrimStart().StartsWith("ISNUMBER(", StringComparison.OrdinalIgnoreCase);
                 var failedGeometryChoice = FailedReferenceChoice(function);
                 var captureConditionalUnion = trackConditionalUnions && (function == "SUM" || function == "IF"
                     && frames.FindLast(static frame => frame.Function) is { Function: true } unionParent
@@ -841,7 +850,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     AbsentAtOpen = absentWorksheetReferences,
                     FailedGeometryChoice = failedGeometryChoice,
-                    ComparisonSelectionArguments = captureSelection || captureConditionalUnion || failedGeometryChoice.Slot != 0
+                    ComparisonSelectionArguments = captureSelection || captureConditionalUnion || captureWorksheetNumberCondition
+                        || failedGeometryChoice.Slot != 0
                         || trackAbsentWorksheetChoices && function is "IF" or "CHOOSE" or "IFERROR" or "IFNA"
                         ? call?.Arguments ?? [] : null
                 });

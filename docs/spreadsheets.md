@@ -610,6 +610,11 @@ Signed radix conversions include `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `DEC2BIN`, `DE
 
 #### Type and reference tests
 
+In workbooks tagged with a `LibreOffice/` generator, standalone `ISNUMBER`
+counts logicals as numbers when testing one live worksheet cell. The same test can guard a complete scalar `IF` with literal
+or direct-cell arms, cell negation, or the tested cell times a numeric literal.
+Empty cells, text and errors give false. The saved Boolean result retains its type.
+
 `XOR` is true for an odd number of nonzero numbers or true logicals. Ranges,
 names and separate union members skip text and blanks. Direct text, text in
 arrays or no usable values give `#VALUE!`. Omissions count as false.
