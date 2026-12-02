@@ -14,7 +14,7 @@ internal sealed partial class WordParagraph : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
     private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link)> frames = [];
-    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, WordDrawingFrame? Drawing, DocumentComment? Comment, RevisionSource? Revision, Func<RawSpaceState, Task>? History)> markers = [];
+    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, WordDrawingFrame? Drawing, (int Id, bool Range)? Comment, RevisionSource? Revision, Func<RawSpaceState, Task>? History)> markers = [];
     private readonly IMemoryBudget budget;
     private readonly DocumentRevisions? revisions;
     private readonly RevisionSource? deletion;
@@ -112,7 +112,8 @@ internal sealed partial class WordParagraph : IDisposable
         if (terminalLine is { } line) { terminalLine = line with { BookmarkAfterBreak = true }; }
         return MarkerAsync(bookmark, end, link, null, null);
     }
-    public Task CommentAsync(DocumentComment comment, bool end) => MarkerAsync(null, end, link, comment, null);
+    public Task CommentAsync(DocumentComment comment, bool end) => MarkerAsync(null, end, link, (comment.Id, comment.Range), null);
+    public Task CrossingCommentStartAsync(int id) => MarkerAsync(null, false, link, (id, true), null);
     public Task RevisionAsync(RevisionSource source, bool end)
     {
         if (revisions is null && source.PreviousFormatting is not null)
@@ -123,7 +124,7 @@ internal sealed partial class WordParagraph : IDisposable
         return MarkerAsync(null, end, link, null, source);
     }
 
-    private async Task MarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, DocumentComment? comment, RevisionSource? revision)
+    private async Task MarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, (int Id, bool Range)? comment, RevisionSource? revision)
     {
         if (pendingSpace is null)
         {
@@ -172,18 +173,21 @@ internal sealed partial class WordParagraph : IDisposable
         {
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             GroupedDeletion = false;
+            CrossingCommentId = null;
         }
     }
 
     public bool GroupedDeletion { get; private set; }
+    public int? CrossingCommentId { get; private set; }
 
-    public async Task BeginGroupedDeletionAsync()
+    public async Task BeginGroupedDeletionAsync(int? crossingCommentId)
     {
         if (deletion is null || revisions is null || GroupedDeletion)
         { throw new InvalidOperationException("The grouped deletion requires one owned historical fragment."); }
         // Keep historical runs and their editable anchors in one native revision.
         await revisions.Next(deletion).StartAsync(writer).ConfigureAwait(false);
         GroupedDeletion = true;
+        CrossingCommentId = crossingCommentId;
     }
 
     private void GrowMarkers()
@@ -916,7 +920,7 @@ internal sealed partial class WordParagraph : IDisposable
         markers.Clear();
     }
 
-    private async Task WriteMarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, DocumentComment? comment, RevisionSource? revision)
+    private async Task WriteMarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, (int Id, bool Range)? comment, RevisionSource? revision)
     {
         if (revision?.PreviousFormatting is not null)
         {
@@ -937,18 +941,18 @@ internal sealed partial class WordParagraph : IDisposable
             }
             else { AddRevision(revision); }
         }
-        else if (comment is not null)
+        else if (comment is { } anchor)
         {
             await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
-            var id = comment.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (comment.Range)
+            var id = anchor.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (anchor.Range)
             {
                 await StartRevisionScopeAsync().ConfigureAwait(false);
                 await DocxWriter.Start(writer, end ? "commentRangeEnd" : "commentRangeStart").ConfigureAwait(false);
                 await DocxWriter.Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
                 await EndRevisionScopeAsync().ConfigureAwait(false);
             }
-            if (!comment.Range || end)
+            if (!anchor.Range || end)
             {
                 await StartRunAsync().ConfigureAwait(false); await DocxWriter.Start(writer, "commentReference").ConfigureAwait(false);
                 await DocxWriter.Attribute(writer, "id", id).ConfigureAwait(false);

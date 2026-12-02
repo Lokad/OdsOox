@@ -167,6 +167,66 @@ public sealed class DocumentCommentTests
         });
     }
 
+    [Theory]
+    [InlineData("matched")]
+    [InlineData("unmatched-name")]
+    [InlineData("referenced")]
+    [InlineData("independent-bookmark")]
+    [InlineData("reused-deletion")]
+    public async Task AWriterCrossingRangeRequiresOneMatchingUnreferencedHelper(string variant)
+    {
+        const string name = "__Annotation__119_4132085771";
+        const string mark = "<text:change text:change-id=\"d\"/>";
+        const string tail = " | Survivor";
+        const string oldSelection = "Annotated words DeletedRight";
+        var helper = (variant == "unmatched-name" ? "__Annotation__1_1" : name) + "____ Copy 1";
+        var independent = variant == "independent-bookmark" ? "<text:bookmark text:name=\"Independent\"/>" : "";
+        var definition = DocumentDeletionTests.Deletion("<text:p>DeletedLeft " + independent +
+            "<text:bookmark text:name=\"" + helper + "\"/>" + oldSelection + "</text:p>");
+        var outside = Annotation("outside", "", "<text:p>outside body</text:p>") + "Outside note<office:annotation-end office:name=\"outside\"/>";
+        var crossing = Annotation(name, "<dc:creator>Reviewer</dc:creator><dc:date>2026-12-02T09:30:00</dc:date>", "<text:p>history body</text:p>");
+        var body = "<text:tracked-changes>" + definition + "</text:tracked-changes><text:p>" + outside + ". Left | " + mark
+            + crossing + "<text:s/>| Survivor<office:annotation-end office:name=\"" + name + "\"/>.<text:bookmark text:name=\"LiveBookmark\"/></text:p>";
+        if (variant == "referenced")
+        { body += "<text:p><text:bookmark-ref text:ref-name=\"" + helper + "\" text:reference-format=\"text\">cached</text:bookmark-ref></text:p>"; }
+        if (variant == "reused-deletion") { body += "<text:p>again" + mark + "after</text:p>"; }
+        using var input = Source(body);
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var matched = variant == "matched";
+        await DocumentOutputAssertions.Inspect(await Convert(input, matched ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Equal(2, comments.Length);
+            var comment = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == "history body");
+            Assert.Equal("Reviewer", (string?)comment.Attribute(W + "author"));
+            Assert.Equal("2026-12-02T09:30:00", (string?)comment.Attribute(W + "date"));
+            var id = (string?)comment.Attribute(W + "id");
+            XElement Anchor(string tag) => Assert.Single(document.Descendants(W + tag), a => (string?)a.Attribute(W + "id") == id);
+            var start = Anchor("commentRangeStart");
+            var end = Anchor("commentRangeEnd");
+            Assert.Equal(matched, start.Ancestors(W + "del").Any());
+            Assert.Empty(end.Ancestors(W + "del"));
+            Assert.Empty(Anchor("commentReference").Ancestors(W + "del"));
+            Assert.Equal(matched ? oldSelection + tail : tail, string.Concat(document.Descendants().Where(text =>
+                (text.Name == W + "t" || text.Name == W + "delText") && XNode.CompareDocumentOrder(start, text) < 0
+                && XNode.CompareDocumentOrder(text, end) < 0).Select(text => text.Value)));
+            Assert.Contains(document.Descendants(W + "bookmarkStart"), b => (string?)b.Attribute(W + "name") == "LiveBookmark");
+            if (matched)
+            {
+                Assert.Single(document.Descendants(W + "del"));
+                Assert.DoesNotContain(document.Descendants(W + "bookmarkStart"), b => b.Ancestors(W + "del").Any());
+                var revisions = DocumentRevisionHistory.Read(path);
+                Assert.Empty(revisions.Errors);
+                Assert.Equal(new[] { "Outside note. Left |  | Survivor." }, revisions.AcceptedParagraphs);
+                Assert.Equal(new[] { "Outside note. Left | DeletedLeft Annotated words DeletedRight | Survivor." }, revisions.RejectedParagraphs);
+            }
+        });
+        if (matched) { Assert.Empty(sink.Diagnostics); }
+    }
+
     [Fact]
     public async Task AStaleWriterHelperLeavesTheHistoricalCommentRangeAndIndependentBookmark()
     {

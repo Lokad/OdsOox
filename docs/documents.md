@@ -807,6 +807,9 @@ comments mixed with other kinds of deleted content still require loss permission
 Writer can save a temporary bookmark from a previous annotation name at the start
 of a complete historical range. The range is retained when the obsolete bookmark
 has no live annotation or document reference.
+One unreferenced Writer helper can also start a comment inside a plain inline
+deletion used once when the comment ends in surviving text in the same paragraph.
+Accept keeps the surviving range. Reject restores the earlier start.
 
 ## Tracked changes
 

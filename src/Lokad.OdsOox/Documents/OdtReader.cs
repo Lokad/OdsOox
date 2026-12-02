@@ -1185,6 +1185,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (DocumentLinks.IsBookmarkToken(xml))
                 {
+                    if (paragraph.CrossingCommentId is { } crossingId && links.CrossingHelper(xml.ParagraphPosition) is { } helper
+                        && reader.GetAttribute("name", OdfPackage.Text) == helper)
+                    {
+                        await paragraph.CrossingCommentStartAsync(crossingId).ConfigureAwait(false);
+                        await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
+                        continue;
+                    }
                     if (deletionBody is not null && paragraph.GroupedDeletion && Comments.IsStaleWriterHelper(xml))
                     {
                         await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
@@ -1220,7 +1227,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     else
                     {
                         var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart).ConfigureAwait(false);
-                        if (comment is not null) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
+                        if (comment is { StartsInDeletion: false }) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
                     }
                 }
                 else if (xml.Is(OdfPackage.Office, "annotation-end"))
@@ -1339,8 +1346,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var position = xml.Position;
                     var plainHistoricalFragment = xml.Reader.Depth == 4 && body.Count == 1 && !current.Heading && current.List is null
                         && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities;
+                    // The live annotation can be read before a deletion queued behind pending whitespace.
+                    var crossing = plainHistoricalFragment && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0
+                        && body.Source.Positions.Paragraphs is [var deletedParagraph]
+                        ? Comments.StartCrossing(position, links.CrossingHelper(deletedParagraph)) : null;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
-                        plainHistoricalFragment)).ConfigureAwait(false);
+                        plainHistoricalFragment, crossing)).ConfigureAwait(false);
                 }
             }
             else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
@@ -1404,7 +1415,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
-        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment)
+        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, int? crossingCommentId)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1431,8 +1442,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks);
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
                         var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition);
-                        if (comment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
-                        { await history.BeginGroupedDeletionAsync().ConfigureAwait(false); }
+                        if (crossingCommentId.HasValue || comment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
+                        { await history.BeginGroupedDeletionAsync(crossingCommentId).ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;

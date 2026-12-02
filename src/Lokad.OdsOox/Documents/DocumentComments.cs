@@ -3,7 +3,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed record CommentMetadata(string Author, string? Initials, string? Date);
-internal sealed record DocumentComment(int Id, XmlSourcePosition Position, CommentMetadata Metadata, bool Range, bool SuppressIdentities);
+internal sealed record DocumentComment(int Id, XmlSourcePosition Position, CommentMetadata Metadata, bool Range, bool SuppressIdentities, bool StartsInDeletion);
 
 // Indexes source ranges and native occurrences. Bodies are replayed through the ordinary
 // document writer; repeated occurrences share metadata, never retained body markup.
@@ -17,11 +17,13 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private readonly Dictionary<XmlSourcePosition, Source> sources = [];
     private readonly Dictionary<XmlSourcePosition, Source> ends = [];
     private Dictionary<XmlSourcePosition, Source>? historicalAnchors;
+    private Dictionary<XmlSourcePosition, Source>? crossingStarts;
     private readonly Dictionary<string, Source> names = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, List<DocumentComment>> occurrences = [];
     private readonly Dictionary<Source, DocumentComment> open = [];
     private long bytes;
     private int count;
+    private int pendingCrossings;
     public bool Any => count != 0;
     public bool HasSourceAnnotations => sources.Count != 0;
     public IReadOnlyList<DocumentComment> At(XmlSourcePosition position) => occurrences.TryGetValue(position, out var value) ? value : [];
@@ -73,6 +75,25 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public static bool IsWriterHelperName(ReadOnlySpan<char> name)
         => name.Length <= MaximumWriterHelperNameLength && name.EndsWith(WriterHelperSuffix, StringComparison.Ordinal)
             && IsWriterAnnotationName(name[..^WriterHelperSuffix.Length]);
+
+    public void PlanCrossingStart(XmlSourcePosition change, XmlSourcePosition start, XmlSourcePosition end)
+    {
+        var source = sources[start];
+        if (!source.Eligible || !IsWriterAnnotationName(source.Name.AsSpan())
+            || !ends.TryGetValue(end, out var paired) || !ReferenceEquals(paired, source)) { return; }
+        Admit(256);
+        (crossingStarts ??= []).Add(change, source);
+    }
+
+    public int? StartCrossing(XmlSourcePosition change, string? helper)
+    {
+        if (helper is null || crossingStarts is null || !crossingStarts.TryGetValue(change, out var source)
+            || !helper.AsSpan(0, helper.Length - WriterHelperSuffix.Length).SequenceEqual(source.Name.AsSpan())) { return null; }
+        var id = NextId();
+        pendingCrossings++;
+        source.CrossingId = id;
+        return id;
+    }
 
     private static bool IsWriterAnnotationName(ReadOnlySpan<char> name)
     {
@@ -131,9 +152,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             context.Unsupported("A repeated annotation range crosses its repeated source boundary; additional copies retain point comments.");
             range = false;
         }
-        if (count == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native comment identities are exhausted."); }
+        var crossing = source.CrossingId;
+        var id = crossing ?? NextId();
         Admit(8192);
-        var comment = new DocumentComment(count++, source.Position, metadata, range, suppress);
+        if (crossing.HasValue) { source.CrossingId = null; pendingCrossings--; }
+        var comment = new DocumentComment(id, source.Position, metadata, range, suppress, crossing.HasValue);
         if (!occurrences.TryGetValue(source.Position, out var found)) { found = []; occurrences.Add(source.Position, found); }
         found.Add(comment);
         if (range) { open.Add(source, comment); }
@@ -150,7 +173,16 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     }
 
     public void FinishBody()
-    { if (open.Count != 0) { context.Invalid("A converted annotation range has no matching end in its text story."); } }
+    {
+        if (open.Count != 0 || pendingCrossings != 0)
+        { context.Invalid("A converted annotation range has no matching end in its text story."); }
+    }
+
+    private int NextId()
+    {
+        if (count == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native comment identities are exhausted."); }
+        return count++;
+    }
 
     public static bool IsMetadata(XmlPart xml)
         => xml.Reader.NamespaceURI == Dc && xml.Reader.LocalName is "creator" or "date"
@@ -217,6 +249,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public bool HistoricalRange { get; set; }
         public string? WriterHelper { get; set; }
         public bool IgnoreWriterHelper { get; set; }
+        public int? CrossingId { get; set; }
         public CommentMetadata? Metadata { get; set; }
     }
 }

@@ -26,6 +26,7 @@ internal sealed class DocumentLinks : IDisposable
     private readonly IMemoryReservation scratch;
     private readonly Dictionary<string, DocumentBookmark> bookmarks = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, bool> deletedBookmarkParagraphs = [];
+    private Dictionary<XmlSourcePosition, string>? crossingHelperParagraphs;
     private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
     private HashSet<string>? writerHelperUses;
@@ -90,16 +91,19 @@ internal sealed class DocumentLinks : IDisposable
         var declarationsDepth = -1;
         XmlSourcePosition deletedParagraph = default;
         var openDeletedRanges = 0;
-        var hasDeletedBookmarks = false;
+        var deletedBookmarks = 0;
         var hasDeletedGetters = false;
         var plainDeletion = false;
         var plainCommentDeletion = false;
         XmlSourcePosition? deletedAnnotation = null;
         XmlSourcePosition? deletedAnnotationEnd = null;
         string? deletedAnnotationHelper = null;
+        var textAfterDeletedHelper = false;
         var deletedText = false;
         var textAfterDeletedAnnotation = false;
         var deletedRangeText = false;
+        (XmlSourcePosition Change, XmlSourcePosition? Start, XmlSourcePosition? End, bool HasText)? liveCrossing = null;
+        var liveChangeMarks = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -124,11 +128,23 @@ internal sealed class DocumentLinks : IDisposable
                 if (reader.Depth == depth) { break; }
                 if (frames[^1].Depth == reader.Depth)
                 {
+                    if (reader.Depth == depth + 2 && frames[^1].Kind == Grammar.Paragraph)
+                    {
+                        if (liveChangeMarks == 1 && liveCrossing is { Start: { } start, End: { } end } crossing)
+                        { comments.PlanCrossingStart(crossing.Change, start, end); }
+                        liveCrossing = null;
+                        liveChangeMarks = 0;
+                    }
                     if (frames[^1].Section is { } region) { region.Closed = true; }
-                    if (frames[^1].Kind == Grammar.DeletedParagraph && plainDeletion && deletedText && hasDeletedBookmarks && openDeletedRanges == 0)
+                    if (frames[^1].Kind == Grammar.DeletedParagraph && plainDeletion && deletedText && deletedBookmarks != 0 && openDeletedRanges == 0)
                     {
                         Admit(256);
                         deletedBookmarkParagraphs.Add(deletedParagraph, hasDeletedGetters);
+                        if (deletedBookmarks == 1 && !hasDeletedGetters && textAfterDeletedHelper && deletedAnnotationHelper is { } helper)
+                        {
+                            Admit(256);
+                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, helper);
+                        }
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && plainCommentDeletion && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
                     { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, deletedAnnotationHelper); }
@@ -172,6 +188,23 @@ internal sealed class DocumentLinks : IDisposable
                 var groupMember = frames[^1].DrawingGroup;
                 observe(xml, bodyInline, groupMember);
                 comments.Observe(xml, frames[^1].Story, bodyInline);
+                if (writer && !story && crossingHelperParagraphs is not null && parent == Grammar.Paragraph && reader.Depth == depth + 3)
+                {
+                    if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "change" or "change-start" or "change-end")
+                    {
+                        liveChangeMarks++;
+                        liveCrossing = liveChangeMarks == 1 && reader.LocalName == "change" && reader.IsEmptyElement
+                            ? (xml.Position, null, null, false) : null;
+                    }
+                    else if (liveCrossing is { End: null } crossing)
+                    {
+                        if (crossing.Start is null && xml.Is(OdfPackage.Office, "annotation"))
+                        { liveCrossing = (crossing.Change, xml.AnnotationPosition, null, false); }
+                        else if (crossing.Start is not null && crossing.HasText && xml.Is(OdfPackage.Office, "annotation-end"))
+                        { liveCrossing = (crossing.Change, crossing.Start, xml.AnnotationPosition, true); }
+                        else if (crossing.Start is null || !xml.Is(OdfPackage.Text, "s")) { liveCrossing = null; }
+                    }
+                }
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
                 // Bookmark markers in one plain, deleted body paragraph can be retained as history.
                 if (!story && reader.NamespaceURI == OdfPackage.Text)
@@ -188,13 +221,14 @@ internal sealed class DocumentLinks : IDisposable
                     {
                         deletedParagraph = xml.ParagraphPosition;
                         openDeletedRanges = 0;
-                        hasDeletedBookmarks = false;
+                        deletedBookmarks = 0;
                         hasDeletedGetters = false;
                         plainDeletion = true;
                         plainCommentDeletion = true;
                         deletedAnnotation = null;
                         deletedAnnotationEnd = null;
                         deletedAnnotationHelper = null;
+                        textAfterDeletedHelper = false;
                         deletedText = false;
                         textAfterDeletedAnnotation = false;
                         deletedRangeText = false;
@@ -292,7 +326,7 @@ internal sealed class DocumentLinks : IDisposable
                         ordered.Add(entry);
                         if (historical)
                         {
-                            hasDeletedBookmarks = true;
+                            deletedBookmarks++;
                             if (range) { openDeletedRanges++; }
                         }
                     }
@@ -323,9 +357,16 @@ internal sealed class DocumentLinks : IDisposable
                 if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
                 {
                     deletedText = true;
+                    textAfterDeletedHelper |= deletedAnnotationHelper is not null && reader.NodeType == XmlNodeType.Text;
                     textAfterDeletedAnnotation |= deletedAnnotation is not null;
                     deletedRangeText |= deletedAnnotation is not null && reader.NodeType == XmlNodeType.Text;
                 }
+            }
+            else if (liveCrossing is { End: null } crossing && frames[^1].Kind == Grammar.Paragraph && reader.Depth == depth + 3
+                && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            {
+                if (crossing.Start is null) { liveCrossing = null; }
+                else if (reader.NodeType == XmlNodeType.Text) { liveCrossing = (crossing.Change, crossing.Start, null, true); }
             }
         }
         if (pageStory?.Revisions is { } planned)
@@ -462,6 +503,10 @@ internal sealed class DocumentLinks : IDisposable
 
     public bool HasDeletedBookmarks(XmlSourcePosition paragraph, out bool needsGetters)
         => deletedBookmarkParagraphs.TryGetValue(paragraph, out needsGetters);
+
+    public string? CrossingHelper(XmlSourcePosition paragraph)
+        => crossingHelperParagraphs is not null && crossingHelperParagraphs.TryGetValue(paragraph, out var helper)
+            && !HasWriterHelperUse(helper) ? helper : null;
 
     public DocumentBookmark? DeletedBookmark(XmlPart xml)
         => deletedBookmarkParagraphs.ContainsKey(xml.ParagraphPosition) && bookmarks.TryGetValue(Name(xml), out var bookmark)
