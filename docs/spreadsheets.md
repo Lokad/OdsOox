@@ -865,129 +865,127 @@ validation rules, and authored arrays require loss permission.
 
 ### Statistical formulas
 
-`FREQUENCY` recalculates live worksheet or array inputs with `LET` and dynamic
-arrays. It keeps fixed result rectangles and inclusive column bins in authored
-order, plus overflow. The first duplicate bin takes the count at its boundary.
-Empty bins return one count. It skips referenced blanks and text, counts logicals
-as 1/0 and gives bin errors precedence over data errors.
+`FREQUENCY` uses `LET` and dynamic arrays for live worksheet or array inputs.
+Results keep fixed rectangles, inclusive column bins in authored order and an
+overflow count. The first duplicate bin gets the boundary count. Empty bins
+return one count. Referenced blanks and text are skipped, logicals count as 1/0
+and bin errors take precedence over data errors.
 
-Both arguments accept bracketed reference lists in source order, with repeats
-and cross-sheet areas. Loss permission covers lists exceeding one XLSX column,
-standalone horizontal bins, 3-D areas, computed list members, defined expressions
-and validation rules.
+Both arguments accept bracketed reference lists in source order, including
+repeats and cross-sheet areas. Lists exceeding one XLSX column, standalone
+horizontal bins, 3-D areas, computed list members, defined expressions and
+validation rules require loss permission.
 
 Excel numeric aggregates usually skip referenced blanks, text and logicals,
-coerce direct logicals and numeric text, and propagate errors. Functions ending
-in A skip blanks, count referenced and literal text as zero and count logicals
-as 1/0.
+coerce direct logicals and numeric text, and propagate errors. A-function samples
+skip blanks and count referenced or literal text as zero and logicals as 1/0.
 Direct areas and unions in scalar selectors require loss permission.
 
 `NORMDIST`, `POISSON`, `EXPONDIST` and `BETADIST` default to cumulative
 probability. An explicit empty flag selects density or mass. `GAMMADIST` and
-`CHISQDIST` also default to cumulative probability. Chi-square, Student’s t and F
-distributions and quantiles use Calc’s approximate floor for degrees of freedom.
-Chi-square and F quantiles accept [0, 1) on the left and (0, 1] on the right, with
-zero at the included endpoint. They use log-domain refinement in extreme tails.
-Beta distributions and quantiles use positive shapes and [0, 1] or explicit
-increasing bounds.
+`CHISQDIST` also default to cumulative. Chi-square, Student’s t and F distributions
+and quantiles use Calc’s approximate floor for degrees of freedom. Chi-square and
+F quantiles accept [0, 1) on the left and (0, 1] on the right, return zero at the
+included endpoint and refine extreme tails in the log domain. Beta distributions
+and quantiles need positive shapes and default to [0, 1] bounds. Explicit bounds
+must increase.
 
 | Formulas | Domains and results |
 | --- | --- |
 | `NORMDIST`, `NORMINV`, `STANDARDIZE`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`, `COM.MICROSOFT.NORM.DIST`, `COM.MICROSOFT.NORM.INV`, `COM.MICROSOFT.NORM.S.DIST`, `COM.MICROSOFT.NORM.S.INV` | Normal density, cumulative probability, quantiles and standard scores. |
-| `LOGNORMDIST`, `LOGINV`, `COM.MICROSOFT.LOGNORM.DIST`, `COM.MICROSOFT.LOGNORM.INV` | Omitted mean and deviation default to zero and one. Empty deviation is zero. Nonpositive inputs give zero cumulative probability and `#NUM!` for density. Inverse probabilities outside (0, 1) give `#NUM!`. |
+| `LOGNORMDIST`, `LOGINV`, `COM.MICROSOFT.LOGNORM.DIST`, `COM.MICROSOFT.LOGNORM.INV` | Omitted mean is zero, omitted deviation is one and empty deviation is zero. Nonpositive inputs give zero cumulative probability and `#NUM!` for density. Inverse probabilities outside (0, 1) give `#NUM!`. |
 | `POISSON`, `COM.MICROSOFT.POISSON.DIST` | Nonnegative count and positive mean. |
-| `BINOMDIST`, `COM.MICROSOFT.BINOM.DIST` | Four arguments select mass or lower cumulative probability. Successes range from zero to the trial count and probability from zero to one. Zero trials and endpoint probabilities give exact results. |
-| `BINOM.DIST.RANGE` | Mass for one count or an inclusive interval for two. Explicit empty upper bound supplies zero. Excel computes the interval natively. Pinned Calc may fail to import it. |
-| `CRITBINOM`, `COM.MICROSOFT.BINOM.INV` | Smallest success count whose cumulative probability reaches the threshold. Zero trials or either probability at zero give zero. Other probability endpoints give the trial count. |
+| `BINOMDIST`, `COM.MICROSOFT.BINOM.DIST` | Four arguments select mass or lower cumulative probability. Successes run from zero to the trial count and probability from zero to one. Zero trials and endpoint probabilities give exact results. |
+| `BINOM.DIST.RANGE` | Mass for one count or an inclusive interval for two. An empty upper bound supplies zero. Excel computes the interval natively. Pinned Calc may fail to import it. |
+| `CRITBINOM`, `COM.MICROSOFT.BINOM.INV` | First success count whose cumulative probability reaches the threshold. Zero trials or either probability at zero return zero. Other endpoints return the trial count. |
 | `NEGBINOMDIST`, `COM.MICROSOFT.NEGBINOM.DIST` | Legacy mass accepts signed counts with a sum greater than one. The four-argument form needs nonnegative failures and positive successes. Both accept probability endpoints. Excel can retain small probabilities that Calc rounds to zero. |
 | `HYPGEOMDIST`, `COM.MICROSOFT.HYPGEOM.DIST` | A fifth argument selects cumulative probability and is optional for `HYPGEOMDIST`. Valid but impossible outcomes have zero mass. For large populations the fallback covers sample or success groups, or their complements, up to 512. |
-| `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative values and positive shape and scale. At zero, density is `1/scale` for shape one, zero above one and `#NUM!` below one. Scaling retains small probabilities and wide finite densities. |
-| `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Positive rate. Negative inputs give zero. Scaling retains small probabilities and finite tail densities. |
-| `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts positive values and negative nonintegers, with precision near integer poles. Log gamma needs positive values and retains small results around one and two. |
-| `ERF`, `ERFC`, `COM.MICROSOFT.ERF.PRECISE`, `COM.MICROSOFT.ERFC.PRECISE` | Error and complementary error functions. A second `ERF` argument supplies a signed interval’s upper endpoint. Omitted or empty uses one argument. Recalculation preserves narrow intervals and same-sign tails. |
-| `FISHER`, `FISHERINV` | The correlation transform needs an input strictly between −1 and 1. Its inverse accepts any finite number. Both work pointwise in authored arrays. |
-| `GAMMADIST`, `COM.MICROSOFT.GAMMA.DIST` | Density and cumulative probability for positive shape and scale. Negative inputs give zero for `GAMMADIST` and `#NUM!` for the Microsoft alias. At zero, density gives `#DIV/0!` for shapes below one. Scaling preserves finite tails and resolves distances from large means. |
-| `GAMMAINV`, `COM.MICROSOFT.GAMMA.INV` | Quantiles for probabilities in [0, 1), with positive shape and scale. Log refinement and scaling retain small quantiles. From shape 8,192, uses a normal-quantile expansion. |
-| `CHISQDIST`, `COM.MICROSOFT.CHISQ.DIST` | Left-tail probability or density. Both return zero at the origin. On negative inputs, the OpenFormula spelling returns zero and the Microsoft spelling gives `#NUM!`. The Microsoft spelling also limits degrees of freedom to 10¹⁰. |
-| `LEGACY.CHIDIST`, `COM.MICROSOFT.CHISQ.DIST.RT` | Right-tail probability. The OpenFormula spelling gives one for nonpositive inputs. The Microsoft spelling gives `#NUM!` for negative inputs. Large degrees of freedom use a scaled gamma-tail approximation. |
+| `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative inputs and positive shape and scale. At zero, density is `1/scale` for shape one, zero above one and `#NUM!` below one. Scaling retains small probabilities and wide finite densities. |
+| `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Positive rate, zero for negative inputs. Scaling retains small probabilities and finite tail densities. |
+| `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts positive values and negative nonintegers and preserves precision near integer poles. Log gamma needs positive values and retains small results around one and two. |
+| `ERF`, `ERFC`, `COM.MICROSOFT.ERF.PRECISE`, `COM.MICROSOFT.ERFC.PRECISE` | Error and complementary error functions. A second `ERF` argument sets a signed interval’s upper endpoint. Omission or an empty slot uses one argument. Narrow intervals and same-sign tails retain precision. |
+| `FISHER`, `FISHERINV` | Correlation transform inputs strictly between −1 and 1, or any finite input for the inverse. Both act pointwise in authored arrays. |
+| `GAMMADIST`, `COM.MICROSOFT.GAMMA.DIST` | Density and cumulative probability with positive shape and scale. Negative inputs give zero for `GAMMADIST`, `#NUM!` for its Microsoft alias. At zero, density gives `#DIV/0!` for shape below one. Scaling preserves finite tails and resolves distances from large means. |
+| `GAMMAINV`, `COM.MICROSOFT.GAMMA.INV` | Quantiles on [0, 1), with positive shape and scale. Log refinement and scaling retain small quantiles. Shapes from 8,192 use a normal-quantile expansion. |
+| `CHISQDIST`, `COM.MICROSOFT.CHISQ.DIST` | Left-tail probability or density, zero at the origin. Negative inputs give zero in OpenFormula and `#NUM!` for the Microsoft spelling, which limits degrees of freedom to 10¹⁰. |
+| `LEGACY.CHIDIST`, `COM.MICROSOFT.CHISQ.DIST.RT` | Right-tail probability. OpenFormula gives one for nonpositive inputs. The Microsoft spelling gives `#NUM!` for negative inputs. Large degrees of freedom use a scaled gamma-tail approximation. |
 | `CHISQINV`, `LEGACY.CHIINV`, `COM.MICROSOFT.CHISQ.INV`, `COM.MICROSOFT.CHISQ.INV.RT` | Chi-square quantiles. From 16,384 degrees of freedom, uses a normal-quantile expansion. |
 | `LEGACY.CHITEST`, `COM.MICROSOFT.CHISQ.TEST` | Right-tail probability for paired actual and expected frequencies in matching rectangles. |
-| `LEGACY.TDIST`, `COM.MICROSOFT.T.DIST`, `COM.MICROSOFT.T.DIST.RT`, `COM.MICROSOFT.T.DIST.2T` | Student’s t density and tails. Modern left and right forms accept signed inputs. Legacy and two-tailed forms require nonnegative inputs. Logarithmic scaling preserves small densities and tail probabilities. |
-| `TINV`, `COM.MICROSOFT.T.INV`, `COM.MICROSOFT.T.INV.2T` | Student’s t quantiles. The signed inverse needs probabilities strictly between zero and one. Two-tailed inverses also accept one and return zero there. Log-domain refinement preserves extreme quantiles. |
-| `TTEST`, `COM.MICROSOFT.T.TEST` | One- and two-tailed paired, pooled-variance and unequal-variance (Welch) tests. Live scalar selectors use Calc’s approximate floor. |
-| `FDIST`, `LEGACY.FDIST`, `COM.MICROSOFT.F.DIST`, `COM.MICROSOFT.F.DIST.RT` | F density and tails. Each rounded degree must be in [1, 10¹⁰). The density/cumulative selector defaults to cumulative when omitted or empty. Negative inputs give zero for `FDIST` and `#NUM!` for the other forms. Pointwise tails use worksheet reshape and matrix functions within consumer array limits. |
+| `LEGACY.TDIST`, `COM.MICROSOFT.T.DIST`, `COM.MICROSOFT.T.DIST.RT`, `COM.MICROSOFT.T.DIST.2T` | Student’s t density and tails. Modern left and right forms accept signed inputs. Legacy and two-tailed forms require nonnegative inputs. Log scaling preserves small densities and tail probabilities. |
+| `TINV`, `COM.MICROSOFT.T.INV`, `COM.MICROSOFT.T.INV.2T` | Student’s t quantiles for probabilities between zero and one, exclusive. Two-tailed inverses also return zero at one. Log refinement preserves extreme quantiles. |
+| `TTEST`, `COM.MICROSOFT.T.TEST` | One- and two-tailed paired, pooled-variance and unequal-variance (Welch) tests. Calc’s approximate floor applies to live scalar selectors. |
+| `FDIST`, `LEGACY.FDIST`, `COM.MICROSOFT.F.DIST`, `COM.MICROSOFT.F.DIST.RT` | F density and tails with each rounded degree in [1, 10¹⁰). Omitted or empty density/cumulative selector uses cumulative. Negative inputs give zero for `FDIST` and `#NUM!` otherwise. Pointwise tails use worksheet reshape and matrix functions within consumer array limits. |
 | `FINV`, `LEGACY.FINV`, `COM.MICROSOFT.F.INV`, `COM.MICROSOFT.F.INV.RT` | F quantiles with the same degree bounds. |
 | `FTEST`, `COM.MICROSOFT.F.TEST` | Two-tailed test for equal variances. Each sample needs at least two values and positive variance. Scaling retains subnormal variances. |
 | `ZTEST`, `COM.MICROSOFT.Z.TEST` | One-sided upper-tail test with optional positive population standard deviation. |
-| `BETADIST`, `COM.MICROSOFT.BETA.DIST` | Density and cumulative probability. Outside the interval, `BETADIST` gives zero density and saturates cumulative probability. The Microsoft spelling gives `#NUM!`. |
-| `BETAINV`, `COM.MICROSOFT.BETA.INV` | Quantiles for probabilities in [0, 1]. Zero and one return the respective bounds. Concentrated shapes are evaluated in the authored interval. |
-| `PHI`, `GAUSS` | Standard normal density and centered cumulative probability. Very large finite inputs give zero density and signed one-half centered probability. Excel rounds subnormal results to zero. |
+| `BETADIST`, `COM.MICROSOFT.BETA.DIST` | Density and cumulative probability. Outside the interval, `BETADIST` returns zero density and saturates cumulative probability. The Microsoft spelling gives `#NUM!`. |
+| `BETAINV`, `COM.MICROSOFT.BETA.INV` | Quantiles on [0, 1]. Zero and one return the respective bounds. Concentrated shapes use the authored interval. |
+| `PHI`, `GAUSS` | Standard normal density and centered cumulative probability. Very large finite inputs yield zero density and signed one-half probability. Excel rounds subnormal results to zero. |
 | `CONFIDENCE`, `COM.MICROSOFT.CONFIDENCE.NORM`, `COM.MICROSOFT.CONFIDENCE.T` | Normal and Student’s t margins. Alpha in (0, 1), positive deviation and sample size at least one after Calc’s approximate floor. Student’s t at size one gives `#DIV/0!`. Lower-tail inversion and scaling retain small probabilities and wide finite margins. |
 
 Poisson, binomial mass and quantile, negative binomial and hypergeometric counts
-use Calc’s approximate floor. Excel can differ at large counts or produce
-`#NUM!`. Hypergeometric arrays use `MAP`, which can give `#NAME?` in pinned Calc.
+use Calc’s approximate floor. Excel can differ at large counts or give `#NUM!`.
+Hypergeometric arrays use `MAP`, which can give `#NAME?` in pinned Calc.
 
-Percentile, quartile, rank, percent rank, geometric and harmonic mean, trimmed
-mean and A-function samples accept ranges, rectangular constants and unions of
-separate areas. `MODE`, `PERCENTRANK`, `GEOMEAN` and `HARMEAN` require loss
+Percentile, quartile, rank, percent rank, geometric, harmonic and trimmed means,
+and A-functions accept ranges, rectangular constants and unions of separate
+sample areas. `MODE`, `PERCENTRANK`, `GEOMEAN` and `HARMEAN` require loss
 permission for 3-D samples and embedded unions.
 
 | Formulas | Sample and selector rules |
 | --- | --- |
-| `MEDIAN` | Requires a nonempty argument. Empty numeric samples give `#NUM!`. |
-| `MODE` | `MODE.MULT` gives the smallest tied mode, or `#N/A` without repeats. Logicals count as 1/0 and omitted arguments as zero. Ranges, names, arrays and unions of separate references skip text and blanks. Direct text gives `#VALUE!`. Live samples use `LET` and may use `SEQUENCE`. |
-| `SMALL`, `LARGE` | Two nonempty arguments. A scalar rank can use a reduction such as `SUM(area)`. `SMALL` floors rank and `LARGE` rounds it away from zero. Invalid ranks or empty numeric samples give `#NUM!`. |
-| `PERCENTILE`, `QUARTILE`, `COM.MICROSOFT.PERCENTILE.INC`, `COM.MICROSOFT.PERCENTILE.EXC`, `COM.MICROSOFT.QUARTILE.INC`, `COM.MICROSOFT.QUARTILE.EXC` | Scalar selectors. Quartile indices round down before validation. |
-| `RANK`, `COM.MICROSOFT.RANK.EQ`, `COM.MICROSOFT.RANK.AVG` | Scalar value and order. Omitted or zero order is descending. Other orders are ascending. `RANK.AVG` averages ties. Other forms use the first tied rank. Direct sample text stays text. |
-| `PERCENTRANK`, `COM.MICROSOFT.PERCENTRANK.INC`, `COM.MICROSOFT.PERCENTRANK.EXC` | Scalar value and precision. Precision defaults to three significant digits. Explicit precision rounds down and must be at least one. Interpolates between distinct neighbors, uses the first exact tie and returns 1 for a singleton match. |
-| `GEOMEAN`, `HARMEAN` | Uses `LET`, needs a number and checks errors before the domain. Direct text gives `#VALUE!`. `GEOMEAN` accepts nonnegative samples and returns zero if any value is zero. `HARMEAN` needs positive samples and scales reciprocals. |
-| `TRIMMEAN` | Also accepts contiguous sheet spans. Trims equally at both ends. `LET` validates the scalar cutoff in [0, 1) before reading the sample. Cross-sheet unions use `TOCOL` and `VSTACK`. Stacks over the XLSX row limit and 3-D union members require loss permission. |
+| `MEDIAN` | Nonempty argument. Empty numeric samples give `#NUM!`. |
+| `MODE` | `MODE.MULT` gives the smallest tied mode or `#N/A` without repeats. Counts logicals as 1/0 and omitted arguments as zero. Skips text and blanks in ranges, names, arrays and unions of separate references. Direct text gives `#VALUE!`. Live samples use `LET` and may use `SEQUENCE`. |
+| `SMALL`, `LARGE` | Two nonempty arguments. Scalar ranks can use reductions such as `SUM(area)`. `SMALL` floors rank and `LARGE` rounds away from zero. Invalid ranks or empty numeric samples give `#NUM!`. |
+| `PERCENTILE`, `QUARTILE`, `COM.MICROSOFT.PERCENTILE.INC`, `COM.MICROSOFT.PERCENTILE.EXC`, `COM.MICROSOFT.QUARTILE.INC`, `COM.MICROSOFT.QUARTILE.EXC` | Scalar selectors, with quartile indices rounded down before validation. |
+| `RANK`, `COM.MICROSOFT.RANK.EQ`, `COM.MICROSOFT.RANK.AVG` | Scalar value and order. Descending for omitted or zero order, ascending otherwise. `RANK.AVG` averages ties. Other forms use the first tied rank. Direct sample text stays text. |
+| `PERCENTRANK`, `COM.MICROSOFT.PERCENTRANK.INC`, `COM.MICROSOFT.PERCENTRANK.EXC` | Scalar value and precision. Default precision is three significant digits. Round explicit precision down, then require at least one. Interpolates between distinct neighbors, uses the first exact tie and gives 1 for a singleton match. |
+| `GEOMEAN`, `HARMEAN` | `LET` checks errors before the domain. Requires at least one number. Direct text gives `#VALUE!`. `GEOMEAN` accepts nonnegative values and gives zero if any is zero. `HARMEAN` requires positive samples and scales reciprocals. |
+| `TRIMMEAN` | Also accepts contiguous sheet spans and trims equally at both ends. `LET` validates the scalar cutoff in [0, 1) before reading the sample. Cross-sheet unions use `TOCOL` and `VSTACK`. Stacks over the XLSX row limit and 3-D union members require loss permission. |
 | `STDEV`, `VAR`, `STDEVP`, `VARP` | Nonempty arguments. Sample variants use `n-1` with at least two numbers. Population variants use `n` with at least one number and return zero for a singleton. |
-| `AVEDEV`, `DEVSQ` | Mean absolute and summed squared deviations from the mean, respectively. Both use population sample and coercion rules, including zero for a singleton. |
+| `AVEDEV`, `DEVSQ` | Mean absolute and summed squared deviations from the mean, respectively. Use population sample and coercion rules and return zero for a singleton. |
 | `STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `AVERAGEA`, `MINA`, `MAXA` | Use the A-function text and logical rules above. |
-| `SKEW`, `SKEWP`, `KURT` | At least three numbers for sample and population skewness and four for adjusted excess kurtosis. `SKEWP` maps to `SKEW.P`. Excel gives `#DIV/0!` for inadequate counts or zero spread. |
+| `SKEW`, `SKEWP`, `KURT` | Sample and population skewness need three or more numbers, adjusted excess kurtosis four or more. `SKEWP` maps to `SKEW.P`. Excel gives `#DIV/0!` for inadequate counts or zero spread. |
 
-Conversion retains saved caches. Editors can differ on coercion, empty samples,
-zero spread and precision. Calc can include referenced logicals, reject direct
-numeric text, return zero for empty deviations, give `#VALUE!` for invalid
+Conversion retains saved caches. Calc can include referenced logicals, reject
+direct numeric text, return zero for empty deviations, give `#VALUE!` for invalid
 `SMALL` or `LARGE` ranks and lose precision on nearby large values. Excel can
-round large midpoints or overflow finite results.
+round large midpoints or overflow finite results. Editors can also differ on
+empty samples and zero spread.
 
-Paired ranges must match both dimensions. `CORREL` and `PEARSON` measure
-correlation, `COVAR` population covariance, and `SLOPE`, `INTERCEPT`, `RSQ`,
-`FORECAST` and `STEYX` regression. `FORECAST` needs a scalar prediction.
-Ordinary ranges use Excel rules, including `#N/A` for mismatched shapes.
-With live depreciation slices, mismatches, empty samples and fewer than three
-`STEYX` pairs give `#VALUE!`. The `SUMX` functions accept rectangular constants
-and also give `#VALUE!` for shape mismatches.
+`CORREL` and `PEARSON` measure correlation, `COVAR` population covariance,
+and `SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST` and `STEYX` regression. `FORECAST`
+needs a scalar prediction. Paired ranges must match both dimensions. Ordinary
+ranges follow Excel and give `#N/A` on mismatch. Live depreciation slices give
+`#VALUE!` for mismatches, empty samples or fewer than three `STEYX` pairs.
+The `SUMX` functions accept rectangular constants and give `#VALUE!` on mismatch.
 
 Live depreciation slices, `SUMX2MY2` and `SUMX2PY2` skip text or blank pairs and
 count logicals as 1/0. `SUMXMY2` uses editor numeric-text coercion before squaring
-differences. The paired functions and t, F and chi-square tests require loss
-permission for explicit unions and sheet spans.
+differences. Explicit unions and sheet spans require loss permission in paired
+functions and t, F and chi-square tests.
 
 The t, F and Z tests skip text and blanks and count logicals as 1/0. `TTEST` and
-`FTEST` accept rectangular, independently shaped samples. Paired `TTEST`
-requires matching shapes and skips both members when one is missing, including
-errors in skipped pairs. `FTEST` gives `#VALUE!` for inadequate count or zero
-variance and `#NUM!` for variance overflow.
+`FTEST` accept independently shaped rectangles. Paired `TTEST` needs matching
+shapes and skips a pair if either member is missing, including any error in the
+other member. `FTEST` gives `#VALUE!` for inadequate count or zero variance and
+`#NUM!` for variance overflow.
 
-Chi-square tests skip pairs with a blank member, count logicals as 1/0 and
-give `#VALUE!` for selected text or `#DIV/0!` for zero expected frequencies.
-Shape sets the degrees of freedom. Scaling handles subnormal squared differences
-and expected literals. Excel rounds subnormal worksheet values to zero. A
-finite statistic whose probability underflows gives zero.
+Chi-square tests skip pairs with a blank member and count logicals as 1/0.
+Selected text gives `#VALUE!` and zero expected frequencies give `#DIV/0!`.
+Shape sets degrees of freedom. Scaling handles subnormal squared differences
+and expected literals. Excel rounds subnormal worksheet values to zero.
+A finite statistic gives zero when its probability underflows.
 
 Z-tests count every occurrence in a reference union and need at least two numeric
-values. Omitted deviation uses the estimated sample deviation, which must be
-positive. Supplied empty or nonpositive deviation gives `#VALUE!`. Scaling
-protects mean and variance from overflow and underflow, and direct upper-tail
-calculation retains small probabilities. With a small supplied deviation, exact
-signed accumulation retains remainders after strong cancellation. Packed array
-and formula-size limits can force scaled summation. Direct and absolute named
-sheet spans stay live when sheets are inserted or removed. They use ranked
-retrieval in Calc and require three-dimensional `HSTACK` in Excel.
+values. Omitted deviation uses the sample estimate, which must be positive.
+Empty or nonpositive supplied deviation gives `#VALUE!`. Scaling protects mean
+and variance from overflow and underflow. Direct upper-tail calculation retains
+small probabilities. With a small supplied deviation, exact signed accumulation
+retains remainders after strong cancellation. Packed array and formula-size
+limits can force scaled summation. Direct and absolute named sheet spans stay
+live through sheet insertions and removals. Calc uses ranked retrieval and Excel
+requires three-dimensional `HSTACK`.
 
 ### Calendar and duration formulas
 
