@@ -1158,32 +1158,27 @@ crosses the sheet edge. These extensions require loss permission.
 
 ### Defined names and saved results
 
-Names keep workbook or worksheet scope and case-insensitive identity. Use letters,
-digits and underscores within 255 characters, excluding native reference and
-reserved names. Unprefixed expressions default to OpenFormula. A leading `=` is
-optional. Duplicate scoped names fail.
+Names are case-insensitive within workbook or worksheet scope. Use letters, digits and underscores
+up to 255 characters and avoid native references and reserved names. Duplicates in one scope fail.
+Unprefixed expressions use OpenFormula with an optional leading `=`.
 
-Relative names rebase from an existing sheet and cell. Fixed qualifiers retain
-their sheet and omitted qualifiers follow the caller. Reference-form `INDEX`
-supports cells, rectangles and whole axes. Guarded `INDEX` and `OFFSET` return
-`#REF!` when relative coordinates leave the grid. Relative sheet displacement
-and relative 3-D areas are unsupported.
+Relative names rebase from an existing sheet and cell. Fixed sheet qualifiers stay fixed, and
+omitted qualifiers follow the caller. Reference-form `INDEX` supports cells, rectangles and whole
+axes. Guarded `INDEX` and `OFFSET` return `#REF!` if relative coordinates leave the grid.
+Relative sheet displacement and relative 3-D areas are unsupported.
 
-`OFFSET` definitions accept local and workbook names as live anchors, including
-forward references. A hidden worksheet may preserve a shadowed workbook name
-while keeping authored sheet counts and indices. Ambiguous workbook fallback
-from an explicitly qualified sheet and dependencies on omitted anchors require
+`OFFSET` anchors can be local or workbook names, including forward references. A hidden worksheet
+can preserve a shadowed workbook name while keeping authored sheet counts and indices. Ambiguous
+workbook fallback from an explicitly qualified sheet and dependencies on omitted anchors require
 loss permission to drop the affected definitions.
 
-Caches preserve numeric, Boolean, string, empty and missing states. Rich string
-caches require loss permission. Workbooks with formulas request automatic full
-recalculation unless Calc's `AutoCalculate` flag selects manual mode. Manual mode
-clears load, full and save recalculation requests. The forced formula marker still
-sets the cell calculate flag. For `calcext:value-type="error"`, a nonempty scalar
-`office:string-value` wins. An empty or absent scalar uses the cell paragraph.
+Caches preserve numbers, Booleans, strings, empty and missing states. Rich strings require loss
+permission. Formulas request automatic full recalculation. Calc's `AutoCalculate` manual mode
+clears load, full and save requests. Forced formulas still set the cell calculate flag.
+`calcext:value-type="error"` uses the nonempty scalar `office:string-value` or the cell paragraph.
 Lossy conversion maps `Err:502`, `Err:504`, `Err:508`–`Err:511` and `Err:522` to
 `#VALUE!`, `Err:518` to `#N/A`, and `#ADDIN?`/`#MACRO?` to `#NAME?`, with diagnostics.
-Unrecognized error tokens fail under either policy.
+Unrecognized error tokens fail.
 
 ## Links, pictures and notes
 
