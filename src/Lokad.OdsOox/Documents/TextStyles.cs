@@ -407,6 +407,7 @@ internal sealed class TextStyles : IDisposable
     private long retained;
     private Dictionary<string, string>? repairedWordNames;
     private TextStyleDefinition? writerBodyText;
+    private TextStyleDefinition? writerStandard;
     private bool hasNamedParagraphDisplayAliases;
     private bool? declaredRelativeTabs;
     private bool hasTabOrigin;
@@ -574,8 +575,10 @@ internal sealed class TextStyles : IDisposable
     }
 
     public void UseWriterBodyTextName(TextStyleDefinition body) => writerBodyText = body;
+    public void UseWriterStandardName(TextStyleDefinition standard) => writerStandard = standard;
 
-    public string WordName(TextStyleDefinition value) => value == writerBodyText ? WriterBodyTextStyle.NativeName
+    public string WordName(TextStyleDefinition value) => value == writerStandard ? WriterBodyTextStyle.NormalName
+        : value == writerBodyText ? WriterBodyTextStyle.NativeName
         : repairedWordNames?.GetValueOrDefault(value.Id) ?? value.DisplayName;
     public string WordAsianName(TextStyleDefinition? value) => value is null ? "Default" + WordStyleNames.AsianSuffix
         : repairedWordNames?.GetValueOrDefault(DocxWriter.AsianStyleId(value.Id)) ?? value.DisplayName + WordStyleNames.AsianSuffix;

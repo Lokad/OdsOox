@@ -168,7 +168,9 @@ Writer's canonical `Heading`, `List`, `Caption` and `Index` classes use native s
 identities. Qualified `Text body` based on `Standard` maps to Word's `Body Text` for
 paragraphs, next-style links and named TOC selections. Conflicting names, contextual spacing,
 automatic child styles or ambiguous declaration order require loss permission for this
-class, as do other named classes.
+class. Writer’s empty canonical `Standard` maps to Word’s built-in `Normal` when the
+document has no competing style name, authored default margin or line geometry, or TOC.
+Other named classes require loss permission.
 
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
 fixed/variable pitch hints. Direct hints need a name on the same property element.

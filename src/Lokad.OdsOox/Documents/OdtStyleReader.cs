@@ -18,6 +18,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
     private List<string>? defaultHyphenationLimits;
     private bool? writerBodyTextAvailable;
+    private bool writerStandardAvailable;
     private bool? writerContentFontAliasesAbsent;
     private bool hasAutomaticHyphenation;
     public bool HasParagraphBorderSpacing { get; private set; }
@@ -171,19 +172,19 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var writerBodyClass = classification is (WriterBodyTextStyle.SourceKey, WriterBodyTextStyle.SourceName, "text")
             && parent == "Standard" && next is null && list is null && outline is null && master is null
             && !styles.HasContextualSpacing && xml.FirstUnsupportedAttribute(NamedAttributes) is null;
-        if (writerBodyClass)
+        var writerStandard = writerParagraph && !styles.HasContextualSpacing && WriterBodyTextStyle.IsPlainStandard(xml);
+        if ((writerBodyClass || writerStandard) && !writerBodyTextAvailable.HasValue)
         {
-            if (writerBodyTextAvailable is not { } available)
-            {
-                var result = await WriterBodyTextStyle.IsAvailableAsync(package, context).ConfigureAwait(false);
-                writerBodyTextAvailable = available = result.Available;
-                writerContentFontAliasesAbsent = result.ContentFontAliasesAbsent;
-            }
-            writerBodyClass = available;
+            var result = await WriterBodyTextStyle.InspectAsync(package, context).ConfigureAwait(false);
+            writerBodyTextAvailable = result.BodyText;
+            writerStandardAvailable = result.Standard;
+            writerContentFontAliasesAbsent = result.ContentFontAliasesAbsent;
         }
+        writerBodyClass &= writerBodyTextAvailable == true;
+        writerStandard &= writerStandardAvailable;
         ReadOnlySpan<(string Namespace, string Name)> namedAttributes = NamedAttributes;
         var mappedAttributes = isDefault ? xml.CheckAttributes((Style, "family"))
-            : xml.CheckAttributes(builtInClass || writerBodyClass ? namedAttributes : namedAttributes[..^1]);
+            : xml.CheckAttributes(builtInClass || writerBodyClass || writerStandard ? namedAttributes : namedAttributes[..^1]);
         simpleParagraphStyle &= mappedAttributes && list is null && outline is null && master is null;
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
@@ -251,6 +252,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             aliases, document, isDefault, plainAutomaticChild && onlyTopMargin, halfToSingleLineHeight, indentOwnership,
             plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualReset);
         if (writerBodyClass) { styles.UseWriterBodyTextName(definition); }
+        if (writerStandard) { styles.UseWriterStandardName(definition); }
     }
 
     private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)

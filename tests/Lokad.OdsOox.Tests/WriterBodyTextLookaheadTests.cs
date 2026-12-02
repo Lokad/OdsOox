@@ -7,17 +7,83 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class WriterBodyTextLookaheadTests
 {
-    private const string Body = """
-        <style:style style:name="Standard" style:family="paragraph"/>
+    private const string BodyText = """
         <style:style style:name="Text_20_body" style:family="paragraph" style:display-name="Text body"
           style:parent-style-name="Standard" style:class="text"/>
         """;
+    private const string Body = "<style:style style:name=\"Standard\" style:family=\"paragraph\"/>" + BodyText;
     private const string EmptyAutomatic = "<office:automatic-styles></office:automatic-styles>";
     private const string AutomaticChild = """
         <office:automatic-styles>
           <style:style style:name="Unseen" style:family="paragraph" style:parent-style-name="Text_20_body"/>
         </office:automatic-styles>
         """;
+    private const string Standard = "<style:style style:name=\"Standard\" style:family=\"paragraph\" style:class=\"text\"/>";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CanonicalWriterStandardMapsToNormalWithLiveSourceIdentities(bool bodyClass)
+    {
+        using var source = StandardSample(Standard, bodyClass ? BodyText : "",
+            "<text:p text:style-name=\"Standard\">Existing paragraph</text:p>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "word/styles.xml");
+        var mapped = Assert.Single(styles.Descendants(W + "style"), style => (string?) style.Element(W + "name")?.Attribute(W + "val") == "Normal");
+        var id = (string?) mapped.Attribute(W + "styleId");
+        Assert.NotNull(id);
+        Assert.Equal(id, (string?) Assert.Single(Read(zip, "word/document.xml").Descendants(W + "pStyle")).Attribute(W + "val"));
+        if (bodyClass)
+        {
+            var body = Assert.Single(styles.Descendants(W + "style"), style => (string?) style.Element(W + "name")?.Attribute(W + "val") == "Body Text");
+            Assert.Equal(id, (string?) body.Element(W + "basedOn")?.Attribute(W + "val"));
+        }
+    }
+
+    [Theory]
+    [InlineData("normal-name")]
+    [InlineData("normal-display")]
+    [InlineData("direct-margin")]
+    [InlineData("default-margin")]
+    [InlineData("toc")]
+    public async Task WriterStandardKeepsItsFirstClassDiagnosticForUnqualifiedGraphs(string blocked)
+    {
+        var standard = blocked == "direct-margin" ? Standard[..^2]
+            + "><style:paragraph-properties fo:margin-top=\"6pt\"/></style:style>" : Standard;
+        var named = blocked switch
+        {
+            "normal-name" => "<style:style style:name=\"normal\" style:family=\"paragraph\"/>",
+            "normal-display" => "<style:style style:name=\"Other\" style:display-name=\"Normal\" style:family=\"paragraph\"/>",
+            "default-margin" => "<style:default-style style:family=\"paragraph\"><style:paragraph-properties fo:margin-top=\"6pt\"/></style:default-style>",
+            _ => ""
+        };
+        var body = blocked == "toc" ? "<text:p>Keep</text:p><text:table-of-content text:name=\"Contents\">"
+            + "<text:table-of-content-source/><text:index-body/></text:table-of-content>" : "<text:p>Keep</text:p>";
+        using var source = StandardSample(standard, named, body);
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Run(source, budget, sink, UnsupportedContentHandling.Strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Contains("}class on element", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Same(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static MemoryStream StandardSample(string standard, string named, string body)
+    {
+        var source = Package(body, "", "<office:styles>" + standard + named
+            + "</office:styles><office:automatic-styles/><office:master-styles/>");
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        return source;
+    }
 
     [Theory]
     [InlineData(true)]

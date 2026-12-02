@@ -7,18 +7,29 @@ internal static class WriterBodyTextStyle
     public const string SourceKey = "Text_20_body";
     public const string SourceName = "Text body";
     public const string NativeName = "Body Text";
+    public const string StandardName = "Standard";
+    public const string NormalName = "Normal";
     private const string Office = OdfPackage.Office;
     private const string Style = OdtStyleReader.Style;
 
-    public static async Task<(bool Available, bool? ContentFontAliasesAbsent)> IsAvailableAsync(OdfPackage package, ConversionContext context)
+    public static async Task<(bool BodyText, bool Standard, bool? ContentFontAliasesAbsent)> InspectAsync(OdfPackage package, ConversionContext context)
     {
         var standard = false;
         var body = false;
+        var bodyNames = true;
+        var plainStandard = false;
+        var normalEligible = true;
+        var normalStyles = false;
+        var normalContent = false;
         var fonts = new ContentFontAliases();
         var available = await ProbeAsync(context, async probe =>
-            await package.ReadNestedPartAsync("styles.xml", probe, xml => ReadPartAsync(xml, true)).ConfigureAwait(false)
-            && await package.ReadNestedPartAsync("content.xml", probe, xml => ReadPartAsync(xml, false)).ConfigureAwait(false)).ConfigureAwait(false);
-        return (available, fonts.Absent);
+        {
+            var bodyStyles = await package.ReadNestedPartAsync("styles.xml", probe, xml => ReadPartAsync(xml, true)).ConfigureAwait(false);
+            if (!bodyStyles && !normalStyles) { return false; }
+            var bodyContent = await package.ReadNestedPartAsync("content.xml", probe, xml => ReadPartAsync(xml, false)).ConfigureAwait(false);
+            return bodyStyles && bodyContent;
+        }).ConfigureAwait(false);
+        return (available, normalStyles && normalContent, fonts.Absent);
 
         async Task<bool> ReadPartAsync(XmlPart xml, bool document)
         {
@@ -40,8 +51,18 @@ internal static class WriterBodyTextStyle
                 if (!document) { fonts.ObserveSection(xml); }
                 // The normal parser accepts a first automatic-style container later in the part.
                 // Its scope is known here only when that container was already read.
-                if (xml.Is(Office, "body")) { return !document && automatic; }
-                if (xml.Is(Office, "master-styles")) { return document && named && automatic && standard && body; }
+                if (xml.Is(Office, "body"))
+                {
+                    if (!document && automatic && normalStyles && normalEligible)
+                    { normalContent = await HasNoIndexRemainderAsync(xml, false).ConfigureAwait(false); }
+                    return !document && automatic && bodyNames;
+                }
+                if (xml.Is(Office, "master-styles"))
+                {
+                    if (document && named && automatic && plainStandard && normalEligible)
+                    { normalStyles = await HasNoIndexRemainderAsync(xml, true).ConfigureAwait(false); }
+                    return document && named && automatic && standard && body && bodyNames;
+                }
                 if (xml.Is(Office, "styles"))
                 {
                     if (!document || named || !await ReadDeclarationsAsync(xml, true, false).ConfigureAwait(false)) { return false; }
@@ -54,7 +75,7 @@ internal static class WriterBodyTextStyle
                 }
                 else { await xml.SkipElementAsync().ConfigureAwait(false); }
             }
-            return document && named && standard && body;
+            return document && named && standard && body && bodyNames;
         }
 
         async Task<bool> ReadDeclarationsAsync(XmlPart xml, bool named, bool checkFonts)
@@ -62,16 +83,39 @@ internal static class WriterBodyTextStyle
             var reader = xml.Reader;
             if (reader.IsEmptyElement) { return true; }
             var depth = reader.Depth;
+            var paragraphDefaults = false;
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return true; }
                 if (reader.NodeType != XmlNodeType.Element) { continue; }
                 if (checkFonts) { fonts.ObserveStyle(reader); }
-                if (reader.Depth == depth + 1 && xml.Is(Style, "style") && !CheckStyle(reader, named)) { return false; }
+                if (reader.Depth == depth + 1)
+                {
+                    if (normalEligible)
+                    {
+                        paragraphDefaults = xml.Is(Style, "default-style") && reader.GetAttribute("family", Style) == "paragraph";
+                        if (xml.Is(Style, "style")) { ObserveStandard(xml, named); }
+                    }
+                    if (bodyNames && xml.Is(Style, "style") && !CheckStyle(reader, named))
+                    { bodyNames = false; if (!normalEligible) { return false; } }
+                }
+                if (normalEligible && paragraphDefaults && reader.Depth == depth + 2 && xml.Is(Style, "paragraph-properties")
+                    && HasAuthoredDefaultLayout(reader)) { normalEligible = false; }
                 if (xml.Is(Style, "paragraph-properties") && reader.GetAttribute("contextual-spacing", Style) is { } contextual
-                    && (!OdtStyleReader.TryContextualSpacing(contextual, out var enabled) || enabled)) { return false; }
+                    && (!OdtStyleReader.TryContextualSpacing(contextual, out var enabled) || enabled))
+                { normalEligible = false; return false; }
             }
             return false;
+        }
+
+        void ObserveStandard(XmlPart xml, bool named)
+        {
+            var reader = xml.Reader;
+            var key = reader.GetAttribute("name", Style);
+            var display = reader.GetAttribute("display-name", Style);
+            if (!IsStandardLabel(key) && !IsStandardLabel(display)) { return; }
+            if (plainStandard || !named || !IsPlainStandard(xml)) { normalEligible = false; }
+            else { plainStandard = true; }
         }
 
         bool CheckStyle(XmlReader reader, bool named)
@@ -95,6 +139,50 @@ internal static class WriterBodyTextStyle
                 && !string.Equals(name, NativeName, StringComparison.OrdinalIgnoreCase)
                 && (named || family != "paragraph" || reader.GetAttribute("parent-style-name", Style) != SourceKey);
         }
+    }
+
+    public static bool IsPlainStandard(XmlPart xml)
+        => xml.Reader.IsEmptyElement && xml.Reader.GetAttribute("name", Style) == StandardName
+            && xml.Reader.GetAttribute("family", Style) == "paragraph" && xml.Reader.GetAttribute("class", Style) == "text"
+            && xml.FirstUnsupportedAttribute((Style, "name"), (Style, "family"), (Style, "class")) is null;
+
+    private static bool IsStandardLabel(string? value)
+        => string.Equals(value, StandardName, StringComparison.OrdinalIgnoreCase) || string.Equals(value, NormalName, StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasAuthoredDefaultLayout(XmlReader reader)
+    {
+        const string fo = OdtStyleReader.Fo;
+        return reader.GetAttribute("margin", fo) is not null || reader.GetAttribute("margin-top", fo) is not null
+            || reader.GetAttribute("margin-bottom", fo) is not null || reader.GetAttribute("margin-left", fo) is not null
+            || reader.GetAttribute("margin-right", fo) is not null || reader.GetAttribute("text-indent", fo) is not null
+            || reader.GetAttribute("line-height", fo) is not null || reader.GetAttribute("line-spacing", Style) is not null
+            || reader.GetAttribute("line-height-at-least", Style) is not null || reader.GetAttribute("auto-text-indent", Style) is not null;
+    }
+
+    private static async Task<bool> HasNoIndexRemainderAsync(XmlPart xml, bool document)
+    {
+        try
+        {
+            var closed = false;
+            var body = false;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                var reader = xml.Reader;
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == 0) { closed = true; }
+                if (reader.NodeType != XmlNodeType.Element) { continue; }
+                if (reader.Depth == 1
+                    || reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "table-of-content" or "index-source-style") { return false; }
+                if (!document && reader.Depth == 2)
+                {
+                    if (body || !xml.Is(Office, "text")) { return false; }
+                    body = true;
+                }
+            }
+            return closed && (document || body);
+        }
+        catch (ConversionException error) when (error.Failure == ConversionFailure.InvalidInput)
+        { /* Only the normal reader reports malformed content. The Body Text prologue was already checked. */ }
+        return false;
     }
 
     public static Task<bool> ContentFontAliasesAbsentAsync(OdfPackage package, ConversionContext context)
