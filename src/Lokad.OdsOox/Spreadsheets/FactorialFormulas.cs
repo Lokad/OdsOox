@@ -61,5 +61,8 @@ internal sealed partial class OpenFormula
     private static string CoerceCalcScalarText(string text) => CoerceCalcScalarText(text, text);
 
     private static string CoerceCalcScalarText(string text, string numericInput)
-        => $"IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{numericInput}*1))";
+        => CoerceCalcLogicalText(text, numericInput, "*1");
+
+    private static string CoerceCalcLogicalText(string text, string otherwise, string suffix)
+        => $"IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{otherwise}{suffix}))";
 }

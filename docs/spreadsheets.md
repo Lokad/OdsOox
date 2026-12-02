@@ -1142,6 +1142,8 @@ can return this value.
 `SEARCH` takes scalar arguments for needle, text and optional start. Literal
 mode escapes live wildcards. Wildcard mode uses the criteria tokens. Regex accepts
 literals and whole `\Q…\E` quotations. Other regex requires loss permission.
+Standalone literal- and wildcard-mode `SEARCH` over direct cells checks the
+start, subject and needle in that order. The start accepts logical text.
 `FIND` searches literal text case-sensitively with positions starting at one.
 Empty needles give `#VALUE!`. Text arguments coerce logicals to `1` or `0`.
 Authored arrays apply these rules per position. `LEN`, `LEFT`, `RIGHT`, `MID`,

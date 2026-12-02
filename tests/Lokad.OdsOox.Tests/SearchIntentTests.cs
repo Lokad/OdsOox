@@ -58,6 +58,39 @@ public sealed class SearchIntentTests(LiteralSearchFixture fixture) : IClassFixt
 public sealed class SearchFormulaTests
 {
     [Theory]
+    [InlineData(false, false, "SEARCH([.B1];[.C1];[.D1])", "IF(ISERROR(TRUNC(", true)]
+    [InlineData(false, true, "SEARCH([.B1];[.C1];[.D1])", "IF(ISERROR(TRUNC(", true)]
+    [InlineData(false, true, "SEARCH([.B1];[.C1])", "IF(ISERROR(C1),C1,", false)]
+    [InlineData(false, false, "SEARCH(\"b\";[.C1];[.D1])", "IF(ISERROR(TRUNC(", true)]
+    [InlineData(true, false, "SEARCH(\"b\";[.C1];[.D1])", "SEARCH(", false)]
+    [InlineData(false, false, "SEARCH(NA();[.C1];[.D1])", "_xlfn.LET(", false)]
+    [InlineData(false, false, "SEARCH([.B1:.B1];[.C1];[.D1])", "_xlfn.LET(", false)]
+    [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);0)", "IFERROR(SEARCH(", false)]
+    public async Task OrdinaryReferenceSearchKeepsOperandPrecedence(bool regex, bool wildcard, string source, string prefix, bool explicitGuard)
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:calculation-settings table:use-regular-expressions="{{(regex ? "true" : "false")}}"
+              table:use-wildcards="{{(wildcard ? "true" : "false")}}"/>
+            <table:table table:name="Search">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="2"
+                  table:formula="of:={{System.Security.SecurityElement.Escape(source)}}"/>
+              </table:table-row>
+            </table:table>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var sheet = SpreadsheetPrintTests.S;
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(sheet + "f")).Value;
+            Assert.StartsWith(prefix, formula, StringComparison.Ordinal);
+            Assert.Equal(explicitGuard, formula.Contains("SEARCH(\"x\",\"x\",0),IF(ISERROR(C1),C1,", StringComparison.Ordinal));
+            Assert.Equal(explicitGuard, formula.Contains(",IF(ISTEXT(D1),IF(TRIM(D1)=\"TRUE\",1,IF(TRIM(D1)=\"FALSE\",0,D1)),D1))", StringComparison.Ordinal));
+            Assert.Equal("2", cell.Element(sheet + "v")?.Value);
+        });
+    }
+
+    [Theory]
     [InlineData("SEARCH(\"a\")", ConversionFailure.InvalidInput)]
     [InlineData("SEARCH(;\"abc\")", ConversionFailure.InvalidInput)]
     [InlineData("SEARCH(\"a.b\";\"abc\")", ConversionFailure.UnsupportedContent)]
