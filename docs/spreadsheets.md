@@ -840,39 +840,32 @@ save and reopen, including after a range shrinks to one cell. An upstream
 `SUBTOTAL` can already differ in Excel when a later manual hide overlaps a live
 filter.
 
-MAX (4), MIN (5), MEDIAN (12), LARGE (14), and SMALL (15) support option 6 as
-complete worksheet formulas stored as single-cell arrays. They count logicals
-as 1/0, include hidden and nested numeric values, and ignore data errors. An
-empty numeric sample gives zero for MAX and MIN and `#VALUE!` for MEDIAN.
-For an even sample, MEDIAN adds the two center values before dividing by two.
+The option-6 functions below use complete worksheet formulas stored as
+single-cell arrays. They count logicals as 1/0, include hidden and nested
+numeric values, and ignore data errors.
 
-AVERAGE (1) supports option 6 as a complete worksheet formula stored as a
-single-cell array. It shares the typed sample rules and returns `#DIV/0!` for
-an empty sample. Its compensated sum visits cells down each column before
-moving right and retains Calc's final cancellation rule. Excel can round
-subnormal operands and results to zero.
+- An empty sample gives zero for MAX (4) and MIN (5), `#VALUE!` for MEDIAN (12)
+  and QUARTILE.INC (17), and `#DIV/0!` for AVERAGE (1). For even samples, MEDIAN
+  adds the two center values before halving. AVERAGE sums down columns with
+  compensation and Calc's final cancellation rule. Excel can round subnormal
+  operands and results to zero.
+- QUARTILE.INC requires a literal integer 0–4. QUARTILE.EXC (19) accepts live
+  literals, direct cells, `cell+0`, and `IF(ISBLANK(cell), number, cell)`. It
+  applies Calc's approximate floor before validating 1–3. Selector errors
+  precede a deleted sample range. Quartile 2 uses the median rule in both
+  functions. Quartiles 1 and 3 interpolate between neighbors within their
+  respective rank ranges.
+- PERCENTILE.INC (16) and PERCENTILE.EXC (18) accept live scalar selectors,
+  including literals, direct cells, scalar arithmetic and
+  `IF(ISBLANK(cell), number, cell)`. Selector errors precede range reads.
+  INC accepts 0 and 1. EXC requires an interior percentile whose rank lies
+  inside the sample, such as `0.5` for a one-value sample. Both interpolate
+  between ordered neighbors.
 
-QUARTILE.INC (17) supports option 6 with a literal integer quartile from 0 to 4
-as a complete worksheet formula stored as a single-cell array. It shares the
-typed sample rules and returns `#VALUE!` for an empty sample. Quartile 2 uses
-the median rule. Quartiles 1 and 3 interpolate between neighboring values.
-
-PERCENTILE.INC (16) and PERCENTILE.EXC (18) share the option-6 typed sample.
-Complete worksheet formulas retain scalar percentile selectors, including
-literals, direct cells, scalar arithmetic, and `IF(ISBLANK(cell), number, cell)`.
-Selector errors propagate before the range is read. INC includes 0 and 1.
-EXC requires an interior percentile whose rank falls within the sample, such
-as `0.5` for a one-value sample. Both interpolate between ordered neighbors.
-
-QUARTILE.EXC (19) shares the option-6 typed sample and accepts live literals,
-direct cells, `cell+0`, and `IF(ISBLANK(cell), number, cell)`. Calc's approximate
-floor rounds the selector before validation to quartiles 1–3. Quartile 2 uses
-the median rule. Quartiles 1 and 3 interpolate within the exclusive rank range.
-Selector errors take precedence over a deleted sample range.
-
-LARGE and SMALL take a direct rank cell on the same worksheet. Rank errors
-propagate, and empty or invalid ranks return `#VALUE!`. LARGE rounds positive
-ranks up and SMALL rounds them down using Calc's integer approximation.
+- LARGE (14) and SMALL (15) take a direct rank cell on the same worksheet.
+  Rank errors propagate, and empty or invalid ranks return `#VALUE!`.
+  LARGE rounds positive ranks up and SMALL rounds them down using Calc's
+  integer approximation.
 
 The source rectangle must fit one XLSX column when projected as values. If an
 edit grows it beyond 1,048,576 positions, Excel returns `#VALUE!`. Other function
