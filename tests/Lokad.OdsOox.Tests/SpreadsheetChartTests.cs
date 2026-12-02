@@ -29,17 +29,34 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
     [Theory]
     [InlineData("bottom", "b")]
     [InlineData("end", "r")]
-    public async Task ClusteredColumnLegendOwnsItsPairedPaintAndKeepsLiveBindings(string position, string nativePosition)
+    public Task ClusteredColumnLegendOwnsItsPairedPaintAndKeepsLiveBindings(string position, string nativePosition)
+        => AssertClusteredLegendAsync(position, nativePosition, horizontal: false);
+
+    [Theory]
+    [InlineData("bottom", "b")]
+    [InlineData("end", "r")]
+    public Task AutomaticHorizontalBarLegendOwnsItsPairedPaintAndKeepsLiveBindings(string position, string nativePosition)
+        => AssertClusteredLegendAsync(position, nativePosition, horizontal: true);
+
+    private static async Task AssertClusteredLegendAsync(string position, string nativePosition, bool horizontal)
     {
-        using var source = await WithColumnLegendPaintAsync((_, legend, _) => legend.SetAttributeValue(OdfChart + "legend-position", position));
+        using var source = await WithColumnLegendPaintAsync((chart, legend, _) =>
+        {
+            legend.SetAttributeValue(OdfChart + "legend-position", position);
+            if (horizontal) { HorizontalPlotProperties(chart).SetAttributeValue(OdfChart + "vertical", "true"); }
+        });
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
         var plot = Assert.Single(chart.Descendants(C + "barChart"));
-        Assert.Equal("col", (string?)plot.Element(C + "barDir")?.Attribute("val"));
+        Assert.Equal(horizontal ? "bar" : "col", (string?)plot.Element(C + "barDir")?.Attribute("val"));
         Assert.Equal("clustered", (string?)plot.Element(C + "grouping")?.Attribute("val"));
-        Assert.Contains(plot.Descendants(C + "f"), formula => formula.Value == "'Chart data'!$B$1");
+        Assert.Equal(new[]
+        {
+            "'Chart data'!$B$1", "'Chart data'!$A$2:$A$4", "'Chart data'!$B$2:$B$4",
+            "'Chart data'!$C$1", "'Chart data'!$A$2:$A$4", "'Chart data'!$C$2:$C$4",
+        }, plot.Descendants(C + "f").Select(formula => formula.Value));
         var legend = Assert.Single(chart.Descendants(C + "legend"));
         Assert.Equal(nativePosition, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
         var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
@@ -48,10 +65,11 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
         Assert.Equal("6C21AA", (string?)outline.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
         Assert.Equal("19080", (string?)outline.Attribute("w"));
         Assert.Null(chart.Root?.Element(C + "spPr"));
+        Assert.Empty(chart.Descendants(C + "manualLayout"));
+        Assert.Equal("gap", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
     }
 
     [Theory]
-    [InlineData("horizontal")]
     [InlineData("stacked")]
     [InlineData("overlay")]
     [InlineData("opacity")]
@@ -63,7 +81,6 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
             var plot = chart.Descendants(OdfChart + "plot-area").Single();
             switch (mutation)
             {
-                case "horizontal": StyleProperties(chart, plot, "Horizontal").SetAttributeValue(OdfChart + "vertical", "true"); break;
                 case "stacked": StyleProperties(chart, plot, "Stacked").SetAttributeValue(OdfChart + "stacked", "true"); break;
                 case "overlay": plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line"); break;
                 case "opacity": paint.SetAttributeValue(Draw + "opacity", "50%"); break;
@@ -93,10 +110,79 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
         var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
         Assert.Null(Assert.Single(chart.Descendants(C + "legend")).Element(C + "spPr"));
         var bar = Assert.Single(chart.Descendants(C + "barChart"));
-        Assert.Equal(mutation == "horizontal" ? "bar" : "col", (string?)bar.Element(C + "barDir")?.Attribute("val"));
+        Assert.Equal("col", (string?)bar.Element(C + "barDir")?.Attribute("val"));
         Assert.Equal(mutation == "stacked" ? "stacked" : "clustered", (string?)bar.Element(C + "grouping")?.Attribute("val"));
         Assert.Equal(mutation == "overlay", chart.Descendants(C + "lineChart").Any());
     }
+
+    [Theory]
+    [InlineData("manual", "style-name")]
+    [InlineData("3-D", "three-dimensional")]
+    [InlineData("stacked", "style-name")]
+    [InlineData("mixed", "style-name")]
+    [InlineData("wrong owner", "Chart stroke formatting requires")]
+    public async Task HorizontalBarLegendKeepsLossBoundaries(string mutation, string firstDiagnostic)
+    {
+        using var source = await WithColumnLegendPaintAsync((chart, legend, paint) =>
+        {
+            var plot = chart.Descendants(OdfChart + "plot-area").Single();
+            var properties = HorizontalPlotProperties(chart);
+            properties.SetAttributeValue(OdfChart + "vertical", "true");
+            switch (mutation)
+            {
+                case "manual":
+                    plot.SetAttributeValue(Svg + "x", "2cm");
+                    plot.SetAttributeValue(Svg + "y", "1cm");
+                    plot.SetAttributeValue(Svg + "width", "8cm");
+                    plot.SetAttributeValue(Svg + "height", "4cm");
+                    break;
+                case "3-D": properties.SetAttributeValue(OdfChart + "three-dimensional", "true"); break;
+                case "stacked": properties.SetAttributeValue(OdfChart + "stacked", "true"); break;
+                case "mixed": plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line"); break;
+                case "wrong owner":
+                    var legendStyle = paint.Parent!;
+                    paint.Remove();
+                    properties.Parent!.Add(paint);
+                    legendStyle.Remove();
+                    legend.SetAttributeValue(OdfChart + "style-name", null);
+                    break;
+            }
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var strict = Assert.Single(sink.Diagnostics);
+        Assert.Contains(firstDiagnostic, strict.Message, StringComparison.Ordinal);
+        Assert.Equal(Embedded, strict.Part);
+        Assert.Equal(0, budget.Current);
+
+        source.Position = 0;
+        output.SetLength(0);
+        sink.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(strict.Message, sink.Diagnostics[0].Message);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        const string part = "xl/charts/chart1.xml";
+        if (mutation == "mixed")
+        {
+            Assert.Null(zip.GetEntry(part));
+            Assert.Contains(sink.Diagnostics, notice => notice.Message.StartsWith("A column and line chart requires", StringComparison.Ordinal));
+            return;
+        }
+        var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+        Assert.Null(Assert.Single(chart.Descendants(C + "legend")).Element(C + "spPr"));
+        Assert.Equal("bar", (string?)Assert.Single(chart.Descendants(C + "barDir")).Attribute("val"));
+        Assert.Equal(mutation == "stacked" ? "stacked" : "clustered", (string?)Assert.Single(chart.Descendants(C + "grouping")).Attribute("val"));
+        Assert.Equal(mutation == "manual", chart.Descendants(C + "manualLayout").Any());
+    }
+
+    private static XElement HorizontalPlotProperties(XDocument chart)
+        => StyleProperties(chart, chart.Descendants(OdfChart + "plot-area").Single(), "Horizontal");
 
     private static Task<MemoryStream> WithColumnLegendPaintAsync(Action<XDocument, XElement, XElement> change) =>
         AlterAsync(zip =>

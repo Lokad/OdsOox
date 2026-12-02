@@ -838,10 +838,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
                 var groupedLine = line && grouping != ChartGrouping.Standard;
-                var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine;
+                var horizontalLegendPlot = worksheetLinked && bars && plotVertical;
+                var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine || horizontalLegendPlot;
                 plainLegendPlot = (grouping == ChartGrouping.Standard
                         || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
-                    && !plotVertical && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
+                    && (!plotVertical || horizontalLegendPlot)
+                    && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
                 if (line && !groupedLine || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)
                 {
@@ -884,7 +886,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
-                if (bars && !chartLocal) { CompleteLegendPaint(plainLegendPlot); }
+                if (bars && !chartLocal && !automaticLegendLayout) { CompleteLegendPaint(plainLegendPlot); }
                 if (lineSeriesStart.HasValue && style is not null) { smooth = ResolveSmoothing(style.Curve); }
                 var rectangle = coordinateRegion ?? outer;
                 var manualPosition = !(layout.AutomaticPosition ?? (rectangle.X is null && rectangle.Y is null));
