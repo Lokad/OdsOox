@@ -168,6 +168,22 @@ internal sealed partial class WordParagraph : IDisposable
         // by ODF reconstruction; its final raw space is not a paragraph terminator.
         if (buffer.Length != 0 || fragmentWritten || fragmentRawSpace) { await FlushSpaceAsync().ConfigureAwait(false); }
         await FinishAsync().ConfigureAwait(false);
+        if (GroupedDeletion)
+        {
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            GroupedDeletion = false;
+        }
+    }
+
+    public bool GroupedDeletion { get; private set; }
+
+    public async Task BeginGroupedDeletionAsync()
+    {
+        if (deletion is null || revisions is null || GroupedDeletion)
+        { throw new InvalidOperationException("The grouped deletion requires one owned historical fragment."); }
+        // Keep the complex field instruction, cache and markers in the same native revision.
+        await revisions.Next(deletion).StartAsync(writer).ConfigureAwait(false);
+        GroupedDeletion = true;
     }
 
     private void GrowMarkers()
@@ -985,13 +1001,13 @@ internal sealed partial class WordParagraph : IDisposable
     }
     private async Task StartRevisionScopeAsync()
     {
-        if (deletion is not null) { await (revisions ?? throw new InvalidOperationException("Deletion history requires its owner.")).Next(deletion).StartAsync(writer).ConfigureAwait(false); }
+        if (deletion is not null && !GroupedDeletion) { await (revisions ?? throw new InvalidOperationException("Deletion history requires its owner.")).Next(deletion).StartAsync(writer).ConfigureAwait(false); }
         if (revisionMembership is null) { return; }
         foreach (var source in revisionMembership.Active)
         { await (revisions ?? throw new InvalidOperationException("Revision membership requires its owner.")).Next(source).StartAsync(writer).ConfigureAwait(false); }
     }
     private async Task EndRevisionScopeAsync()
-    { for (var i = 0; i < (revisionMembership?.Active.Count ?? 0) + (deletion is null ? 0 : 1); i++) { await writer.WriteEndElementAsync().ConfigureAwait(false); } }
+    { for (var i = 0; i < (revisionMembership?.Active.Count ?? 0) + (deletion is null || GroupedDeletion ? 0 : 1); i++) { await writer.WriteEndElementAsync().ConfigureAwait(false); } }
     private async Task StartRunAsync()
     {
         if (pendingNoteNumberGap) { ReportNoteNumberGap(); }

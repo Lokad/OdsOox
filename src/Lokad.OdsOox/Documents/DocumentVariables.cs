@@ -24,6 +24,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly Dictionary<(VariableKind Kind, string Name), DocumentVariable> definitions = [];
     private readonly Dictionary<string, (DocumentVariable Definition, bool Eligible, DocumentBookmark? Bookmark)> targets = new(StringComparer.Ordinal);
+    private readonly Dictionary<XmlSourcePosition, string> historicalGetters = [];
     private long bytes;
     public bool HasUserValues => definitions.Values.Any(v => v.Kind == VariableKind.User && v.Mapped);
     public static bool IsContainer(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "variable-decls" or "user-field-decls" or "sequence-decls";
@@ -34,21 +35,67 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         var rootDepth = xml.Reader.Depth; if (xml.Reader.IsEmptyElement) { return; }
         using var memory = context.Reserve(budget, 65536);
         var frames = new List<(int Depth, Kind Kind)> { (rootDepth, Kind.Block) };
+        var prelude = !story;
+        HashSet<string>? pendingHistoricalNames = null;
+        long frameBytes = 65536;
+        long pendingBytes = 0;
+        string? deletedGetter = null;
+        XmlSourcePosition deletedParagraphPosition = default;
+        var plainDeletedParagraph = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var r = xml.Reader;
             if (r.NodeType == XmlNodeType.EndElement)
-            { if (r.Depth == rootDepth) { break; } if (frames[^1].Depth == r.Depth) { frames.RemoveAt(frames.Count - 1); } }
+            {
+                if (r.Depth == rootDepth) { break; }
+                if (frames[^1].Depth != r.Depth) { continue; }
+                if (frames[^1].Kind == Kind.DeletedParagraph && plainDeletedParagraph && deletedGetter is not null)
+                {
+                    AdmitBytes(checked(256 + deletedGetter.Length * 8L));
+                    historicalGetters.Add(deletedParagraphPosition, deletedGetter);
+                }
+                frames.RemoveAt(frames.Count - 1);
+            }
             else if (r.NodeType == XmlNodeType.Element)
             {
                 var parent = frames[^1].Kind;
-                if (IsContainer(xml))
+                var declaration = IsContainer(xml);
+                var history = prelude && parent == Kind.Block && r.Depth == rootDepth + 1
+                    && xml.Is(OdfPackage.Text, "tracked-changes");
+                if (prelude && r.Depth == rootDepth + 1 && !declaration && !history && !xml.Is(OdfPackage.Office, "forms"))
+                {
+                    ValidateHistoricalNames();
+                    prelude = false;
+                }
+                if (declaration)
                 {
                     if (r.Depth != rootDepth + 1) { context.Invalid("Variable declarations must precede story content at its root."); }
                     await ReadDeclarationsAsync(xml).ConfigureAwait(false); continue;
                 }
-                var kind = Child(parent, r.NamespaceURI, r.LocalName);
-                if (IsField(xml) && r.LocalName != "sequence-ref")
+                var kind = history ? Kind.TrackedChanges : Child(parent, r.NamespaceURI, r.LocalName);
+                if (kind == Kind.DeletedParagraph)
+                {
+                    plainDeletedParagraph = true;
+                    deletedGetter = null;
+                    deletedParagraphPosition = xml.ParagraphPosition;
+                }
+                var ordinaryDeletedGetter = parent == Kind.DeletedParagraph && IsOrdinaryUserGetter(xml);
+                if (ordinaryDeletedGetter)
+                {
+                    var name = r.GetAttribute("name", OdfPackage.Text);
+                    if (name is null) { context.Invalid("A variable use requires its preceding declaration."); }
+                    // This historical snapshot precedes the declarations in the ODF story prelude.
+                    // It does not participate in live field ordering or mutate any variable.
+                    if (pendingHistoricalNames is null || !pendingHistoricalNames.Contains(name))
+                    {
+                        pendingBytes = checked(pendingBytes + 256 + name.Length * 8L);
+                        context.Grow(memory, checked(frameBytes + pendingBytes));
+                        (pendingHistoricalNames ??= new(StringComparer.Ordinal)).Add(name);
+                    }
+                    plainDeletedParagraph &= deletedGetter is null;
+                    deletedGetter = name;
+                }
+                else if (IsField(xml) && r.LocalName != "sequence-ref")
                 {
                     var definition = Find(r.LocalName == "sequence" ? VariableKind.Sequence : r.LocalName.StartsWith("user-", StringComparison.Ordinal) ? VariableKind.User : VariableKind.Simple, r.GetAttribute("name", OdfPackage.Text));
                     if (r.LocalName == "user-field-input") { definition.Mapped = false; }
@@ -70,15 +117,36 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                         if (!targets.TryAdd(reference, (definition, !story && parent is Kind.Paragraph or Kind.Inline, null))) { context.Invalid("A sequence reference name is duplicated."); }
                     }
                 }
+                if (parent == Kind.DeletedParagraph && !ordinaryDeletedGetter && !xml.Is(OdfPackage.Text, "s"))
+                { plainDeletedParagraph = false; }
                 if (!r.IsEmptyElement)
                 {
                     if (frames.Count == frames.Capacity)
-                    { var capacity = checked(frames.Capacity * 2); context.Grow(memory, checked(65536 + capacity * 256L)); frames.Capacity = capacity; }
+                    {
+                        var capacity = checked(frames.Capacity * 2);
+                        frameBytes = checked(65536 + capacity * 256L);
+                        context.Grow(memory, checked(frameBytes + pendingBytes));
+                        frames.Capacity = capacity;
+                    }
                     frames.Add((r.Depth, kind));
                 }
             }
         }
+        ValidateHistoricalNames();
+
+        void ValidateHistoricalNames()
+        {
+            if (pendingHistoricalNames is null) { return; }
+            foreach (var name in pendingHistoricalNames) { _ = Find(VariableKind.User, name); }
+            pendingHistoricalNames = null;
+        }
     }
+
+    public bool HasHistoricalGetter(XmlSourcePosition paragraph)
+        => historicalGetters.TryGetValue(paragraph, out var name) && Find(VariableKind.User, name).Mapped;
+
+    public static bool IsOrdinaryUserGetter(XmlPart xml) => xml.Is(OdfPackage.Text, "user-field-get")
+        && xml.Reader.GetAttribute("display", OdfPackage.Text) is null or "value";
 
     private async Task ReadDeclarationsAsync(XmlPart xml)
     {
@@ -178,11 +246,15 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         while (await xml.ReadAsync().ConfigureAwait(false))
         { if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; } if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A variable declaration must be empty."); } }
     }
-    private void Admit(long characters) { bytes = checked(bytes + 8192 + characters * 8); context.Grow(retained, Math.Max(65536, bytes)); }
+    private void Admit(long characters) => AdmitBytes(checked(8192 + characters * 8));
+    private void AdmitBytes(long amount) { bytes = checked(bytes + amount); context.Grow(retained, Math.Max(65536, bytes)); }
     public void Dispose() => retained.Dispose();
-    private enum Kind { Block, Index, Paragraph, Inline, List, Item, Table, Row, Cell, Note, Omitted }
+    private enum Kind { Block, Index, Paragraph, Inline, List, Item, Table, Row, Cell, Note, TrackedChanges, ChangedRegion, Deletion, DeletedParagraph, Omitted }
     private static Kind Child(Kind parent, string ns, string name) => parent switch
     {
+        Kind.TrackedChanges when ns == OdfPackage.Text && name == "changed-region" => Kind.ChangedRegion,
+        Kind.ChangedRegion when ns == OdfPackage.Text && name == "deletion" => Kind.Deletion,
+        Kind.Deletion when ns == OdfPackage.Text && name == "p" => Kind.DeletedParagraph,
         Kind.Block or Kind.Cell when ns == OdfPackage.Text && name == "table-of-content" => Kind.Index,
         Kind.Index when ns == OdfPackage.Text && name == "index-body" => Kind.Block,
         Kind.Block or Kind.Cell when ns == OdfPackage.Text && name == "index-title" => Kind.Block,

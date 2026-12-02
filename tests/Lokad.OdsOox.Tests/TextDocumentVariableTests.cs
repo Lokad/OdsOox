@@ -310,6 +310,85 @@ public sealed class TextDocumentVariableTests
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData(" text:display='value'")]
+    public async Task DeletedStaticGetterSharesItsDeclarationAndOneNativeRevision(string display)
+    {
+        var historical = "<text:user-field-get text:name='HistoricalLabel'" + display + ">OldCache</text:user-field-get>";
+        using var input = Package(DeletedGetter(historical) + HistoricalDeclaration +
+            "<text:p>Lead <text:change text:change-id='history'/>Tail</text:p>" +
+            "<text:p>Live <text:user-field-get text:name='HistoricalLabel'>LiveCache</text:user-field-get></text:p>", "", "");
+        var bytes = await ConvertBytes(input);
+        await Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            Assert.Equal("History Author", (string?)revision.Attribute(W + "author"));
+            Assert.Equal("2026-12-02T10:20:30Z", (string?)revision.Attribute(W + "date"));
+            Assert.Equal("""DOCVARIABLE "HistoricalLabel" \* MERGEFORMAT""", Assert.Single(revision.Descendants(W + "delInstrText")).Value.Trim());
+            Assert.Equal(new[] { "begin", "separate", "end" }, revision.Descendants(W + "fldChar").Select(n => (string?)n.Attribute(W + "fldCharType")));
+            Assert.Equal("DeletedLeft OldCache DeletedRight", string.Concat(revision.Descendants(W + "delText").Select(n => n.Value)));
+            Assert.Equal(new[] { "Lead Tail", "Live LiveCache" }, document.Descendants(W + "p").Select(n => DocumentText.Read(n)));
+            Assert.Equal(Assert.Single(revision.Descendants(W + "delInstrText")).Value, Assert.Single(document.Descendants(W + "instrText")).Value);
+            var variable = Assert.Single(Read(zip, "word/settings.xml").Descendants(W + "docVar"));
+            Assert.Equal("HistoricalLabel", (string?)variable.Attribute(W + "name"));
+            Assert.Equal("SharedValue", (string?)variable.Attribute(W + "val"));
+        });
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("late")]
+    [InlineData("ordinary")]
+    [InlineData("nested")]
+    [InlineData("duplicate")]
+    [InlineData("nested-cache")]
+    public async Task HistoricalPreludeDoesNotPermitInvalidVariableUses(string shape)
+    {
+        const string getter = "<text:user-field-get text:name='HistoricalLabel'>cache</text:user-field-get>";
+        const string mark = "<text:p>Before <text:change text:change-id='history'/>After</text:p>";
+        var body = shape switch
+        {
+            "missing" => DeletedGetter(getter) + mark,
+            "late" => DeletedGetter(getter) + mark + HistoricalDeclaration,
+            "ordinary" => "<text:p>" + getter + "</text:p>" + HistoricalDeclaration,
+            "nested" => DeletedGetter("<text:span>" + getter + "</text:span>") + HistoricalDeclaration + mark,
+            "duplicate" => DeletedGetter(getter) + HistoricalDeclaration + HistoricalDeclaration + mark,
+            _ => DeletedGetter("<text:user-field-get text:name='HistoricalLabel'><text:span>cache</text:span></text:user-field-get>")
+                + HistoricalDeclaration + mark
+        };
+        using var input = Package(body, "", "");
+        await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
+    public async Task HistoricalGetterInAWholeDeletedBlockRetainsTheExistingLoss()
+    {
+        var historical = "<text:user-field-get text:name='HistoricalLabel'>old cache</text:user-field-get>";
+        using var input = Package(DeletedGetter(historical) + HistoricalDeclaration +
+            "<text:p>Before</text:p><text:change text:change-id='history'/><text:p>After</text:p>", "", "");
+        await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
+    public async Task DeferredHistoricalGetterAdmissionPermitsSameRootReplay()
+    {
+        const string getter = "<text:user-field-get text:name='HistoricalLabel'>cache</text:user-field-get>";
+        using var input = Package(DeletedGetter(getter) + HistoricalDeclaration +
+            "<text:p>Before <text:change text:change-id='history'/>After</text:p>", "", "");
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), Convert, 8 * 1024 * 1024);
+    }
+
+    private const string HistoricalDeclaration =
+        "<text:user-field-decls><text:user-field-decl text:name='HistoricalLabel' office:value-type='string' office:string-value='SharedValue'/></text:user-field-decls>";
+
+    private static string DeletedGetter(string getter)
+        => "<text:tracked-changes><text:changed-region text:id='history'><text:deletion>" +
+            "<office:change-info xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:creator>History Author</dc:creator><dc:date>2026-12-02T10:20:30Z</dc:date></office:change-info>" +
+            "<text:p>DeletedLeft " + getter + " DeletedRight</text:p></text:deletion></text:changed-region></text:tracked-changes>";
+
+    [Theory]
     [InlineData("<text:p><text:variable-get text:name=\"Missing\">cached</text:variable-get></text:p>")]
     [InlineData("<text:variable-decls><text:variable-decl text:name=\"Client\" office:value-type=\"string\"/></text:variable-decls>")]
     [InlineData("<text:p><text:variable-set text:name=\"Client\" office:value-type=\"float\" office:value=\"1\">1</text:variable-set></text:p>")]
