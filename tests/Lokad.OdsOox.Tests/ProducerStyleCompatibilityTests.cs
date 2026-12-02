@@ -120,6 +120,134 @@ public sealed class ProducerStyleCompatibilityTests
         Assert.Equal(0, budget.Current);
     }
 
+    private const string WriterGenerator = "<meta:generator>LibreOffice/26.8.2.2</meta:generator>";
+
+    [Fact]
+    public async Task CanonicalWriterClassesKeepNativeNamesAndParagraphBindings()
+    {
+        const string definitions = """
+            <office:styles>
+              <style:style style:name="Heading" style:display-name="Heading" style:family="paragraph" style:class="chapter"/>
+              <style:style style:name="List" style:family="paragraph" style:class="list"/>
+              <style:style style:name="Caption" style:family="paragraph" style:class="extra"/>
+              <style:style style:name="Index" style:family="paragraph" style:class="index"/>
+            </office:styles>
+            """;
+        const string body = """
+            <text:p text:style-name="Heading">heading</text:p>
+            <text:p text:style-name="List">list</text:p>
+            <text:p text:style-name="Caption">caption</text:p>
+            <text:p text:style-name="Index">index</text:p>
+            """;
+        using var plain = Package(body, "", definitions.Replace(" style:class=\"chapter\"", "", StringComparison.Ordinal)
+            .Replace(" style:class=\"list\"", "", StringComparison.Ordinal)
+            .Replace(" style:class=\"extra\"", "", StringComparison.Ordinal).Replace(" style:class=\"index\"", "", StringComparison.Ordinal));
+        MetadataTestPackages.WithMetadata(plain, WriterGenerator);
+        using var typed = Package(body, "", definitions);
+        MetadataTestPackages.WithMetadata(typed, WriterGenerator);
+        var bytes = await ConvertBytes(typed);
+        Assert.Equal(await ConvertBytes(plain), bytes);
+        await TextDocumentHeadingTests.Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var styles = Read(zip, "word/styles.xml").Descendants(W + "style").ToDictionary(
+                style => style.Attribute(W + "styleId")!.Value, style => style.Element(W + "name")!.Attribute(W + "val")!.Value);
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(["Heading", "List", "Caption", "Index"], paragraphs.Select(p =>
+                styles[p.Element(W + "pPr")!.Element(W + "pStyle")!.Attribute(W + "val")!.Value]));
+            Assert.Equal(["heading", "list", "caption", "index"], paragraphs.Select(Text));
+        });
+    }
+
+    [Theory]
+    [InlineData("style:name=\"Probe\" style:family=\"paragraph\"", "extra", "named")]
+    [InlineData("style:name=\"Caption\" style:family=\"paragraph\"", "text", "named")]
+    [InlineData("style:name=\"Heading\" style:display-name=\"Other Heading\" style:family=\"paragraph\"", "chapter", "named")]
+    [InlineData("style:name=\"Standard\" style:family=\"paragraph\"", "text", "named")]
+    [InlineData("style:name=\"Text_20_body\" style:display-name=\"Text body\" style:family=\"paragraph\"", "text", "named")]
+    [InlineData("style:name=\"Text_20_body\" style:family=\"paragraph\"", "text", "named")]
+    [InlineData("style:name=\"Heading\" style:family=\"text\"", "chapter", "named")]
+    [InlineData("style:name=\"Heading\" style:family=\"paragraph\"", "chapter", "content")]
+    [InlineData("style:name=\"Heading\" style:family=\"paragraph\"", "chapter", "automatic")]
+    [InlineData("style:family=\"paragraph\"", "text", "default")]
+    [InlineData("style:name=\"Heading\" style:family=\"paragraph\"", "chapter", "unknown producer")]
+    [InlineData("style:name=\"Heading\" style:family=\"paragraph\"", "chapter", "foreign producer")]
+    public async Task UnqualifiedParagraphClassesStillRequireLossPermission(string attributes, string category, string scope)
+    {
+        var node = scope == "default" ? "default-style" : "style";
+        var part = scope == "content" ? "content.xml" : "styles.xml";
+        var container = scope == "automatic" ? "office:automatic-styles" : "office:styles";
+        using var input = Sample($" style:class=\"{category}\"");
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(part, error.Diagnostic.Part);
+        Assert.Contains("}class on element", error.Diagnostic.Message, StringComparison.Ordinal);
+        using var plain = Sample("");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        input.Position = 0;
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(await ConvertBytes(plain), output.ToArray());
+
+        MemoryStream Sample(string hint)
+        {
+            var definition = $"<style:{node} {attributes}{hint}/>";
+            var sample = scope == "content" ? Package("<text:p>keep</text:p>", definition, "")
+                : Package("<text:p>keep</text:p>", "", $"<{container}>{definition}</{container}>");
+            if (scope != "unknown producer")
+            {
+                MetadataTestPackages.WithMetadata(sample, scope == "foreign producer"
+                    ? "<meta:generator>Other producer</meta:generator>" : WriterGenerator);
+            }
+            return sample;
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "S1")]
+    [InlineData(true, "S0")]
+    public async Task CanonicalCaptionClassKeepsDuplicateNameDiagnosticsAndBindings(bool aliasFirst, string aliasId)
+    {
+        using var source = Sample(" style:class=\"extra\"");
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Contains("share a declared text style name", strict.Diagnostic.Message, StringComparison.Ordinal);
+        source.Position = 0;
+        var (actual, sink) = await ConvertLossy(source);
+        using var omitted = Sample("");
+        var (expected, control) = await ConvertLossy(omitted);
+        Assert.Equal(Assert.Single(control.Diagnostics), Assert.Single(sink.Diagnostics));
+        Assert.Equal(expected, actual);
+        await TextDocumentHeadingTests.Inspect(actual, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var names = Read(zip, "word/styles.xml").Descendants(W + "name").Select(n => (string?)n.Attribute(W + "val"));
+            Assert.Contains("Caption", names);
+            Assert.Contains("Caption (" + aliasId + ")", names);
+        });
+
+        MemoryStream Sample(string hint)
+        {
+            var caption = $"<style:style style:name=\"Caption\" style:family=\"paragraph\"{hint}/>";
+            const string alias = "<style:style style:name=\"Alias\" style:family=\"paragraph\" style:display-name=\"Caption\"/>";
+            var input = Package("<text:p text:style-name=\"Caption\">canonical</text:p><text:p text:style-name=\"Alias\">alias</text:p>",
+                "", "<office:styles>" + (aliasFirst ? alias + caption : caption + alias) + "</office:styles>");
+            MetadataTestPackages.WithMetadata(input, WriterGenerator);
+            return input;
+        }
+
+        static async Task<(byte[] Bytes, SpreadsheetConversionTests.DiagnosticSink Sink)> ConvertLossy(MemoryStream input)
+        {
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+            await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+            return (output.ToArray(), diagnostics);
+        }
+    }
+
     private static MemoryStream Header(string kind, string background)
     {
         var geometry = "<style:" + kind + "-style><style:header-footer-properties svg:height=\"0.5in\" fo:" + (kind == "header" ? "margin-bottom" : "margin-top")

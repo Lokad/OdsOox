@@ -142,10 +142,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         using var drawingPolicies = settings.DrawingPolicies != DrawingPolicies.None
             ? new DocumentDrawingPolicies(settings.DrawingPolicies, graphics, budget, context) : null;
         var checkInlineMath = settings.HasMathBaselineAlignment && !package.HasEquationParts;
+        var writer = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
         var styleReader = StyleReader();
         if (package.Contains("styles.xml"))
-        { await ReadStylePartAsync("styles.xml", true, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false); }
-        await ReadStylePartAsync("content.xml", false, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
+        { await ReadStylePartAsync("styles.xml", true, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false); }
+        await ReadStylePartAsync("content.xml", false, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         styleReader.CheckDefaultHyphenationLimits();
         if (settings.SeparateEndnotePages && Notes.HasBodies(true))
         { UnsupportedSetting("ContinuousEndnotes=false starts endnotes on a separate page in Writer. Lossy conversion keeps editable notes at the end of the document in Word's native flow."); }
@@ -190,7 +191,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         tables.Prepare();
         graphics.Prepare();
         unqualifiedDrawingPolicies = drawingPolicies?.ApplicablePolicies() ?? DrawingPolicies.None;
-        var writerParagraphBackground = settings.HasPageBackgroundPrintPolicy || properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true
+        var writerParagraphBackground = settings.HasPageBackgroundPrintPolicy || writer
             ? styles.Default.Paragraph.Background?.Color : null;
         pages.Prepare(contentNeeds.PageSequence, writerParagraphBackground);
         links.Prepare();
@@ -311,7 +312,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { context.Part = part; }
     }
 
-    private async Task ReadStylePartAsync(string part, bool document, OdtStyleReader styleReader, DocumentDrawingPolicies? drawingPolicies, bool checkInlineMath)
+    private async Task ReadStylePartAsync(string part, bool document, bool writer, OdtStyleReader styleReader, DocumentDrawingPolicies? drawingPolicies, bool checkInlineMath)
     {
         await using var stream = await package.OpenPartAsync(part).ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
@@ -335,7 +336,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (!containers.Add(reader.LocalName)) { context.Invalid("A document style container is duplicated."); }
                     if (!document && reader.LocalName == "styles") { context.Invalid("Named document styles belong in styles.xml."); }
-                    await styleReader.ReadContainerAsync(xml, document, fonts, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
+                    await styleReader.ReadContainerAsync(xml, document, writer, fonts, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
                 }
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {

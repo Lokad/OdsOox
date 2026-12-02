@@ -31,7 +31,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         finally { context.Part = part; }
     }
 
-    public async Task ReadContainerAsync(XmlPart xml, bool document, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
+    public async Task ReadContainerAsync(XmlPart xml, bool document, bool writer, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
     {
         var container = xml.Reader.LocalName;
         var scope = container == "automatic-styles"
@@ -53,7 +53,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
             {
-                await ReadStyleAsync(xml, scope, document).ConfigureAwait(false);
+                await ReadStyleAsync(xml, scope, document, writer).ConfigureAwait(false);
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(OdfPackage.Text, "list-style") || xml.Is(OdfPackage.Text, "outline-style")))
             {
@@ -93,7 +93,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
     }
 
-    private async Task ReadStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
+    private async Task ReadStyleAsync(XmlPart xml, TextStyleScope scope, bool document, bool writer)
     {
         var family = xml.Reader.GetAttribute("family", Style);
         if (family == "ruby") { await ReadRubyStyleAsync(xml, scope, document).ConfigureAwait(false); return; }
@@ -135,8 +135,19 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else { defaultOutline = outline.Length == 0 ? 0 : new OdtListStyleReader(this, numbering, context).Integer(outline, 1, 9); }
         }
         if (list is not null && family != "paragraph") { context.Unsupported("List styles on non-paragraph styles have no preservation mapping."); }
+        // Writer derives these classes from its built-in identities. The displayed
+        // name must also survive the existing native style-name mapping.
+        var builtInClass = writer && document && !isDefault && scope == TextStyleScope.Named && family == "paragraph"
+            && (name, display ?? name, xml.Reader.GetAttribute("class", Style)) is
+                ("Heading", "Heading", "chapter") or ("List", "List", "list")
+                or ("Caption", "Caption", "extra") or ("Index", "Index", "index");
+        ReadOnlySpan<(string Namespace, string Name)> namedAttributes =
+        [
+            (Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"),
+            (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name"), (Style, "class")
+        ];
         var mappedAttributes = isDefault ? xml.CheckAttributes((Style, "family"))
-            : xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name"));
+            : xml.CheckAttributes(builtInClass ? namedAttributes : namedAttributes[..^1]);
         canInheritFixedLine &= mappedAttributes && list is null && outline is null && master is null;
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();

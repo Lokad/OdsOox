@@ -89,6 +89,15 @@ public sealed class TextDocumentIndexTests
     }
 
     [Fact]
+    public async Task ACanonicalWriterClassDoesNotAdmitClassDrivenGeneration()
+    {
+        using var input = Package(NamedToc(Selector("extra", "1")) + "<text:p text:style-name=\"Caption\">Caption entry</text:p>",
+            "", "<office:styles><style:style style:name=\"Caption\" style:family=\"paragraph\" style:class=\"extra\"/></office:styles>");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await RejectNamedSelectionAndKeepCache(input, "names a style class or a style without a native paragraph binding");
+    }
+
+    [Fact]
     public async Task MixedTocUsesTheOutlineAndAddsOnlyTheRemainingNamedStyles()
     {
         const string selectors = "<text:index-source-styles text:outline-level=\"2\"><text:index-source-style text:style-name=\"HeadingEntry\"/>"

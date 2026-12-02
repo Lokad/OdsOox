@@ -168,6 +168,9 @@ exact duplicate display names on named paragraph styles require loss permission.
 Lossy repair gives affected styles distinct names and keeps their bindings. For a
 duplicate name, a matching source key or the first declaration keeps the name.
 Generated labels fit the same limits. Table captions retain their authored names.
+Writer's canonical `Heading`, `List`, `Caption` and `Index` paragraph classes
+use their native style identities. Other named paragraph classes require loss
+permission.
 
 Declared faces and direct script-specific names retain roman, swiss, modern, script,
 decorative and fixed/variable pitch hints. Direct hints need a name on the same
