@@ -142,6 +142,95 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("end", "r")]
+    [InlineData("bottom", "b")]
+    public async Task PairedLocalLegendPaintKeepsLiteralDataAndIndependentWall(string side, string nativeSide)
+    {
+        using var source = await LocalLegendAsync(chart =>
+            Assert.Single(chart.Elements(OdfChart + "legend")).SetAttributeValue(OdfChart + "legend-position", side));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var root = Assert.IsType<XElement>(SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Root);
+        var legend = Assert.Single(root.Descendants(C + "legend"));
+        Assert.Equal(nativeSide, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+        var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+        Assert.Equal("EFC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("6C21AA", (string?)paint.Element(A + "ln")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("19080", (string?)paint.Element(A + "ln")?.Attribute("w"));
+        Assert.Equal("FFFFFF", (string?)root.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var plot = Assert.Single(root.Descendants(C + "plotArea"));
+        Assert.Equal("ECAD87", (string?)plot.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Empty(plot.Descendants(C + "f"));
+        Assert.Equal(new[] { "10", "72", "15" }, Points(plot.Descendants(C + "ser").First(), "numLit"));
+    }
+
+    [Theory]
+    [InlineData("overlay", "style-name")]
+    [InlineData("overlay-with-plot-attribute", "data-source-has-labels")]
+    [InlineData("incomplete", "style-name")]
+    public async Task UnqualifiedLocalLegendKeepsTheChartOmissionAndDiagnosesBothFeatures(string mutation, string first)
+    {
+        using var source = await LocalLegendAsync(chart =>
+        {
+            if (mutation == "incomplete")
+            {
+                chart.Descendants(Table + "table-rows").Single().Elements().Last().Remove();
+                return;
+            }
+            var plot = chart.Element(OdfChart + "plot-area")!;
+            if (mutation == "overlay-with-plot-attribute") { plot.SetAttributeValue(OdfChart + "data-source-has-labels", "both"); }
+            plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line");
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains(first, Assert.Single(diagnostics.Diagnostics).Message);
+        diagnostics.Diagnostics.Clear();
+        source.Position = 0;
+        output.SetLength(0);
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(first, diagnostics.Diagnostics[0].Message);
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("style-name", StringComparison.Ordinal));
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("The chart is omitted.", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+        Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
+    }
+
+    private static async Task<MemoryStream> LocalLegendAsync(Action<XElement> change)
+    {
+        var source = await LocalChartAsync("Planned", "72", "outline-wall");
+        try
+        {
+            using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+            {
+                XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+                var part = SpreadsheetConversionTests.ReadXml(zip, Part);
+                var chart = Assert.Single(part.Descendants(OdfChart + "chart"));
+                var legend = Assert.Single(chart.Elements(OdfChart + "legend"));
+                var properties = SpreadsheetChartTests.StyleProperties(part, legend, "LegendPaint");
+                properties.ReplaceWith(new XElement(Style + "graphic-properties", new XAttribute(Draw + "fill", "solid"),
+                    new XAttribute(Draw + "fill-color", "#efc14a"), new XAttribute(Draw + "stroke", "solid"),
+                    new XAttribute(svg + "stroke-color", "#6c21aa"), new XAttribute(svg + "stroke-width", "0.053cm")));
+                change(chart);
+                SpreadsheetChartTests.Write(zip, Part, part);
+            }
+            source.Position = 0;
+            return source;
+        }
+        catch
+        {
+            await source.DisposeAsync();
+            throw;
+        }
+    }
+
+    [Theory]
     [InlineData("outline-wall-stroke", false, "This plot-area element is omitted.")]
     [InlineData("outline-wall-opacity", false, "This plot-area element is omitted.")]
     [InlineData("outline-wall-child", false, "This plot-area element is omitted.")]

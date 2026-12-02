@@ -879,7 +879,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
-                if (bars) { CompleteLegendPaint(plainLegendPlot); }
+                if (bars && !chartLocal) { CompleteLegendPaint(plainLegendPlot); }
                 if (lineSeriesStart.HasValue && style is not null) { smooth = ResolveSmoothing(style.Curve); }
                 manualLayout = ManualLayout(coordinateRegion ?? outer, coordinateRegion.HasValue);
             }
@@ -893,7 +893,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 Once(ref legendSeen);
                 var location = reader.GetAttribute("legend-position", Chart);
                 var name = reader.GetAttribute("style-name", Chart);
-                if ((line || bars) && worksheetLinked && location is "bottom" or "end" && name is not null && styles is not null
+                if ((line || bars) && (worksheetLinked || chartLocal) && location is "bottom" or "end"
+                    && name is not null && styles is not null
                     && styles.TryGetValue(name, out var candidate) && candidate.IsLegendPaintOnly
                     && (line || candidate.Graphic is { Fill.Kind: "solid", Stroke.Kind: "solid" })
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position"), (Chart, "style-name")) is null
@@ -910,7 +911,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     CompleteLegendPaint(false);
                     return OmitAsync(xml, "Legend child content is unsupported.");
                 }).ConfigureAwait(false);
-                if (plot) { CompleteLegendPaint(plainLegendPlot); }
+                if (plot && !chartLocal) { CompleteLegendPaint(plainLegendPlot); }
             }
             else
             {
@@ -928,17 +929,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
         }).ConfigureAwait(false);
 
+        var categories = xAxis?.Categories;
+        bool? qualifiedLocalTable = null;
+        if (chartLocal && legendPaint is not null)
+        {
+            qualifiedLocalTable = HasQualifiedLocalTable();
+            CompleteLegendPaint(plainLegendPlot && manualLayout is null && qualifiedLocalTable.Value);
+        }
         CompleteLegendPaint(false);
         CheckStyleUses();
 
-        var categories = xAxis?.Categories;
         if (chartLocal)
         {
-            if (localData is null || !plot || !valid || horizontalBars || grouping != ChartGrouping.Standard
-                || circular && (!clockwiseCircularSlices || series.Count != 1)
-                || lineSeriesStart.HasValue || secondaryXAxis is not null || secondaryYAxis is not null
-                || title?.Source is not null || xAxis?.Title?.Source is not null || yAxis?.Title?.Source is not null
-                || yAxis?.Style?.LinkNumberFormat == true || !MatchesLocalData(localData, categories, series))
+            if (!(qualifiedLocalTable ?? HasQualifiedLocalTable()))
             {
                 context.Unsupported(circular
                     ? "A chart-local pie or doughnut requires one clockwise series with complete typed local categories, label and values. The chart is omitted."
@@ -1057,6 +1060,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             style.UsedBy |= use;
             return style;
         }
+
+        bool HasQualifiedLocalTable() =>
+            localData is not null && plot && valid && !horizontalBars && grouping == ChartGrouping.Standard
+            && (!circular || clockwiseCircularSlices && series.Count == 1)
+            && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
+            && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
+            && yAxis?.Style?.LinkNumberFormat != true && MatchesLocalData(localData, categories, series);
 
         void CompleteLegendPaint(bool plainPlot)
         {
