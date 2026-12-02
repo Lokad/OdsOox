@@ -24,7 +24,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly Dictionary<(VariableKind Kind, string Name), DocumentVariable> definitions = [];
     private readonly Dictionary<string, (DocumentVariable Definition, bool Eligible, DocumentBookmark? Bookmark)> targets = new(StringComparer.Ordinal);
-    private readonly Dictionary<XmlSourcePosition, (string First, string? Second)> historicalGetters = [];
+    private readonly Dictionary<XmlSourcePosition, string[]> historicalGetters = [];
     private long bytes;
     public bool HasUserValues => definitions.Values.Any(v => v.Kind == VariableKind.User && v.Mapped);
     public static bool IsContainer(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "variable-decls" or "user-field-decls" or "sequence-decls";
@@ -37,10 +37,10 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         var frames = new List<(int Depth, Kind Kind)> { (rootDepth, Kind.Block) };
         var prelude = !story;
         HashSet<string>? pendingHistoricalNames = null;
+        HashSet<string>? deletedGetters = null;
         long frameBytes = 65536;
         long pendingBytes = 0;
-        string? firstDeletedGetter = null;
-        string? secondDeletedGetter = null;
+        long deletedGetterBytes = 0;
         XmlSourcePosition deletedParagraphPosition = default;
         var plainDeletedParagraph = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -50,11 +50,16 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
             {
                 if (r.Depth == rootDepth) { break; }
                 if (frames[^1].Depth != r.Depth) { continue; }
-                if (frames[^1].Kind == Kind.DeletedParagraph && plainDeletedParagraph && firstDeletedGetter is not null)
+                if (frames[^1].Kind == Kind.DeletedParagraph && plainDeletedParagraph && deletedGetters is { Count: > 0 })
                 {
-                    var second = secondDeletedGetter == firstDeletedGetter ? null : secondDeletedGetter;
-                    AdmitBytes(checked(256 + 8L * (firstDeletedGetter.Length + (long)(second?.Length ?? 0))));
-                    historicalGetters.Add(deletedParagraphPosition, (firstDeletedGetter, second));
+                    var size = 256 + deletedGetters.Count * 8L;
+                    foreach (var name in deletedGetters)
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        size = checked(size + name.Length * 8L);
+                    }
+                    AdmitBytes(size);
+                    historicalGetters.Add(deletedParagraphPosition, [.. deletedGetters]);
                 }
                 frames.RemoveAt(frames.Count - 1);
             }
@@ -78,8 +83,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                 if (kind == Kind.DeletedParagraph)
                 {
                     plainDeletedParagraph = true;
-                    firstDeletedGetter = null;
-                    secondDeletedGetter = null;
+                    deletedGetters?.Clear();
                     deletedParagraphPosition = xml.ParagraphPosition;
                 }
                 var ordinaryDeletedGetter = parent == Kind.DeletedParagraph && IsOrdinaryUserGetter(xml);
@@ -89,15 +93,23 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                     if (name is null) { context.Invalid("A variable use requires its preceding declaration."); }
                     // This historical snapshot precedes the declarations in the ODF story prelude.
                     // It does not participate in live field ordering or mutate any variable.
-                    if (pendingHistoricalNames is null || !pendingHistoricalNames.Contains(name))
+                    if (pendingHistoricalNames is null || !pendingHistoricalNames.TryGetValue(name, out var canonicalName))
                     {
                         pendingBytes = checked(pendingBytes + 256 + name.Length * 8L);
-                        context.Grow(memory, checked(frameBytes + pendingBytes));
+                        context.Grow(memory, checked(frameBytes + pendingBytes + deletedGetterBytes));
                         (pendingHistoricalNames ??= new(StringComparer.Ordinal)).Add(name);
+                        canonicalName = name;
                     }
-                    if (firstDeletedGetter is null) { firstDeletedGetter = name; }
-                    else if (secondDeletedGetter is null) { secondDeletedGetter = name; }
-                    else { plainDeletedParagraph = false; }
+                    if (plainDeletedParagraph && (deletedGetters is null || !deletedGetters.Contains(canonicalName)))
+                    {
+                        var required = 128 + 64L * ((deletedGetters?.Count ?? 0) + 1L);
+                        if (required > deletedGetterBytes)
+                        {
+                            context.Grow(memory, checked(frameBytes + pendingBytes + required));
+                            deletedGetterBytes = required;
+                        }
+                        (deletedGetters ??= new(StringComparer.Ordinal)).Add(canonicalName);
+                    }
                 }
                 else if (IsField(xml) && r.LocalName != "sequence-ref")
                 {
@@ -129,7 +141,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                     {
                         var capacity = checked(frames.Capacity * 2);
                         frameBytes = checked(65536 + capacity * 256L);
-                        context.Grow(memory, checked(frameBytes + pendingBytes));
+                        context.Grow(memory, checked(frameBytes + pendingBytes + deletedGetterBytes));
                         frames.Capacity = capacity;
                     }
                     frames.Add((r.Depth, kind));
@@ -147,8 +159,15 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
     }
 
     public bool HasHistoricalGetters(XmlSourcePosition paragraph)
-        => historicalGetters.TryGetValue(paragraph, out var names) && Find(VariableKind.User, names.First).Mapped
-            && (names.Second is null || Find(VariableKind.User, names.Second).Mapped);
+    {
+        if (!historicalGetters.TryGetValue(paragraph, out var names)) { return false; }
+        foreach (var name in names)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (!Find(VariableKind.User, name).Mapped) { return false; }
+        }
+        return true;
+    }
 
     public static bool IsOrdinaryUserGetter(XmlPart xml) => xml.Is(OdfPackage.Text, "user-field-get")
         && xml.Reader.GetAttribute("display", OdfPackage.Text) is null or "value";

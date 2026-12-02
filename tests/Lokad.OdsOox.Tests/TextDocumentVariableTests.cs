@@ -371,9 +371,41 @@ public sealed class TextDocumentVariableTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HistoricalGetterGroupsRetainEveryStaticBinding(bool distinct)
+    {
+        string[] names = distinct ? ["HistoricalLabel", "SecondLabel", "OtherLabel", "HistoricalLabel", "LastLabel"]
+            : ["HistoricalLabel", "HistoricalLabel", "HistoricalLabel", "HistoricalLabel", "HistoricalLabel"];
+        var historical = string.Join(" Between ", names.Select((name, index) => StaticGetter(name, $"Cache{index}")));
+        var allowedNames = names.Distinct().ToArray();
+        var declarations = HistoricalDeclaration.Replace("</text:user-field-decls>",
+            string.Concat(allowedNames.Skip(1).Select(name =>
+                $"<text:user-field-decl text:name='{name}' office:value-type='string' office:string-value='SharedValue'/>")) +
+            "</text:user-field-decls>", StringComparison.Ordinal);
+        using var input = Package(DeletedGetter(historical) + declarations + HistoricalMark, "", "");
+        var bytes = await ConvertBytes(input);
+        await Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            Assert.Equal(names.Select(name => $"DOCVARIABLE \"{name}\" \\* MERGEFORMAT"),
+                revision.Descendants(W + "delInstrText").Select(node => node.Value.Trim()));
+            Assert.Equal(Enumerable.Repeat(new[] { "begin", "separate", "end" }, names.Length).SelectMany(types => types),
+                revision.Descendants(W + "fldChar").Select(node => (string?)node.Attribute(W + "fldCharType")));
+            Assert.Equal("DeletedLeft Cache0 Between Cache1 Between Cache2 Between Cache3 Between Cache4 DeletedRight",
+                string.Concat(revision.Descendants(W + "delText").Select(node => node.Value)));
+            Assert.Equal(allowedNames, Read(zip, "word/settings.xml").Descendants(W + "docVar")
+                .Select(node => (string?)node.Attribute(W + "name")));
+        });
+        if (distinct) { await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), Convert, 8 * 1024 * 1024); }
+    }
+
+    [Theory]
     [InlineData("bookmark")]
-    [InlineData("third")]
     [InlineData("unmapped-second")]
+    [InlineData("unmapped-last")]
     public async Task UnqualifiedHistoricalGetterFragmentsKeepTheirOrderedLoss(string shape)
     {
         const string getterLoss = "Deleted variable bindings have no qualified history mapping and are omitted.";
@@ -382,9 +414,15 @@ public sealed class TextDocumentVariableTests
         var historical = StaticGetter("HistoricalLabel", "FirstCache") + " Between ";
         if (shape == "bookmark") { historical += "<text:bookmark text:name='HistoryPoint'/>"; }
         historical += StaticGetter("SecondLabel", "SecondCache");
-        if (shape == "third") { historical += StaticGetter("HistoricalLabel", "ThirdCache"); }
+        if (shape == "unmapped-last") { historical += StaticGetter("LastLabel", "ThirdCache"); }
         var declarations = shape == "unmapped-second" ? DeclareSecondHistoricalLabel("float", "value", "2")
             : DeclareSecondHistoricalLabel("string", "string-value", "SecondValue");
+        if (shape == "unmapped-last")
+        {
+            declarations = declarations.Replace("</text:user-field-decls>",
+                "<text:user-field-decl text:name='LastLabel' office:value-type='float' office:value='2'/></text:user-field-decls>",
+                StringComparison.Ordinal);
+        }
         using var input = Package(DeletedGetter(historical) + declarations + HistoricalMark, "", "");
         await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent);
         input.Position = 0;
@@ -396,7 +434,7 @@ public sealed class TextDocumentVariableTests
         string[] diagnostics = shape switch
         {
             "bookmark" => [getterLoss, bookmarkLoss, getterLoss],
-            "third" => [getterLoss, getterLoss, getterLoss],
+            "unmapped-last" => [typeLoss, getterLoss, getterLoss, getterLoss],
             _ => [typeLoss, getterLoss, getterLoss]
         };
         Assert.Equal(diagnostics, sink.Diagnostics.Select(d => d.Message));
