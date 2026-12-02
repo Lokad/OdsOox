@@ -368,8 +368,10 @@ Normal, proportional, fixed and minimum heights inherit. Local `fo:line-height` 
 height and extra leading. Eligible ordinary body paragraphs inherit fixed height, authored 50% to
 100% spacing and values mapping above single spacing from a named style or its top-margin-only
 automatic child. Fixed height also stays inherited when the automatic child declares only top and
-bottom margins, optionally with `style:contextual-spacing="false"`. Explicit line-height overrides
-stay direct in the converted file. Word can drop an override on save when its height equals the
+bottom margins, optionally with `style:contextual-spacing="false"`. Above-single proportional
+spacing also stays inherited when the automatic child declares both margins and explicitly
+disables contextual spacing. Explicit line-height overrides stay direct in the converted file.
+Word can drop an override on save when its height equals the
 parent’s. In packages with a master-style group, plain named descendants keep the fixed height
 live in ordinary body paragraphs and when applied later. A named descendant can declare both
 margins and `style:contextual-spacing="false"`. Fixed-size run-through frames with explicit

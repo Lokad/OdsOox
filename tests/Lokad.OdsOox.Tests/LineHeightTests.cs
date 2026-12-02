@@ -287,6 +287,62 @@ public sealed class LineHeightTests
     public Task NamedProportionalSpacingStaysEditableWithAnOrdinaryMarginChild() =>
         AssertInheritedSpacingAsync("fo:line-height=\"150%\"", "auto", "360", true);
 
+    [Fact]
+    public async Task AboveSingleProportionalSpacingStaysEditableWithPairedMarginsAndContextualReset()
+    {
+        const string body = """
+            <text:p text:style-name="Pair">paired margins</text:p>
+            <text:p text:style-name="Local">local height</text:p>
+            <text:p text:style-name="NoReset">no contextual reset</text:p>
+            <text:p text:style-name="SinglePair">single spacing</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+              <text:p text:style-name="Pair">cell</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        const string automaticStyles = """
+            <style:style style:name="Pair" style:family="paragraph" style:parent-style-name="Lead">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="false"/>
+            </style:style>
+            <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Lead">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="false" fo:line-height="125%"/>
+            </style:style>
+            <style:style style:name="NoReset" style:family="paragraph" style:parent-style-name="Lead">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt"/>
+            </style:style>
+            <style:style style:name="SinglePair" style:family="paragraph" style:parent-style-name="Single">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="false"/>
+            </style:style>
+            """;
+        const string namedStyles = """
+            <office:styles>
+              <style:style style:name="Lead" style:family="paragraph"><style:paragraph-properties fo:line-height="150%"/></style:style>
+              <style:style style:name="Single" style:family="paragraph"><style:paragraph-properties fo:line-height="100%"/></style:style>
+            </office:styles>
+            """;
+        using var input = TextDocumentConversionTests.Package(body, automaticStyles, namedStyles);
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var styles = Read(zip, "word/styles.xml");
+        var lead = FindStyle(styles, "Lead");
+        var pair = FindStyle(styles, "Pair");
+        Assert.Equal("360", Line(lead));
+        Assert.Equal((string?)lead.Attribute(W + "styleId"), (string?)pair.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal("100", (string?)Spacing(pair)?.Attribute(W + "before"));
+        Assert.Equal("140", (string?)Spacing(pair)?.Attribute(W + "after"));
+        Assert.Equal("0", (string?)pair.Element(W + "pPr")?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
+        Assert.Null(Line(pair));
+        Assert.Null((string?)Spacing(pair)?.Attribute(W + "lineRule"));
+        Assert.Equal("300", Line(FindStyle(styles, "Local")));
+        Assert.Equal("360", Line(FindStyle(styles, "NoReset")));
+        Assert.Equal("240", Line(FindStyle(styles, "SinglePair")));
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p");
+        Assert.Equal(new[] { null, "300", "360", "240", "360" }, paragraphs.Select(Line));
+
+        static XElement? Spacing(XElement owner) => owner.Element(W + "pPr")?.Element(W + "spacing");
+        static string? Line(XElement owner) => (string?)Spacing(owner)?.Attribute(W + "line");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -571,7 +571,8 @@ internal sealed class TextStyles : IDisposable
             else if (!value.UsesDirectMargins
                 && (value.HasIsolatedVerticalMargins || value.AuthorsPairedMarginsWithContextualReset)
                 && FindNamed(true, value.Parent) is { AuthorsInheritableLineHeight: true, Patch.Paragraph.LineSpacing: { } namedLine }
-                && (value.AuthorsOnlyTopMargin || namedLine.Rule == WordLineSpacingRule.Exact))
+                && (value.AuthorsOnlyTopMargin || namedLine.Rule == WordLineSpacingRule.Exact
+                    || value.AuthorsPairedMarginsWithContextualReset && namedLine is { Rule: WordLineSpacingRule.Auto, Value: > 240 }))
             {
                 var format = ParagraphFormat(value);
                 value.InheritsNamedLine = format.Paragraph.LineSpacing == namedLine
