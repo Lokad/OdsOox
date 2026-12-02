@@ -26,7 +26,7 @@ internal sealed class DocumentLinks : IDisposable
     private readonly IMemoryReservation scratch;
     private readonly Dictionary<string, DocumentBookmark> bookmarks = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, bool> deletedBookmarkParagraphs = [];
-    private Dictionary<XmlSourcePosition, string>? crossingHelperParagraphs;
+    private Dictionary<XmlSourcePosition, WriterCrossingHelpers>? crossingHelperParagraphs;
     private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
     private HashSet<string>? writerHelperUses;
@@ -98,11 +98,12 @@ internal sealed class DocumentLinks : IDisposable
         XmlSourcePosition? deletedAnnotation = null;
         XmlSourcePosition? deletedAnnotationEnd = null;
         string? deletedAnnotationHelper = null;
+        string? secondDeletedHelper = null;
         var textAfterDeletedHelper = false;
         var deletedText = false;
         var textAfterDeletedAnnotation = false;
         var deletedRangeText = false;
-        (XmlSourcePosition Change, XmlSourcePosition? Start, XmlSourcePosition? End, bool HasText)? liveCrossing = null;
+        LiveCrossing? liveCrossing = null;
         var liveChangeMarks = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -131,7 +132,7 @@ internal sealed class DocumentLinks : IDisposable
                     if (reader.Depth == depth + 2 && frames[^1].Kind == Grammar.Paragraph)
                     {
                         if (liveChangeMarks == 1 && liveCrossing is { Start: { } start, End: { } end } crossing)
-                        { comments.PlanCrossingStart(crossing.Change, start, end); }
+                        { comments.PlanCrossingStarts(crossing.Change, start, end, crossing.SecondStart, crossing.SecondEnd); }
                         liveCrossing = null;
                         liveChangeMarks = 0;
                     }
@@ -140,10 +141,11 @@ internal sealed class DocumentLinks : IDisposable
                     {
                         Admit(256);
                         deletedBookmarkParagraphs.Add(deletedParagraph, hasDeletedGetters);
-                        if (deletedBookmarks == 1 && !hasDeletedGetters && textAfterDeletedHelper && deletedAnnotationHelper is { } helper)
+                        if (!hasDeletedGetters && textAfterDeletedHelper && deletedAnnotationHelper is { } helper
+                            && deletedBookmarks == (secondDeletedHelper is null ? 1 : 2))
                         {
-                            Admit(256);
-                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, helper);
+                            Admit(secondDeletedHelper is null ? 256 : 512);
+                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(helper, secondDeletedHelper));
                         }
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && plainCommentDeletion && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
@@ -194,15 +196,23 @@ internal sealed class DocumentLinks : IDisposable
                     {
                         liveChangeMarks++;
                         liveCrossing = liveChangeMarks == 1 && reader.LocalName == "change" && reader.IsEmptyElement
-                            ? (xml.Position, null, null, false) : null;
+                            ? new LiveCrossing(xml.Position) : null;
                     }
                     else if (liveCrossing is { End: null } crossing)
                     {
-                        if (crossing.Start is null && xml.Is(OdfPackage.Office, "annotation"))
-                        { liveCrossing = (crossing.Change, xml.AnnotationPosition, null, false); }
+                        if (xml.Is(OdfPackage.Office, "annotation") && crossing.Start is null)
+                        { liveCrossing = crossing with { Start = xml.AnnotationPosition, AdjacentStart = true }; }
+                        else if (xml.Is(OdfPackage.Office, "annotation") && crossing.AdjacentStart)
+                        { liveCrossing = crossing with { SecondStart = xml.AnnotationPosition, AdjacentStart = false }; }
                         else if (crossing.Start is not null && crossing.HasText && xml.Is(OdfPackage.Office, "annotation-end"))
-                        { liveCrossing = (crossing.Change, crossing.Start, xml.AnnotationPosition, true); }
-                        else if (crossing.Start is null || !xml.Is(OdfPackage.Text, "s")) { liveCrossing = null; }
+                        {
+                            liveCrossing = crossing.SecondStart.HasValue && !crossing.SecondEnd.HasValue
+                                ? crossing with { SecondEnd = xml.AnnotationPosition, HasText = false }
+                                : crossing with { End = xml.AnnotationPosition };
+                        }
+                        else if (crossing.Start is not null && xml.Is(OdfPackage.Text, "s"))
+                        { liveCrossing = crossing with { AdjacentStart = false }; }
+                        else { liveCrossing = null; }
                     }
                 }
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
@@ -228,6 +238,7 @@ internal sealed class DocumentLinks : IDisposable
                         deletedAnnotation = null;
                         deletedAnnotationEnd = null;
                         deletedAnnotationHelper = null;
+                        secondDeletedHelper = null;
                         textAfterDeletedHelper = false;
                         deletedText = false;
                         textAfterDeletedAnnotation = false;
@@ -271,6 +282,14 @@ internal sealed class DocumentLinks : IDisposable
                     ordered.Add(section);
                 }
                 var bookmarkToken = IsBookmarkToken(xml);
+                // Two crossing helpers need distinct offsets in the same plain deleted text.
+                if (parent == Grammar.DeletedParagraph && plainDeletion && writer
+                    && deletedAnnotationHelper is not null && secondDeletedHelper is null && textAfterDeletedHelper
+                    && ReadWriterHelper(xml) is { } nextHelper)
+                {
+                    secondDeletedHelper = nextHelper;
+                    textAfterDeletedHelper = false;
+                }
                 // In one text-only fragment, admit one interior point or nonempty range.
                 if (parent == Grammar.DeletedParagraph && plainCommentDeletion)
                 {
@@ -282,9 +301,7 @@ internal sealed class DocumentLinks : IDisposable
                         textAfterDeletedAnnotation = false;
                     }
                     else if (writer && deletedText && deletedAnnotation is null && deletedAnnotationHelper is null
-                        && xml.Is(OdfPackage.Text, "bookmark") && reader.IsEmptyElement
-                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "name")) is null
-                        && reader.GetAttribute("name", OdfPackage.Text) is { } helper && DocumentComments.IsWriterHelperName(helper))
+                        && ReadWriterHelper(xml) is { } helper)
                     { deletedAnnotationHelper = helper; }
                     else if (!xml.Is(OdfPackage.Text, "s") || deletedAnnotationHelper is not null && deletedAnnotation is null)
                     { plainCommentDeletion = false; }
@@ -366,7 +383,10 @@ internal sealed class DocumentLinks : IDisposable
                 && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
                 if (crossing.Start is null) { liveCrossing = null; }
-                else if (reader.NodeType == XmlNodeType.Text) { liveCrossing = (crossing.Change, crossing.Start, null, true); }
+                else
+                {
+                    liveCrossing = crossing with { HasText = crossing.HasText || reader.NodeType == XmlNodeType.Text, AdjacentStart = false };
+                }
             }
         }
         if (pageStory?.Revisions is { } planned)
@@ -385,6 +405,21 @@ internal sealed class DocumentLinks : IDisposable
         for (var i = first; i < ordered.Count; i++)
         { if (!ordered[i].Closed) { context.Invalid("A bookmark range crosses its body/header/footer story boundary or has no end."); } }
     }
+
+    private readonly record struct LiveCrossing(XmlSourcePosition Change)
+    {
+        public XmlSourcePosition? Start { get; init; }
+        public XmlSourcePosition? End { get; init; }
+        public XmlSourcePosition? SecondStart { get; init; }
+        public XmlSourcePosition? SecondEnd { get; init; }
+        public bool AdjacentStart { get; init; }
+        public bool HasText { get; init; }
+    }
+
+    private static string? ReadWriterHelper(XmlPart xml)
+        => xml.Is(OdfPackage.Text, "bookmark") && xml.Reader.IsEmptyElement
+            && xml.FirstUnsupportedAttribute((OdfPackage.Text, "name")) is null
+            && xml.Reader.GetAttribute("name", OdfPackage.Text) is { } helper && DocumentComments.IsWriterHelperName(helper) ? helper : null;
 
     private void ObserveWriterHelperUse(XmlPart xml)
     {
@@ -504,9 +539,9 @@ internal sealed class DocumentLinks : IDisposable
     public bool HasDeletedBookmarks(XmlSourcePosition paragraph, out bool needsGetters)
         => deletedBookmarkParagraphs.TryGetValue(paragraph, out needsGetters);
 
-    public string? CrossingHelper(XmlSourcePosition paragraph)
-        => crossingHelperParagraphs is not null && crossingHelperParagraphs.TryGetValue(paragraph, out var helper)
-            && !HasWriterHelperUse(helper) ? helper : null;
+    public WriterCrossingHelpers? CrossingHelpers(XmlSourcePosition paragraph)
+        => crossingHelperParagraphs is not null && crossingHelperParagraphs.TryGetValue(paragraph, out var helpers)
+            && !HasWriterHelperUse(helpers.First) && (helpers.Second is not { } second || !HasWriterHelperUse(second)) ? helpers : null;
 
     public DocumentBookmark? DeletedBookmark(XmlPart xml)
         => deletedBookmarkParagraphs.ContainsKey(xml.ParagraphPosition) && bookmarks.TryGetValue(Name(xml), out var bookmark)

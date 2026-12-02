@@ -227,6 +227,73 @@ public sealed class DocumentCommentTests
         if (matched) { Assert.Empty(sink.Diagnostics); }
     }
 
+    [Theory]
+    [InlineData("matched")]
+    [InlineData("swapped")]
+    [InlineData("unmatched-name")]
+    [InlineData("referenced-second-helper")]
+    public async Task TwoWriterCrossingRangesBindBothUnreferencedHelpersByName(string variant)
+    {
+        const string outerName = "__Annotation__119_4132085771";
+        const string innerName = "__Annotation__211_2007055014";
+        const string helperSuffix = "____ Copy 1";
+        var swapped = variant == "swapped";
+        var matched = variant is "matched" or "swapped";
+        var firstHelper = (swapped ? innerName : outerName) + helperSuffix;
+        var secondHelper = (swapped ? outerName : variant == "unmatched-name" ? "__Annotation__1_1" : innerName) + helperSuffix;
+        var definition = DocumentDeletionTests.Deletion("<text:p>DeletedLeft " + Helper(firstHelper) + "Annotated words "
+            + Helper(secondHelper) + "DeletedRight</text:p>");
+        var outside = Annotation("outside", "", "<text:p>outside body</text:p>") + "Outside note" + End("outside");
+        var outer = Annotation(outerName, "<dc:creator>Outer Reviewer</dc:creator><dc:date>2026-12-02T09:30:00</dc:date>", "<text:p>outer body</text:p>");
+        var inner = Annotation(innerName, "<dc:creator>Inner Reviewer</dc:creator><dc:date>2026-12-02T10:30:00</dc:date>", "<text:p>inner body</text:p>");
+        var body = "<text:tracked-changes>" + definition + "</text:tracked-changes><text:p>" + outside
+            + ". Left | <text:change text:change-id='d'/>" + outer + inner + "<text:s/>| Surv" + End(innerName) + "ivor"
+            + End(outerName) + ".</text:p>";
+        if (variant == "referenced-second-helper")
+        {
+            body += "<text:p><text:bookmark-ref text:ref-name='" + secondHelper + "' text:reference-format='text'>cached</text:bookmark-ref></text:p>";
+        }
+        using var input = Source(body);
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(input, matched ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Equal(3, comments.Length);
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            Assert.Equal("DeletedLeft Annotated words DeletedRight", string.Concat(deletion.Descendants(W + "delText").Select(text => text.Value)));
+            Assert.Equal(matched ? 0 : 2, deletion.Elements(W + "bookmarkStart").Count());
+            var firstHistory = "Annotated words DeletedRight";
+            var secondHistory = "DeletedRight";
+            CheckRange("outer body", matched, (matched ? swapped ? secondHistory : firstHistory : "") + " | Survivor", "Outer Reviewer", "2026-12-02T09:30:00");
+            CheckRange("inner body", matched, (matched ? swapped ? firstHistory : secondHistory : "") + " | Surv", "Inner Reviewer", "2026-12-02T10:30:00");
+            CheckRange("outside body", false, "Outside note", "", null);
+
+            void CheckRange(string bodyText, bool startsInDeletion, string selection, string author, string? date)
+            {
+                var comment = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == bodyText);
+                Assert.Equal(author, (string?)comment.Attribute(W + "author"));
+                Assert.Equal(date, (string?)comment.Attribute(W + "date"));
+                var id = (string?)comment.Attribute(W + "id");
+                XElement Anchor(string tag) => Assert.Single(document.Descendants(W + tag), a => (string?)a.Attribute(W + "id") == id);
+                var start = Anchor("commentRangeStart");
+                var end = Anchor("commentRangeEnd");
+                Assert.Equal(startsInDeletion, start.Ancestors(W + "del").Any());
+                Assert.Empty(end.Ancestors(W + "del"));
+                Assert.Empty(Anchor("commentReference").Ancestors(W + "del"));
+                Assert.Equal(selection, string.Concat(document.Descendants().Where(text =>
+                    (text.Name == W + "t" || text.Name == W + "delText") && XNode.CompareDocumentOrder(start, text) < 0
+                    && XNode.CompareDocumentOrder(text, end) < 0).Select(text => text.Value)));
+            }
+        });
+        if (matched) { Assert.Empty(sink.Diagnostics); }
+
+        static string Helper(string name) => "<text:bookmark text:name='" + name + "'/>";
+        static string End(string name) => "<office:annotation-end office:name='" + name + "'/>";
+    }
+
     [Fact]
     public async Task AStaleWriterHelperLeavesTheHistoricalCommentRangeAndIndependentBookmark()
     {

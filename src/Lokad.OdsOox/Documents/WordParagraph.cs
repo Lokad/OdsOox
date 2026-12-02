@@ -173,21 +173,21 @@ internal sealed partial class WordParagraph : IDisposable
         {
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             GroupedDeletion = false;
-            CrossingCommentId = null;
+            CrossingComments = null;
         }
     }
 
     public bool GroupedDeletion { get; private set; }
-    public int? CrossingCommentId { get; private set; }
+    public CrossingCommentStarts? CrossingComments { get; private set; }
 
-    public async Task BeginGroupedDeletionAsync(int? crossingCommentId)
+    public async Task BeginGroupedDeletionAsync(CrossingCommentStarts? crossingComments)
     {
         if (deletion is null || revisions is null || GroupedDeletion)
         { throw new InvalidOperationException("The grouped deletion requires one owned historical fragment."); }
         // Keep historical runs and their editable anchors in one native revision.
         await revisions.Next(deletion).StartAsync(writer).ConfigureAwait(false);
         GroupedDeletion = true;
-        CrossingCommentId = crossingCommentId;
+        CrossingComments = crossingComments;
     }
 
     private void GrowMarkers()

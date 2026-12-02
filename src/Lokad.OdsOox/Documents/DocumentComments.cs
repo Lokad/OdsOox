@@ -2,6 +2,14 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
+internal readonly record struct WriterCrossingHelpers(string First, string? Second);
+
+internal readonly record struct CrossingCommentStarts(string FirstHelper, int FirstId, string? SecondHelper, int SecondId)
+{
+    public int? ForHelper(string? name)
+        => name == FirstHelper ? FirstId : SecondHelper is not null && name == SecondHelper ? SecondId : null;
+}
+
 internal sealed record CommentMetadata(string Author, string? Initials, string? Date);
 internal sealed record DocumentComment(int Id, XmlSourcePosition Position, CommentMetadata Metadata, bool Range, bool SuppressIdentities, bool StartsInDeletion);
 
@@ -17,7 +25,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private readonly Dictionary<XmlSourcePosition, Source> sources = [];
     private readonly Dictionary<XmlSourcePosition, Source> ends = [];
     private Dictionary<XmlSourcePosition, Source>? historicalAnchors;
-    private Dictionary<XmlSourcePosition, Source>? crossingStarts;
+    private Dictionary<XmlSourcePosition, (Source First, Source? Second)>? crossingStarts;
     private readonly Dictionary<string, Source> names = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, List<DocumentComment>> occurrences = [];
     private readonly Dictionary<Source, DocumentComment> open = [];
@@ -76,23 +84,53 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         => name.Length <= MaximumWriterHelperNameLength && name.EndsWith(WriterHelperSuffix, StringComparison.Ordinal)
             && IsWriterAnnotationName(name[..^WriterHelperSuffix.Length]);
 
-    public void PlanCrossingStart(XmlSourcePosition change, XmlSourcePosition start, XmlSourcePosition end)
+    public void PlanCrossingStarts(XmlSourcePosition change, XmlSourcePosition start, XmlSourcePosition end,
+        XmlSourcePosition? secondStart, XmlSourcePosition? secondEnd)
     {
-        var source = sources[start];
-        if (!source.Eligible || !IsWriterAnnotationName(source.Name.AsSpan())
-            || !ends.TryGetValue(end, out var paired) || !ReferenceEquals(paired, source)) { return; }
+        var first = PairedSource(start, end);
+        if (first is null) { return; }
+        Source? second = null;
+        if (secondStart is { } innerStart && secondEnd is { } innerEnd)
+        {
+            second = PairedSource(innerStart, innerEnd);
+            if (second is null) { return; }
+        }
         Admit(256);
-        (crossingStarts ??= []).Add(change, source);
+        (crossingStarts ??= []).Add(change, (first, second));
+
+        Source? PairedSource(XmlSourcePosition from, XmlSourcePosition to)
+        {
+            var source = sources[from];
+            return source.Eligible && IsWriterAnnotationName(source.Name.AsSpan())
+                && ends.TryGetValue(to, out var paired) && ReferenceEquals(paired, source) ? source : null;
+        }
     }
 
-    public int? StartCrossing(XmlSourcePosition change, string? helper)
+    public CrossingCommentStarts? StartCrossings(XmlSourcePosition change, WriterCrossingHelpers? helpers)
     {
-        if (helper is null || crossingStarts is null || !crossingStarts.TryGetValue(change, out var source)
-            || !helper.AsSpan(0, helper.Length - WriterHelperSuffix.Length).SequenceEqual(source.Name.AsSpan())) { return null; }
-        var id = NextId();
-        pendingCrossings++;
-        source.CrossingId = id;
-        return id;
+        if (helpers is not { } pair || crossingStarts is null || !crossingStarts.TryGetValue(change, out var sources)) { return null; }
+        if (pair.Second is not { } secondHelper)
+        {
+            return sources.Second is null && Matches(pair.First, sources.First)
+                ? new CrossingCommentStarts(pair.First, Start(sources.First), null, 0) : null;
+        }
+        if (sources.Second is not { } second) { return null; }
+        var inLiveOrder = Matches(pair.First, sources.First) && Matches(secondHelper, second);
+        if (!inLiveOrder && !(Matches(pair.First, second) && Matches(secondHelper, sources.First))) { return null; }
+        var firstId = Start(sources.First);
+        var secondId = Start(second);
+        return inLiveOrder ? new(pair.First, firstId, secondHelper, secondId) : new(pair.First, secondId, secondHelper, firstId);
+
+        int Start(Source source)
+        {
+            var id = NextId();
+            pendingCrossings++;
+            source.CrossingId = id;
+            return id;
+        }
+
+        static bool Matches(string helper, Source source)
+            => helper.AsSpan(0, helper.Length - WriterHelperSuffix.Length).SequenceEqual(source.Name.AsSpan());
     }
 
     private static bool IsWriterAnnotationName(ReadOnlySpan<char> name)

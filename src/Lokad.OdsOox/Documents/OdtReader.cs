@@ -1186,8 +1186,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (DocumentLinks.IsBookmarkToken(xml))
                 {
-                    if (paragraph.CrossingCommentId is { } crossingId && links.CrossingHelper(xml.ParagraphPosition) is { } helper
-                        && reader.GetAttribute("name", OdfPackage.Text) == helper)
+                    if (paragraph.CrossingComments is { } crossing
+                        && crossing.ForHelper(reader.GetAttribute("name", OdfPackage.Text)) is { } crossingId)
                     {
                         await paragraph.CrossingCommentStartAsync(crossingId).ConfigureAwait(false);
                         await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
@@ -1350,7 +1350,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     // The live annotation can be read before a deletion queued behind pending whitespace.
                     var crossing = plainHistoricalFragment && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0
                         && body.Source.Positions.Paragraphs is [var deletedParagraph]
-                        ? Comments.StartCrossing(position, links.CrossingHelper(deletedParagraph)) : null;
+                        ? Comments.StartCrossings(position, links.CrossingHelpers(deletedParagraph)) : null;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
                         plainHistoricalFragment, crossing)).ConfigureAwait(false);
                 }
@@ -1416,7 +1416,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
-        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, int? crossingCommentId)
+        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1443,8 +1443,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks);
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
                         var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition);
-                        if (crossingCommentId.HasValue || comment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
-                        { await history.BeginGroupedDeletionAsync(crossingCommentId).ConfigureAwait(false); }
+                        if (crossingComments.HasValue || comment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
+                        { await history.BeginGroupedDeletionAsync(crossingComments).ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;
