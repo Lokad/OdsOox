@@ -44,6 +44,7 @@ internal sealed record FontPatch
     public string? UnderlineColor { get; init; }
     public bool ImplicitShapeUnderlineType { get; init; }
     public bool? Strike { get; init; }
+    public bool SingleShapeUnderline { get; init; }
     public string? Color { get; init; }
     public bool? AutomaticColor { get; init; }
     public bool? Kerning { get; init; }
@@ -56,7 +57,7 @@ internal sealed record FontPatch
     public FontPatch WithProfile(TextScript script, FontProfile value) => script switch
     { TextScript.Asian => this with { Asian = value }, TextScript.Complex => this with { Complex = value }, _ => this with { Latin = value } };
     public FontPatch ForBinding() => this with { Latin = Latin.ForBinding(), Asian = Asian.ForBinding(),
-        Complex = Complex.ForBinding(), ImplicitShapeUnderlineType = false };
+        Complex = Complex.ForBinding(), ImplicitShapeUnderlineType = false, SingleShapeUnderline = false };
     public FontPatch PreferAliases() => this with { Latin = Latin.PreferAlias(), Asian = Asian.PreferAlias(), Complex = Complex.PreferAlias() };
     public void ReportShapeTypographyLoss(ConversionContext context, string story)
     {
@@ -68,9 +69,10 @@ internal sealed record FontPatch
 
     public FontPatch WithoutShapeTypography(ConversionContext context, string story)
     {
-        if (Languages is null && Kerning is null && UnderlineColor is null && !ImplicitShapeUnderlineType) { return this; }
+        if (Languages is null && Kerning is null && UnderlineColor is null && !ImplicitShapeUnderlineType && !SingleShapeUnderline) { return this; }
         ReportShapeTypographyLoss(context, story);
-        return this with { Languages = null, Kerning = null, UnderlineColor = null, ImplicitShapeUnderlineType = false };
+        return this with { Languages = null, Kerning = null, UnderlineColor = null,
+            ImplicitShapeUnderlineType = false, SingleShapeUnderline = false };
     }
 
     public FontPatch Overlay(FontPatch child) => new()
@@ -79,6 +81,7 @@ internal sealed record FontPatch
         UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
         UnderlineColor = child.UnderlineColor ?? UnderlineColor,
         ImplicitShapeUnderlineType = (child.UnderlineType ?? UnderlineType) == "double" && child.UsesImplicitShapeUnderlineType(ImplicitShapeUnderlineType),
+        SingleShapeUnderline = child.SingleShapeUnderline || child.UnderlineStyle is null && child.UnderlineType is null && SingleShapeUnderline,
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
         AutomaticColor = child.AutomaticColor ?? AutomaticColor,
         Kerning = child.Kerning ?? Kerning,

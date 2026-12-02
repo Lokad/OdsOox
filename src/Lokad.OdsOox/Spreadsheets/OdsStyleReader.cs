@@ -128,6 +128,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a style definition."); }
             }
         }
+        // Calc saves an object-level single underline without the type, both in child
+        // graphic styles and on the corresponding automatic paragraph.
+        if (!isDefault && patch.Font is { UnderlineStyle: "solid", UnderlineType: null, UnderlineColor: not null }
+            && (family == StyleFamily.Graphic && parent is not null && scope is (StyleScope.Named or StyleScope.ContentAutomatic)
+                || family == StyleFamily.Paragraph && parent is null && scope == StyleScope.ContentAutomatic))
+        { patch = patch with { Font = patch.Font with { SingleShapeUnderline = true } }; }
         if (isDefault) { styles.SetDefault(family.Value, patch, activeRasterColor); }
         else { styles.Add(new(family.Value, scope, name), parent, displayName, patch, watermarkSource); }
     }

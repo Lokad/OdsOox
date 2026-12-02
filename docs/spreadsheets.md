@@ -1332,9 +1332,10 @@ Automatic line height uses font metrics. Font-independent spacing needs loss
 permission. Excel applies explicit pair kerning and resets. Calc can ignore
 them on XLSX import. Editable shape labels retain fixed underline colors
 for single and double solid lines, including a local return to the text color.
-A direct automatic span with a solid underline and its own color selector
-uses a single line when it omits the type. Other untyped overrides of inherited
-double lines can require loss permission.
+A solid underline with its own color selector uses a single line when a
+direct automatic span or paragraph style, or a child graphic style, omits
+the type. Other untyped overrides of inherited double lines can require
+loss permission.
 
 Text boxes share shape text, anchors, paint and shadows. They need fixed
 dimensions or cell endpoints. Auto-growth uses fixed geometry with a warning.

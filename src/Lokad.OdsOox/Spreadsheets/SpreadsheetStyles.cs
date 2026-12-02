@@ -536,15 +536,17 @@ internal sealed class SpreadsheetStyles : IDisposable
     private FontSet Font(FontSet original, FontPatch patch, bool shapeText)
     {
         var face = Face(original.Latin.Name, original.Latin.Family, patch.Latin);
+        var underlineType = patch.UnderlineType ?? original.Latin.UnderlineType;
+        if (shapeText && underlineType == "double" && patch.SingleShapeUnderline) { underlineType = "single"; }
         var latin = new FontSpec(face.Name ?? original.Latin.Name, patch.Latin.Size ?? original.Latin.Size,
             patch.Latin.Bold ?? original.Latin.Bold, patch.Latin.Italic ?? original.Latin.Italic,
-            patch.UnderlineStyle ?? original.Latin.UnderlineStyle, patch.UnderlineType ?? original.Latin.UnderlineType,
+            patch.UnderlineStyle ?? original.Latin.UnderlineStyle, underlineType,
             patch.Strike ?? original.Latin.Strike, patch.Color ?? original.Latin.Color)
         {
             Family = face.Family, AutomaticColor = patch.AutomaticColor ?? original.Latin.AutomaticColor,
             Kerning = patch.Kerning ?? original.Latin.Kerning,
             UnderlineColor = patch.UnderlineColor ?? original.Latin.UnderlineColor,
-            ImplicitShapeUnderlineType = shapeText && (patch.UnderlineType ?? original.Latin.UnderlineType) == "double"
+            ImplicitShapeUnderlineType = shapeText && underlineType == "double"
                 && patch.UsesImplicitShapeUnderlineType(original.Latin.ImplicitShapeUnderlineType)
         };
         return new(latin, Profile(original.Asian, patch.Asian), Profile(original.Complex, patch.Complex))

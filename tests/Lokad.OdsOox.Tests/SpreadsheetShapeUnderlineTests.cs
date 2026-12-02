@@ -95,6 +95,67 @@ public sealed class SpreadsheetShapeUnderlineTests
     }
 
     [Theory]
+    [InlineData(true, "#4422CC", "4422CC")]
+    [InlineData(false, "#4422CC", "4422CC")]
+    [InlineData(false, "font-color", null)]
+    public async Task ShapeStyleKeepsItsOwnSingleUnderlineAcrossADoubleParent(bool named, string selector, string? fill)
+    {
+        var styles = Styles.Replace(Solid, Double, StringComparison.Ordinal);
+        const string typed = """
+            <style:style style:name="TypedAgain" style:family="graphic" style:parent-style-name="Local">
+              <style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/>
+            </style:style>
+            """;
+        var local = $"""
+            <style:style style:name="Local" style:family="graphic" style:parent-style-name="Shape">
+              <style:text-properties style:text-underline-style="solid" style:text-underline-color="{selector}"/>
+            </style:style>
+            """;
+        if (named) { styles = styles.Replace("</office:styles>", local + typed + "</office:styles>", StringComparison.Ordinal); }
+        var automatic = named ? """
+            <style:style style:name="Binding" style:family="graphic" style:parent-style-name="Local"/>
+            """ : local + $"""
+            <style:style style:name="Paragraph" style:family="paragraph">
+              <style:text-properties style:text-underline-style="solid" style:text-underline-color="{selector}"/>
+            </style:style>
+            """;
+        var shapeStyle = named ? "Binding" : "Local";
+        var paragraphStyle = named ? "" : """ text:style-name="Paragraph" """;
+        var second = named ? """
+            <draw:frame draw:style-name="TypedAgain" svg:x="1in" svg:y="3in" svg:width="4in" svg:height="1in">
+              <draw:text-box><text:p>Typed double</text:p></draw:text-box>
+            </draw:frame>
+            """ : "";
+        using var source = Package(styles, $"""
+            <table:shapes>
+              <draw:frame draw:style-name="{shapeStyle}" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
+                <draw:text-box><text:p{paragraphStyle}>Derived single</text:p></draw:text-box>
+              </draw:frame>
+              {second}
+            </table:shapes>
+            """, "", "<office:automatic-styles>" + automatic + "</office:automatic-styles>");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var paragraphs = Drawing(package).Descendants(A + "p").ToArray();
+        Assert.Equal(named ? 2 : 1, paragraphs.Length);
+        var properties = paragraphs[0].Descendants().Where(node => node.Attribute("u") is not null).ToArray();
+        Assert.Equal(3, properties.Length);
+        Assert.All(properties, node =>
+        {
+            Assert.Equal("sng", (string?)node.Attribute("u"));
+            Assert.Equal(fill, Fill(node));
+        });
+        Assert.Equal("Derived single", Assert.Single(paragraphs[0].Descendants(A + "t")).Value);
+        if (named)
+        {
+            var run = Assert.Single(paragraphs[1].Descendants(A + "rPr"));
+            Assert.Equal("dbl", (string?)run.Attribute("u"));
+            Assert.Equal(fill, Fill(run));
+        }
+    }
+
+    [Theory]
     [InlineData("named")]
     [InlineData("inherited-color")]
     public async Task InheritedDoubleTypeWithAnUntypedSolidSpanStillNeedsLossPermission(string boundary)
