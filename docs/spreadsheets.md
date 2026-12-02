@@ -146,6 +146,10 @@ to 30 digits. Numerator and denominator alignment, integer padding and grouping 
 independent. Missing `min-integer-digits` selects an improper fraction. Explicit zero keeps
 an optional whole part. Fraction fallbacks require loss permission.
 
+Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or
+999 with explicit minima. An explicit maximum numerator width must equal its minimum.
+Extended zero-filled denominators require loss permission.
+
 - Explicit maxima through eight digits widen to the all-nine bound of the same width when
   needed and clip excess denominator padding. One warning records both adjustments when
   applicable.

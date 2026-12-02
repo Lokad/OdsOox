@@ -7,6 +7,8 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetFractionTests
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private const string FractionExtension = "xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" ";
+    private const string TwoDigitFraction = "number:max-denominator-value=\"99\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"2\" ";
 
     [Theory]
     [InlineData("number:denominator-value=\"8\"", "?/8")]
@@ -28,6 +30,52 @@ public sealed class SpreadsheetFractionTests
             var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").Single();
             Assert.Equal("1234.567890123456789", cell.Element(S + "v")?.Value); Assert.Equal("n", (string?)cell.Attribute("t")); Assert.Equal(expected, Code(zip, cell));
         });
+    }
+
+    [Theory]
+    [InlineData(TwoDigitFraction + "loext:max-numerator-digits=\"2\"", "??/??")]
+    [InlineData(TwoDigitFraction + "loext:zeros-numerator-digits=\"1\"", "?0/??")]
+    [InlineData(TwoDigitFraction + "number:min-integer-digits=\"0\" loext:max-numerator-digits=\"2\" loext:zeros-numerator-digits=\"2\"", "# 00/??")]
+    [InlineData("number:max-denominator-value=\"999\" number:min-numerator-digits=\"6\" number:min-denominator-digits=\"3\" loext:max-numerator-digits=\"6\" loext:zeros-numerator-digits=\"2\"", "????00/???")]
+    public async Task ExtendedZeroNumeratorsKeepTheirAuthoredDigitsAndExactValues(string attributes, string expected)
+    {
+        using var source = Source(FractionExtension + attributes);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Inspect(await Convert(source, UnsupportedContentHandling.Strict, sink), zip =>
+        {
+            var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").Single();
+            Assert.Equal("1234.567890123456789", cell.Element(S + "v")?.Value);
+            Assert.Equal(expected, Code(zip, cell));
+        });
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(TwoDigitFraction, "loext:zeros-denominator-digits=\"1\"", "zeros-denominator-digits")]
+    [InlineData(TwoDigitFraction, "loext:max-numerator-digits=\"3\"", "max-numerator-digits")]
+    [InlineData(TwoDigitFraction, "loext:zeros-numerator-digits=\"3\"", "zeros-numerator-digits")]
+    [InlineData(TwoDigitFraction, "loext:max-numerator-digits=\"bad\"", "max-numerator-digits")]
+    [InlineData(TwoDigitFraction, "loext:max-numerator-digits=\"31\"", "max-numerator-digits")]
+    [InlineData(TwoDigitFraction, "loext:zeros-numerator-digits=\"bad\"", "zeros-numerator-digits")]
+    [InlineData(TwoDigitFraction, "loext:zeros-numerator-digits=\"31\"", "zeros-numerator-digits")]
+    [InlineData(TwoDigitFraction, "loext:zeros-numerator-digits=\"-1\"", "zeros-numerator-digits")]
+    [InlineData(TwoDigitFraction + "number:denominator-value=\"16\" ", "loext:zeros-numerator-digits=\"1\"", "zeros-numerator-digits")]
+    [InlineData("number:max-denominator-value=\"9999\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"4\" ", "loext:zeros-numerator-digits=\"1\"", "zeros-numerator-digits")]
+    [InlineData("number:max-denominator-value=\"9\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"1\" ", "loext:zeros-numerator-digits=\"1\"", "zeros-numerator-digits")]
+    public async Task OtherExtendedFractionProfilesRetainTheirLossyFallback(string standard, string extension, string attribute)
+    {
+        using var strict = Source(FractionExtension + standard + extension);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("Unsupported XML attribute.", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains(attribute, error.Diagnostic.Message, StringComparison.Ordinal);
+
+        using var baseline = Source(standard);
+        using var lossy = Source(FractionExtension + standard + extension);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, new()),
+            await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
     }
 
     [Theory]

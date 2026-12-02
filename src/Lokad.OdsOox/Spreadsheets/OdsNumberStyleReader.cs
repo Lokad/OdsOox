@@ -8,6 +8,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 {
     public const string Number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
     private const string Style = OdsStyleReader.Style;
+    private const string Loext = OdfPackage.LibreOfficeExtension;
     private const string UsEnglishLocale = "409";
     private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
@@ -17,6 +18,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
     private const string NonzeroSection = "[<>0]";
+    private static readonly (string Namespace, string Name)[] FractionAttributes =
+        [(Number, "min-integer-digits"), (Number, "min-numerator-digits"), (Number, "min-denominator-digits"),
+         (Number, "grouping"), (Number, "denominator-value"), (Number, "max-denominator-value")];
+    private static readonly (string Namespace, string Name)[] ExtendedFractionAttributes =
+        [.. FractionAttributes, (Loext, "max-numerator-digits"), (Loext, "zeros-numerator-digits")];
 
     private readonly record struct FormatLocale(string? FixedId, string? Name);
 
@@ -547,8 +553,19 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var maximumValue = xml.Reader.GetAttribute("max-denominator-value", Number);
         var fixedDigits = fixedValue is null ? ReadOnlySpan<char>.Empty : Positive(fixedValue);
         var maximumDigits = maximumValue is null ? ReadOnlySpan<char>.Empty : Positive(maximumValue);
-        xml.CheckAttributes((Number, "min-integer-digits"), (Number, "min-numerator-digits"), (Number, "min-denominator-digits"),
-            (Number, "grouping"), (Number, "denominator-value"), (Number, "max-denominator-value"));
+        var maximumNumerator = xml.Reader.GetAttribute("max-numerator-digits", Loext);
+        var zeroNumeratorValue = xml.Reader.GetAttribute("zeros-numerator-digits", Loext);
+        var zeroNumerator = 0;
+        var extendedDigits = (maximumNumerator is not null || zeroNumeratorValue is not null) && !chart && fixedValue is null
+            && maximumDigits.Length is 2 or 3 && maximumDigits.IndexOfAnyExcept('9') < 0
+            && numeratorValue is not null && numerator > 0 && denominatorValue is not null && denominator <= maximumDigits.Length
+            && xml.Reader.GetAttribute("zeros-denominator-digits", Loext) is null
+            && (maximumNumerator is null || int.TryParse(maximumNumerator, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maximumNumeratorDigits)
+                && maximumNumeratorDigits == numerator)
+            && (zeroNumeratorValue is null || int.TryParse(zeroNumeratorValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out zeroNumerator)
+                && zeroNumerator >= 0 && zeroNumerator <= numerator);
+        if (!extendedDigits) { zeroNumerator = 0; }
+        xml.CheckAttributes(extendedDigits ? ExtendedFractionAttributes : FractionAttributes);
         string divisor;
         if (fixedValue is not null)
         {
@@ -600,7 +617,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             divisor = new string('#', width - denominator) + new string('?', denominator);
         }
         return (integers is null ? "" : Digits(minimumIntegers, grouping) + " ")
-            + (numerator == 0 ? "#" : new string('?', numerator)) + "/" + divisor;
+            + (numerator == 0 ? "#" : new string('?', numerator - zeroNumerator) + new string('0', zeroNumerator)) + "/" + divisor;
 
         ReadOnlySpan<char> Positive(string source)
         {
