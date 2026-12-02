@@ -842,9 +842,13 @@ styles. The change point starts the next plain item. An explicit historical
 restart requires loss permission because Word can review the numbering change
 separately from deletion. A contiguous suffix of plain, same-style items
 preserves the historical sequence up to the next ordinary explicit restart
-or the list end. Unqualified suffixes keep editable deleted text with the
-surviving list's numbering. Nested lists, overlapping changes, continuations
-with unresolved history, and incompatible change points require loss permission.
+or the list end. One backward explicit continuation can extend the suffix
+through a second ordinary root list with the same list and paragraph styles.
+The historical suffix uses a separate native numbering definition so the
+restored item and its successors retain one editable counter after rejection.
+Unqualified suffixes keep editable deleted text with the surviving list's
+numbering. Nested lists, overlapping changes, continuations with unresolved
+history, and incompatible change points require loss permission.
 
 Character-format changes with a prior text style use native run-property
 revisions within one ordinary paragraph. Reject restores prior run properties.

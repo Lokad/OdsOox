@@ -61,6 +61,7 @@ public sealed class DocumentListDeletionTests
     [Theory]
     [InlineData("history-restart")]
     [InlineData("history-restart-multiple")]
+    [InlineData("history-restart-explicit-edge")]
     public async Task HistoricalRestartKeepsEditableNumberingWithSeparateReview(string variant)
     {
         using var strict = Input(variant);
@@ -80,16 +81,28 @@ public sealed class DocumentListDeletionTests
             using var zip = ZipFile.OpenRead(path);
             var document = Read(zip, "word/document.xml");
             var list = Read(zip, "word/numbering.xml");
-            var multiple = variant == "history-restart-multiple";
             var paragraphs = document.Descendants(W + "p").ToArray();
             var deleted = paragraphs[2];
             Assert.Equal("Removed middle", Assert.Single(deleted.Descendants(W + "delText")).Value);
             var deletion = Assert.Single(deleted.Descendants(W + "rPr").Elements(W + "del"));
             var historicalId = NumberingId(deleted.Element(W + "pPr"));
             var histories = paragraphs.Select(p => p.Element(W + "pPr")).OfType<XElement>().Where(p => p.Element(W + "pPrChange") is not null).ToArray();
-            Assert.Equal(multiple ? 3 : 1, histories.Length);
+            Assert.Equal(variant == "history-restart" ? 1 : 3, histories.Length);
             var currentId = NumberingId(paragraphs[1].Element(W + "pPr"));
             Assert.NotEqual(currentId, historicalId);
+            var currentAbstract = AbstractId(currentId);
+            var historicalAbstract = AbstractId(historicalId);
+            if (variant == "history-restart-explicit-edge")
+            {
+                Assert.NotEqual(currentAbstract, historicalAbstract);
+                var ordinary = new XElement(Assert.Single(list.Descendants(W + "abstractNum"),
+                    node => (string?)node.Attribute(W + "abstractNumId") == currentAbstract));
+                ordinary.SetAttributeValue(W + "abstractNumId", historicalAbstract);
+                var historical = Assert.Single(list.Descendants(W + "abstractNum"),
+                    node => (string?)node.Attribute(W + "abstractNumId") == historicalAbstract);
+                Assert.True(XNode.DeepEquals(ordinary, historical));
+            }
+            else { Assert.Equal(currentAbstract, historicalAbstract); }
             foreach (var properties in histories)
             {
                 var history = Assert.IsType<XElement>(properties.Elements().Last());
@@ -104,15 +117,56 @@ public sealed class DocumentListDeletionTests
                 Assert.IsType<XAttribute>(currentBase.Element(W + "numPr")?.Element(W + "numId")?.Attribute(W + "val")).Value = historicalId;
                 Assert.True(XNode.DeepEquals(currentBase, prior));
             }
-            Assert.Equal(multiple
-                ? new string?[] { null, "4.", "5.", "6.", "7.", "20.", "21.", null, "30.", "31.", null }
-                : [null, "4.", "5.", null], DocumentNumbering.Labels(Project(document, reject: false), list));
-            Assert.Equal(multiple
-                ? new string?[] { null, "4.", "9.", "10.", "11.", "12.", "20.", "21.", null, "30.", "31.", null }
-                : [null, "4.", "9.", "10.", null], DocumentNumbering.Labels(Project(document, reject: true), list));
+            Assert.Equal(variant switch
+            {
+                "history-restart-multiple" => new string?[] { null, "4.", "5.", "6.", "7.", "20.", "21.", null, "30.", "31.", null },
+                "history-restart-explicit-edge" => [null, "4.", "5.", null, "30.", "31.", null, "6.", "7.", null],
+                _ => [null, "4.", "5.", null],
+            }, DocumentNumbering.Labels(Project(document, reject: false), list));
+            Assert.Equal(variant switch
+            {
+                "history-restart-multiple" => new string?[] { null, "4.", "9.", "10.", "11.", "12.", "20.", "21.", null, "30.", "31.", null },
+                "history-restart-explicit-edge" => [null, "4.", "9.", "10.", null, "30.", "31.", null, "11.", "12.", null],
+                _ => [null, "4.", "9.", "10.", null],
+            }, DocumentNumbering.Labels(Project(document, reject: true), list));
             var revisionIds = document.Descendants().Where(node => node.Name == W + "del" || node.Name == W + "pPrChange")
                 .Select(mark => mark.Attribute(W + "id")?.Value).ToArray();
             Assert.Equal(revisionIds.Length, revisionIds.Distinct().Count());
+
+            string AbstractId(string id) => Assert.IsType<XAttribute>(list.Descendants(W + "num")
+                .Single(num => (string?)num.Attribute(W + "numId") == id)
+                .Element(W + "abstractNumId")?.Attribute(W + "val")).Value;
+        });
+    }
+
+    [Fact]
+    public async Task ExplicitHistoricalContinuationResolvesSharedLabelFormattingOnce()
+    {
+        using var source = Input("history-restart-explicit-edge", lowercaseLabel: true);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        _ = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("Lowercase display", StringComparison.Ordinal));
+        Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("separate review decision", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RemovingTheExplicitEdgeKeepsTheLaterListIndependentInBothProjections()
+    {
+        using var source = Input("history-restart-without-edge");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("separate review decision", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        await DocumentOutputAssertions.Inspect(bytes, path =>
+        {
+            Assert.Empty(TargetValidation.Validate(path));
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var list = Read(zip, "word/numbering.xml");
+            Assert.Single(document.Descendants(W + "pPrChange"));
+            Assert.Equal(new string?[] { null, "4.", "5.", null, "30.", "31.", null, "4.", "5.", null },
+                DocumentNumbering.Labels(Project(document, reject: false), list));
+            Assert.Equal(new string?[] { null, "4.", "9.", "10.", null, "30.", "31.", null, "4.", "5.", null },
+                DocumentNumbering.Labels(Project(document, reject: true), list));
         });
     }
 
@@ -121,6 +175,11 @@ public sealed class DocumentListDeletionTests
     [InlineData("history-restart-continued")]
     [InlineData("history-restart-overflow")]
     [InlineData("history-restart-equivalent-boundary")]
+    [InlineData("history-restart-edge-complex")]
+    [InlineData("history-restart-edge-other-style")]
+    [InlineData("history-restart-edge-reset")]
+    [InlineData("history-restart-edge-fan-out")]
+    [InlineData("history-restart-edge-chain")]
     public async Task UnqualifiedHistoricalRestartStillKeepsEditableDeletedText(string variant)
     {
         using var lossy = Input(variant);
@@ -233,7 +292,7 @@ public sealed class DocumentListDeletionTests
         await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), Convert, 32 * 1024 * 1024);
     }
 
-    private static MemoryStream Input(string? variant = null)
+    private static MemoryStream Input(string? variant = null, bool lowercaseLabel = false)
     {
         var oldText = variant is "complex-history" or "history-restart-complex" ? "Removed <text:span>middle</text:span>" : "Removed middle";
         var oldStyle = variant == "different-paragraph" ? "<text:p>" : Paragraph;
@@ -274,10 +333,37 @@ public sealed class DocumentListDeletionTests
             "history-restart-continued" => "<text:list text:style-name=\"N\" text:continue-numbering=\"true\">" + Item("Continued") + "</text:list>",
             _ => "",
         };
-        var listId = variant == "history-restart-multiple" ? " xml:id=\"initialList\"" : "";
+        var edgeScenario = variant is "history-restart-explicit-edge" or "history-restart-without-edge"
+            || variant?.StartsWith("history-restart-edge-", StringComparison.Ordinal) == true;
+        if (edgeScenario)
+        {
+            var linkedStyle = variant == "history-restart-edge-other-style" ? "M" : "N";
+            var edge = variant == "history-restart-without-edge" ? "" : " text:continue-list=\"initialList\"";
+            var second = variant switch
+            {
+                "history-restart-edge-complex" => Item("<text:span>Second survivor</text:span>"),
+                "history-restart-edge-reset" => Item("Second survivor", 12),
+                _ => Item("Second survivor"),
+            };
+            following = "<text:p>Unrelated list follows</text:p><text:list text:style-name=\"M\">"
+                + Item("Unrelated first", 30) + Item("Unrelated second") + "</text:list>"
+                + "<text:p>Continuation follows</text:p>"
+                + $"<text:list text:style-name=\"{linkedStyle}\" xml:id=\"linkedList\"{edge}>"
+                + second + Item("Third survivor") + "</text:list>";
+            if (variant is "history-restart-edge-fan-out" or "history-restart-edge-chain")
+            {
+                var target = variant == "history-restart-edge-fan-out" ? "initialList" : "linkedList";
+                following += $"<text:list text:style-name=\"N\" text:continue-list=\"{target}\">"
+                    + Item("Additional survivor") + "</text:list>";
+            }
+        }
+        var listId = variant == "history-restart-multiple" || edgeScenario ? " xml:id=\"initialList\"" : "";
+        var styles = lowercaseLabel ? Styles.Replace("text:start-value=\"4\" style:num-suffix=\".\"/>",
+            "text:start-value=\"4\" style:num-suffix=\".\"><style:text-properties fo:text-transform=\"lowercase\"/></text:list-level-style-number>",
+            StringComparison.Ordinal) : Styles;
         return Package(Content("<text:p>Lead</text:p><text:list text:style-name=\"N\" text:continue-numbering=\"true\"" + listId + ">"
             + first + last + Paragraph + lastText + "</text:p></text:list-item>" + suffix + "</text:list>" + following + tail,
-            Deletion(deleted), null), Styles, "");
+            Deletion(deleted), null), styles, "");
 
         static string Item(string text, int? start = null) => (start is { } value
             ? FormattableString.Invariant($"<text:list-item text:start-value=\"{value}\">")

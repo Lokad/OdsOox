@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Xml;
 using static Lokad.OdsOox.DocxWriter;
 
@@ -9,20 +10,29 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
     public async Task WriteAsync(XmlWriter writer)
     {
         await Start(writer, "numbering").ConfigureAwait(false);
+        var historical = numbering.HistoricalContinuation;
+        var historicalAbstractId = numbering.Patterns.Count;
+        using var historicalLevels = historical is null ? null : new XmlSnapshotBuffer(context,
+            capacity => numbering.AdmitScratch(checked(32768 + capacity * 2L)),
+            "A historical list's editable numbering template exceeds managed buffer capacity.");
         foreach (var pattern in numbering.Patterns)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            await Start(writer, "abstractNum").ConfigureAwait(false);
-            await Attribute(writer, "abstractNumId", Invariant(pattern.Id)).ConfigureAwait(false);
-            await Value(writer, "multiLevelType", "multilevel").ConfigureAwait(false);
-            await Value(writer, "name", pattern.OutputName).ConfigureAwait(false);
-            // One pattern has at most nine levels. Reused policies need one resolution
-            // and one loss diagnostic, independent of generated native level templates.
-            var fonts = new Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat>(pattern.Levels.Count);
-            for (var index = 0; index < pattern.Levels.Count; index++)
+            await WriteAbstractStartAsync(writer, pattern, pattern.Id).ConfigureAwait(false);
+            if (historicalLevels is not null && ReferenceEquals(pattern, historical?.Pattern))
             {
-                await WriteLevelAsync(writer, index, pattern.Levels[index], false, fonts).ConfigureAwait(false);
+                // Both native abstracts have the same formatting. Resolve it and
+                // report source diagnostics once, then write the same level XML twice.
+                await SaveLevelsAsync(historicalLevels, pattern).ConfigureAwait(false);
+                await WriteSavedLevelsAsync(writer, historicalLevels).ConfigureAwait(false);
             }
+            else { await WriteLevelsAsync(writer, pattern).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (historical is not null && historicalLevels is not null)
+        {
+            await WriteAbstractStartAsync(writer, historical.Pattern, historicalAbstractId).ConfigureAwait(false);
+            await WriteSavedLevelsAsync(writer, historicalLevels).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         foreach (var instance in numbering.Instances)
@@ -30,7 +40,8 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             context.CancellationToken.ThrowIfCancellationRequested();
             await Start(writer, "num").ConfigureAwait(false);
             await Attribute(writer, "numId", Invariant(instance.Id)).ConfigureAwait(false);
-            await Value(writer, "abstractNumId", Invariant(instance.AbstractId)).ConfigureAwait(false);
+            await Value(writer, "abstractNumId",
+                Invariant(ReferenceEquals(instance, historical) ? historicalAbstractId : instance.AbstractId)).ConfigureAwait(false);
             Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat>? fonts = null;
             for (var level = 0; level < instance.Starts.Count; level++)
             {
@@ -47,6 +58,55 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task WriteAbstractStartAsync(XmlWriter writer, WordListPattern pattern, int id)
+    {
+        await Start(writer, "abstractNum").ConfigureAwait(false);
+        await Attribute(writer, "abstractNumId", Invariant(id)).ConfigureAwait(false);
+        await Value(writer, "multiLevelType", "multilevel").ConfigureAwait(false);
+        await Value(writer, "name", pattern.OutputName).ConfigureAwait(false);
+    }
+
+    private async Task WriteLevelsAsync(XmlWriter writer, WordListPattern pattern)
+    {
+        // Reused policies need one resolution and one loss diagnostic per pattern.
+        var fonts = new Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat>(pattern.Levels.Count);
+        for (var index = 0; index < pattern.Levels.Count; index++)
+        {
+            await WriteLevelAsync(writer, index, pattern.Levels[index], false, fonts).ConfigureAwait(false);
+        }
+    }
+
+    private async Task SaveLevelsAsync(XmlSnapshotBuffer buffer, WordListPattern pattern)
+    {
+        await using var writer = XmlWriter.Create(buffer, new XmlWriterSettings
+        {
+            Async = true, Encoding = new UTF8Encoding(false), NewLineHandling = NewLineHandling.Entitize,
+            OmitXmlDeclaration = true
+        });
+        try
+        {
+            // The wrapper supplies the namespace without adding declarations to each copied level.
+            await Start(writer, "abstractNum").ConfigureAwait(false);
+            await WriteLevelsAsync(writer, pattern).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.FlushAsync().ConfigureAwait(false);
+        }
+        catch { buffer.Abort(); throw; }
+    }
+
+    private async Task WriteSavedLevelsAsync(XmlWriter writer, XmlSnapshotBuffer buffer)
+    {
+        using var stream = buffer.Open();
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings { Async = true, DtdProcessing = DtdProcessing.Prohibit });
+        await reader.ReadAsync().ConfigureAwait(false);
+        await reader.ReadAsync().ConfigureAwait(false);
+        while (reader.NodeType == XmlNodeType.Element)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await writer.WriteNodeAsync(reader, false).ConfigureAwait(false);
+        }
     }
 
     private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level, bool rightToLeft, Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat> fonts)

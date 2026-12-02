@@ -10,13 +10,15 @@ internal sealed partial class DocumentRevisions
     private bool hasListContinuation;
     private bool hasOpenEndedSuffix;
     private RestartScope restartScope;
+    private OpenRestart? continuationCandidate;
 
-    public int HistoricalRestartSuffix(XmlSourcePosition anchor, int start, int current)
+    public (int Count, bool Continues) HistoricalRestartSuffix(XmlSourcePosition anchor, int start, int current)
         => !hasListContinuation && numberedPoints.TryGetValue(anchor, out var point)
             && (long)start + point.HistoricalCount <= int.MaxValue
             // A restart equal to the next current value can reuse the original native
             // instance. That instance would have a different count after rejection.
-            && point.HistoricalBoundaryStart != (long)current + point.HistoricalCount ? point.HistoricalCount : 0;
+            && point.HistoricalBoundaryStart != (long)current + point.HistoricalCount
+                ? (point.HistoricalCount, point.HistoricalContinuation) : default;
 
     // Observe the existing root-list grammar before the document write. Keep only the
     // restart point and length of a simple suffix, not a second list or paragraph model.
@@ -30,18 +32,30 @@ internal sealed partial class DocumentRevisions
             // The first list may use Writer's default continue flag without a predecessor.
             var root = reader.Depth == rootListDepth;
             var style = reader.GetAttribute("style-name", OdfPackage.Text);
-            var linked = reader.GetAttribute("continue-list", OdfPackage.Text) is not null
+            var target = reader.GetAttribute("continue-list", OdfPackage.Text);
+            var continuationRoot = root && target is not null && continuationCandidate is { } candidate
+                && target == candidate.Identity && style == candidate.ListStyle ? continuationCandidate : null;
+            var linked = target is not null
                 || sawList && continuation is not (null or "false" or "0")
                     && (!root || style is null || previousRootListStyle is null || style == previousRootListStyle);
-            if (linked && (!root || hasOpenEndedSuffix))
+            if (linked && continuationRoot is null && (!root || hasOpenEndedSuffix))
             { hasListContinuation = true; return; }
             sawList = true;
             if (root)
             {
                 previousRootListStyle = style;
-                restartScope = new() { Active = !reader.IsEmptyElement && xml.FirstUnsupportedAttribute(
-                    (OdfPackage.Text, "style-name"), (OdfPackage.Text, "continue-numbering"),
-                    (OdfPackage.Text, "continue-list"), (Xml, "id")) is null, Linked = linked };
+                restartScope = new()
+                {
+                    Active = !reader.IsEmptyElement && xml.FirstUnsupportedAttribute(
+                        (OdfPackage.Text, "style-name"), (OdfPackage.Text, "continue-numbering"),
+                        (OdfPackage.Text, "continue-list"), (Xml, "id")) is null,
+                    Linked = linked, ExtendsRestart = continuationRoot is not null,
+                    Anchor = continuationRoot?.Anchor ?? default,
+                    Style = continuationRoot?.ParagraphStyle,
+                    ListStyle = style,
+                    Identity = reader.GetAttribute("id", Xml)
+                };
+                if (continuationRoot is not null) { continuationCandidate = null; }
                 if (linked && !restartScope.Active) { RejectScope(); }
                 return;
             }
@@ -49,7 +63,7 @@ internal sealed partial class DocumentRevisions
         if (!restartScope.Active) { return; }
         if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == rootListDepth)
         {
-            if (restartScope.Linked) { RejectScope(); }
+            if (restartScope.Linked && (!restartScope.ExtendsRestart || restartScope.Count == 0)) { RejectScope(); }
             else { SaveSuffix(); restartScope = default; }
         }
         else if (reader.NodeType == XmlNodeType.Element)
@@ -61,13 +75,13 @@ internal sealed partial class DocumentRevisions
                 var start = reader.GetAttribute("start-value", OdfPackage.Text);
                 if (start is not null)
                 {
-                    if (restartScope.Count == 0 && !restartScope.Linked
+                    if (restartScope.ExtendsRestart || restartScope.Count == 0 && !restartScope.Linked
                         || !int.TryParse(start.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)
                         || value < 0)
                     { RejectScope(); return; }
                     restartScope.BoundaryStart = value;
                 }
-                else if (restartScope.Linked) { RejectScope(); return; }
+                else if (restartScope.Linked && !restartScope.ExtendsRestart) { RejectScope(); return; }
                 restartScope.Paragraph = false;
                 restartScope.Item = true;
             }
@@ -76,14 +90,15 @@ internal sealed partial class DocumentRevisions
                 && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
             {
                 var style = reader.GetAttribute("style-name", OdfPackage.Text);
-                if (restartScope.BoundaryStart is null && restartScope.Count != 0 && style != restartScope.Style) { RejectScope(); return; }
+                if (restartScope.BoundaryStart is null && (restartScope.ExtendsRestart || restartScope.Count != 0)
+                    && style != restartScope.Style) { RejectScope(); return; }
                 var position = xml.ParagraphPosition;
                 restartScope.Style = style;
                 restartScope.Position = position;
                 restartScope.Paragraph = true;
             }
             else if (depth != 3 || !restartScope.Paragraph || !xml.Is(OdfPackage.Text, "change")
-                || restartScope.BoundaryStart is not null || restartScope.Count != 0 || restartScope.HasPoint)
+                || restartScope.BoundaryStart is not null || restartScope.ExtendsRestart || restartScope.Count != 0 || restartScope.HasPoint)
             { RejectScope(); }
             else { restartScope.HasPoint = true; }
         }
@@ -93,9 +108,9 @@ internal sealed partial class DocumentRevisions
             {
                 if (restartScope.HasPoint && !numberedPoints.ContainsKey(restartScope.Position))
                 { RejectScope(); return; }
-                if (restartScope.BoundaryStart is null && (restartScope.HasPoint || restartScope.Count != 0))
+                if (restartScope.BoundaryStart is null && (restartScope.ExtendsRestart || restartScope.HasPoint || restartScope.Count != 0))
                 {
-                    if (restartScope.Count == 0) { restartScope.Anchor = restartScope.Position; }
+                    if (restartScope.Count == 0 && !restartScope.ExtendsRestart) { restartScope.Anchor = restartScope.Position; }
                     restartScope.Count = checked(restartScope.Count + 1);
                 }
                 restartScope.HasPoint = false;
@@ -115,9 +130,22 @@ internal sealed partial class DocumentRevisions
             var point = numberedPoints[restartScope.Anchor];
             numberedPoints[restartScope.Anchor] = point with
             {
-                HistoricalCount = restartScope.Count,
-                HistoricalBoundaryStart = restartScope.BoundaryStart
+                HistoricalCount = restartScope.ExtendsRestart ? checked(point.HistoricalCount + restartScope.Count) : restartScope.Count,
+                HistoricalBoundaryStart = restartScope.BoundaryStart,
+                HistoricalContinuation = restartScope.ExtendsRestart
             };
+            if (!restartScope.ExtendsRestart)
+            {
+                // Only one history can be in flight during the write. A second numbered
+                // deletion before a continuation would make that pair ambiguous.
+                continuationCandidate = null;
+                if (!hasOpenEndedSuffix && restartScope.BoundaryStart is null
+                    && restartScope.Identity is { Length: > 0 } id && restartScope.ListStyle is { Length: > 0 } listStyle)
+                {
+                    Admit(256 + (id.Length + (long)listStyle.Length + (restartScope.Style?.Length ?? 0)) * 4);
+                    continuationCandidate = new(restartScope.Anchor, id, listStyle, restartScope.Style);
+                }
+            }
             hasOpenEndedSuffix |= restartScope.BoundaryStart is null;
         }
 
@@ -134,11 +162,16 @@ internal sealed partial class DocumentRevisions
         public bool Item;
         public int? BoundaryStart;
         public bool Linked;
+        public bool ExtendsRestart;
         public bool Paragraph;
         public bool HasPoint;
         public string? Style;
+        public string? ListStyle;
+        public string? Identity;
         public XmlSourcePosition Position;
         public XmlSourcePosition Anchor;
         public int Count;
     }
+
+    private readonly record struct OpenRestart(XmlSourcePosition Anchor, string Identity, string ListStyle, string? ParagraphStyle);
 }

@@ -296,6 +296,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     {
         public int HistoricalCount { get; init; }
         public int? HistoricalBoundaryStart { get; init; }
+        public bool HistoricalContinuation { get; init; }
     }
 
     public void Observe(XmlPart xml, int story, bool declarations, bool paragraph, bool marker)

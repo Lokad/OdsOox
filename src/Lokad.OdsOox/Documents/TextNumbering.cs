@@ -147,8 +147,9 @@ internal sealed class TextNumbering : IDisposable
     public bool UseOldNumbering { get; private set; }
     public bool UsesExplicitListTabs { get; private set; }
     public string? LaterListTabPart { get; private set; }
-    public IEnumerable<WordListPattern> Patterns => patterns.Values;
+    public IReadOnlyCollection<WordListPattern> Patterns => patterns.Values;
     public IReadOnlyList<WordNumberingInstance> Instances => instances;
+    public WordNumberingInstance? HistoricalContinuation { get; private set; }
     public bool HasParts => patterns.Count != 0;
 
     public WordListLevel? VisibleLevel(WordListParagraph? paragraph)
@@ -337,13 +338,15 @@ internal sealed class TextNumbering : IDisposable
     public int CurrentTopLevelValue(int id)
         => instances[id - 1].Values[0] ?? throw new InvalidOperationException("The numbered paragraph has no assigned counter value.");
 
-    public int HistoricalRestart(int liveId, int start)
+    public int HistoricalRestart(int liveId, int start, bool continues)
     {
         var current = instances[liveId - 1];
         Admit(4096);
         var starts = current.Starts.ToArray();
         starts[0] = start;
-        return AddInstance(current.Pattern, starts, [], new WordListLevel?[9]).Id;
+        var historical = AddInstance(current.Pattern, starts, [], new WordListLevel?[9]);
+        if (continues) { HistoricalContinuation = historical; }
+        return historical.Id;
     }
 
     private WordNumberingInstance AddInstance(WordListPattern pattern, int[] starts, int?[] ancestors, WordListLevel?[] overrides)

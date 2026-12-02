@@ -780,12 +780,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (numberedDeletion.Deletion?.NumberedItem?.Restart is { } start)
             {
                 var currentId = list.NumberingId.GetValueOrDefault();
-                var count = currentId != 0 && format.Paragraph.Direction != ParagraphDirection.RightToLeft
-                    ? Revisions.HistoricalRestartSuffix(continuation.Position, start, numbering.CurrentTopLevelValue(currentId)) : 0;
+                var (count, continues) = currentId != 0 && format.Paragraph.Direction != ParagraphDirection.RightToLeft
+                    ? Revisions.HistoricalRestartSuffix(continuation.Position, start, numbering.CurrentTopLevelValue(currentId)) : default;
                 if (count != 0)
                 {
                     context.Unsupported("The explicit restart of a deleted numbered list item requires loss permission because Word exposes the numbering formatting as a separate review decision. Lossy conversion retains the historical restart.");
-                    var historicalId = numbering.HistoricalRestart(currentId, start);
+                    var historicalId = numbering.HistoricalRestart(currentId, start, continues);
                     numberedRestart = new(numberedDeletion, currentId, historicalId, count);
                     deletedList = list with { NumberingId = historicalId };
                 }
