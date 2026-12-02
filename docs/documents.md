@@ -791,57 +791,48 @@ blocks, box geometry, initially open boxes and date captions also require loss p
 
 ## Tracked changes
 
-Insertions and paragraph-based deletions in the main story and notes retain
-editable revisions. The required author and typed date follow the
-[comment limits](#comments). Paragraph marks preserve joins and restored breaks
-across paragraphs and repeated cells. Deleted content retains supported spans,
-links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an
-empty current story.
+Insertions and paragraph-based deletions stay editable in the main story and notes.
+Required authors and typed dates follow the [comment limits](#comments). Paragraph
+marks preserve joins and restored breaks across paragraphs and repeated cells.
+Deleted content keeps supported spans, links, fields and PNG/JPEG/SVG pictures.
+Editors may add a caret paragraph to an empty current story.
 
-Visible default, first-page and even-page headers and footers retain local
-insertions and deletions in ordinary paragraphs, including changed paragraph marks.
-Their histories remain independent of the body and each other. Word uses one
-future recording setting for the document. A conflicting page-story setting
-requires loss permission and keeps the mapped history with the document setting.
+Visible default, first-page and even-page headers and footers keep local insertions,
+deletions and changed marks in ordinary paragraphs. Each story keeps its own history.
+Word uses one recording setting. A conflicting page-story setting requires loss
+permission. The mapped history uses the document setting.
 
-Native row revisions cover unmerged, unrepeated, non-header body rows with
-`loext:text-changes-only=false`. Deletion requires one plain deleted paragraph per
-cell. Insertion requires exactly one U+200D in the first cell's insertion, at
-its end, and empty remaining cells or one plain insertion per remaining cell.
-U+200D stays in the text. Cell revisions must share attribution. Other structural
-row histories require loss permission and retain supported cell text history.
+Native row revisions cover unmerged, unrepeated body rows outside headers with
+`loext:text-changes-only=false`. Deletion needs one plain deleted paragraph per cell.
+Insertion keeps exactly one U+200D at the end of the first cell's insertion. Each
+remaining cell is empty or has one plain insertion. Cell revisions share attribution.
+Other structural row changes require loss permission and keep supported text history.
 
-A plain middle-item deletion in a top-level body list keeps the original editable
-numbering for decimal labels followed by a period. The saved list history must
-contain the removed and empty join paragraphs with matching list and paragraph
-styles. The change point starts the next plain item. An explicit historical
-restart requires loss permission because Word can review the numbering change
-separately from deletion. A contiguous suffix of plain, same-style items
-preserves the historical sequence up to the next ordinary explicit restart
-or the list end. One backward explicit continuation can extend the suffix
-through a second ordinary root list with the same list and paragraph styles.
-The historical suffix uses a separate native numbering definition so the
-restored item and its successors retain one editable counter after rejection.
-Unqualified suffixes keep editable deleted text with the surviving list's
-numbering. Nested lists, overlapping changes, continuations with unresolved
-history, and incompatible change points require loss permission.
+Deleting a plain middle item in a top-level body list keeps editable numbering for decimal
+labels followed by a period. The saved history needs removed and empty join paragraphs with
+matching list and paragraph styles. The change point starts the next plain item. Explicit historical
+restarts require loss permission because Word can review numbering separately from deletion.
+A contiguous plain, same-style suffix keeps its history until the next ordinary explicit
+restart or list end. One explicit backward continuation can extend it through a second ordinary
+root list with matching styles. A separate native numbering definition gives the restored item
+and its successors one editable counter after rejection. Other suffixes keep editable deleted
+text with the surviving list's numbering. Nested lists, overlaps, unresolved continuations
+and incompatible change points require loss permission.
 
-Character-format changes with a prior text style use native run-property
-revisions within one ordinary paragraph. Reject restores prior run properties.
-One source change can produce separately editable run and paragraph-mark revisions.
+Character-format changes with a prior text style use native run-property revisions within
+one ordinary paragraph. Reject restores prior run properties. One source change can produce
+separate editable run and paragraph-mark revisions.
 
-`text:track-changes` controls future recording and defaults to true in a
-tracked-change declaration. Revision markup defaults to shown. See
-[`ShowRedlineChanges`](#editing-view-and-saved-state). An empty
-`RedlineProtectionKey` leaves tracking unlocked. A nonempty key requires loss
-permission to keep recording enabled and omit the lock.
+`text:track-changes` controls future recording and defaults to true in a tracked-change
+declaration. Markup defaults to shown. See [`ShowRedlineChanges`](#editing-view-and-saved-state).
+An empty `RedlineProtectionKey` leaves tracking unlocked. A nonempty key requires loss
+permission to keep recording and omit the lock.
 
-Ranges must balance within a story. Marks with no scoped declaration are ignored.
-Crossing repeats, overlapping paragraph-mark attribution, empty deletion bodies,
-unattached changes, unsupported formatting history, comments on changes, tracking
-inside comments or other page-story content, mixed or overlapping histories and other
-structural changes require diagnosed fallback. Deleted bookmark, note and
-variable bindings are omitted with a warning.
+Ranges must balance within a story. Marks without scoped declarations are ignored. Crossing repeats,
+overlapping paragraph-mark attribution, empty deletion bodies, unattached changes, unsupported formatting
+history, comments on changes, tracking inside comments or other page-story content, mixed or
+overlapping histories and other structural changes require diagnosed fallback. Deleted bookmark,
+note and variable bindings are omitted with a warning.
 
 ## Fields, properties and indexes
 
