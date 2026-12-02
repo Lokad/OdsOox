@@ -20,6 +20,8 @@ public sealed class SpreadsheetRadarChartTests(SpreadsheetRadarChartFixture fixt
     [InlineData(1, "end", "r")]
     [InlineData(3, "bottom", "b")]
     [InlineData(3, "end", "r")]
+    [InlineData(4, "bottom", "b")]
+    [InlineData(4, "end", "r")]
     public async Task AutomaticRadarLegendKeepsPairedPaintAndOriginalChart(int index, string position, string nativePosition)
     {
         using var source = await WithLegendAsync(index, position, (_, _, _, _) => { });
@@ -53,10 +55,13 @@ public sealed class SpreadsheetRadarChartTests(SpreadsheetRadarChartFixture fixt
     [InlineData(1, "manual", "style-name")]
     [InlineData(1, "3-D", "three-dimensional")]
     [InlineData(2, "marked", "style-name")]
-    [InlineData(4, "points", "style-name")]
+    [InlineData(4, "mixed series", "style-name")]
+    [InlineData(4, "point override", "style-name")]
+    [InlineData(4, "manual", "style-name")]
     [InlineData(3, "zero", "style-name")]
     [InlineData(3, "stacked", "style-name")]
     [InlineData(3, "wrong owner", "Chart stroke formatting requires")]
+    [InlineData(4, "wrong owner", "Chart stroke formatting requires")]
     public async Task RadarLegendLeavesUnqualifiedPaintOnTheLossPath(int index, string mutation, string firstDiagnostic)
     {
         using var source = await WithLegendAsync(index, "end", (chart, plot, legend, paint) =>
@@ -77,6 +82,18 @@ public sealed class SpreadsheetRadarChartTests(SpreadsheetRadarChartFixture fixt
                     break;
                 case "stacked":
                     SpreadsheetChartTests.StyleProperties(chart, plot, "Plot").SetAttributeValue(OdfChart + "stacked", "true");
+                    break;
+                case "mixed series":
+                    var series = Assert.IsType<XElement>(plot.Elements(OdfChart + "series").FirstOrDefault());
+                    var style = SpreadsheetChartTests.StyleProperties(chart, series, "Marked").Parent!;
+                    style.Element(style.Name.Namespace + "graphic-properties")!.SetAttributeValue(Draw + "stroke", "solid");
+                    break;
+                case "point override":
+                    var point = new XElement(OdfChart + "data-point");
+                    plot.Elements(OdfChart + "series").First().Add(point);
+                    var properties = SpreadsheetChartTests.StyleProperties(chart, point, "Point");
+                    properties.SetAttributeValue(OdfChart + "symbol-type", "named-symbol");
+                    properties.SetAttributeValue(OdfChart + "symbol-name", "circle");
                     break;
                 case "wrong owner":
                     var legendStyle = paint.Parent!;

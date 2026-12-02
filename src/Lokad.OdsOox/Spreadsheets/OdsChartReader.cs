@@ -897,9 +897,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var manualSize = !(layout.AutomaticSize ?? (rectangle.Width is null && rectangle.Height is null));
                 if (automaticLegendLayout && worksheetLinked)
                 {
+                    var markerOnlyRadar = lineRadar && series.Count != 0 && series[0].Stroke.Visible == false;
                     plainLegendPlot = plainLegendPlot && !manualPosition && !manualSize
                         && (!radar || series.TrueForAll(item => item.Points is null
-                            && (!lineRadar || item.Marker.Symbol is null && item.Stroke.Visible != false)));
+                            && (!lineRadar || (item.Stroke.Visible == false) == markerOnlyRadar
+                                && (item.Marker.Symbol is not null) == markerOnlyRadar)));
                     CompleteLegendPaint(plainLegendPlot);
                 }
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
