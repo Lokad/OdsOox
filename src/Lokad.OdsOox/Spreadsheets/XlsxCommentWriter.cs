@@ -71,8 +71,13 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
             await Attribute("style", "position:absolute;margin-left:" + Point(x) + ";margin-top:" + Point(y)
                 + ";width:" + Point(note.Width) + ";height:" + Point(note.Height) + ";visibility:" + (note.Visible ? "visible" : "hidden")).ConfigureAwait(false);
             // Excel's legacy note parser needs the note-background color role to
-            // resolve an explicit shadow RGB. The literal fallback stays unchanged.
-            await Attribute("fillcolor", note.Shadow is null ? "#ffffe1" : "#ffffe1 [80]").ConfigureAwait(false);
+            // resolve an explicit shadow RGB.
+            var fill = note.Shadow is null ? "#ffffe1" : "#ffffe1 [80]";
+            if (note.FillColor is { } color)
+            {
+                fill = "#" + color[2..].ToLowerInvariant() + (note.Shadow is null ? "" : " [80]");
+            }
+            await Attribute("fillcolor", fill).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("o", "insetmode", Office, "auto").ConfigureAwait(false);
             if (note.Shadow is { } shadow)
             {

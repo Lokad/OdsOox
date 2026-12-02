@@ -1329,7 +1329,8 @@ physical offsets. Visible shadows need both offsets and color. Hidden shadows
 omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Notes use
 Cartesian points and Excel rounds opacity to a 16-bit fraction. Resizing keeps
 the physical offset. Notes preserve disabled outlines independently of note
-visibility and shadows. Blur is unsupported.
+visibility and shadows. Notes preserve opaque solid RGB backgrounds. Disabled
+and translucent backgrounds use the native default fill. Blur is unsupported.
 Calc can ignore VML shadows.
 
 ### Charts

@@ -83,7 +83,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var retained = comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), visible, x, y, width, height, alignment ?? "Left")
         {
             Shadow = graphic.Shape.Shadow.Resolve(context),
-            StrokeDisabled = graphic.Shape.Stroke == "none"
+            StrokeDisabled = graphic.Shape.Stroke == "none",
+            FillColor = graphic.Shape is { Fill: "solid", FillOpacity: null or 100000 } ? graphic.Shape.FillColor : null
         }, column, row, columns, rows);
         if (retained && graphic.FullyTransparentStroke != true
             && graphic.Shape is { Stroke: null or "solid", StrokeColor: not (null or "FF000000") })

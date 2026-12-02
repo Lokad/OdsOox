@@ -61,8 +61,89 @@ public sealed class SpreadsheetCommentTests
             Assert.Contains(notes.Descendants(S + "color"), c => (string?)c.Attribute("rgb") == "FFAB1234");
             var shape = Shapes(zip).Descendants(V + "shape").Single(); var css = (string?)shape.Attribute("style") ?? "";
             Assert.Contains("margin-left:72pt", css); Assert.Contains("margin-top:-36.0pt", css); Assert.Contains("width:144pt", css); Assert.Contains("height:72pt", css);
+            Assert.Equal("#ffffe1", (string?)shape.Attribute("fillcolor"));
             Assert.Single(shape.Descendants(X + "Visible")); Assert.Equal("0", shape.Descendants(X + "Column").Single().Value);
             Assert.Equal("cell only", SpreadsheetPrintTests.Sheet(zip).Descendants(S + "t").Single().Value);
+        });
+    }
+
+    [Fact]
+    public async Task ResolvedOpaqueNoteFillPreservesInheritedAndExplicitColorsWithIndependentShadow()
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        using var source = SpreadsheetStyleTests.Package($"""
+            <office:styles>
+              <style:style {draw} style:name="Parent" style:family="graphic">
+                <style:graphic-properties draw:fill="solid" draw:fill-color="#9463c7" {SpreadsheetNoteShadowTests.Properties}/>
+              </style:style>
+            </office:styles>
+            """, $"""
+            <office:automatic-styles>
+              <style:style style:name="Inherited" style:family="graphic" style:parent-style-name="Parent"/>
+              <style:style {draw} style:name="Restored" style:family="graphic" style:parent-style-name="Parent">
+                <style:graphic-properties draw:fill="solid" draw:fill-color="#2aa876" draw:opacity="100%" draw:shadow="hidden"/>
+              </style:style>
+            </office:automatic-styles>
+            """, $"""
+            <table:table table:name="Notes"><table:table-column table:number-columns-repeated="2"/><table:table-row>
+              <table:table-cell>{Note("<text:p>Inherited note</text:p>", draw + " draw:style-name=\"Inherited\"")}</table:table-cell>
+              <table:table-cell>{Note("<text:p>Explicit note</text:p>", draw + " draw:style-name=\"Restored\"")}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        await Check(source, zip =>
+        {
+            Assert.Collection(Notes(zip).Descendants(S + "comment"),
+                e => CheckBody(e, "A1", "Inherited note"),
+                e => CheckBody(e, "B1", "Explicit note"));
+            Assert.Collection(Shapes(zip).Descendants(V + "shape"),
+                e =>
+                {
+                    CheckShape(e, "0", "#9463c7 [80]");
+                    var shadow = Assert.Single(e.Elements(V + "shadow"));
+                    Assert.Equal("#204060", (string?)shadow.Attribute("color"));
+                    Assert.Equal("0.75", (string?)shadow.Attribute("opacity"));
+                    Assert.Equal("3pt,4pt", (string?)shadow.Attribute("offset"));
+                },
+                e =>
+                {
+                    CheckShape(e, "1", "#2aa876");
+                    Assert.Empty(e.Elements(V + "shadow"));
+                });
+        });
+
+        static void CheckBody(XElement comment, string address, string body)
+        {
+            Assert.Equal(address, (string?)comment.Attribute("ref"));
+            Assert.Equal(body, Assert.Single(comment.Descendants(S + "t")).Value);
+        }
+
+        static void CheckShape(XElement shape, string column, string fill)
+        {
+            Assert.Equal(fill, (string?)shape.Attribute("fillcolor"));
+            var client = Assert.Single(shape.Elements(X + "ClientData"));
+            Assert.Equal("0", (string?)client.Element(X + "Row"));
+            Assert.Equal(column, (string?)client.Element(X + "Column"));
+        }
+    }
+
+    [Theory]
+    [InlineData("draw:fill=\"none\"")]
+    [InlineData("draw:fill=\"solid\" draw:opacity=\"35%\"")]
+    public async Task DisabledAndTranslucentNoteFillsStillUseDefaultBackground(string properties)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var style = $"""
+            <style:style {draw} style:name="Note" style:family="graphic">
+              <style:graphic-properties draw:fill-color="#2aa876" {properties}/>
+            </style:style>
+            """;
+        using var source = Source(Note("<text:p>Note</text:p>", draw + " draw:style-name=\"Note\""), style, "", "");
+        await Check(source, zip =>
+        {
+            var shape = Assert.Single(Shapes(zip).Descendants(V + "shape"));
+            Assert.Equal("#ffffe1", (string?)shape.Attribute("fillcolor"));
+            Assert.Null(shape.Attribute("filled"));
+            Assert.Empty(shape.Elements(V + "fill"));
         });
     }
 
