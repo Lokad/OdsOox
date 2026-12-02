@@ -554,7 +554,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             Kerning = localStyle.Font.Kerning ?? kerning
                         };
                         paragraphs.Add(new(text.RetainText(), paragraph.Horizontal ?? style.Horizontal ?? ((localStyle.Direction ?? defaultDirection) is null ? "left" : "start"),
-                            styles.HeaderFonts(FontSet.Initial, font), text.RetainRuns())
+                            styles.ShapeFonts(FontSet.Initial, font), text.RetainRuns())
                         {
                             Direction = localStyle.Direction ?? defaultDirection,
                             HangingPunctuation = localStyle.HangingPunctuation ?? hangingPunctuation,
@@ -611,7 +611,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 || defaultDirection == OdfWritingMode.ContainingLayout && direction == OdfWritingMode.RightToLeft;
             for (var index = 0; index < paragraphs.Count; index++)
             { if (paragraphs[index].Direction == OdfWritingMode.ContainingLayout) { paragraphs[index] = paragraphs[index] with { Direction = direction ?? OdfWritingMode.LeftToRight }; } }
-            var insertion = styles.HeaderFonts(FontSet.Initial, style.Font with { Languages = languages, Kerning = kerning });
+            var insertion = styles.ShapeFonts(FontSet.Initial, style.Font with { Languages = languages, Kerning = kerning });
             return new SpreadsheetShapeContent(preset, cornerRadius, format, insertion, paragraphs)
                 {
                     Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Direction = direction, DefaultRightToLeft = defaultRightToLeft,

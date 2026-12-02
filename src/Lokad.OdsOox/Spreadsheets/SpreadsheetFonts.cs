@@ -6,6 +6,7 @@ internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic
     public bool? AutomaticColor { get; init; }
     public bool? Kerning { get; init; }
     public string? UnderlineColor { get; init; }
+    public bool ImplicitShapeUnderlineType { get; init; }
     public string Underline => UnderlineStyle == "none" || UnderlineType == "none" ? "none" : UnderlineType;
 }
 
@@ -41,6 +42,7 @@ internal sealed record FontPatch
     public string? UnderlineStyle { get; init; }
     public string? UnderlineType { get; init; }
     public string? UnderlineColor { get; init; }
+    public bool ImplicitShapeUnderlineType { get; init; }
     public bool? Strike { get; init; }
     public string? Color { get; init; }
     public bool? AutomaticColor { get; init; }
@@ -53,7 +55,8 @@ internal sealed record FontPatch
     public FontProfile Profile(TextScript script) => script switch { TextScript.Asian => Asian, TextScript.Complex => Complex, _ => Latin };
     public FontPatch WithProfile(TextScript script, FontProfile value) => script switch
     { TextScript.Asian => this with { Asian = value }, TextScript.Complex => this with { Complex = value }, _ => this with { Latin = value } };
-    public FontPatch ForBinding() => this with { Latin = Latin.ForBinding(), Asian = Asian.ForBinding(), Complex = Complex.ForBinding() };
+    public FontPatch ForBinding() => this with { Latin = Latin.ForBinding(), Asian = Asian.ForBinding(),
+        Complex = Complex.ForBinding(), ImplicitShapeUnderlineType = false };
     public FontPatch PreferAliases() => this with { Latin = Latin.PreferAlias(), Asian = Asian.PreferAlias(), Complex = Complex.PreferAlias() };
     public void ReportShapeTypographyLoss(ConversionContext context, string story)
     {
@@ -65,9 +68,9 @@ internal sealed record FontPatch
 
     public FontPatch WithoutShapeTypography(ConversionContext context, string story)
     {
-        if (Languages is null && Kerning is null && UnderlineColor is null) { return this; }
+        if (Languages is null && Kerning is null && UnderlineColor is null && !ImplicitShapeUnderlineType) { return this; }
         ReportShapeTypographyLoss(context, story);
-        return this with { Languages = null, Kerning = null, UnderlineColor = null };
+        return this with { Languages = null, Kerning = null, UnderlineColor = null, ImplicitShapeUnderlineType = false };
     }
 
     public FontPatch Overlay(FontPatch child) => new()
@@ -75,11 +78,17 @@ internal sealed record FontPatch
         Latin = Latin.Overlay(child.Latin), Asian = Asian.Overlay(child.Asian), Complex = Complex.Overlay(child.Complex),
         UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
         UnderlineColor = child.UnderlineColor ?? UnderlineColor,
+        ImplicitShapeUnderlineType = (child.UnderlineType ?? UnderlineType) == "double" && child.UsesImplicitShapeUnderlineType(ImplicitShapeUnderlineType),
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
         AutomaticColor = child.AutomaticColor ?? AutomaticColor,
         Kerning = child.Kerning ?? Kerning,
         Languages = Languages?.Overlay(child.Languages) ?? child.Languages
     };
+
+    // A solid override can select Calc's default single line even if the existing
+    // component-wise overlay retains an inherited double type.
+    public bool UsesImplicitShapeUnderlineType(bool inherited) => UnderlineType is not null ? ImplicitShapeUnderlineType
+        : UnderlineStyle == "solid" || UnderlineStyle is null && inherited;
 }
 
 // Non-Latin properties stay partial so that an absent script size/face can still

@@ -6,6 +6,8 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetShapeUnderlineTests
 {
     private static readonly XNamespace A = SpreadsheetImageTests.A;
+    private const string Solid = """style:text-underline-style="solid" """;
+    private const string Double = """style:text-underline-style="solid" style:text-underline-type="double" """;
     private const string Shapes = """
         <table:shapes><draw:frame draw:style-name="Shape" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="2in">
           <draw:text-box>
@@ -36,9 +38,17 @@ public sealed class SpreadsheetShapeUnderlineTests
         """;
 
     [Fact]
-    public async Task FixedAndFollowTextColorsStayDistinctAcrossShapeInheritance()
+    public Task FixedAndFollowTextColorsStayDistinctAcrossShapeInheritance() => VerifyShapeColors(Styles, "sng");
+
+    [Fact]
+    public Task DoubleUnderlinePreservesFixedAndFollowTextColorsAcrossShapeInheritance() => VerifyShapeColors(Styles
+        .Replace(Solid, Double, StringComparison.Ordinal)
+        .Replace("""fo:font-size="16pt"/>""", """fo:font-size="16pt" style:text-underline-style="solid" style:text-underline-type="double"/>""",
+            StringComparison.Ordinal), "dbl");
+
+    private static async Task VerifyShapeColors(string styles, string nativeType)
     {
-        using var source = Package(Styles, Shapes, "");
+        using var source = Package(styles, Shapes, "");
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -54,9 +64,38 @@ public sealed class SpreadsheetShapeUnderlineTests
             drawing.Descendants(A + "r").Select(run => (run.Element(A + "t")!.Value, Fill(run.Element(A + "rPr")))));
         Assert.All(drawing.Descendants(A + "rPr"), properties =>
         {
-            Assert.Equal("sng", (string?)properties.Attribute("u"));
+            Assert.Equal(nativeType, (string?)properties.Attribute("u"));
             Assert.Equal("14328C", (string?)properties.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
         });
+    }
+
+    [Fact]
+    public async Task InheritedDoubleTypeWithAnUntypedSolidSpanStillNeedsLossPermission()
+    {
+        var styles = Styles.Replace(Solid, Double, StringComparison.Ordinal).Replace("</office:styles>", """
+            <style:style style:name="Untyped" style:family="text">
+              <style:text-properties style:text-underline-style="solid"/>
+            </style:style></office:styles>
+            """, StringComparison.Ordinal);
+        using var source = Package(styles, """
+            <table:shapes><draw:frame draw:style-name="Shape" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
+              <draw:text-box><text:p>Before<text:span text:style-name="Untyped">Untyped</text:span>After</text:p></draw:text-box>
+            </draw:frame></table:shapes>
+            """, "");
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Contains("requires a qualified single or double underline", Assert.Single(diagnostics.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var runs = Drawing(package).Descendants(A + "r").ToArray();
+        Assert.Equal([("Before", "CC2222"), ("Untyped", "follow"), ("After", "CC2222")],
+            runs.Select(run => (run.Element(A + "t")!.Value, Fill(run.Element(A + "rPr")))));
+        Assert.All(runs, run => Assert.Equal("dbl", (string?)run.Element(A + "rPr")?.Attribute("u")));
     }
 
     [Theory]
@@ -83,18 +122,12 @@ public sealed class SpreadsheetShapeUnderlineTests
         Assert.Contains(Drawing(package).Descendants(A + "uFill"), fill => (string?)fill.Descendants(A + "srgbClr").Single().Attribute("val") == "14328C");
     }
 
-    [Theory]
-    [InlineData("double", "dbl", "Label")]
-    [InlineData("single", "sng", "")]
-    public async Task UnqualifiedPatternOrEmptyLabelRetainsTheExistingUnderlineFallback(string sourceType, string nativeType, string text)
+    [Fact]
+    public async Task EmptyLabelRetainsTheExistingUnderlineFallback()
     {
-        var styles = Styles.Replace(
-            """style:text-underline-color="#cc2222" """.TrimEnd(),
-            $"""style:text-underline-color="#cc2222" style:text-underline-type="{sourceType}" """.TrimEnd(),
-            StringComparison.Ordinal);
-        using var source = Package(styles, $"""
+        using var source = Package(Styles, """
             <table:shapes><draw:frame draw:style-name="Shape" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
-              <draw:text-box><text:p>{text}</text:p></draw:text-box>
+              <draw:text-box><text:p/></draw:text-box>
             </draw:frame></table:shapes>
             """, "");
         await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
@@ -104,13 +137,13 @@ public sealed class SpreadsheetShapeUnderlineTests
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
         Assert.Equal(0, budget.Current);
-        Assert.Contains("requires a single underline on editable label text", Assert.Single(diagnostics.Diagnostics).Message);
+        Assert.Contains("requires a qualified single or double underline on editable label text", Assert.Single(diagnostics.Diagnostics).Message);
         using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
         var drawing = Drawing(package);
         Assert.Empty(drawing.Descendants(A + "uFill"));
         var paragraphFont = drawing.Descendants(A + "endParaRPr").Single();
-        Assert.Equal(nativeType, (string?)paragraphFont.Attribute("u"));
-        Assert.Equal(text, string.Concat(drawing.Descendants(A + "t").Select(node => node.Value)));
+        Assert.Equal("sng", (string?)paragraphFont.Attribute("u"));
+        Assert.Empty(drawing.Descendants(A + "t"));
     }
 
     private static MemoryStream Package(string styles, string shapes, string cell) => SpreadsheetStyleTests.Package(styles, "", $"""

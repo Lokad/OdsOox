@@ -482,6 +482,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         return definition.Resolved ?? throw new InvalidOperationException("Resolve header/footer styles before use.");
     }
     public FontSet HeaderFonts(FontSet original, FontPatch patch) => Font(original, patch);
+    public FontSet ShapeFonts(FontSet original, FontPatch patch) => Font(original, patch, true);
 
     private int InternFormat(StylePatch patch, int basis)
     {
@@ -523,7 +524,9 @@ internal sealed class SpreadsheetStyles : IDisposable
         return source;
     }
 
-    private FontSet Font(FontSet original, FontPatch patch)
+    private FontSet Font(FontSet original, FontPatch patch) => Font(original, patch, false);
+
+    private FontSet Font(FontSet original, FontPatch patch, bool shapeText)
     {
         var face = Face(original.Latin.Name, original.Latin.Family, patch.Latin);
         var latin = new FontSpec(face.Name ?? original.Latin.Name, patch.Latin.Size ?? original.Latin.Size,
@@ -533,7 +536,9 @@ internal sealed class SpreadsheetStyles : IDisposable
         {
             Family = face.Family, AutomaticColor = patch.AutomaticColor ?? original.Latin.AutomaticColor,
             Kerning = patch.Kerning ?? original.Latin.Kerning,
-            UnderlineColor = patch.UnderlineColor ?? original.Latin.UnderlineColor
+            UnderlineColor = patch.UnderlineColor ?? original.Latin.UnderlineColor,
+            ImplicitShapeUnderlineType = shapeText && (patch.UnderlineType ?? original.Latin.UnderlineType) == "double"
+                && patch.UsesImplicitShapeUnderlineType(original.Latin.ImplicitShapeUnderlineType)
         };
         return new(latin, Profile(original.Asian, patch.Asian), Profile(original.Complex, patch.Complex))
         { Languages = original.Languages?.Overlay(patch.Languages) ?? patch.Languages };

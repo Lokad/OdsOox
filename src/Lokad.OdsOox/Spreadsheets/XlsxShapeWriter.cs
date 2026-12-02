@@ -90,7 +90,7 @@ internal static class XlsxShapeWriter
                 else
                 {
                     foreach (var run in paragraph.Runs)
-                    { await Text(run.Start, run.Length, styles.HeaderFonts(paragraph.Font, run.Font)).ConfigureAwait(false); }
+                    { await Text(run.Start, run.Length, styles.ShapeFonts(paragraph.Font, run.Font)).ConfigureAwait(false); }
                 }
                 await Font("endParaRPr", paragraph.Font.Latin, emptyLanguage ?? paragraph.Font.Languages?.Select(previous).Value,
                     paragraphUnderline, paragraphUnderline).ConfigureAwait(false);
@@ -210,12 +210,13 @@ internal static class XlsxShapeWriter
         }
 
         static string? FixedUnderline(FontSpec font) =>
-            font.Underline == "single" && font.UnderlineColor is { } color and not "auto" ? color : null;
+            (font.Underline == "single" || font.Underline == "double" && !font.ImplicitShapeUnderlineType)
+            && font.UnderlineColor is { } color and not "auto" ? color : null;
 
         void ReportUnderlineLoss()
         {
             if (underlineWarning) { return; }
-            context.Unsupported("Separate shape underline color requires a single underline on editable label text; the native line follows its text color.");
+            context.Unsupported("Separate shape underline color requires a qualified single or double underline on editable label text; the native line follows its text color.");
             underlineWarning = true;
         }
 
