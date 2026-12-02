@@ -358,6 +358,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "DOLLAR" or "FIXED" => CompileDecimalFormat(call),
                         "TEXT" => CompileTextPicture(call),
                         "NUMBERVALUE" => CompileNumberValue(call),
+                        AuthoredLet => CompileAuthoredLet(call, source.AsSpan(position + 1)),
+                        "N" when InAuthoredLet() => CompileAuthoredLetNumber(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
                         "SHEET" or "SHEETS" => CompileSheetFunction(call),
                         "CELL" => CompileCellReference(call),
@@ -492,6 +494,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     var frame = frames[^1];
                     frames[^1] = frame with { Comparison = frame.Comparison == -1 ? tokens.Count : -2 };
                 }
+                if (c is '~' or ':' or '!' && InAuthoredLet()) { return Unsupported(AuthoredLetUnsupported); }
                 var consumer = c is '~' or ':' or '!' ? InnermostMappedCall() : null;
                 if (consumer is { Name: TextJoin })
                 { return Unsupported("TEXTJOIN requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
@@ -735,6 +738,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (!explicitName && sheet is null && position < source.Length && source[position] == '(')
             {
                 var function = identifier.ToUpperInvariant();
+                if (function == AuthoredLet && (tokens.Count != 0 || frames.Count != 1
+                        || namedDefinition || validationScalar || validationRange || InArrayCalculation())
+                    || function != "N" && InAuthoredLet())
+                { return Unsupported(AuthoredLetUnsupported); }
                 if (function != "POWER") { RequireOriginalPowerChoiceLength(); }
                 usesUnicodeTextPositions |= function is "LEN" or "LEFT" or "RIGHT" or "MID" or "REPLACE" or "FIND" or "SEARCH";
                 var aggregate = IsAggregate(function);
@@ -750,7 +757,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
                 var financeIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsScalarFinance(parent.Name)
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
-                var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF" or "OFFSET" or "CELL"
+                var mappedNative = function is AuthoredLet or "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF" or "OFFSET" or "CELL"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
                     or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND" or AuthoredAggregate
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
@@ -839,6 +846,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         ? call?.Arguments ?? [] : null
                 });
                 operand = true;
+                continue;
+            }
+            if (sheet is null && !explicitName && IsAuthoredLetParameter(identifier) && InAuthoredLet())
+            {
+                Add(identifier);
+                operand = false;
                 continue;
             }
             var enclosing = InnermostMappedCall();
@@ -1176,6 +1189,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         scalarCell = IsSingleCell(first.Value, inheritedEnd);
         if (!scalarCell)
         {
+            if (InAuthoredLet()) { return UnsupportedReference(AuthoredLetUnsupported); }
             if (consumer is { FinanceIndex: true, Arguments.Count: 0 }) { consumer.IndexHasArea = true; }
             if (consumer is not null && InFormulaPresenceBranch())
             { return UnsupportedReference("ISFORMULA requires a single-cell reference. Explicit area arguments have no qualified mapping."); }
@@ -1361,7 +1375,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name) && !IsScalarFinance(call.Name)
                 && call.Name is not ("IF" or "AND" or "OR" or "CHOOSE" or "SHEETS" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or "GCD" or "LCM" or "NPV"
-                    or AuthoredAggregate
+                    or AuthoredAggregate or AuthoredLet
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup or SortBy or ChooseRows or ChooseColumns
                     or HStack or VStack or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter or TextSplit)
                 && call.Arguments.Count == (call.Name == "OFFSET" ? 5 : IsDistributionFunction(call.Name) ? DistributionArity(call.Name).Maximum : 4)) { Invalid(); }

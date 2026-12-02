@@ -71,6 +71,12 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUM([$First.$A$1:$Absent.$B$2])", "SUM(#NAME?)")]
     [InlineData("of:=SUM([.A1]~[$_OdsOoxOrdinals.$A1])", "SUM(INDEX(0,2,1))")]
     [InlineData("of:=SUM(([$Absent.$A1])~[.A1])", "SUM(INDEX(0,2,1))")]
+    [InlineData("of:=COM.MICROSOFT.LET(_xlpm.base;N([$Other.$C$3]);_xlpm.base*2)",
+        "_xlfn.LET(_xlpm.base,N('Other'!$C$3),_xlpm.base*2)")]
+    [InlineData("of:=COM.MICROSOFT.LET(_xlpm.net;N([.B2]);_xlpm.tax;_xlpm.net*0.25;_xlpm.net+_xlpm.tax)",
+        "_xlfn.LET(_xlpm.net,N(B2),_xlpm.tax,_xlpm.net*0.25,_xlpm.net+_xlpm.tax)")]
+    [InlineData("of:=COM.MICROSOFT.LET(_xlpm.net;N([.B2]);_xlpm.fee;N([.C2]);42)",
+        "_xlfn.LET(_xlpm.net,N(B2),_xlpm.fee,N(C2),42)")]
     [InlineData("of:=SUM(19;([.C3]~IF([.D2]>0;[.D4];[.E5])~[.C3]);23)",
         "IF(IF(ISLOGICAL(D2),N(D2),D2)>0,IFERROR(SUM(19,N(C3),N(D4),N(C3),23),SUM(19,(C3,D4,C3),23)),IFERROR(SUM(19,N(C3),N(E5),N(C3),23),SUM(19,(C3,E5,C3),23)))")]
     [InlineData("of:=SUM(IF(ISBLANK([.D2]);[.D4];[.E5])~[.C3])",
@@ -1998,6 +2004,11 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("of:=COM.MICROSOFT.LET(_xlpm.net;[.A1];_xlpm.net*2)", "Unsupported formula function: COM.MICROSOFT.LET.")]
+    [InlineData("of:=COM.MICROSOFT.LET(_xlpm.net;N([.A1:.B2]);_xlpm.net)", "Unsupported formula function: COM.MICROSOFT.LET.")]
+    [InlineData("of:=COM.MICROSOFT.LET(_xlpm.net;N([.B2]);_xlpm.net;1;_xlpm.net)", "Unsupported formula function: COM.MICROSOFT.LET.")]
+    [InlineData("of:=COM.MICROSOFT.LET(_xlpm.net;_xlpm.fee*2;_xlpm.fee;N([.B2]);_xlpm.net)", "Unsupported formula function: COM.MICROSOFT.LET.")]
+    [InlineData("of:=COM.MICROSOFT.LET(_xlpm.net;N([.B2]);COM.MICROSOFT.LET(_xlpm.net;N([.C2]);_xlpm.net))", "Unsupported formula function: COM.MICROSOFT.LET.")]
     [InlineData("of:=MYSTERY(1)", "Unsupported formula function: MYSTERY.")]
     [InlineData("of:=IFNA([.A1:.A2];1)", "IFNA arguments require scalar values")]
     [InlineData("of:=ERROR.TYPE([.A1:.A2])", "ERROR.TYPE arguments require scalar values")]

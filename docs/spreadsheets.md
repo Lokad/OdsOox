@@ -501,6 +501,13 @@ Multi-sheet areas and unions require loss permission in `IRR`, `NPV`,
 
 ### Scalar and text functions
 
+A complete authored worksheet `LET` can bind one or two local names to
+`N(cell)` or to numeric literals and arithmetic over earlier bindings.
+At least one binding reads a direct worksheet cell through `N`. The body
+returns a number, a bound value, or arithmetic over the local values.
+Unqualified bindings, nested `LET`, and array contexts require loss
+permission.
+
 #### Text conversion
 
 These parsers use Microsoft 365 regex functions in Excel.
