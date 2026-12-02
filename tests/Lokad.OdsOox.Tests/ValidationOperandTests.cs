@@ -17,7 +17,16 @@ public sealed class ValidationOperandTests
         {
             var s = SpreadsheetPrintTests.S; var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
             Assert.Equal(kind, (string?)rule.Attribute("type"));
-            Assert.Equal("INDEX($A$1:$XFD$1048576,ROW(A1),COLUMN(A1))", ValidationTestFormula.Body(rule.Element(s + "formula1")?.Value ?? ""));
+            var formula = Assert.Single(rule.Elements(s + "formula1")).Value;
+            if (kind == "time")
+            {
+                Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+                Assert.Equal("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),1,INDEX($A$1:$XFD$1048576,ROW(),COLUMN()))", formula);
+            }
+            else
+            {
+                Assert.Equal("INDEX($A$1:$XFD$1048576,ROW(A1),COLUMN(A1))", ValidationTestFormula.Body(formula));
+            }
             Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
         });
     }
