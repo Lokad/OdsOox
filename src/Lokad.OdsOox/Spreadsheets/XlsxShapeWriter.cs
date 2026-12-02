@@ -230,7 +230,8 @@ internal static class XlsxShapeWriter
             if (font.Kerning is { } kerning) { await Attr("kern", kerning ? "100" : "400000").ConfigureAwait(false); }
             await Number("sz", (long)Math.Round(font.Size * 100, MidpointRounding.AwayFromZero)).ConfigureAwait(false);
             await Attr("b", font.Bold ? "1" : "0").ConfigureAwait(false); await Attr("i", font.Italic ? "1" : "0").ConfigureAwait(false);
-            await Attr("u", font.Underline switch { "none" => "none", "double" => "dbl", _ => "sng" }).ConfigureAwait(false);
+            await Attr("u", font.Underline switch
+            { "none" => "none", "double" => "dbl", _ => font.BoldShapeUnderline ? "heavy" : "sng" }).ConfigureAwait(false);
             await Attr("strike", font.Strike ? "sngStrike" : "noStrike").ConfigureAwait(false);
             await DrawingShapeWriter.WriteSolidAsync(writer, font.Color ?? "000000", 100000).ConfigureAwait(false);
             if (underline is not null)

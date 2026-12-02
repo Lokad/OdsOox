@@ -6,11 +6,14 @@ internal enum OdfLineWidth { Auto, Bold, Other }
 
 internal static class OdfTextDecoration
 {
-    public static void ReadSpreadsheetUnderlineWidth(XmlPart xml, ConversionContext context)
+    public static bool ReadSpreadsheetUnderlineWidth(XmlPart xml, bool shapeBold, ConversionContext context)
     {
         var value = xml.Reader.Value.AsSpan().Trim(" \t\r\n");
-        if (ReadWidth(value, "underline", context) != OdfLineWidth.Auto)
+        var width = ReadWidth(value, "underline", context);
+        if (shapeBold && width == OdfLineWidth.Bold) { return true; }
+        if (width != OdfLineWidth.Auto)
         { xml.Unsupported("Explicit underline thickness has no preservation mapping; the native line keeps automatic sizing."); }
+        return false;
     }
 
     public static OdfLinePattern ReadPattern(ReadOnlySpan<char> token, string decoration, ConversionContext context)

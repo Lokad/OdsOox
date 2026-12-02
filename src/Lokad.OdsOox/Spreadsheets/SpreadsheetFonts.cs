@@ -2,6 +2,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
 {
+    public bool BoldShapeUnderline { get; init; }
     public FontFamilyKind? Family { get; init; }
     public bool? AutomaticColor { get; init; }
     public bool? Kerning { get; init; }
@@ -35,6 +36,7 @@ internal sealed record FontProfile
 
 internal sealed record FontPatch
 {
+    public bool BoldShapeUnderline { get; init; }
     public static FontPatch Empty { get; } = new();
     public FontProfile Latin { get; init; } = FontProfile.Empty;
     public FontProfile Asian { get; init; } = FontProfile.Empty;
@@ -80,6 +82,7 @@ internal sealed record FontPatch
         Latin = Latin.Overlay(child.Latin), Asian = Asian.Overlay(child.Asian), Complex = Complex.Overlay(child.Complex),
         UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
         UnderlineColor = child.UnderlineColor ?? UnderlineColor,
+        BoldShapeUnderline = child.BoldShapeUnderline,
         ImplicitShapeUnderlineType = (child.UnderlineType ?? UnderlineType) == "double" && child.UsesImplicitShapeUnderlineType(ImplicitShapeUnderlineType),
         SingleShapeUnderline = child.SingleShapeUnderline || child.UnderlineStyle is null && child.UnderlineType is null && SingleShapeUnderline,
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,

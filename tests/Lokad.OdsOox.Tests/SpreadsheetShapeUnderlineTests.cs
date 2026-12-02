@@ -95,6 +95,63 @@ public sealed class SpreadsheetShapeUnderlineTests
     }
 
     [Theory]
+    [InlineData("#33CC44", "33CC44")]
+    [InlineData("font-color", "follow")]
+    public async Task DirectBoldSpanKeepsItsOwnLineWeightAndColorSelector(string selector, string fill)
+    {
+        using var source = Package(Styles, ThreeRuns, "", BoldSpan(selector));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var properties = Drawing(package).Descendants(A + "rPr").ToArray();
+        Assert.Equal([("sng", "CC2222"), ("heavy", fill), ("sng", "CC2222")],
+            properties.Select(node => ((string?)node.Attribute("u"), Fill(node))));
+        Assert.All(properties, node => Assert.Equal("0", (string?)node.Attribute("b")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BoldSpanInAnotherStoryKeepsTheOriginalWidthDiagnostic(bool note)
+    {
+        const string span = """<text:p><text:span text:style-name="Untyped">Separate story</text:span></text:p>""";
+        var cell = note
+            ? "<table:table-cell><office:annotation>" + span + "</office:annotation></table:table-cell>"
+            : """<table:table-cell office:value-type="string">""" + span + "</table:table-cell>";
+        using var source = Package(Styles, ThreeRuns, cell, BoldSpan("font-color"));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        var first = Assert.Single(strict.Diagnostics);
+        Assert.StartsWith("Explicit underline thickness has no preservation mapping", first.Message);
+        Assert.Equal("content.xml", first.Part);
+        Assert.Null(first.Sheet);
+        Assert.Equal(0, budget.Current);
+        source.Position = 0;
+        output.SetLength(0);
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(first.Message, Assert.Single(lossy.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.All(Drawing(package).Descendants(A + "rPr"), node => Assert.Equal("sng", (string?)node.Attribute("u")));
+        Assert.Contains("Separate story", note ? SpreadsheetCommentTests.Notes(package).Root!.Value : SpreadsheetPrintTests.Sheet(package).Value);
+    }
+
+    private static string BoldSpan(string selector) => $"""
+        <office:automatic-styles>
+          <style:style style:name="Untyped" style:family="text">
+            <style:text-properties style:text-underline-style="solid" style:text-underline-width="bold" style:text-underline-color="{selector}"/>
+          </style:style>
+        </office:automatic-styles>
+        """;
+
+    [Theory]
     [InlineData(true, "#4422CC", "4422CC")]
     [InlineData(false, "#4422CC", "4422CC")]
     [InlineData(false, "font-color", null)]

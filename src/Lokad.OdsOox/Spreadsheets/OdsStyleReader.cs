@@ -88,6 +88,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         var activeRasterColor = false;
         var deferWatermark = context.AllowsLossy && scope == StyleScope.ContentAutomatic && !isDefault && parent is null;
         var localTabStyle = scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Paragraph ? name : null;
+        var shapeBold = scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Text
+            && styles.ShapeUnderlines.IsDirectShapeSpan(name);
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -117,7 +119,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     }
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
                     var next = ReadProperties(xml, property, document, family.Value, isDefault,
-                        localTabStyle, deferWatermark, ref watermarkSource, ref activeRasterColor);
+                        localTabStyle, shapeBold, deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -152,7 +154,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     }
 
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
-        string? localTabStyle, bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
+        string? localTabStyle, bool shapeBold, bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
     {
         var patch = new StylePatch();
         var automatic = property == "text-properties" ? xml.Reader.GetAttribute("use-window-font-color", Style) : null;
@@ -198,7 +200,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     {
                         font = font with { UnderlineType = Enum(value, "single", "double", "none") };
                     }
-                    else if (ns == Style && name == "text-underline-width") { OdfTextDecoration.ReadSpreadsheetUnderlineWidth(xml, context); }
+                    else if (ns == Style && name == "text-underline-width")
+                    {
+                        if (OdfTextDecoration.ReadSpreadsheetUnderlineWidth(xml, shapeBold, context))
+                        { font = font with { BoldShapeUnderline = true }; }
+                    }
                     else if (ns == Style && name == "text-underline-color")
                     {
                         var underlineColor = OdfTextDecoration.ReadColor(value.AsSpan().Trim(" \t\r\n"), "underline", context);
