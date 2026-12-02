@@ -82,7 +82,10 @@ Formatting preserves stored numbers.
 
 Native pictures support digit padding and grouping, optional decimals, scientific notation,
 quoted literals, Gregorian fields and localized names, clock and elapsed fields, AM/PM,
-percentage scaling and text placeholders. Explicit decimal pictures scale by powers of
+percentage scaling and text placeholders. A worksheet picture with an explicit field supports
+one spacing `number:fill-character` in a single UTF-16 code unit. The native repeat responds to
+column width. Chart fills, extra fill fields and fills with General require loss permission.
+Explicit decimal pictures scale by powers of
 1,000. The maximum base-10 divisor exponent is 128 plus decimal slots, plus two for
 percentages. Other display factors require loss permission. Engineering exponents at
 intervals 2–30 preserve mantissa padding, including zero. Grouped mantissa padding wider

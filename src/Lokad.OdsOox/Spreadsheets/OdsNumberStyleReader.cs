@@ -56,6 +56,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var numericFields = 0;
         (int Index, int Decimals, int Exponent)? displayScale = null;
         (int Index, string Code)? scientificZero = null;
+        (int Index, char Character)? fill = null;
         var omittedFields = false;
         var buddhistField = false;
         var buddhistYear = false;
@@ -90,6 +91,21 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             Literal(text[start..index]); Add("%", '\0'); percent = true; start = index + 1;
                         }
                         Literal(text[start..]);
+                    }
+                    else if (element == "fill-character")
+                    {
+                        xml.CheckAttributes();
+                        var text = await ReadTextAsync(xml).ConfigureAwait(false);
+                        if (chart || fill is not null || text.Length != 1 || char.GetUnicodeCategory(text[0]) is
+                            UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate or UnicodeCategory.LineSeparator
+                            or UnicodeCategory.ParagraphSeparator or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
+                        {
+                            context.Unsupported("A number-format fill requires one spacing character in a worksheet picture. This fill is omitted.");
+                            omittedFields = true;
+                            continue;
+                        }
+                        fill = (tokens.Count, text[0]);
+                        tokens.Add(("", '\0'));
                     }
                     else if (element is "number" or "scientific-number" or "fraction")
                     {
@@ -253,6 +269,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a number-format field."); }
             }
+        }
+        if (fill is { } repeat)
+        {
+            if ((numericFields == 0 && tokens.All(t => t.Field == '\0')) || tokens.Any(t => t.Code == "General"))
+            {
+                context.Unsupported("A number-format fill requires an explicit native field. This fill is omitted.");
+                omittedFields = true;
+            }
+            else { tokens[repeat.Index] = ("*" + repeat.Character, '\0'); }
         }
         if (displayScale is { } scale)
         {
