@@ -170,6 +170,49 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(hasWall, plot.Element(C + "spPr") is not null);
     }
 
+    [Theory]
+    [InlineData("pie", "pieChart", null)]
+    [InlineData("ring", "doughnutChart", "50")]
+    public async Task ClockwiseCircularChartsKeepOneEditableLiteralSeries(string mutation, string nativePlot, string? holeSize)
+    {
+        using var source = await LocalChartAsync("Planned", "72.125", mutation);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + nativePlot));
+        var series = Assert.Single(plot.Elements(C + "ser"));
+        Assert.Equal("Planned", series.Element(C + "tx")?.Element(C + "v")?.Value);
+        Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(series, "strLit"));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series, "numLit"));
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Equal(holeSize, (string?)plot.Element(C + "holeSize")?.Attribute("val"));
+    }
+
+    [Theory]
+    [InlineData("pie-counterclockwise")]
+    [InlineData("pie-implicit-direction")]
+    [InlineData("ring-two-series")]
+    public async Task UnqualifiedCircularDirectionOrSeriesCountOmitsTheChart(string mutation)
+    {
+        using var source = await LocalChartAsync("Planned", "72", mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("one clockwise series", Assert.Single(diagnostics.Diagnostics).Message);
+        diagnostics.Diagnostics.Clear();
+        output.SetLength(0);
+        source.Position = 0;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("one clockwise series", Assert.Single(diagnostics.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+    }
+
     private static IEnumerable<string> Points(XElement series, string kind)
         => Assert.Single(series.Descendants(C + kind)).Elements(C + "pt").Select(p => p.Element(C + "v")?.Value ?? "");
 
@@ -248,6 +291,26 @@ public sealed class SpreadsheetChartLocalDataTests
                 new XElement(Table + "table-header-rows",
                     Row(new XElement(Table + "table-cell", new XElement(Text + "p")), String(name), String("Actual"))),
                 rows));
+            var pie = mutation.StartsWith("pie", StringComparison.Ordinal);
+            if (pie || mutation.StartsWith("ring", StringComparison.Ordinal))
+            {
+                chart.SetAttributeValue(OdfChart + "class", pie ? "chart:circle" : "chart:ring");
+                var axis = Assert.Single(chart.Descendants(OdfChart + "axis"), node => (string?)node.Attribute(OdfChart + "dimension") == "y");
+                axis.Elements(OdfChart + "grid").Remove();
+                if (mutation != "pie-implicit-direction")
+                {
+                    SpreadsheetChartTests.StyleProperties(document, axis, "CircularDirection").SetAttributeValue(OdfChart + "reverse-direction",
+                        mutation == "pie-counterclockwise" ? "false" : "true");
+                }
+                if (mutation != "ring-two-series")
+                {
+                    series[1].Remove();
+                    var localTable = Assert.Single(chart.Elements(Table + "table"));
+                    localTable.Descendants(Table + "table-column").Last().Attribute(Table + "number-columns-repeated")?.Remove();
+                    foreach (var row in localTable.Descendants(Table + "table-row"))
+                    { row.Elements(Table + "table-cell").Last().Remove(); }
+                }
+            }
             SpreadsheetChartTests.Write(zip, Part, document);
 
             static XElement Row(params XElement[] cells) => new(Table + "table-row", cells);

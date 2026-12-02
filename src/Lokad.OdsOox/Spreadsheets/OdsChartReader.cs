@@ -753,7 +753,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var chartSpace = rootStyleName is not null && styles is not null && styles.TryGetValue(rootStyleName, out var rootStyle)
             && rootStyle.IsOutlineOnly ? rootStyle : null;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || link is not (null or ".." or ".")
-            || chartLocal && (!embedded || kind != SpreadsheetChartKind.Bar || rootStyleName is not null && chartSpace is null
+            || chartLocal && (!embedded || kind is not (SpreadsheetChartKind.Bar or SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut)
+                || rootStyleName is not null && chartSpace is null
                 || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"),
                     (Xlink, "type"), (Chart, "style-name")) is not null)
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
@@ -786,6 +787,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var area = kind == SpreadsheetChartKind.Area;
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
+        var clockwiseCircularSlices = false;
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = link == "..";
         var localTable = false;
@@ -855,7 +857,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }
                 }
                 xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
-                admitWall = chartLocal && !horizontalBars && grouping == ChartGrouping.Standard
+                admitWall = chartLocal && bars && !horizontalBars && grouping == ChartGrouping.Standard
                     && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
@@ -898,11 +900,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         if (chartLocal)
         {
             if (localData is null || !plot || !valid || horizontalBars || grouping != ChartGrouping.Standard
+                || circular && (!clockwiseCircularSlices || series.Count != 1)
                 || lineSeriesStart.HasValue || secondaryXAxis is not null || secondaryYAxis is not null
                 || title?.Source is not null || xAxis?.Title?.Source is not null || yAxis?.Title?.Source is not null
                 || yAxis?.Style?.LinkNumberFormat == true || !MatchesLocalData(localData, categories, series))
             {
-                context.Unsupported("A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
+                context.Unsupported(circular
+                    ? "A chart-local pie or doughnut requires one clockwise series with complete typed local categories, label and values. The chart is omitted."
+                    : "A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
         }
@@ -1482,7 +1487,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (circular)
                 {
                     if (isX) { axis.Reversed = doughnut && style?.Reversed == true; }
-                    else if (style?.Reversed != true)
+                    else { clockwiseCircularSlices = style?.Reversed == true; }
+                    if (!isX && !clockwiseCircularSlices && !chartLocal)
                     {
                         xml.Unsupported(style?.Reversed == false
                             ? "Counterclockwise circular slices have no native live mapping. Clockwise order is used."
