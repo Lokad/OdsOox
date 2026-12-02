@@ -149,6 +149,11 @@ to 30 digits. Numerator and denominator alignment, integer padding and grouping 
 independent. Missing `min-integer-digits` selects an improper fraction. Explicit zero keeps
 an optional whole part. Fraction fallbacks require loss permission.
 
+The same en-US sign-section rule supports `# ??/??`, `??/??` and `# ?/16` when both
+branches use the same picture. The fixed picture uses standard fraction attributes.
+With Calc's maximum numerator width extension on a fixed fraction, lossy conversion keeps
+the single-section fallback.
+
 Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or
 999 with explicit minima. An explicit maximum numerator width must equal its minimum.
 Extended zero-filled denominators require loss permission.

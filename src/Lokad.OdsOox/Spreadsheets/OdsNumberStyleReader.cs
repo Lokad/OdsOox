@@ -150,7 +150,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         if (element == "fraction")
                         {
-                            Add(ReadFraction(xml), '\0');
+                            var fraction = ReadFraction(xml);
+                            if (signProfile && kind == NumberFormatKind.Number && fraction is ("# ??/??" or "??/??" or "# ?/16"))
+                            { signMask = fraction; }
+                            Add(fraction, '\0');
                             await EmptyAsync(xml).ConfigureAwait(false);
                             continue;
                         }

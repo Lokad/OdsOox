@@ -74,16 +74,39 @@ public sealed class SpreadsheetNumberFormatTests
         });
     }
 
+    private const string DecimalSignField = "<number:number number:decimal-places=\"2\"/>";
+    private const string MixedFractionSignField = """
+        <number:fraction number:min-integer-digits="0" number:min-numerator-digits="2" number:min-denominator-digits="2"
+            number:max-denominator-value="99" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
+            loext:max-numerator-digits="2"/>
+        """;
+    private const string ImproperFractionSignField = """
+        <number:fraction number:min-numerator-digits="2" number:min-denominator-digits="2" number:max-denominator-value="99"/>
+        """;
+    private const string FixedFractionSignField = """
+        <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="16"/>
+        """;
+
     [Theory]
     [InlineData("number", "", "", true, "[$-409]0.00;[RED]\\(0.00\\)")]
     [InlineData("number", "", "", false, "[$-409]0.00;\\(0.00\\)")]
     [InlineData("currency", "<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol>", "", true,
         "[$$-409]0.00;[RED]\\([$$-409]0.00\\)")]
     [InlineData("percentage", "", "<number:text>%</number:text>", true, "[$-409]0.00%;[RED]\\(0.00%\\)")]
-    public async Task NonnegativeMapKeepsEditableSignSectionsAndIndependentCellFont(string family, string prefix, string suffix,
+    public Task NonnegativeMapKeepsEditableSignSectionsAndIndependentCellFont(string family, string prefix, string suffix,
+        bool red, string expected) => AssertEditableSignSections(family, prefix, DecimalSignField, suffix, red, expected);
+
+    [Theory]
+    [InlineData(MixedFractionSignField, true, "[$-409]# ??/??;[RED]\\(# ??/??\\)")]
+    [InlineData(MixedFractionSignField, false, "[$-409]# ??/??;\\(# ??/??\\)")]
+    [InlineData(ImproperFractionSignField, true, "[$-409]??/??;[RED]\\(??/??\\)")]
+    [InlineData(FixedFractionSignField, true, "[$-409]# ?/16;[RED]\\(# ?/16\\)")]
+    public Task NonnegativeMapKeepsEditableFractionSignSections(string field, bool red, string expected) =>
+        AssertEditableSignSections("number", "", field, "", red, expected);
+
+    private static async Task AssertEditableSignSections(string family, string prefix, string field, string suffix,
         bool red, string expected)
     {
-        const string field = "<number:number number:decimal-places=\"2\"/>";
         var color = red ? "<style:text-properties fo:color=\"#FF0000\"/>" : "";
         var named = $"""
             <office:styles>
@@ -166,6 +189,32 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(lossy, ZipArchiveMode.Read);
         Assert.Equal("[$-409]\"(\"0.00\")\"", Code(zip, Cell(zip)));
+    }
+
+    [Fact]
+    public async Task MatchingFractionSignMapsRequireTheSameFractionPicture()
+    {
+        using var source = SpreadsheetStyleTests.Package("", $$"""
+            <office:automatic-styles>
+              <number:number-style style:name="Negative" number:language="en" number:country="US">
+                <number:text>(</number:text>{{MixedFractionSignField}}<number:text>)</number:text>
+                <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
+              </number:number-style>
+              <number:number-style style:name="Nonnegative" number:language="en" number:country="US">
+                {{ImproperFractionSignField}}
+              </number:number-style>
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Negative"/>
+            </office:automatic-styles>
+            """, Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1.25"/>"""));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal("Conditional, colored or extended number-format properties are not implemented.", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal("[$-409]\"(\"# ??/??\")\"", Code(zip, Cell(zip)));
     }
 
     [Fact]
