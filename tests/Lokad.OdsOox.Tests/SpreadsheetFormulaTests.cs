@@ -73,6 +73,16 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUM(([$Absent.$A1])~[.A1])", "SUM(INDEX(0,2,1))")]
     [InlineData("of:=SUM(19;([.C3]~IF([.D2]>0;[.D4];[.E5])~[.C3]);23)",
         "IF(IF(ISLOGICAL(D2),N(D2),D2)>0,IFERROR(SUM(19,N(C3),N(D4),N(C3),23),SUM(19,(C3,D4,C3),23)),IFERROR(SUM(19,N(C3),N(E5),N(C3),23),SUM(19,(C3,E5,C3),23)))")]
+    [InlineData("of:=SUM(IF(ISBLANK([.D2]);[.D4];[.E5])~[.C3])",
+        "IF(ISBLANK(D2),IFERROR(SUM(N(D4),N(C3)),SUM((D4,C3))),IFERROR(SUM(N(E5),N(C3)),SUM((E5,C3))))")]
+    [InlineData("of:=SUM([.C3]~IF(ISTEXT([.D2]);[.D4];[.E5]))",
+        "IF(ISTEXT(D2),IFERROR(SUM(N(C3),N(D4)),SUM((C3,D4))),IFERROR(SUM(N(C3),N(E5)),SUM((C3,E5))))")]
+    [InlineData("of:=SUM(IF(ISERROR([.D2]);[.D4];[.E5])~[.C3])",
+        "IF(ISERROR(D2),IFERROR(SUM(N(D4),N(C3)),SUM((D4,C3))),IFERROR(SUM(N(E5),N(C3)),SUM((E5,C3))))")]
+    [InlineData("of:=SUM(IF(ISNA([.D2]);[.D4];[.E5])~[.C3])",
+        "IF(ISNA(D2),IFERROR(SUM(N(D4),N(C3)),SUM((D4,C3))),IFERROR(SUM(N(E5),N(C3)),SUM((E5,C3))))")]
+    [InlineData("of:=SUM(IF(ISNUMBER([.D2]);[.D4];[.E5])~[.C3])", "SUM((IF(ISNUMBER(D2),D4,E5),C3))")]
+    [InlineData("of:=SUM(IF(ISBLANK([.D2]+0);[.D4];[.E5])~[.C3])", "SUM((IF(ISBLANK(D2+0),D4,E5),C3))")]
     [InlineData("of:=SUM(IF([.D2];[.D4];[.E5])~[.C3])", "SUM((IF(D2,D4,E5),C3))")]
     [InlineData("of:=SUM(IF(TRUE();[.D4];[.E5])~[.C3];[.D2])", "SUM((IF(TRUE(),D4,E5),C3),D2)")]
     [InlineData("of:=SUM(IF(TRUE();[.D4];[.E5])~[.C3];)", "SUM((IF(TRUE(),D4,E5),C3),)")]

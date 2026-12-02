@@ -667,7 +667,9 @@ reference. A selected absent sheet operand in a union gives a catchable
 error. Scalar `SUM` lowers a reference union with one `IF` that selects between
 two live single cells or between a live and an absent cell. It supports
 compiled scalar comparisons, `TRUE()`, `FALSE()` and `NA()` as conditions.
-The union counts live logicals numerically and preserves reference order and
+For a choice between two live cells, `ISBLANK`, `ISTEXT`, `ISERROR` and
+`ISNA` can test one live worksheet cell. The union counts live logicals
+numerically and preserves reference order and
 repeats. It can use parentheses or sit alongside numeric literals. A bare
 cell condition in a live/absent union requires loss permission for
 editor-dependent text coercion.

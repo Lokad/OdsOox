@@ -22,10 +22,18 @@ internal sealed partial class OpenFormula
     {
         if (!frame.Function || tokens[frame.Opening].Text != "IF("
             || (frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments) is not [var condition, var whenTrue, var whenFalse]
-            || !IsQualifiedReferenceChoiceCondition(condition) || !IsLiveAuthoredCell(whenTrue) || !IsLiveAuthoredCell(whenFalse))
+            || !IsQualifiedLiveSumCondition(condition) || !IsLiveAuthoredCell(whenTrue) || !IsLiveAuthoredCell(whenFalse))
         { return null; }
 
         return new(tokens.Count + 1, TokenText(condition), Argument(whenTrue), Argument(whenFalse));
+    }
+
+    private bool IsQualifiedLiveSumCondition((int Start, int End) argument)
+    {
+        if (IsQualifiedReferenceChoiceCondition(argument)) { return true; }
+        var (start, end) = Unwrap(argument);
+        return end >= start + 3 && tokens[start].Text is ("ISBLANK(" or "ISTEXT(" or "ISERROR(" or "ISNA(")
+            && tokens[end - 1].Text == ")" && IsLiveAuthoredCell((start + 1, end - 1));
     }
 
     private bool TryDeferConditionalSumUnion(ref Frame frame, int start, ReadOnlySpan<char> remaining, bool containsAbsence)
