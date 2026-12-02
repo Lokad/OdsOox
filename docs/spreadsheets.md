@@ -242,52 +242,49 @@ needs loss permission.
 
 ### Protection
 
-By default, protected sheets retain the editing restrictions and permit selection of
-locked and unlocked cells. Cell styles preserve locked/unlocked and hidden/visible formulas,
-including inheritance, resets, row/column defaults and blank cells. These flags take effect when
-the sheet is protected; formula results remain visible.
-Supported conditional style maps preserve both protection flags, including resets against inherited
-cell/row/column bases. The fixed cell format remains the fallback when no condition matches.
+Sheet protection controls editing in the unencrypted XLSX output. Protected sheets allow selection
+of locked and unlocked cells by default. Cell styles retain edit locks and formula visibility across
+inheritance, resets, row and column defaults, and blank cells. Both flags apply under sheet protection.
+Formula results stay visible. Supported conditional styles keep both flags and their resets. The
+fixed style applies when no condition matches.
 
-Calc's `loext:table-protection` preserves permissions to select locked/unlocked cells, insert or
-delete rows/columns, and use filters or pivot tables. Values are `true`/`false`, with XML whitespace
-permitted. Omitted options in a present element deny the operation; an absent element permits
-selection. Historical `table`/`officeooo` aliases are accepted for the element and selection options.
-Stored options on unprotected sheets remain inactive. Preserving a permission does not add support
-for the content it governs, such as pivot tables.
+Calc's `loext:table-protection` retains separate locked/unlocked selection options and permissions
+for row and column insertion and deletion, filters and pivot tables. Values are `true`/`false`
+with XML whitespace allowed. A present element denies omitted options. An absent element permits
+selection. Historical `table`/`officeooo`
+element and selection aliases are accepted. Options stay dormant on unprotected sheets. Pivot
+permissions apply independently of pivot table support.
 
 Two-byte base64 keys with `table:protection-key-digest-algorithm` set to
-`http://docs.oasis-open.org/office/ns/table/legacy-hash-excel` map directly to the XLSX legacy
-verifier, including zero and stored verifiers on unprotected sheets. No password is recovered.
-Other algorithms (including ODF's default SHA-1), second digests and incompatible key shapes
-require loss permission; the warning states that the password requirement is omitted.
+`http://docs.oasis-open.org/office/ns/table/legacy-hash-excel` copy to the XLSX legacy verifier
+without password recovery. Zero and verifiers on unprotected sheets also survive. Other
+algorithms, including default SHA-1, second digests and incompatible keys require a warning and
+loss permission to drop the password requirement.
 
-An explicit cell `table:protected="false"` leaves style protection intact. `true` requests an
-independent edit restriction with no qualified native mapping; loss permission reports its omission.
-Malformed flags fail under either policy. Whole-cell hiding also requires loss permission: the cell
-stays locked with its formula hidden, but displayed content remains visible. A fixed hidden number
-format cannot reproduce content reappearing on unprotect. Protection is an editing policy, not encryption.
+Cell `table:protected="false"` keeps style protection. `true` requires loss permission to omit
+the independent lock. Malformed flags fail. Whole-cell hiding needs loss permission and keeps
+the cell locked and the formula hidden. Displayed content stays visible. A hidden number format
+would keep it hidden after unprotection.
 
 ### Conditional styles
 
-Ordered table-cell maps support six numeric relational comparisons and between/not-between with
-literal XML decimals. Exact operand spelling/order survives. Targets are common named cell styles
-with inherited properties and declaring-part number formats. Differential formats retain font effect
-resets, RGB/automatic text color, RGB fill, supported borders, non-temporal pictures and cell protection; unspecified
-values inherit the base.
+Ordered table-cell maps keep six numeric relational comparisons and between/not-between with
+literal XML decimals, retaining operand spelling and order. Targets are common named cell styles
+with inherited properties and declaring-part number formats. Differential formats keep font
+effect resets, RGB or automatic text color, RGB fill, supported borders, non-temporal pictures
+and cell protection. Omitted values inherit the combined cell, row and column base.
 
-Conditional font effects must agree across scripts; incompatible overrides require diagnosed
-Latin-effect fallback. Font face/size, alignment, thick/double outer-border changes and temporal picture changes require loss
-permission; lossy mode retains supported formatting on the complete predicate. Checks use the
-combined cell/row/column base. Cell maps mask row then column maps, even if no explicit predicate
-matches. Sparse/blank bindings use compact rectangles without manufactured values.
-Conditional diagonals retain a complete direction/paint group resolved against that base;
-later base-format edits do not rebind inherited diagonal values. Pinned Calc renders the qualified
-native rules. Excel PDF export can retain fixed diagonals despite correct `DisplayFormat` policies.
+Incompatible script effects fall back to Latin with loss permission. Font face and size, alignment,
+thick or double outer borders and temporal picture changes also need loss permission. The complete
+predicate and supported effects survive. Cell maps mask row then column maps even without a match.
+Sparse and blank bindings use compact rectangles without adding values. Conditional diagonal
+directions and paint resolve together against the saved base. Later base edits leave those
+diagonals fixed. Pinned Calc renders the qualified rules. Excel PDF export can show fixed diagonals
+despite correct `DisplayFormat` results.
 
-String/formula predicates, nested conditional targets, other style families, data bars, color scales
-and icon sets are unsupported. An unsupported predicate omits the complete ordered mapping with
-warnings. Fixed styling/data survives. Later editor style assignment does not rebuild ODF map bindings.
+Unsupported predicates omit the full ordered mapping with warnings. Fixed style and data survive.
+Unsupported cases include string or formula predicates, nested targets, other style families,
+data bars, color scales and icon sets. Editor style assignment leaves saved ODF map bindings fixed.
 
 ## Formulas and names
 
