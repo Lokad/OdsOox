@@ -188,14 +188,17 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             { First: LocalValidationOperand { TemporalOwner: { } owner } local, Second: null }
             && owner.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
+        var groupedTime = automaticCalculation && condition.GroupedTimeOrigin is not null
+            ? definitions.GroupedTimeBounds(condition, range, sheet, blankBound) : null;
         var operandCaller = callerRelativeTimeBound ? null : cell;
-        var destination = callerRelativeTimeBound || temporal is not null ? SpreadsheetValidations.CurrentValidationCell : cell;
+        var destination = callerRelativeTimeBound || temporal is not null || groupedTime is not null
+            ? SpreadsheetValidations.CurrentValidationCell : cell;
         var absoluteTemporalComparison = singleCell && condition is
         {
             Type: "date" or "time", Second: null,
             First: LocalValidationOperand { Offset: { FixedRow: true, FixedColumn: true } }
         };
-        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || absoluteTemporalComparison || temporal is not null
+        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || absoluteTemporalComparison || temporal is not null || groupedTime is not null
             || !explicitBlank && type != "custom");
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);
@@ -218,7 +221,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!extended) { await Attribute("sqref", address).ConfigureAwait(false); }
         var formula = extended ? binding.SourceFormula ?? ExtendedFormula(condition)
             : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
-            : condition.First is { } first ? temporal ?? binding.SourceFormula ?? definitions.OperandFormula(first, operandCaller, sheet, range)
+            : condition.First is { } first ? groupedTime?.Lower ?? temporal ?? binding.SourceFormula ?? definitions.OperandFormula(first, operandCaller, sheet, range)
             : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
         if (formula is not null)
         {
@@ -234,7 +237,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!dateInterval && condition.Second is { } second)
         {
             await writer.WriteStartElementAsync(null, "formula2", Main).ConfigureAwait(false);
-            var upper = definitions.OperandFormula(second, operandCaller, sheet, range);
+            var upper = groupedTime?.Upper ?? definitions.OperandFormula(second, operandCaller, sheet, range);
             if (explicitBlank && rule.AllowEmpty) { upper = "IF(ISBLANK(" + destination + ")," + blankBound + "," + upper + ")"; }
             await XlsxWriter.WriteTextAsync(writer, upper).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);

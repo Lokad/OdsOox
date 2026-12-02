@@ -191,10 +191,11 @@ internal sealed partial class SpreadsheetValidations
         return IsLocalValidationCell(argument) && argument.IndexOf('$') < 0;
     }
 
-    private OpenFormula.LocalValidationOffset? ReadLocalValidationCell(ReadOnlySpan<char> value, string? basis, out string? sheet)
+    private OpenFormula.LocalValidationOffset? ReadLocalValidationCell(ReadOnlySpan<char> value, string? basis,
+        out OpenFormula.LocalValidationBase? origin)
     {
         Bound(value.Length, 8192, "A validation source reference exceeds the native formula bound.");
-        return formulas.ReadLocalValidationOffset(value[1..^1].ToString(), basis, out sheet);
+        return formulas.ReadLocalValidationOffset(value[1..^1].ToString(), basis, out origin);
     }
 
     private void CompilePendingExpression(ReferencedValidationSource reference, string source, string basis)
@@ -454,6 +455,7 @@ internal sealed partial class SpreadsheetValidations
 
     public IEnumerable<DefinedFormula> NameDefinitions(SheetNames workbook)
     {
+        foreach (var definition in TemporalAddressNames()) { yield return definition; }
         foreach (var list in lists)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -774,13 +776,15 @@ internal sealed partial class OpenFormula
         var valid = ReadValidationBase(source, out var parsed); sheet = parsed?.Sheet; return valid;
     }
 
-    public LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis, out string? baseSheet)
+    internal readonly record struct LocalValidationBase(string Sheet, int Row, int Column);
+
+    public LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis, out LocalValidationBase? origin)
     {
-        baseSheet = null;
-        if (!ReadValidationBase(basis, out var origin) || Endpoint(source) is not { } endpoint) { return null; }
-        baseSheet = origin?.Sheet;
+        origin = null;
+        if (!ReadValidationBase(basis, out var parsed) || Endpoint(source) is not { } endpoint) { return null; }
+        if (parsed is { Sheet: { } sheet } location) { origin = new(sheet, location.Row, location.Column); }
         if (endpoint.Shape != 0) { return UnsupportedOffset(); }
-        return ValidationOffset(endpoint, origin);
+        return ValidationOffset(endpoint, parsed);
 
         LocalValidationOffset? UnsupportedOffset()
         { context.Unsupported("A local validation operand must identify one cell."); return null; }

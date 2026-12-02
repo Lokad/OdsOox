@@ -118,11 +118,12 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
         return compiler.Translate(source, OpenFormula.Namespace, 0, false, null, authoredArray: false)?.Expression;
     }
 
-    public OpenFormula.LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis, out string? sheet)
+    public OpenFormula.LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis,
+        out OpenFormula.LocalValidationBase? origin)
     {
         Admit();
-        var offset = compiler.ReadLocalValidationOffset(source, basis, out sheet);
-        if (sheet is not null) { RequireBase(sheet); }
+        var offset = compiler.ReadLocalValidationOffset(source, basis, out origin);
+        if (origin is { } location) { RequireBase(location.Sheet); }
         return offset;
     }
 

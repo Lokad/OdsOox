@@ -11,7 +11,10 @@ internal sealed record ReferencedValidationOperand(ValidationSource Source) : Va
 {
     public ValidationSource ResolvedSource => Source is ReferencedValidationSource { SharedOffsetSource: { } shared } ? shared : Source;
 }
-internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second);
+internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second)
+{
+    public OpenFormula.LocalValidationBase? GroupedTimeOrigin { get; init; }
+}
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList);
 
@@ -139,6 +142,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             expression = expression[3..].TrimStart();
         }
         var stem = type == "textLength" ? "cell-content-text-length" : "cell-content";
+        OpenFormula.LocalValidationBase? localOrigin = null;
         string op;
         ReadOnlySpan<char> first;
         ReadOnlySpan<char> second = [];
@@ -165,7 +169,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
         var lower = Operand(first); if (lower is null) { return null; }
         var upper = Operand(second); if (upper is null) { return null; }
-        return new(type, op, lower, upper);
+        var groupedOrigin = type == "time" && (op == "between" || allowEmpty)
+            && lower is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: < 0, Column: < 0 } }
+            && upper is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: > 0, Column: > 0 } }
+            && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
+            ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
+        return new(type, op, lower, upper) { GroupedTimeOrigin = groupedOrigin };
 
         ValidationOperand? Operand(ReadOnlySpan<char> value)
         {
@@ -178,10 +187,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             }
             if (IsLocalValidationCell(value))
             {
-                var local = ReadLocalValidationCell(value, basis, out var owner);
+                var local = ReadLocalValidationCell(value, basis, out var origin);
                 if (local is not { } cell) { return null; }
-                return new LocalValidationOperand(cell, type is "date" or "time" && owner is not null
-                    && IsTemporalTracker(op, cell) ? formulas.ValidationSourceSheet(owner) : null);
+                localOrigin = origin;
+                return new LocalValidationOperand(cell, type is "date" or "time" && origin is { } declared
+                    && IsTemporalTracker(op, cell) ? formulas.ValidationSourceSheet(declared.Sheet) : null);
             }
             var kind = type != "date" ? ValidationFormulaKind.ScalarExpression
                 : literal || IsBracketedValidationReference(value) || !value.IsEmpty && value[0] == '"'

@@ -201,8 +201,77 @@ public sealed class TemporalValidationTests
         });
     }
 
+    [Fact]
+    public async Task GroupedRelativeTimeIntervalUsesHiddenLiveAddressesOnTheExistingTrackerSheet()
+    {
+        var interval = Rule("Interval", "time", "-is-between([.A2],[.G6])", "false", "$Entry.$D$4");
+        var fixedAxis = Rule("Fixed", "time", "<[.D$1]", "true", "$Entry.$D$6");
+        var rows = "<table:table-row table:number-rows-repeated=\"3\"/>"
+            + BoundCell("Interval", true) + BoundCell("Interval", true) + BoundCell("Fixed", false);
+        using var input = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{interval}{fixedAxis}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+            Assert.Equal(["D4:E5", "D6"], rules.Select(rule => (string?)rule.Attribute("sqref")));
+            Assert.Equal("0", (string?)rules[0].Attribute("allowBlank"));
+            Assert.Equal("between", (string?)rules[0].Attribute("operator"));
+            const string x = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+            const string lower = "INDIRECT(_OdsOox.T00001,0)";
+            const string upper = "INDIRECT(_OdsOox.T00002,0)";
+            var gate = $"IF(ISTEXT({lower})+ISTEXT({upper}),--({x}=0),";
+            var operands = $"(IFERROR(0+{lower},0),IFERROR(0+{upper},0)))";
+            var formula = Assert.Single(rules[0].Elements(ns + "formula1")).Value;
+            Assert.Equal($"IF(ISBLANK({x}),NA(),{gate}MIN{operands})", formula);
+            Assert.Equal(255, formula.Length + 1);
+            Assert.Equal(gate + "MAX" + operands, Assert.Single(rules[0].Elements(ns + "formula2")).Value);
+            Assert.Contains("\"_OdsOoxTemporal!$A$1\"", Assert.Single(rules[1].Elements(ns + "formula1")).Value);
+
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var sheets = book.Descendants(ns + "sheet").ToArray();
+            Assert.Equal(["Entry", "_OdsOoxTemporal"], sheets.Select(sheet => (string?)sheet.Attribute("name")));
+            Assert.Equal("veryHidden", (string?)sheets[1].Attribute("state"));
+            var aliases = book.Descendants(ns + "definedName").ToArray();
+            Assert.Equal(["_OdsOox.T00001", "_OdsOox.T00002"], aliases.Select(alias => (string?)alias.Attribute("name")));
+            Assert.Equal(["'_OdsOoxTemporal'!$C$1", "'_OdsOoxTemporal'!$C$2"], aliases.Select(alias => alias.Value));
+            Assert.All(aliases, alias => { Assert.Equal("1", (string?)alias.Attribute("hidden")); Assert.Null(alias.Attribute("localSheetId")); });
+
+            var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "c").ToArray();
+            Assert.Equal(["A1", "C1", "C2"], cells.Select(cell => (string?)cell.Attribute("r")));
+            Assert.Equal([null, "str", "str"], cells.Select(cell => (string?)cell.Attribute("t")));
+            Assert.Equal(["1", "R[-2]C[-3]", "R[2]C[3]"], cells.Select(cell => cell.Element(ns + "v")?.Value));
+            Assert.Equal("\"R[\"&(ROW('Entry'!$A$2)-ROW('Entry'!$D$4))&\"]C[\"&(COLUMN('Entry'!$A$2)-COLUMN('Entry'!$D$4))&\"]\"",
+                cells[1].Element(ns + "f")?.Value);
+            Assert.Equal("\"R[\"&(ROW('Entry'!$G$6)-ROW('Entry'!$D$4))&\"]C[\"&(COLUMN('Entry'!$G$6)-COLUMN('Entry'!$D$4))&\"]\"",
+                cells[2].Element(ns + "f")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("-is-between([.A2],[.G6])", "true", "$Entry.$E$4", true)]
+    [InlineData("-is-between([.A2],[.G6])", "true", "$Entry.$D$4", false)]
+    [InlineData("-is-not-between([.A2],[.G6])", "false", "$Entry.$D$4", true)]
+    [InlineData("-is-between([.A$2],[.G6])", "true", "$Entry.$D$4", true)]
+    public async Task UnqualifiedGroupedTimeIntervalsDoNotReserveTrackerStorage(string condition, string allow, string basis, bool multipleRows)
+    {
+        var interval = Rule("Interval", "time", condition, allow, basis);
+        var rows = "<table:table-row table:number-rows-repeated=\"3\"/>" + BoundCell("Interval", true);
+        if (multipleRows) { rows += BoundCell("Interval", true); }
+        using var input = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{interval}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.StartsWith("IF(ISBLANK(D4),", Assert.Single(rule.Elements(ns + "formula1")).Value);
+            Assert.Empty(SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml").Descendants(ns + "definedName"));
+            Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+        });
+    }
+
     private static string Rule(string name, string kind, string condition, string allow, string basis)
-        => SpreadsheetValidationTests.Rule($"of:cell-content-is-{kind}() and cell-content(){condition}",
+        => SpreadsheetValidationTests.Rule($"of:cell-content-is-{kind}() and cell-content{(condition.StartsWith('-') ? "" : "()")}{condition}",
             $"table:base-cell-address=\"{basis}\" table:allow-empty-cell=\"{allow}\"", "")
             .Replace("table:name=\"Rule\"", $"table:name=\"{name}\"", StringComparison.Ordinal);
 

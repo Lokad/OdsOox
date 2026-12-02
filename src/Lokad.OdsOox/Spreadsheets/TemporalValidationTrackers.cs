@@ -7,8 +7,11 @@ internal sealed partial class SpreadsheetValidations
 {
     internal const string TemporalSheetPrefix = "_OdsOoxTemporal";
     private readonly record struct TemporalTracker(int Sheet, bool FixedRow, int Axis);
+    private readonly record struct TemporalAddress(int Sheet, int CallerRow, int CallerColumn, int Row, int Column);
     private Dictionary<TemporalTracker, int>? temporalTrackers;
     private List<TemporalTracker>? temporalRows;
+    private Dictionary<TemporalAddress, int>? temporalAddresses;
+    private List<TemporalAddress>? temporalAddressRows;
     private string? temporalSheet;
 
     private static bool IsTemporalTracker(string operation, OpenFormula.LocalValidationOffset offset)
@@ -44,6 +47,80 @@ internal sealed partial class SpreadsheetValidations
         return formula;
     }
 
+    public (string Lower, string Upper)? GroupedTimeBounds(ValidationCondition condition, ValidationRange binding,
+        string sheet, string blankBound)
+    {
+        if (condition is not { GroupedTimeOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
+            || binding.FirstRow == binding.LastRow || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
+            || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)
+            || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
+            || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns)
+        { return null; }
+        var owner = workbook.IndexOfSheet(sheet);
+        if (owner < 0) { throw new InvalidOperationException("The temporal validation owner is unknown."); }
+        var lower = new TemporalAddress(owner, origin.Row, origin.Column, origin.Row + first.Offset.Row, origin.Column + first.Offset.Column);
+        var upper = new TemporalAddress(owner, origin.Row, origin.Column, origin.Row + second.Offset.Row, origin.Column + second.Offset.Column);
+        var next = (temporalAddressRows?.Count ?? 0) + 1;
+        var lowerRow = temporalAddresses?.GetValueOrDefault(lower) ?? 0;
+        var upperRow = temporalAddresses?.GetValueOrDefault(upper) ?? 0;
+        var addLower = lowerRow == 0;
+        var addUpper = upperRow == 0;
+        if (addLower) { lowerRow = next++; }
+        if (addUpper) { upperRow = next; }
+        if (lowerRow > SourceRows || upperRow > SourceRows) { return null; }
+
+        var left = "INDIRECT(" + TemporalAddressName(lowerRow) + ",0)";
+        var right = "INDIRECT(" + TemporalAddressName(upperRow) + ",0)";
+        var text = condition.Operator == "between" ? "--(" + CurrentValidationCell + "=0)" : CurrentValidationCell;
+        // Inspect type before arithmetic. A physical empty reference must contribute zero to MIN/MAX.
+        var conditional = $"IF(ISTEXT({left})+ISTEXT({right}),{text},";
+        var numbers = $"(IFERROR(0+{left},0),IFERROR(0+{right},0)))";
+        var lowerFormula = conditional + "MIN" + numbers;
+        var upperFormula = conditional + "MAX" + numbers;
+        var guardLength = CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(),,)".Length;
+        if (lowerFormula.Length + guardLength + 1 > 255
+            || upperFormula.Length + (binding.Rule.AllowEmpty ? guardLength : 0) + 1 > 255) { return null; }
+        temporalSheet ??= ReserveTemporalSheetName();
+        if (addLower) { AddAddress(lower, lowerRow); }
+        if (addUpper) { AddAddress(upper, upperRow); }
+        return (lowerFormula, upperFormula);
+
+        void AddAddress(TemporalAddress address, int row)
+        {
+            Retain(128);
+            (temporalAddresses ??= []).Add(address, row);
+            (temporalAddressRows ??= []).Add(address);
+        }
+    }
+
+    private static string TemporalAddressName(int row)
+    {
+        // A dotted name belongs to the existing generated namespace. Authored identifiers
+        // cannot contain dots. Five base-36 digits cover the worksheet row limit at 14 characters.
+        const string prefix = "_OdsOox.T";
+        const string digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        Span<char> name = stackalloc char[prefix.Length + 5];
+        prefix.AsSpan().CopyTo(name);
+        for (var index = name.Length - 1; index >= prefix.Length; index--)
+        {
+            name[index] = digits[row % digits.Length];
+            row /= digits.Length;
+        }
+        return new(name);
+    }
+
+    private IEnumerable<DefinedFormula> TemporalAddressNames()
+    {
+        if (temporalSheet is not { } sheet || temporalAddressRows is not { } rows) { yield break; }
+        var prefix = OpenFormula.QuoteSheet(sheet) + "!$C$";
+        for (var index = 0; index < rows.Count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var row = index + 1;
+            yield return new(TemporalAddressName(row), null, prefix + row.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
     private string ReserveTemporalSheetName()
     {
         for (var candidate = 1; ; candidate++)
@@ -56,41 +133,68 @@ internal sealed partial class SpreadsheetValidations
 
     private void PlanTemporalTrackerSheet()
     {
-        if (temporalRows is not { Count: > 0 } rows || temporalSheet is not { } name) { return; }
+        if (temporalSheet is not { } name) { return; }
+        var count = Math.Max(temporalRows?.Count ?? 0, temporalAddressRows?.Count ?? 0);
+        if (count == 0) { return; }
         // A reference discovered during emission must never bind to our helper.
         if (workbook.HasReference(name))
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.InvalidSheetName,
                 "A temporal validation helper would capture an authored worksheet reference.");
         }
-        sourceSheets.Add(new(workbook.Add(name), 0, rows.Count - 1, ValidationSourceKind.TemporalTrackers));
+        sourceSheets.Add(new(workbook.Add(name), 0, count - 1, ValidationSourceKind.TemporalTrackers));
     }
 
     private async Task<int> WriteTemporalTrackersAsync(XmlWriter writer, GeneratedSheetIndices? indices)
     {
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-        var rows = temporalRows ?? throw new InvalidOperationException("The temporal validation sheet has no trackers.");
-        for (var i = 0; i < rows.Count; i++)
+        var axisCount = temporalRows?.Count ?? 0;
+        var addressCount = temporalAddressRows?.Count ?? 0;
+        var rowCount = Math.Max(axisCount, addressCount);
+        for (var i = 0; i < rowCount; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            var tracker = rows[i];
-            var sheet = OpenFormula.QuoteSheet(workbook.Names[tracker.Sheet]);
-            var anchor = tracker.FixedRow ? "$A$" + tracker.Axis.ToString(CultureInfo.InvariantCulture)
-                : "$" + XlsxWriter.ColumnName(tracker.Axis) + "$1";
-            var function = tracker.FixedRow ? "ROW" : "COLUMN";
             var row = (i + 1).ToString(CultureInfo.InvariantCulture);
             await writer.WriteStartElementAsync(null, "row", main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "r", null, row).ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "r", null, "A" + row).ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "f", main).ConfigureAwait(false);
-            await XlsxWriter.WriteTextAsync(writer, $"{function}({sheet}!{anchor})").ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteElementStringAsync(null, "v", main, tracker.Axis.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            if (i < axisCount && temporalRows is { } rows)
+            {
+                var axis = rows[i];
+                var sheet = OpenFormula.QuoteSheet(workbook.Names[axis.Sheet]);
+                var anchor = axis.FixedRow ? "$A$" + axis.Axis.ToString(CultureInfo.InvariantCulture)
+                    : "$" + XlsxWriter.ColumnName(axis.Axis) + "$1";
+                var function = axis.FixedRow ? "ROW" : "COLUMN";
+                await WriteCell("A" + row, null, $"{function}({sheet}!{anchor})", axis.Axis.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            }
             if (indices is not null) { await indices.WriteCellAsync(writer, i + 1).ConfigureAwait(false); }
+            // Column B belongs to the generated worksheet indices.
+            if (i < addressCount && temporalAddressRows is { } addresses)
+            {
+                var address = addresses[i];
+                var sheet = OpenFormula.QuoteSheet(workbook.Names[address.Sheet]);
+                var caller = Absolute(sheet, address.CallerRow, address.CallerColumn);
+                var endpoint = Absolute(sheet, address.Row, address.Column);
+                var formula = $"\"R[\"&(ROW({endpoint})-ROW({caller}))&\"]C[\"&(COLUMN({endpoint})-COLUMN({caller}))&\"]\"";
+                var cached = string.Create(CultureInfo.InvariantCulture, $"R[{address.Row - address.CallerRow}]C[{address.Column - address.CallerColumn}]");
+                await WriteCell("C" + row, "str", formula, cached).ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        return rows.Count;
+        return rowCount;
+
+        async Task WriteCell(string address, string? type, string formula, string cached)
+        {
+            await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
+            if (type is not null) { await writer.WriteAttributeStringAsync(null, "t", null, type).ConfigureAwait(false); }
+            await writer.WriteStartElementAsync(null, "f", main).ConfigureAwait(false);
+            await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteElementStringAsync(null, "v", main, cached).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+
+        static string Absolute(string sheet, int row, int column) => sheet + "!$" + XlsxWriter.ColumnName(column) + "$"
+            + row.ToString(CultureInfo.InvariantCulture);
     }
 }

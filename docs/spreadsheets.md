@@ -1582,13 +1582,20 @@ also follows copies if both bounds are fully relative cells on the current row.
 Single-cell bounds can refer to other rows. Editors can differ on text and error
 inputs.
 
+With automatic calculation, a multi-row time interval can also follow row and
+column insertions when its base is the first cell of the group on the authored
+worksheet. The first fully relative bound must be above and to the left, and the
+second below and to the right. This covers `between` with either blank policy and
+`notBetween` with blanks allowed. The live bounds treat blank or failing
+endpoints as zero and reject numeric entries when an endpoint is text.
+
 With automatic calculation, a single-cell DATE or TIME less-than rule with a
 fixed local row and the caller's column tracks the fixed row on its authored
 worksheet. The matching greater-than-or-equal rule tracks a fixed local column
 and uses the caller's row. Copies use the destination sheet. Text in the
 less-than bound rejects numeric input. A not-available error in the
-greater-than-or-equal bound compares as zero. Other mixed offsets and grouped
-bindings keep the existing native reference mapping.
+greater-than-or-equal bound compares as zero. Other mixed offsets use native
+references.
 
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
