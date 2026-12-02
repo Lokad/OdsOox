@@ -298,18 +298,27 @@ public sealed class DocumentCommentTests
     [InlineData("matched")]
     [InlineData("referenced-helper")]
     [InlineData("later-point-end")]
-    public async Task AWriterCrossingRangeCanShareOneDeletionWithAnIndependentPoint(string variant)
+    [InlineData("two-points")]
+    [InlineData("later-second-point-end")]
+    [InlineData("same-point-name")]
+    [InlineData("adjacent-points")]
+    public async Task AWriterCrossingRangeKeepsDistinctInteriorPoints(string variant)
     {
         const string crossingName = "__Annotation__621_2029090819";
         const string pointName = "__Annotation__642_2029090819";
         const string helper = crossingName + "____ Copy 1";
+        var secondName = variant == "same-point-name" ? pointName : "__Annotation__649_2029090819";
+        var twoPoints = variant is "two-points" or "later-second-point-end" or "same-point-name" or "adjacent-points";
         var crossing = Annotation(crossingName, "<dc:creator>Range Reviewer</dc:creator><dc:date>2026-12-02T09:30:00</dc:date>", "<text:p>crossing body</text:p>");
         var point = Annotation(pointName, "<dc:creator>Point Reviewer</dc:creator><dc:date>2026-12-02T10:30:00</dc:date>", "<text:p>point body</text:p>");
+        var second = twoPoints ? Annotation(secondName, "<dc:creator>Second Reviewer</dc:creator><dc:date>2026-12-02T11:30:00</dc:date>", "<text:p>second point</text:p>") : "";
+        var tail = variant == "adjacent-points" ? second + "DeletedRight" : "Deleted" + second + "Right";
         var definition = DocumentDeletionTests.Deletion("<text:p>DeletedLeft <text:bookmark text:name='" + helper + "'/>Annotated words " + point
-            + "DeletedRight</text:p>");
+            + tail + "</text:p>");
+        var laterEnd = variant switch { "later-point-end" => pointName, "later-second-point-end" => secondName, _ => null };
         var body = "<text:tracked-changes>" + definition + "</text:tracked-changes><text:p>Left | <text:change text:change-id='d'/>"
             + crossing + "<text:s/>| Survivor<office:annotation-end office:name='" + crossingName + "'/>"
-            + (variant == "later-point-end" ? "<office:annotation-end office:name='" + pointName + "'/>" : "") + ".</text:p>";
+            + (laterEnd is null ? "" : "<office:annotation-end office:name='" + laterEnd + "'/>") + ".</text:p>";
         if (variant == "referenced-helper")
         {
             body += "<text:p><text:bookmark-ref text:ref-name='" + helper + "' text:reference-format='text'>cached</text:bookmark-ref></text:p>";
@@ -318,13 +327,13 @@ public sealed class DocumentCommentTests
         using var input = Source(body);
         MetadataTestPackages.WithMetadata(input, WriterGenerator);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var matched = variant == "matched";
+        var matched = variant is "matched" or "two-points";
         await DocumentOutputAssertions.Inspect(await Convert(input, matched ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
         {
             using var zip = ZipFile.OpenRead(path);
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
             var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
-            Assert.Equal(matched ? 2 : 1, comments.Length);
+            Assert.Equal(matched ? (twoPoints ? 3 : 2) : 1, comments.Length);
             var rangeBody = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == "crossing body");
             var rangeId = (string?)rangeBody.Attribute(W + "id");
             XElement Marker(string name, string? id)
@@ -339,16 +348,23 @@ public sealed class DocumentCommentTests
                     && XNode.CompareDocumentOrder(e, end) < 0).Select(e => e.Value)));
             if (!matched) { return; }
             var deletion = Assert.Single(document.Descendants(W + "del"));
-            var pointBody = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == "point body");
-            Assert.Equal("Point Reviewer", (string?)pointBody.Attribute(W + "author"));
-            Assert.Equal("2026-12-02T10:30:00", (string?)pointBody.Attribute(W + "date"));
-            var pointId = (string?)pointBody.Attribute(W + "id");
-            Assert.DoesNotContain(document.Descendants(W + "commentRangeStart"), e => (string?)e.Attribute(W + "id") == pointId);
-            Assert.DoesNotContain(document.Descendants(W + "commentRangeEnd"), e => (string?)e.Attribute(W + "id") == pointId);
-            var reference = Marker("commentReference", pointId);
-            Assert.Same(deletion, Assert.Single(reference.Ancestors(W + "del")));
-            Assert.Equal("DeletedLeft Annotated words ", string.Concat(deletion.Descendants(W + "delText")
-                .Where(e => XNode.CompareDocumentOrder(e, reference) < 0).Select(e => e.Value)));
+            CheckPoint("point body", "Point Reviewer", "2026-12-02T10:30:00", "DeletedLeft Annotated words ");
+            if (twoPoints)
+            { CheckPoint("second point", "Second Reviewer", "2026-12-02T11:30:00", "DeletedLeft Annotated words Deleted"); }
+
+            void CheckPoint(string content, string author, string date, string historicalPrefix)
+            {
+                var pointBody = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == content);
+                Assert.Equal(author, (string?)pointBody.Attribute(W + "author"));
+                Assert.Equal(date, (string?)pointBody.Attribute(W + "date"));
+                var pointId = (string?)pointBody.Attribute(W + "id");
+                Assert.DoesNotContain(document.Descendants(W + "commentRangeStart"), e => (string?)e.Attribute(W + "id") == pointId);
+                Assert.DoesNotContain(document.Descendants(W + "commentRangeEnd"), e => (string?)e.Attribute(W + "id") == pointId);
+                var reference = Marker("commentReference", pointId);
+                Assert.Same(deletion, Assert.Single(reference.Ancestors(W + "del")));
+                Assert.Equal(historicalPrefix, string.Concat(deletion.Descendants(W + "delText")
+                    .Where(e => XNode.CompareDocumentOrder(e, reference) < 0).Select(e => e.Value)));
+            }
         });
         if (matched) { Assert.Empty(sink.Diagnostics); }
         else { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("annotation in deleted content", StringComparison.Ordinal)); }

@@ -817,8 +817,9 @@ Unreferenced Writer helpers can start comments inside a plain inline deletion us
 once. One range or two ranges that share a surviving start and end at distinct
 positions in the same body paragraph can be retained. Accept keeps the surviving
 ranges. Reject restores their starts by annotation name. A single crossing
-range can share its deletion with one independent interior point. Accept removes
-that point and reject restores it along with the earlier start.
+range can share its deletion with one or two distinct interior points separated
+by text. Accept removes the points and reject restores them at their historical
+positions along with the earlier range start.
 
 ## Tracked changes
 

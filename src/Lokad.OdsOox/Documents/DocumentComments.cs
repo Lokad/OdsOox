@@ -2,10 +2,15 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct WriterCrossingHelpers(string First, string? Second, XmlSourcePosition? InteriorPoint);
+internal readonly record struct InteriorCommentPoints(XmlSourcePosition? First, XmlSourcePosition? Second)
+{
+    public bool Contains(XmlSourcePosition position) => First == position || Second == position;
+}
+
+internal readonly record struct WriterCrossingHelpers(string First, string? Second, InteriorCommentPoints InteriorPoints);
 
 internal readonly record struct CrossingCommentStarts(string FirstHelper, int FirstId, string? SecondHelper, int SecondId,
-    XmlSourcePosition? InteriorPoint)
+    InteriorCommentPoints InteriorPoints)
 {
     public int? ForHelper(string? name)
         => name == FirstHelper ? FirstId : SecondHelper is not null && name == SecondHelper ? SecondId : null;
@@ -112,19 +117,26 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         if (crossingStarts is null || !crossingStarts.TryGetValue(change, out var planned)) { return null; }
         if (pair.Second is not { } secondHelper)
         {
-            // An apparent historical point may acquire a range end later in the source.
-            if (pair.InteriorPoint is { } position && (!sources.TryGetValue(position, out var point)
-                || point.Range || !IsWriterAnnotationName(point.Name.AsSpan()))) { return null; }
+            // Match historical points after discovery can rule out a later range end.
+            if (pair.InteriorPoints.First is { } first)
+            {
+                var point = FindPoint(first);
+                if (point is null || pair.InteriorPoints.Second is { } next
+                    && (FindPoint(next) is not { } secondPoint || secondPoint.Name == point.Name)) { return null; }
+            }
             return planned.Second is null && Matches(pair.First, planned.First)
-                ? new CrossingCommentStarts(pair.First, Start(planned.First), null, 0, pair.InteriorPoint) : null;
+                ? new CrossingCommentStarts(pair.First, Start(planned.First), null, 0, pair.InteriorPoints) : null;
         }
         if (planned.Second is not { } second) { return null; }
         var inLiveOrder = Matches(pair.First, planned.First) && Matches(secondHelper, second);
         if (!inLiveOrder && !(Matches(pair.First, second) && Matches(secondHelper, planned.First))) { return null; }
         var firstId = Start(planned.First);
         var secondId = Start(second);
-        return inLiveOrder ? new(pair.First, firstId, secondHelper, secondId, null)
-            : new(pair.First, secondId, secondHelper, firstId, null);
+        return inLiveOrder ? new(pair.First, firstId, secondHelper, secondId, default)
+            : new(pair.First, secondId, secondHelper, firstId, default);
+
+        Source? FindPoint(XmlSourcePosition position)
+            => sources.TryGetValue(position, out var point) && !point.Range && IsWriterAnnotationName(point.Name.AsSpan()) ? point : null;
 
         int Start(Source source)
         {
