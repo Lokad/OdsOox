@@ -1,7 +1,9 @@
+using System.IO.Compression;
 using Lokad.OdsOox.FixtureTool;
 using static Lokad.OdsOox.Tests.DocumentDeletionTests;
 using static Lokad.OdsOox.Tests.DocumentInsertionTests;
 using static Lokad.OdsOox.Tests.DocumentInsertionBoundaryTests;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -34,22 +36,36 @@ public sealed class DocumentDeletionBoundaryTests
     }
 
     [Theory]
-    [InlineData("table")] [InlineData("bookmark")] [InlineData("note")] [InlineData("nested-history")]
+    [InlineData("table")] [InlineData("nested-bookmark")] [InlineData("reused-bookmark")]
+    [InlineData("crossing-bookmark")] [InlineData("note")] [InlineData("nested-history")]
     public async Task UnmappedDeletedStructureAndBindingsRequireExplicitLoss(string kind)
     {
         var deleted = kind switch
         {
             "table" => "<table:table><table:table-column/><table:table-row><table:table-cell><text:p>old</text:p></table:table-cell></table:table-row></table:table>",
-            "bookmark" => "<text:p><text:bookmark text:name=\"old-target\"/>old</text:p>",
+            "nested-bookmark" => "<text:p><text:span><text:bookmark text:name='old-target'/>old</text:span></text:p>",
+            "reused-bookmark" => "<text:p>old<text:bookmark text:name='old-target'/></text:p>",
+            "crossing-bookmark" => "<text:p>old<text:bookmark-start text:name='old-target'/>text</text:p>",
             "note" => "<text:p>old" + TextDocumentNoteTests.Note("footnote", "1", "<text:p>old note</text:p>", "") + "</text:p>",
             _ => "<text:p>old" + Start("d") + End("d") + "</text:p>"
         };
-        const string active = "<text:p>before<text:change text:change-id=\"d\"/>after</text:p>";
+        const string change = "<text:change text:change-id='d'/>";
+        var suffix = kind switch { "reused-bookmark" => change, "crossing-bookmark" => "<text:bookmark-end text:name='old-target'/>", _ => "" };
+        var active = "<text:p>before" + change + "after" + suffix + "</text:p>";
         using var strict = Source(active, Deletion(deleted), null);
         Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()))).Failure);
         using var lossy = Source(active, Deletion(deleted), null); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
-        { var history = DocumentRevisionHistory.Read(path); Assert.Empty(history.Errors); Assert.Equal(new[] { "beforeafter" }, history.AcceptedParagraphs); });
+        {
+            var history = DocumentRevisionHistory.Read(path); Assert.Empty(history.Errors); Assert.Equal(new[] { "beforeafter" }, history.AcceptedParagraphs);
+            if (kind.EndsWith("-bookmark", StringComparison.Ordinal))
+            {
+                using var zip = ZipFile.OpenRead(path);
+                var doc = Read(zip, "word/document.xml");
+                Assert.Empty(doc.Descendants(W + "bookmarkStart"));
+                Assert.Empty(doc.Descendants(W + "bookmarkEnd"));
+            }
+        });
         Assert.NotEmpty(sink.Diagnostics);
     }
 

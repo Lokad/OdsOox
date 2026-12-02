@@ -838,9 +838,10 @@ Ranges must balance within a story. Marks without scoped declarations are ignore
 overlapping paragraph-mark attribution, empty deletion bodies, unattached changes, unsupported formatting
 history, comments on changes, tracking inside comments or other page-story content, mixed or
 overlapping histories and other structural changes require diagnosed fallback. An inline deletion
-with plain text and static string user getters in an ordinary main-story paragraph retains their
-variable bindings in one revision. Deleted bookmark, note and other variable bindings are omitted
-with a warning.
+with plain text in an ordinary main-story paragraph keeps static string user getters or one wholly
+contained bookmark in a single revision. A bookmark requires one source use and retains its saved
+anchor without repairing dangling references. Mixed or crossing markers, deleted notes and other
+variable bindings require loss permission.
 
 ## Fields, properties and indexes
 

@@ -1180,9 +1180,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (xml.Is(OdfPackage.Text, "bookmark") || xml.Is(OdfPackage.Text, "bookmark-start") || xml.Is(OdfPackage.Text, "bookmark-end"))
                 {
-                    if (deletionBody is not null)
+                    var bookmark = deletionBody is null ? links.Bookmark(xml, suppressIdentities)
+                        : paragraph.GroupedDeletion ? links.DeletedBookmark(xml) : null;
+                    if (deletionBody is not null && bookmark is null)
                     { context.Unsupported("Bookmark identities in deleted content have no qualified history binding and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); continue; }
-                    var bookmark = links.Bookmark(xml, suppressIdentities);
                     var token = reader.LocalName;
                     xml.CheckAttributes((OdfPackage.Text, "name"));
                     if (bookmark is not null)
@@ -1320,10 +1321,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (continuation is { } current)
                 {
                     var position = xml.Position;
-                    var historicalUserGetters = xml.Reader.Depth == 4 && body.Count == 1 && !current.Heading && current.List is null
+                    var plainHistoricalFragment = xml.Reader.Depth == 4 && body.Count == 1 && !current.Heading && current.List is null
                         && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
-                        historicalUserGetters)).ConfigureAwait(false);
+                        plainHistoricalFragment)).ConfigureAwait(false);
                 }
             }
             else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
@@ -1387,7 +1388,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
-        ParagraphContinuation current, XmlSourcePosition position, bool historicalUserGetters)
+        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1409,7 +1410,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
                     var leading = current.Format.Paragraph.LeadingIndent(current.List, true, context);
-                    if (historicalUserGetters && Variables.HasHistoricalGetters(xml.ParagraphPosition))
+                    if (plainHistoricalFragment && (Variables.HasHistoricalGetters(xml.ParagraphPosition)
+                        || source.PointUses == 1 && links.HasDeletedBookmark(xml.ParagraphPosition)))
                     { await history.BeginGroupedDeletionAsync().ConfigureAwait(false); }
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;

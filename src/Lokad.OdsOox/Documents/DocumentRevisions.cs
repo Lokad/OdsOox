@@ -12,7 +12,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public string Kind { get; } = kind;
     public RevisionAttribution? Attribution { get; } = attribution;
     public DeletedParagraphs? Deletion { get; set; }
-    public int NumberedUses { get; set; }
+    public int PointUses { get; set; }
     public XmlSourcePosition? NumberedAnchor { get; set; }
     public (WordRunFormat Font, string Style)? PreviousFormatting { get; init; }
     public bool Used { get; set; }
@@ -285,7 +285,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     public RevisionSource? BindNumberedDeletion(XmlSourcePosition paragraph, string listStyle, string? paragraphStyle)
     {
         if (!numberedPoints.TryGetValue(paragraph, out var point) || OmittedDeletion(point.Position)
-            || !definitions.TryGetValue(point.Name, out var source) || source.NumberedUses != 1
+            || !definitions.TryGetValue(point.Name, out var source) || source.PointUses != 1
             || source.Deletion?.NumberedItem is not { } item || item.ListStyle != listStyle || item.ParagraphStyle != paragraphStyle)
         { return null; }
         source.NumberedAnchor = point.Position;
@@ -467,8 +467,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 if (next is not null) { Admit(2048); deletionMarks.Add(anchor.Position, next); }
                 if (definitions.TryGetValue(anchor.Name, out var source) && source.Deletion is { } body)
                 {
-                    if (body.NumberedItem is not null) { source.NumberedUses = checked(source.NumberedUses + 1); }
-                    else if (body.Count > 1 && !mixedDeletions.ContainsKey(anchor.Position)) { next = source; }
+                    source.PointUses = checked(source.PointUses + 1);
+                    if (body.NumberedItem is null && body.Count > 1 && !mixedDeletions.ContainsKey(anchor.Position)) { next = source; }
                 }
             }
             if (next is not null) { Admit(2048); deletionMarks.Add(position, next); }
@@ -482,19 +482,18 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         foreach (var batch in terminalBatches)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (batch.Previous is not { } previous) { continue; }
-            using var scratch = context.Reserve(budget, checked(4096 + batch.Anchors.Count * 128L));
-            var points = new List<(XmlSourcePosition Position, string Name)>(batch.Anchors.Count);
+            using var scratch = batch.Previous is not null ? context.Reserve(budget, checked(4096 + batch.Anchors.Count * 128L)) : null;
+            var points = batch.Previous is not null ? new List<(XmlSourcePosition Position, string Name)>(batch.Anchors.Count) : null;
             foreach (var point in batch.Anchors)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (definitions.TryGetValue(point.Name, out var source) && source.Deletion is { } body)
                 {
-                    if (body.NumberedItem is not null) { source.NumberedUses = checked(source.NumberedUses + 1); }
-                    else if (!mixedDeletions.ContainsKey(point.Position)) { points.Add(point); }
+                    if (batch.Previous is not null || body.NumberedItem is null) { source.PointUses = checked(source.PointUses + 1); }
+                    if (body.NumberedItem is null && !mixedDeletions.ContainsKey(point.Position)) { points?.Add(point); }
                 }
             }
-            if (points.Count == 0) { continue; }
+            if (batch.Previous is not { } previous || points is not { Count: > 0 }) { continue; }
             var inserted = false;
             if (paragraphMarks.TryGetValue(previous, out var marks))
             {

@@ -36,6 +36,37 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AWhollyDeletedBookmarkPreservesItsGeometryInOneRevision(bool range)
+    {
+        const string name = "Saved Name";
+        var marker = range ? $"<text:bookmark-start text:name='{name}'/>AB<text:bookmark-end text:name='{name}'/>"
+            : $"A<text:bookmark text:name='{name}'/>B";
+        using var input = Source("<text:p>Lead <text:change text:change-id='d'/><text:s/>Tail</text:p>",
+            Deletion("<text:p>L[" + marker + "]R</text:p>"), null);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(new[] { "Lead  Tail" }, history.AcceptedParagraphs);
+            Assert.Equal(new[] { "Lead L[AB]R Tail" }, history.RejectedParagraphs);
+            using var zip = ZipFile.OpenRead(path);
+            var body = Read(zip, "word/document.xml");
+            var revision = Assert.Single(body.Descendants(W + "del"));
+            var start = Assert.Single(body.Descendants(W + "bookmarkStart"));
+            var end = Assert.Single(body.Descendants(W + "bookmarkEnd"));
+            Assert.Same(revision, start.Parent);
+            Assert.Same(revision, end.Parent);
+            Assert.Equal("OdsOox1", (string?)start.Attribute(W + "name"));
+            Assert.Equal((string?)start.Attribute(W + "id"), (string?)end.Attribute(W + "id"));
+            Assert.Equal(range ? "L[" : "L[A", string.Concat(start.ElementsBeforeSelf().Select(item => item.Value)));
+            Assert.Equal(range ? "AB" : "", string.Concat(start.ElementsAfterSelf().TakeWhile(item => item != end).Select(item => item.Value)));
+            Assert.Equal(range ? "]R" : "B]R", string.Concat(end.ElementsAfterSelf().Select(item => item.Value)));
+        });
+    }
+
+    [Theory]
     [InlineData(2)] [InlineData(3)]
     public async Task DeletedParagraphMarksJoinTheCurrentViewAndRestoreEveryPriorBreak(int count)
     {

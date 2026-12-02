@@ -24,6 +24,7 @@ internal sealed class DocumentLinks : IDisposable
     private readonly IMemoryReservation retained;
     private readonly IMemoryReservation scratch;
     private readonly Dictionary<string, DocumentBookmark> bookmarks = new(StringComparer.Ordinal);
+    private readonly Dictionary<XmlSourcePosition, DocumentBookmark> deletedBookmarks = [];
     private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
     private readonly Dictionary<string, NoteTarget> noteTargets = new(StringComparer.Ordinal);
@@ -85,6 +86,10 @@ internal sealed class DocumentLinks : IDisposable
         var plainPage = pageStory is { Display: true };
         var pageMarker = false;
         var declarationsDepth = -1;
+        XmlSourcePosition deletedParagraph = default;
+        DocumentBookmark? deletedBookmark = null;
+        var plainDeletion = false;
+        var deletedText = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -108,7 +113,15 @@ internal sealed class DocumentLinks : IDisposable
                 }
                 if (reader.Depth == depth) { break; }
                 if (frames[^1].Depth == reader.Depth)
-                { if (frames[^1].Section is { } region) { region.Closed = true; } frames.RemoveAt(frames.Count - 1); }
+                {
+                    if (frames[^1].Section is { } region) { region.Closed = true; }
+                    if (frames[^1].Kind == Grammar.DeletedParagraph && plainDeletion && deletedText && deletedBookmark is { Closed: true })
+                    {
+                        Admit(256);
+                        deletedBookmarks.Add(deletedParagraph, deletedBookmark);
+                    }
+                    frames.RemoveAt(frames.Count - 1);
+                }
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
@@ -147,6 +160,25 @@ internal sealed class DocumentLinks : IDisposable
                 observe(xml, bodyInline, groupMember);
                 comments.Observe(xml, frames[^1].Story, bodyInline);
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
+                // Bookmark markers in one plain, deleted body paragraph can be retained as history.
+                if (!story && reader.NamespaceURI == OdfPackage.Text)
+                {
+                    kind = parent switch
+                    {
+                        Grammar.Block when reader.Depth == depth + 2 && reader.LocalName == "tracked-changes" => Grammar.History,
+                        Grammar.History when reader.LocalName == "changed-region" => Grammar.HistoricalRegion,
+                        Grammar.HistoricalRegion when reader.LocalName == "deletion" => Grammar.HistoricalDeletion,
+                        Grammar.HistoricalDeletion when reader.LocalName == "p" => Grammar.DeletedParagraph,
+                        _ => kind
+                    };
+                    if (kind == Grammar.DeletedParagraph)
+                    {
+                        deletedParagraph = xml.ParagraphPosition;
+                        deletedBookmark = null;
+                        plainDeletion = true;
+                        deletedText = false;
+                    }
+                }
                 // Only the outer flow counts. A last table ends it without selecting a paragraph in a cell.
                 var pageStoryFlow = frames[^1].PageStoryFlow;
                 if (pageStoryFlow && pageStory is not null && kind is Grammar.Paragraph or Grammar.Table or Grammar.Index)
@@ -183,16 +215,22 @@ internal sealed class DocumentLinks : IDisposable
                     if (!sections.TryAdd(name, section)) { context.Invalid("A named text section identity is duplicated."); }
                     ordered.Add(section);
                 }
-                if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "bookmark-end")
+                var bookmarkToken = reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "bookmark-end";
+                if (parent == Grammar.DeletedParagraph && !bookmarkToken && !xml.Is(OdfPackage.Text, "s")) { plainDeletion = false; }
+                if (bookmarkToken)
                 {
                     var name = Name(xml);
                     var eligible = parent is Grammar.Paragraph or Grammar.Inline;
+                    var historical = parent == Grammar.DeletedParagraph && plainDeletion;
+                    if (historical && xml.FirstUnsupportedAttribute((OdfPackage.Text, "name")) is not null)
+                    { historical = false; plainDeletion = false; }
                     if (reader.LocalName == "bookmark-end")
                     {
                         if (!bookmarks.TryGetValue(name, out var entry) || !entry.Range || entry.Closed) { context.Invalid("A bookmark range end has no open start."); }
                         if (entry.SourceStory != sourceStory) { context.Invalid("A bookmark range crosses a note/body/header/footer story boundary."); }
                         entry.Closed = true;
                         entry.Eligible &= eligible;
+                        if (historical && !ReferenceEquals(entry, deletedBookmark)) { plainDeletion = false; }
                     }
                     else
                     {
@@ -200,6 +238,11 @@ internal sealed class DocumentLinks : IDisposable
                         var entry = new DocumentBookmark(name, ordered.Count, reader.LocalName == "bookmark-start") { Eligible = eligible, Closed = reader.LocalName == "bookmark", SourceStory = sourceStory };
                         if (!bookmarks.TryAdd(name, entry)) { context.Invalid("A source bookmark name is duplicated."); }
                         ordered.Add(entry);
+                        if (historical)
+                        {
+                            if (deletedBookmark is null) { deletedBookmark = entry; }
+                            else { plainDeletion = false; }
+                        }
                     }
                 }
                 if (kind == Grammar.Inline && xml.Is(OdfPackage.Text, "a") && reader.GetAttribute("href", Xlink) is "" or "#" && top is null)
@@ -220,6 +263,8 @@ internal sealed class DocumentLinks : IDisposable
                         pageStoryFlow && kind is Grammar.Block or Grammar.Index or Grammar.List or Grammar.Item));
                 }
             }
+            else if (frames[^1].Kind == Grammar.DeletedParagraph && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            { deletedText = true; }
         }
         if (pageStory?.Revisions is { } planned)
         {
@@ -302,6 +347,11 @@ internal sealed class DocumentLinks : IDisposable
         if (!bookmarks.TryGetValue(name, out var bookmark)) { context.Invalid("A bookmark was not indexed from the source."); }
         return suppress || !bookmark.Eligible ? null : bookmark;
     }
+
+    public bool HasDeletedBookmark(XmlSourcePosition paragraph) => deletedBookmarks.ContainsKey(paragraph);
+
+    public DocumentBookmark? DeletedBookmark(XmlPart xml)
+        => deletedBookmarks.TryGetValue(xml.ParagraphPosition, out var bookmark) && bookmark.Name == Name(xml) ? bookmark : null;
 
     public DocumentBookmark? Section(XmlPart xml, bool suppress)
     {
@@ -451,7 +501,7 @@ internal sealed class DocumentLinks : IDisposable
     }
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
-    internal enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Ruby, Note, Comment, Omitted }
+    internal enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Ruby, Note, Comment, Omitted, History, HistoricalRegion, HistoricalDeletion, DeletedParagraph }
     private sealed class NoteTarget(string noteClass, bool eligible)
     {
         public string Class { get; } = noteClass;
