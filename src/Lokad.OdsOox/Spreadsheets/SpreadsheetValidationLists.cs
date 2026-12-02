@@ -138,20 +138,25 @@ internal sealed partial class SpreadsheetValidations
                 var row = lastRow.ToString(CultureInfo.InvariantCulture);
                 await writer.WriteStartElementAsync(null, "row", main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, row).ConfigureAwait(false);
-                await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "r", null, "A" + row).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "t", null, "inlineStr").ConfigureAwait(false);
-                await writer.WriteStartElementAsync(null, "is", main).ConfigureAwait(false);
-                await writer.WriteStartElementAsync(null, "t", main).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync("xml", "space", null, "preserve").ConfigureAwait(false);
-                await XlsxWriter.WriteTextAsync(writer, list.Entries[j]).ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await WriteValidationListTextAsync(writer, "A" + row, list.Entries[j]).ConfigureAwait(false);
                 if (indices is not null) { await indices.WriteCellAsync(writer, lastRow).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }
         return lastRow;
+    }
+
+    private static async Task WriteValidationListTextAsync(XmlWriter writer, string address, string text)
+    {
+        await writer.WriteStartElementAsync(null, "c", SpreadsheetXml).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "t", null, "inlineStr").ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "is", SpreadsheetXml).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "t", SpreadsheetXml).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("xml", "space", null, "preserve").ConfigureAwait(false);
+        await XlsxWriter.WriteTextAsync(writer, text).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 }

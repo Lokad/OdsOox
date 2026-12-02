@@ -56,6 +56,8 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     public bool ContainsWorksheet(string name) => local.ContainsKey(name);
 
+    public string? CanonicalWorksheetName(string name) => local.TryGetValue(name, out var scope) ? scope.Name : null;
+
     public void RecordWorksheet(string sheet)
     {
         if (local.ContainsKey(sheet)) { return; }

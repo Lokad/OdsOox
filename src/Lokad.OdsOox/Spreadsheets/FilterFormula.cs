@@ -2,9 +2,12 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private const string Filter = "COM.MICROSOFT.FILTER";
-    private const string NativeFilter = "_xlfn._xlws.FILTER";
+    internal const string Filter = "COM.MICROSOFT.FILTER";
+    internal const string NativeFilter = "_xlfn._xlws.FILTER";
     private bool filtersPossibleBlanks;
+
+    internal static string FilterMaskAsLogical(string mask, string textError)
+        => $"IF(ISBLANK({mask}),FALSE(),IF(ISLOGICAL({mask}),{mask},IF(ISNUMBER({mask}),{mask}>0,IF(ISERROR({mask}),{mask},{textError}))))";
 
     private string? CompileFilter(MappedCall call)
     {
@@ -32,7 +35,7 @@ internal sealed partial class OpenFormula
         // Calc uses positive numbers as selectors, skips blanks and raises an
         // error for text, including a formula-produced empty string.
         var textError = NativeFilter + "({0;0},{\"text\";0})";
-        var positive = scope.Bind("positive", $"IF(ISBLANK({mask}),FALSE(),IF(ISLOGICAL({mask}),{mask},IF(ISNUMBER({mask}),{mask}>0,IF(ISERROR({mask}),{mask},{textError}))))");
+        var positive = scope.Bind("positive", FilterMaskAsLogical(mask, textError));
         var rows = BindOperandExtent(scope, "maskrows", "ROWS", mask, null);
         var columns = BindOperandExtent(scope, "maskcols", "COLUMNS", mask, null);
         var invalidMask = scope.Bind("invalidmask", $"AND({rows}>1,{columns}>1)");

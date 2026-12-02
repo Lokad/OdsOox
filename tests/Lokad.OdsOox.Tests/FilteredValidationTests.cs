@@ -1,0 +1,120 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class FilteredValidationTests
+{
+    private static readonly XNamespace S = SpreadsheetPrintTests.S;
+    private static readonly XNamespace X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+    private static readonly XNamespace Xm = "http://schemas.microsoft.com/office/excel/2006/main";
+
+    [Fact]
+    public async Task InlineFiltersShareLiveBoundedProjectionAndPreserveBlankPolicies()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="Allow"
+                table:condition="of:cell-content-is-in-list(COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];&quot;fall;&quot;&quot;back&quot;))"/>
+              <table:content-validation table:name="Reject" table:allow-empty-cell="false" table:base-cell-address="$Entry.$D$4"
+                table:condition="of:cell-content-is-in-list(COM.MICROSOFT.FILTER([$other.$A$1:.$A$4]; [$Other.$B$1:.$B$4]; &quot;fall;&quot;&quot;back&quot;))"/>
+              <table:content-validation table:name="Direct"
+                table:condition="of:cell-content-is-in-list([$Other.$A$1:.$A$4])"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Allow"/>
+              <table:table-cell table:content-validation-name="Reject"/>
+              <table:table-cell table:content-validation-name="Direct"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="_OdsOoxValidation"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var result = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, result, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(result);
+        Assert.Equal(0, budget.Current);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("A1", warning.Cell);
+        Assert.Contains("reserves 4 results and 5 source rows", warning.Message, StringComparison.Ordinal);
+
+        using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var helpers = book.Descendants(S + "sheet").Last();
+        Assert.Equal("_OdsOoxValidation2", (string?)helpers.Attribute("name"));
+        Assert.Equal("veryHidden", (string?)helpers.Attribute("state"));
+        var names = book.Descendants(S + "definedName").ToArray();
+        const string prefix = "_OdsOox.ValidationFixed1";
+        Assert.Equal([prefix + ".Slots", prefix + ".Count", prefix + ".Overflow"], names.Select(n => (string?)n.Attribute("name")));
+        Assert.Equal(["'_OdsOoxValidation2'!$D$1", "'_OdsOoxValidation2'!$G$3", "'_OdsOoxValidation2'!$G$1"], names.Select(n => n.Value));
+        var entry = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Equal("'Other'!$A$1:$A$4", Assert.Single(entry.Descendants(S + "formula1")).Value);
+        var validations = entry.Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(["1", "0"], validations.Select(v => (string?)v.Attribute("allowBlank")));
+        Assert.Equal(["A1", "B1"], validations.Select(v => v.Element(Xm + "sqref")?.Value));
+        const string rule = $"OFFSET({prefix}.Slots,IF({prefix}.Overflow,1,0),IF({prefix}.Overflow,3,0),IF({prefix}.Overflow,1,{prefix}.Count),1)";
+        Assert.All(validations, v => Assert.Equal(rule, v.Element(X14 + "formula1")?.Element(Xm + "f")?.Value));
+
+        var sheet = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet4.xml");
+        string Cell(string address) => Assert.Single(sheet.Descendants(S + "c"), e => (string?)e.Attribute("r") == address).Value;
+        var array = Assert.Single(sheet.Descendants(S + "f"), f => (string?)f.Attribute("t") == "array");
+        Assert.Equal("D1:D4", (string?)array.Attribute("ref"));
+        Assert.Equal("_xlfn._xlws.FILTER($F$1:$F$6,$E$1:$E$6)", array.Value);
+        Assert.Contains("INDEX('Other'!$B$1:$B$4,5)", Cell("E5"), StringComparison.Ordinal);
+        Assert.Contains("INDEX('Other'!$A$1:$A$4,5)", Cell("F5"), StringComparison.Ordinal);
+        Assert.Equal("COUNTIF($E$1:$E$5,TRUE)=0", Cell("E6"));
+        Assert.Equal("fall;\"back", Cell("F6"));
+        Assert.Contains("ROWS('Other'!$B$1:$B$4)>5", Cell("G1"), StringComparison.Ordinal);
+        Assert.Equal("#N/A", Cell("G2"));
+        Assert.Equal("MAX(1,COUNTIF($E$1:$E$5,TRUE))", Cell("G3"));
+    }
+
+    [Theory]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$257];[$Other.$B$1:.$B$257];\"fallback\")", true, "256-entry admission limit")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", false, "requires automatic calculation")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5];\"fallback\")", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];\"fallback\")", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"\")", true, "operand has no mapping")]
+    public async Task UnavailableFiltersAreDiagnosedAndOmitted(string expression, bool automatic, string expected)
+    {
+        using var input = SpreadsheetValidationSourceTests.Source(expression);
+        if (!automatic)
+        {
+            DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+                DocumentSettingsTests.Item("AutoCalculate", "boolean", "false")));
+        }
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var result = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, result, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(expected, sink.Diagnostics[0].Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
+        Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal(2, SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "sheet").Count());
+    }
+
+    [Theory]
+    [InlineData(UnsupportedContentHandling.Strict)]
+    [InlineData(UnsupportedContentHandling.AllowLossy)]
+    public async Task OverlongFilterIsRejectedBeforeItsOperandsAreClassified(UnsupportedContentHandling policy)
+    {
+        var source = "COM.MICROSOFT.FILTER([" + new string('a', 8192) + "];0;\"fallback\")";
+        using var input = SpreadsheetValidationSourceTests.Source(source);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None));
+
+        Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, Assert.Single(sink.Diagnostics).Code);
+        Assert.Equal(0, budget.Current);
+    }
+}

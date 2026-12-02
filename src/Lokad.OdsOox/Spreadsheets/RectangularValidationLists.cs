@@ -298,15 +298,18 @@ internal sealed partial class SpreadsheetValidations
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private static async Task WriteProjectionCellAsync(XmlWriter writer, string column, int height, string range)
+    private static Task WriteProjectionCellAsync(XmlWriter writer, string column, int height, string range)
+        => WriteProjectedArrayAsync(writer, column, height, $"_xlfn.TOCOL(IF(ISBLANK({range}),\"\",{range}))", true);
+
+    private static async Task WriteProjectedArrayAsync(XmlWriter writer, string column, int height, string formula, bool dynamic)
     {
         await writer.WriteStartElementAsync(null, "c", SpreadsheetXml).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "r", null, column + "1").ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync(null, "cm", null, "1").ConfigureAwait(false);
+        if (dynamic) { await writer.WriteAttributeStringAsync(null, "cm", null, "1").ConfigureAwait(false); }
         await writer.WriteStartElementAsync(null, "f", SpreadsheetXml).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "t", null, "array").ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "ref", null, column + "1:" + column + Invariant(height)).ConfigureAwait(false);
-        await XlsxWriter.WriteTextAsync(writer, $"_xlfn.TOCOL(IF(ISBLANK({range}),\"\",{range}))").ConfigureAwait(false);
+        await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

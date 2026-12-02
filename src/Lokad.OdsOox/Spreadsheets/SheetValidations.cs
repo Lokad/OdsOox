@@ -27,7 +27,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var key = (column, column + columns - 1, rule);
         var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
         if (!definitions.CanBind(condition, range)) { return; }
-        hasProjectedLists = hasProjectedLists || SpreadsheetValidations.ProjectedList(condition) is not null;
+        hasProjectedLists = hasProjectedLists || SpreadsheetValidations.ProjectedList(condition) is not null
+            || condition.First is FilteredValidationList;
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
         {
             ranges[previous] = ranges[previous] with { LastRow = row + rows - 1 };
@@ -98,7 +99,11 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var source = range.Rule.Condition is { } condition ? SpreadsheetValidations.ProjectedList(condition) : null;
-                if (source?.FixedNamedRectangle is { } named)
+                if (range.Rule.Condition?.First is FilteredValidationList filtered)
+                {
+                    if (definitions.BindFilteredValidationList(range, filtered, automaticCalculation) is { } binding) { Add(binding); }
+                }
+                else if (source?.FixedNamedRectangle is { } named)
                 {
                     if (definitions.BindNamedFixedProjection(range, named, automaticCalculation) is { } binding) { Add(binding); }
                 }

@@ -30,7 +30,7 @@ internal sealed partial class SpreadsheetValidations
             var start = XlsxWriter.ColumnName(columns.First);
             var end = XlsxWriter.ColumnName(columns.Last);
             var box = $"{sourceSheet}!${start}${Invariant(rows.First)}:${end}${Invariant(rows.Last)}";
-            projection = RegisterFixedProjection(box, localBox: false);
+            projection = RegisterFixedProjection(box, localBox: false, filter: null);
             sources.Add((columns, rows), projection);
         }
 
@@ -54,7 +54,7 @@ internal sealed partial class SpreadsheetValidations
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
             var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
-            projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox);
+            projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox, filter: null);
             formulas.UseFixedValidationAlias(rectangle);
             (namedFixedProjections ??= []).Add(key, projection);
         }
@@ -63,13 +63,13 @@ internal sealed partial class SpreadsheetValidations
         string DisplayName() => rectangle.Scope is { } scope ? $"{scope}!{rectangle.Name}" : rectangle.Name;
     }
 
-    private FixedProjection RegisterFixedProjection(string box, bool localBox)
+    private FixedProjection RegisterFixedProjection(string box, bool localBox, FilteredValidationList? filter)
     {
         // Charge the plan, lookup, named ranges, and transient formula text. The
         // reserve is an array extent, with one serialized formula.
         Retain(384 + box.Length);
         var name = "_OdsOox.ValidationFixed" + Invariant(fixedProjections.Count + 1);
-        var projection = new FixedProjection(box, name, localBox);
+        var projection = new FixedProjection(box, name, localBox, filter);
         fixedProjections.Add(projection);
         return projection;
     }
@@ -99,19 +99,29 @@ internal sealed partial class SpreadsheetValidations
             context.CancellationToken.ThrowIfCancellationRequested();
             var auxiliary = OpenFormula.QuoteSheet(workbook.Names[projection.Sheet - 1]);
             var spill = XlsxWriter.ColumnName(projection.Column);
-            var scalar = XlsxWriter.ColumnName(projection.Column + 2);
-            // Only formulas on the projection sheet use Box. Its local scope
-            // prevents Calc from resolving a shadow on the first authored sheet.
-            yield return new(projection.Name + ".Box", projection.LocalBox ? projection.Sheet - 1 : null, projection.Box);
+            var filtered = projection.Filter is not null;
+            var scalar = XlsxWriter.ColumnName(projection.Column + (filtered ? 3 : 2));
+            if (!filtered)
+            {
+                // Only formulas on the projection sheet use Box. Its local scope
+                // prevents Calc from resolving a shadow on the first authored sheet.
+                yield return new(projection.Name + ".Box", projection.LocalBox ? projection.Sheet - 1 : null, projection.Box);
+            }
             yield return new(projection.Name + ".Slots", null, $"{auxiliary}!${spill}$1");
-            yield return new(projection.Name + ".Count", null, $"{auxiliary}!${scalar}$1");
-            yield return new(projection.Name + ".Overflow", null, $"{auxiliary}!${scalar}$2");
+            yield return new(projection.Name + ".Count", null, $"{auxiliary}!${scalar}{(filtered ? "$3" : "$1")}");
+            yield return new(projection.Name + ".Overflow", null, $"{auxiliary}!${scalar}{(filtered ? "$1" : "$2")}");
         }
     }
 
     private async Task<int> WriteFixedProjectionAsync(XmlWriter writer, ValidationSourceSheet source, GeneratedSheetIndices? indices)
     {
-        for (var row = 1; row <= 3; row++)
+        var lastRow = 3;
+        for (var index = source.FirstList; index <= source.LastList; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (fixedProjections[index].Filter is { } filter) { lastRow = Math.Max(lastRow, filter.Rows + 2); }
+        }
+        for (var row = 1; row <= lastRow; row++)
         {
             await writer.WriteStartElementAsync(null, "row", SpreadsheetXml).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "r", null, Invariant(row)).ConfigureAwait(false);
@@ -120,45 +130,53 @@ internal sealed partial class SpreadsheetValidations
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var projection = fixedProjections[index];
+                if (projection.Filter is { } filter)
+                {
+                    if (row <= filter.Rows + 2)
+                    { await WriteFilteredValidationRowAsync(writer, projection.Column, row, filter).ConfigureAwait(false); }
+                    continue;
+                }
                 var scalar = XlsxWriter.ColumnName(projection.Column + 2);
                 var box = projection.Name + ".Box";
                 if (row == 1)
                 {
                     await WriteProjectionCellAsync(writer, XlsxWriter.ColumnName(projection.Column), FixedProjectionReserve, box).ConfigureAwait(false);
-                    await WriteFormulaAsync(scalar + "1", $"ROWS({box})*COLUMNS({box})").ConfigureAwait(false);
+                    await WriteFixedProjectionFormulaAsync(writer, scalar + "1", $"ROWS({box})*COLUMNS({box})").ConfigureAwait(false);
                     var error = XlsxWriter.ColumnName(projection.Column + FixedProjectionErrorOffset) + "1";
                     await WriteProjectionErrorCellAsync(writer, error).ConfigureAwait(false);
                 }
                 else if (row == 2)
                 {
                     // The native row bound also applies to Excel's dynamic spill.
-                    await WriteFormulaAsync(scalar + "2",
+                    await WriteFixedProjectionFormulaAsync(writer, scalar + "2",
                         $"OR({scalar}1>{Invariant(SheetGeometry.MaxRows)},AND({scalar}3,{scalar}1>{Invariant(FixedProjectionReserve)}))").ConfigureAwait(false);
                 }
                 else
                 {
-                    await WriteFormulaAsync(scalar + "3", OpenFormula.CalcRegexAvailable).ConfigureAwait(false);
+                    await WriteFixedProjectionFormulaAsync(writer, scalar + "3", OpenFormula.CalcRegexAvailable).ConfigureAwait(false);
                 }
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        return 3;
-
-        async Task WriteFormulaAsync(string address, string formula)
-        {
-            await writer.WriteStartElementAsync(null, "c", SpreadsheetXml).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
-            await writer.WriteElementStringAsync(null, "f", SpreadsheetXml, formula).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
+        return lastRow;
     }
 
-    private sealed class FixedProjection(string box, string name, bool localBox)
+    private static async Task WriteFixedProjectionFormulaAsync(XmlWriter writer, string address, string formula)
+    {
+        await writer.WriteStartElementAsync(null, "c", SpreadsheetXml).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
+        await writer.WriteElementStringAsync(null, "f", SpreadsheetXml, formula).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private sealed class FixedProjection(string box, string name, bool localBox, FilteredValidationList? filter)
     {
         public string Box { get; } = box;
         public bool LocalBox { get; } = localBox;
         public string Name { get; } = name;
-        public string Rule { get; } = $"OFFSET({name}.Slots,0,IF({name}.Overflow,{FixedProjectionErrorOffset},0),"
+        public FilteredValidationList? Filter { get; } = filter;
+        public string Rule { get; } = $"OFFSET({name}.Slots,{(filter is null ? "0" : $"IF({name}.Overflow,1,0)")},"
+            + $"IF({name}.Overflow,{FixedProjectionErrorOffset},0),"
             + $"IF({name}.Overflow,1,{name}.Count),1)";
         public int Sheet { get; set; }
         public int Column { get; set; }

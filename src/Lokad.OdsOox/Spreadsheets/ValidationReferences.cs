@@ -100,6 +100,11 @@ internal sealed partial class SpreadsheetValidations
         context.CancellationToken.ThrowIfCancellationRequested();
         if (!source.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         var body = source[..^1].Trim();
+        if (ReadFilteredValidationList(body) is { } filtered)
+        {
+            return formulas.TryValidationBase(basis, out _)
+                ? new("list", "between", filtered, null) : null;
+        }
         var kind = body.StartsWith("OFFSET(", StringComparison.OrdinalIgnoreCase) || OpenFormula.StartsWithListSelector(body)
             ? ValidationFormulaKind.OffsetList : ValidationFormulaKind.ListReference;
         var reference = CompileReference(body, basis, kind);

@@ -1495,6 +1495,11 @@ Computed `OFFSET` lists need one dimension fixed at one. `INDEX`, `IF` and `CHOO
 can return a cell, vector or caller-relative rectangle. Selector names are scoped to
 the rule's sheet. Relative inputs and `INDEX` positions follow the validated cell.
 `OFFSET` anchors and one-axis `INDEX` results can keep editable ranges and aliases.
+With loss permission and automatic calculation, inline `FILTER` can select from
+matched absolute columns on the same worksheet with a nonempty literal text
+fallback. The original columns must contain 2–256 rows. It reserves that many
+results and one extra source row for edits. Mask errors or edits beyond either
+reserve reject nonblank entries. Named `FILTER` expressions remain unsupported.
 
 One `LET` scope can supply each selector list, inline `OFFSET` position or size, and
 computed projected `INDEX` position. Relative coordinates on fixed sheets inside
