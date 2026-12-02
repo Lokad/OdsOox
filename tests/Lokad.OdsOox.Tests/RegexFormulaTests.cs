@@ -19,6 +19,21 @@ public sealed class RegexFormulaTests
         Assert.InRange(formula.Length, 1, 8192);
     }
 
+    [Theory]
+    [InlineData("""[.D1];"^";"<";"g" """, """ "<"&_xlpm.rx.0.t.text""")]
+    [InlineData("""[.D1];"\A";"<";"g" """, """ "<"&_xlpm.rx.0.t.text""")]
+    [InlineData("""[.D1];"\z";">";"g" """, """ _xlpm.rx.0.t.text&">" """)]
+    [InlineData("""[.D1];"\z";">";2""", " _xlpm.rx.0.t.text")]
+    [InlineData("""[.D1];"^";;2""", " IF(ISERROR(_xlpm.rx.0.t.text),_xlpm.rx.0.t.text,NA())")]
+    public async Task KeepsFixedOccurrencesOfSinglePositionAnchorsLive(string arguments, string fallback)
+    {
+        var formula = await ConvertFormula(arguments.Trim());
+        Assert.Contains("_xlfn.ORG.LIBREOFFICE.REGEX(D1,", formula, StringComparison.Ordinal);
+        Assert.Contains(fallback.Trim(), formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlfn.REGEXREPLACE", formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlfn.REGEXEXTRACT", formula, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ConvertsReplacementReferencesAndEscapesWithoutCapturingFollowingDigits()
     {
@@ -161,8 +176,13 @@ public sealed class RegexFormulaTests
     [InlineData("[.D1];\"[[a]--]\"", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];\"[&&a]\"", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];\"a*?\";\"Z\";\"g\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("""[.D1];"$";">";"g" """, ConversionFailure.UnsupportedContent)]
+    [InlineData("""[.D1];"(?m)^";"<";"g" """, ConversionFailure.UnsupportedContent)]
+    [InlineData("""[.D1];"^";"$0";"g" """, ConversionFailure.UnsupportedContent)]
+    [InlineData("""[.D1];"^";"<";[.E1]""", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];IF([.E1];[.F1];\"A\")", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];IF([.E1];\"(?i)STRASSE\";\"A\")", ConversionFailure.UnsupportedContent)]
+    [InlineData("""[.D1];"^";"<";2.5""", ConversionFailure.UnsupportedContent)]
     public async Task RejectsUnqualifiedFormulasInStrictMode(string arguments, ConversionFailure failure)
     {
         using var input = Input(Cell("of:=" + Alias + "(" + arguments + ")", "string", "cache"), "");

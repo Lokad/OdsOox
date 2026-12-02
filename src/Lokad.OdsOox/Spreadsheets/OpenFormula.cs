@@ -347,7 +347,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         WrapCols or WrapRows => CompileWrap(call),
                         TextBefore or TextAfter => CompileTextDelimiter(call),
                         TextSplit => CompileTextSplit(call),
-                        LibreOfficeRegex => CompileRegex(call),
+                        LibreOfficeRegex => CompileRegex(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
                         ChooseRows or ChooseColumns => CompileArraySelection(call),
                         Unique => CompileUnique(call),
                         Sort => CompileSort(call),

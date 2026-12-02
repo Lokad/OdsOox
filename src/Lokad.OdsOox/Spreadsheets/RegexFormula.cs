@@ -6,7 +6,7 @@ internal sealed partial class OpenFormula
 
     private bool InRegexTextOperand() => frames.Exists(static frame => frame.Mapped is { Name: LibreOfficeRegex, Arguments.Count: 0 });
 
-    private string? CompileRegex(MappedCall call)
+    private string? CompileRegex(MappedCall call, bool wholeCell)
     {
         var arguments = call.Arguments;
         if (arguments.Count is < 2 or > 4 || !Present(0) || !Present(1)) { Invalid(); }
@@ -24,6 +24,15 @@ internal sealed partial class OpenFormula
 
         var constantOccurrence = ConstantOccurrence();
         var firstMatchOnly = constantOccurrence is "0" or "1" or InvalidSort;
+        // These bare anchors have one position even with embedded line breaks.
+        // Plain $ and multiline ^ can match more than once.
+        var anchor = patterns.Literal ? patterns.Values[0] : null;
+        var singlePositionAnchor = wholeCell && (constantOccurrence == "-1" || constantOccurrence == "2"
+            && TrySortLiteral(arguments[3], out var exactOccurrence) && exactOccurrence == 2)
+            && !validationScalar && !InArrayCalculation() && IsLiveAuthoredCell(arguments[0])
+            && anchor is ("^" or @"\A" or @"\z")
+            && (!hasReplacement || replacements is { Literal: true }
+                && replacements.Values[0].AsSpan().IndexOfAny('\\', '$') < 0);
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.rx.", nested: true), nested: true);
         string? rawOccurrence = null;
         var occurrence = constantOccurrence ?? BindOccurrence(out rawOccurrence);
@@ -58,7 +67,7 @@ internal sealed partial class OpenFormula
                 if (compiled.ExceedsLengthBound) { Limit("The translated REGEX pattern exceeds the XLSX formula-length bound."); }
                 return UnsupportedReference("This REGEX pattern has no qualified ICU to Excel mapping.");
             }
-            if (!compiled.RepeatedMatchesQualified && !firstMatchOnly)
+            if (!compiled.RepeatedMatchesQualified && !firstMatchOnly && !singlePositionAnchor)
             { return UnsupportedReference("REGEX can select an empty match. Later matches have no qualified ICU to Excel mapping."); }
             excelPatterns[index] = WorkbookFormulaString(compiled.Expression);
             if (replacements is null) { continue; }
@@ -171,6 +180,7 @@ internal sealed partial class OpenFormula
 
         string Extract()
         {
+            if (singlePositionAnchor) { return $"IF(ISERROR({text}),{text},NA())"; }
             var first = $"_xlfn.REGEXEXTRACT({text},{excelPattern})";
             if (firstMatchOnly) { return first; }
             var matches = scope.Prefix + "matches";
@@ -181,6 +191,11 @@ internal sealed partial class OpenFormula
 
         string Replace(string translated)
         {
+            if (singlePositionAnchor)
+            {
+                if (occurrence == "2") { return text; }
+                return anchor == @"\z" ? $"{text}&{translated}" : $"{translated}&{text}";
+            }
             var ordinal = occurrence == "-1" ? "0" : occurrence == "1" ? "1" : $"MAX(0,{occurrence})";
             return $"_xlfn.REGEXREPLACE({text},{excelPattern},{translated},{ordinal})";
         }

@@ -573,7 +573,12 @@ text and match positions. Patterns support case-sensitive literals, ranges,
 nested unions, intersections and differences, common Unicode properties,
 groups, alternation, quantifiers and anchors. Replacements can use numbered and
 named captures. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select among authored
-patterns and replacements. Later matches need a consuming or empty pattern.
+patterns and replacements. Later matches generally need a consuming or empty
+pattern. Bare `^`, `\A` and `\z` also support a global or second replacement
+with plain literal replacement text, or second extraction, for a standalone
+call on a live cell. A second replacement keeps the text and a second
+extraction gives `#N/A`. Calc can omit LF/CRLF from formula reads of rich-text
+worksheet cells opened from XLSX. Formula-produced line breaks remain visible.
 Unsupported syntax, excess Excel regex nesting and unbounded pattern or
 replacement text require loss permission.
 
