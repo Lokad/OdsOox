@@ -370,7 +370,8 @@ parent’s. Fixed-size run-through frames with explicit paragraph-relative offse
 style’s fixed line height. This includes automatic styles that declare only top and bottom margins
 and `style:contextual-spacing="false"`. The same automatic styles keep fixed line height inherited
 in fixed inline frames aligned bottom to the baseline, with zero outer margins and offsets in ordinary paragraphs
-with normal line spacing. Proportions round to 1/240 of a line and lengths to twips.
+with normal line spacing. Top-to-baseline frames in this profile use an unraised Word run when all
+four outer margins are explicitly zero. Proportions round to 1/240 of a line and lengths to twips.
 Nonpositive or unrepresentable heights fail with `FormatLimit`. Standalone `style:line-spacing`
 with exact zero length resets to normal. Loss permission covers other extra leading,
 nonzero pixel lengths, font-independent spacing and concurrent minimum and extra leading.

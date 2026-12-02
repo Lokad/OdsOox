@@ -595,6 +595,64 @@ public sealed class LineHeightTests
     }
 
     [Fact]
+    public async Task TopInlineFrameKeepsItsPeerBaselineAndIndependentLineHeight()
+    {
+        const string automatic = """
+            <style:style style:name="Top" style:family="graphic">
+              <style:graphic-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:margin-left="0pt" fo:margin-right="0pt"
+                  style:vertical-pos="top" style:vertical-rel="baseline"/>
+            </style:style>
+            <style:style style:name="Relative" style:family="graphic">
+              <style:graphic-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:margin-left="0pt" fo:margin-right="0pt"
+                  style:vertical-pos="top" style:vertical-rel="line"/>
+            </style:style>
+            <style:style style:name="Margins" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="false"/>
+            </style:style>
+            <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:line-height="20pt"/>
+            </style:style>
+            """;
+        const string named = """
+            <office:styles>
+              <style:style style:name="Fixed" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="24pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string fixedHeight = """ svg:height="42mm" """;
+        var body = Frame("Top", fixedHeight, "Margins", "", "paired")
+            + Frame("Top", fixedHeight, "Local", "", "authored pitch")
+            + Frame("Relative", fixedHeight, "Margins", "", "different reference")
+            + Frame("Top", fixedHeight, "Margins", """ text:style-name="Fixed" """, "fixed owner")
+            + Frame("Top", "", "Margins", "", "content height");
+        using var source = TextDocumentConversionTests.Package(body, automatic, named);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var target = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains(sink.Diagnostics, d => d.Message.Contains("inline text frame vertical reference", StringComparison.Ordinal));
+        Assert.Contains(sink.Diagnostics, d => d.Message.Contains("inline text frame with dynamic height", StringComparison.Ordinal));
+        await Inspect(target, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(target));
+        var frames = Read(zip, "word/document.xml").Descendants(W + "txbxContent").Elements(W + "p").ToArray();
+        Assert.Equal(5, frames.Length);
+        var expected = new (string? Line, string? Position)[] { (null, null), ("400", null), ("480", "-238"), ("480", "-238"), ("480", null) };
+        foreach (var (paragraph, item) in frames.Zip(expected))
+        {
+            var spacing = paragraph.Element(W + "pPr")?.Element(W + "spacing");
+            Assert.Equal(item.Line, (string?)spacing?.Attribute(W + "line"));
+            Assert.Equal(item.Line is null ? null : "exact", (string?)spacing?.Attribute(W + "lineRule"));
+            var run = paragraph.Ancestors(W + "drawing").Single().Ancestors(W + "r").First();
+            Assert.Equal(item.Position, (string?)run.Element(W + "rPr")?.Element(W + "position")?.Attribute(W + "val"));
+        }
+
+        static string Frame(string graphic, string height, string local, string owner, string text) => $"""
+            <text:p{owner}>before <draw:frame draw:style-name="{graphic}" text:anchor-type="as-char" svg:width="58mm"{height}>
+              <draw:text-box><text:p text:style-name="{local}">{text}</text:p></draw:text-box>
+            </draw:frame> after</text:p>
+            """;
+    }
+
+    [Fact]
     public async Task StoryCellNoteAndListParagraphsUseTheSameMinimumHeight()
     {
         using var input = TextDocumentConversionTests.Package("<table:table><table:table-column/><table:table-row><table:table-cell><text:p text:style-name=\"P\">cell<text:note text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name=\"P\">note</text:p></text:note-body></text:note></text:p></table:table-cell></table:table-row></table:table><text:list><text:list-item><text:p text:style-name=\"P\">list</text:p></text:list-item></text:list>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties style:line-height-at-least=\"24pt\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"Layout\"><style:page-layout-properties fo:page-width=\"8.5in\" fo:page-height=\"11in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Page\" style:page-layout-name=\"Layout\"><style:header><text:p text:style-name=\"P\">header</text:p></style:header></style:master-page></office:master-styles>");

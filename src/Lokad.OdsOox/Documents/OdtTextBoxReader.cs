@@ -28,6 +28,9 @@ internal static class OdtTextBoxReader
             && reader.GetAttribute("min-height", Fo) is null && reader.GetAttribute("max-height", Fo) is null
             && reader.GetAttribute("min-width", Fo) is null && reader.GetAttribute("max-width", Fo) is null
             ? lineInheritance : TextBoxLineInheritance.None;
+        // A Word run raise for this Writer top/baseline frame changes the surrounding text baseline.
+        if (inheritsNamedLine == TextBoxLineInheritance.InlinePairedMargins && format.Vertical == "top")
+        { format = format with { Vertical = "bottom" }; }
         if (format.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a text frame has no qualified native mapping and is omitted."); }
         var minHeight = Length("min-height");
         var maxHeight = Length("max-height");

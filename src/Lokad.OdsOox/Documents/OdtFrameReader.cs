@@ -167,8 +167,9 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                                 { lineInheritance = TextBoxLineInheritance.Floating; }
                                 else if (ordinaryInlineOwner && anchor == "as-char" && left == 0 && top == 0
                                     && paragraph.LineSpacing is null or { Rule: WordLineSpacingRule.Auto, Value: 240 }
-                                    && format is { Anchor: null or "as-char" or "paragraph", Vertical: "bottom", VerticalRelative: "baseline",
-                                        Left: null or 0, Right: null or 0, Top: null or 0, Bottom: null or 0 })
+                                    && format is { Anchor: null or "as-char" or "paragraph", Vertical: "bottom" or "top", VerticalRelative: "baseline",
+                                        Left: null or 0, Right: null or 0, Top: null or 0, Bottom: null or 0 }
+                                    && (format.Vertical == "bottom" || format is { Left: 0, Right: 0, Top: 0, Bottom: 0 }))
                                 { lineInheritance = TextBoxLineInheritance.InlinePairedMargins; }
                             }
                             textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, boxWidth, grouped, anchor == "as-char",
