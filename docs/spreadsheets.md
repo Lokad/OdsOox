@@ -1587,86 +1587,79 @@ the profile.
 
 ### Print layout
 
-Table, master and page layouts inherit within their declaring part. Absolute same-sheet print
-unions keep all cells. Native settings cover common paper sizes, orientation, margins (zero by
-default), order, centering, grid, headings, end comments, first-page numbering and contiguous
-print titles.
+Table, master and page layouts inherit within their declaring part. Absolute same-sheet unions
+retain every print cell. Native settings cover common paper sizes, orientation, zero-default margins,
+order, centering, grid, headings, end comments, first-page numbering and contiguous print titles.
 
-`fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`. Adjacent row or column
-declarations share one full-axis break. Grid edges create no empty page. Column-flow breaks require
-loss permission. Excel and the XSD allow 1,024 breaks per axis. The SDK allows 1,022 row and 1,023
-column breaks. Fitting can suppress breaks, and style edits leave them fixed.
+`fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`. Adjacent declarations
+share one full-axis break. Grid edges create no empty page. Column-flow breaks need loss permission.
+Excel and the XSD allow 1,024 breaks per axis. The SDK allows 1,022 row and 1,023 column breaks.
+Fitting can suppress them. Style edits leave them fixed.
 
-Editors paginate with integer 10–400% scaling, independent axis fitting or one-page fitting.
-Other totals fall back to 100%. First-page and fitting counts reach 32,767. Rounding or clamping
-percentages, side-specific layouts, automatic master sequences and separate print display or
-graphics policies require loss permission. Custom dimensions serialize with loss permission.
-Excel ignores them and validators disagree.
+Pagination uses integer 10–400% scales, independent axis fitting or one-page fitting. Other page
+totals use 100%. First-page and fitting counts reach 32,767. Loss permission covers rounded or
+clamped percentages, side-specific layouts, automatic master sequences, separate print display or
+graphics policies and custom dimensions. Excel ignores custom dimensions and validators disagree.
 
-Headers and footers keep alignment, rich multiline text, first/even variants, explicit empties
-and ordinary fallback. Fixed heights include the gap and reserve body margins even for enabled
-blank stories. Percentage scaling adjusts the reserve. Fit-to-page with fixed heights requires
-loss permission.
+Headers and footers keep alignment, rich multiline text, first/even variants, explicit empties and
+ordinary fallback. Fixed heights include the gap and reserve body margins even for enabled blank
+stories. Scaling adjusts the reserve. Fit-to-page with fixed heights requires loss permission.
 
-Live fields include page number/count, sheet name, file name/path and unformatted current date/time.
-A zero page offset stays live. Other offsets, fixed, formatted or unrecognized fields and explicit
-date/time values keep diagnosed caches. Script-specific fonts for live names and dates fall back to
-Latin with loss permission. Fractional sizes, automatic color, images, tables, dynamic sizing or
-spacing, borders and backgrounds also need loss permission. Empty background-image resets are
-accepted. Excel can render lines that Calc clips at fixed heights. Encoded stories allow 255 UTF-16
-units.
+Live fields cover page number/count, sheet name, file name/path and unformatted current date/time.
+Nonzero page offsets, fixed, formatted or unrecognized fields and explicit date/time values keep
+diagnosed caches. Loss permission covers Latin fallback for script-specific fonts in live names
+and dates, fractional sizes, automatic color, images, tables, dynamic sizing or spacing, borders
+and backgrounds. Empty background-image resets are accepted. At fixed heights, Excel can show lines
+that Calc clips. Encoded stories allow 255 UTF-16 units.
 
-Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and disabled
-`PrinterPaperFromSetup` use native defaults. Other values need loss permission.
+Native defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and
+disabled `PrinterPaperFromSetup`. Other values need loss permission.
 
 ### Saved views
 
-Views retain active and selected sheets/cells, scrolling, visible-origin freezes, zoom, preview
-and grid, header, zero, outline and tab flags. Explicit views override workbook defaults.
-A fixed row height supplies a default Excel view when needed. Fixed default heights apply to
-written rows and empty ranges. Zoom defaults to 100%, or 60% in preview, and clamps to 10–400%
-with a warning. Movable splits keep active-pane scrolling with loss permission. Dynamic fitting
-and unmapped settings need loss permission. With conflicting view and print-zero flags, lossy
-conversion keeps the view and data.
+Views keep active and selected sheets/cells, scrolling, visible-origin freezes, zoom, preview and
+grid, header, zero, outline and tab flags. Explicit views override defaults. Fixed default row
+heights apply to written rows and empty ranges and supply an Excel view when needed. Zoom defaults
+to 100%, or 60% in preview, and clamps to 10–400% with a warning. Loss permission covers retaining
+active-pane scrolling for movable splits, dynamic fitting, unmapped settings and keeping the view
+and data when view and print-zero flags conflict.
 
-Hidden worksheets keep cells and references and can be unhidden. A hidden active sheet opens
-the next visible tab or, if none follows, the preceding one. With no saved choice, the first
-visible sheet opens. Loss permission makes the first sheet visible in an all-hidden workbook.
+Hidden sheets keep cells and references. A hidden active sheet gives way to the next visible tab,
+or the nearest preceding one if no visible tab follows. With no saved choice, the first visible
+sheet opens. Loss permission unhides the first sheet in an all-hidden workbook.
 
 Table styles inherit tab colors and keep explicit RGB, including black. The older OpenOffice
-attribute is accepted. Conflicts keep the standard color with loss permission.
+attribute works. Conflicts keep the standard color with loss permission.
 
 Configuration flags use unique typed Booleans. Diagnostics name unmapped keys or registries.
-`ShowPageBreaks` stores guide visibility on every sheet, independent of views, preview, manual
-breaks and scaling. Excel can initialize guides during pagination queries. Calc drops the hide
-flag on resave. View-scoped flags need loss permission.
+`ShowPageBreaks` stores guides per sheet, independent of views, preview, manual breaks and scaling.
+Excel can initialize guides during pagination queries. Calc drops the hide flag on resave.
+View-scoped flags need loss permission.
 
 `GridColor` accepts 24-bit RGB or automatic `-1`, including view resets. The shared palette
 allows 64 grid colors. Visibility, cell RGB and automatic foregrounds are independent. Other
 alpha colors need loss permission.
 
-`VisibleAreaLeft/Top/Width/Height` set the embedded window on the first view's sheet.
-Twip-rounded widths and cached heights account for repeated blanks and hidden dimensions.
-RTL mirrors horizontal coordinates from the sheet origin. Missing or zero dimensions use
-defaults. Partial cells snap with a warning. Unknown or out-of-space geometry requires loss
-permission. Rectangles beyond worksheet bounds fail.
+`VisibleAreaLeft/Top/Width/Height` set the embedded window on the first view's sheet. Twip-rounded
+widths and cached heights account for repeated blanks and hidden dimensions. RTL mirrors horizontal
+coordinates from the sheet origin. Missing or zero dimensions use defaults. Partial cells snap with
+a warning. Unknown or out-of-space geometry needs loss permission. Out-of-bounds rectangles fail.
 
 ### Workbook settings
 
 - `ScriptConfiguration` keeps workbook (`*doc*`) and sheet `CodeName` independently of display names.
   Empty or unassigned names stay absent. Identifiers allow 31 UTF-16 units. Incompatible names and
-  case-insensitive collisions are omitted with warnings. Missing sheet bindings, duplicates and
-  malformed scalars fail. Macro projects are unsupported.
+  case-insensitive collisions warn and are omitted. Missing sheet bindings, duplicates and malformed
+  scalars fail. Macro projects are unsupported.
 - `LinkUpdateMode` keeps never-update (0), automatic (2) or application-selected (3). Forced prompt
-  (1) uses the application setting with loss permission. Conversion leaves links unopened.
+  (1) falls back to the application setting with loss permission. Conversion leaves links unopened.
   Pinned Calc reports application-selected mode on import.
-- `ImagePreferredDPI` uses nonpositive integers for disabled resolution. Positive values need loss
-  permission. Native save defaults disable `EmbedFonts`, `IsDocumentShared` and `EmbedOnlyUsedFonts`
-  and enable all three script selectors. Opposite values and embedded font assets require loss permission.
-- `LoadReadonly` keeps the recommendation independently of the modify verifier, sheet protection
-  and calculation. A nonzero legacy 16-bit `ModifyPasswordHash` retains the verifier with reservation
-  name `Unknown`. Zero omits it. Other forms keep the recommendation with loss permission.
-  Cells remain unencrypted.
+- Nonpositive `ImagePreferredDPI` integers disable resolution. Positive values need loss permission.
+  Native save defaults disable `EmbedFonts`, `IsDocumentShared` and `EmbedOnlyUsedFonts` and enable
+  all three script selectors. Opposite values and embedded font assets need loss permission.
+- `LoadReadonly` is independent of the modify verifier, sheet protection and calculation. Nonzero
+  legacy 16-bit `ModifyPasswordHash` keeps the verifier under reservation name `Unknown`. Zero omits
+  it. Other forms keep the recommendation with loss permission. Cells remain unencrypted.
 
 [Editor save settings](properties.md#editor-save-settings) and [package previews](properties.md#package-thumbnails).
 
