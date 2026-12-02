@@ -152,7 +152,7 @@ public sealed class InputStagingTests
     [InlineData(true)]
     public async Task PendingInputIOKeepsItsBufferAdmittedUntilTheBorrowerCompletes(bool document)
     {
-        using var input = new ReadGate(new MemoryStream(StoredPackage(document, 65537))); using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        using var input = new ReadGate(new MemoryStream(StoredPackage(document, 65537)), int.MaxValue, 0); using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var operation = Convert(document, input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token, NonSeekableInputHandling.Buffer, UnsupportedContentHandling.Strict);
         try { await input.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 1024 * 1024); cancellation.Cancel(); Assert.False(operation.IsCompleted); Assert.Equal(held, budget.Current); }
         finally { input.Release.TrySetResult(); try { await operation; } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { } }
@@ -181,13 +181,37 @@ public sealed class InputStagingTests
     [InlineData(true)]
     public async Task ConcurrentBufferedConversionsShareOnlyTheBorrowedRoot(bool document)
     {
-        var source = StoredPackage(document, 5 * 65536 + 31); using var budget = new TrackingBudget(64 * 1024 * 1024);
-        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        const int stagedBytes = 65536;
+        var source = StoredPackage(document, 5 * stagedBytes + 31);
+        using var budget = new TrackingBudget(64 * 1024 * 1024);
+        var inputs = Enumerable.Range(0, 4)
+            .Select(_ => new ReadGate(new MemoryStream(source, false), stagedBytes / 2, stagedBytes)).ToArray();
+        var conversions = inputs.Select(async input =>
         {
-            using var input = new ObservedInput(new MemoryStream(source), false, 32768) { Yield = true }; using var output = new MemoryStream();
-            await Convert(document, input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None, NonSeekableInputHandling.Buffer, UnsupportedContentHandling.Strict); Assert.False(input.Disposed); Assert.Equal(source.Length, input.ReadBytes); return output.ToArray();
-        }));
-        Assert.All(results, bytes => Assert.Equal(results[0], bytes)); Assert.Equal(0, budget.Current); Assert.False(budget.Disposed); Assert.True(budget.Peak >= 4 * 1024 * 1024);
+            using var owned = input;
+            using var output = new MemoryStream();
+            await Convert(document, input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(),
+                CancellationToken.None, NonSeekableInputHandling.Buffer, UnsupportedContentHandling.Strict);
+            Assert.False(input.Disposed);
+            Assert.Equal(source.Length, input.ReadBytes);
+            return output.ToArray();
+        }).ToArray();
+        byte[][] results;
+        try
+        {
+            await Task.WhenAll(inputs.Select(input => input.Entered.Task)).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.All(conversions, conversion => Assert.False(conversion.IsCompleted));
+            Assert.All(inputs, input => Assert.Equal(stagedBytes, input.ReadBytes));
+            Assert.True(budget.Current >= inputs.LongLength * stagedBytes);
+        }
+        finally
+        {
+            foreach (var input in inputs) { input.Release.TrySetResult(); }
+            results = await Task.WhenAll(conversions);
+        }
+        Assert.All(results, bytes => Assert.Equal(results[0], bytes));
+        Assert.Equal(0, budget.Current);
+        Assert.False(budget.Disposed);
     }
 
     private static async Task<Outcome> Run(bool document, byte[] source, bool buffer, bool forwardOutput, int readSize, UnsupportedContentHandling policy)
@@ -222,13 +246,12 @@ public sealed class InputStagingTests
             return output.ToArray();
         }
     }
-    private sealed class ObservedInput(Stream inner, bool seekable, int readSize) : AsyncOnlyStream(inner, seekable)
+    private class ObservedInput(Stream inner, bool seekable, int readSize) : AsyncOnlyStream(inner, seekable)
     {
         private int reads;
         public long ReadBytes { get; private set; }
         public int FailAt { get; init; } = int.MaxValue;
         public IOException Failure { get; init; } = new("read failure");
-        public bool Yield { get; init; }
         public override long Position
         {
             get => CanSeek ? base.Position : throw new NotSupportedException();
@@ -237,15 +260,21 @@ public sealed class InputStagingTests
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
         {
             if (++reads == FailAt) { throw Failure; }
-            if (Yield) { await Task.Yield(); }
             var count = await base.ReadAsync(buffer[..Math.Min(buffer.Length, readSize)], token); ReadBytes += count; return count;
         }
     }
-    private sealed class ReadGate(Stream inner) : AsyncOnlyStream(inner, false)
+    private sealed class ReadGate(Stream inner, int readSize, long holdAfterBytes) : ObservedInput(inner, false, readSize)
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
-        { Entered.TrySetResult(); await Release.Task; return await base.ReadAsync(buffer, CancellationToken.None); }
+        {
+            if (ReadBytes >= holdAfterBytes && Entered.TrySetResult())
+            {
+                await Release.Task;
+                return await base.ReadAsync(buffer, CancellationToken.None);
+            }
+            return await base.ReadAsync(buffer, token);
+        }
     }
 }
