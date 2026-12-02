@@ -344,7 +344,7 @@ Line height inherits as normal, proportional, fixed or minimum. Local `fo:line-h
 minimum height and extra leading. An eligible ordinary body paragraph can inherit fixed height
 through a named style or a top-margin-only automatic child. Explicit line-height overrides stay
 direct. Proportions round to 1/240 of a line and lengths to twips. Nonpositive or unrepresentable
-heights fail with `FormatLimit`. Standalone `style:line-spacing="0pt"` resets to normal.
+heights fail with `FormatLimit`. An exact zero length in standalone `style:line-spacing` resets to normal.
 Font-independent spacing, pixels, other extra leading and concurrent minimum and extra leading
 need loss permission. Writer can clamp percentages below 50%.
 

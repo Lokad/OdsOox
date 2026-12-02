@@ -64,10 +64,20 @@ public sealed class LineHeightTests
         AssertNamedLineSpacing(output, rule, units);
     }
 
-    [Fact]
-    public async Task ZeroExtraLeadingIsAnExplicitNormalResetAgainstAProportionalParent()
+    [Theory]
+    [InlineData("0pt")]
+    [InlineData("0cm")]
+    [InlineData("0mm")]
+    [InlineData("0in")]
+    [InlineData("0pc")]
+    [InlineData("00.000pt")]
+    [InlineData(".0pt")]
+    [InlineData("0.pt")]
+    [InlineData("-0pt")]
+    [InlineData("0px")]
+    public async Task ZeroExtraLeadingIsAnExplicitNormalResetAgainstAProportionalParent(string length)
     {
-        using var literal = Source("""style:line-spacing="0pt" """);
+        using var literal = Source($"""style:line-spacing="{length}" """);
         using var equivalent = Source("""fo:line-height="normal" """);
         var output = await TextDocumentConversionTests.ConvertBytes(literal);
         Assert.Equal(await TextDocumentConversionTests.ConvertBytes(equivalent), output);
@@ -104,7 +114,10 @@ public sealed class LineHeightTests
     [Theory]
     [InlineData("style:line-spacing=\"0.0000000000000000000000000000000000000000001pt\"", "Extra inter-line spacing", null)]
     [InlineData("style:line-height-at-least=\"24pt\" style:line-spacing=\"0pt\"", "Concurrent minimum height and extra line spacing", "480")]
-    public async Task TinyPositiveAndCompetingMinimumDoNotBecomeZeroResets(string declaration, string expectedMessage, string? minimum)
+    [InlineData("style:line-spacing=\"0.001px\"", "Extra inter-line spacing", null)]
+    [InlineData("style:line-spacing=\"0..0pt\"", "Extra inter-line spacing", null)]
+    [InlineData("style:line-spacing=\"+0pt\"", "Extra inter-line spacing", null)]
+    public async Task UnqualifiedLeadingDoesNotBecomeAZeroReset(string declaration, string expectedMessage, string? minimum)
     {
         using var input = Package(declaration);
         var rejected = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));

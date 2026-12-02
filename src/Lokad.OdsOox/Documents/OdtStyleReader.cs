@@ -771,7 +771,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
         if (extra is not null)
         {
-            if (extra.AsSpan().Trim(" \t\r\n") is "0pt") { return normal; }
+            var token = extra.AsSpan().Trim(" \t\r\n");
+            if (OdfLexical.IsLength(token, context.CancellationToken)
+                && token[..^2].IndexOfAnyInRange('1', '9') < 0)
+            { return normal; }
             context.Unsupported("Extra inter-line spacing has no native font-independent mapping; inherited line height is retained.");
         }
         return null;
