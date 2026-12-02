@@ -20,7 +20,8 @@ internal sealed partial class SpreadsheetValidations
 
     public static ReferencedValidationSource? ProjectedList(ValidationCondition condition)
         => condition.First is ReferencedValidationOperand { ResolvedSource: ReferencedValidationSource source }
-            && (source.RectangularList is not null || source.ProjectedListRanges is not null) ? source : null;
+            && (source.RectangularList is not null || source.FixedNamedRectangle is not null || source.ProjectedListRanges is not null)
+            ? source : null;
 
     public bool PrepareProjectedSelector(ReferencedValidationSource source, IReadOnlyList<ValidationListRange> ranges,
         ValidationRange binding, string sheet, bool automaticCalculation)

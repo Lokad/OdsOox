@@ -17,7 +17,6 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     private List<BoundValidation>? prepared;
     private int extendedCount;
     private bool hasProjectedLists;
-    private bool hasNamedFixedLists;
 
     public void Add(string? name, int column, int columns, int row, int rows)
     {
@@ -28,8 +27,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var key = (column, column + columns - 1, rule);
         var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
         if (!definitions.CanBind(condition, range)) { return; }
-        hasProjectedLists |= SpreadsheetValidations.ProjectedList(condition) is not null;
-        hasNamedFixedLists |= NamedFixedList(condition) is not null;
+        hasProjectedLists = hasProjectedLists || SpreadsheetValidations.ProjectedList(condition) is not null;
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
         {
             ranges[previous] = ranges[previous] with { LastRow = row + rows - 1 };
@@ -45,7 +43,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     public async Task WriteAsync(XmlWriter writer, string sheet, bool automaticCalculation)
     {
         if (ranges.Count == 0) { return; }
-        if (!hasProjectedLists && !hasNamedFixedLists)
+        if (!hasProjectedLists)
         {
             await StartListAsync(writer, ranges.Count, false).ConfigureAwait(false);
             foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet).ConfigureAwait(false); }
@@ -87,10 +85,6 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         ReleasePrepared();
     }
 
-    private static NamedValidationRectangle? NamedFixedList(ValidationCondition? condition)
-        => condition?.First is ReferencedValidationOperand
-            { ResolvedSource: ReferencedValidationSource { FixedNamedRectangle: { } name } } ? name : null;
-
     private List<BoundValidation> Prepare(string sheet, bool automaticCalculation)
     {
         var scratch = context.Reserve(budget, checked(65536 + 128L * ranges.Count));
@@ -104,7 +98,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var source = range.Rule.Condition is { } condition ? SpreadsheetValidations.ProjectedList(condition) : null;
-                if (NamedFixedList(range.Rule.Condition) is { } named)
+                if (source?.FixedNamedRectangle is { } named)
                 {
                     if (definitions.BindNamedFixedProjection(range, named, automaticCalculation) is { } binding) { Add(binding); }
                 }
