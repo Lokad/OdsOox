@@ -13,13 +13,15 @@ internal readonly record struct NumberStyleDefinition(NumberFormatPicture Pictur
 internal sealed record NumberSectionMap(string Positive, string Negative, string? Zero);
 internal sealed record NumberTextAffixes(string Prefix, string Suffix);
 
-internal sealed record NumberSignStyle(string Mask, string LocaleId, string? NonnegativeStyle, bool Red, string Part, string? VolatileDiagnostic,
+internal sealed record NumberSignStyle(string Mask, string LocaleId, string? NonnegativeStyle, NumberSectionColor Color, string Part, string? VolatileDiagnostic,
     string? NegativeBody)
 {
     public NumberSectionMap? Sections { get; init; }
     public NumberTextAffixes? TextAffixes { get; init; }
     public NumberSignSection Section { get; init; }
     public bool DirectColorReported { get; set; }
+    public bool WorksheetOnlyComposite { get; set; }
+    public bool DifferentialLossReported { get; set; }
     public string? Composite { get; set; }
     public NumberFormatKind? CompositeKind { get; set; }
     public NumberSignStyle? VolatilePartner { get; set; }
@@ -85,12 +87,14 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var unit = definition.Kind == NumberFormatKind.Currency ? "[$$-409]" : "";
             var locale = unit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
             var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask;
-            var color = sign.Red ? "[RED]" : "";
-            var composite = sign.NegativeBody is { } negativeBody ? $"{locale}{body};{color}\\({unit}{negativeBody}"
-                : $"{locale}{body};{color}\\({unit}{body}\\)";
+            var positiveColor = nonnegative.Color.Token();
+            var negativeColor = sign.Color.Token();
+            var composite = sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{body};{negativeColor}\\({unit}{negativeBody}"
+                : $"{positiveColor}{locale}{body};{negativeColor}\\({unit}{body}\\)";
             if (composite.Length > 255) { continue; }
             Admit(composite.Length);
             sign.Composite = composite;
+            sign.WorksheetOnlyComposite = nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
             sign.VolatilePartner = RetainVolatilePartner(nonnegative);
         }
         foreach (var definition in definitions.Values)
@@ -105,7 +109,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 if (sections.Zero is not null) { Report(sign, UnsupportedFormatProperty); }
             }
             if (sign.NonnegativeStyle is null) { continue; }
-            if (sign.Red) { Report(sign, UnsupportedFormatProperty); }
+            if (sign.Color != NumberSectionColor.None) { Report(sign, UnsupportedFormatProperty); }
             Report(sign, UnsupportedFormatProperty);
         }
     }
@@ -118,24 +122,31 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             || positive.Kind != negative.Kind || positiveSign.LocaleId != sign.LocaleId || negativeSign.LocaleId != sign.LocaleId)
         { return; }
         var prefix = $"[$-{sign.LocaleId}]";
-        var color = negativeSign.Red ? "[RED]" : "";
         var standalone = definition.Picture.StandardCode[prefix.Length..];
         var zero = standalone;
         var text = "";
         NumberSignStyle? zeroSign = null;
+        var percentageZero = false;
         if (sections.Zero is { } target)
         {
             if (FindDefinition(new(named, target)) is not { Sign: { Section: NumberSignSection.Zero or NumberSignSection.Positive } matched } explicitZero
-                || matched.LocaleId != sign.LocaleId || explicitZero.Kind is not (NumberFormatKind.Number or NumberFormatKind.Literal))
+                || matched.LocaleId != sign.LocaleId || !(explicitZero.Kind is NumberFormatKind.Number or NumberFormatKind.Literal
+                    || explicitZero.Kind == NumberFormatKind.Percentage && positive.Kind == NumberFormatKind.Percentage))
             { return; }
             zeroSign = matched;
+            percentageZero = explicitZero.Kind == NumberFormatKind.Percentage;
             zero = explicitZero.Picture.StandardCode[prefix.Length..];
             text = ";" + standalone;
         }
-        var composite = $"{positive.Picture.StandardCode};{color}{negative.Picture.StandardCode[prefix.Length..]};{zero}{text}";
+        var positivePicture = positive.Picture.StandardCode.AsSpan(prefix.Length);
+        var negativePicture = negative.Picture.StandardCode.AsSpan(prefix.Length);
+        var zeroColor = (zeroSign?.Color ?? NumberSectionColor.None).Token();
+        var composite = $"{positiveSign.Color.Token()}{prefix}{positivePicture};{negativeSign.Color.Token()}{negativePicture};{zeroColor}{zero}{text}";
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
+        sign.WorksheetOnlyComposite = positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+            || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         HasCompositeTextSections |= sign.TextAffixes is not null;
         sign.VolatilePartner = RetainVolatilePartner(positiveSign);
@@ -151,15 +162,26 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         return partner;
     }
 
-    public NumberFormatSpec Resolve(NumberStyleReference reference)
+    private static bool IsNewPaletteColor(NumberSectionColor color) => color is not (NumberSectionColor.None or NumberSectionColor.Red);
+
+    public NumberFormatSpec Resolve(NumberStyleReference reference, bool differential)
     {
         var definition = Find(reference);
         if (definition.Sign is not { Composite: { } code } sign)
         {
-            if (definition.Sign is { IsVolatilePartner: true, Section: NumberSignSection.Negative, Red: true, DirectColorReported: false } negative)
+            if (definition.Sign is { IsVolatilePartner: true, Color: not NumberSectionColor.None, DirectColorReported: false } colored)
             {
-                Report(negative, UnsupportedFormatProperty);
-                negative.DirectColorReported = true;
+                Report(colored, UnsupportedFormatProperty);
+                colored.DirectColorReported = true;
+            }
+            return Intern(definition.Picture, definition.Kind, definition.UsesMinguoEra);
+        }
+        if (differential && sign.WorksheetOnlyComposite)
+        {
+            if (!sign.DifferentialLossReported)
+            {
+                Report(sign, UnsupportedFormatProperty);
+                sign.DifferentialLossReported = true;
             }
             return Intern(definition.Picture, definition.Kind, definition.UsesMinguoEra);
         }
@@ -187,7 +209,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     private void ReportVolatileFallback(NumberSignStyle sign, string diagnostic)
     {
         Report(sign, diagnostic);
-        if (sign is { Section: NumberSignSection.Negative, Red: true, DirectColorReported: false }) { Report(sign, UnsupportedFormatProperty); }
+        if (sign is { Color: not NumberSectionColor.None, DirectColorReported: false }) { Report(sign, UnsupportedFormatProperty); }
     }
 
     private void Report(NumberSignStyle sign, string diagnostic)

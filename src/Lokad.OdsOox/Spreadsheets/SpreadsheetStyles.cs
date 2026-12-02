@@ -512,7 +512,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         var alignment = new AlignmentSpec(horizontal, patch.Vertical ?? "bottom",
             patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
         return InternFormat(new(font, fill, border, alignment, patch.Protection ?? CellProtection.Default, basis, patch.Wrap == false,
-            patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null)
+            patch.DataStyle is { } reference ? Numbers.Resolve(reference, differential: false) : null)
         { ScriptFonts = resolved.HasProfiles ? resolved : null, ValueTypeAlignment = patch.ValueTypeAlignment == true });
     }
 
@@ -667,7 +667,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         { font = font with { Color = targetFont.Color, AutomaticColor = targetFont.AutomaticColor }; }
         if (font.UnderlineStyle is not null || font.UnderlineType is not null)
         { font = font with { UnderlineStyle = targetFont.Underline == "none" ? "none" : "solid", UnderlineType = targetFont.Underline }; }
-        NumberFormatSpec? number = patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null;
+        NumberFormatSpec? number = patch.DataStyle is { } reference ? Numbers.Resolve(reference, differential: true) : null;
         if (number is { Kind: NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.ElapsedTime })
         {
             if (number != original.NumberFormat)

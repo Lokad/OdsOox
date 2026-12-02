@@ -368,6 +368,159 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData(false, """[CYAN][$-409]0.00;[MAGENTA]"("0.00")";[YELLOW]"zero "0.00;@""")]
+    [InlineData(true, """[CYAN][$-409]0.00%;[MAGENTA]"("0.00%")";[YELLOW]"zero "0.00%;@""")]
+    public async Task VolatileDecimalColorsRemainInTheirSections(bool percentage, string expected)
+    {
+        await WithOutput(ColoredSectionStyles(percentage, percentage), ThreeSignCellStyle("Native"), Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1.25"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1.25"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c");
+            Assert.All(cells, cell => Assert.Equal(expected, Code(zip, cell)));
+        });
+    }
+
+    [Fact]
+    public Task BlueDecimalSignPairKeepsIndependentCellFont() =>
+        AssertEditableSignSections("number", "", DecimalSignField, "", ClosingSignText, "en", "US",
+            """<style:text-properties fo:color="#0000ff"/>""", """[$-409]0.00;[BLUE]\(0.00\)""");
+
+    [Theory]
+    [InlineData("Positive")]
+    [InlineData("Zero")]
+    public async Task DirectColoredPartnersStillRequireLossPermission(string branch)
+    {
+        using var source = SpreadsheetStyleTests.Package(ColoredSectionStyles(false, false), ThreeSignCellStyle(branch),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Equal(SpreadsheetNumberFormatsWarning, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task PercentageZeroCannotBindToDecimalSections()
+    {
+        using var source = SpreadsheetStyleTests.Package(ColoredSectionStyles(false, true), ThreeSignCellStyle("Native"),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Single(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InvalidLiteralKeepsWarningsInSourceOrder(bool colorFirst)
+    {
+        const string color = """<style:text-properties fo:color="#0000ff"/>""";
+        const string literal = "<number:text>prefix&#9;</number:text>";
+        var properties = colorFirst ? color + literal : literal + color;
+        using var source = SpreadsheetStyleTests.Package($"""
+            <office:styles>
+              <number:number-style style:name="Native" number:language="en" number:country="US">
+                {properties}<number:number number:decimal-places="2"/>
+              </number:number-style>
+            </office:styles>
+            """, ThreeSignCellStyle("Native"),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.Equal(SpreadsheetNumberFormatsWarning, sink.Diagnostics[colorFirst ? 0 : 1].Message);
+        Assert.Contains("Control characters in number-format literals", sink.Diagnostics[colorFirst ? 1 : 0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NamedColorsRemainEditableOnCellsAndKeepTheDifferentialFallback()
+    {
+        var named = ColoredSectionStyles(false, false).Replace("</office:styles>", """
+            <style:style style:name="Paint" style:family="table-cell" style:data-style-name="Native"/>
+            <style:style style:name="Conditional" style:family="table-cell">
+              <style:map style:condition="cell-content()&gt;0" style:apply-style-name="Paint"/>
+            </style:style>
+            </office:styles>
+            """, StringComparison.Ordinal);
+        using var source = SpreadsheetStyleTests.Package(named, "", Table("""
+            <table:table-cell table:style-name="Conditional" office:value-type="float" office:value="1"/>
+            <table:table-cell table:style-name="Paint" office:value-type="float" office:value="0"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(SpreadsheetNumberFormatsWarning, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var worksheet = Read(zip, "xl/worksheets/sheet1.xml");
+        Assert.NotEmpty(worksheet.Descendants(Main + "conditionalFormatting"));
+        var cell = Assert.Single(worksheet.Descendants(Main + "c"), entry => (string?)entry.Attribute("r") == "B1");
+        Assert.Contains("[YELLOW]", Code(zip, cell), StringComparison.Ordinal);
+        var dxf = Assert.Single(Read(zip, "xl/styles.xml").Descendants(Main + "dxf"));
+        Assert.Equal("[$-409]@", (string?)dxf.Element(Main + "numFmt")?.Attribute("formatCode"));
+    }
+
+    [Fact]
+    public async Task UnusedColoredPartnersReportVolatilityAndColorInOrder()
+    {
+        using var source = SpreadsheetStyleTests.Package(ColoredSectionStyles(false, false), "",
+            Table("""<table:table-cell office:value-type="float" office:value="0"/>"""));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(6, sink.Diagnostics.Count);
+        foreach (var (diagnostic, index) in sink.Diagnostics.Select((diagnostic, index) => (diagnostic, index)))
+        {
+            Assert.Equal("styles.xml", diagnostic.Part);
+            if (index % 2 == 0) { Assert.Contains("volatile", diagnostic.Message, StringComparison.Ordinal); }
+            else { Assert.Equal(SpreadsheetNumberFormatsWarning, diagnostic.Message); }
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    private const string SpreadsheetNumberFormatsWarning = "Conditional, colored or extended number-format properties are not implemented.";
+
+    private static string ColoredSectionStyles(bool percentage, bool percentageZero)
+    {
+        var family = percentage ? "percentage" : "number";
+        var zeroFamily = percentageZero ? "percentage" : "number";
+        var percent = percentage ? "%" : "";
+        var zeroPercent = percentageZero ? "<number:text>%</number:text>" : "";
+        return $"""
+            <office:styles>
+              <number:{family}-style style:name="Positive" style:volatile="true" number:language="en" number:country="US">
+                <style:text-properties fo:color="#00ffff"/>{DecimalSignField}<number:text>{percent}</number:text>
+              </number:{family}-style>
+              <number:{family}-style style:name="Negative" style:volatile="true" number:language="en" number:country="US">
+                <style:text-properties fo:color="#ff00ff"/><number:text>(</number:text>{DecimalSignField}<number:text>{percent})</number:text>
+              </number:{family}-style>
+              <number:{zeroFamily}-style style:name="Zero" style:volatile="true" number:language="en" number:country="US">
+                <style:text-properties fo:color="#ffff00"/><number:text>zero </number:text>{DecimalSignField}{zeroPercent}
+              </number:{zeroFamily}-style>
+              <number:text-style style:name="Native" number:language="en" number:country="US">
+                <number:text-content/>
+                <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
+                <style:map style:condition="value()&lt;0" style:apply-style-name="Negative"/>
+                <style:map style:condition="value()=0" style:apply-style-name="Zero"/>
+              </number:text-style>
+            </office:styles>
+            """;
+    }
+
     private static string FourSectionStyles(string textPicture, string zeroName) => $"""
         <office:styles>
           <number:number-style style:name="Positive" style:volatile="true" number:language="en" number:country="US">
@@ -388,11 +541,14 @@ public sealed class SpreadsheetNumberFormatTests
         </office:styles>
         """;
 
-    private static async Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
+    private static Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
         string language, string country,
-        bool red, string expected)
+        bool red, string expected) => AssertEditableSignSections(family, prefix, field, positiveTail, negativeTail, language, country,
+            red ? "<style:text-properties fo:color=\"#FF0000\"/>" : "", expected);
+
+    private static async Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
+        string language, string country, string color, string expected)
     {
-        var color = red ? "<style:text-properties fo:color=\"#FF0000\"/>" : "";
         var named = $"""
             <office:styles>
               <number:{family}-style style:name="Nonnegative" style:volatile="true" number:language="{language}" number:country="{country}">

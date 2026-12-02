@@ -34,7 +34,7 @@ internal sealed class SpreadsheetConditions(SpreadsheetStyles styles, IMemoryBud
             var underline = font.UnderlineStyle is not null || font.UnderlineType is not null;
             var completeUnderline = font.UnderlineStyle is not null && font.UnderlineType is not null
                 || font.UnderlineStyle == "none" || font.UnderlineType == "none";
-            var temporal = patch.DataStyle is { } number && styles.Numbers.Resolve(number).Kind
+            var temporal = patch.DataStyle is { } number && styles.Numbers.Resolve(number, differential: true).Kind
                 is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.ElapsedTime;
             // A partial color/policy pair needs the base's dormant RGB or automatic flag.
             if (font.Latin.Name is not null || font.Latin.Alias is not null || font.Latin.Size is not null || underline && !completeUnderline

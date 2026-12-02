@@ -137,7 +137,12 @@ vary by editor and region.
 Omitted decimal precision uses native General and can display differently from the source
 editor. Fixed-precision worksheet decimals and percentages in en-US and en-GB, and USD in
 en-US, support parentheses and optional red for negatives. One `value()>=0` map selects the
-matching plain picture for zero and positives. The cell font stays independently editable.
+matching plain picture for zero and positives. Qualified en-US and en-GB decimal and percentage
+sections keep the eight native colors (black, blue, cyan, green, magenta, red, white and yellow).
+An explicit percentage zero section retains its fixed-decimal percentage picture when the
+positive and negative sections also use percentages. The cell font stays independently editable.
+The color palette and percentage zero sections apply to worksheet cell formats, with loss
+permission required when a differential format uses them.
 Other conditional or colored number styles, unmapped locales, automatic ordering and implicit
 currency symbols require diagnosed fallback. Limits are 30 digit or
 decimal positions, seven fractional second digits, 255 characters per code and 200 distinct
