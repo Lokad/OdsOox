@@ -100,6 +100,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
     public ChartLocalData? LocalData { get; init; }
     public bool WhiteChartSpaceWithoutOutline { get; init; }
     public ChartFill PlotWallFill { get; init; }
+    public ChartFill LegendFill { get; init; }
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
@@ -119,6 +120,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         None = 0, Plot = 1, XAxis = 2, YAxis = 4, Grid = 8,
         Series = 16, Point = 32, Label = 64, Trendline = 128, ErrorBar = 256,
         OverlaySeries = 512, OverlayPoint = 1024, SecondaryXAxis = 2048, SecondaryYAxis = 4096, ChartSpace = 8192, Wall = 16384,
+        Legend = 32768,
         Axes = XAxis | YAxis | SecondaryXAxis | SecondaryYAxis
     }
     private const StyleUse DataLabelStyles = StyleUse.Plot | StyleUse.Series | StyleUse.Point | StyleUse.Label
@@ -183,6 +185,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public bool? LinkNumberFormat { get; init; }
         public bool IsOutlineOnly { get; set; }
         public bool IsSolidWallFillOnly { get; set; }
+        public bool IsSolidLegendFillWithoutOutline { get; set; }
         public bool HasThreeDimensionalProperty { get; init; }
     }
     private long retainedBytes;
@@ -434,8 +437,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             definition.Graphic = graphic.GetValueOrDefault();
             if (graphicOnly && graphic is { } paint)
             {
-                definition.IsOutlineOnly = paint.Stroke == new StrokeStyle("none", null, null, null) && paint.Fill == default;
-                definition.IsSolidWallFillOnly = paint.Stroke == default && paint.Fill is { Kind: "solid", Color: not null, Opacity: null };
+                var noOutline = paint.Stroke == new StrokeStyle("none", null, null, null);
+                var opaqueSolidFill = paint.Fill is { Kind: "solid", Color: not null, Opacity: null };
+                definition.IsOutlineOnly = noOutline && paint.Fill == default;
+                definition.IsSolidWallFillOnly = paint.Stroke == default && opaqueSolidFill;
+                definition.IsSolidLegendFillWithoutOutline = noOutline && opaqueSolidFill;
             }
             if (!styles.TryAdd(name, definition))
             { context.Invalid("An automatic chart style name is duplicated."); }
@@ -767,6 +773,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var chartHeight = reader.GetAttribute("height", Svg);
         ChartTitle? title = null;
         string? legend = null;
+        ChartFill legendFill = default;
+        (ChartStyle Style, string Diagnostic)? legendPaint = null;
         var plot = false;
         var titleSeen = false;
         var legendSeen = false;
@@ -799,6 +807,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         int? holeSize = null;
         var firstSliceAngle = 0;
         var grouping = ChartGrouping.Standard;
+        var plotVertical = false;
         var horizontalBars = false;
         var includeHiddenCells = true;
         var blankMode = area ? ChartBlankMode.Zero : scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
@@ -819,6 +828,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 Once(ref plot);
                 var style = BindStyle(StyleUse.Plot, "plot");
+                if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
+                plotVertical = style?.Vertical == true;
+                CompleteLegendPaint(grouping == ChartGrouping.Standard && !plotVertical);
                 if (style is not null)
                 {
                     if (doughnut) { holeSize = style.HoleSize; }
@@ -831,8 +843,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         if (clockwise < 0) { clockwise += 360; }
                         firstSliceAngle = (int)Math.Round(clockwise, MidpointRounding.AwayFromZero) % 360;
                     }
-                    if (supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
-                    if (bars) { horizontalBars = style.Vertical == true; }
+                    if (bars) { horizontalBars = plotVertical; }
                     plotLabel = BindDataLabel(style);
                     plotMarker = style.Marker;
                     if (scatter) { hideScatterLines = style.Lines == false; }
@@ -873,10 +884,24 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 Once(ref legendSeen);
                 var location = reader.GetAttribute("legend-position", Chart);
-                xml.CheckAttributes((Chart, "legend-position"));
+                var name = reader.GetAttribute("style-name", Chart);
+                if (line && worksheetLinked && location is "bottom" or "end" && name is not null && styles is not null
+                    && styles.TryGetValue(name, out var candidate) && candidate.IsSolidLegendFillWithoutOutline
+                    && xml.FirstUnsupportedAttribute((Chart, "legend-position"), (Chart, "style-name")) is null
+                    && xml.FirstUnsupportedAttribute((Chart, "legend-position")) is { } diagnostic)
+                {
+                    // The ODF legend precedes its plot. Resolve the paint once the plot style is bound.
+                    legendPaint = (candidate, diagnostic);
+                }
+                else { xml.CheckAttributes((Chart, "legend-position")); }
                 legend = location switch { "start" => "l", "end" => "r", "top" => "t", "bottom" => "b", _ => null };
                 if (legend is null) { xml.Unsupported("This legend position is omitted."); }
-                await ChildrenAsync(xml, () => OmitAsync(xml, "Legend child content is unsupported.")).ConfigureAwait(false);
+                await ChildrenAsync(xml, () =>
+                {
+                    CompleteLegendPaint(false);
+                    return OmitAsync(xml, "Legend child content is unsupported.");
+                }).ConfigureAwait(false);
+                if (plot) { CompleteLegendPaint(grouping == ChartGrouping.Standard && !plotVertical); }
             }
             else
             {
@@ -894,6 +919,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
         }).ConfigureAwait(false);
 
+        CompleteLegendPaint(false);
         CheckStyleUses();
 
         var categories = xAxis?.Categories;
@@ -994,7 +1020,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             ManualLayout = manualLayout, Smooth = smooth, LineSeriesStart = lineSeriesStart, SecondaryAxis = alternate, LocalData = localData,
             WhiteChartSpaceWithoutOutline = chartSpace is not null,
-            PlotWallFill = wallFill
+            PlotWallFill = wallFill, LegendFill = legendFill
         };
 
         ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary)
@@ -1021,6 +1047,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             style.UsedBy |= use;
             return style;
+        }
+
+        void CompleteLegendPaint(bool plainPlot)
+        {
+            if (legendPaint is not { } paint) { return; }
+            legendPaint = null;
+            if (!plainPlot) { context.Unsupported(paint.Diagnostic); return; }
+            legendFill = paint.Style.NativeFill ??= ReadFill(paint.Style.Graphic.Fill);
+            paint.Style.UsedBy |= StyleUse.Legend;
         }
 
         bool ResolveSmoothing(CurveStyle curve)
@@ -1342,14 +1377,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (style.ErrorBar != default && (use & ~StyleUse.ErrorBar) != 0)
                 { context.Unsupported("Chart error settings require a local error indicator style. Plot and series error settings are unsupported."); }
                 var pointMarkerColor = style.MarkerPointColorUsed && style.Graphic.Stroke with { Color = null } == default;
-                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.OverlaySeries | StyleUse.Trendline | StyleUse.ErrorBar | StyleUse.ChartSpace
+                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.OverlaySeries | StyleUse.Trendline | StyleUse.ErrorBar | StyleUse.ChartSpace | StyleUse.Legend
                     | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None)
                     | (pointMarkerColor ? StyleUse.OverlayPoint : StyleUse.None);
                 if (style.Visible == false) { strokedShapes |= StyleUse.SecondaryXAxis; }
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsSeriesFill ? StyleUse.Series : StyleUse.None;
-                if (style.Graphic.Fill != default && (use & ~(filledShapes | StyleUse.Wall)) != 0)
+                if (style.Graphic.Fill != default && (use & ~(filledShapes | StyleUse.Wall | StyleUse.Legend)) != 0)
                 { context.Unsupported("Chart fill formatting requires a bar, column, area, filled radar, circular or bubble series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && ((use & (numericAxes | DataLabelStyles)) == 0 || !numericX && (use & StyleUse.XAxis) != 0))

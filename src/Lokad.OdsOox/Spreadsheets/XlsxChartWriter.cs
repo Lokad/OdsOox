@@ -107,6 +107,15 @@ internal static class XlsxChartWriter
             await Start("legend").ConfigureAwait(false);
             await Value("legendPos", legend).ConfigureAwait(false);
             await Value("overlay", "0").ConfigureAwait(false);
+            if (chart.LegendFill != default)
+            {
+                await Start("spPr").ConfigureAwait(false);
+                await FillAsync(chart.LegendFill, null).ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false);
+                await NoFillAsync().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
             await End().ConfigureAwait(false);
         }
         await Value("plotVisOnly", chart.IncludeHiddenCells ? "0" : "1").ConfigureAwait(false);

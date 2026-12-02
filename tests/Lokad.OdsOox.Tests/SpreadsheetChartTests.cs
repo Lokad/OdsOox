@@ -350,6 +350,7 @@ public sealed class SpreadsheetLineChartFixture() : SemanticFeatureFixture("live
 
 public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixture) : IClassFixture<SpreadsheetLineChartFixture>
 {
+    private const string LabeledLinePart = "LabeledLine/content.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
@@ -358,6 +359,144 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+
+    [Theory]
+    [InlineData("bottom", "b")]
+    [InlineData("end", "r")]
+    public async Task DockedLegendKeepsItsOwnBackgroundAndWorksheetLinks(string sourceSide, string nativeSide)
+    {
+        using var source = await WithLegendFillAsync((_, legend, _) => legend.SetAttributeValue(OdfChart + "legend-position", sourceSide));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var legend = Assert.Single(chart.Descendants(C + "legend"));
+        Assert.Equal(nativeSide, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+        Assert.Equal("0", (string?)legend.Element(C + "overlay")?.Attribute("val"));
+        var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+        Assert.Equal("EFC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var noOutline = Assert.IsType<XElement>(paint.Element(A + "ln"));
+        Assert.NotNull(noOutline.Element(A + "noFill"));
+        Assert.DoesNotContain(noOutline.Attributes(), attribute => !attribute.IsNamespaceDeclaration);
+        Assert.Null(chart.Root?.Element(C + "spPr"));
+        Assert.Contains(chart.Descendants(C + "f"), formula => formula.Value == "'Trend data'!$B$1");
+    }
+
+    [Theory]
+    [InlineData("opacity")]
+    [InlineData("placed")]
+    [InlineData("stacked")]
+    public async Task UnsupportedLegendPaintLeavesTheOriginalWarningsAndUnpaintedLegend(string mutation)
+    {
+        using var source = await WithLegendFillAsync((chart, legend, fill) =>
+        {
+            if (mutation == "opacity") { fill.SetAttributeValue(Draw + "opacity", "50%"); }
+            else if (mutation == "placed") { legend.SetAttributeValue(Svg + "x", "2cm"); }
+            else
+            {
+                var plot = chart.Descendants(OdfChart + "plot-area").Single();
+                SpreadsheetChartTests.StyleProperties(chart, plot, "PlotMarkers").SetAttributeValue(OdfChart + "stacked", "true");
+            }
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var diagnostic = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(LabeledLinePart, diagnostic.Part);
+        Assert.Contains("style-name", diagnostic.Message);
+        diagnostics.Diagnostics.Clear();
+        output.SetLength(0);
+        source.Position = 0;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message == "Unbound automatic chart styles are omitted.");
+        if (mutation == "stacked")
+        {
+            Assert.Contains("style-name", diagnostics.Diagnostics[0].Message);
+            Assert.Contains("A stacked line chart uses zero", diagnostics.Diagnostics[1].Message);
+        }
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Null(Assert.Single(chart.Descendants(C + "legend")).Element(C + "spPr"));
+    }
+
+    [Fact]
+    public async Task LegendPaintDoesNotPermitTheSameFillOnLineSeries()
+    {
+        using var source = await WithLegendFillAsync((chart, _, _) =>
+            chart.Descendants(OdfChart + "series").Last().SetAttributeValue(OdfChart + "style-name", "LegendPaint"));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("Chart fill formatting", Assert.Single(diagnostics.Diagnostics).Message);
+        diagnostics.Diagnostics.Clear();
+        output.SetLength(0);
+        source.Position = 0;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(2, diagnostics.Diagnostics.Count);
+        Assert.Contains("Chart fill formatting", diagnostics.Diagnostics[0].Message);
+        Assert.Equal("Unbound automatic chart styles are omitted.", diagnostics.Diagnostics[1].Message);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.NotNull(Assert.Single(chart.Descendants(C + "legend")).Element(C + "spPr")?.Element(A + "solidFill"));
+        Assert.Null(chart.Descendants(C + "ser").Last().Element(C + "spPr")?.Element(A + "solidFill"));
+    }
+
+    [Fact]
+    public async Task LegendPaintUsesTheBoundPlotRatherThanASeparateSeriesStyle()
+    {
+        using var source = await WithLegendFillAsync((chart, _, _) =>
+        {
+            var series = chart.Descendants(OdfChart + "series").Last();
+            var properties = SpreadsheetChartTests.StyleProperties(chart, series, "LegacyVisible");
+            properties.SetAttributeValue(OdfChart + "vertical", "true");
+            var stroke = Assert.IsType<XElement>(properties.Parent?.Element(Style + "graphic-properties"));
+            stroke.SetAttributeValue(Draw + "stroke", "solid");
+            stroke.SetAttributeValue(Svg + "stroke-color", "#2563be");
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        const string message = "Line chart grouping and orientation require a plot style.";
+        Assert.Equal(message, Assert.Single(diagnostics.Diagnostics).Message);
+        diagnostics.Diagnostics.Clear();
+        output.SetLength(0);
+        source.Position = 0;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(diagnostics.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.NotNull(Assert.Single(chart.Descendants(C + "legend")).Element(C + "spPr")?.Element(A + "solidFill"));
+        var line = chart.Descendants(C + "ser").Last().Element(C + "spPr")?.Element(A + "ln");
+        Assert.Equal("2563BE", (string?)line?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+    }
+
+    private static Task<MemoryStream> WithLegendFillAsync(Action<XDocument, XElement, XElement> change) =>
+        SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+            var chart = SpreadsheetConversionTests.ReadXml(zip, LabeledLinePart);
+            var fill = new XElement(Style + "graphic-properties", new XAttribute(Draw + "stroke", "none"),
+                new XAttribute(Draw + "fill", "solid"), new XAttribute(Draw + "fill-color", "#efc14a"));
+            var styles = Assert.Single(chart.Descendants(office + "automatic-styles"));
+            styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", "LegendPaint"),
+                new XAttribute(Style + "family", "chart"), fill));
+            var legend = Assert.Single(chart.Descendants(OdfChart + "legend"));
+            legend.SetAttributeValue(OdfChart + "style-name", "LegendPaint");
+            change(chart, legend, fill);
+            SpreadsheetChartTests.Write(zip, LabeledLinePart, chart);
+        }, "live-line-charts.ods.xml");
 
     [Theory]
     [InlineData("bindings")]
