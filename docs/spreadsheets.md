@@ -1504,8 +1504,9 @@ caller-relative cell. The same live destination lookup applies in either
 operand order and follows same-sheet and cross-sheet copies through save
 and reopen.
 
-Single-cell time intervals with two direct, fully relative same-row bounds keep the
-authored blank policy and follow same-sheet and cross-sheet copies through save and reopen.
+Single-cell time intervals with two direct, fully relative bounds on the current sheet
+keep the authored blank policy and follow same-sheet and cross-sheet copies through save
+and reopen. The relative bounds can refer to other rows.
 
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns

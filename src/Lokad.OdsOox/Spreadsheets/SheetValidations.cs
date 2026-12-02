@@ -171,13 +171,13 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
-        // Leave the caller implicit for a single-cell time interval with local same-row bounds.
+        // Leave the caller implicit for a single-cell time interval with fully relative local bounds.
         var callerRelativeTimeInterval = range.FirstColumn == range.LastColumn
             && range.FirstRow == range.LastRow && condition is
             {
                 Type: "time", Operator: "between" or "notBetween",
-                First: LocalValidationOperand { Offset: { Row: 0, FixedRow: false, FixedColumn: false } },
-                Second: LocalValidationOperand { Offset: { Row: 0, FixedRow: false, FixedColumn: false } }
+                First: LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } },
+                Second: LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } }
             };
         var operandCaller = callerRelativeTimeInterval ? null : cell;
         var destination = callerRelativeTimeInterval ? SpreadsheetValidations.CurrentValidationCell : cell;

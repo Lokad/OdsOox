@@ -93,7 +93,7 @@ public sealed class ValidationExpressionTests
     [InlineData("not-between", "time", "[.A2]", "[.B2]", true, false, true)]
     [InlineData("between", "time", "[.A2]", "[.B2]", true, true, false)]
     [InlineData("between", "time", "[.A2]", "[.B2]", false, true, false)]
-    [InlineData("between", "time", "[.A3]", "[.B2]", false, false, false)]
+    [InlineData("between", "time", "[.A1]", "[.B3]", false, true, false)]
     [InlineData("between", "time", "[.A2]", "[.$B2]", false, false, false)]
     [InlineData("between", "decimal-number", "[.A2]", "[.B2]", false, false, false)]
     public async Task DirectTimeIntervalsKeepTheActualCallerOnlyInTheQualifiedShape(string interval,
@@ -131,6 +131,35 @@ public sealed class ValidationExpressionTests
                 Assert.Contains("ROW(C2)", upper, StringComparison.Ordinal);
                 if (allowBlank) { Assert.StartsWith("IF(ISBLANK(C2),0,", upper, StringComparison.Ordinal); }
             }
+            Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
+        });
+    }
+
+    [Theory]
+    [InlineData("between", false, "NA()")]
+    [InlineData("not-between", false, "NA()")]
+    [InlineData("between", true, "0")]
+    [InlineData("not-between", true, "1")]
+    public async Task SingleCellTimeIntervalsPreserveBothRelativeRowOffsets(string interval, bool allowBlank, string sentinel)
+    {
+        var definition = SpreadsheetValidationTests.Rule(
+            $"of:cell-content-is-time() and cell-content-is-{interval}([.A1],[.B3])",
+            $"table:base-cell-address=\"$Entry.$C$2\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\"", "");
+        using var input = SpreadsheetValidationTests.Source(definition,
+            "<table:table-row/><table:table-row><table:table-cell table:number-columns-repeated=\"2\"/>" + SpreadsheetValidationTests.Cell + "</table:table-row>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            Assert.Equal("time", (string?)rule.Attribute("type"));
+            Assert.Equal(interval == "between" ? "between" : "notBetween", (string?)rule.Attribute("operator"));
+            Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+            Assert.Equal("C2", (string?)rule.Attribute("sqref"));
+            var guard = "IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4)))," + sentinel + ",";
+            const string lower = "INDEX($A$1:$XFD$1048576,IF(ROW()-1<1,1048577,ROW()-1),IF(COLUMN()-2<1,16385,COLUMN()-2))";
+            const string upper = "INDEX($A$1:$XFD$1048576,IF(ROW()+1>1048576,1048577,ROW()+1),IF(COLUMN()-1<1,16385,COLUMN()-1))";
+            Assert.Equal(guard + lower + ")", Assert.Single(rule.Elements(s + "formula1")).Value);
+            Assert.Equal(allowBlank ? guard + upper + ")" : upper, Assert.Single(rule.Elements(s + "formula2")).Value);
             Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
         });
     }
