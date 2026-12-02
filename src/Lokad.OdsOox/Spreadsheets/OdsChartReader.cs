@@ -803,7 +803,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var clockwiseCircularSlices = false;
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = link == "..";
-        var requiresAutomaticLegendLayout = numericX || area;
+        var requiresAutomaticLegendLayout = numericX || area || radar;
         var supportsLegendPaint = worksheetLinked && (line || bars || requiresAutomaticLegendLayout) || chartLocal && (bars || circular);
         var localTable = false;
         ChartLocalData? localData = null;
@@ -844,6 +844,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
                     && (!plotVertical || horizontalLegendPlot)
                     && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
+                if (radar)
+                {
+                    plainLegendPlot &= style?.Grouping is null && style?.BlankMode is (null or ChartBlankMode.Gap);
+                }
                 if (line && !groupedLine || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)
                 {
@@ -893,7 +897,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var manualSize = !(layout.AutomaticSize ?? (rectangle.Width is null && rectangle.Height is null));
                 if (automaticLegendLayout && worksheetLinked)
                 {
-                    plainLegendPlot &= !manualPosition && !manualSize;
+                    plainLegendPlot = plainLegendPlot && !manualPosition && !manualSize
+                        && (!radar || series.TrueForAll(item => item.Points is null
+                            && (!lineRadar || item.Marker.Symbol is null && item.Stroke.Visible != false)));
                     CompleteLegendPaint(plainLegendPlot);
                 }
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);

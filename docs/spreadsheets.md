@@ -1506,6 +1506,9 @@ multi-ring offsets on the outer ring.
   bubble and area charts with automatic plot layout, including stacked and percentage-stacked areas.
   Stacked and percentage-stacked line charts use the same paired paint with automatic plot layout
   and explicit zero handling for empty cells.
+  Worksheet-linked filled radar and unmarked radar lines retain paired paint with automatic
+  plot layout, gap handling and no point overrides. Pinned Calc can reverse the radar category
+  axis when it saves XLSX, including charts with unstyled legends or without legends.
   Clustered columns and single-series clockwise chart-local pies and doughnuts also retain this
   paint. Worksheet-linked horizontal clustered, stacked and percentage-stacked bars and
   chart-local tables require automatic plot layout for this legend paint.
