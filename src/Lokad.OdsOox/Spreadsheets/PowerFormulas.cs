@@ -20,6 +20,7 @@ internal sealed partial class OpenFormula
     private readonly record struct PowerTextSite(string Carrier, PowerTextOperand First, PowerTextOperand? Second, int Declarations)
     {
         public LetProgram? ChoiceProgram { get; init; }
+        public string? NestedBaseCarrier { get; init; }
         public int Growth => First.Growth + (Second?.Growth ?? 0);
     }
 
@@ -70,6 +71,13 @@ internal sealed partial class OpenFormula
             if (additional is null) { yield break; }
             foreach (var site in additional) { yield return site; }
         }
+
+        public readonly string? NestedBaseAt(int index) => index switch
+        {
+            0 => first?.NestedBaseCarrier,
+            1 => second?.NestedBaseCarrier,
+            _ => additional?[index - 2].NestedBaseCarrier
+        };
     }
 
     private static bool IsArithmeticBinding(LetDeclaration declaration) => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)
@@ -220,9 +228,22 @@ internal sealed partial class OpenFormula
                 deferredPowerChoiceCharacters += expression.Length - baseValue.Value.Length - raw.Value.Length;
                 textSite = textSite with { ChoiceProgram = choice };
             }
-            powerText.Add(textSite);
+            powerText.Add(textSite with { NestedBaseCarrier = DirectNestedPowerBase(call, powerText.Last) });
         }
         return expression;
+    }
+
+    private string? DirectNestedPowerBase(MappedCall call, PowerTextSite previous)
+    {
+        // A direct child is flattened into its parent's LET. The preceding
+        // site is that child only when the parent has a literal exponent.
+        var (start, end) = Unwrap(call.Arguments[0]);
+        var (exponentStart, exponentEnd) = Unwrap(call.Arguments[1]);
+        return end == start + 1 && previous.NestedBaseCarrier is null && tokens[start].GeneratedLet is not null
+            && ReferenceEquals(tokens[start].Text, previous.Carrier)
+            && exponentEnd == exponentStart + 1 && tokens[exponentStart].Numeric
+            && TryFiniteNumber(tokens[exponentStart].Text, out var exponent) && exponent > 0 && double.IsNormal(exponent)
+            ? previous.Carrier : null;
     }
 
     private static PowerTextSite? ReadPowerTextSite(string expression, LetProgram? program, string prefix)
@@ -348,6 +369,7 @@ internal sealed partial class OpenFormula
         Span<bool> seen = stackalloc bool[count];
         seen.Clear();
         var retained = 0;
+        var retainedNestedBase = false;
         var concatenates = false;
         foreach (var token in tokens)
         {
@@ -358,6 +380,16 @@ internal sealed partial class OpenFormula
                 if (seen[site]) { return null; }
                 seen[site] = true;
                 retained++;
+                if (sites.NestedBaseAt(site) is { } carrier)
+                {
+                    // The child's original token was consumed. Its bindings
+                    // must still match exactly once in the joined program.
+                    var child = sites.IndexOf(carrier);
+                    if (retainedNestedBase || child < 0 || seen[child]) { return null; }
+                    seen[child] = true;
+                    retained++;
+                    retainedNestedBase = true;
+                }
             }
             else if (token.Text == "&") { concatenates = true; }
             else if (token.Text is not ("(" or ")") && !IsQuotedLiteral(token.Text)) { return null; }

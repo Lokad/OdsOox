@@ -617,8 +617,13 @@ public sealed class SpreadsheetFormulaTests
         Assert.Contains("&\"|\"&", formula, StringComparison.Ordinal);
     }
 
+    private const string NestedPowerConcatenation = "POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])";
+
     [Theory]
-    [InlineData("POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])")]
+    [InlineData("POWER(POWER(2;[.D6])+0;2)&\"|\"&POWER(3;[.D7])")]
+    [InlineData("POWER(2;POWER(2;[.D6]))&\"|\"&POWER(3;[.D7])")]
+    [InlineData("POWER(POWER(POWER(2;[.D6]);2);2)&\"|\"&POWER(3;[.D7])")]
+    [InlineData("POWER(POWER(2;[.D6]);2^2)&\"|\"&POWER(3;[.D7])")]
     public async Task UnqualifiedPowerConcatenationKeepsTheExistingFormula(string source)
     {
         var formula = await ReadSwitchFormula(source);
@@ -717,10 +722,33 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
-    [InlineData("POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])&\"|\"&POWER(5;[.D8])")]
-    public async Task AdditionalPowerConcatenationRequiresEveryCarrierToSurvive(string source)
+    [InlineData(NestedPowerConcatenation, 3)]
+    [InlineData(NestedPowerConcatenation + "&\"|\"&POWER(5;[.D8])", 4)]
+    public async Task EagerPowerConcatenationRetainsOneDirectChildAndItsLiveBinding(string source, int coercions)
     {
         var formula = await ReadSwitchFormula(source);
+        Assert.StartsWith("_xlfn.LET(", formula, StringComparison.Ordinal);
+        Assert.Single(formula.Split("_xlfn.LET(", StringSplitOptions.None).Skip(1));
+        Assert.Single(formula.Split("_xlpm.pw1.eraw,D6,", StringSplitOptions.None).Skip(1));
+        Assert.Single(formula.Split("_xlpm.pw2.eraw,D7,", StringSplitOptions.None).Skip(1));
+        Assert.Equal(coercions + 1, formula.Split("IF(IF(ISTEXT(_xlpm.pw", StringSplitOptions.None).Length);
+    }
+
+    [Fact]
+    public async Task EagerPowerConcatenationChecksTheLengthWithRetainedChildBindings()
+    {
+        var shared = await ReadSwitchFormula(NestedPowerConcatenation);
+        var suffix = "&\"" + new string('x', 8192 - shared.Length - 3) + "\"";
+        Assert.Equal(shared[..^1] + suffix + ")", await ReadSwitchFormula(NestedPowerConcatenation + suffix));
+        var fallback = await ReadSwitchFormula(NestedPowerConcatenation + suffix.Insert(suffix.Length - 1, "x"));
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", fallback, StringComparison.Ordinal);
+        Assert.Equal(3, fallback.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+    }
+
+    [Fact]
+    public async Task AdditionalPowerConcatenationRequiresEveryCarrierToSurvive()
+    {
+        var formula = await ReadSwitchFormula(NestedPowerConcatenation + "&\"|\"&POWER(POWER(5;[.D8]);2)");
         Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
     }
 

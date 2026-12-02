@@ -783,7 +783,9 @@ at zero. Editor precision, coercion and domain errors apply.
 `POWER` and `^` keep grouping, use Calc’s scalar coercion and apply `LET` as
 needed. One retained scalar power operation parses text in Calc’s calculation
 locale and keeps Excel’s existing coercion. Retained scalar powers in eager
-text concatenation can share one `LET` with the same coercion. A complete scalar
+text concatenation can share one `LET` with the same coercion. The shared
+scope can include one inner scalar power used directly as the base of another
+power with a positive literal exponent. A complete scalar
 `CHOOSE` with a local cell selector and two to thirty positive normal
 literal-base powers selects the base and the directly referenced local exponent
 before applying coercion. Thirty is Calc's limit for `CHOOSE` value arms.
