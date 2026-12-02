@@ -97,6 +97,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
     public bool Smooth { get; init; }
     public int? LineSeriesStart { get; init; }
     public SecondaryChartAxis? SecondaryAxis { get; init; }
+    public ChartLocalData? LocalData { get; init; }
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
@@ -291,7 +292,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     if (!xml.Is(Chart, "chart"))
                     { await OmitAsync(xml, "This chart document element is unsupported.").ConfigureAwait(false); return; }
                     Once(ref hasChart);
-                    result = await ReadChartAsync(xml, sheet, styles, numberFormats).ConfigureAwait(false);
+                    result = await ReadChartAsync(xml, sheet, styles, numberFormats, embedded).ConfigureAwait(false);
                 }).ConfigureAwait(false);
                 if (!hasChart) { context.Invalid("A chart body requires a chart."); }
             }).ConfigureAwait(false);
@@ -726,12 +727,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     }
 
     private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet, Dictionary<string, ChartStyle>? styles,
-        SpreadsheetNumberFormats? numberFormats)
+        SpreadsheetNumberFormats? numberFormats, bool embedded)
     {
         var reader = xml.Reader;
-        if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
+        var link = reader.GetAttribute("href", Xlink);
+        if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || link is not (null or ".." or ".")
+            || link == "." && (!embedded || kind != SpreadsheetChartKind.Bar
+                || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type")) is not null)
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
         { await OmitAsync(xml, "Only worksheet-linked bar, column, area, line, scatter, radar, pie, doughnut and bubble charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        var chartLocal = link == ".";
+        if (chartLocal) { sheet = ""; } // The first endpoint must name the chart table, never the hosting worksheet.
         Admit(1024);
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
         var chartWidth = reader.GetAttribute("width", Svg);
@@ -759,8 +765,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
-        var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
+        var worksheetLinked = link == "..";
         var localTable = false;
+        ChartLocalData? localData = null;
         List<ChartSeries> series = [];
         int? lineSeriesStart = null;
         int? secondaryLineStart = null;
@@ -843,7 +850,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             else
             {
-                if (xml.Is(Table, "table")) { localTable = true; }
+                if (xml.Is(Table, "table"))
+                {
+                    if (chartLocal)
+                    {
+                        Once(ref localTable);
+                        localData = await ReadLocalDataAsync(xml).ConfigureAwait(false);
+                        return;
+                    }
+                    localTable = true;
+                }
                 await OmitAsync(xml, "This chart content has no native mapping.").ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
@@ -851,7 +867,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         CheckStyleUses();
 
         var categories = xAxis?.Categories;
-        if (localTable && !worksheetLinked)
+        if (chartLocal)
+        {
+            if (localData is null || !plot || !valid || horizontalBars || grouping != ChartGrouping.Standard
+                || lineSeriesStart.HasValue || secondaryXAxis is not null || secondaryYAxis is not null
+                || title?.Source is not null || xAxis?.Title?.Source is not null || yAxis?.Title?.Source is not null
+                || yAxis?.Style?.LinkNumberFormat == true || !MatchesLocalData(localData, categories, series))
+            {
+                context.Unsupported("A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
+                return null;
+            }
+        }
+        else if (localTable && !worksheetLinked)
         {
             context.Unsupported("The chart's local data table has no worksheet binding. The chart is omitted.");
             return null;
@@ -931,7 +958,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         return new(kind, categories, series, title, legend, primaryX, primaryY, holeSize, firstSliceAngle,
             grouping, new(horizontalBars, yAxis?.Style?.GapWidth, yAxis?.Style?.Overlap), includeHiddenCells, blankMode, retainedBytes)
-        { ManualLayout = manualLayout, Smooth = smooth, LineSeriesStart = lineSeriesStart, SecondaryAxis = alternate };
+        { ManualLayout = manualLayout, Smooth = smooth, LineSeriesStart = lineSeriesStart, SecondaryAxis = alternate, LocalData = localData };
 
         ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary)
         {

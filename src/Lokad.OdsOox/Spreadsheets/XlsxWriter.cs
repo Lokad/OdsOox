@@ -845,8 +845,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         var start = 0;
         for (var index = 0; index < value.Length; index++)
         {
-            var escape = value[index] == '_' && index + 6 < value.Length && value[index + 1] == 'x'
-                && value[index + 6] == '_' && value.AsSpan(index + 2, 4).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
+            var escape = LooksLikeTextEscape(value.AsSpan(index));
             if (value[index] != '\r' && !escape) { continue; }
             if (index > start) { await writer.WriteStringAsync(value[start..index]).ConfigureAwait(false); }
             await writer.WriteStringAsync(escape ? "_x005F_" : "_x000D_").ConfigureAwait(false);
@@ -865,8 +864,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             {
                 result.Append(value[index] switch { '\r' => "_x000D_", '\n' => "_x000A_", _ => "_x0009_" });
             }
-            else if (value[index] == '_' && index + 6 < value.Length && value[index + 1] == 'x'
-                && value[index + 6] == '_' && value.AsSpan(index + 2, 4).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0)
+            else if (LooksLikeTextEscape(value.AsSpan(index)))
             {
                 result.Append("_x005F_");
             }
@@ -874,6 +872,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         }
         return result.ToString();
     }
+
+    internal static bool LooksLikeTextEscape(ReadOnlySpan<char> value) =>
+        value.Length >= 7 && value[0] == '_' && value[1] == 'x' && value[6] == '_'
+        && value.Slice(2, 4).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
 
     public static string Address(int column, int row)
     {

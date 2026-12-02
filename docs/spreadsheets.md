@@ -1298,9 +1298,13 @@ Calc can ignore VML shadows.
 
 Inline and manifest-declared charts remain editable. Values and series names bind to any authored
 worksheet. Plots can exclude hidden cells, which they include by default. Worksheet errors stay in
-their cells. Chart-local data, external workbooks, replacement images, 3-D plots and unlisted
-styles, plot types or metadata require loss permission. Embedded charts can have empty style sections
-and the workbook generator, preserved as a workbook application property.
+their cells. A manifest-declared clustered column chart with an explicit chart-local source can
+keep a complete plain table of string categories, series names and numeric values as editable
+chart literals with General numeric formatting. Local tables with formulas, cell formatting
+or escape-like text require loss permission, which omits the chart. External workbooks,
+replacement images, 3-D plots and unlisted styles, plot types or metadata also require loss
+permission. Embedded charts can have empty style sections and the workbook generator, preserved
+as a workbook application property.
 
 #### Plot types and series
 

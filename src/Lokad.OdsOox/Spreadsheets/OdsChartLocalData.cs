@@ -1,0 +1,190 @@
+using System.Globalization;
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal readonly record struct ChartLocalCell(string? Text, bool Numeric);
+
+internal sealed record ChartLocalData(string TableName, IReadOnlyList<ChartLocalCell> Cells, int Rows, int Columns)
+{
+    public ChartLocalCell Cell(int row, int column) => Cells[(row - 1) * Columns + column - 1];
+}
+
+internal sealed partial class OdsChartReader
+{
+    private async Task<ChartLocalData?> ReadLocalDataAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        var name = reader.GetAttribute("name", Table);
+        var valid = !string.IsNullOrEmpty(name) && xml.FirstUnsupportedAttribute((Table, "name")) is null;
+        List<ChartLocalCell>? cells = null;
+        int rows = 0, columns = 0, declarations = 0;
+        await ChildrenAsync(xml, async () =>
+        {
+            if (xml.Is(Table, "table-column")) { await ColumnAsync().ConfigureAwait(false); }
+            else if (xml.Is(Table, "table-row")) { await RowAsync().ConfigureAwait(false); }
+            else if (xml.Is(Table, "table-header-columns") || xml.Is(Table, "table-columns"))
+            {
+                if (xml.FirstUnsupportedAttribute() is not null) { valid = false; }
+                await ChildrenAsync(xml, ColumnAsync).ConfigureAwait(false);
+            }
+            else if (xml.Is(Table, "table-header-rows") || xml.Is(Table, "table-rows"))
+            {
+                if (xml.FirstUnsupportedAttribute() is not null) { valid = false; }
+                await ChildrenAsync(xml, RowAsync).ConfigureAwait(false);
+            }
+            else { await RejectAsync().ConfigureAwait(false); }
+        }).ConfigureAwait(false);
+        if (!valid || name is null || cells is null || rows < 2 || columns < 2 || declarations != 0 && declarations != columns)
+        { return null; }
+        Admit(128 + name.Length * 2L);
+        return new(name, cells, rows, columns);
+
+        async Task ColumnAsync()
+        {
+            if (!xml.Is(Table, "table-column") || rows != 0
+                || xml.FirstUnsupportedAttribute((Table, "number-columns-repeated")) is not null)
+            { await RejectAsync().ConfigureAwait(false); return; }
+            declarations += OdsTextTokens.Repetitions(reader.GetAttribute("number-columns-repeated", Table), SheetGeometry.MaxColumns, context);
+            if (declarations > SheetGeometry.MaxColumns) { Limit(); }
+            await ChildrenAsync(xml, RejectAsync).ConfigureAwait(false);
+        }
+
+        async Task RowAsync()
+        {
+            if (!xml.Is(Table, "table-row") || xml.FirstUnsupportedAttribute() is not null)
+            { await RejectAsync().ConfigureAwait(false); return; }
+            if (++rows > SheetGeometry.MaxRows) { Limit(); }
+            var width = 0;
+            await ChildrenAsync(xml, async () =>
+            {
+                if (!valid || !xml.Is(Table, "table-cell"))
+                { await RejectAsync().ConfigureAwait(false); return; }
+                if (++width > SheetGeometry.MaxColumns) { Limit(); }
+                var cell = await ReadCellAsync().ConfigureAwait(false);
+                if (cell is { } value) { AddRecord(ref cells, value, 24); }
+                else { valid = false; }
+            }).ConfigureAwait(false);
+            if (rows == 1) { columns = width; }
+            else if (columns != width) { valid = false; }
+        }
+
+        async Task<ChartLocalCell?> ReadCellAsync()
+        {
+            var type = reader.GetAttribute("value-type", Office);
+            var number = reader.GetAttribute("value", Office);
+            var explicitText = reader.GetAttribute("string-value", Office);
+            if (type is not (null or "string" or "float")
+                || xml.FirstUnsupportedAttribute((Office, "value-type"), (Office, "value"), (Office, "string-value")) is not null)
+            { await RejectAsync().ConfigureAwait(false); return null; }
+            string? text = null;
+            await ChildrenAsync(xml, async () =>
+            {
+                if (!xml.Is(OdfPackage.Text, "p") || text is not null || xml.FirstUnsupportedAttribute() is not null)
+                { await RejectAsync().ConfigureAwait(false); return; }
+                text = await PlainParagraphAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            if (!valid) { return null; }
+            if (type == "float")
+            {
+                if (number is null || explicitText is not null || text is not null && text != number
+                    || number.AsSpan().IndexOfAnyExcept("0123456789+-.eE") >= 0
+                    || !double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
+                { return null; }
+                Admit(32 + number.Length * 2L);
+                return new(number, true);
+            }
+            if (number is not null || explicitText is not null && text is not null && explicitText != text) { return null; }
+            text ??= explicitText;
+            if (type is null && !string.IsNullOrEmpty(text) || text is not null && !KeepsLiteralText(text.AsSpan())) { return null; }
+            Admit(32 + (text?.Length ?? 0) * 2L);
+            return new(string.IsNullOrEmpty(text) ? null : text, false);
+        }
+
+        async Task<string> PlainParagraphAsync()
+        {
+            if (reader.IsEmptyElement) { return ""; }
+            var depth = reader.Depth;
+            var output = new StringBuilder();
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+                if (reader.NodeType == XmlNodeType.Element) { await RejectAsync().ConfigureAwait(false); }
+                else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                {
+                    int count;
+                    while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                    {
+                        if (count > 32_767 - output.Length) { Limit(); }
+                        Grow(128 + (output.Length + count) * 8L);
+                        output.Append(xml.TextChunk(count));
+                    }
+                }
+            }
+            var text = output.ToString();
+            if (text.AsSpan().IndexOfAny('\t', '\r', '\n') >= 0 || text.Length != text.Trim(' ').Length
+                || text.Contains("  ", StringComparison.Ordinal))
+            { valid = false; }
+            return text;
+        }
+
+        async Task RejectAsync()
+        {
+            valid = false;
+            await xml.SkipElementAsync().ConfigureAwait(false);
+        }
+
+        void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+            "The chart-local table exceeds native cell bounds.");
+
+        static bool KeepsLiteralText(ReadOnlySpan<char> text)
+        {
+            if (text.Length > 32_767 || text.IndexOfAny('\t', '\r', '\n') >= 0) { return false; }
+            // Calc displays chart ST_Xstring escapes literally.
+            for (var index = text.IndexOf('_'); index >= 0; index = text.IndexOf('_'))
+            {
+                if (XlsxWriter.LooksLikeTextEscape(text[index..])) { return false; }
+                text = text[(index + 1)..];
+            }
+            return true;
+        }
+    }
+
+    private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series)
+    {
+        if (series.Count != data.Columns - 1 || data.Cell(1, 1).Text is not null || categories is not { } range
+            || !Matches(range, 1, 2, data.Rows)) { return false; }
+        for (var row = 2; row <= data.Rows; row++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (data.Cell(row, 1) is not { Text: not null, Numeric: false }) { return false; }
+        }
+        for (var i = 0; i < series.Count; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var value = series[i];
+            var column = i + 2;
+            if (value.Label is not { } label || !Matches(label, column, 1, 1) || !Matches(value.Values, column, 2, data.Rows)
+                || data.Cell(1, column) is not { Text: not null, Numeric: false } || value.XCoordinates is not null
+                || value.BubbleSizes is not null || value.DataLabel.HasCaptionSettings || value.XErrorBar is not null
+                || value.YErrorBar is not null || value.Trendlines is not null)
+            { return false; }
+            foreach (var point in value.Points ?? [])
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (point.DataLabel.HasCaptionSettings) { return false; }
+            }
+            for (var row = 2; row <= data.Rows; row++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!data.Cell(row, column).Numeric) { return false; }
+            }
+        }
+        return true;
+
+        bool Matches(ChartRange cells, int column, int first, int last) =>
+            string.Equals(cells.Sheet, data.TableName, StringComparison.Ordinal) && cells.First.Column == column
+            && cells.Last.Column == column && cells.First.Row == first && cells.Last.Row == last;
+    }
+}

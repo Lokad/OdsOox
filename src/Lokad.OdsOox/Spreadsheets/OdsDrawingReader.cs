@@ -400,19 +400,22 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             if (paragraphStyle is not null || flipHorizontal || flipVertical || style.PictureOpacity is not (null or 100000) || style.ImageCrop is { IsEmpty: false }
                 || style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none") || style.Shape.Shadow.Resolve(context) is not null)
             { context.Unsupported("Unmapped chart frame effects are omitted."); }
-            if (chart.Categories is { } categories) { sheets.RequireChartSource(categories.Sheet); }
-            if (chart.Title?.Source is { } titleSource) { sheets.RequireChartSource(titleSource.Sheet); }
-            if (chart.XAxis.Title?.Source is { } xTitleSource) { sheets.RequireChartSource(xTitleSource.Sheet); }
-            if (chart.YAxis.Title?.Source is { } yTitleSource) { sheets.RequireChartSource(yTitleSource.Sheet); }
-            foreach (var series in chart.Series)
+            if (chart.LocalData is null)
             {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                sheets.RequireChartSource(series.Values.Sheet);
-                if (series.Label is { } label) { sheets.RequireChartSource(label.Sheet); }
-                if (series.XCoordinates is { } coordinates) { sheets.RequireChartSource(coordinates.Sheet); }
-                if (series.BubbleSizes is { } sizes) { sheets.RequireChartSource(sizes.Sheet); }
-                RequireErrorSources(series.XErrorBar);
-                RequireErrorSources(series.YErrorBar);
+                if (chart.Categories is { } categories) { sheets.RequireChartSource(categories.Sheet); }
+                if (chart.Title?.Source is { } titleSource) { sheets.RequireChartSource(titleSource.Sheet); }
+                if (chart.XAxis.Title?.Source is { } xTitleSource) { sheets.RequireChartSource(xTitleSource.Sheet); }
+                if (chart.YAxis.Title?.Source is { } yTitleSource) { sheets.RequireChartSource(yTitleSource.Sheet); }
+                foreach (var series in chart.Series)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    sheets.RequireChartSource(series.Values.Sheet);
+                    if (series.Label is { } label) { sheets.RequireChartSource(label.Sheet); }
+                    if (series.XCoordinates is { } coordinates) { sheets.RequireChartSource(coordinates.Sheet); }
+                    if (series.BubbleSizes is { } sizes) { sheets.RequireChartSource(sizes.Sheet); }
+                    RequireErrorSources(series.XErrorBar);
+                    RequireErrorSources(series.YErrorBar);
+                }
             }
             name = sourceName ?? "Chart";
             add(new(chart, name, title, description, start, end, x, y, width ?? 0, height ?? 0, order, false, false));

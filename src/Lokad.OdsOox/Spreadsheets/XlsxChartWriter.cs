@@ -70,7 +70,8 @@ internal static class XlsxChartWriter
         var radar = chart.Kind is SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar;
         var circular = chart.IsCircular;
         var horizontal = chart.Bar.Horizontal;
-        var categories = chart.Categories is { } range ? Formula(range) : null;
+        var localData = chart.LocalData;
+        var categories = localData is null && chart.Categories is { } range ? Formula(range) : null;
         var hierarchicalCategories = chart.Categories is { IsRectangle: true };
         var reverseRings = chart.Kind == SpreadsheetChartKind.Doughnut && chart.XAxis.Reversed;
         await WritePlotAsync(chart.Kind, 0, chart.LineSeriesStart ?? chart.Series.Count, false).ConfigureAwait(false);
@@ -161,7 +162,13 @@ internal static class XlsxChartWriter
                 var index = Number(i);
                 await Value("idx", index).ConfigureAwait(false);
                 await Value("order", index).ConfigureAwait(false);
-                if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
+                if (localData is not null)
+                {
+                    await Start("tx").ConfigureAwait(false);
+                    await LiteralAsync(localData, 1, i + 2).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+                else if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
                 if (circular) { await CircularSeriesAsync(series).ConfigureAwait(false); }
                 else { await SeriesPaintAsync(series, kind).ConfigureAwait(false); }
                 // Calc's XLSX reader consults the series flag when deciding whether to draw negative sizes.
@@ -203,6 +210,11 @@ internal static class XlsxChartWriter
                     await ReferenceAsync("yVal", "numRef", Formula(series.Values)).ConfigureAwait(false);
                     if (series.BubbleSizes is { } sizes)
                     { await ReferenceAsync("bubbleSize", "numRef", Formula(sizes)).ConfigureAwait(false); }
+                }
+                else if (localData is not null)
+                {
+                    await LiteralsAsync(localData, 1, false).ConfigureAwait(false);
+                    await LiteralsAsync(localData, i + 2, true).ConfigureAwait(false);
                 }
                 else
                 {
@@ -252,6 +264,37 @@ internal static class XlsxChartWriter
             await writer.WriteAttributeStringAsync(null, "val", null, text).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
+        async Task LiteralAsync(ChartLocalData data, int row, int column)
+        {
+            await Start("v").ConfigureAwait(false);
+            await XlsxWriter.WriteTextAsync(writer, data.Cell(row, column).Text
+                ?? throw new InvalidOperationException("A bound chart-local cell has no value.")).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
+
+        async Task LiteralsAsync(ChartLocalData data, int column, bool numeric)
+        {
+            await Start(numeric ? "val" : "cat").ConfigureAwait(false);
+            await Start(numeric ? "numLit" : "strLit").ConfigureAwait(false);
+            if (numeric)
+            {
+                await Start("formatCode").ConfigureAwait(false);
+                await writer.WriteStringAsync("General").ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            await Value("ptCount", Number(data.Rows - 1)).ConfigureAwait(false);
+            for (var row = 2; row <= data.Rows; row++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await Start("pt").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "idx", null, Number(row - 2)).ConfigureAwait(false);
+                await LiteralAsync(data, row, column).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
+
         async Task ReferenceAsync(string field, string type, string formula)
         {
             await Start(field).ConfigureAwait(false);
