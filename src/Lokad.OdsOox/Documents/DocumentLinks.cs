@@ -82,7 +82,7 @@ internal sealed class DocumentLinks : IDisposable
         var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup, bool PageStoryFlow)>
             { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false, pageStory?.Display == true) };
         var depth = xml.Reader.Depth;
-        var plainPage = pageStory is { Display: true, Type: "default" };
+        var plainPage = pageStory is { Display: true };
         var pageMarker = false;
         var declarationsDepth = -1;
         while (await xml.ReadAsync().ConfigureAwait(false))

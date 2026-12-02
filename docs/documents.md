@@ -810,8 +810,8 @@ across paragraphs and repeated cells. Deleted content retains supported spans,
 links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an
 empty current story.
 
-Visible default headers and footers retain local text insertions and inline
-paragraph deletions in ordinary paragraphs, including changed paragraph marks.
+Visible default, first-page and even-page headers and footers retain local
+insertions and deletions in ordinary paragraphs, including changed paragraph marks.
 Their histories remain independent of the body and each other. Word uses one
 future recording setting for the document. A conflicting page-story setting
 requires loss permission and keeps the mapped history with the document setting.

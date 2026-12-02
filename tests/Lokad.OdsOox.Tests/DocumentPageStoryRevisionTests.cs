@@ -54,6 +54,48 @@ public sealed class DocumentPageStoryRevisionTests
     }
 
     [Theory]
+    [InlineData("header-left", "header", "even")]
+    [InlineData("header-first", "header", "first")]
+    [InlineData("footer-left", "footer", "even")]
+    [InlineData("footer-first", "footer", "first")]
+    public async Task AuthoredPageVariantsRetainTheirOwnTrackedHistory(string odf, string kind, string nativeType)
+    {
+        var story = $"<style:{odf}>" + Story("alternate", "", "false", "") + $"</style:{odf}>";
+        var ordinary = $"<style:{kind}><text:p>default control</text:p></style:{kind}>";
+        using var source = Package(BodyStart, BodyStyles, Styles(ordinary + story, "", ""));
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var section = Assert.Single(document.Descendants(W + "sectPr"));
+            var activation = nativeType == "first" ? document : Read(zip, "word/settings.xml");
+            Assert.Equal("1", (string?)activation.Descendants(W + (nativeType == "first" ? "titlePg" : "evenAndOddHeaders"))
+                .Single().Attribute(W + "val"));
+            var relationship = (string?)section.Elements(W + kind + "Reference")
+                .Single(node => (string?)node.Attribute(W + "type") == nativeType).Attribute(R + "id");
+            var part = Read(zip, "word/_rels/document.xml.rels").Root?.Elements()
+                .Single(node => (string?)node.Attribute("Id") == relationship).Attribute("Target")?.Value;
+            var history = DocumentRevisionHistory.Read(path, "word/" + part);
+            Assert.Empty(history.Errors);
+            Assert.Equal(["alternate-leftadded1", "added2right", "alternate-leftright"],
+                history.AcceptedParagraphs.Where(text => text.Length != 0));
+            Assert.Equal(["alternate-leftright", "alternate-leftprior1", "prior2right"],
+                history.RejectedParagraphs.Where(text => text.Length != 0));
+            Assert.Contains("default control", Read(zip, $"word/{kind}1.xml").Descendants(W + "t").Select(text => text.Value));
+        });
+    }
+
+    [Fact]
+    public async Task ADisabledAlternateStillOmitsUnsupportedHistory()
+    {
+        var story = "<style:header-left style:display=\"false\">" + Story("disabled", "", "false", "") + "</style:header-left>";
+        using var source = Package(BodyStart, BodyStyles, Styles(story, "", ""));
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("secondary story", failure.Diagnostic.Message);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task PageHistoryKeepsActiveVariantsAndInterSectionResets(bool variants)
