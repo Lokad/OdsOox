@@ -824,7 +824,8 @@ comments. Reject restores them with the deleted text. Boundary anchors and
 comments mixed with other kinds of deleted content still require loss permission.
 Writer can save a temporary bookmark from a previous annotation name at the start
 of a complete historical range. The range is retained when the obsolete bookmark
-has no live annotation or document reference.
+has no live annotation or document reference. The same deletion can also hold
+one separate interior point before or after that range, with text between them.
 Unreferenced Writer helpers can start comments inside a plain inline deletion used
 once. One range or two ranges that share a surviving start and end at distinct
 positions in the same body paragraph can be retained. Accept keeps the surviving

@@ -1205,7 +1205,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                         continue;
                     }
-                    if (deletionBody is not null && paragraph.GroupedDeletion && Comments.IsStaleWriterHelper(xml))
+                    if (deletionBody is not null && paragraph.GroupedDeletionParagraph is { } historicalParagraph
+                        && Comments.IsStaleWriterHelper(historicalParagraph, reader.GetAttribute("name", OdfPackage.Text)))
                     {
                         await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                         continue;

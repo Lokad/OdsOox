@@ -98,8 +98,9 @@ internal sealed class DocumentLinks : IDisposable
         var plainMixedCrossing = false;
         XmlSourcePosition? deletedAnnotation = null;
         XmlSourcePosition? deletedAnnotationEnd = null;
-        XmlSourcePosition? secondDeletedPoint = null;
+        XmlSourcePosition? secondDeletedAnchor = null;
         string? deletedAnnotationHelper = null;
+        XmlSourcePosition? helperOwner = null;
         string? secondDeletedHelper = null;
         var textAfterDeletedHelper = false;
         var deletedText = false;
@@ -153,11 +154,11 @@ internal sealed class DocumentLinks : IDisposable
                     if (frames[^1].Kind == Grammar.DeletedParagraph && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
                     {
                         if (plainCommentDeletion)
-                        { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, deletedAnnotationHelper, secondDeletedPoint); }
+                        { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, secondDeletedAnchor, deletedAnnotationHelper, helperOwner); }
                         else if (plainMixedCrossing && deletedAnnotationHelper is { } crossingHelper)
                         {
                             Admit(256);
-                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(crossingHelper, null, new(annotation, secondDeletedPoint)));
+                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(crossingHelper, null, new(annotation, secondDeletedAnchor)));
                         }
                     }
                     frames.RemoveAt(frames.Count - 1);
@@ -248,8 +249,9 @@ internal sealed class DocumentLinks : IDisposable
                         plainMixedCrossing = false;
                         deletedAnnotation = null;
                         deletedAnnotationEnd = null;
-                        secondDeletedPoint = null;
+                        secondDeletedAnchor = null;
                         deletedAnnotationHelper = null;
+                        helperOwner = null;
                         secondDeletedHelper = null;
                         textAfterDeletedHelper = false;
                         deletedText = false;
@@ -302,28 +304,36 @@ internal sealed class DocumentLinks : IDisposable
                     secondDeletedHelper = nextHelper;
                     textAfterDeletedHelper = false;
                 }
-                // A second point needs real intervening text, and it cannot complete a range.
-                if (parent == Grammar.DeletedParagraph && writer && deletedRangeText && secondDeletedPoint is null
-                    && (plainMixedCrossing || plainCommentDeletion && deletedAnnotationEnd is null && deletedAnnotationHelper is null)
+                // Distinct anchors need intervening text. A stale helper must directly precede the range.
+                if (parent == Grammar.DeletedParagraph && writer && deletedRangeText && secondDeletedAnchor is null
+                    && (plainMixedCrossing || plainCommentDeletion && (deletedAnnotationHelper is null
+                        ? deletedAnnotationEnd is null : helperOwner is null || deletedAnnotationEnd.HasValue))
                     && xml.Is(OdfPackage.Office, "annotation"))
                 {
-                    secondDeletedPoint = xml.AnnotationPosition;
+                    secondDeletedAnchor = xml.AnnotationPosition;
+                    if (plainCommentDeletion && deletedAnnotationHelper is not null) { helperOwner ??= secondDeletedAnchor; }
                     textAfterDeletedAnnotation = false;
+                    deletedRangeText = false;
                 }
                 else if (parent == Grammar.DeletedParagraph && plainCommentDeletion)
                 {
                     if (deletedText && deletedAnnotation is null && xml.Is(OdfPackage.Office, "annotation"))
-                    { deletedAnnotation = xml.AnnotationPosition; }
-                    else if (deletedRangeText && deletedAnnotationEnd is null && secondDeletedPoint is null
-                        && xml.Is(OdfPackage.Office, "annotation-end"))
+                    {
+                        deletedAnnotation = xml.AnnotationPosition;
+                        if (deletedAnnotationHelper is not null) { helperOwner = deletedAnnotation; }
+                    }
+                    else if (deletedRangeText && deletedAnnotationEnd is null
+                        && (secondDeletedAnchor is null || secondDeletedAnchor == helperOwner) && xml.Is(OdfPackage.Office, "annotation-end"))
                     {
                         deletedAnnotationEnd = xml.AnnotationPosition;
                         textAfterDeletedAnnotation = false;
+                        deletedRangeText = false;
                     }
-                    else if (writer && deletedText && deletedAnnotation is null && deletedAnnotationHelper is null
+                    else if (writer && deletedText && secondDeletedAnchor is null && deletedAnnotationEnd is null
+                        && deletedAnnotationHelper is null && (deletedAnnotation is null || deletedRangeText)
                         && ReadWriterHelper(xml) is { } helper)
                     { deletedAnnotationHelper = helper; }
-                    else if (!xml.Is(OdfPackage.Text, "s") || deletedAnnotationHelper is not null && deletedAnnotation is null)
+                    else if (!xml.Is(OdfPackage.Text, "s") || deletedAnnotationHelper is not null && helperOwner is null)
                     { plainCommentDeletion = false; }
                 }
                 else if (parent == Grammar.DeletedParagraph)
@@ -401,7 +411,7 @@ internal sealed class DocumentLinks : IDisposable
             }
             else if (frames[^1].Kind == Grammar.DeletedParagraph)
             {
-                if (deletedAnnotationHelper is not null && deletedAnnotation is null
+                if (deletedAnnotationHelper is not null && helperOwner is null
                     && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
                 { plainCommentDeletion = false; }
                 if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
