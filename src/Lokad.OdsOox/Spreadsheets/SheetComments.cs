@@ -20,7 +20,7 @@ internal sealed class SheetComments(IMemoryBudget budget, ConversionContext cont
     public IReadOnlyList<string> Authors => authors;
     public bool Any => placements.Count != 0;
 
-    public void Add(SpreadsheetComment comment, int column, int row, int columns, int rows)
+    public bool Add(SpreadsheetComment comment, int column, int row, int columns, int rows)
     {
         var owned = false;
         for (var y = 0; y < rows; y++)
@@ -47,6 +47,7 @@ internal sealed class SheetComments(IMemoryBudget budget, ConversionContext cont
                 cells.Add(key); placements.Add(new(column + x, row + y, author, comment));
             }
         }
+        return owned;
     }
     public void Sort() => placements.Sort((left, right) =>
     { var row = left.Row.CompareTo(right.Row); return row == 0 ? left.Column.CompareTo(right.Column) : row; });

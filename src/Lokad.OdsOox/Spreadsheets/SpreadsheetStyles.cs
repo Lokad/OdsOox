@@ -55,6 +55,7 @@ internal sealed record StylePatch
     public int? PictureOpacity { get; init; }
     public OdfImageCrop? ImageCrop { get; init; }
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
+    public bool? FullyTransparentStroke { get; init; }
     public double? FixedRowHeight => Optimal == true ? null : Height;
 
     public StylePatch Overlay(StylePatch child) => new()
@@ -75,7 +76,8 @@ internal sealed record StylePatch
         TableVisible = child.TableVisible ?? TableVisible, TabColor = child.TabColor ?? TabColor,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
-        PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape)
+        PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape),
+        FullyTransparentStroke = child.FullyTransparentStroke ?? FullyTransparentStroke
     };
 }
 

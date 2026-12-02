@@ -131,6 +131,19 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         else { styles.Add(new(family.Value, scope, name), parent, displayName, patch, watermarkSource); }
     }
 
+    private static bool IsZeroStrokeOpacity(string value, CancellationToken cancellationToken)
+    {
+        var text = value.AsSpan().Trim(" \t\r\n");
+        if (text.IsEmpty || text[0] == '+') { return false; }
+        var percent = text[^1] == '%';
+        var exponent = percent ? -1 : text.IndexOfAny('e', 'E');
+        var number = exponent >= 0 ? text[..exponent] : percent ? text[..^1] : text;
+        // Check the digits independently of any rounding, including underflow in a scalar.
+        return OdfLexical.SignedDecimal(number, cancellationToken) == DecimalSyntax.Valid
+            && number.IndexOfAnyExcept("0.-") < 0
+            && (exponent < 0 || OdfLexical.TryDouble(text, out var scalar) && scalar == 0);
+    }
+
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
         bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
     {
@@ -199,6 +212,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     }
                     else if (ns == Draw && name == "fill-color") { patch = patch with { Shape = patch.Shape with { FillColor = Color(value) } }; }
                     else if (ns == Svg && name == "stroke-color") { patch = patch with { Shape = patch.Shape with { StrokeColor = Color(value) } }; }
+                    else if (ns == Svg && name == "stroke-opacity")
+                    {
+                        UnsupportedProperty();
+                        patch = patch with { FullyTransparentStroke = IsZeroStrokeOpacity(value, context.CancellationToken) };
+                    }
                     else if (ns == Draw && name == "opacity") { patch = patch with { Shape = patch.Shape with { FillOpacity = OdfOpacity.Read(value, context) } }; }
                     else if (ns == Draw && patch.Shape.Shadow.TryRead(name, value, context, out var shadow))
                     { patch = patch with { Shape = patch.Shape with { Shadow = shadow } }; }

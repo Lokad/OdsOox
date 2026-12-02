@@ -1462,7 +1462,9 @@ Legacy Excel notes retain authors, Unicode rich text, repeated attachments,
 physical boxes, visibility, alignment and shadows alongside cell values and
 pictures. Dates, initials, ranges, lists, links, unmapped geometry/effects
 and multiple notes per cell require loss permission. The first note survives
-within that profile.
+within that profile. Explicit or inherited nonblack colors on active solid
+outlines, including the default solid stroke, require loss permission. Excel
+uses its default outline color. Authored stroke opacity has a separate diagnostic.
 
 ## Validation and filters
 
