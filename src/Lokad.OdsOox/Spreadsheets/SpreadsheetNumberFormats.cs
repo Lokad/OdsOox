@@ -1,17 +1,24 @@
 namespace Lokad.OdsOox;
 
 internal enum NumberFormatKind { Number, Date, Time, ElapsedTime, Percentage, Currency, Text, Literal }
+internal enum NumberSignSection { None, Positive, Negative }
 internal readonly record struct NumberStyleKey(StyleScope Scope, string Name);
 internal readonly record struct NumberStyleReference(bool StylesDocument, string Name);
 internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, bool UsesMinguoEra);
 internal readonly record struct NumberFormatPicture(string StandardCode, string? ExtendedCode);
 internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra, NumberSignStyle? Sign);
+internal sealed record NumberZeroSections(string Positive, string Negative);
 
 internal sealed record NumberSignStyle(string Mask, string LocaleId, string? NonnegativeStyle, bool Red, string Part, string? VolatileDiagnostic,
     string? NegativeBody)
 {
+    public NumberZeroSections? ZeroSections { get; init; }
+    public NumberSignSection Section { get; init; }
+    public bool DirectColorReported { get; set; }
     public string? Composite { get; set; }
+    public NumberFormatKind? CompositeKind { get; set; }
     public NumberSignStyle? VolatilePartner { get; set; }
+    public NumberSignStyle? NegativeVolatilePartner { get; set; }
     public bool IsVolatilePartner { get; set; }
     public bool RetainedInComposite { get; set; }
 }
@@ -44,9 +51,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     {
         if (frozen) { context.Invalid("Number styles must precede the spreadsheet body."); }
         Admit(checked(key.Name.Length + PictureCharacters(picture) + (sign?.Mask.Length ?? 0)
-            + (sign?.NonnegativeStyle?.Length ?? 0) + (sign?.VolatileDiagnostic?.Length ?? 0) + (sign?.NegativeBody?.Length ?? 0)));
+            + (sign?.NonnegativeStyle?.Length ?? 0) + (sign?.VolatileDiagnostic?.Length ?? 0) + (sign?.NegativeBody?.Length ?? 0)
+            + (sign?.ZeroSections?.Positive.Length ?? 0) + (sign?.ZeroSections?.Negative.Length ?? 0)));
         if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra, sign))) { context.Invalid("A number-style name is duplicated in its scope."); }
-        hasSignMappingsOrVolatileStyles |= sign?.NonnegativeStyle is not null || sign?.VolatileDiagnostic is not null;
+        hasSignMappingsOrVolatileStyles |= sign is { NonnegativeStyle: not null } or { VolatileDiagnostic: not null } or { ZeroSections: not null };
     }
 
     public void Freeze()
@@ -56,9 +64,15 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         foreach (var definition in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (definition.Sign is not { NonnegativeStyle: { } target } sign) { continue; }
+            if (definition.Sign is not { } sign) { continue; }
+            if (sign.ZeroSections is { } sections)
+            {
+                PlanZeroSections(definition, sign, sections);
+                continue;
+            }
+            if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
-            if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null } nonnegative } partner
+            if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null, Section: not NumberSignSection.Negative, ZeroSections: null } nonnegative } partner
                 || partner.Kind != definition.Kind || nonnegative.Mask != sign.Mask || nonnegative.LocaleId != sign.LocaleId) { continue; }
             var unit = definition.Kind == NumberFormatKind.Currency ? "[$$-409]" : "";
             var locale = unit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
@@ -69,31 +83,65 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (composite.Length > 255) { continue; }
             Admit(composite.Length);
             sign.Composite = composite;
-            if (nonnegative.VolatileDiagnostic is not null)
-            {
-                sign.VolatilePartner = nonnegative;
-                nonnegative.IsVolatilePartner = true;
-                hasVolatilePartners = true;
-            }
+            sign.VolatilePartner = RetainVolatilePartner(nonnegative);
         }
         foreach (var definition in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (definition.Sign is not { Composite: null } sign) { continue; }
-            if (!sign.IsVolatilePartner && sign.VolatileDiagnostic is { } diagnostic) { Report(sign, diagnostic); }
+            if (!sign.IsVolatilePartner && sign.VolatileDiagnostic is { } diagnostic) { ReportVolatileFallback(sign, diagnostic); }
+            if (sign.ZeroSections is not null)
+            {
+                Report(sign, UnsupportedFormatProperty);
+                Report(sign, UnsupportedFormatProperty);
+            }
             if (sign.NonnegativeStyle is null) { continue; }
             if (sign.Red) { Report(sign, UnsupportedFormatProperty); }
             Report(sign, UnsupportedFormatProperty);
         }
     }
 
+    private void PlanZeroSections(NumberStyleDefinition definition, NumberSignStyle sign, NumberZeroSections sections)
+    {
+        var named = sign.Part == "styles.xml";
+        if (FindDefinition(new(named, sections.Positive)) is not { Sign: { Section: NumberSignSection.Positive } positiveSign } positive
+            || FindDefinition(new(named, sections.Negative)) is not { Sign: { Section: NumberSignSection.Negative } negativeSign } negative
+            || positive.Kind != negative.Kind || positiveSign.LocaleId != sign.LocaleId || negativeSign.LocaleId != sign.LocaleId)
+        { return; }
+        var prefix = $"[$-{sign.LocaleId}]";
+        var color = negativeSign.Red ? "[RED]" : "";
+        var composite = $"{positive.Picture.StandardCode};{color}{negative.Picture.StandardCode[prefix.Length..]};{definition.Picture.StandardCode[prefix.Length..]}";
+        if (composite.Length > 255) { return; }
+        Admit(composite.Length);
+        sign.Composite = composite;
+        sign.CompositeKind = positive.Kind;
+        sign.VolatilePartner = RetainVolatilePartner(positiveSign);
+        sign.NegativeVolatilePartner = RetainVolatilePartner(negativeSign);
+    }
+
+    private NumberSignStyle? RetainVolatilePartner(NumberSignStyle partner)
+    {
+        if (partner.VolatileDiagnostic is null) { return null; }
+        partner.IsVolatilePartner = true;
+        hasVolatilePartners = true;
+        return partner;
+    }
+
     public NumberFormatSpec Resolve(NumberStyleReference reference)
     {
         var definition = Find(reference);
         if (definition.Sign is not { Composite: { } code } sign)
-        { return Intern(definition.Picture, definition.Kind, definition.UsesMinguoEra); }
-        var format = Intern(new(code, null), definition.Kind, definition.UsesMinguoEra);
+        {
+            if (definition.Sign is { IsVolatilePartner: true, Section: NumberSignSection.Negative, Red: true, DirectColorReported: false } negative)
+            {
+                Report(negative, UnsupportedFormatProperty);
+                negative.DirectColorReported = true;
+            }
+            return Intern(definition.Picture, definition.Kind, definition.UsesMinguoEra);
+        }
+        var format = Intern(new(code, null), sign.CompositeKind ?? definition.Kind, definition.UsesMinguoEra);
         if (sign.VolatilePartner is { } partner) { partner.RetainedInComposite = true; }
+        if (sign.NegativeVolatilePartner is { } negativePartner) { negativePartner.RetainedInComposite = true; }
         return format;
     }
 
@@ -107,8 +155,14 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (definition.Sign is { IsVolatilePartner: true, RetainedInComposite: false, VolatileDiagnostic: { } diagnostic } sign)
-            { Report(sign, diagnostic); }
+            { ReportVolatileFallback(sign, diagnostic); }
         }
+    }
+
+    private void ReportVolatileFallback(NumberSignStyle sign, string diagnostic)
+    {
+        Report(sign, diagnostic);
+        if (sign is { Section: NumberSignSection.Negative, Red: true, DirectColorReported: false }) { Report(sign, UnsupportedFormatProperty); }
     }
 
     private void Report(NumberSignStyle sign, string diagnostic)

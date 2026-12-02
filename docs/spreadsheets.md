@@ -89,6 +89,12 @@ replacement aligns optional digits in explicit decimal pictures. An empty replac
 only optional digits requires loss permission because Excel shows the decimal point on
 whole values. Other replacement text requires loss permission when used.
 
+English US and UK worksheet decimal and percentage pictures can keep separate positive,
+negative and zero sections. Matching locale tags, volatile sign branches and an explicit
+zero picture let the native format keep live sign changes and red parenthesized negatives.
+The zero section can use literal text and an optional fixed-precision decimal field.
+US decimal sign branches can include a literal dollar prefix.
+
 `number:rfc-language-tag` overrides split two-letter language and country codes with an
 optional four-letter script. A lone `en` or `US` selects en-US. Fixed Microsoft locale IDs
 include explicit scripts and numeric regions such as az-Cyrl-AZ and en-029. Unscripted

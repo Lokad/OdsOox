@@ -249,6 +249,72 @@ public sealed class SpreadsheetNumberFormatTests
         AssertEditableSignSections("number", "", ThreeDigitGroupedFractionSignField, FeetSignText, "<number:text> ft)</number:text>", "en", "GB",
             true, "[$-809]#,##0 ???/???\" ft\";[RED]\\(#,##0 ???/???\" ft)\"");
 
+    [Theory]
+    [InlineData("number", "", "", "2", "", "[$-409]0.00;[RED]\"(\"0.00\")\";\"-\"")]
+    [InlineData("number", "", "", "3", DecimalSignField, "[$-409]0.00;[RED]\"(\"0.000\")\";\"-\"0.00")]
+    [InlineData("number", "<number:text>$</number:text>", "", "2", "", "[$-409]\"$\"0.00;[RED]\"($\"0.00\")\";\"-\"")]
+    [InlineData("percentage", "", "%", "2", "", "[$-409]0.00%;[RED]\"(\"0.00%\")\";\"-\"")]
+    public async Task ThreeSignSectionsKeepEditableTypedValuesAndIndependentZero(string family, string prefix, string suffix,
+        string negativePrecision, string zeroField, string expected)
+    {
+        var named = ThreeSignSectionStyles(family, prefix, suffix, negativePrecision, zeroField);
+        var cells = Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1.25"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1.25" table:formula="of:=-[.A1]"/>
+            """);
+        await WithOutput(named, ThreeSignCellStyle("Native"), cells, zip =>
+        {
+            var converted = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { "1.25", "0", "-1.25" }, converted.Select(cell => (string?)cell.Element(Main + "v")));
+            Assert.Equal("-A1", (string?)converted[2].Element(Main + "f"));
+            Assert.All(converted, cell => Assert.Equal(expected, Code(zip, cell)));
+        });
+    }
+
+    [Theory]
+    [InlineData("Missing", "Native")]
+    [InlineData("Negative", "Negative")]
+    public async Task ThreeSignSectionsDiagnoseMissingAndDirectColoredBranches(string negativeTarget, string cellStyle)
+    {
+        var named = ThreeSignSectionStyles("number", "", "", "2", "").Replace(
+            "style:apply-style-name=\"Negative\"", $"style:apply-style-name=\"{negativeTarget}\"", StringComparison.Ordinal);
+        using var source = SpreadsheetStyleTests.Package(named, ThreeSignCellStyle(cellStyle),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        if (negativeTarget == "Missing") { Assert.Equal(0, output.Length); }
+        Assert.Equal(0, budget.Current);
+        Assert.Single(sink.Diagnostics);
+    }
+
+    private static string ThreeSignSectionStyles(string family, string prefix, string suffix, string negativePrecision, string zeroField) => $"""
+        <office:styles>
+          <number:{family}-style style:name="Positive" style:volatile="true" number:language="en" number:country="US">
+            {prefix}{DecimalSignField}<number:text>{suffix}</number:text>
+          </number:{family}-style>
+          <number:{family}-style style:name="Negative" style:volatile="true" number:language="en" number:country="US">
+            <style:text-properties fo:color="#ff0000"/>
+            <number:text>{(prefix.Length == 0 ? "(" : "($")}</number:text>
+            <number:number number:decimal-places="{negativePrecision}"/><number:text>{suffix})</number:text>
+          </number:{family}-style>
+          <number:number-style style:name="Native" number:language="en" number:country="US">
+            <number:text>-</number:text>{zeroField}
+            <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
+            <style:map style:condition="value()&lt;0" style:apply-style-name="Negative"/>
+          </number:number-style>
+        </office:styles>
+        """;
+
+    private static string ThreeSignCellStyle(string name) => $"""
+        <office:automatic-styles>
+          <style:style style:name="Cell" style:family="table-cell" style:data-style-name="{name}"/>
+        </office:automatic-styles>
+        """;
+
     private static async Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
         string language, string country,
         bool red, string expected)
