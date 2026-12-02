@@ -377,58 +377,53 @@ warnings.
 
 ### Lists
 
-Native numbering supports nine levels, list headers, multiple paragraphs per
-item, starts, restarts and continuation across gaps. The first direct paragraph
-advances its counter. Items containing only sublists keep implicit ancestor
-counters. Explicit continuation references override the continuation flag.
-Numbering keeps named and automatic style scopes, inherited levels and
-declaring-part font aliases. Extra level definitions require loss permission.
-Active levels beyond nine or counters outside native bounds fail.
+Numbering supports nine levels, headers, multiple paragraphs per item, starts,
+restarts and continuation across gaps. The first direct paragraph advances the
+counter. Sublists-only items keep implicit ancestor counters. Explicit continuation
+references override the flag. Named and automatic scopes, inherited levels and
+declaring-part font aliases survive. Extra definitions require loss permission.
+Active levels beyond nine or out-of-range counters fail.
 
-Word limits numbering names to 253 UTF-16 code units. Longer names require loss
-permission and are shortened at a character boundary. Bindings, counters and
-commas in names survive.
+Numbering names above Word's 253 UTF-16 code unit limit require loss permission
+and shorten at a character boundary. Bindings, counters and commas survive.
 
-Labels support decimals, repeated Latin letters (a…z, aa, bb…), Roman
-numerals, suppression and Unicode bullets. Modern alignment keeps indents,
-margins, tabs, separators and fonts. Legacy width-and-position lists keep
-alignment and minimum distance. Physical alignment with mixed directions in
-one level and first-line offsets combined with reserved label space require
-loss permission.
+Labels support decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals,
+suppression and Unicode bullets. Modern alignment keeps indents, margins, tabs,
+separators and fonts. Legacy width-and-position lists keep alignment and minimum
+distance. Mixed-direction levels with physical alignment and first-line offsets
+with reserved label space require loss permission.
 
-An empty label omits its separator and tab unless `NoNumberingShowFollowBy`
-is enabled. Visible labels keep their separators. With
-`TabAtLeftIndentForParagraphsInList=true`, both the hanging indent and the list
-stop are available. Loss permission covers a later stop when Word mode 15 uses
-an indent that the source skips, and body tabs between an ordinary stop inside
-the hanging indent and a later list stop when the indent stop is disabled.
+Empty labels omit separators and tabs unless `NoNumberingShowFollowBy` is enabled.
+Visible labels keep separators. `TabAtLeftIndentForParagraphsInList=true` enables
+both the hanging indent and list stop. Loss permission covers later stops when
+Word mode 15 uses an indent the source skips, and body tabs between an ordinary
+stop inside the hanging indent and a later list stop with the indent stop disabled.
 Authored tabs stay editable.
 
-Named `number:num-list-format` templates keep literals and reordered or
-repeated level placeholders. `style:num-list-format-name` overrides legacy
-affixes and display level. The declaring part resolves names before common
-styles. A suppressed counter or a reference above the current level contributes
-no number. Literal-only labels survive. Numeric bullet placeholders and
-literal percent-digit sequences require loss permission.
+Named `number:num-list-format` templates keep literals and reordered or repeated
+level placeholders. `style:num-list-format-name` overrides legacy affixes and
+display level. Declaring-part names take precedence over common styles.
+Suppressed counters and references above the current level contribute no number.
+Literal-only labels survive. Numeric bullet placeholders and literal percent-digit
+sequences require loss permission.
 
 `loext:num-list-format` overrides legacy affixes and uses `%1%`–`%9%` markers.
-A suppressed current counter keeps inferred outer affixes. A suppressed
-ancestor removes literals through the next percent sign. Unavailable levels
-stay literal with a warning. Trailing suppressed references, conflicts with
-named templates and inline bullet formats require loss permission. Conflicts
-keep the named format or the bullet. Word can drop repeated current-level
-placeholders on save after renumbering.
+Suppression keeps inferred outer affixes for the current counter and removes
+literals through the next percent sign for an ancestor. Unavailable levels stay
+literal with a warning. Trailing suppressed references, named-template conflicts
+and inline bullet formats require loss permission. Conflicts keep the named
+format or bullet. Word can drop repeated current-level placeholders after
+renumbering and saving.
 
-Unavailable ancestor counters can use bound text while the current counter
-stays live. Patterns beyond 31 UTF-16 positions, counting each numeric
-placeholder once, require loss permission. So do patterns with more than nine
-placeholders or a line feed. DOCX keeps the complete pattern. Word can truncate
-long patterns, display excess placeholders literally or drop label line feeds.
+Bound text can substitute for unavailable ancestors while the current counter
+stays live. Loss permission covers patterns above 31 UTF-16 positions, counting
+each numeric placeholder once, or patterns with more than nine placeholders or
+a line feed. DOCX keeps the complete pattern. Word can truncate it, show excess
+placeholders literally or drop line feeds.
 
-Word keeps numeric labels together. Explicit `UnbreakableNumberings=false`
-requires loss permission for bound labels that can break. The numbering stays
-editable. With the setting absent, the output uses native numbering and Writer
-can wrap labels in the source.
+Word keeps numeric labels together. `UnbreakableNumberings=false` requires loss
+permission for breakable bound labels. Numbering stays editable. With the setting
+absent, Writer can still wrap source labels.
 
 Affixed and supplementary-plane bullets use constant templates. Image labels,
 synchronized letters (aa, ab, …), cross-level consecutive counters, item
@@ -437,49 +432,46 @@ require loss permission. Item text remains intact.
 
 ### Headings
 
-Headings retain outline levels 1–9. The document outline style controls labels
-and layout, and heading style overrides share its counters. A missing ancestor
-displays its start minus one under `UseOldNumbering=true` or a Writer
-configuration without the flag. Its first actual heading uses the start.
-Otherwise missing ancestors consume their initial values. Higher headings
-reset lower counters. Suppressed counters stay put. Enabled restarts use the
-specified start or zero. Inactive starts have no effect. Ordinary lists retain
-their own counters for headings within them.
+Headings keep outline levels 1–9. The outline style controls labels and layout.
+Heading style overrides share its counters. With `UseOldNumbering=true` or a
+Writer configuration without the flag, a missing ancestor displays its start
+minus one and its first heading uses the start. Otherwise missing ancestors
+consume their initial values. Higher headings reset lower counters. Suppressed
+counters stay put. Enabled restarts use the specified start or zero. Inactive
+starts have no effect. Ordinary lists keep their own counters for nested headings.
 
-Paragraph defaults keep outline metadata. Existing ordinary paragraphs
-explicitly suppress inherited levels. Extra outline definitions require loss
-permission. Active headings above level nine fail. Heading IDs, conditional
-styles and broader heading references remain outside the profile.
+Paragraph defaults keep outline metadata. Existing ordinary paragraphs suppress
+inherited levels. Extra definitions require loss permission. Active levels above
+nine fail. Heading IDs, conditional styles and broader heading references remain
+outside the profile.
 
 ### Tables
 
 Tables support grids up to 63 columns, rectangular merges, unmerged repeats,
-nested tables and ordinary paragraph and list content. Out-of-grid or
-overlapping merges, missing covered cells and repeated rows with vertical
-merges fail. Missing trailing ordinary cells become empty. Repeated XML
-identities keep their first copy and produce a warning.
+nested tables, paragraphs and lists. Out-of-grid or overlapping merges, missing
+covered cells and repeated rows with vertical merges fail. Missing trailing
+ordinary cells become empty. Repeated XML identities keep their first copy with
+a warning.
 
-Cell formatting resolves explicit cell parents, row defaults, column defaults
-and family defaults, including resets. Paragraph and span overrides take
-precedence over cell text properties. Table names become captions. Table
-styles keep their identities. Row, column and cell styles store resolved
-properties.
+Cell formatting resolves explicit parents, row, column and family defaults,
+including resets. Paragraph and span overrides take precedence over cell text
+properties. Table names become captions and table styles keep their identities.
+Row, column and cell styles store resolved properties.
 
-Layout retains physical widths, columns weighted within a fixed table width,
-alignment, indents, row heights and splitting, contiguous initial headers,
-fills, padding, basic borders and vertical alignment. The nearest fixed or
-minimum row height applies independently. Optimal rows grow with content and
-retain inherited minima. Fixed heights round to at least one twip. Heights are
-limited to 31,680 twips.
+Layout keeps physical widths, weighted columns within a fixed table width,
+alignment, indents, row heights and splitting, contiguous initial headers, fills,
+padding, basic borders and vertical alignment. The nearest fixed or minimum row
+height applies independently. Optimal rows retain inherited minima and grow with
+content. Fixed heights round to at least one twip. The height limit is 31,680 twips.
 
-Collapsing borders choose the wider edge using exact decimal lengths before
-rounding. Side declarations override shorthand. Explicit double-border
-components determine total width and map to Word presets. The physical stroke
-order is independent of cell ownership. Unmatched components require loss
-permission and use equal components. Pixel components also require loss
-permission and use the generic width. Without explicit components, that width
-divides equally among the two strokes and gap, within 0.25–12 pt each. Excess
-comparison precision fails.
+Collapsing borders compare exact decimal lengths before rounding and take the
+wider edge. Side declarations override shorthand. Explicit double-border
+components determine total width and map to Word presets. Physical stroke order
+is independent of cell ownership. Unmatched components fall back to equal
+components. Pixel components fall back to the generic width. Both require loss
+permission. Without explicit components, the generic width divides equally
+among two strokes and a gap, within 0.25–12 pt each. Excess comparison precision
+fails.
 
 Word can draw competing partial borders separately. Each shared edge uses one
 owner. Where merged cells prevent assignment, loss permission retains the
