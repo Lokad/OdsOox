@@ -315,6 +315,79 @@ public sealed class SpreadsheetNumberFormatTests
         </office:automatic-styles>
         """;
 
+    [Theory]
+    [InlineData("<number:text>text </number:text><number:text-content/>", "\"text \"@", "text Alpha")]
+    [InlineData("<number:text-content/><number:text> (text)</number:text>", "@\" (text)\"", "Alpha (text)")]
+    public async Task FourthSectionKeepsLiteralAndFormulaText(string textPicture, string expectedTextPicture, string displayed)
+    {
+        var cells = Table($"""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1.25"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="string" office:string-value="Alpha"><text:p>{displayed}</text:p></table:table-cell>
+            <table:table-cell table:style-name="Cell" office:value-type="string" office:string-value="Beta" table:formula="of:=&quot;Beta&quot;"/>
+            """);
+        await WithOutput(FourSectionStyles(textPicture, "Zero"), ThreeSignCellStyle("Native"), cells, zip =>
+        {
+            var actual = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal("-1.25", (string?)actual[0].Element(Main + "v"));
+            Assert.Equal("0", (string?)actual[1].Element(Main + "v"));
+            Assert.Equal("Alpha", (string?)actual[2].Element(Main + "is")?.Element(Main + "t"));
+            Assert.Equal("Beta", (string?)actual[3].Element(Main + "v"));
+            Assert.Equal("\"Beta\"", (string?)actual[3].Element(Main + "f"));
+            Assert.All(actual, cell => Assert.Equal("[$-409]0.00;[RED]\"(\"0.00\")\";\"-\";" + expectedTextPicture, Code(zip, cell)));
+        });
+    }
+
+    [Fact]
+    public async Task FourthSectionRequiresAnIndependentZeroPicture()
+    {
+        using var source = SpreadsheetStyleTests.Package(FourSectionStyles("<number:text-content/>", "Negative"), ThreeSignCellStyle("Native"),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Single(sink.Diagnostics);
+    }
+
+    [Fact]
+    public async Task FourthSectionStillDiagnosesDifferentSavedDisplayText()
+    {
+        var textPicture = "<number:text>text </number:text><number:text-content/>";
+        using var source = SpreadsheetStyleTests.Package(FourSectionStyles(textPicture, "Zero"), ThreeSignCellStyle("Native"), Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="string" office:string-value="Alpha"><text:p>different Alpha</text:p></table:table-cell>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("display text differs", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static string FourSectionStyles(string textPicture, string zeroName) => $"""
+        <office:styles>
+          <number:number-style style:name="Positive" style:volatile="true" number:language="en" number:country="US">
+            {DecimalSignField}
+          </number:number-style>
+          <number:number-style style:name="Negative" style:volatile="true" number:language="en" number:country="US">
+            <style:text-properties fo:color="#ff0000"/><number:text>(</number:text>{DecimalSignField}<number:text>)</number:text>
+          </number:number-style>
+          <number:number-style style:name="Zero" style:volatile="true" number:language="en" number:country="US">
+            <number:text>-</number:text>
+          </number:number-style>
+          <number:text-style style:name="Native" number:language="en" number:country="US">
+            {textPicture}
+            <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
+            <style:map style:condition="value()&lt;0" style:apply-style-name="Negative"/>
+            <style:map style:condition="value()=0" style:apply-style-name="{zeroName}"/>
+          </number:text-style>
+        </office:styles>
+        """;
+
     private static async Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
         string language, string country,
         bool red, string expected)

@@ -94,6 +94,9 @@ negative and zero sections. Matching locale tags, volatile sign branches and an 
 zero picture let the native format keep live sign changes and red parenthesized negatives.
 The zero section can use literal text and an optional fixed-precision decimal field.
 US decimal sign branches can include a literal dollar prefix.
+A fourth section can format text with a single text placeholder and literal affixes.
+Excel can apply the affix when a formula returns text or when a numeric-looking string
+is typed into the cell. Calc can display the same edits without the affix.
 
 `number:rfc-language-tag` overrides split two-letter language and country codes with an
 optional four-letter script. A lone `en` or `US` selects en-US. Fixed Microsoft locale IDs

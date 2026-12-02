@@ -297,6 +297,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     }
 
     public int CellFont(int style) => formats.Values[style].Font;
+    public NumberTextAffixes? TextAffixes(int style) => formats.Values[style].NumberFormat?.TextAffixes;
     public int NativeFormat(int style) => nativeFormats is null ? style : nativeFormatIds[style];
     public FontSet CellFonts(int style) => formats.Values[style].ScriptFonts ?? new(fonts.Values[CellFont(style)], FontProfile.Empty, FontProfile.Empty);
     public int OwnFormat(CellStyleReference? style) => style is { } value ? bindings.Values[value.Id].Format : 0;

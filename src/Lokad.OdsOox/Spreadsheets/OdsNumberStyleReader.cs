@@ -70,6 +70,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             || locale == UsEnglishLocale && kind == NumberFormatKind.Currency
             || (locale == FrenchLocale || regionalMixedFractionLocale) && kind == NumberFormatKind.Number)
             && selection.Name is null && digits == DigitSystem.Western;
+        var textSectionsProfile = !chart && englishSignLocale && kind == NumberFormatKind.Text
+            && selection.Name is null && digits == DigitSystem.Western;
         string? volatileDiagnostic = null;
         if (signProfile && xml.Reader.GetAttribute("volatile", Style) == "true"
             && xml.FirstUnsupportedAttribute(VolatileNumberStyleAttributes) is null)
@@ -83,6 +85,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         string? nonnegativeStyle = null;
         string? positiveStyle = null;
         string? negativeStyle = null;
+        string? zeroStyle = null;
         var decimalSignMask = false;
         var signMaps = 0;
         var signColors = 0;
@@ -91,6 +94,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var characters = 0;
         var percent = false;
         var numericFields = 0;
+        var textFields = 0;
+        var textPrefix = "";
+        var textSuffix = "";
         (int Index, int Decimals, int Exponent)? displayScale = null;
         (int Index, string Code)? scientificZero = null;
         (int Index, char Character)? fill = null;
@@ -123,6 +129,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         else { CheckFieldAttributes(); }
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
+                        if (textSectionsProfile && element == "text")
+                        {
+                            if (textFields == 0) { textPrefix += text; }
+                            else { textSuffix += text; }
+                        }
                         if (element == "currency-symbol" && text.Length == 0) { Unsupported("A locale-selected implicit currency symbol has no preservation mapping."); }
                         var start = 0;
                         for (var index = 0; index < text.Length; index++)
@@ -313,6 +324,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     }
                     else if (element == "text-content" && kind == NumberFormatKind.Text)
                     {
+                        textFields++;
                         CheckFieldAttributes(); Add("@", 't'); await EmptyAsync(xml).ConfigureAwait(false);
                     }
                     else
@@ -324,14 +336,16 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    if (signProfile && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
+                    if ((signProfile || textSectionsProfile) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
                         && xml.Reader.GetAttribute("apply-style-name", Style) is { Length: > 0 } target
                         && xml.FirstUnsupportedAttribute((Style, "condition"), (Style, "apply-style-name")) is null)
                     {
                         var condition = xml.Reader.GetAttribute("condition", Style);
-                        if (condition == "value()>=0") { nonnegativeStyle = target; }
-                        else if (englishSignLocale && kind == NumberFormatKind.Number && condition == "value()>0") { positiveStyle = target; }
-                        else if (englishSignLocale && kind == NumberFormatKind.Number && condition == "value()<0") { negativeStyle = target; }
+                        var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number;
+                        if (signProfile && condition == "value()>=0") { nonnegativeStyle = target; }
+                        else if (hasExplicitSigns && condition == "value()>0") { positiveStyle = target; }
+                        else if (hasExplicitSigns && condition == "value()<0") { negativeStyle = target; }
+                        else if (textSectionsProfile && condition == "value()=0") { zeroStyle = target; }
                         else { condition = null; }
                         if (condition is not null)
                         {
@@ -503,16 +517,23 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         NumberSignStyle? SignStyle()
         {
             if (locale is null || omittedFields || context.WarningsReported != initialWarnings) { return null; }
-            if (positiveStyle is not null || negativeStyle is not null)
+            var simpleZeroPicture = kind == NumberFormatKind.Number && fill is null && tokens.Count != 0
+                && (numericFields == 0 || decimalSignMask) && tokens.All(token => token.Code == signMask || token.Code.StartsWith('"'));
+            if (positiveStyle is not null || negativeStyle is not null || zeroStyle is not null)
             {
-                if (positiveStyle is null || negativeStyle is null || signMaps != 2 || signColors != 0 || fill is not null
-                    || volatileDiagnostic is not null || tokens.Count == 0
-                    || numericFields != 0 && !decimalSignMask || !tokens.All(token => token.Code == signMask || token.Code.StartsWith('"')))
+                var sectionsMatch = textSectionsProfile
+                    ? zeroStyle is not null && signMaps == 3 && textFields == 1 && fill is null
+                        && tokens.All(token => token.Field == 't' || token.Code.StartsWith('"'))
+                    : simpleZeroPicture && signMaps == 2;
+                if (positiveStyle is null || negativeStyle is null || !sectionsMatch || signColors != 0 || volatileDiagnostic is not null)
                 { return null; }
                 return new("", locale, null, false, context.Part, null, null)
-                    { ZeroSections = new(positiveStyle, negativeStyle) };
+                {
+                    Sections = new(positiveStyle, negativeStyle, zeroStyle),
+                    TextAffixes = textSectionsProfile ? new(textPrefix, textSuffix) : null
+                };
             }
-            if (signMask is null || numericFields != 1) { return null; }
+            if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
@@ -545,7 +566,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             { return new(mask, locale, null, false, context.Part, volatileDiagnostic, null); }
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || feetSuffix))
             { return new(mask, locale, nonnegativeStyle, signColors == 1, context.Part, null, feetSuffix ? signMask + "\" ft)\"" : null); }
-            return null;
+            return ReadStandaloneZeroSection();
+
+            NumberSignStyle? ReadStandaloneZeroSection() => englishSignLocale && simpleZeroPicture
+                && signMaps == 0 && signColors == 0 && volatileDiagnostic is not null
+                ? new NumberSignStyle("", locale, null, false, context.Part, volatileDiagnostic, null) { Section = NumberSignSection.Zero }
+                : null;
 
             bool MatchesFractionLiteralTail(int fieldIndex, ReadOnlySpan<char> expected)
             {

@@ -22,6 +22,7 @@ internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context, 
     public int Length => text.Length;
     public int MaximumLength => maximumLength;
     public bool HasFormatting => runs.Any(r => r.Font != EmptyFont);
+    public bool IsPlain => firstLink is null && !HasFormatting;
 
     public void BeginParagraph() => BeginParagraph(trackCalcSpaces: false);
 
@@ -129,6 +130,35 @@ internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context, 
     }
 
     public bool EqualsValue(string value) => text.Equals(value.AsSpan());
+
+    public bool EqualsFormattedValue(string value, NumberTextAffixes affixes)
+    {
+        if (text.Length != affixes.Prefix.Length + value.Length + affixes.Suffix.Length) { return false; }
+        var position = 0;
+        var section = affixes.Prefix.AsSpan();
+        foreach (var chunk in text.GetChunks())
+        {
+            var remaining = chunk.Span;
+            while (!remaining.IsEmpty)
+            {
+                while (section.IsEmpty)
+                {
+                    switch (position++)
+                    {
+                        case 0: section = value.AsSpan(); break;
+                        case 1: section = affixes.Suffix.AsSpan(); break;
+                        default: return false;
+                    }
+                }
+                var count = Math.Min(remaining.Length, section.Length);
+                if (!remaining[..count].SequenceEqual(section[..count])) { return false; }
+                remaining = remaining[count..];
+                section = section[count..];
+            }
+        }
+        return true;
+    }
+
     public string RetainText() => row.RetainText(text);
     public IReadOnlyList<TextRun> RetainRuns() => HasFormatting ? row.RetainRuns(runs) : [];
 

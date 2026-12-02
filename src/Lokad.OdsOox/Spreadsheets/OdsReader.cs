@@ -215,7 +215,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 viewport?.Rows(repeat, hidden, layout.Height);
                 xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
-                await ReadRowAsync(xml, row, rowNumber, repeat, pictures, comments, sheets.Names[sheet - 1], bindings).ConfigureAwait(false);
+                await ReadRowAsync(xml, row, rowNumber, repeat, pictures, comments, sheets.Names[sheet - 1], bindings,
+                    defaultStyle, geometry).ConfigureAwait(false);
                 conditions.AddRow(row, rowNumber, repeat, defaultStyle);
                 geometry.ValidateRow(row, rowNumber, repeat);
                 filter?.Validate(row, rowNumber, repeat);
@@ -311,7 +312,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetDrawings pictures, SheetComments comments, string sheet, SheetValidations bindings)
+    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetDrawings pictures, SheetComments comments,
+        string sheet, SheetValidations bindings, CellStyleReference? rowStyle, SheetGeometry geometry)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
@@ -348,7 +350,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 bindings.Add(xml.Reader.GetAttribute("content-validation-name", Table), column, repeat, rowNumber, rowRepeat);
                 var formula = formulas.ReadCell(xml, sourceFormula, matrix);
                 await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, comments, sheet, formula,
-                    calcProducer && sourceFormula is null && !covered).ConfigureAwait(false);
+                    calcProducer && sourceFormula is null && !covered, rowStyle, geometry).ConfigureAwait(false);
                 column = checked(column + repeat);
                 row.NextColumn = column;
                 context.Cell = null;
@@ -363,7 +365,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     }
 
     private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows,
-        SheetDrawings pictures, SheetComments comments, string sheet, CellFormula? formula, bool calcLiteralCell)
+        SheetDrawings pictures, SheetComments comments, string sheet, CellFormula? formula, bool calcLiteralCell,
+        CellStyleReference? rowStyle, SheetGeometry geometry)
     {
         if (formula is { } compiled) { row.Retain(compiled.Expression.Length); }
         var type = xml.Reader.GetAttribute("value-type", Office);
@@ -530,8 +533,11 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     if (value.Length > MaxText) { FormatLimit("The string exceeds the XLSX cell text bound."); }
                     if (paragraphs != 0 && !text.EqualsValue(value))
                     {
-                        context.Unsupported(errorValue ? "The error display text differs from its scalar value; only the native error value is preserved."
-                            : "The string's display text differs from its scalar value; only the scalar value is preserved.");
+                        if (errorValue || !MatchesNativeTextSection(value))
+                        {
+                            context.Unsupported(errorValue ? "The error display text differs from its scalar value; only the native error value is preserved."
+                                : "The string's display text differs from its scalar value; only the scalar value is preserved.");
+                        }
                         keepRuns = false;
                     }
                     row.Retain(value.Length);
@@ -567,6 +573,18 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             kind = CellKind.Error;
         }
         row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue, formula, text.ResolveLink(kind, value)));
+
+        bool MatchesNativeTextSection(string scalar)
+        {
+            if (!styles.Numbers.HasCompositeTextSections || !text.IsPlain) { return false; }
+            for (var index = 0; index < repeat; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var styleId = styles.CellFormat(style, rowStyle, geometry.ColumnStyle(column + index));
+                if (styles.TextAffixes(styleId) is not { } affixes || !text.EqualsFormattedValue(scalar, affixes)) { return false; }
+            }
+            return true;
+        }
 
         void PreserveCalcSpaces(int count)
         {
