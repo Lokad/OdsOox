@@ -1344,8 +1344,11 @@ omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Notes use
 Cartesian points and Excel rounds opacity to a 16-bit fraction. Resizing keeps
 the physical offset. Notes preserve disabled outlines independently of note
 visibility and shadows. Notes preserve solid RGB backgrounds at 0%, 25%, 50%,
-75% and 100% opacity. Disabled backgrounds and other opacities use the default
-fill. Blur is unsupported. Calc can ignore VML shadows.
+75% and 100% opacity. A bound note style can inherit RGB from the graphic
+family default. Fill kind and opacity come from the note's style chain.
+Notes without a graphic style use the default Excel fill. Disabled backgrounds
+and other opacities also use the default fill. Blur is unsupported. Calc can
+ignore VML shadows.
 
 ### Charts
 

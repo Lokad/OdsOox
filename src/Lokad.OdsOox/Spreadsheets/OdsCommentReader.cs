@@ -22,7 +22,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         if (!OdfLexical.TryBoolean(display, out var visible)) { context.Invalid("The annotation display flag is invalid."); }
         var x = Length("x", true); var y = Length("y", true);
         var width = Length("width", false) ?? 144; var height = Length("height", false) ?? 79;
-        var graphic = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw));
+        var graphicName = r.GetAttribute("style-name", Draw);
+        var graphic = styles.Layout(StyleFamily.Graphic, graphicName);
         if (graphic.PictureFlipHorizontal == true || graphic.PictureFlipVertical == true)
         { context.Unsupported("Annotation mirroring has no Excel note mapping and is omitted."); }
         var basePatch = styles.Layout(StyleFamily.Paragraph, r.GetAttribute("text-style-name", Draw));
@@ -81,15 +82,18 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             }
         }
         var paint = graphic.Shape;
+        // Bound notes inherit the graphic default RGB, but use their style chain for fill kind and opacity.
+        var declaredPaint = styles.Declared(StyleFamily.Graphic, graphicName).Shape;
+        var solidFill = graphicName is not null && declaredPaint.Fill is (null or "solid");
         // Calc's VML export preserves these whole-percent 16.16 fixed points.
-        var solidFill = paint is { Fill: "solid", FillOpacity: null or 0 or 25000 or 50000 or 75000 or 100000 };
-        var fillColor = solidFill ? paint.FillColor : null;
+        var stableOpacity = declaredPaint.FillOpacity is null or 0 or 25000 or 50000 or 75000 or 100000;
+        var fillColor = solidFill && stableOpacity ? paint.FillColor : null;
         var retained = comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), visible, x, y, width, height, alignment ?? "Left")
         {
             Shadow = paint.Shadow.Resolve(context),
             StrokeDisabled = paint.Stroke == "none",
             FillColor = fillColor,
-            FillOpacity = fillColor is not null && paint.FillOpacity != 100000 ? paint.FillOpacity : null
+            FillOpacity = fillColor is not null && declaredPaint.FillOpacity != 100000 ? declaredPaint.FillOpacity : null
         }, column, row, columns, rows);
         if (retained && graphic.FullyTransparentStroke != true
             && graphic.Shape is { Stroke: null or "solid", StrokeColor: not (null or "FF000000") })

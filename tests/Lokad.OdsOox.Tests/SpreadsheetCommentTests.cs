@@ -128,6 +128,68 @@ public sealed class SpreadsheetCommentTests
     }
 
     [Fact]
+    public async Task BoundImplicitNoteFillUsesDeclaredOpacityAndResolvedRgb()
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        using var source = SpreadsheetStyleTests.Package($"""
+            <office:styles>
+              <style:default-style {draw} style:family="graphic">
+                <style:graphic-properties draw:fill="none" draw:fill-color="#113355" draw:opacity="35%"/>
+              </style:default-style>
+              <style:style {draw} style:name="Tint" style:family="graphic">
+                <style:graphic-properties draw:fill-color="#9463c7"/>
+              </style:style>
+            </office:styles>
+            """, $"""
+            <office:automatic-styles>
+              <style:style style:name="Inherited" style:family="graphic" style:parent-style-name="Tint"/>
+              <style:style {draw} style:name="Half" style:family="graphic">
+                <style:graphic-properties draw:opacity="50%"/>
+              </style:style>
+              <style:style style:name="Plain" style:family="graphic"/>
+            </office:automatic-styles>
+            """, $"""
+            <table:table table:name="Notes"><table:table-column table:number-columns-repeated="3"/><table:table-row>
+              <table:table-cell>{StyledNote("Inherited")}</table:table-cell>
+              <table:table-cell>{StyledNote("Half")}</table:table-cell>
+              <table:table-cell>{StyledNote("Plain")}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        await Check(source, zip => Assert.Collection(Shapes(zip).Descendants(V + "shape"),
+            e => CheckFill(e, "#9463c7", null),
+            e => CheckFill(e, "#113355", "0.5"),
+            e => CheckFill(e, "#113355", null)));
+
+        static string StyledNote(string style) => Note($"<text:p>{style}</text:p>", $"{draw} draw:style-name=\"{style}\"");
+        static void CheckFill(XElement shape, string color, string? opacity)
+        {
+            Assert.Equal(color, (string?)shape.Attribute("fillcolor"));
+            if (opacity is null) { Assert.Empty(shape.Elements(V + "fill")); }
+            else { Assert.Equal(opacity, (string?)Assert.Single(shape.Elements(V + "fill")).Attribute("opacity")); }
+        }
+    }
+
+    [Fact]
+    public async Task UnboundNoteUsesDefaultEvenWithAnExplicitSolidGraphicFamilyDefault()
+    {
+        using var source = SpreadsheetStyleTests.Package("""
+            <office:styles><style:default-style xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" style:family="graphic">
+              <style:graphic-properties draw:fill="solid" draw:fill-color="#113355" draw:opacity="25%"/>
+            </style:default-style></office:styles>
+            """, "", """
+            <table:table table:name="Notes"><table:table-column/><table:table-row><table:table-cell>
+              <office:annotation><text:p>Unbound note</text:p></office:annotation>
+            </table:table-cell></table:table-row></table:table>
+            """);
+        await Check(source, zip =>
+        {
+            var shape = Assert.Single(Shapes(zip).Descendants(V + "shape"));
+            Assert.Equal("#ffffe1", (string?)shape.Attribute("fillcolor"));
+            Assert.Empty(shape.Elements(V + "fill"));
+        });
+    }
+
+    [Fact]
     public async Task StableSolidNoteOpacitiesRemainEditableRgbBackgrounds()
     {
         const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
