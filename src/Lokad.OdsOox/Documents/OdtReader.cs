@@ -817,7 +817,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak, inheritsNamedLine, usesStyleIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
-            xml.Is(OdfPackage.Text, "h")) { OrdinaryBody = ordinaryBody };
+            xml.Is(OdfPackage.Text, "h"))
+        {
+            OrdinaryBody = ordinaryBody,
+            HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null
+        };
         if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
             && Revisions.ActiveCount == 0 && !format.ControlsLayout && end is null && !columnBreak && !pageBreak
             && indexStart is null && indexEnd is null && markFont is not { Authored: true }
@@ -1482,6 +1486,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     {
         public WordParagraphNumberingHistory? NumberingHistory { get; init; }
         public bool OrdinaryBody { get; init; }
+        public bool HasLocalGlyphAlignment { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
 
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
@@ -1489,6 +1494,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
             var paragraph = InheritsNamedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
+            if (!HasLocalGlyphAlignment && paragraph.GlyphAlignment is not null && paragraph.GlyphAlignment == NativeBase.GlyphAlignment)
+            { paragraph = paragraph with { GlyphAlignment = null }; }
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, paragraph, List, NativeBase, RelativeTabs, MarkFont,
                 first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, FirstLineCharacters, NumberingHistory, context).ConfigureAwait(false);
             if (columnBreak)

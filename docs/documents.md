@@ -339,6 +339,10 @@ Horizontal LTR/RTL inherit and reset (`page` selects LTR). Logical alignment fol
 and physical alignment keeps its edge. Vertical or sideways writing, automatic direction and
 RTL layout objects need loss permission.
 
+Paragraph styles keep top, middle and baseline character alignment within a line.
+Named descendants inherit it and automatic styles keep local overrides. Bottom and explicit
+automatic character alignment require loss permission and leave the inherited alignment in use.
+
 Eligible ordinary body paragraphs follow named horizontal indents and first-line offsets.
 Simple named descendants in packages with a master-style group keep inherited axes live
 and preserve local overrides, including zero and values equal to the parent.

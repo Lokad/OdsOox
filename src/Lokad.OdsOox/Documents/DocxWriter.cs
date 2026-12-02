@@ -162,6 +162,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                         {
                             Before = definition.UsesDirectMargins ? null : local.Before,
                             After = definition.UsesDirectMargins ? null : local.After,
+                            GlyphAlignment = local.GlyphAlignment,
                             LineSpacing = definition.InheritsNamedLine ? null : paragraph.LineSpacing,
                             Left = definition.UseStyleIndents ? local.Left : paragraph.Left,
                             Right = definition.UseStyleIndents ? local.Right : paragraph.Right,
@@ -634,6 +635,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (format.Direction == ParagraphDirection.RightToLeft) { alignment = alignment switch { "left" => "end", "right" => "start", _ => alignment }; }
                 await Value(writer, "jc", alignment).ConfigureAwait(false);
             }
+            if (format.GlyphAlignment is { } glyphAlignment) { await Value(writer, "textAlignment", glyphAlignment).ConfigureAwait(false); }
             if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
             return pagination;
         }

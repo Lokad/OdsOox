@@ -753,6 +753,23 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 }
                 else { context.Unsupported("This paragraph alignment has no preservation mapping."); }
             }
+            else if (reader.NamespaceURI == Style && name == "vertical-align" && scope == ParagraphPropertyScope.ParagraphStyle)
+            {
+                var mode = value.AsSpan().Trim(" \t\r\n");
+                switch (mode)
+                {
+                    case "top": format = format with { GlyphAlignment = "top" }; break;
+                    case "middle": format = format with { GlyphAlignment = "center" }; break;
+                    case "baseline": format = format with { GlyphAlignment = "baseline" }; break;
+                    case "bottom":
+                        xml.Unsupported("Writer's bottom character alignment uses different font metrics from Word. Lossy conversion retains inherited character alignment.");
+                        break;
+                    case "auto":
+                        xml.Unsupported("Word can remove explicit automatic character alignment on save, changing later parent-style edits. Lossy conversion retains inherited character alignment.");
+                        break;
+                    default: context.Invalid("The vertical character alignment is invalid."); break;
+                }
+            }
             else if (reader.NamespaceURI == Fo && name is "margin-top" or "margin-bottom" or "margin-left" or "margin-right" or "text-indent")
             {
                 var length = Length(value, 20, name is "margin-left" or "margin-right" or "text-indent");

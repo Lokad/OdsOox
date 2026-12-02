@@ -187,6 +187,7 @@ internal sealed record WordParagraphFormat
     public string? BreakAfter { get; init; }
     public int? PageNumber { get; init; }
     public string? Alignment { get; init; }
+    public string? GlyphAlignment { get; init; }
     public int? Before { get; init; }
     public int? After { get; init; }
     public int? Left { get; init; }
@@ -208,7 +209,8 @@ internal sealed record WordParagraphFormat
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
         Orphans = child.Orphans ?? Orphans, Widows = child.Widows ?? Widows,
         SuppressLineNumbers = child.SuppressLineNumbers ?? SuppressLineNumbers,
-        Alignment = child.Alignment ?? Alignment, Before = child.Before ?? Before, After = child.After ?? After,
+        Alignment = child.Alignment ?? Alignment, GlyphAlignment = child.GlyphAlignment ?? GlyphAlignment,
+        Before = child.Before ?? Before, After = child.After ?? After,
         Left = child.Left ?? Left, Right = child.Right ?? Right, FirstLine = child.FirstLine ?? FirstLine,
         AutomaticFirstLineIndent = child.AutomaticFirstLineIndent ?? AutomaticFirstLineIndent,
         OutlineLevel = child.OutlineLevel ?? OutlineLevel, KeepNext = child.KeepNext ?? KeepNext, KeepLines = child.KeepLines ?? KeepLines,
