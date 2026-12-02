@@ -8,7 +8,16 @@ internal readonly record struct ChartLocalCell(string? Text, bool Numeric);
 
 internal sealed record ChartLocalData(string TableName, IReadOnlyList<ChartLocalCell> Cells, int Rows, int Columns)
 {
-    public ChartLocalCell Cell(int row, int column) => Cells[(row - 1) * Columns + column - 1];
+    public bool SeriesByRows { get; set; }
+    public int PointCount => (SeriesByRows ? Columns : Rows) - 1;
+    public int SeriesCount => (SeriesByRows ? Rows : Columns) - 1;
+
+    // Index 1 is the header in each logical dimension.
+    public ChartLocalCell SeriesCell(int point, int series)
+    {
+        var (row, column) = SeriesByRows ? (series, point) : (point, series);
+        return Cells[(row - 1) * Columns + column - 1];
+    }
 }
 
 internal sealed partial class OdsChartReader
@@ -153,20 +162,21 @@ internal sealed partial class OdsChartReader
 
     private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series)
     {
-        if (series.Count != data.Columns - 1 || data.Cell(1, 1).Text is not null || categories is not { } range
-            || !Matches(range, 1, 2, data.Rows)) { return false; }
-        for (var row = 2; row <= data.Rows; row++)
+        var lastPoint = data.PointCount + 1;
+        if (series.Count != data.SeriesCount || data.SeriesCell(1, 1).Text is not null || categories is not { } range
+            || !Matches(range, 1, 2, lastPoint)) { return false; }
+        for (var point = 2; point <= lastPoint; point++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (data.Cell(row, 1) is not { Text: not null, Numeric: false }) { return false; }
+            if (data.SeriesCell(point, 1) is not { Text: not null, Numeric: false }) { return false; }
         }
         for (var i = 0; i < series.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var value = series[i];
-            var column = i + 2;
-            if (value.Label is not { } label || !Matches(label, column, 1, 1) || !Matches(value.Values, column, 2, data.Rows)
-                || data.Cell(1, column) is not { Text: not null, Numeric: false } || value.XCoordinates is not null
+            var seriesIndex = i + 2;
+            if (value.Label is not { } label || !Matches(label, seriesIndex, 1, 1) || !Matches(value.Values, seriesIndex, 2, lastPoint)
+                || data.SeriesCell(1, seriesIndex) is not { Text: not null, Numeric: false } || value.XCoordinates is not null
                 || value.BubbleSizes is not null || value.DataLabel.HasCaptionSettings || value.XErrorBar is not null
                 || value.YErrorBar is not null || value.Trendlines is not null)
             { return false; }
@@ -175,16 +185,18 @@ internal sealed partial class OdsChartReader
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (point.DataLabel.HasCaptionSettings) { return false; }
             }
-            for (var row = 2; row <= data.Rows; row++)
+            for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (!data.Cell(row, column).Numeric) { return false; }
+                if (!data.SeriesCell(point, seriesIndex).Numeric) { return false; }
             }
         }
         return true;
 
-        bool Matches(ChartRange cells, int column, int first, int last) =>
-            string.Equals(cells.Sheet, data.TableName, StringComparison.Ordinal) && cells.First.Column == column
-            && cells.Last.Column == column && cells.First.Row == first && cells.Last.Row == last;
+        bool Matches(ChartRange cells, int seriesIndex, int first, int last) =>
+            string.Equals(cells.Sheet, data.TableName, StringComparison.Ordinal)
+            && (data.SeriesByRows
+                ? cells.First.Row == seriesIndex && cells.Last.Row == seriesIndex && cells.First.Column == first && cells.Last.Column == last
+                : cells.First.Column == seriesIndex && cells.Last.Column == seriesIndex && cells.First.Row == first && cells.Last.Row == last);
     }
 }

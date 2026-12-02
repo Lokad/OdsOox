@@ -228,10 +228,44 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal("12", worksheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "B3").Element(S + "v")?.Value);
     }
 
+    [Fact]
+    public async Task LocalAreaByRowsKeepsAuthoredSeriesCoordinatesAndPaint()
+    {
+        using var source = await LocalAreaAsync("row-bindings");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None);
+        Assert.Empty(diagnostics.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var area = Assert.Single(chart.Descendants(C + "areaChart"));
+        Assert.Equal("standard", (string?)area.Element(C + "grouping")?.Attribute("val"));
+        var series = area.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, series.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.All(series, s => Assert.Equal(new[] { "Planned", "Actual" }, Points(s, "strLit")));
+        Assert.Equal(new[] { "10", "8" }, Points(series[0], "numLit"));
+        Assert.Equal(new[] { "72", "13" }, Points(series[1], "numLit"));
+        Assert.Equal(new[] { "15", "14" }, Points(series[2], "numLit"));
+        Assert.Empty(chart.Descendants(C + "f"));
+        var paint = Assert.IsType<XElement>(chart.Descendants(C + "legend").Single().Element(C + "spPr"));
+        Assert.Equal("EFC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("6C21AA", (string?)paint.Element(A + "ln")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var worksheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+        Assert.Equal("12", worksheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "B3").Element(S + "v")?.Value);
+    }
+
     [Theory]
     [InlineData("bare-category")]
     [InlineData("bare-values")]
     [InlineData("row-series")]
+    [InlineData("row-bare-value")]
+    [InlineData("row-wrong-label")]
+    [InlineData("row-shared-style")]
+    [InlineData("column-series")]
+    [InlineData("unknown-series")]
     [InlineData("inherited-plot-style")]
     [InlineData("stacked")]
     [InlineData("partial-manual")]
@@ -249,12 +283,22 @@ public sealed class SpreadsheetChartLocalDataTests
         var failure = await Assert.ThrowsAsync<ConversionException>(() =>
             SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
-        Assert.Equal(Part, Assert.Single(diagnostics.Diagnostics).Part);
+        var strict = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Part, strict.Part);
+        var requiresOrientationDiagnostic = mutation.StartsWith("row-", StringComparison.Ordinal)
+            || mutation is "column-series" or "unknown-series";
+        if (requiresOrientationDiagnostic) { Assert.Contains("series-source", strict.Message, StringComparison.Ordinal); }
         diagnostics.Diagnostics.Clear();
         source.Position = 0;
         output.SetLength(0);
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
         Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("A chart-local area chart requires", StringComparison.Ordinal));
+        if (requiresOrientationDiagnostic)
+        {
+            var orientation = Assert.Single(diagnostics.Diagnostics, row => row.Message.Contains("series-source", StringComparison.Ordinal));
+            Assert.Equal(strict.Part, orientation.Part);
+            Assert.Equal(strict.Message, diagnostics.Diagnostics[0].Message);
+        }
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
@@ -282,11 +326,31 @@ public sealed class SpreadsheetChartLocalDataTests
                 var properties = SpreadsheetChartTests.StyleProperties(part, plot, "ExcludedAreaPlot");
                 properties.SetAttributeValue(OdfChart + (mutation == "stacked" ? "stacked" : "three-dimensional"), "true");
             }
-            else if (mutation is "row-series" or "inherited-plot-style")
+            else if (mutation.StartsWith("row-", StringComparison.Ordinal) || mutation is "column-series" or "unknown-series" or "inherited-plot-style")
             {
                 var properties = SpreadsheetChartTests.StyleProperties(part, plot, "AreaOrientation");
-                if (mutation == "row-series") { properties.SetAttributeValue(OdfChart + "series-source", "rows"); }
-                else { Assert.IsType<XElement>(properties.Parent).SetAttributeValue(Style + "parent-style-name", "UnresolvedOrientation"); }
+                if (mutation == "inherited-plot-style")
+                { Assert.IsType<XElement>(properties.Parent).SetAttributeValue(Style + "parent-style-name", "UnresolvedOrientation"); }
+                else
+                {
+                    var orientation = mutation switch { "column-series" => "columns", "unknown-series" => "unknown", _ => "rows" };
+                    properties.SetAttributeValue(OdfChart + "series-source", orientation);
+                }
+                if (mutation is "row-bindings" or "row-bare-value" or "row-wrong-label" or "row-shared-style")
+                {
+                    categories.SetAttributeValue(Table + "cell-range-address", "local-table.$B$1:.$C$1");
+                    var third = new XElement(series[1]);
+                    series[1].AddAfterSelf(third);
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var item = i < 2 ? series[i] : third;
+                        var row = i + 2;
+                        var separator = i == 1 && mutation == "row-bare-value" ? ":" : ":.";
+                        item.SetAttributeValue(OdfChart + "values-cell-range-address", $"local-table.$B${row}{separator}$C${row}");
+                        item.SetAttributeValue(OdfChart + "label-cell-address", $"local-table.$A${(i == 1 && mutation == "row-wrong-label" ? 2 : row)}");
+                    }
+                    if (mutation == "row-shared-style") { third.SetAttributeValue(OdfChart + "style-name", "AreaOrientation"); }
+                }
             }
             else if (mutation == "partial-manual")
             { plot.SetAttributeValue(XName.Get("x", "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"), "2cm"); }

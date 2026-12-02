@@ -190,6 +190,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public bool IsLegendPaintOnly { get; set; }
         public bool HasThreeDimensionalProperty { get; init; }
         public bool HasUnqualifiedSeriesSource { get; set; }
+        public string? RowSeriesDiagnostic { get; init; }
     }
     private long retainedBytes;
 
@@ -380,6 +381,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     estimate = checked(estimate + extraCharacters * 2L);
                     context.Grow(scratch, estimate);
                 }
+                // The authored orientation is usable only after its plot ownership and local ranges are known.
+                var seriesSource = reader.GetAttribute("series-source", Chart);
+                string? rowSeriesDiagnostic = null;
+                if (!inheritsStyle && seriesSource == "rows" && reader.MoveToAttribute("series-source", Chart))
+                {
+                    rowSeriesDiagnostic = xml.DescribeUnsupported("Unsupported XML attribute.");
+                    reader.MoveToElement();
+                    estimate = checked(estimate + 32 + rowSeriesDiagnostic.Length * 2L);
+                    context.Grow(scratch, estimate);
+                }
                 ChartGrouping? grouping = percentage == true ? ChartGrouping.PercentStacked : stacked == true ? ChartGrouping.Stacked
                     : stacked.HasValue || percentage.HasValue ? ChartGrouping.Standard : null;
                 definition = new(hole, offset, grouping, ReadBoolean("display-label"), ReadBoolean("reverse-direction"),
@@ -401,10 +412,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     Regression = regression,
                     ErrorBar = errorBar,
                     HasThreeDimensionalProperty = reader.GetAttribute("three-dimensional", Chart) is not null,
-                    HasUnqualifiedSeriesSource = reader.GetAttribute("series-source", Chart) is not null,
+                    HasUnqualifiedSeriesSource = seriesSource is not null && rowSeriesDiagnostic is null,
+                    RowSeriesDiagnostic = rowSeriesDiagnostic,
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
-                xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "pie-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
+                xml.CheckAttributes((Chart, rowSeriesDiagnostic is not null ? "series-source" : ""),
+                    (Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "pie-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
                     (Chart, "display-label"), (Chart, "visible"), (Chart, "reverse-direction"), (Chart, "gap-width"), (Chart, "overlap"),
                     (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"),
                     (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"), (Chart, "axis-position"), (Chart, "axis-label-position"),
@@ -773,7 +786,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"),
                     (Xlink, "type"), (Chart, "style-name")) is not null)
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
-        { await OmitAsync(xml, "Only worksheet-linked bar, column, area, line, scatter, radar, pie, doughnut and bubble charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        {
+            if (styles is not null)
+            {
+                foreach (var style in styles.Values)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    if (style.RowSeriesDiagnostic is { } diagnostic) { context.Unsupported(diagnostic); }
+                }
+            }
+            await OmitAsync(xml, "Only worksheet-linked bar, column, area, line, scatter, radar, pie, doughnut and bubble charts have a qualified mapping.").ConfigureAwait(false);
+            return null;
+        }
         if (chartLocal) { sheet = ""; } // The first endpoint must name the chart table, never the hosting worksheet.
         Admit(1024);
         if (chartSpace is not null) { chartSpace.UsedBy |= StyleUse.ChartSpace; }
@@ -804,6 +828,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var bars = kind == SpreadsheetChartKind.Bar;
         var area = kind == SpreadsheetChartKind.Area;
         var localArea = chartLocal && area;
+        ChartStyle? rowSeriesStyle = null;
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
         var clockwiseCircularSlices = false;
@@ -844,6 +869,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var style = BindStyle(StyleUse.Plot, "plot");
                 var unknownLocalOrientation = localArea && (style?.HasUnqualifiedSeriesSource
                     ?? (reader.GetAttribute("style-name", Chart) is not null));
+                if (localArea && style?.RowSeriesDiagnostic is not null) { rowSeriesStyle = style; }
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
                 var groupedLine = line && grouping != ChartGrouping.Standard;
@@ -964,18 +990,22 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }).ConfigureAwait(false);
 
         var categories = xAxis?.Categories;
-        bool? qualifiedLocalTable = null;
+        if (localData is not null) { localData.SeriesByRows = rowSeriesStyle is not null; }
+        var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
+        if (!qualifiedLocalTable && rowSeriesStyle?.RowSeriesDiagnostic is { } orientationDiagnostic)
+        {
+            context.Unsupported(orientationDiagnostic);
+        }
         if (chartLocal && legendPaint is not null)
         {
-            qualifiedLocalTable = HasQualifiedLocalTable();
-            CompleteLegendPaint(plainLegendPlot && manualLayout is null && qualifiedLocalTable.Value);
+            CompleteLegendPaint(plainLegendPlot && manualLayout is null && qualifiedLocalTable);
         }
         CompleteLegendPaint(false);
         CheckStyleUses();
 
         if (chartLocal)
         {
-            if (!(qualifiedLocalTable ?? HasQualifiedLocalTable()))
+            if (!qualifiedLocalTable)
             {
                 context.Unsupported(circular
                     ? "A chart-local pie or doughnut requires one clockwise series with complete typed local categories, label and values. The chart is omitted."
@@ -1100,7 +1130,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         bool HasQualifiedLocalTable() =>
             localData is not null && plot && valid && !horizontalBars && grouping == ChartGrouping.Standard
             && (!circular || clockwiseCircularSlices && series.Count == 1)
-            && (!localArea || qualifiedLocalAreaPlot)
+            && (!localArea || qualifiedLocalAreaPlot && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot }))
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && yAxis?.Style?.LinkNumberFormat != true && MatchesLocalData(localData, categories, series);
@@ -1406,6 +1436,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             foreach (var style in styles.Values)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
+                if (style.RowSeriesDiagnostic is { } diagnostic && !ReferenceEquals(style, rowSeriesStyle))
+                { context.Unsupported(diagnostic); }
                 var use = style.UsedBy;
                 if (use == StyleUse.None) { unbound = true; continue; }
                 if (style.HoleSize.HasValue && (!doughnut || !use.HasFlag(StyleUse.Plot)))

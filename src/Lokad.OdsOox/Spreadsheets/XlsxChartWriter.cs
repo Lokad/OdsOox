@@ -293,15 +293,15 @@ internal static class XlsxChartWriter
             await writer.WriteAttributeStringAsync(null, "val", null, text).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
-        async Task LiteralAsync(ChartLocalData data, int row, int column)
+        async Task LiteralAsync(ChartLocalData data, int point, int seriesIndex)
         {
             await Start("v").ConfigureAwait(false);
-            await XlsxWriter.WriteTextAsync(writer, data.Cell(row, column).Text
+            await XlsxWriter.WriteTextAsync(writer, data.SeriesCell(point, seriesIndex).Text
                 ?? throw new InvalidOperationException("A bound chart-local cell has no value.")).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
 
-        async Task LiteralsAsync(ChartLocalData data, int column, bool numeric)
+        async Task LiteralsAsync(ChartLocalData data, int seriesIndex, bool numeric)
         {
             await Start(numeric ? "val" : "cat").ConfigureAwait(false);
             await Start(numeric ? "numLit" : "strLit").ConfigureAwait(false);
@@ -311,13 +311,14 @@ internal static class XlsxChartWriter
                 await writer.WriteStringAsync("General").ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
-            await Value("ptCount", Number(data.Rows - 1)).ConfigureAwait(false);
-            for (var row = 2; row <= data.Rows; row++)
+            var lastPoint = data.PointCount + 1;
+            await Value("ptCount", Number(lastPoint - 1)).ConfigureAwait(false);
+            for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await Start("pt").ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "idx", null, Number(row - 2)).ConfigureAwait(false);
-                await LiteralAsync(data, row, column).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "idx", null, Number(point - 2)).ConfigureAwait(false);
+                await LiteralAsync(data, point, seriesIndex).ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
             await End().ConfigureAwait(false);

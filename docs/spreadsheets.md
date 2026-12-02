@@ -1384,7 +1384,8 @@ their cells. Manifest-declared clustered columns, automatic unstacked area chart
 single-series clockwise pies or doughnuts can use one explicit chart-local table. Plain string
 categories, series names and numeric values stay editable as literals in General format.
 Local area plots use zero for empty cells. Their ranges use a dot before each second
-endpoint, as in `local-table.A2:.A4`.
+endpoint, as in `local-table.A2:.A4`. A plot with `chart:series-source="rows"` uses the top row after
+the blank corner for categories and each later row for one series, with its name in the first column.
 
 An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
 white background. Chart-local clustered columns keep one wall styled only with solid RGB fill,
