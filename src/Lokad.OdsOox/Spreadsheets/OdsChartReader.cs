@@ -98,6 +98,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
     public int? LineSeriesStart { get; init; }
     public SecondaryChartAxis? SecondaryAxis { get; init; }
     public ChartLocalData? LocalData { get; init; }
+    public bool WhiteChartSpaceWithoutOutline { get; init; }
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
@@ -116,7 +117,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     {
         None = 0, Plot = 1, XAxis = 2, YAxis = 4, Grid = 8,
         Series = 16, Point = 32, Label = 64, Trendline = 128, ErrorBar = 256,
-        OverlaySeries = 512, OverlayPoint = 1024, SecondaryXAxis = 2048, SecondaryYAxis = 4096,
+        OverlaySeries = 512, OverlayPoint = 1024, SecondaryXAxis = 2048, SecondaryYAxis = 4096, ChartSpace = 8192,
         Axes = XAxis | YAxis | SecondaryXAxis | SecondaryYAxis
     }
     private const StyleUse DataLabelStyles = StyleUse.Plot | StyleUse.Series | StyleUse.Point | StyleUse.Label
@@ -179,6 +180,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public string? PercentageDataStyle { get; set; }
         public ChartLabelFormats? LabelFormats { get; set; }
         public bool? LinkNumberFormat { get; init; }
+        public bool IsOutlineOnly { get; set; }
     }
     private long retainedBytes;
 
@@ -324,7 +326,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var percentageDataStyle = reader.GetAttribute("percentage-data-style-name", Style);
             estimate = checked(estimate + 864 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
-            xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"), (Style, "percentage-data-style-name"));
+            var outlineOnly = xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"),
+                (Style, "percentage-data-style-name")) && dataStyle is null && percentageDataStyle is null;
             ChartStyle? definition = null;
             GraphicStyle? graphic = null;
             await ChildrenAsync(xml, async () =>
@@ -341,11 +344,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         + (fill.Kind?.Length ?? 0L) + (fill.Color?.Length ?? 0L) + (fill.Opacity?.Length ?? 0L)) * 2);
                     context.Grow(scratch, estimate);
                     graphic = new(stroke, fill);
-                    xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
-                        (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"));
-                    await ChildrenAsync(xml, () => OmitAsync(xml, "This chart graphic style property is omitted.")).ConfigureAwait(false);
+                    outlineOnly &= xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
+                        (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"))
+                        && stroke == new StrokeStyle("none", null, null, null) && fill == default;
+                    await ChildrenAsync(xml, () =>
+                    {
+                        outlineOnly = false;
+                        return OmitAsync(xml, "This chart graphic style property is omitted.");
+                    }).ConfigureAwait(false);
                     return;
                 }
+                outlineOnly = false;
                 if (!xml.Is(Style, "chart-properties"))
                 { await OmitAsync(xml, "This chart style property group is omitted.").ConfigureAwait(false); return; }
                 if (definition is not null) { context.Invalid("A chart style has duplicate chart properties."); }
@@ -420,6 +429,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             definition.DataStyle = dataStyle;
             definition.PercentageDataStyle = percentageDataStyle;
             definition.Graphic = graphic.GetValueOrDefault();
+            definition.IsOutlineOnly = outlineOnly && graphic.HasValue;
             if (!styles.TryAdd(name, definition))
             { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
@@ -731,15 +741,20 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     {
         var reader = xml.Reader;
         var link = reader.GetAttribute("href", Xlink);
+        var chartLocal = link == ".";
+        var rootStyleName = chartLocal ? reader.GetAttribute("style-name", Chart) : null;
+        var chartSpace = rootStyleName is not null && styles is not null && styles.TryGetValue(rootStyleName, out var rootStyle)
+            && rootStyle.IsOutlineOnly ? rootStyle : null;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || link is not (null or ".." or ".")
-            || link == "." && (!embedded || kind != SpreadsheetChartKind.Bar
-                || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type")) is not null)
+            || chartLocal && (!embedded || kind != SpreadsheetChartKind.Bar || rootStyleName is not null && chartSpace is null
+                || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"),
+                    (Xlink, "type"), (Chart, "style-name")) is not null)
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
         { await OmitAsync(xml, "Only worksheet-linked bar, column, area, line, scatter, radar, pie, doughnut and bubble charts have a qualified mapping.").ConfigureAwait(false); return null; }
-        var chartLocal = link == ".";
         if (chartLocal) { sheet = ""; } // The first endpoint must name the chart table, never the hosting worksheet.
         Admit(1024);
-        xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
+        if (chartSpace is not null) { chartSpace.UsedBy |= StyleUse.ChartSpace; }
+        else { xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type")); }
         var chartWidth = reader.GetAttribute("width", Svg);
         var chartHeight = reader.GetAttribute("height", Svg);
         ChartTitle? title = null;
@@ -958,7 +973,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         return new(kind, categories, series, title, legend, primaryX, primaryY, holeSize, firstSliceAngle,
             grouping, new(horizontalBars, yAxis?.Style?.GapWidth, yAxis?.Style?.Overlap), includeHiddenCells, blankMode, retainedBytes)
-        { ManualLayout = manualLayout, Smooth = smooth, LineSeriesStart = lineSeriesStart, SecondaryAxis = alternate, LocalData = localData };
+        {
+            ManualLayout = manualLayout, Smooth = smooth, LineSeriesStart = lineSeriesStart, SecondaryAxis = alternate, LocalData = localData,
+            WhiteChartSpaceWithoutOutline = chartSpace is not null
+        };
 
         ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary)
         {
@@ -1305,7 +1323,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (style.ErrorBar != default && (use & ~StyleUse.ErrorBar) != 0)
                 { context.Unsupported("Chart error settings require a local error indicator style. Plot and series error settings are unsupported."); }
                 var pointMarkerColor = style.MarkerPointColorUsed && style.Graphic.Stroke with { Color = null } == default;
-                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.OverlaySeries | StyleUse.Trendline | StyleUse.ErrorBar
+                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.OverlaySeries | StyleUse.Trendline | StyleUse.ErrorBar | StyleUse.ChartSpace
                     | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None)
                     | (pointMarkerColor ? StyleUse.OverlayPoint : StyleUse.None);
                 if (style.Visible == false) { strokedShapes |= StyleUse.SecondaryXAxis; }

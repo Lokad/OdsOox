@@ -110,6 +110,14 @@ internal static class XlsxChartWriter
             _ => "gap"
         }).ConfigureAwait(false);
         await End().ConfigureAwait(false);
+        if (chart.WhiteChartSpaceWithoutOutline)
+        {
+            await Start("spPr").ConfigureAwait(false);
+            // A present shape-properties group with no fill imports as transparent in Calc.
+            await DrawingShapeWriter.WriteSolidAsync(writer, "FFFFFF", 100000).ConfigureAwait(false);
+            await StrokeAsync(new(null, 0, null, false), "000000").ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
         await End().ConfigureAwait(false);
 
         async Task WritePlotAsync(SpreadsheetChartKind kind, int first, int end, bool secondary)

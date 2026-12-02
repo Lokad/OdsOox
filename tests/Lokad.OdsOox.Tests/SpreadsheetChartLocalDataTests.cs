@@ -13,6 +13,9 @@ public sealed class SpreadsheetChartLocalDataTests
     private static readonly XNamespace Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     private static readonly XNamespace Xlink = "http://www.w3.org/1999/xlink";
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
 
     [Theory]
     [InlineData("Planned & current", "72.125")]
@@ -79,6 +82,48 @@ public sealed class SpreadsheetChartLocalDataTests
         await ConversionAdmissionAssertions.SweepAsync(source.ToArray(), SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
+    [Theory]
+    [InlineData("complete", false)]
+    [InlineData("outline", true)]
+    public async Task NoOutlineRetainsAnOpaqueWhiteChartArea(string mutation, bool hasPaint)
+    {
+        using var source = await LocalChartAsync("Planned", "72", mutation);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var root = Assert.IsType<XElement>(chart.Root);
+        Assert.Equal(2, root.Descendants(C + "numLit").Count());
+        var paint = root.Element(C + "spPr");
+        if (hasPaint)
+        {
+            Assert.NotNull(paint);
+            Assert.Equal("FFFFFF", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+            Assert.NotNull(paint.Element(A + "ln")?.Element(A + "noFill"));
+            Assert.Equal("0", (string?)paint.Element(A + "ln")?.Attribute("w"));
+        }
+        else { Assert.Null(paint); }
+        Assert.Null(root.Descendants(C + "plotArea").Single().Element(C + "spPr"));
+    }
+
+    [Theory]
+    [InlineData("outline-colored", "Only worksheet-linked")]
+    [InlineData("outline-linked-y", "A chart-local table requires")]
+    [InlineData("outline-text-properties", "text-properties")]
+    public async Task OutlineOnlyAdmissionKeepsTheOtherChartDiagnostics(string mutation, string expectedMessage)
+    {
+        using var source = await LocalChartAsync("Planned", "72", mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var diagnostic = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Part, diagnostic.Part);
+        Assert.Contains(expectedMessage, diagnostic.Message);
+        Assert.Equal(0, budget.Current);
+    }
+
     private static IEnumerable<string> Points(XElement series, string kind)
         => Assert.Single(series.Descendants(C + kind)).Elements(C + "pt").Select(p => p.Element(C + "v")?.Value ?? "");
 
@@ -91,6 +136,26 @@ public sealed class SpreadsheetChartLocalDataTests
             var document = SpreadsheetConversionTests.ReadXml(zip, Part);
             var chart = Assert.Single(document.Descendants(OdfChart + "chart"));
             chart.SetAttributeValue(Xlink + "href", ".");
+            if (mutation.StartsWith("outline", StringComparison.Ordinal))
+            {
+                chart.SetAttributeValue(OdfChart + "style-name", "Outline");
+                var graphics = new XElement(Style + "graphic-properties", new XAttribute(Draw + "stroke", "none"));
+                if (mutation == "outline-colored")
+                {
+                    graphics.SetAttributeValue(Draw + "fill", "solid");
+                    graphics.SetAttributeValue(Draw + "fill-color", "#71b9d2");
+                }
+                var style = new XElement(Style + "style", new XAttribute(Style + "name", "Outline"),
+                    new XAttribute(Style + "family", "chart"), graphics);
+                if (mutation == "outline-text-properties") { style.Add(new XElement(Style + "text-properties")); }
+                Assert.IsType<XElement>(document.Root).AddFirst(new XElement(Office + "automatic-styles", style));
+                if (mutation == "outline-linked-y")
+                {
+                    var y = Assert.Single(chart.Descendants(OdfChart + "axis"), a => (string?)a.Attribute(OdfChart + "dimension") == "y");
+                    SpreadsheetChartTests.StyleProperties(document, y, "LocalAxis")
+                        .SetAttributeValue(OdfChart + "link-data-style-to-source", "true");
+                }
+            }
             var categories = Assert.Single(chart.Descendants(OdfChart + "categories"));
             categories.SetAttributeValue(Table + "cell-range-address", "local-table.$A$2:.$A$4");
             var series = chart.Descendants(OdfChart + "series").ToArray();
