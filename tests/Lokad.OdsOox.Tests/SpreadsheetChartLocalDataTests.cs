@@ -124,6 +124,52 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task ALocalSolidWallPaintsOnlyThePlotOfAnOpaqueWhiteChart()
+    {
+        using var source = await LocalChartAsync("Planned", "72", "outline-wall");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var root = Assert.IsType<XElement>(SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Root);
+        var plot = Assert.Single(root.Descendants(C + "plotArea"));
+        Assert.Equal("FFFFFF", (string?)root.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var paint = Assert.IsType<XElement>(plot.Element(C + "spPr"));
+        Assert.Equal("ECAD87", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.NotNull(paint.Element(A + "ln")?.Element(A + "noFill"));
+        Assert.Equal(C + "valAx", paint.PreviousNode is XElement axis ? axis.Name : null);
+        Assert.Equal(2, plot.Descendants(C + "numLit").Count());
+        Assert.Empty(plot.Descendants(C + "f"));
+    }
+
+    [Theory]
+    [InlineData("outline-wall-stroke", false, "This plot-area element is omitted.")]
+    [InlineData("outline-wall-opacity", false, "This plot-area element is omitted.")]
+    [InlineData("outline-wall-child", false, "This plot-area element is omitted.")]
+    [InlineData("outline-wall-duplicate", false, "This plot-area element is omitted.")]
+    [InlineData("outline-wall-floor", true, "This plot-area element is omitted.")]
+    [InlineData("outline-wall-3d", false, "three-dimensional")]
+    public async Task WallAdmissionLeavesUnqualifiedPaintAndFloorDiagnosed(string mutation, bool hasWall, string firstDiagnostic)
+    {
+        using var source = await LocalChartAsync("Planned", "72", mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains(firstDiagnostic, Assert.Single(diagnostics.Diagnostics).Message);
+        diagnostics.Diagnostics.Clear();
+        output.SetLength(0);
+        source.Position = 0;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(firstDiagnostic, diagnostics.Diagnostics[0].Message);
+        Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message.Contains("This plot-area element is omitted.", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var plot = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Descendants(C + "plotArea"));
+        Assert.Equal(hasWall, plot.Element(C + "spPr") is not null);
+    }
+
     private static IEnumerable<string> Points(XElement series, string kind)
         => Assert.Single(series.Descendants(C + kind)).Elements(C + "pt").Select(p => p.Element(C + "v")?.Value ?? "");
 
@@ -155,6 +201,28 @@ public sealed class SpreadsheetChartLocalDataTests
                     SpreadsheetChartTests.StyleProperties(document, y, "LocalAxis")
                         .SetAttributeValue(OdfChart + "link-data-style-to-source", "true");
                 }
+            }
+            if (mutation.StartsWith("outline-wall", StringComparison.Ordinal))
+            {
+                var graphics = new XElement(Style + "graphic-properties",
+                    new XAttribute(Draw + "fill", "solid"), new XAttribute(Draw + "fill-color", "#ecad87"));
+                if (mutation == "outline-wall-stroke") { graphics.SetAttributeValue(Draw + "stroke", "solid"); }
+                if (mutation == "outline-wall-opacity") { graphics.SetAttributeValue(Draw + "opacity", "80%"); }
+                Assert.Single(document.Descendants(Office + "automatic-styles")).Add(new XElement(Style + "style",
+                    new XAttribute(Style + "name", "Wall"), new XAttribute(Style + "family", "chart"), graphics));
+                var wall = new XElement(OdfChart + "wall", new XAttribute(OdfChart + "style-name", "Wall"));
+                if (mutation == "outline-wall-child") { wall.Add(new XElement(OdfChart + "title")); }
+                var plot = Assert.Single(chart.Descendants(OdfChart + "plot-area"));
+                plot.Add(wall);
+                if (mutation == "outline-wall-3d")
+                {
+                    plot.SetAttributeValue(OdfChart + "style-name", "Plot3D");
+                    Assert.Single(document.Descendants(Office + "automatic-styles")).Add(new XElement(Style + "style",
+                        new XAttribute(Style + "name", "Plot3D"), new XAttribute(Style + "family", "chart"),
+                        new XElement(Style + "chart-properties", new XAttribute(OdfChart + "three-dimensional", "true"))));
+                }
+                if (mutation == "outline-wall-duplicate") { plot.Add(new XElement(wall)); }
+                if (mutation == "outline-wall-floor") { plot.Add(new XElement(OdfChart + "floor", new XAttribute(OdfChart + "style-name", "Wall"))); }
             }
             var categories = Assert.Single(chart.Descendants(OdfChart + "categories"));
             categories.SetAttributeValue(Table + "cell-range-address", "local-table.$A$2:.$A$4");

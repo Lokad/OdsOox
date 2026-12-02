@@ -1311,8 +1311,10 @@ their cells. A manifest-declared clustered column chart with an explicit chart-l
 keep a complete plain table of string categories, series names and numeric values as editable
 chart literals with General numeric formatting. An automatic chart-space style with only
 `draw:stroke="none"` preserves the opaque white background and removes its outline.
-Local tables with formulas, cell formatting
-or escape-like text require loss permission, which omits the chart. External workbooks,
+One plot wall with only a solid RGB fill keeps that paint separate from the chart background
+and supports automatic or qualified manual plot layout. Other wall styles and floor paint
+require loss permission. Local tables with formulas, cell formatting or escape-like text
+require loss permission, which omits the chart. External workbooks,
 replacement images, 3-D plots and unlisted styles, plot types or metadata also require loss
 permission. Embedded charts can have empty style sections and the workbook generator, preserved
 as a workbook application property.

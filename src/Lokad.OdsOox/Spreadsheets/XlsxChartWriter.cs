@@ -94,6 +94,13 @@ internal static class XlsxChartWriter
             await AxisAsync("catAx", "3", "4", "t", categoryMirror).ConfigureAwait(false);
             await AxisAsync("valAx", "4", "3", "r", alternate.Axis).ConfigureAwait(false);
         }
+        if (chart.PlotWallFill != default)
+        {
+            await Start("spPr").ConfigureAwait(false);
+            await FillAsync(chart.PlotWallFill, null).ConfigureAwait(false);
+            await StrokeAsync(new(null, 0, null, false), "000000").ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
         await End().ConfigureAwait(false);
         if (chart.LegendPosition is { } legend)
         {

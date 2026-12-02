@@ -99,6 +99,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
     public SecondaryChartAxis? SecondaryAxis { get; init; }
     public ChartLocalData? LocalData { get; init; }
     public bool WhiteChartSpaceWithoutOutline { get; init; }
+    public ChartFill PlotWallFill { get; init; }
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
@@ -117,7 +118,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     {
         None = 0, Plot = 1, XAxis = 2, YAxis = 4, Grid = 8,
         Series = 16, Point = 32, Label = 64, Trendline = 128, ErrorBar = 256,
-        OverlaySeries = 512, OverlayPoint = 1024, SecondaryXAxis = 2048, SecondaryYAxis = 4096, ChartSpace = 8192,
+        OverlaySeries = 512, OverlayPoint = 1024, SecondaryXAxis = 2048, SecondaryYAxis = 4096, ChartSpace = 8192, Wall = 16384,
         Axes = XAxis | YAxis | SecondaryXAxis | SecondaryYAxis
     }
     private const StyleUse DataLabelStyles = StyleUse.Plot | StyleUse.Series | StyleUse.Point | StyleUse.Label
@@ -181,6 +182,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public ChartLabelFormats? LabelFormats { get; set; }
         public bool? LinkNumberFormat { get; init; }
         public bool IsOutlineOnly { get; set; }
+        public bool IsSolidWallFillOnly { get; set; }
+        public bool HasThreeDimensionalProperty { get; init; }
     }
     private long retainedBytes;
 
@@ -326,7 +329,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var percentageDataStyle = reader.GetAttribute("percentage-data-style-name", Style);
             estimate = checked(estimate + 864 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
-            var outlineOnly = xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"),
+            var graphicOnly = xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"),
                 (Style, "percentage-data-style-name")) && dataStyle is null && percentageDataStyle is null;
             ChartStyle? definition = null;
             GraphicStyle? graphic = null;
@@ -344,17 +347,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         + (fill.Kind?.Length ?? 0L) + (fill.Color?.Length ?? 0L) + (fill.Opacity?.Length ?? 0L)) * 2);
                     context.Grow(scratch, estimate);
                     graphic = new(stroke, fill);
-                    outlineOnly &= xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
-                        (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"))
-                        && stroke == new StrokeStyle("none", null, null, null) && fill == default;
+                    graphicOnly &= xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
+                        (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"));
                     await ChildrenAsync(xml, () =>
                     {
-                        outlineOnly = false;
+                        graphicOnly = false;
                         return OmitAsync(xml, "This chart graphic style property is omitted.");
                     }).ConfigureAwait(false);
                     return;
                 }
-                outlineOnly = false;
+                graphicOnly = false;
                 if (!xml.Is(Style, "chart-properties"))
                 { await OmitAsync(xml, "This chart style property group is omitted.").ConfigureAwait(false); return; }
                 if (definition is not null) { context.Invalid("A chart style has duplicate chart properties."); }
@@ -391,6 +393,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     Curve = ReadCurveStyle(),
                     Regression = regression,
                     ErrorBar = errorBar,
+                    HasThreeDimensionalProperty = reader.GetAttribute("three-dimensional", Chart) is not null,
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "pie-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
@@ -429,7 +432,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             definition.DataStyle = dataStyle;
             definition.PercentageDataStyle = percentageDataStyle;
             definition.Graphic = graphic.GetValueOrDefault();
-            definition.IsOutlineOnly = outlineOnly && graphic.HasValue;
+            if (graphicOnly && graphic is { } paint)
+            {
+                definition.IsOutlineOnly = paint.Stroke == new StrokeStyle("none", null, null, null) && paint.Fill == default;
+                definition.IsSolidWallFillOnly = paint.Stroke == default && paint.Fill is { Kind: "solid", Color: not null, Opacity: null };
+            }
             if (!styles.TryAdd(name, definition))
             { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
@@ -800,6 +807,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var smooth = false;
         PlotRectangle? coordinateRegion = null;
         ChartManualLayout? manualLayout = null;
+        var wallSeen = false;
+        var admitWall = false;
+        ChartStyle? wallStyle = null;
+        ChartFill wallFill = default;
         await ChildrenAsync(xml, async () =>
         {
             if (xml.Is(Chart, "plot-area"))
@@ -844,6 +855,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }
                 }
                 xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
+                admitWall = chartLocal && !horizontalBars && grouping == ChartGrouping.Standard
+                    && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
                 if (lineSeriesStart.HasValue && style is not null) { smooth = ResolveSmoothing(style.Curve); }
@@ -975,7 +988,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             grouping, new(horizontalBars, yAxis?.Style?.GapWidth, yAxis?.Style?.Overlap), includeHiddenCells, blankMode, retainedBytes)
         {
             ManualLayout = manualLayout, Smooth = smooth, LineSeriesStart = lineSeriesStart, SecondaryAxis = alternate, LocalData = localData,
-            WhiteChartSpaceWithoutOutline = chartSpace is not null
+            WhiteChartSpaceWithoutOutline = chartSpace is not null,
+            PlotWallFill = wallFill
         };
 
         ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary)
@@ -1330,7 +1344,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsSeriesFill ? StyleUse.Series : StyleUse.None;
-                if (style.Graphic.Fill != default && (use & ~filledShapes) != 0)
+                if (style.Graphic.Fill != default && (use & ~(filledShapes | StyleUse.Wall)) != 0)
                 { context.Unsupported("Chart fill formatting requires a bar, column, area, filled radar, circular or bubble series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && ((use & (numericAxes | DataLabelStyles)) == 0 || !numericX && (use & StyleUse.XAxis) != 0))
@@ -1386,6 +1400,38 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
         async Task PlotChildAsync()
         {
+            if (admitWall && xml.Is(Chart, "wall"))
+            {
+                const string unsupportedWall = "This plot-area element is omitted.";
+                var name = reader.GetAttribute("style-name", Chart);
+                var duplicate = wallSeen;
+                wallSeen = true;
+                if (duplicate && wallStyle is not null)
+                {
+                    wallStyle.UsedBy &= ~StyleUse.Wall;
+                    wallStyle = null;
+                    wallFill = default;
+                }
+                if (duplicate || name is null || styles is null || !styles.TryGetValue(name, out var wall)
+                    || !wall.IsSolidWallFillOnly || xml.FirstUnsupportedAttribute((Chart, "style-name")) is not null)
+                {
+                    await OmitAsync(xml, unsupportedWall).ConfigureAwait(false);
+                    return;
+                }
+                var hasChildren = false;
+                await ChildrenAsync(xml, () =>
+                {
+                    hasChildren = true;
+                    return OmitAsync(xml, unsupportedWall);
+                }).ConfigureAwait(false);
+                if (!hasChildren)
+                {
+                    wallFill = wall.NativeFill ??= ReadFill(wall.Graphic.Fill);
+                    wall.UsedBy |= StyleUse.Wall;
+                    wallStyle = wall;
+                }
+                return;
+            }
             if (xml.Is(Chart, "coordinate-region"))
             {
                 if (coordinateRegion.HasValue) { context.Invalid("A chart element occurs more than once in its parent."); }
