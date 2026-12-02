@@ -489,101 +489,100 @@ noncontiguous headers and weights without a total width require loss permission.
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG bytes survive, including unreferenced images.
-Package IRIs allow escapes and ordinary dot segments. Validation checks containers
-and SVG XML without decoding pixels or resolving resources. Missing members and
-malformed containers fail. The first supported alternative wins. SVG uses Office
-2019+ binding and the first later PNG/JPEG fallback if supplied.
+Manifest PNG, JPEG and SVG bytes survive, including unreferenced images. Package
+IRIs allow escapes and ordinary dot segments. Missing members and malformed
+containers fail. Validation checks containers and SVG XML without decoding pixels
+or resolving resources. The first supported alternative wins. SVG uses Office
+2019+ binding with the first later PNG/JPEG fallback, if present.
 
-Pictures keep inline, paragraph, character and page anchors, fixed sizes, selected
-reference areas, alignment, offsets, square, top-bottom and run-through wrapping,
-stacking, mirrors, metadata and whole-image links. Repeats get distinct IDs.
-Standalone first-page frames before body blocks use the first paragraph or a
-one-twip carrier. Standalone frames on later pages need explicit page sequences.
+Pictures keep inline, paragraph, character and page anchors, fixed sizes,
+supported reference areas, alignment, offsets, stacking, mirrors, metadata and
+whole-image links. Wrapping supports square, top-bottom and run-through. Repeats
+get distinct IDs. Standalone frames before first-page body blocks use the first
+paragraph or a one-twip carrier. Later standalone frames need explicit page sequences.
 
 Nonpositive 32-bit `ImagePreferredDPI` uses the default. Positive values require
-loss permission and use Word's size for new pictures. Existing pictures stay intact.
+loss permission. Word uses its default insertion size and keeps existing pictures intact.
 
 | Picture effect | Native mapping and limits | Cases requiring loss permission |
 | --- | --- | --- |
 | Baseline shift | Combines with text shift within ±22 inches. | |
 | Opacity | Inherits and resets, multiplying pixel alpha by 0–100% at 0.001% precision. | |
 | Raster color | Standard mode, 100% gamma, zero brightness, contrast and channel adjustments, inversion off. | Active adjustments, including the watermark approximation below. |
-| Crop | PNG/JPEG with density and no EXIF keep signed physical insets rounded to 0.001% of image size. `auto` resets. Crops leaving no visible area fail. | SVG, missing density or EXIF lose the crop. |
+| Crop | PNG/JPEG with density and no EXIF keep signed physical insets rounded to 0.001% of image size. `auto` resets. Crops with no visible area fail. | SVG, missing density or EXIF lose the crop. |
 | Transform | Ordered translation and rotation for fixed-size, run-through pictures with page-relative offsets. | Other anchors, group members, scale and shear. |
-| Shadow | Inherited `draw:shadow` visibility, RGB, opacity and signed offsets. Visible shadows need color and both offsets. Inline flow reserves extents at nonzero picture and shadow opacity. | Blur and `style:shadow`. |
-| Wrap contour | Fixed-size floating rasters keep one polygon or straight-edged path inside the original bitmap, with implicit closure, outside or full wrapping and the authored wrap side. Pixel coordinates use the original bitmap. Physical coordinates require encoded density. | Crop, mirrors, contour recreation, curves, multiple rings or unsupported placement lose the contour. |
+| Shadow | Inherited `draw:shadow` visibility, RGB, opacity and signed offsets. Visible shadows need color and both offsets. Inline flow reserves extents when picture and shadow opacity are nonzero. | Blur and `style:shadow`. |
+| Wrap contour | Fixed-size floating rasters keep one implicitly closed polygon or straight-edged path within the original bitmap. Outside and full wrapping keep the authored side. Coordinates use original pixels or physical units with encoded density. | Crop, mirrors, contour recreation, curves, multiple rings or unsupported placement lose the contour. |
 | Contour paint | The outline clips image paint unless `NoClippingWithWrapPolygon=true`. Word stores paint and wrap geometry separately. | |
 
-With loss permission, fixed-size ungrouped body pictures anchored to a paragraph can
-approximate a directly styled watermark using editable brightness and contrast. The
-automatic style must have no parent or conflicting effects. The picture keeps its opaque
-8-bit RGB PNG bytes, with full opacity and no ancillary chunks, interlace, crop or transform.
+With loss permission, fixed-size ungrouped body pictures with paragraph anchors
+can approximate directly styled watermarks through editable brightness and contrast.
+The automatic style needs no parent or conflicting effects. Opaque 8-bit RGB PNG
+bytes survive. The profile requires full opacity and excludes ancillary chunks,
+interlace, crop and transform.
 
 External, base64 and other media, picture text, frame objects, conditional mirrors
-and dynamic wrap require loss permission. Missing dimensions use intrinsic raster
-size and aspect ratio from PNG/JFIF density or 96 dpi with loss permission. Lossy
-conversion omits SVG-only frames missing either dimension. EXIF orientation and
-color management are outside the profile.
+and dynamic wrap require loss permission. With permission, missing dimensions use
+intrinsic raster size and aspect ratio from PNG/JFIF density or 96 dpi. SVG-only
+frames missing either dimension are omitted. EXIF orientation and color management
+are outside the profile.
 
 ### Shapes and text frames
 
-Word 2010 and later can edit rectangles with or without circular rounded
-corners, full circles and ellipses, straight lines, and enhanced rectangles
-with full rectangular paths, full text areas and standard connection sites.
-Enhanced rectangles include Writer's literal view-box form and imported width and height guides. Shapes use the
-[anchors and wrapping for pictures](#pictures). Nested groups keep member order,
-geometry, names, alternative text and embedded pictures. Labels keep paragraphs,
-supported styles, spans, links, spaces, tabs and line breaks. Solid fills and
-strokes, opacity, line width, and supported shadows and text insets survive.
-Empty or collapsed groups, independent child anchors, group style effects,
+Word 2010 and later can edit rectangles with square or circular rounded corners, full
+circles and ellipses, straight lines, and enhanced rectangles with full rectangular
+paths and text areas and standard connection sites. Enhanced rectangles include
+Writer's literal view-box form and imported width and height guides. Shapes use
+the [anchors and wrapping for pictures](#pictures). Nested groups keep member
+order, geometry, names, alternative text and embedded pictures. Labels retain
+paragraphs, supported styles, spans, links, spaces, tabs and line breaks. Shapes
+keep solid fills and strokes, opacity, line width, and supported shadows and text
+insets. Empty or collapsed groups, independent child anchors, group style effects,
 transforms and other contours require loss permission.
 
-Grouped connectors preserve straight routes, orthogonal routes up to five segments,
-and one to four open cubic segments matching a DrawingML preset within 0.02 mm
-per control-point axis. Endpoints attach to side midpoints of ordinary sibling
-rectangles. Explicit sides allow two twips per axis of Writer rounding. Inferred
-sides need a unique match within 0.01 mm per axis. The saved route keeps its
-coordinates. Word reroutes after edits. Tested Writer DOCX imports lose live
-attachments.
+Grouped connectors keep saved coordinates for straight routes, orthogonal routes
+up to five segments, and one to four open cubic segments matching a DrawingML
+preset within 0.02 mm per control-point axis. Endpoints attach to side midpoints of
+ordinary sibling rectangles. Explicit sides allow two twips per axis of Writer
+rounding. Inferred sides need a unique match within 0.01 mm per axis. Word reroutes
+after edits. Writer DOCX imports can lose live attachments.
 
-Routing distances and unresolved endpoints require loss permission. The saved
-route and qualified sites survive. With loss permission, standalone connectors
-retain straight endpoint geometry as editable lines and single open paths as
-freeforms. The same lossy fallback keeps a single open cubic path outside the
-presets. These fallbacks lose routing and attachments. Inline Writer paths with missing
-start coordinates use the saved baseline when the end displacement agrees. Two
-standard rectangle sites in the same paragraph can establish a common
-translation for a free-floating path with fixed paragraph offsets. On single-column pages with fixed margins,
-square-wrapped paths can keep horizontal overhangs outside the native wrap box.
-Unsupported routes are omitted with a warning.
+With loss permission, routing distances or unresolved endpoints leave the saved
+route and qualified sites intact. Lossy conversion keeps standalone connectors
+as editable straight lines and single open paths as freeforms. Freeforms also
+keep single open cubic paths outside the presets. Both fallbacks lose routing
+and attachments. Inline Writer paths missing start coordinates use the saved
+baseline when end displacement agrees. Two standard rectangle sites in one
+paragraph can establish a common translation for free-floating paths with fixed
+paragraph offsets. On single-column pages with fixed margins, square-wrapped
+paths can overhang the native wrap box horizontally. Unsupported routes are
+omitted with a warning.
 
 Text frames keep fixed widths, fixed or content-sized heights, inline or floating
 placement, solid backgrounds, uniform borders and padding. Fixed frames can join
 groups. Frame stories retain supported paragraphs, lists, tables, links and inline
-pictures. With loss permission, directly attached pictures in a fixed run-through
-frame can keep offsets from the frame, its content area or horizontal margins
-when required insets are known. Pictures on the frame's side of body text share an
-editable group with native resizing and stacking. Separate layers use independent
-anchors if the paragraph-anchored frame has explicit offsets. Moving the frame
-leaves those pictures in place. Other floating pictures need loss permission and
-become inline, with a separate paragraph for a standalone picture.
+pictures. With loss permission, pictures attached directly to a fixed run-through
+frame keep offsets from the frame, its content area or horizontal margins when
+insets are known. Pictures on the frame's side of body text share an editable
+group with native resizing and stacking. With explicit paragraph-anchor offsets,
+separate layers use independent anchors and stay in place when the frame moves.
+Other floating pictures require loss permission and become inline, in a separate
+paragraph when standalone.
 
-In the single-column body, Word can size unbounded, nonwrapping frames to their
-text using Word's available width and font metrics. With loss permission,
-nonwrapping text in a fixed-width frame wraps to preserve the width. Other
-diagnosed sizing cases retain the editable frame and content, including variable
-width bounds, tables or manual line breaks in automatic-width frames, and the
-`FrameAutowidthWithMorePara` editing rule. Under that rule, existing multiple
-paragraphs use the container width. Equal positive bounds can define a fixed width
-or height. Auto-height starts with a positive extent for text and padding. With
-loss permission, auto-height omits caps and uses positive minima as initial heights.
+In the single-column body, Word sizes unbounded, nonwrapping frames to their text
+using available width and font metrics. Lossy sizing keeps frames editable and
+preserves content. Fixed-width frames wrap nonwrapping text to keep the width.
+Other diagnosed cases include variable width bounds, tables or manual line breaks
+in automatic-width frames, and `FrameAutowidthWithMorePara`. With that rule, frames
+already containing multiple paragraphs use the container width. Equal positive
+bounds can set a fixed width or height. Auto-height starts with a positive extent
+for text and padding. With loss permission it omits caps and uses positive minima
+as initial heights.
 
-Named floating frames with fixed dimensions form editable chains within the body
-or within one header or footer. Continuations may have an empty placeholder
-paragraph. Unmapped chains require loss permission and keep separate frame stories.
-Repeated linked frames require loss permission. Only the first expanded copy
-retains its chain binding. Nested text boxes require loss permission.
+Named fixed-size floating frames form editable chains within the body or a single
+header or footer. Continuations may have an empty placeholder paragraph. With loss
+permission, unmapped chains keep separate stories and repeated linked frames bind
+only the first expanded copy. Nested text boxes require loss permission.
 
 ### Equations
 
