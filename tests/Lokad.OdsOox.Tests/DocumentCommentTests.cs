@@ -38,6 +38,77 @@ public sealed class DocumentCommentTests
         });
     }
 
+    [Fact]
+    public async Task APointCommentInsideAPlainDeletionKeepsItsOwnHistoryAndBody()
+    {
+        const string change = "<text:change text:change-id=\"d\"/>";
+        const string date = "2026-12-02T09:30:00";
+        var historical = Annotation("historical", "<dc:creator>Reviewer</dc:creator><dc:date>" + date + "</dc:date>", "<text:p>historical body</text:p>");
+        var outside = Annotation("outside", "", "<text:p>outside body</text:p>") + "kept<office:annotation-end office:name=\"outside\"/>";
+        var definitions = DocumentDeletionTests.Deletion("<text:p>one " + historical + "two</text:p>");
+        using var input = Source("<text:tracked-changes>" + definitions + "</text:tracked-changes><text:p>before |" + change + outside + "</text:p>");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(input, UnsupportedContentHandling.Strict, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            var reference = Assert.Single(deletion.Descendants(W + "commentReference"));
+            Assert.Same(deletion, reference.Parent?.Parent);
+            Assert.Empty(deletion.Descendants(W + "commentRangeStart"));
+            Assert.Empty(deletion.Descendants(W + "commentRangeEnd"));
+            Assert.Equal("one ", string.Concat(deletion.Descendants(W + "delText").TakeWhile(text => XNode.CompareDocumentOrder(text, reference) < 0).Select(text => text.Value)));
+            Assert.Equal("one two", string.Concat(deletion.Descendants(W + "delText").Select(text => text.Value)));
+            var id = (string?)reference.Attribute(W + "id");
+            var liveReference = Assert.Single(document.Descendants(W + "commentReference"), item => !item.Ancestors(W + "del").Any());
+            Assert.NotEqual(id, (string?)liveReference.Attribute(W + "id"));
+            var rangeStart = Assert.Single(document.Descendants(W + "commentRangeStart"));
+            var rangeEnd = Assert.Single(document.Descendants(W + "commentRangeEnd"));
+            Assert.Equal((string?)liveReference.Attribute(W + "id"), (string?)rangeStart.Attribute(W + "id"));
+            Assert.Equal((string?)liveReference.Attribute(W + "id"), (string?)rangeEnd.Attribute(W + "id"));
+            Assert.Equal("kept", string.Concat(document.Descendants(W + "t").Where(text =>
+                XNode.CompareDocumentOrder(rangeStart, text) < 0 && XNode.CompareDocumentOrder(text, rangeEnd) < 0).Select(text => text.Value)));
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml");
+            Assert.Equal(2, comments.Descendants(W + "comment").Count());
+            var body = Assert.Single(comments.Descendants(W + "comment"), comment => (string?)comment.Attribute(W + "id") == id);
+            Assert.Equal("Reviewer", (string?)body.Attribute(W + "author"));
+            Assert.Equal(date, (string?)body.Attribute(W + "date"));
+            Assert.Equal("historical body", TextDocumentConversionTests.Text(body));
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(new[] { "before |kept" }, history.AcceptedParagraphs);
+            Assert.Equal(new[] { "before |one twokept" }, history.RejectedParagraphs);
+        });
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("one", "two<office:annotation-end office:name=\"historical\"/>", "onetwo")]
+    [InlineData("one", "two<text:span> extra</text:span>", "onetwo extra")]
+    [InlineData("one", "", "one")]
+    [InlineData("", "two", "two")]
+    public async Task UnsupportedHistoricalCommentAnchorsKeepDeletedText(string before, string after, string deleted)
+    {
+        var annotation = Annotation("historical", "", "<text:p>omitted body</text:p>");
+        var definitions = DocumentDeletionTests.Deletion("<text:p>" + before + annotation + after + "</text:p>");
+        var body = "<text:tracked-changes>" + definitions + "</text:tracked-changes><text:p>before<text:change text:change-id=\"d\"/>after</text:p>";
+        using var strict = Source(body);
+        Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => Convert(strict))).Failure);
+        using var lossy = Source(body);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Null(zip.GetEntry("word/comments.xml"));
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(new[] { "beforeafter" }, history.AcceptedParagraphs);
+            Assert.Equal(new[] { "before" + deleted + "after" }, history.RejectedParagraphs);
+        });
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Code == ConversionDiagnosticCode.UnsupportedContent
+            && diagnostic.Message.Contains("annotation", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task AnonymousEmptyCommentsRemainEditablePointComments(bool selfClosing)

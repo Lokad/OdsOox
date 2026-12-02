@@ -14,6 +14,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<XmlSourcePosition, Source> sources = [];
     private readonly Dictionary<XmlSourcePosition, Source> ends = [];
+    private Dictionary<XmlSourcePosition, Source>? historicalPoints;
     private readonly Dictionary<string, Source> names = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, List<DocumentComment>> occurrences = [];
     private readonly Dictionary<Source, DocumentComment> open = [];
@@ -56,10 +57,23 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress)
+    public void PlanHistoricalPoint(XmlSourcePosition paragraph, XmlSourcePosition annotation)
+    {
+        Admit(256);
+        (historicalPoints ??= []).Add(paragraph, sources[annotation]);
+    }
+
+    public bool HasHistoricalPoint(XmlSourcePosition paragraph)
+        => historicalPoints is not null && historicalPoints.TryGetValue(paragraph, out var source) && !source.Range;
+
+    public bool IsHistoricalPoint(XmlPart xml)
+        => historicalPoints is not null && historicalPoints.TryGetValue(xml.ParagraphPosition, out var source)
+            && source.Position == xml.AnnotationPosition && !source.Range;
+
+    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalPoint)
     {
         if (!sources.TryGetValue(xml.AnnotationPosition, out var source)) { context.Invalid("A source annotation identity was not indexed."); }
-        if (!source.Eligible)
+        if (!source.Eligible && !historicalPoint)
         {
             context.Unsupported("Annotations outside the main text story have no qualified native comment anchor; the annotation is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false);

@@ -181,7 +181,7 @@ internal sealed partial class WordParagraph : IDisposable
     {
         if (deletion is null || revisions is null || GroupedDeletion)
         { throw new InvalidOperationException("The grouped deletion requires one owned historical fragment."); }
-        // Keep the complex field instruction, cache and markers in the same native revision.
+        // Keep historical runs and their editable anchors in one native revision.
         await revisions.Next(deletion).StartAsync(writer).ConfigureAwait(false);
         GroupedDeletion = true;
     }

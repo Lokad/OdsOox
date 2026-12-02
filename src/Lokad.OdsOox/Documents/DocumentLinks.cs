@@ -92,7 +92,10 @@ internal sealed class DocumentLinks : IDisposable
         var hasDeletedBookmarks = false;
         var hasDeletedGetters = false;
         var plainDeletion = false;
+        var plainCommentDeletion = false;
+        XmlSourcePosition? deletedAnnotation = null;
         var deletedText = false;
+        var textAfterDeletedAnnotation = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -123,6 +126,8 @@ internal sealed class DocumentLinks : IDisposable
                         Admit(256);
                         deletedBookmarkParagraphs.Add(deletedParagraph, hasDeletedGetters);
                     }
+                    if (frames[^1].Kind == Grammar.DeletedParagraph && plainCommentDeletion && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
+                    { comments.PlanHistoricalPoint(deletedParagraph, annotation); }
                     frames.RemoveAt(frames.Count - 1);
                 }
             }
@@ -181,7 +186,10 @@ internal sealed class DocumentLinks : IDisposable
                         hasDeletedBookmarks = false;
                         hasDeletedGetters = false;
                         plainDeletion = true;
+                        plainCommentDeletion = true;
+                        deletedAnnotation = null;
                         deletedText = false;
+                        textAfterDeletedAnnotation = false;
                     }
                 }
                 // Only the outer flow counts. A last table ends it without selecting a paragraph in a cell.
@@ -221,6 +229,13 @@ internal sealed class DocumentLinks : IDisposable
                     ordered.Add(section);
                 }
                 var bookmarkToken = IsBookmarkToken(xml);
+                // A deleted point comment qualifies in a text-only fragment, independently of other history carriers.
+                if (parent == Grammar.DeletedParagraph && plainCommentDeletion && !xml.Is(OdfPackage.Text, "s"))
+                {
+                    if (deletedText && deletedAnnotation is null && xml.Is(OdfPackage.Office, "annotation"))
+                    { deletedAnnotation = xml.AnnotationPosition; }
+                    else { plainCommentDeletion = false; }
+                }
                 if (parent == Grammar.DeletedParagraph && !bookmarkToken && !xml.Is(OdfPackage.Text, "s"))
                 {
                     if (DocumentVariables.IsOrdinaryUserGetter(xml)) { hasDeletedGetters = true; }
@@ -282,7 +297,10 @@ internal sealed class DocumentLinks : IDisposable
                 }
             }
             else if (frames[^1].Kind == Grammar.DeletedParagraph && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
-            { deletedText = true; }
+            {
+                deletedText = true;
+                textAfterDeletedAnnotation |= deletedAnnotation is not null;
+            }
         }
         if (pageStory?.Revisions is { } planned)
         {

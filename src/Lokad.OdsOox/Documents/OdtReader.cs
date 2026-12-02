@@ -1203,11 +1203,17 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (xml.Is(OdfPackage.Office, "annotation"))
                 {
-                    if (deletionBody is not null || commentBody || stylesDocument || noteBody is not null)
-                    { context.Unsupported("Annotations in comments, notes or headers/footers have no qualified native anchor and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                    var historicalPoint = deletionBody is not null && paragraph.GroupedDeletion && Comments.IsHistoricalPoint(xml);
+                    if ((deletionBody is not null && !historicalPoint) || commentBody || stylesDocument || noteBody is not null)
+                    {
+                        context.Unsupported(deletionBody is not null
+                            ? "This annotation in deleted content has no qualified native comment anchor and is omitted."
+                            : "Annotations in comments, notes or headers/footers have no qualified native anchor and are omitted.");
+                        await xml.SkipElementAsync().ConfigureAwait(false);
+                    }
                     else
                     {
-                        var comment = await Comments.ReadAsync(xml, suppressIdentities).ConfigureAwait(false);
+                        var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalPoint).ConfigureAwait(false);
                         if (comment is not null) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
                     }
                 }
@@ -1418,7 +1424,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     {
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks);
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
-                        if (getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
+                        var pointComment = source.PointUses == 1 && Comments.HasHistoricalPoint(xml.ParagraphPosition);
+                        if (pointComment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
                         { await history.BeginGroupedDeletionAsync().ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);

@@ -799,6 +799,10 @@ repeat and unmatched ends are ignored. Across repeat boundaries, extra starts
 become points and extra ends are omitted with a warning. Comments anchored in notes, headers,
 footers, text frames or other comments require loss permission and are omitted. Unsupported
 blocks, box geometry, initially open boxes and date captions also require loss permission.
+One point comment strictly inside a plain inline deletion in an ordinary body paragraph stays
+inside the native revision. Accept removes its anchor and comment. Reject restores
+the point with the deleted text. Historical ranges and mixed deletion content still
+require loss permission for the comment.
 
 ## Tracked changes
 
