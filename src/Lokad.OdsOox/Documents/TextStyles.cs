@@ -258,6 +258,7 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
 internal sealed record TextStyleReference(bool StylesDocument, string Name);
 internal enum TextStyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal enum TextStyleFamily { Character, Paragraph, Ruby }
+internal enum StyleIndentOwnership { Materialized, NamedRoot, NamedChild, Automatic }
 internal readonly record struct TextStyleKey(TextStyleFamily Family, TextStyleScope Scope, string Name)
 {
     public bool Paragraph => Family == TextStyleFamily.Paragraph;
@@ -269,7 +270,7 @@ internal readonly record struct TextFontAliases(string? Latin, string? Asian, st
 }
 internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string? next, string displayName,
     WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part,
-    bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight, bool ownsStyleIndents)
+    bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight, StyleIndentOwnership indentOwnership)
 {
     public TextStyleKey Key { get; } = key;
     public string? Parent { get; } = parent;
@@ -285,7 +286,8 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
         && (authorsHalfToSingleLineHeight
             || patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } or { Rule: WordLineSpacingRule.Auto, Value: > 240 });
     public bool InheritsNamedLine { get; set; }
-    public bool OwnsStyleIndents { get; } = ownsStyleIndents;
+    public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
+    public bool HasNamedIndentChain { get; set; }
     public bool UseStyleIndents { get; set; }
     public bool UsesDirectMargins { get; set; }
     public WordStyleFormat? Resolved { get; set; }
@@ -474,7 +476,7 @@ internal sealed class TextStyles : IDisposable
     }
 
     public TextStyleDefinition Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault,
-        bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight, bool ownsStyleIndents)
+        bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight, StyleIndentOwnership indentOwnership)
     {
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         hasNamedParagraphDisplayAliases |= !isDefault && key.Paragraph && key.Scope == TextStyleScope.Named
@@ -484,7 +486,7 @@ internal sealed class TextStyles : IDisposable
         AutomaticHyphenation |= patch.Paragraph.Hyphenation.Enabled == true;
         if (key.Paragraph && (isDefault || key.Scope == TextStyleScope.Named)) { ObserveJustification(patch.Paragraph); }
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
-            "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part, authorsOnlyTopMargin, authorsHalfToSingleLineHeight, ownsStyleIndents);
+            "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part, authorsOnlyTopMargin, authorsHalfToSingleLineHeight, indentOwnership);
         if (isDefault)
         {
             if (!defaults.TryAdd(key.Family, value)) { context.Invalid("A default text style is duplicated."); }
@@ -493,7 +495,7 @@ internal sealed class TextStyles : IDisposable
         return value;
     }
 
-    public void Prepare(bool? configuredRelativeTabs)
+    public void Prepare(bool? configuredRelativeTabs, bool hasMasterStyles)
     {
         RelativeTabs = declaredRelativeTabs ?? configuredRelativeTabs ?? true;
         hasTabOrigin = declaredRelativeTabs is not null || configuredRelativeTabs is not null;
@@ -523,8 +525,11 @@ internal sealed class TextStyles : IDisposable
                 finally { context.Part = part; }
             }
             value.UsesDirectMargins = RequiresDirectMargins(value);
-            value.UseStyleIndents = value.OwnsStyleIndents
-                && (value.Key.Scope == TextStyleScope.Named || FindNamed(true, value.Parent) is { OwnsStyleIndents: true })
+            // Writer only retains the named parent graph when it loads the master-style group.
+            value.UseStyleIndents = (value.IndentOwnership == StyleIndentOwnership.NamedRoot
+                || value.IndentOwnership == StyleIndentOwnership.NamedChild && hasMasterStyles && value.HasNamedIndentChain
+                || value.IndentOwnership == StyleIndentOwnership.Automatic
+                    && FindNamed(true, value.Parent) is { IndentOwnership: StyleIndentOwnership.NamedRoot })
                 && ParagraphFormat(value) is
                 {
                     ControlsLayout: false, ListStyle: null,
@@ -725,11 +730,17 @@ internal sealed class TextStyles : IDisposable
         var path = new List<TextStyleDefinition>();
         var visiting = new HashSet<TextStyleKey>();
         var current = value;
+        var hasNamedIndentChain = false;
         WordStyleFormat result;
         while (true)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (current.Resolved is { } cached) { result = cached; break; }
+            if (current.Resolved is { } cached)
+            {
+                result = cached;
+                hasNamedIndentChain = current.HasNamedIndentChain;
+                break;
+            }
             if (!visiting.Add(current.Key)) { context.Part = current.Part; context.Invalid("Text style inheritance contains a cycle."); }
             path.Add(current);
             if (current.Parent is { } parent)
@@ -760,6 +771,8 @@ internal sealed class TextStyles : IDisposable
             }
             context.Part = part;
             result = result.Overlay(patch);
+            item.HasNamedIndentChain = hasNamedIndentChain = item.IndentOwnership == StyleIndentOwnership.NamedRoot
+                || item.IndentOwnership == StyleIndentOwnership.NamedChild && hasNamedIndentChain;
             item.Resolved = result;
         }
         return result;

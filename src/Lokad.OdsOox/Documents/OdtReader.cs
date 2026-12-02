@@ -149,8 +149,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var checkInlineMath = settings.HasMathBaselineAlignment && !package.HasEquationParts;
         var writer = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
         var styleReader = StyleReader();
-        if (package.Contains("styles.xml"))
-        { await ReadStylePartAsync("styles.xml", true, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false); }
+        var hasMasterStyles = package.Contains("styles.xml")
+            && await ReadStylePartAsync("styles.xml", true, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         await ReadStylePartAsync("content.xml", false, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         styleReader.CheckDefaultHyphenationLimits();
         if (settings.SeparateEndnotePages && Notes.HasBodies(true))
@@ -186,7 +186,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await fonts.PrepareAsync().ConfigureAwait(false);
         context.Part = stylePart;
         Revisions.Prepare();
-        styles.Prepare(settings.TabsRelativeToIndent);
+        styles.Prepare(settings.TabsRelativeToIndent, hasMasterStyles);
         pages.LineNumbering?.Prepare(styles, context);
         styles.PrepareWordNames(budget);
         Notes.Prepare(styles);
@@ -317,7 +317,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { context.Part = part; }
     }
 
-    private async Task ReadStylePartAsync(string part, bool document, bool writer, OdtStyleReader styleReader, DocumentDrawingPolicies? drawingPolicies, bool checkInlineMath)
+    private async Task<bool> ReadStylePartAsync(string part, bool document, bool writer, OdtStyleReader styleReader, DocumentDrawingPolicies? drawingPolicies, bool checkInlineMath)
     {
         await using var stream = await package.OpenPartAsync(part).ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
@@ -368,6 +368,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside the document body."); }
         }
         if (!root || !document && !body) { context.Invalid("The text document root or body is missing."); }
+        return containers.Contains("master-styles");
 
         void Observe(XmlPart source, bool bodyStory, bool groupMember)
         {

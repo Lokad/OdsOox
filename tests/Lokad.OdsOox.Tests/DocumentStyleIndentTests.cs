@@ -49,6 +49,68 @@ public sealed class DocumentStyleIndentTests
     }
 
     [Fact]
+    public async Task NamedDescendantsKeepOnlyAuthoredAxesThroughTheParentChain()
+    {
+        var named = """
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Unset"/>
+            <style:style style:name="Unset" style:family="paragraph" style:parent-style-name="Parent"/>
+            <style:style style:name="Bold" style:family="paragraph" style:parent-style-name="Parent">
+              <style:text-properties fo:font-weight="bold"/>
+            </style:style>
+            <style:style style:name="BlockedDepth" style:family="paragraph" style:parent-style-name="Blocked"/>
+            """ + Parent + Auto("Empty", "") + Auto("Top", """fo:margin-top="5pt" """)
+            + Auto("EqualLeft", """fo:margin-left="18pt" """) + Auto("EqualRight", """fo:margin-right="30pt" """)
+            + Auto("EqualFirst", """fo:text-indent="12pt" """) + Auto("ZeroLeft", """fo:margin-left="0pt" """)
+            + Auto("ZeroRight", """fo:margin-right="0pt" """) + Auto("ZeroFirst", """fo:text-indent="0pt" """)
+            + Auto("Hanging", """fo:text-indent="-4pt" """)
+            + Auto("ExplicitAll", """fo:margin-left="18pt" fo:margin-right="30pt" fo:text-indent="12pt" """)
+            + Auto("Blocked", """fo:margin-bottom="5pt" """);
+        var rows = new (string Name, string Parent, string? Left, string? Right, string? First, string? Hanging)[]
+        {
+            ("Deep", "Unset", null, null, null, null),
+            ("Unset", "Parent", null, null, null, null), ("Empty", "Parent", null, null, null, null),
+            ("Top", "Parent", null, null, null, null), ("Bold", "Parent", null, null, null, null),
+            ("EqualLeft", "Parent", "360", null, null, null), ("EqualRight", "Parent", null, "600", null, null),
+            ("EqualFirst", "Parent", null, null, "240", null),
+            ("ZeroLeft", "Parent", "0", null, null, null), ("ZeroRight", "Parent", null, "0", null, null),
+            ("ZeroFirst", "Parent", null, null, "0", null), ("Hanging", "Parent", null, null, null, "80"),
+            ("ExplicitAll", "Parent", "360", "600", "240", null)
+        };
+        var body = string.Concat(rows.Select(row => $"<text:p text:style-name=\"{row.Name}\">{row.Name}</text:p>")) + """
+            <text:p text:style-name="BlockedDepth">blocked</text:p>
+            <text:p text:style-name="Automatic">automatic</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+              <text:p text:style-name="Deep">cell</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        const string automatic = """
+            <style:style style:name="Automatic" style:family="paragraph" style:parent-style-name="Unset">
+              <style:paragraph-properties fo:margin-left="20pt"/>
+            </style:style>
+            """;
+        using var source = Package(body, automatic, "<office:styles>" + named + "</office:styles><office:master-styles/>");
+        using var zip = Open(await ConvertBytes(source));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        foreach (var row in rows)
+        {
+            var definition = FindStyle(styles, row.Name);
+            Assert.Equal(Id(FindStyle(styles, row.Parent)), (string?)definition.Element(W + "basedOn")?.Attribute(W + "val"));
+            AssertIndent(definition, row.Left, row.Right, row.First, row.Hanging);
+            var paragraph = Paragraph(doc, row.Name);
+            Assert.Equal(Id(definition), Binding(paragraph));
+            AssertIndent(paragraph, null, null, null, null);
+        }
+        Assert.Equal("100", (string?)FindStyle(styles, "Top").Descendants(W + "spacing").Single().Attribute(W + "before"));
+        Assert.NotEmpty(FindStyle(styles, "Bold").Descendants(W + "b"));
+        AssertIndent(Paragraph(doc, "blocked"), "360", "600", "240", null);
+        AssertIndent(FindStyle(styles, "BlockedDepth"), "360", "600", "240", null);
+        AssertIndent(Paragraph(doc, "automatic"), "400", "600", "240", null);
+        AssertIndent(FindStyle(styles, "Automatic"), "400", "600", "240", null);
+        AssertIndent(Paragraph(doc, "cell"), "360", "600", "240", null);
+    }
+
+    [Fact]
     public async Task DiagnosedExtraLeadingKeepsTheMaterializedChildAxes()
     {
         using var source = Package(

@@ -159,7 +159,7 @@ Named paragraph next styles accept forward references and cycles, including self
 Omission continues the same style. Automatic paragraphs use their common parent's link.
 Explicit automatic or nonparagraph links require loss permission. Named paragraph
 styles keep parent links and inherited vertical margins, subject to explicit resets
-and local automatic margins. Other properties keep resolved values.
+and local automatic margins. Most other properties use resolved values.
 
 Word style names need 1–253 UTF-16 units, with no surrounding whitespace, tabs, carriage
 returns or ASCII commas. Invalid names and exact duplicate named paragraph labels require
@@ -336,6 +336,8 @@ and physical alignment keeps its edge. Vertical or sideways writing, automatic d
 RTL layout objects need loss permission.
 
 Eligible ordinary body paragraphs follow named horizontal indents and first-line offsets.
+Simple named descendants in packages with a master-style group keep inherited axes live
+and preserve local overrides, including zero and values equal to the parent.
 Qualified automatic children keep explicit indent overrides in their own style.
 
 Widow and orphan counts inherit separately. A pair of twos enables native widow control.
