@@ -32,6 +32,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         var opened = false;
         var tableWidth = 0L;
         var gridFits = false;
+        var namedIndentGrid = false;
         var bodyRows = false;
         int? headerDepth = null;
         if (!xml.Reader.IsEmptyElement)
@@ -67,6 +68,12 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     {
                         if (columns.Count == 0) { context.Invalid("A text table must declare its columns."); }
                         widths = Widths(format);
+                        namedIndentGrid = format.Width is > 0 && format.PercentWidth is null
+                            && (columns.Count == 1 && widths[0] == format.Width && format.Alignment is "left" or "center"
+                                || columns.Count == 2 && format.Alignment == "center"
+                                    && columns[0].Format is { Width: > 0, RelativeColumn: null }
+                                    && columns[1].Format is { Width: > 0, RelativeColumn: null }
+                                    && (long)widths[0].GetValueOrDefault() + widths[1].GetValueOrDefault() == format.Width);
                         if (availableWidth > 0)
                         {
                             var space = Math.Max(0, availableWidth - Math.Max(0, format.LeftMargin ?? 0));
@@ -215,9 +222,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                 var painted = height > 1 ? cellFormat with { Bottom = new("nil", 0, null) } : cellFormat;
                 var width = CellWidth(column, span);
                 var widthBound = gridFits ? width ?? 0 : span == columns.Count && width is null ? tableWidth : 0;
-                var supportsNamedIndents = columns.Count == 1 && format.Width is > 0 && width == format.Width
-                    && format.PercentWidth is null && format.Alignment is "left" or "center"
-                    && !header && !repeated && !cellRepeated && span == 1 && height == 1
+                var supportsNamedIndents = namedIndentGrid && !header && !repeated && !cellRepeated && span == 1 && height == 1
                     && rowHeight is null && cellFormat.Vertical is null or "top";
                 var layout = new TableCellLayout(cellFormat.Vertical is "center" or "bottom", supportsNamedIndents,
                     widthBound - Inset(cellFormat.PaddingLeft, cellFormat.Left ?? format.Left) - Inset(cellFormat.PaddingRight, cellFormat.Right ?? format.Right),

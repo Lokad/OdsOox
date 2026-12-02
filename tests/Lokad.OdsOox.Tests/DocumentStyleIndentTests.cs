@@ -189,6 +189,75 @@ public sealed class DocumentStyleIndentTests
     }
 
     [Fact]
+    public async Task NamedTableParagraphsUseExactFixedTwoColumnGrid()
+    {
+        await CheckAsync("""style:column-width="204pt" """, "center", "4080", true);
+        await CheckAsync("""style:column-width="203pt" """, "center", "4060", false);
+        await CheckAsync("""style:rel-column-width="1*" """, "center", "4080", false);
+        await CheckAsync("""style:column-width="204pt" """, "left", "4080", false);
+
+        static async Task CheckAsync(string secondColumn, string alignment, string rightWidth, bool styleOwned)
+        {
+            const string body = """
+                <table:table table:style-name="Fixed">
+                  <table:table-column table:style-name="First"/>
+                  <table:table-column table:style-name="Second"/>
+                  <table:table-row>
+                    <table:table-cell><text:p text:style-name="Child">first</text:p></table:table-cell>
+                    <table:table-cell table:style-name="Padded"><text:p text:style-name="Deep">second</text:p></table:table-cell>
+                  </table:table-row>
+                  <table:table-row>
+                    <table:table-cell table:style-name="Fallback">
+                      <text:p>fallback</text:p><text:p text:style-name="Child">overlap</text:p>
+                    </table:table-cell>
+                    <table:table-cell><text:p>plain</text:p></table:table-cell>
+                  </table:table-row>
+                </table:table>
+                """;
+            var automatic = $"""
+                <style:style style:name="Fixed" style:family="table">
+                  <style:table-properties style:width="384pt" table:align="{alignment}"/>
+                </style:style>
+                <style:style style:name="First" style:family="table-column">
+                  <style:table-column-properties style:column-width="180pt"/>
+                </style:style>
+                <style:style style:name="Second" style:family="table-column">
+                  <style:table-column-properties {secondColumn}/>
+                </style:style>
+                <style:style style:name="Padded" style:family="table-cell">
+                  <style:table-cell-properties fo:padding-left="11pt" fo:padding-right="17pt"/>
+                </style:style>
+                <style:style style:name="Fallback" style:family="table-cell">
+                  <style:paragraph-properties fo:margin-left="7pt" fo:margin-right="9pt" fo:text-indent="-4pt"/>
+                </style:style>
+                """;
+            var named = Parent + Auto("Child", "") + """
+                <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Child">
+                  <style:paragraph-properties fo:margin-right="30pt"/>
+                </style:style>
+                """;
+            using var source = Package(body, automatic, "<office:styles>" + named + "</office:styles><office:master-styles/>");
+            using var zip = Open(await ConvertBytes(source));
+            var doc = Read(zip, "word/document.xml");
+            var styles = Read(zip, "word/styles.xml");
+            Assert.Equal(new[] { "3600", rightWidth }, doc.Descendants(W + "gridCol").Select(col => (string?)col.Attribute(W + "w")));
+            var second = Paragraph(doc, "second");
+            var margins = second.Parent?.Element(W + "tcPr")?.Element(W + "tcMar");
+            Assert.Equal("220", (string?)margins?.Element(W + "left")?.Attribute(W + "w"));
+            Assert.Equal("340", (string?)margins?.Element(W + "right")?.Attribute(W + "w"));
+            foreach (var (label, style) in new[] { ("first", "Child"), ("second", "Deep") })
+            {
+                var paragraph = Paragraph(doc, label);
+                Assert.Equal(Id(FindStyle(styles, style)), Binding(paragraph));
+                AssertIndent(paragraph, styleOwned ? null : "360", styleOwned ? null : "600", styleOwned ? null : "240", null);
+            }
+            AssertIndent(FindStyle(styles, "Deep"), null, "600", null, null);
+            AssertIndent(Paragraph(doc, "fallback"), "140", "180", null, "80");
+            AssertIndent(Paragraph(doc, "overlap"), "360", "600", "240", null);
+        }
+    }
+
+    [Fact]
     public async Task DiagnosedExtraLeadingKeepsTheMaterializedChildAxes()
     {
         using var source = Package(
