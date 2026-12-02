@@ -39,7 +39,7 @@ internal sealed partial class SpreadsheetValidations
 
     public BoundValidation? BindNamedFixedProjection(ValidationRange binding, NamedValidationRectangle rectangle, bool automaticCalculation)
     {
-        var source = rectangle.Name;
+        var source = rectangle.Scope is { } scope ? $"{scope}!{rectangle.Name}" : rectangle.Name;
         if (!automaticCalculation || rectangle.Cells > FixedProjectionReserve)
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
@@ -48,12 +48,13 @@ internal sealed partial class SpreadsheetValidations
             context.Unsupported($"The named rectangular validation list '{source}' {reason}; its binding is omitted.");
             return null;
         }
-        if (namedFixedProjections is null || !namedFixedProjections.TryGetValue(source, out var projection))
+        var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
+        if (namedFixedProjections is null || !namedFixedProjections.TryGetValue(box, out var projection))
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             context.Unsupported($"The named rectangular validation list '{source}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
-            projection = RegisterFixedProjection(source, rectangle.LocalProjectionBox);
-            (namedFixedProjections ??= new(StringComparer.OrdinalIgnoreCase)).Add(source, projection);
+            projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox);
+            (namedFixedProjections ??= new(StringComparer.OrdinalIgnoreCase)).Add(box, projection);
         }
         return new(binding, projection.Rule) { UsesExtendedList = true };
     }

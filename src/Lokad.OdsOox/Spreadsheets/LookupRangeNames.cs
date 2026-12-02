@@ -9,15 +9,16 @@ internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds,
     public bool ScalarDatabaseResult { get; init; }
     public bool ComputedReference { get; init; }
 }
-internal readonly record struct NamedValidationRectangle(string Name, long Cells, bool LocalProjectionBox);
+internal readonly record struct NamedValidationRectangle(string Name, long Cells, bool LocalProjectionBox, string? Scope);
 internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name, string Target);
 
 internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Table = OdfPackage.Table;
-    private sealed class NameScope(int index)
+    private sealed class NameScope(int index, string name)
     {
         public int Index { get; } = index;
+        public string Name { get; } = name;
         public Dictionary<string, NameEntry>? Names { get; set; }
     }
 
@@ -60,7 +61,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (local.ContainsKey(sheet)) { return; }
         Retain(160 + 2L * sheet.Length);
         FirstWorksheet ??= sheet;
-        local.Add(sheet, new(local.Count));
+        local.Add(sheet, new(local.Count, sheet));
     }
 
     public async Task ReadAsync(XmlPart xml, string? sheet)
@@ -194,8 +195,14 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     public NamedValidationRectangle? FixedValidationRectangle(string name, string? caller)
     {
         caller ??= FirstWorksheet;
-        if (caller is null || !local.TryGetValue(caller, out var scope) || scope.Names?.ContainsKey(name) == true
-            || !global.TryGetValue(name, out var binding)) { return null; }
+        if (caller is null || !local.TryGetValue(caller, out var scope)) { return null; }
+        if (scope.Names?.TryGetValue(name, out var scoped) == true)
+        {
+            // A qualified helper can follow a local rectangular name directly.
+            // A local alias body can resolve differently from that helper in Excel.
+            return ValidationRectangle(scoped, scoped, scope.Name);
+        }
+        if (!global.TryGetValue(name, out var binding)) { return null; }
 
         var source = binding;
         if (binding.Dependency is { Selector: false, Targets: [{ Sheet: null } target] })
@@ -203,11 +210,16 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             if (!global.TryGetValue(target.Name, out source) || source.FixedRangeSheet is null
                 || HasLocalName(target.Name)) { return null; }
         }
-        // Keep the original identifier in the projection. Two aliases can be
-        // edited independently even when they initially resolve to the same range.
+        return ValidationRectangle(binding, source, null);
+    }
+
+    private NamedValidationRectangle? ValidationRectangle(NameEntry binding, NameEntry source, string? scope)
+    {
+        // Keep the authored binding so edits to independent names remain independent.
         return source.FixedRangeSheet is { } sheet && ContainsWorksheet(sheet)
             && source.Range.Bounds is { Rows: > 1, Columns: > 1 } bounds
-            ? new(binding.Name, (long)bounds.Rows * bounds.Columns, HasLocalName(binding.Name)) : null;
+            ? new(binding.Name, (long)bounds.Rows * bounds.Columns, scope is null && HasLocalName(binding.Name), scope)
+            : null;
     }
 
     private bool HasLocalName(string target)

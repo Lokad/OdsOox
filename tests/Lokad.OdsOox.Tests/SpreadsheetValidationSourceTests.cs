@@ -846,6 +846,75 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WorksheetRectangularNamesKeepTheirScopeAndAliasesStayNative(bool forward)
+    {
+        const string choices = """<table:named-range table:name="Choices" table:cell-range-address="$Data.$C$1:$Data.$D$2"/>""";
+        const string alias = """<table:named-expression table:name="ZAlias" table:base-cell-address="$Entry.$A$1" table:expression="of:=Choices"/>""";
+        var declarations = forward ? alias + choices : choices + alias;
+        using var input = SpreadsheetStyleTests.Package("", "", $"""
+            <table:content-validations>
+              <table:content-validation table:name="EntryRule" table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+              <table:content-validation table:name="PeerRule" table:base-cell-address="$Peer.$A$1" table:condition="of:cell-content-is-in-list(Choices)" table:allow-empty-cell="false"/>
+              <table:content-validation table:name="AliasRule" table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(ZAlias)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="EntryRule"/>
+              <table:table-cell table:content-validation-name="PeerRule"/>
+              <table:table-cell table:content-validation-name="AliasRule"/>
+            </table:table-row><table:named-expressions>{declarations}</table:named-expressions></table:table>
+            <table:table table:name="Peer"><table:table-row>
+              <table:table-cell table:content-validation-name="EntryRule"/>
+            </table:table-row><table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Data.$E$1:$Data.$F$2"/>
+            </table:named-expressions></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="_OdsOoxValidation"><table:table-row>
+              <table:table-cell office:value-type="string" office:string-value="collision"/>
+            </table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Data.$A$1:$Data.$B$2"/>
+            </table:named-expressions>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("'Entry!Choices'", Assert.Single(strict.Diagnostics).Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        output.SetLength(0);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(["A1", "B1"], sink.Diagnostics.Select(d => d.Cell));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal("_OdsOoxValidation2", (string?)book.Descendants(S + "sheet").Last().Attribute("name"));
+        var names = book.Descendants(S + "definedName").ToArray();
+        Assert.Equal(["0", "1", null], names.Where(n => (string?)n.Attribute("name") == "Choices")
+            .Select(n => (string?)n.Attribute("localSheetId")));
+        Assert.Equal("Choices", Assert.Single(names, n => (string?)n.Attribute("name") == "ZAlias").Value);
+        var boxes = names.Where(n => ((string?)n.Attribute("name"))?.EndsWith(".Box", StringComparison.Ordinal) == true);
+        Assert.Equal(["'Entry'!Choices", "'Peer'!Choices"],
+            boxes.Select(n => n.Value));
+        Assert.All(boxes, box => Assert.Null(box.Attribute("localSheetId")));
+        var slots = names.Where(n => ((string?)n.Attribute("name"))?.EndsWith(".Slots", StringComparison.Ordinal) == true);
+        Assert.All(slots, slot => Assert.StartsWith("'_OdsOoxValidation2'!", slot.Value, StringComparison.Ordinal));
+        var entry = SpreadsheetPrintTests.Sheet(zip);
+        var projected = entry.Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(["1", "0"], projected.Select(r => (string?)r.Attribute("allowBlank")));
+        Assert.Equal(projected[0].Element(X14 + "formula1")?.Value, Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml")
+            .Descendants(X14 + "formula1")).Value);
+        Assert.Single(entry.Descendants(S + "dataValidation"));
+        Assert.Contains("_OdsOox.ValidationRange", entry.Descendants(S + "formula1").Single().Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("$B$2", false, "requires automatic calculation")]
     [InlineData("$B$129", true, "exceeds the 256-entry initial Calc reserve")]
     public async Task NamedRectangleReportsUnavailableProjection(string last, bool automatic, string reason)
