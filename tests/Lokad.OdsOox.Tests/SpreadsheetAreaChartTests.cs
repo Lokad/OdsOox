@@ -13,6 +13,130 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     private static readonly XNamespace Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+
+    [Theory]
+    [InlineData("bottom", "b", false)]
+    [InlineData("end", "r", false)]
+    [InlineData("end", "r", true)]
+    public async Task StandardAreaLegendOwnsPairedPaintAndKeepsLinkedSeries(string dock, string nativeDock, bool cachedGeometry)
+    {
+        using var source = await WithLegendPaintAsync(1, dock, (chart, plot, _) =>
+        {
+            if (!cachedGeometry) { return; }
+            var properties = SpreadsheetChartTests.StyleProperties(chart, plot, "AutomaticAreaPlot");
+            properties.SetAttributeValue(Chart + "auto-position", "true");
+            properties.SetAttributeValue(Chart + "auto-size", "true");
+            plot.AddFirst(new XElement(Chart + "coordinate-region", new XAttribute(Svg + "x", "2cm"),
+                new XAttribute(Svg + "y", "1cm"), new XAttribute(Svg + "width", "8cm"), new XAttribute(Svg + "height", "4cm")));
+        });
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var legend = Assert.Single(target.Descendants(C + "legend"));
+        Assert.Equal(nativeDock, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+        Assert.Equal("0", (string?)legend.Element(C + "overlay")?.Attribute("val"));
+        var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+        Assert.Equal("EDC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var outline = Assert.IsType<XElement>(paint.Element(A + "ln"));
+        Assert.Equal("6C21AA", (string?)outline.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("19080", (string?)outline.Attribute("w"));
+        Assert.Equal("solid", (string?)outline.Element(A + "prstDash")?.Attribute("val"));
+        Assert.Empty(target.Descendants(C + "manualLayout"));
+        AssertOriginalChartsExceptLegend(zip, 1, target);
+    }
+
+    [Theory]
+    [InlineData("manual", "Unsupported XML attribute.", "Unbound automatic chart styles are omitted.")]
+    [InlineData("stacked", "Unsupported XML attribute.", "Unbound automatic chart styles are omitted.")]
+    [InlineData("wrong owner", "Chart stroke formatting requires", "Chart fill formatting requires")]
+    public async Task ManualStackedAndWrongOwnerAreaLegendsStayUnpainted(string shape, string firstDiagnostic, string secondDiagnostic)
+    {
+        var index = shape == "stacked" ? 2 : 1;
+        using var source = await WithLegendPaintAsync(index, "end", (_, plot, legend) =>
+        {
+            if (shape == "manual")
+            {
+                plot.SetAttributeValue(Svg + "x", "2cm");
+                plot.SetAttributeValue(Svg + "y", "1cm");
+                plot.SetAttributeValue(Svg + "width", "8cm");
+                plot.SetAttributeValue(Svg + "height", "4cm");
+            }
+            else if (shape == "wrong owner")
+            {
+                plot.SetAttributeValue(Chart + "style-name", (string?)legend.Attribute(Chart + "style-name"));
+                legend.SetAttributeValue(Chart + "style-name", null);
+            }
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var strict = Assert.Single(sink.Diagnostics);
+        Assert.Equal($"Area{index}/content.xml", strict.Part);
+        Assert.StartsWith(firstDiagnostic, strict.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+
+        source.Position = 0;
+        output.SetLength(0);
+        sink.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Collection(sink.Diagnostics, first => Assert.Equal(strict.Message, first.Message),
+            second => Assert.StartsWith(secondDiagnostic, second.Message, StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var target = SpreadsheetConversionTests.ReadXml(zip, $"xl/charts/chart{index}.xml");
+        Assert.Null(Assert.Single(target.Descendants(C + "legend")).Element(C + "spPr"));
+        if (shape == "manual")
+        {
+            var layout = Assert.Single(target.Descendants(C + "layout"));
+            Assert.NotNull(layout.Element(C + "manualLayout"));
+            layout.Remove();
+        }
+        AssertOriginalChartsExceptLegend(zip, index, target);
+    }
+
+    private void AssertOriginalChartsExceptLegend(ZipArchive zip, int index, XDocument modified)
+    {
+        using var baseline = new ZipArchive(new MemoryStream(fixture.CopyOutput()), ZipArchiveMode.Read);
+        Assert.Equal(baseline.Entries.Select(entry => entry.FullName), zip.Entries.Select(entry => entry.FullName));
+        for (var i = 1; i <= 3; i++)
+        {
+            var part = $"xl/charts/chart{i}.xml";
+            var before = SpreadsheetConversionTests.ReadXml(baseline, part);
+            var after = i == index ? modified : SpreadsheetConversionTests.ReadXml(zip, part);
+            if (i == index)
+            {
+                Assert.Single(before.Descendants(C + "legend")).Remove();
+                Assert.Single(after.Descendants(C + "legend")).Remove();
+            }
+            Assert.True(XNode.DeepEquals(before, after), $"Area chart {i} must keep its original plot, series paint and all worksheet bindings.");
+        }
+    }
+
+    private static Task<MemoryStream> WithLegendPaintAsync(int index, string dock, Action<XDocument, XElement, XElement> edit)
+        => SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var part = $"Area{index}/content.xml";
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var plot = Assert.Single(chart.Descendants(Chart + "plot-area"));
+            var legend = Assert.Single(chart.Descendants(Chart + "legend"));
+            legend.SetAttributeValue(Chart + "legend-position", dock);
+            var properties = SpreadsheetChartTests.StyleProperties(chart, legend, "LegendPaint");
+            properties.ReplaceWith(new XElement(Style + "graphic-properties",
+                new XAttribute(Draw + "fill", "solid"), new XAttribute(Draw + "fill-color", "#edc14a"),
+                new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#6c21aa"),
+                new XAttribute(Svg + "stroke-width", "0.053cm")));
+            edit(chart, plot, legend);
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, Source);
+
     [Theory]
     [InlineData("grouping", "stacked", "The chart plot layout differs.")]
     [InlineData("crossBetween", "between", "The chart plot layout differs.")]
