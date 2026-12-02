@@ -152,6 +152,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var hasMasterStyles = package.Contains("styles.xml")
             && await ReadStylePartAsync("styles.xml", true, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         await ReadStylePartAsync("content.xml", false, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
+        Comments.PrepareHistoricalAnchors(links);
         styleReader.CheckDefaultHyphenationLimits();
         if (settings.SeparateEndnotePages && Notes.HasBodies(true))
         { UnsupportedSetting("ContinuousEndnotes=false starts endnotes on a separate page in Writer. Lossy conversion keeps editable notes at the end of the document in Word's native flow."); }
@@ -346,7 +347,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
                     if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
-                    await styleReader.Pages().ReadMastersAsync(xml, (source, story) => links.ReadBookmarksAsync(source, story, Observe, _ => { }, Comments, Revisions, null)).ConfigureAwait(false);
+                    await styleReader.Pages().ReadMastersAsync(xml, (source, story) => links.ReadBookmarksAsync(source, story, Observe, _ => { }, Comments, Revisions, null, writer)).ConfigureAwait(false);
                 }
                 else if (!document && xml.Is(OdfPackage.Office, "scripts"))
                 {
@@ -357,7 +358,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (body) { context.Invalid("The text document body is duplicated."); }
                     body = true;
-                    await links.ReadBookmarksAsync(xml, null, Observe, Notes.Observe, Comments, Revisions, tables).ConfigureAwait(false);
+                    await links.ReadBookmarksAsync(xml, null, Observe, Notes.Observe, Comments, Revisions, tables, writer).ConfigureAwait(false);
                 }
                 else
                 {
@@ -1184,6 +1185,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (DocumentLinks.IsBookmarkToken(xml))
                 {
+                    if (deletionBody is not null && paragraph.GroupedDeletion && Comments.IsStaleWriterHelper(xml))
+                    {
+                        await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
+                        continue;
+                    }
                     var bookmark = deletionBody is null ? links.Bookmark(xml, suppressIdentities)
                         : paragraph.GroupedDeletion ? links.DeletedBookmark(xml) : null;
                     if (deletionBody is not null && bookmark is null)

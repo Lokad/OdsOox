@@ -8,6 +8,8 @@ public sealed class DocumentCommentTests
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
     private const string MetadataNamespaces = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\"";
+    private const string WriterGenerator = "<meta:generator>LibreOffice/26.8.2.2</meta:generator>";
+    private const string WriterStaleHelper = "__Annotation__16_449662880____ Copy 1";
 
     [Fact]
     public async Task APointCommentKeepsMetadataAndBodySeparateFromDocumentText()
@@ -163,6 +165,66 @@ public sealed class DocumentCommentTests
             Assert.Equal("kept", string.Concat(document.Descendants(W + "t").Where(text =>
                 XNode.CompareDocumentOrder(start, text) < 0).Select(text => text.Value)));
         });
+    }
+
+    [Fact]
+    public async Task AStaleWriterHelperLeavesTheHistoricalCommentRangeAndIndependentBookmark()
+    {
+        var body = WriterHistory(WriterStaleHelper, "") +
+            "<text:p>before<text:change text:change-id=\"d\"/>after"
+            + "<text:a xlink:href=\"#%41\">linked</text:a><text:bookmark text:name=\"A\"/></text:p>";
+        using var input = Source(body);
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(input, UnsupportedContentHandling.Strict, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            var start = Assert.Single(deletion.Elements(W + "commentRangeStart"));
+            var end = Assert.Single(deletion.Elements(W + "commentRangeEnd"));
+            Assert.Single(deletion.Descendants(W + "commentReference"));
+            Assert.Equal("selected", string.Concat(deletion.Descendants(W + "delText").Where(text =>
+                XNode.CompareDocumentOrder(start, text) < 0 && XNode.CompareDocumentOrder(text, end) < 0).Select(text => text.Value)));
+            var bookmark = Assert.Single(document.Descendants(W + "bookmarkStart"));
+            Assert.Equal("A", (string?)bookmark.Attribute(W + "name"));
+            Assert.Empty(bookmark.Ancestors(W + "del"));
+            Assert.Equal("A", (string?)Assert.Single(document.Descendants(W + "hyperlink")).Attribute(W + "anchor"));
+        });
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("non-writer")]
+    [InlineData("active")]
+    [InlineData("distinct-bookmark")]
+    [InlineData("later-reference")]
+    [InlineData("earlier-header")]
+    public async Task StaleWriterHelperRecognitionKeepsOtherBookmarkBoundaries(string variant)
+    {
+        const string change = "<text:p text:style-name=\"A\">before<text:change text:change-id=\"d\"/>after</text:p>";
+        var helper = variant == "active" ? "__Annotation__21_1293742384____ Copy 1" : WriterStaleHelper;
+        var bookmark = variant == "distinct-bookmark" ? "<text:bookmark text:name=\"Independent\"/>" : "";
+        var body = WriterHistory(helper, bookmark) + change;
+        if (variant == "later-reference")
+        { body += "<text:p><text:bookmark-ref text:ref-name=\"" + helper + "\" text:reference-format=\"text\">cached</text:bookmark-ref></text:p>"; }
+        var href = helper.Replace("_", "%5F", StringComparison.Ordinal).Replace(" ", "%20", StringComparison.Ordinal);
+        var header = variant == "earlier-header" ? "<style:header><text:p><text:a xlink:href=\"#" + href + "\">linked</text:a></text:p></style:header>" : "";
+        using var input = TextDocumentConversionTests.Package(body, TextDocumentHeaderFooterTests.BodyStyles,
+            TextDocumentHeaderFooterTests.Styles(header, "", ""));
+        if (variant != "non-writer") { MetadataTestPackages.WithMetadata(input, WriterGenerator); }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Null(zip.GetEntry("word/comments.xml"));
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Contains("beforeold selected textafter", history.RejectedParagraphs);
+        });
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("annotation in deleted content", StringComparison.Ordinal));
+        if (variant is "later-reference" or "earlier-header")
+        { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("no preserved", StringComparison.Ordinal)); }
     }
 
     [Theory]
@@ -471,6 +533,10 @@ public sealed class DocumentCommentTests
 
     private static MemoryStream Source(string content)
         => TextDocumentConversionTests.Package(content, "", "");
+    private static string WriterHistory(string helper, string bookmark)
+        => "<text:tracked-changes>" + DocumentDeletionTests.Deletion("<text:p>old " + bookmark +
+            "<text:bookmark text:name=\"" + helper + "\"/>" + Annotation("__Annotation__21_1293742384", "", "<text:p>historical body</text:p>") +
+            "selected<office:annotation-end office:name=\"__Annotation__21_1293742384\"/> text</text:p>") + "</text:tracked-changes>";
     private static string Annotation(string? name, string metadata, string body)
         => "<office:annotation " + MetadataNamespaces + (name is null ? "" : " office:name=\"" + name + "\"") + ">" + metadata + body + "</office:annotation>";
     private static Task<byte[]> Convert(MemoryStream input)

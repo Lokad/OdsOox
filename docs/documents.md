@@ -804,6 +804,9 @@ One point or nonempty range strictly inside a plain inline deletion in an ordina
 body paragraph stays inside the native revision. Accept removes its anchor and
 comment. Reject restores the anchor with the deleted text. Boundary anchors and
 comments mixed with other kinds of deleted content still require loss permission.
+Writer can save a temporary bookmark from a previous annotation name at the start
+of a complete historical range. The range is retained when the obsolete bookmark
+has no live annotation or document reference.
 
 ## Tracked changes
 

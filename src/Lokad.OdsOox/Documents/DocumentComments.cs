@@ -11,6 +11,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
 {
     public const string Dc = DocumentAttribution.Dc;
     public const string Meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
+    public const int MaximumWriterHelperNameLength = 64;
+    private const string WriterHelperSuffix = "____ Copy 1";
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<XmlSourcePosition, Source> sources = [];
     private readonly Dictionary<XmlSourcePosition, Source> ends = [];
@@ -30,7 +32,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             var name = xml.Reader.GetAttribute("name", OdfPackage.Office);
             Admit(4096 + (name?.Length ?? 0) * 8L);
-            var source = new Source(xml.AnnotationPosition, story, eligible);
+            var source = new Source(xml.AnnotationPosition, story, eligible, name);
             sources.Add(source.Position, source);
             if (name is not null)
             {
@@ -57,24 +59,59 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    public void PlanHistoricalAnchor(XmlSourcePosition paragraph, XmlSourcePosition start, XmlSourcePosition? end)
+    public void PlanHistoricalAnchor(XmlSourcePosition paragraph, XmlSourcePosition start, XmlSourcePosition? end, string? writerHelper)
     {
         var source = sources[start];
         if (end is { } position && (!ends.TryGetValue(position, out var paired) || !ReferenceEquals(paired, source))) { return; }
-        Admit(256);
+        if (writerHelper is not null && (!end.HasValue || !IsWriterAnnotationName(source.Name.AsSpan()))) { return; }
+        Admit(256 + (writerHelper?.Length ?? 0) * 8L);
         source.HistoricalRange = end.HasValue;
+        source.WriterHelper = writerHelper;
         (historicalAnchors ??= []).Add(paragraph, source);
+    }
+
+    public static bool IsWriterHelperName(ReadOnlySpan<char> name)
+        => name.Length <= MaximumWriterHelperNameLength && name.EndsWith(WriterHelperSuffix, StringComparison.Ordinal)
+            && IsWriterAnnotationName(name[..^WriterHelperSuffix.Length]);
+
+    private static bool IsWriterAnnotationName(ReadOnlySpan<char> name)
+    {
+        const string prefix = "__Annotation__";
+        if (!name.StartsWith(prefix, StringComparison.Ordinal)) { return false; }
+        var numbers = name[prefix.Length..];
+        var separator = numbers.IndexOf('_');
+        return separator > 0 && separator < numbers.Length - 1
+            && numbers[..separator].IndexOfAnyExceptInRange('0', '9') < 0
+            && numbers[(separator + 1)..].IndexOfAnyExceptInRange('0', '9') < 0;
+    }
+
+    public void PrepareHistoricalAnchors(DocumentLinks links)
+    {
+        if (historicalAnchors is null) { return; }
+        var sourceNames = names.GetAlternateLookup<ReadOnlySpan<char>>();
+        foreach (var source in historicalAnchors.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (source.WriterHelper is not { } helper || links.HasWriterHelperUse(helper)) { continue; }
+            // Writer consumes these helpers on import. A name still bound to an
+            // annotation can change its start and has a different editing policy.
+            source.IgnoreWriterHelper = !sourceNames.TryGetValue(helper.AsSpan(0, helper.Length - WriterHelperSuffix.Length), out _);
+        }
     }
 
     private Source? HistoricalAnchor(XmlSourcePosition paragraph)
         // A start considered a point during discovery may later acquire an end outside the deletion.
         => historicalAnchors is not null && historicalAnchors.TryGetValue(paragraph, out var anchor)
-            && anchor.Range == anchor.HistoricalRange ? anchor : null;
+            && anchor.Range == anchor.HistoricalRange && (anchor.WriterHelper is null || anchor.IgnoreWriterHelper) ? anchor : null;
 
     public bool HasHistoricalAnchor(XmlSourcePosition paragraph) => HistoricalAnchor(paragraph) is not null;
 
     public bool IsHistoricalStart(XmlPart xml)
         => HistoricalAnchor(xml.ParagraphPosition)?.Position == xml.AnnotationPosition;
+
+    public bool IsStaleWriterHelper(XmlPart xml)
+        => HistoricalAnchor(xml.ParagraphPosition) is { IgnoreWriterHelper: true, WriterHelper: { } helper }
+            && xml.Reader.GetAttribute("name", OdfPackage.Text) == helper;
 
     public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart)
     {
@@ -169,14 +206,17 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, next); bytes = next; }
     public void Dispose() => memory.Dispose();
 
-    private sealed class Source(XmlSourcePosition position, int story, bool eligible)
+    private sealed class Source(XmlSourcePosition position, int story, bool eligible, string? name)
     {
         public XmlSourcePosition Position { get; } = position;
         public int Story { get; } = story;
+        public string? Name { get; } = name;
         public bool Eligible { get; set; } = eligible;
         public bool DuplicateName { get; set; }
         public bool Range { get; set; }
         public bool HistoricalRange { get; set; }
+        public string? WriterHelper { get; set; }
+        public bool IgnoreWriterHelper { get; set; }
         public CommentMetadata? Metadata { get; set; }
     }
 }

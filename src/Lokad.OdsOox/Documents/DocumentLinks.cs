@@ -28,6 +28,7 @@ internal sealed class DocumentLinks : IDisposable
     private readonly Dictionary<XmlSourcePosition, bool> deletedBookmarkParagraphs = [];
     private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
+    private HashSet<string>? writerHelperUses;
     private readonly Dictionary<string, NoteTarget> noteTargets = new(StringComparer.Ordinal);
     private readonly HashSet<string> noteUses = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> relationships = new(StringComparer.Ordinal);
@@ -73,7 +74,7 @@ internal sealed class DocumentLinks : IDisposable
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
     public async Task ReadBookmarksAsync(XmlPart xml, DocumentStory? pageStory, Action<XmlPart, bool, bool> observe, Action<XmlPart> observeNote,
-        DocumentComments comments, DocumentRevisions revisions, DocumentTableStyles? tables)
+        DocumentComments comments, DocumentRevisions revisions, DocumentTableStyles? tables, bool writer)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var story = pageStory is not null;
@@ -95,6 +96,7 @@ internal sealed class DocumentLinks : IDisposable
         var plainCommentDeletion = false;
         XmlSourcePosition? deletedAnnotation = null;
         XmlSourcePosition? deletedAnnotationEnd = null;
+        string? deletedAnnotationHelper = null;
         var deletedText = false;
         var textAfterDeletedAnnotation = false;
         var deletedRangeText = false;
@@ -129,12 +131,13 @@ internal sealed class DocumentLinks : IDisposable
                         deletedBookmarkParagraphs.Add(deletedParagraph, hasDeletedGetters);
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && plainCommentDeletion && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
-                    { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd); }
+                    { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, deletedAnnotationHelper); }
                     frames.RemoveAt(frames.Count - 1);
                 }
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
+                if (writer) { ObserveWriterHelperUse(xml); }
                 if (plainPage && pageStory is not null)
                 {
                     if (pageStory.Revisions is not { } history)
@@ -191,6 +194,7 @@ internal sealed class DocumentLinks : IDisposable
                         plainCommentDeletion = true;
                         deletedAnnotation = null;
                         deletedAnnotationEnd = null;
+                        deletedAnnotationHelper = null;
                         deletedText = false;
                         textAfterDeletedAnnotation = false;
                         deletedRangeText = false;
@@ -234,7 +238,7 @@ internal sealed class DocumentLinks : IDisposable
                 }
                 var bookmarkToken = IsBookmarkToken(xml);
                 // In one text-only fragment, admit one interior point or nonempty range.
-                if (parent == Grammar.DeletedParagraph && plainCommentDeletion && !xml.Is(OdfPackage.Text, "s"))
+                if (parent == Grammar.DeletedParagraph && plainCommentDeletion)
                 {
                     if (deletedText && deletedAnnotation is null && xml.Is(OdfPackage.Office, "annotation"))
                     { deletedAnnotation = xml.AnnotationPosition; }
@@ -243,7 +247,13 @@ internal sealed class DocumentLinks : IDisposable
                         deletedAnnotationEnd = xml.AnnotationPosition;
                         textAfterDeletedAnnotation = false;
                     }
-                    else { plainCommentDeletion = false; }
+                    else if (writer && deletedText && deletedAnnotation is null && deletedAnnotationHelper is null
+                        && xml.Is(OdfPackage.Text, "bookmark") && reader.IsEmptyElement
+                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "name")) is null
+                        && reader.GetAttribute("name", OdfPackage.Text) is { } helper && DocumentComments.IsWriterHelperName(helper))
+                    { deletedAnnotationHelper = helper; }
+                    else if (!xml.Is(OdfPackage.Text, "s") || deletedAnnotationHelper is not null && deletedAnnotation is null)
+                    { plainCommentDeletion = false; }
                 }
                 if (parent == Grammar.DeletedParagraph && !bookmarkToken && !xml.Is(OdfPackage.Text, "s"))
                 {
@@ -305,11 +315,17 @@ internal sealed class DocumentLinks : IDisposable
                         pageStoryFlow && kind is Grammar.Block or Grammar.Index or Grammar.List or Grammar.Item));
                 }
             }
-            else if (frames[^1].Kind == Grammar.DeletedParagraph && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            else if (frames[^1].Kind == Grammar.DeletedParagraph)
             {
-                deletedText = true;
-                textAfterDeletedAnnotation |= deletedAnnotation is not null;
-                deletedRangeText |= deletedAnnotation is not null && reader.NodeType == XmlNodeType.Text;
+                if (deletedAnnotationHelper is not null && deletedAnnotation is null
+                    && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                { plainCommentDeletion = false; }
+                if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                {
+                    deletedText = true;
+                    textAfterDeletedAnnotation |= deletedAnnotation is not null;
+                    deletedRangeText |= deletedAnnotation is not null && reader.NodeType == XmlNodeType.Text;
+                }
             }
         }
         if (pageStory?.Revisions is { } planned)
@@ -328,6 +344,53 @@ internal sealed class DocumentLinks : IDisposable
         for (var i = first; i < ordered.Count; i++)
         { if (!ordered[i].Closed) { context.Invalid("A bookmark range crosses its body/header/footer story boundary or has no end."); } }
     }
+
+    private void ObserveWriterHelperUse(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        // The shared story scan sees targets before and after the deleted declaration.
+        if (xml.Is(OdfPackage.Text, "bookmark-ref"))
+        {
+            Retain(reader.GetAttribute("ref-name", OdfPackage.Text).AsSpan());
+            return;
+        }
+        if (reader.LocalName != "a" || reader.NamespaceURI is not (OdfPackage.Text or OdtGraphicStyleReader.Draw)
+            || reader.GetAttribute("href", Xlink) is not { Length: > 1 and <= 3 * DocumentComments.MaximumWriterHelperNameLength + 1 } href
+            || href[0] != '#' || href[1] is not ('_' or '%')) { return; }
+        if (!href.Contains('%'))
+        {
+            Retain(href.AsSpan(1));
+            return;
+        }
+
+        // A helper name is ASCII. Leave general IRI parsing and diagnostics to the writer.
+        Span<char> decoded = stackalloc char[DocumentComments.MaximumWriterHelperNameLength];
+        var length = 0;
+        for (var index = 1; index < href.Length; index++)
+        {
+            var character = href[index];
+            if (character == '%')
+            {
+                if (index + 2 >= href.Length || !byte.TryParse(href.AsSpan(index + 1, 2),
+                    NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value)) { return; }
+                character = (char)value;
+                index += 2;
+            }
+            if (length == decoded.Length || !char.IsAscii(character)) { return; }
+            decoded[length++] = character;
+        }
+        Retain(decoded[..length]);
+
+        void Retain(ReadOnlySpan<char> name)
+        {
+            if (!DocumentComments.IsWriterHelperName(name)
+                || writerHelperUses is { } known && known.GetAlternateLookup<ReadOnlySpan<char>>().Contains(name)) { return; }
+            Admit(256 + name.Length * 8L);
+            (writerHelperUses ??= new(StringComparer.Ordinal)).Add(name.ToString());
+        }
+    }
+
+    public bool HasWriterHelperUse(string name) => writerHelperUses?.Contains(name) == true;
 
     private static bool IsOrdinaryPageDefinition(XmlPart xml, int depth) => depth switch
     {
