@@ -51,7 +51,7 @@ internal sealed partial class OpenFormula
         var expression = UnwrapNamedExpression(source, start, cancellation);
         if (expression.IsEmpty) { return default; }
         if (expression.Length is >= 3 and <= MaxFormulaLength && expression[0] == '[' && expression[^1] == ']')
-        { return (FixedLookupRange(expression[1..^1].ToString()), null, false); }
+        { return (FixedLookupRange(expression[1..^1].ToString(), out _), null, false); }
         var function = CallHead(expression, out var arguments);
         if (function.Length is >= 4 and <= 8 && function[0] is ('D' or 'd' or 'O' or 'o') && arguments.StartsWith('('))
         {
@@ -330,8 +330,9 @@ internal sealed partial class OpenFormula
         return (null, ReferenceProblem.Malformed);
     }
 
-    internal static LookupRangeDefinition FixedLookupRange(string source)
+    internal static LookupRangeDefinition FixedLookupRange(string source, out string? sheet)
     {
+        sheet = null;
         if (source.Length > MaxFormulaLength || ReferenceSeparator(source, out var split) != ReferenceProblem.None) { return default; }
         var first = ParseEndpoint(split < 0 ? source : source[..split]).Address;
         var last = split < 0 ? first : ParseEndpoint(source[(split + 1)..]).Address;
@@ -339,10 +340,10 @@ internal sealed partial class OpenFormula
             || b.Sheet is not null && !b.FixedSheet) { return default; }
         if (b.Sheet is not null && !string.Equals(a.Sheet, b.Sheet, StringComparison.OrdinalIgnoreCase))
         { return new(null, SpansWorksheets: true); }
-        return a.Shape == 0
-            ? new(new LookupRangeBounds(Math.Abs(a.Row - b.Row) + 1, Math.Abs(a.Column - b.Column) + 1,
-                Math.Min(a.Row, b.Row), Math.Min(a.Column, b.Column)), SpansWorksheets: false)
-            : default;
+        if (a.Shape != 0) { return default; }
+        sheet = a.Sheet;
+        return new(new LookupRangeBounds(Math.Abs(a.Row - b.Row) + 1, Math.Abs(a.Column - b.Column) + 1,
+            Math.Min(a.Row, b.Row), Math.Min(a.Column, b.Column)), SpansWorksheets: false);
     }
 
     internal readonly record struct LocalValidationOffset(int Row, int Column, bool FixedRow, bool FixedColumn)

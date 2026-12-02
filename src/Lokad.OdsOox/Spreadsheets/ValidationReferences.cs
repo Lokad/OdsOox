@@ -53,6 +53,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public ValidationListRange? ListRange { get; set; }
     public ValidationListRange? RectangularList { get; set; }
     public bool FixedRectangularList { get; set; }
+    public NamedValidationRectangle? FixedNamedRectangle { get; init; }
     public IReadOnlyList<ValidationListRange>? ProjectedListRanges { get; set; }
     public bool HasRelativeProjection { get; set; }
     public IReadOnlyList<string>? ProjectedPositions { get; set; }
@@ -147,7 +148,11 @@ internal sealed partial class SpreadsheetValidations
         var name = "_OdsOox.ValidationRange" + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
         Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0) + (listRange?.Sheet?.Length ?? 0));
         var reference = new ReferencedValidationSource(name, expression, baseSheet, scoped, kind, predicateAllowEmpty)
-        { PendingExpression = pending, ListRange = listRange, RectangularList = rectangularList, FixedRectangularList = fixedRectangularList };
+        {
+            PendingExpression = pending, ListRange = listRange, RectangularList = rectangularList, FixedRectangularList = fixedRectangularList,
+            FixedNamedRectangle = named && kind == ValidationFormulaKind.ListReference && identifier is not null
+                ? formulas.FixedValidationRectangle(identifier, baseSheet) : null
+        };
         references.Add(reference);
         if (basis is not null && pending is not null) { CompilePendingExpression(reference, pending, basis); }
         return reference;

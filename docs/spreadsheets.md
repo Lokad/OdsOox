@@ -1449,6 +1449,12 @@ to the worksheet row limit. In Calc, growth beyond 256 cells makes nonempty
 entries invalid. Blank entries follow the original rule. Insertions can change
 membership for other projected lists in Calc.
 
+An absolute workbook named range spanning several rows and columns, or an
+unshadowed one-hop alias to it, needs loss permission for native list membership.
+The same Excel spill and Calc reserve apply. The binding is omitted with a
+diagnostic when automatic calculation is disabled or the initial source exceeds
+256 cells. Each projected name stays live through range edits and alias rebinding.
+
 Computed lists support `OFFSET` when one dimension is fixed at one. `INDEX`,
 `IF` and `CHOOSE` can return a cell, vector or caller-relative rectangle.
 Selector names are scoped to the sheet carrying the rule. Relative inputs and
