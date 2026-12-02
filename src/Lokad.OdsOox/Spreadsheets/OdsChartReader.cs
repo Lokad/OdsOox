@@ -837,9 +837,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var style = BindStyle(StyleUse.Plot, "plot");
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
-                plainLegendPlot = (grouping == ChartGrouping.Standard || area && worksheetLinked) && !plotVertical
-                    && (!(bars || requiresAutomaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
-                if (line || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
+                var groupedLine = line && grouping != ChartGrouping.Standard;
+                var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine;
+                plainLegendPlot = (grouping == ChartGrouping.Standard
+                        || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
+                    && !plotVertical && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
+                if (line && !groupedLine || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)
                 {
                     if (doughnut) { holeSize = style.HoleSize; }
@@ -886,7 +889,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var rectangle = coordinateRegion ?? outer;
                 var manualPosition = !(layout.AutomaticPosition ?? (rectangle.X is null && rectangle.Y is null));
                 var manualSize = !(layout.AutomaticSize ?? (rectangle.Width is null && rectangle.Height is null));
-                if (requiresAutomaticLegendLayout && worksheetLinked)
+                if (automaticLegendLayout && worksheetLinked)
                 {
                     plainLegendPlot &= !manualPosition && !manualSize;
                     CompleteLegendPaint(plainLegendPlot);
@@ -906,7 +909,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (supportsLegendPaint && location is "bottom" or "end"
                     && name is not null && styles is not null
                     && styles.TryGetValue(name, out var candidate) && candidate.IsLegendPaintOnly
-                    && (line || candidate.Graphic is { Fill.Kind: "solid", Stroke.Kind: "solid" })
+                    && (line || PairedLegendPaint(candidate))
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position"), (Chart, "style-name")) is null
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position")) is { } diagnostic)
                 {
@@ -1082,7 +1085,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             if (legendPaint is not { } paint) { return; }
             legendPaint = null;
-            if (!plainPlot) { context.Unsupported(paint.Diagnostic); return; }
+            if (!plainPlot || line && grouping != ChartGrouping.Standard && !PairedLegendPaint(paint.Style))
+            { context.Unsupported(paint.Diagnostic); return; }
             var graphic = paint.Style.Graphic;
             if (graphic.Stroke.Kind == "solid")
             {
@@ -1098,6 +1102,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             legendFill = paint.Style.NativeFill ??= ReadFill(graphic.Fill);
             paint.Style.UsedBy |= StyleUse.Legend;
         }
+
+        static bool PairedLegendPaint(ChartStyle style) => style.Graphic is { Fill.Kind: "solid", Stroke.Kind: "solid" };
 
         bool ResolveSmoothing(CurveStyle curve)
         {

@@ -1493,6 +1493,8 @@ multi-ring offsets on the outer ring.
   only that paint and sets any absent fill or outline to `none`.
   Paired opaque fill and outline also survive at either position on worksheet-linked XY scatter,
   bubble and area charts with automatic plot layout, including stacked and percentage-stacked areas.
+  Stacked and percentage-stacked line charts use the same paired paint with automatic plot layout
+  and explicit zero handling for empty cells.
   Clustered columns and single-series clockwise chart-local pies and doughnuts also retain this
   paint. Chart-local tables require automatic plot layout for this legend paint.
 
