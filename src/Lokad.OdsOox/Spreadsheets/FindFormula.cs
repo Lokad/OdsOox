@@ -67,8 +67,19 @@ internal sealed partial class OpenFormula
 
         var start = arguments.Count == 2 ? 1 : arguments[2].Start == arguments[2].End ? 0
             : TrySortLiteral(arguments[2], out var literal) ? Math.Truncate(literal) : (double?)null;
-        if (start == 1 && FormulaStringLiteral(arguments[0]) is { Length: > 0 } && FormulaStringLiteral(arguments[1]) is not null)
-        { return NativeCall(call.Name, [Argument(arguments[0]), Argument(arguments[1])]); }
+        var direct = atEnd && call.Opening == 0 && frames.Count == 1
+            && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation();
+        var literalNeedle = FormulaStringLiteral(arguments[0]);
+        var literalText = FormulaStringLiteral(arguments[1]);
+        var supplementaryText = literalText is not null && literalText.Any(char.IsSurrogate);
+        if (start == 1 && literalNeedle is { Length: > 0 } && literalText is not null)
+        {
+            var subject = Argument(arguments[1]);
+            var native = NativeCall(call.Name, [Argument(arguments[0]), subject]);
+            if (!direct || !supplementaryText) { return native; }
+            var mapped = $"IF({NativeBaseSupportsWideValues},{native},{FindWithDefaultStart(subject, native)})";
+            return FitsCharacterPositionMapping(mapped, call) ? mapped : native;
+        }
 
         var scope = new LetScope(VariableBalanceBindingPrefix, true, NextCompactDistributionBinding);
         var inner = start is null ? GeneratedLetOperand(arguments[2]) : null;
@@ -105,24 +116,24 @@ internal sealed partial class OpenFormula
         var length = scope.Bind("size", $"LEN({text})");
         var legacySearch = position == "1" ? $"FIND({needle},{text})"
             : $"(FIND({needle},MID({text},{position},{length}))+{position}-1)";
-        var useUtf16Start = atEnd && call.Opening == 0 && frames.Count == 1
-            && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
-            && arguments.Count == 3 && position is not ("0" or "1")
-            && (needleReference is not null || FormulaStringLiteral(arguments[0]) is { Length: > 0 })
-            && (textReference is not null || FormulaStringLiteral(arguments[1]) is { } literalSubject
-                && literalSubject.Any(char.IsSurrogate))
+        var useCharacterPositions = direct && position != "0"
+            && (needleReference is not null || literalNeedle is { Length: > 0 })
+            && (textReference is not null || supplementaryText)
             && (start is not null || SingleCellReference(arguments[2]) is not null);
         string? utf16Expression = null;
-        if (useUtf16Start)
+        if (useCharacterPositions)
         {
-            var exceedsLength = ExceedsUtf16Length();
+            var defaultStart = position == "1";
+            var exceedsLength = defaultStart ? $"({position}>{length})" : ExceedsUtf16Length();
             // Keep the bound native call in a separate Calc branch so its
             // LET importer resolves the operands before the Excel selectors.
-            var native = WithOperandErrors($"FIND({needle},{text},{position})", exceedsLength);
-            var excel = WithOperandErrors(FindWithUtf16Start(needle, text, position, length), exceedsLength);
+            var native = WithOperandErrors(defaultStart ? legacySearch : $"FIND({needle},{text},{position})", exceedsLength);
+            var excel = WithOperandErrors(defaultStart ? FindWithDefaultStart(text, legacySearch)
+                : FindWithUtf16Start(needle, text, position, length), exceedsLength);
             utf16Expression = scope.Finish(call, $"IF({NativeBaseSupportsWideValues},{native},{excel})");
         }
-        var expression = utf16Expression is not null && utf16Expression.Length + call.PrefixLength <= MaxFormulaLength
+        var expression = utf16Expression is not null && (position == "1" ? FitsCharacterPositionMapping(utf16Expression, call)
+                : utf16Expression.Length + call.PrefixLength <= MaxFormulaLength)
             ? utf16Expression : scope.Finish(call, WithOperandErrors(legacySearch, $"({position}>{length})"));
         if (!pointwise && call.GeneratedLet is { } plan)
         { call.GeneratedLet = plan with { FindInputs = new(boundNeedle, boundText) }; }
@@ -196,13 +207,27 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private bool FitsCharacterPositionMapping(string expression, MappedCall call)
+        => expression.Length + call.PrefixLength <= MaxFormulaLength && FitsNesting(expression);
+
+    private static string FindWithDefaultStart(string text, string native)
+    {
+        var legacy = FindLegacyPosition(new LetScope("_xlpm.findDefault.", nested: true), text, native);
+        return DispatchUtf16Search(native, legacy, native);
+    }
+
+    private static string FindLegacyPosition(LetScope scope, string text, string native)
+    {
+        var found = scope.Bind("found", native);
+        var pairedPrefix = SupplementaryPairCount(text, $"{found}-1");
+        return scope.Finish($"IF({found}=1,1,{found}-{pairedPrefix})", logical: false, out _);
+    }
+
     private string FindWithUtf16Start(string needle, string text, string position, string length)
     {
         var utf16 = new LetScope(VariableBalanceBindingPrefix, nested: true, NextCompactDistributionBinding);
         var native = $"FIND({needle},{text},{position})";
-        var found = utf16.Bind("found", native);
-        var pairedPrefix = SupplementaryPairCount(text, $"{found}-1");
-        var legacy = utf16.Finish($"IF({found}=1,1,{found}-{pairedPrefix})", logical: false, out _);
+        var legacy = FindLegacyPosition(utf16, text, native);
 
         // Excel v2 starts at a character boundary. Count the character starts
         // strictly before the requested UTF-16 offset.

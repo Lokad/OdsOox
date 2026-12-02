@@ -1161,7 +1161,9 @@ Authored arrays apply these rules per position. `LEN`, `LEFT`, `RIGHT`, `MID`,
 supplementary characters once. Older Excel can count them twice.
 Standalone scalar `FIND` with direct cell or literal operands can preserve
 Calc's explicit UTF-16 start offset while returning a character position.
-The mapping also handles workbooks reopened without the compatibility flag.
+The result mapping also covers omitted starts and literal starts that truncate
+to one, including Excel workbooks reopened without the compatibility flag.
+Those result-only formulas use LET and SEQUENCE for the width-two calculation.
 
 | Lookup | Qualified arguments and limits |
 | --- | --- |

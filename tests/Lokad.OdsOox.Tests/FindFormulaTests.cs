@@ -29,21 +29,27 @@ public sealed class FindFormulaTests
     }
 
     [Theory]
-    [InlineData("FIND([.D1];[.E1];[.F1])", true)]
-    [InlineData("FIND(\"b\";\"😀b\";3)", true)]
-    [InlineData("FIND(\"b\";\"ab\";[.F1])", false)]
-    [InlineData("FIND([.D1];[.E1])", false)]
-    [InlineData("FIND([.D1];[.E1];1)", false)]
-    public async Task TranslatesUtf16StartsOnlyInTheQualifiedScalarShape(string formula, bool translates)
+    [InlineData("FIND([.D1];[.E1];[.F1])", true, true)]
+    [InlineData("FIND(\"b\";\"😀b\";3)", true, true)]
+    [InlineData("FIND(\"b\";\"ab\";[.F1])", false, false)]
+    [InlineData("FIND([.D1];[.E1])", true, false)]
+    [InlineData("FIND([.D1];[.E1];1)", true, false)]
+    [InlineData("FIND([.D1];[.E1];1.9)", true, false)]
+    [InlineData("FIND(\"b\";\"😀b\")", true, false)]
+    [InlineData("FIND(\"b\";\"ab\")", false, false)]
+    [InlineData("FIND([.D1];[.E1];)", false, false)]
+    [InlineData("IFERROR(FIND([.D1];[.E1]);-1)", false, false)]
+    public async Task TranslatesUtf16PositionsOnlyInTheQualifiedScalarShape(string formula, bool correctsResult, bool correctsStart)
     {
         using var input = Input(formula);
         await SpreadsheetCommentTests.Check(input, zip =>
         {
             var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
             var expression = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f")).Value;
-            Assert.Equal(translates, expression.Contains("LEN(_xlfn.UNICHAR(128512))=2", StringComparison.Ordinal));
-            Assert.Equal(translates, expression.Contains("_xlfn.SCAN(", StringComparison.Ordinal));
-            Assert.Equal(translates, expression.Contains("SUMPRODUCT(--(IFERROR(_xlfn.UNICODE(MID(", StringComparison.Ordinal));
+            Assert.Equal(correctsResult, expression.Contains("LEN(_xlfn.UNICHAR(128512))=2", StringComparison.Ordinal));
+            Assert.Equal(correctsStart, expression.Contains("_xlfn.SCAN(", StringComparison.Ordinal));
+            Assert.Equal(correctsResult, expression.Contains("SUMPRODUCT(--(IFERROR(_xlfn.UNICODE(MID(", StringComparison.Ordinal));
+            Assert.Equal(correctsResult && !correctsStart, expression.Contains("_xlpm.findDefault.found", StringComparison.Ordinal));
             Assert.Equal("42", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
         });
     }
