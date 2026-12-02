@@ -76,7 +76,9 @@ internal sealed partial class OpenFormula
         {
             var subject = Argument(arguments[1]);
             var native = NativeCall(call.Name, [Argument(arguments[0]), subject]);
-            if (!direct || !supplementaryText) { return native; }
+            // A literal match at the beginning is position 1 in both width modes.
+            if (!direct || !supplementaryText || literalText.StartsWith(literalNeedle, StringComparison.Ordinal))
+            { return native; }
             var mapped = $"IF({NativeBaseSupportsWideValues},{native},{FindWithDefaultStart(subject, native)})";
             return FitsCharacterPositionMapping(mapped, call) ? mapped : native;
         }
