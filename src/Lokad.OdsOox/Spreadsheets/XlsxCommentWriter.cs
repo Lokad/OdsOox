@@ -79,6 +79,13 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
             }
             await Attribute("fillcolor", fill).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("o", "insetmode", Office, "auto").ConfigureAwait(false);
+            if (note.FillOpacity is { } opacity)
+            {
+                await writer.WriteStartElementAsync("v", "fill", Vml).ConfigureAwait(false);
+                await Attribute("type", "solid").ConfigureAwait(false);
+                await Attribute("opacity", (opacity / 100000m).ToString("0.#####", CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             if (note.Shadow is { } shadow)
             {
                 await writer.WriteStartElementAsync("v", "shadow", Vml).ConfigureAwait(false);

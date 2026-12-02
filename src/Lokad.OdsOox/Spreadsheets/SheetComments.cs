@@ -6,6 +6,7 @@ internal sealed record SpreadsheetComment(string Author, string Text, IReadOnlyL
     public DrawingShadow? Shadow { get; init; }
     public bool StrokeDisabled { get; init; }
     public string? FillColor { get; init; }
+    public int? FillOpacity { get; init; }
 }
 internal readonly record struct CommentPlacement(int Column, int Row, int Author, SpreadsheetComment Comment);
 

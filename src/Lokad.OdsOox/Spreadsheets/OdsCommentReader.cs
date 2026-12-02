@@ -80,11 +80,16 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                 else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside an annotation paragraph."); }
             }
         }
+        var paint = graphic.Shape;
+        // Calc's VML export preserves these whole-percent 16.16 fixed points.
+        var solidFill = paint is { Fill: "solid", FillOpacity: null or 0 or 25000 or 50000 or 75000 or 100000 };
+        var fillColor = solidFill ? paint.FillColor : null;
         var retained = comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), visible, x, y, width, height, alignment ?? "Left")
         {
-            Shadow = graphic.Shape.Shadow.Resolve(context),
-            StrokeDisabled = graphic.Shape.Stroke == "none",
-            FillColor = graphic.Shape is { Fill: "solid", FillOpacity: null or 100000 } ? graphic.Shape.FillColor : null
+            Shadow = paint.Shadow.Resolve(context),
+            StrokeDisabled = paint.Stroke == "none",
+            FillColor = fillColor,
+            FillOpacity = fillColor is not null && paint.FillOpacity != 100000 ? paint.FillOpacity : null
         }, column, row, columns, rows);
         if (retained && graphic.FullyTransparentStroke != true
             && graphic.Shape is { Stroke: null or "solid", StrokeColor: not (null or "FF000000") })

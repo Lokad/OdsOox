@@ -108,6 +108,7 @@ public sealed class SpreadsheetCommentTests
                 {
                     CheckShape(e, "1", "#2aa876");
                     Assert.Empty(e.Elements(V + "shadow"));
+                    Assert.Empty(e.Elements(V + "fill"));
                 });
         });
 
@@ -126,9 +127,52 @@ public sealed class SpreadsheetCommentTests
         }
     }
 
+    [Fact]
+    public async Task StableSolidNoteOpacitiesRemainEditableRgbBackgrounds()
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var opaqueFractions = new[] { "0", "0.25", "0.5", "0.75" };
+        var styles = string.Concat(new[] { "0", "25", "50", "75" }.Select((opacity, i) => $"""
+            <style:style style:name="Fill{i}" style:family="graphic" style:parent-style-name="Base" {draw}>
+              <style:graphic-properties draw:opacity="{opacity}%"/>
+            </style:style>
+            """));
+        var cells = string.Concat(opaqueFractions.Select((_, i) => "<table:table-cell>"
+            + Note($"<text:p>Note {i}</text:p>", $"{draw} draw:style-name=\"Fill{i}\"")
+            + "</table:table-cell>"));
+        using var source = SpreadsheetStyleTests.Package($"""
+            <office:styles>
+              <style:style {draw} style:name="Base" style:family="graphic">
+                <style:graphic-properties draw:fill="solid" draw:fill-color="#9463c7" {SpreadsheetNoteShadowTests.Properties}/>
+              </style:style>
+            </office:styles>
+            """, "<office:automatic-styles>" + styles + "</office:automatic-styles>",
+            "<table:table table:name=\"Notes\"><table:table-column table:number-columns-repeated=\"4\"/><table:table-row>"
+            + cells + "</table:table-row></table:table>");
+        await Check(source, zip =>
+        {
+            var shapes = Shapes(zip).Descendants(V + "shape").ToArray();
+            Assert.Equal(opaqueFractions.Length, shapes.Length);
+            Assert.Equal(new[] { "A1", "B1", "C1", "D1" }, Notes(zip).Descendants(S + "comment").Select(e => (string?)e.Attribute("ref")));
+            Assert.Equal(new[] { "Note 0", "Note 1", "Note 2", "Note 3" }, Notes(zip).Descendants(S + "t").Select(e => e.Value));
+            for (var i = 0; i < shapes.Length; i++)
+            {
+                var shape = shapes[i];
+                Assert.Equal("#9463c7 [80]", (string?)shape.Attribute("fillcolor"));
+                Assert.Null(shape.Attribute("filled"));
+                var fill = Assert.Single(shape.Elements(V + "fill"));
+                Assert.Equal("solid", (string?)fill.Attribute("type"));
+                Assert.Equal(opaqueFractions[i], (string?)fill.Attribute("opacity"));
+                Assert.Equal("#204060", (string?)Assert.Single(shape.Elements(V + "shadow")).Attribute("color"));
+                Assert.Equal(i.ToString(System.Globalization.CultureInfo.InvariantCulture), shape.Descendants(X + "Column").Single().Value);
+            }
+        });
+    }
+
     [Theory]
     [InlineData("draw:fill=\"none\"")]
     [InlineData("draw:fill=\"solid\" draw:opacity=\"35%\"")]
+    [InlineData("draw:fill=\"solid\" draw:opacity=\"25.001%\"")]
     public async Task DisabledAndTranslucentNoteFillsStillUseDefaultBackground(string properties)
     {
         const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
