@@ -295,6 +295,73 @@ public sealed class DocumentCommentTests
     }
 
     [Theory]
+    [InlineData("independent")]
+    [InlineData("interleaved")]
+    [InlineData("referenced-second-helper")]
+    [InlineData("mismatched-second-helper")]
+    public async Task SeparateWriterDeletionsKeepOnlyIndependentlyBoundCrossingStarts(string variant)
+    {
+        const string firstName = "__Annotation__5_1524582931";
+        const string secondName = "__Annotation__8_1524582931";
+        var firstHelper = firstName + "____ Copy 1";
+        var secondHelper = (variant == "mismatched-second-helper" ? "__Annotation__1_1" : secondName) + "____ Copy 1";
+        var firstHistory = DocumentDeletionTests.Deletion("<text:p>RemovedA <text:bookmark text:name='" + firstHelper + "'/>FirstSpan EndA</text:p>");
+        var secondHistory = DocumentDeletionTests.Deletion("<text:p>RemovedB <text:bookmark text:name='" + secondHelper + "'/>SecondSpan EndB</text:p>")
+            .Replace("\"d\"", "\"other\"", StringComparison.Ordinal);
+        const string firstEnd = "<office:annotation-end office:name='" + firstName + "'/>";
+        var first = Annotation(firstName, "<dc:creator>First Reviewer</dc:creator>", "<text:p>first crossing</text:p>");
+        var second = Annotation(secondName, "<dc:creator>Second Reviewer</dc:creator>", "<text:p>second crossing</text:p>");
+        var interleaved = variant == "interleaved";
+        var body = "<text:tracked-changes>" + firstHistory + secondHistory + "</text:tracked-changes><text:p>Alpha | "
+            + "<text:change text:change-id='d'/>" + first + "<text:s/>| SurviveA" + (interleaved ? "" : firstEnd)
+            + ". Middle. Beta | <text:change text:change-id='other'/>" + second + "<text:s/>| SurviveB"
+            + (interleaved ? firstEnd : "") + "<office:annotation-end office:name='" + secondName + "'/>.</text:p>";
+        if (variant == "referenced-second-helper")
+        { body += "<text:p><text:bookmark-ref text:ref-name='" + secondHelper + "' text:reference-format='text'>cached</text:bookmark-ref></text:p>"; }
+        using var input = Source(body);
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var supported = variant == "independent";
+        await DocumentOutputAssertions.Inspect(await Convert(input, supported ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Equal(2, comments.Length);
+            CheckRange("first crossing", "First Reviewer", "RemovedA FirstSpan EndA", "FirstSpan EndA | SurviveA");
+            CheckRange("second crossing", "Second Reviewer", "RemovedB SecondSpan EndB", "SecondSpan EndB | SurviveB");
+            if (supported)
+            {
+                Assert.Equal(2, document.Descendants(W + "del").Count());
+                Assert.Empty(document.Descendants(W + "bookmarkStart"));
+            }
+
+            void CheckRange(string bodyText, string author, string historicalText, string fullSelection)
+            {
+                var comment = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == bodyText);
+                Assert.Equal(author, (string?)comment.Attribute(W + "author"));
+                var id = (string?)comment.Attribute(W + "id");
+                XElement Marker(string name) => Assert.Single(document.Descendants(W + name), e => (string?)e.Attribute(W + "id") == id);
+                var start = Marker("commentRangeStart");
+                var end = Marker("commentRangeEnd");
+                Assert.Empty(end.Ancestors(W + "del"));
+                Assert.Empty(Marker("commentReference").Ancestors(W + "del"));
+                if (!supported)
+                {
+                    Assert.Empty(start.Ancestors(W + "del"));
+                    return;
+                }
+                var history = Assert.Single(start.Ancestors(W + "del"));
+                Assert.Equal(historicalText, string.Concat(history.Descendants(W + "delText").Select(e => e.Value)));
+                Assert.Equal(fullSelection, string.Concat(document.Descendants().Where(
+                    e => (e.Name == W + "t" || e.Name == W + "delText") && XNode.CompareDocumentOrder(start, e) < 0
+                        && XNode.CompareDocumentOrder(e, end) < 0).Select(e => e.Value)));
+            }
+        });
+        if (supported) { Assert.Empty(sink.Diagnostics); }
+    }
+
+    [Theory]
     [InlineData("matched")]
     [InlineData("referenced-helper")]
     [InlineData("later-point-end")]

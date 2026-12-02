@@ -1370,7 +1370,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         && positions is [var deletedParagraph, ..] && links.CrossingHelpers(deletedParagraph) is { } helpers
                         // Comment bodies have separate paragraph positions in the same spool.
                         && (positions.Count == 1 || helpers.InteriorPoints.First.HasValue)
-                        ? Comments.StartCrossings(position, helpers) : null;
+                        ? Comments.StartCrossings(position, helpers, current.Position, CurrentRevisions, links) : null;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
                         plainHistoricalFragment, crossing)).ConfigureAwait(false);
                 }

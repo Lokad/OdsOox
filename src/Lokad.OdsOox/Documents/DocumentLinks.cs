@@ -107,6 +107,7 @@ internal sealed class DocumentLinks : IDisposable
         var textAfterDeletedAnnotation = false;
         var deletedRangeText = false;
         LiveCrossing? liveCrossing = null;
+        LiveCrossing? firstCrossing = null;
         var liveChangeMarks = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -134,9 +135,17 @@ internal sealed class DocumentLinks : IDisposable
                 {
                     if (reader.Depth == depth + 2 && frames[^1].Kind == Grammar.Paragraph)
                     {
-                        if (liveChangeMarks == 1 && liveCrossing is { Start: { } start, End: { } end } crossing)
-                        { comments.PlanCrossingStarts(crossing.Change, start, end, crossing.SecondStart, crossing.SecondEnd); }
-                        liveCrossing = null;
+                        if (liveCrossing is { Start: { } start, End: { } end } crossing)
+                        {
+                            if (liveChangeMarks == 1)
+                            { comments.PlanCrossingStarts(crossing.Change, start, end, crossing.SecondStart, crossing.SecondEnd, false); }
+                            else if (firstCrossing is { Start: { } priorStart, End: { } priorEnd } prior && crossing.SecondStart is null)
+                            {
+                                comments.PlanCrossingStarts(prior.Change, priorStart, priorEnd, null, null, true);
+                                comments.PlanCrossingStarts(crossing.Change, start, end, null, null, true);
+                            }
+                        }
+                        liveCrossing = firstCrossing = null;
                         liveChangeMarks = 0;
                     }
                     if (frames[^1].Section is { } region) { region.Closed = true; }
@@ -205,8 +214,10 @@ internal sealed class DocumentLinks : IDisposable
                 {
                     if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "change" or "change-start" or "change-end")
                     {
+                        firstCrossing = liveChangeMarks == 1 && liveCrossing is { End: not null, SecondStart: null, HasTrailingText: true }
+                            ? liveCrossing : null;
                         liveChangeMarks++;
-                        liveCrossing = liveChangeMarks == 1 && reader.LocalName == "change" && reader.IsEmptyElement
+                        liveCrossing = (liveChangeMarks == 1 || firstCrossing.HasValue) && reader.LocalName == "change" && reader.IsEmptyElement
                             ? new LiveCrossing(xml.Position) : null;
                     }
                     else if (liveCrossing is { End: null } crossing)
@@ -422,10 +433,14 @@ internal sealed class DocumentLinks : IDisposable
                     deletedRangeText |= deletedAnnotation is not null && reader.NodeType == XmlNodeType.Text;
                 }
             }
-            else if (liveCrossing is { End: null } crossing && frames[^1].Kind == Grammar.Paragraph && reader.Depth == depth + 3
+            else if (liveCrossing is { } crossing && frames[^1].Kind == Grammar.Paragraph && reader.Depth == depth + 3
                 && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
-                if (crossing.Start is null) { liveCrossing = null; }
+                if (crossing.End.HasValue)
+                {
+                    if (reader.NodeType == XmlNodeType.Text) { liveCrossing = crossing with { HasTrailingText = true }; }
+                }
+                else if (crossing.Start is null) { liveCrossing = null; }
                 else
                 {
                     liveCrossing = crossing with { HasText = crossing.HasText || reader.NodeType == XmlNodeType.Text, AdjacentStart = false };
@@ -457,6 +472,7 @@ internal sealed class DocumentLinks : IDisposable
         public XmlSourcePosition? SecondEnd { get; init; }
         public bool AdjacentStart { get; init; }
         public bool HasText { get; init; }
+        public bool HasTrailingText { get; init; }
     }
 
     private static string? ReadWriterHelper(XmlPart xml)

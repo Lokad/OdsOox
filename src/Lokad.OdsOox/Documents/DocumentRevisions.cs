@@ -798,6 +798,19 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         => deletionMarks.TryGetValue(anchor, out var deletion) ? Next(deletion) : FinalMark(paragraph);
 
     public bool OmittedDeletion(XmlSourcePosition position) => mixedDeletions.ContainsKey(position) || omittedTerminals.Contains(position);
+
+    public bool HasIndependentCrossingPair(XmlSourcePosition paragraph, DocumentComments comments, DocumentLinks links)
+    {
+        if (!deletionAnchors.TryGetValue(paragraph, out var anchors) || anchors.Count != 2) { return false; }
+        // Open both historical starts only after verifying the two independent source bindings.
+        foreach (var (position, name) in anchors)
+        {
+            if (OmittedDeletion(position) || !definitions.TryGetValue(name, out var source) || source.PointUses != 1
+                || source.Deletion is not { Count: 1, NumberedItem: null } body || body.Source.Positions.Paragraphs is not [var deleted]
+                || !comments.MatchesIndependentCrossing(position, links.CrossingHelpers(deleted))) { return false; }
+        }
+        return true;
+    }
     public TerminalDeletion? TerminalAt(XmlSourcePosition position) => terminalDeletions.GetValueOrDefault(position);
     public bool NeedsTerminalProperties(XmlSourcePosition position) => terminalBeforeMarks.ContainsKey(position);
 
