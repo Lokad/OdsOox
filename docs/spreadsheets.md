@@ -1050,139 +1050,135 @@ empty text as blank or reject nested `LET`.
 
 ### Criteria and lookup formulas
 
-Conditional aggregates take explicit ranges and literal numbers, logicals, numeric
-comparisons, empty strings or whole-cell text equality and inequality.
-Names and validation helpers need fixed sheets and axes. Single-cell
-arrays distinguish numeric, text, logical, blank and error matches.
+Conditional aggregates take explicit ranges with literal numbers, logicals,
+numeric comparisons, empty strings or whole-cell text equality or inequality.
+Names and validation helpers need fixed sheets and axes. Single-cell arrays
+distinguish numeric, text, logical, blank and error matches.
 
 | Functions | Range and result rules |
 | --- | --- |
-| `SUMIF`, `AVERAGEIF` | Size the value area from its top-left cell and the criteria range, clipped to the grid. Default to the criteria range. |
+| `SUMIF`, `AVERAGEIF` | Use the criteria range by default. Otherwise size the value area from its top-left cell and the criteria dimensions, clipped to the grid. |
 | `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS`, `COM.MICROSOFT.MAXIFS` | AND up to 127 pairs over ranges of equal shape. |
-| Conditional averages | Skip blanks, text and logicals. Propagate selected errors. No selected number gives `#DIV/0!`. Calc can count logicals. `LET` shares the match mask. |
-| `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. No selected number or logical gives zero. |
+| Conditional averages | Skip blanks, text and logicals and propagate selected errors. An empty numeric selection gives `#DIV/0!`. Calc can count logicals. `LET` shares the match mask. |
+| `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. Return zero when no number or logical matches. |
 
 Text criteria and lookup keys compare whole cells case-insensitively.
 
 | Source mode | Supported text criteria and keys |
 | --- | --- |
-| Default ODF regex | Escaped punctuation is literal; regex operators require loss permission |
+| Default ODF regex | Escaped punctuation is literal. Regex operators require loss permission. |
 | Literal | Punctuation is literal |
-| Wildcard | `*`, `?`, `~*`, `~?`, `~~`; active wildcards require **Microsoft 365** or equivalent `REGEXTEST` support |
+| Wildcard | `*`, `?`, `~*`, `~?`, `~~`. Active wildcards require **Microsoft 365** or equivalent `REGEXTEST` support. |
 
 Logicals become `TRUE`/`FALSE`. Numbers use editor text conversion. Other
 tilde escapes, locale-dependent coercion, dynamic criteria, ordered text
 and 3-D criteria ranges for these functions require loss permission.
 
-Database functions keep rectangular database and criteria ranges editable
-in literal and wildcard modes. Range operands accept fixed workbook and
-worksheet-local names, aliases, authored database range names and named
-expressions that return references. Use `OFFSET`, `IF`, `CHOOSE` and `INDEX`
-inline or in names. `IF` and `CHOOSE` select reference branches, and `IF`
-can also select `NA()`. `INDEX` takes scalar positions and can select among
-areas on one worksheet. Computed positions in named `CHOOSE` and `INDEX`
-can use cells on a very hidden worksheet. Caller-relative positions support
+Database and criteria rectangles stay editable in literal and wildcard modes.
+Range operands accept fixed workbook or worksheet-local names, aliases, authored
+database range names and named reference expressions. Use `OFFSET`, `IF`, `CHOOSE`
+and `INDEX` inline or in names. `IF` and `CHOOSE` select reference branches.
+`IF` can also select `NA()`. `INDEX` selects among areas on one worksheet using
+scalar positions. Named `CHOOSE` and `INDEX` can compute positions using cells
+on a very hidden worksheet. Caller-relative positions support
 `NORMDIST`, `NORMINV`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`, `LOGNORMDIST`,
 `LOGINV`, `EXPONDIST`, `WEIBULL`, `PHI`, `GAUSS`, `ERF`, `ERFC`, `STANDARDIZE`,
 `MOD`, `POWER`, `^`, `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP`,
-the corresponding producer aliases, and native scalar formulas. A scalar
-`IF` position supports all six comparisons between these computed numbers,
-cells or numeric literals. It also supports case-sensitive equality and
-inequality between cells. Use `AND`, `OR` and `NOT` with numeric
-predicates. `AND` and `OR` also accept direct cell references. `IFNA`
-handles `#N/A` in computed positions and predicates.
-Long named positions can use shorter caller-sheet addresses to fit the XLSX formula limit.
-Relative positions outside the grid return a reference error.
+corresponding producer aliases and native scalar formulas. Scalar `IF` positions
+support all six comparisons between these computed numbers, cells or numeric
+literals, plus case-sensitive equality or inequality between cells. `AND`, `OR`
+and `NOT` accept numeric predicates. `AND` and `OR` also accept direct cell
+references. `IFNA` handles `#N/A` in computed positions and predicates. Long
+named positions can use shorter caller-sheet addresses to fit the XLSX formula limit.
+Out-of-grid relative positions return reference errors.
 
-Select fields by number or header text. Criteria have headers and up to
-16,384 condition cells. Conditions in each row use AND. Populated rows use OR,
+Fields use numbers or header text. Criteria have headers and up to 16,384
+condition cells. AND applies within rows. OR applies across populated rows,
 including inserted rows. A header-only range or entirely empty condition area
 matches all records.
 
-Numeric reductions use numbers and logicals as 1/0. `DCOUNTA` counts nonblank
-cells, including empty formula results. `DCOUNT` and `DCOUNTA` count all
-matching records with an omitted field, a scalar index that rounds to zero, or
-a repeated database reference. Different names can resolve to the same database
-rectangle. Other multi-cell named fields give an argument error. Selected field
-errors propagate. An empty numeric selection returns `#DIV/0!` for `DAVERAGE`,
-variance and standard deviation. Sample variance and deviation require at least two
-values. Sums, products and extrema return zero for an empty numeric selection.
-Excel flushes subnormal results to zero. Recalculation uses current
-array functions. Naming a complex `OFFSET` range can keep a composed call within
-the XLSX formula-length limit.
-Regex criteria require loss permission. Calc can lose literal empty text and
-embedded line feeds on XLSX import, changing matches and nonblank counts.
+Numeric reductions use numbers and count logicals as 1/0. `DCOUNTA` counts
+nonblank cells, including empty formula results. `DCOUNT` and `DCOUNTA` count
+all matches when the field is omitted, its scalar index rounds to zero or it
+repeats the database rectangle, including under another name. Other multi-cell
+named fields give an argument error. Selected field errors propagate. Empty
+numeric selections give `#DIV/0!` for `DAVERAGE`,
+variance and standard deviation, and zero for sums, products and extrema.
+Sample variance and deviation need at least two values. Excel flushes
+subnormal results to zero. Recalculation uses current array functions. Naming
+a complex `OFFSET` range can keep a composed call within the XLSX formula-length limit.
+Regex criteria require loss permission. On XLSX import, Calc can lose literal
+empty text and embedded line feeds, changing matches and nonblank counts.
 
-`DGET` returns the field's value from exactly one matching record, including
-text, logicals and errors. No match or a selected physical blank returns
-`#VALUE!`. Multiple matches return `#NUM!`, even when some fields are blank.
-Defined expressions can also return the selected value.
+`DGET` returns the field from exactly one matching record, including text,
+logicals and errors. No match or a selected physical blank gives `#VALUE!`.
+Multiple matches give `#NUM!`, even with blank fields. Defined expressions
+can return this value.
 
-`SEARCH` takes scalar needle, text and optional start. Literal mode escapes
-live wildcards. Wildcard mode shares the criteria tokens. Regex mode accepts
+`SEARCH` takes scalar arguments for needle, text and optional start. Literal
+mode escapes live wildcards. Wildcard mode uses the criteria tokens. Regex accepts
 literals and whole `\Q…\E` quotations. Other regex requires loss permission.
-`FIND` searches literal text case-sensitively and counts character positions
-from one. Empty needles return `#VALUE!`. Logicals coerce to `1` or `0` in
-text arguments. Authored array results apply these rules at each position.
-`LEN`, `LEFT`, `RIGHT`, `MID`, `REPLACE`, `FIND` and `SEARCH` request Excel
-Compatibility Version 2 so supplementary characters count once. Older Excel
-can count them twice.
+`FIND` searches literal text case-sensitively with positions starting at one.
+Empty needles give `#VALUE!`. Text arguments coerce logicals to `1` or `0`.
+Authored arrays apply these rules per position. `LEN`, `LEFT`, `RIGHT`, `MID`,
+`REPLACE`, `FIND` and `SEARCH` request Excel Compatibility Version 2 to count
+supplementary characters once. Older Excel can count them twice.
 
 | Lookup | Qualified arguments and limits |
 | --- | --- |
-| `MATCH`, `VLOOKUP`, `HLOOKUP` | Exact mode with `0`, `FALSE()`, or an empty final slot over bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings support live scalar keys. Regex settings support authored patterns and choices among them. |
-| Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Numeric and logical scalar keys over bounded sorted numeric ranges. `MATCH` truncates literal modes toward zero. Mode `1` and omission use ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` accept `TRUE()`, nonzero numeric literals, or omission for ascending order. |
-| `LOOKUP` | Numeric and logical scalar keys over bounded ascending ranges. Square and tall tables search the first column. Wide tables search the first row. An omitted result uses the opposite edge. An empty third argument supplies a single zero. Explicit result vectors can extend within the sheet. |
-| Editable legacy lookup modes | Scalar mode cells, fixed single-cell names and scalar expressions with numeric or logical keys. Modes accept numeric text and Boolean spellings. `MATCH` truncates the mode toward zero. |
-| `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes. `LET` checks bounds and the editor coerces numeric text. Multi-cell indexes need loss permission. |
-| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes support forward, reverse and binary search. Wildcard and regular expression modes support forward and reverse search. Binary search needs sorted keys. |
+| `MATCH`, `VLOOKUP`, `HLOOKUP` | `0`, `FALSE()` or an empty final slot selects exact mode over bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings accept live scalar keys. |
+| Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Bounded sorted numeric ranges with numeric or logical scalar keys. `MATCH` truncates literal modes toward zero. Mode `1` or omission uses ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` accept `TRUE()`, nonzero numeric literals or omission for ascending order. |
+| `LOOKUP` | Numeric or logical scalar keys over bounded ascending ranges. Square or tall tables search the first column. Wide tables search the first row. An omitted result uses the opposite edge. An empty third argument supplies a single zero. Explicit result vectors can extend within the sheet. |
+| Editable legacy lookup modes | Scalar cells, fixed single-cell names and scalar expressions with numeric or logical keys. Modes accept numeric text and Boolean spellings. `MATCH` truncates toward zero. |
+| `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes, with `LET` bounds checks and editor coercion of numeric text. Multi-cell indexes require loss permission. |
+| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes search forward, in reverse or by binary search. Wildcard and regex modes search forward or in reverse. Binary search needs sorted keys. |
 
-Lookup tables, search vectors and return ranges accept bounded absolute range
-names. Worksheet names shadow workbook names. A sheet-qualified name resolves
-on that sheet. `VLOOKUP` and `HLOOKUP` use the table's current dimensions to
-check result indexes. `MATCH` needs a row or column after edits. Explicit named
-`LOOKUP` results use volatile `OFFSET` to follow changes to the range.
+Lookup tables, search vectors and return ranges accept bounded absolute
+range names. Sheet-local names shadow workbook names. A sheet qualifier
+resolves names on its sheet. `VLOOKUP` and `HLOOKUP` check result indexes
+against current table dimensions. `MATCH` needs a row or column after edits.
+Explicit named `LOOKUP` results follow range changes through volatile `OFFSET`.
 `XMATCH` and `XLOOKUP` accept fixed single-cell names for keys and fallbacks.
-A blank key cell searches for empty text. An omitted `XLOOKUP` key searches for blank cells.
+A blank key cell searches for empty text. An omitted `XLOOKUP` key searches
+for blank cells.
 
-Wildcard keys can change after conversion. Regular expression lookup needs an
-authored pattern or a choice among authored patterns. Patterns match whole
-nonblank cells. Excel needs Microsoft 365 regex functions for pattern matching.
-Multi-character Unicode case folds, such as `ß` to `ss`, can differ between
-editors. Arbitrary editable regex and unsupported ICU syntax require loss permission.
+Wildcard keys stay editable. Regex lookup needs an authored pattern or a choice
+among authored patterns, and matches whole nonblank cells. Excel needs Microsoft
+365 regex functions. Multi-character Unicode case folds, such as `ß` to `ss`,
+can differ between editors. Arbitrary editable regex and unsupported ICU syntax
+require loss permission.
 
-Numeric and logical keys share a match class. Literal and referenced text
-keys compare whole values in exact mode, including simple numeric and logical
-input strings. Format-dependent text and locale-specific casing can differ
-between editors. Linear nearest searches consider the key's match class and
-physical blanks. A later blank can take precedence over the nearest value.
-Binary searches skip blanks. Generated searches can scan the vector in binary
-mode. Text ordering follows the editor's collation.
-Calc 26.8 can miss a present key or return a value outside the nearest-match
-bound in a sorted horizontal binary search. In exact and nearest modes,
-computed keys use native editor behavior outside the mapped numeric reductions.
-For a key cell containing an error, `XLOOKUP` uses zero to decide whether to
-keep the key error or use the supplied fallback.
+Numeric and logical keys share a match class in legacy and modern lookups.
+Exact mode compares whole values for literal and referenced text keys, including
+simple numeric and logical input strings. Format-dependent text and locale-specific
+casing can differ between editors. Linear nearest searches consider the key’s
+match class and physical blanks. A later blank can take precedence over the
+nearest value. Binary searches skip blanks, and generated searches can scan
+the vector even in binary mode. Text order follows editor collation.
+In sorted horizontal binary searches, Calc 26.8 can miss a present key or return
+a value outside the nearest-match bound. Computed keys in exact and nearest
+modes use native editor behavior outside mapped numeric reductions. For an
+error in a key cell, `XLOOKUP` uses zero to decide between the key error and
+the supplied fallback.
 
-`XLOOKUP` can return a row or column inside an authored array. Its bounded return
-area must match the search vector along the lookup axis. A single search cell uses
-the vertical axis. Selected logicals become numbers in multi-value array results.
-Numeric reductions used as authored array keys can be evaluated more than once.
+`XLOOKUP` returns rows or columns inside authored arrays. The bounded return
+area must match the search vector along the lookup axis. A single search cell
+uses the vertical axis. Multi-value array results convert selected logicals
+to numbers. Numeric reductions used as authored array keys can run more than once.
 
-Legacy exact keys can use a fixed single-cell name. Numbers and logicals share a
-match class. Text keys search the input text of nonblank cells, including numbers
-and errors. `VLOOKUP` and `HLOOKUP` return selected logicals as numbers.
-Standalone results and conditional result branches display selected blanks as
-empty text in Excel. Direct type checks and arithmetic can distinguish a
-selected blank from a formula returning empty text.
-`SUM` returns `#VALUE!` when a direct `LOOKUP` argument returns text.
+Legacy exact keys accept fixed single-cell names. Text keys search the input
+text of nonblank cells, including numbers and errors. `VLOOKUP` and `HLOOKUP`
+return selected logicals as numbers. Excel displays selected blanks as empty
+text in standalone results and conditional result branches. Direct type checks
+and arithmetic can distinguish these blanks from formula-produced empty text.
+`SUM` gives `#VALUE!` when a direct `LOOKUP` argument returns text.
 
-Sorted text keys in `LOOKUP`, `MATCH`, `VLOOKUP`, and `HLOOKUP` depend on Calc's
-application locale and require loss permission. Sorted numeric keys can use
+Sorted text keys in `LOOKUP`, `MATCH`, `VLOOKUP` and `HLOOKUP` depend on Calc’s
+application locale and require loss permission. Sorted numeric keys accept
 expressions such as `N(A1)`. Whole axes, 3-D areas, named lookup definitions,
 editable regex keys and unqualified literal criteria require loss permission.
-Calc and OpenFormula disagree when `LOOKUP` extends a single-cell result or
-crosses the sheet edge. These extensions require loss permission.
+`LOOKUP` extensions of single-cell results or across a sheet edge also require
+loss permission because Calc and OpenFormula disagree.
 
 ### Defined names and saved results
 
