@@ -104,6 +104,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private DocumentNote? noteBody;
     private bool commentBody;
     private bool textBoxStory;
+    private int? namedLineTextBoxParagraphDepth;
     private LinkedTextFrames? linkedFrames;
     private TextFrameBindings? frameBindings;
     private bool noteMarkerPending;
@@ -791,16 +792,19 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
-        var ordinaryParagraph = !contextual && inherited == WordStyleFormat.Empty && xml.Is(OdfPackage.Text, "p")
+        var ordinaryParagraph = !contextual && xml.Is(OdfPackage.Text, "p")
             && list is null && noteBody is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
             && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;
-        var ordinaryBody = ordinaryParagraph && plannedLayout && xml.Reader.Depth == 3;
-        var ordinaryCell = ordinaryParagraph && cellLayout.SupportsNamedIndents && cellDepth == 1 && xml.Reader.Depth == 6
+        var ordinaryStory = ordinaryParagraph && inherited == WordStyleFormat.Empty;
+        var ordinaryBody = ordinaryStory && plannedLayout && xml.Reader.Depth == 3;
+        var ordinaryCell = ordinaryStory && cellLayout.SupportsNamedIndents && cellDepth == 1 && xml.Reader.Depth == 6
             && !stylesDocument && !textBoxStory && deletionBody is null;
         // A direct copy of the named style's geometry can block later style edits.
-        var inheritsNamedLine = ordinaryBody && format.Paragraph.LineSpacing is { } namedLine
+        var ordinaryTextBox = ordinaryParagraph && cellDepth == 0 && xml.Reader.Depth == namedLineTextBoxParagraphDepth;
+        var inheritsNamedLine = (ordinaryBody || ordinaryTextBox) && format.Paragraph.LineSpacing is { } namedLine
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
-                || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine);
+                    && (ordinaryBody || namedLine.Rule == WordLineSpacingRule.Exact)
+                || ordinaryBody && definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine);
         var usesStyleIndents = definition is { UseStyleIndents: true }
             && (ordinaryBody || ordinaryCell
                 && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins))
@@ -1858,7 +1862,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     [Flags]
     private enum PageCaptureNeeds { None = 0, PageBounds = 1, FlowConstraint = 2, CharacterOrigin = 4, TableAnchor = 8, OffPageOverride = 16 }
 
-    private async Task<TextBoxBlocks> WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle, FrameRelativePictures? pictures)
+    private async Task<TextBoxBlocks> WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle,
+        FrameRelativePictures? pictures, bool inheritsNamedLine)
     {
         var previousLists = lists;
         var previousHeadings = headings;
@@ -1870,6 +1875,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         try
         {
             textBoxStory = true;
+            namedLineTextBoxParagraphDepth = inheritsNamedLine ? xml.Reader.Depth + 1 : null;
             textBoxBlockCount = 0;
             textBoxHasTable = false;
             textBoxHasLineBreak = false;
@@ -1887,6 +1893,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally
         {
             textBoxStory = false;
+            namedLineTextBoxParagraphDepth = null;
             lists = previousLists;
             headings = previousHeadings;
             inherited = previousInherited;

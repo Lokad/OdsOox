@@ -11,8 +11,8 @@ internal static class OdtTextBoxReader
 {
     public static async Task<TextBoxContent?> ReadAsync(XmlPart xml, GraphicFormat format, int? width, int? height,
         TextBoxWidth widthPolicy, bool grouped, bool inline, WordTextBoxLink? link, bool repeated,
-        bool canPlacePictures, FramePictureAnchor? detachedAnchor,
-        Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, Task<TextBoxBlocks>> writeStory,
+        bool canPlacePictures, bool ordinaryParagraphFrame, FramePictureAnchor? detachedAnchor,
+        Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, bool, Task<TextBoxBlocks>> writeStory,
         Action<long> admit, ConversionContext context)
     {
         const string Fo = OdtStyleReader.Fo;
@@ -21,6 +21,11 @@ internal static class OdtTextBoxReader
         const int DefaultHorizontalInset = 91440;
         const int DefaultVerticalInset = 45720;
         var reader = xml.Reader;
+        var chainNext = reader.GetAttribute("chain-next-name", Draw);
+        var unlinked = link is null && !repeated && chainNext is null;
+        var inheritsNamedLine = ordinaryParagraphFrame && unlinked && width is > 0 && height is > 0
+            && reader.GetAttribute("min-height", Fo) is null && reader.GetAttribute("max-height", Fo) is null
+            && reader.GetAttribute("min-width", Fo) is null && reader.GetAttribute("max-width", Fo) is null;
         if (format.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a text frame has no qualified native mapping and is omitted."); }
         var minHeight = Length("min-height");
         var maxHeight = Length("max-height");
@@ -82,7 +87,7 @@ internal static class OdtTextBoxReader
         if (format.ImageOpacity is not (null or 100000) || format.FlipHorizontal == true || format.FlipVertical == true)
         { xml.Unsupported("Image opacity or mirrors on a text frame have no qualified mapping and are omitted."); }
         var radius = reader.GetAttribute("corner-radius", Draw) is { } rawRadius ? OdfDrawingLength.Read(rawRadius, false, context) : null;
-        if (link is null && !repeated && reader.GetAttribute("chain-next-name", Draw) is not null)
+        if (link is null && !repeated && chainNext is not null)
         { xml.Unsupported("This text frame chain has no qualified native binding; frame stories are retained independently."); }
         xml.CheckAttributes((Fo, "min-height"), (Fo, "max-height"), (Fo, "min-width"), (Fo, "max-width"),
             (Draw, "corner-radius"), (Draw, "chain-next-name"));
@@ -100,8 +105,7 @@ internal static class OdtTextBoxReader
             "An editable text frame story exceeds managed buffer capacity.");
         admit(32768);
         if (canPlacePictures && !grouped && !inline && !variableWidth && sizing == WordTextBoxSizing.Fixed
-            && initialHeight > 0 && format.Wrap == "run-through" && link is null && !repeated
-            && reader.GetAttribute("chain-next-name", Draw) is null)
+            && initialHeight > 0 && format.Wrap == "run-through" && unlinked)
         {
             var known = format.PaddingKnown;
             var shape = format.Shape;
@@ -121,7 +125,7 @@ internal static class OdtTextBoxReader
             });
             try
             {
-                var blocks = await writeStory(xml, writer, format.LabelStyle, pictures).ConfigureAwait(false);
+                var blocks = await writeStory(xml, writer, format.LabelStyle, pictures, inheritsNamedLine).ConfigureAwait(false);
                 if (fitWidth)
                 {
                     var expand = widthPolicy.ExpandForMultipleParagraphs && blocks.Multiple;

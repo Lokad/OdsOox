@@ -407,6 +407,72 @@ public sealed class LineHeightTests
     }
 
     [Fact]
+    public async Task FixedParagraphFrameKeepsDirectlyNamedFixedLineHeightInherited()
+    {
+        const string body = """
+            <text:p text:style-name="Fixed">body</text:p>
+            <text:p><draw:frame draw:style-name="Floating" text:anchor-type="paragraph"
+                svg:x="5mm" svg:y="15mm" svg:width="58mm" svg:height="42mm">
+              <draw:text-box><text:p text:style-name="Fixed">fixed frame</text:p></draw:text-box>
+            </draw:frame></text:p>
+            <text:p><draw:frame draw:style-name="Floating" text:anchor-type="paragraph"
+                svg:x="5mm" svg:y="63mm" svg:width="58mm" svg:height="42mm">
+              <draw:text-box><text:p text:style-name="Local">local height</text:p></draw:text-box>
+            </draw:frame></text:p>
+            <text:p><draw:frame draw:style-name="Floating" text:anchor-type="paragraph"
+                svg:x="5mm" svg:y="111mm" svg:width="58mm">
+              <draw:text-box fo:min-height="0mm"><text:p text:style-name="Fixed">content height</text:p></draw:text-box>
+            </draw:frame></text:p>
+            <text:p><draw:frame text:anchor-type="as-char" svg:width="58mm" svg:height="42mm">
+              <draw:text-box><text:p text:style-name="Fixed">inline frame</text:p></draw:text-box>
+            </draw:frame></text:p>
+            """;
+        const string automatic = """
+            <style:style style:name="Floating" style:family="graphic">
+              <style:graphic-properties style:wrap="run-through" style:run-through="foreground"
+                  style:horizontal-pos="from-left" style:horizontal-rel="paragraph"
+                  style:vertical-pos="from-top" style:vertical-rel="paragraph"/>
+            </style:style>
+            <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:line-height="20pt"/>
+            </style:style>
+            """;
+        const string named = """
+            <office:styles>
+              <style:default-style style:family="graphic">
+                <style:graphic-properties fo:wrap-option="wrap"/>
+                <style:paragraph-properties fo:line-height="100%"/>
+              </style:default-style>
+              <style:style style:name="Fixed" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="24pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        using var source = TextDocumentConversionTests.Package(body, automatic, named);
+        var target = await TextDocumentConversionTests.ConvertBytes(source);
+        await Inspect(target, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(target));
+        var styles = Read(zip, "word/styles.xml");
+        var style = FindStyle(styles, "Fixed");
+        var id = (string?)style.Attribute(W + "styleId");
+        var document = Read(zip, "word/document.xml");
+        var bodyParagraph = Assert.Single(document.Descendants(W + "body").Elements(W + "p"),
+            p => TextDocumentConversionTests.Text(p) == "body");
+        Assert.Equal(id, (string?)bodyParagraph.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        Assert.Null(bodyParagraph.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line"));
+
+        var frames = document.Descendants(W + "txbxContent").Elements(W + "p").ToArray();
+        Assert.Equal(4, frames.Length);
+        Assert.Equal(id, (string?)frames[0].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        foreach (var (paragraph, expected) in frames.Zip(new string?[] { null, "400", "480", "480" }))
+        {
+            var spacing = paragraph.Element(W + "pPr")?.Element(W + "spacing");
+            Assert.Equal(expected, (string?)spacing?.Attribute(W + "line"));
+            Assert.Equal(expected is null ? null : "exact", (string?)spacing?.Attribute(W + "lineRule"));
+        }
+    }
+
+    [Fact]
     public async Task StoryCellNoteAndListParagraphsUseTheSameMinimumHeight()
     {
         using var input = TextDocumentConversionTests.Package("<table:table><table:table-column/><table:table-row><table:table-cell><text:p text:style-name=\"P\">cell<text:note text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name=\"P\">note</text:p></text:note-body></text:note></text:p></table:table-cell></table:table-row></table:table><text:list><text:list-item><text:p text:style-name=\"P\">list</text:p></text:list-item></text:list>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties style:line-height-at-least=\"24pt\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"Layout\"><style:page-layout-properties fo:page-width=\"8.5in\" fo:page-height=\"11in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Page\" style:page-layout-name=\"Layout\"><style:header><text:p text:style-name=\"P\">header</text:p></style:header></style:master-page></office:master-styles>");

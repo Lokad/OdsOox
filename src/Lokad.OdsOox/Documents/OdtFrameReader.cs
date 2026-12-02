@@ -5,7 +5,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, bool insideTextBox,
-    Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
+    Func<XmlPart, XmlWriter, WordStyleFormat, FrameRelativePictures?, bool, Task<TextBoxBlocks>>? writeTextBox, TextBoxWidth boxWidth,
     bool canPlaceTextBoxPictures, FrameRelativePictures? frameRelativePictures,
     TextFrameBindings? bindings, bool suppressIdentities, bool checkFloatingPictureClipping, bool noClippingWithWrapPolygon,
     IMemoryBudget budget, ConversionContext context)
@@ -157,8 +157,13 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                             { xml.Unsupported("A repeated linked text frame retains its chain binding only on the first expanded copy."); }
                             var detachedAnchor = canPlaceTextBoxPictures
                                 ? OdtDrawingLayout.DetachedPictureAnchor(anchor, format, paragraph, left, top) : null;
+                            var ordinaryParagraphFrame = !grouped && !suppressIdentities && depth == 4 && transformText is null
+                                && detachedAnchor is { Horizontal: "column", Vertical: "paragraph" }
+                                && format is { Anchor: null or "paragraph", HorizontalRelative: "paragraph",
+                                    VerticalRelative: "paragraph", Wrap: "run-through", Behind: not true };
                             textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, boxWidth, grouped, anchor == "as-char",
-                                repeated ? null : binding, repeated, canPlaceTextBoxPictures, detachedAnchor, writeTextBox, Admit, context).ConfigureAwait(false);
+                                repeated ? null : binding, repeated, canPlaceTextBoxPictures, ordinaryParagraphFrame,
+                                detachedAnchor, writeTextBox, Admit, context).ConfigureAwait(false);
                             if (textBox?.Shape.Label is { } buffer)
                             { owned = checked(owned + buffer.Capacity + (textBox.Pictures?.Bytes ?? 0)); }
                         }

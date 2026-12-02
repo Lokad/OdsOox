@@ -362,10 +362,11 @@ height and extra leading. Eligible ordinary body paragraphs inherit fixed height
 automatic child. Fixed height also stays inherited when the automatic child declares only top and
 bottom margins, optionally with `style:contextual-spacing="false"`. Explicit line-height overrides
 stay direct in the converted file. Word can drop an override on save when its height equals the
-parent’s. Proportions round to 1/240 of a line and lengths to twips. Nonpositive or unrepresentable
-heights fail with `FormatLimit`. Exact zero length in standalone `style:line-spacing` resets to
-normal. Loss permission covers other extra
-leading, nonzero pixel lengths, font-independent spacing and concurrent minimum and extra leading.
+parent’s. Fixed-size run-through frames with explicit paragraph-relative offsets also retain a
+directly applied named style’s fixed line height. Proportions round to 1/240 of a line and lengths
+to twips. Nonpositive or unrepresentable heights fail with `FormatLimit`. Exact zero length in
+standalone `style:line-spacing` resets to normal. Loss permission covers other extra leading,
+nonzero pixel lengths, font-independent spacing and concurrent minimum and extra leading.
 Writer can clamp percentages below 50%.
 
 Word measures blank paragraphs and final empty lines with paragraph marks. Font-dependent spacing
