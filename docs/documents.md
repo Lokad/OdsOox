@@ -163,9 +163,11 @@ Explicit resets and local automatic margins override the parent. Other paragraph
 and character properties retain resolved values.
 
 Word text style names must be nonempty, fit within 253 UTF-16 units, and omit
-surrounding whitespace, tabs, carriage returns and ASCII commas. Lossy conversion
-uses a distinct compatible name and keeps the style bindings. Generated style
-labels fit the same limits. Table captions retain their authored names.
+surrounding whitespace, tabs, carriage returns and ASCII commas. Invalid names and
+exact duplicate display names on named paragraph styles require loss permission.
+Lossy repair gives affected styles distinct names and keeps their bindings. For a
+duplicate name, a matching source key or the first declaration keeps the name.
+Generated labels fit the same limits. Table captions retain their authored names.
 
 Declared faces and direct script-specific names retain roman, swiss, modern, script,
 decorative and fixed/variable pitch hints. Direct hints need a name on the same

@@ -88,6 +88,80 @@ public sealed class DocumentStyleNameTests
         });
     }
 
+    [Theory]
+    [InlineData(false, "S0", "S1")]
+    [InlineData(true, "S1", "S0")]
+    public async Task DuplicateParagraphNamesKeepTheCanonicalKeyAndDistinctBindings(bool aliasFirst, string canonicalId, string aliasId)
+    {
+        const string caption = """
+            <style:style style:name="Caption" style:family="paragraph">
+              <style:paragraph-properties fo:line-height="24pt" fo:margin-top="6pt"/>
+            </style:style>
+            """;
+        const string alias = """
+            <style:style style:name="Alias" style:display-name="Caption" style:family="paragraph" style:next-style-name="Caption">
+              <style:paragraph-properties fo:line-height="30pt"/>
+            </style:style>
+            """;
+        const string automatic = """
+            <style:style style:name="Margin" style:family="paragraph" style:parent-style-name="Caption">
+              <style:paragraph-properties fo:margin-top="8pt"/>
+            </style:style>
+            """;
+        using var input = Package("""
+            <text:p text:style-name="Caption">caption</text:p>
+            <text:p text:style-name="Margin">with top margin</text:p>
+            <text:p text:style-name="Alias">colliding alias</text:p>
+            """, automatic, "<office:styles>" + (aliasFirst ? alias + caption : caption + alias) + "</office:styles>");
+        var (bytes, sink) = await ConvertWithRenamedStyles(input, 1);
+        Assert.Equal("styles.xml", Assert.Single(sink.Diagnostics).Part);
+        await TextDocumentHeadingTests.Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var styles = StylesById(zip);
+            Assert.Equal("Caption", Value(styles[canonicalId], "name"));
+            Assert.Equal("Caption (" + aliasId + ")", Value(styles[aliasId], "name"));
+            Assert.Equal("Margin", Value(styles["S2"], "name"));
+            Assert.Equal(canonicalId, Value(styles["S2"], "basedOn"));
+            Assert.Equal(canonicalId, Value(styles[aliasId], "next"));
+            Assert.Equal("120", Spacing(canonicalId, "before"));
+            Assert.Equal("480", Spacing(canonicalId, "line"));
+            Assert.Equal("exact", Spacing(canonicalId, "lineRule"));
+            Assert.Equal("600", Spacing(aliasId, "line"));
+            Assert.Equal("160", Spacing("S2", "before"));
+            Assert.Null(Spacing("S2", "line"));
+            var document = Read(zip, "word/document.xml");
+            Assert.Equal([canonicalId, "S2", aliasId], document.Descendants(W + "pStyle").Select(p => (string?)p.Attribute(W + "val")));
+            Assert.Equal(["caption", "with top margin", "colliding alias"], document.Descendants(W + "p").Select(Text));
+
+            string? Spacing(string id, string attribute) => (string?)styles[id].Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + attribute);
+        });
+    }
+
+    [Fact]
+    public async Task RepeatedAliasesKeepTheFirstNameAndRespectOtherOccupiedNames()
+    {
+        using var input = Package("<text:p text:style-name=\"Third\">third</text:p>",
+            """<style:style style:name="Automatic" style:family="paragraph" style:display-name="Shared (S1)"/>""",
+            """
+            <office:styles>
+              <style:style style:name="First" style:family="paragraph" style:display-name="Shared"/>
+              <style:style style:name="Second" style:family="paragraph" style:display-name="Shared"/>
+              <style:style style:name="Third" style:family="paragraph" style:display-name="Shared"/>
+              <style:style style:name="Character" style:family="text" style:display-name="Shared"/>
+            </office:styles>
+            """);
+        var (bytes, _) = await ConvertWithRenamedStyles(input, 1);
+        await TextDocumentHeadingTests.Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var styles = StylesById(zip);
+            Assert.Equal(["Shared", "Shared (S1-1)", "Shared (S2)", "Shared", "Shared (S1)"],
+                Enumerable.Range(0, 5).Select(index => Value(styles["S" + index], "name")));
+            Assert.Equal("S2", (string?)Assert.Single(Read(zip, "word/document.xml").Descendants(W + "pStyle")).Attribute(W + "val"));
+        });
+    }
+
     private static string Style(string display) => $"<office:styles><style:style style:name=\"Named\" style:family=\"paragraph\" style:display-name=\"{display}\">"
         + "<style:paragraph-properties style:contextual-spacing=\"true\"/></style:style></office:styles>";
 

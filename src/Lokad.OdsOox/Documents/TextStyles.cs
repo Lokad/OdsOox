@@ -394,6 +394,7 @@ internal sealed class TextStyles : IDisposable
     }
     private long retained;
     private Dictionary<string, string>? repairedWordNames;
+    private bool hasNamedParagraphDisplayAliases;
     private bool? declaredRelativeTabs;
     private bool hasTabOrigin;
     public bool RelativeTabs { get; private set; } = true;
@@ -468,6 +469,8 @@ internal sealed class TextStyles : IDisposable
         bool authorsOnlyTopMargin)
     {
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
+        hasNamedParagraphDisplayAliases |= !isDefault && key.Paragraph && key.Scope == TextStyleScope.Named
+            && displayName is not null && displayName != key.Name;
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
         AutomaticHyphenation |= patch.Paragraph.Hyphenation.Enabled == true;
@@ -537,7 +540,26 @@ internal sealed class TextStyles : IDisposable
 
     public void PrepareWordNames(IMemoryBudget budget)
     {
-        if (!Definitions.Any(value => !WordStyleNames.Fits(value.DisplayName)
+        using var displayMemory = hasNamedParagraphDisplayAliases ? context.Reserve(budget, 0) : null;
+        var hasCollisions = false;
+        Dictionary<string, (TextStyleDefinition Primary, bool Reported)>? displayOwners = null;
+        if (displayMemory is not null)
+        {
+            foreach (var value in Definitions)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var name = value.DisplayName;
+                if (!IsNamedParagraph(value) || name == value.Key.Name || !WordStyleNames.Fits(name)) { continue; }
+                if (displayOwners?.ContainsKey(name) == true) { hasCollisions = true; continue; }
+
+                // An unchanged key already owns this display name, even if it is declared later.
+                var primary = LookupNamed(true, name) is { } exact && exact.DisplayName == name ? exact : value;
+                hasCollisions |= primary != value;
+                context.Grow(displayMemory, 256L * ((displayOwners?.Count ?? 0L) + 1));
+                (displayOwners ??= new(StringComparer.Ordinal)).Add(name, (primary, false));
+            }
+        }
+        if (!hasCollisions && !Definitions.Any(value => !WordStyleNames.Fits(value.DisplayName)
             || HasAsianFormatting && !FitsVariant(value.DisplayName, WordStyleNames.AsianSuffix)
             || HasContextualVariant(value) && !FitsVariant(value.DisplayName, WordStyleNames.ContextualSuffix))) { return; }
 
@@ -568,12 +590,25 @@ internal sealed class TextStyles : IDisposable
                     context.Unsupported("Word cannot preserve the declared text style name. Lossy conversion uses a distinct native name and keeps the style bindings.");
                     RetainName(value.Id, names.Replacement(value.DisplayName, value.Id, "", value.Key.Name));
                 }
+                else if (hasCollisions && IsNamedParagraph(value)
+                    && displayOwners?.TryGetValue(value.DisplayName, out var owner) == true && owner.Primary != value)
+                {
+                    if (!owner.Reported)
+                    {
+                        context.Part = value.Part;
+                        context.Unsupported("Named paragraph styles share a declared text style name. Lossy conversion uses distinct native names and keeps the style bindings.");
+                        displayOwners[value.DisplayName] = (owner.Primary, true);
+                    }
+                    renamed = true;
+                    RetainName(value.Id, names.Replacement(value.DisplayName, value.Id, "", value.Key.Name));
+                }
                 if (HasAsianFormatting) { PrepareVariant(value, renamed, DocxWriter.AsianStyleId(value.Id), WordStyleNames.AsianSuffix); }
                 if (HasContextualVariant(value)) { PrepareVariant(value, renamed, DocxWriter.ContextualStyleId(value.Id), WordStyleNames.ContextualSuffix); }
             }
         }
         finally { context.Part = part; }
 
+        static bool IsNamedParagraph(TextStyleDefinition value) => value.Key.Paragraph && value.Key.Scope == TextStyleScope.Named;
         static bool FitsVariant(string name, string suffix) => name.Length <= WordStyleNames.MaximumLength - suffix.Length;
 
         void PrepareVariant(TextStyleDefinition value, bool renamed, string id, string suffix)
