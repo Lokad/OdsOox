@@ -1348,77 +1348,74 @@ default fill. Blur is unsupported. Calc can ignore VML shadows.
 
 ### Charts
 
-Inline and manifest-declared charts remain editable. Values and series names bind to any authored
-worksheet. Plots can exclude hidden cells, which they include by default. Worksheet errors stay in
-their cells. Manifest-declared clustered column charts and single-series clockwise pies and
-doughnuts with an explicit chart-local source keep a complete plain table of string categories,
-series names and numeric values as editable chart literals with General formatting.
-An automatic chart-space style with only
-`draw:stroke="none"` preserves the opaque white background and removes its outline.
-A chart-local clustered column plot can keep one wall styled only with a solid RGB fill,
-separate from its background, with automatic or qualified manual layout. Other wall styles
-and floor paint require loss permission. Local tables with formulas, cell formatting or escape-like text and
-circular charts without a qualified direction or series count require loss permission, which
-omits the chart. External workbooks,
-replacement images, 3-D plots and unlisted styles, plot types or metadata also require loss
-permission. Embedded charts can have empty style sections and the workbook generator, preserved
-as a workbook application property.
+Inline and manifest-declared charts remain editable. Values and series names can bind to any
+authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in
+their cells. Manifest-declared clustered columns and single-series clockwise pies or doughnuts
+can use one explicit chart-local table with all plain string categories, series names and numeric
+values as editable literals in General format.
+
+An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
+white background. Chart-local clustered columns keep one wall styled only with solid RGB fill,
+separate from the background, with automatic or qualified manual layout. Other wall styles and
+floor paint require loss permission. It omits charts with local formulas, formatting or escape-like text, or
+unqualified circular direction or series count. External workbooks, replacement images, 3-D plots
+and unlisted styles, plot types or metadata also require loss permission. Embedded charts allow
+empty style sections and preserve the generator as a workbook application property.
 
 #### Plot types and series
 
-- **Bars and columns** require categories and equally sized values. An automatic plot style chooses
-  orientation and clustered, stacked or percentage grouping. Percentage takes precedence and uses
-  a percent scale. The local value-axis style sets 0–500% gap (default 100%) and −100% to 100%
-  overlap in bar widths. Other spacing requires loss permission. Blanks are gaps. Default paint
-  is light blue with black outlines. Negative values retain series paint. Rectangular categories
-  keep editable levels when every value series uses one direction and matches its point count.
-- **Areas** place categories at tick marks. Overlapping, stacked and percentage plots keep solid
-  fills and outlines. Blanks use zero by default, or gaps in overlapping areas. Rotation, gaps in
-  stacks and connecting across blanks require loss permission.
-- **Lines and XY scatter** accept unequal lengths. Lines can number categories implicitly.
-  Stacked and percentage lines require `chart:treat-empty-cells="use-zero"`. With loss permission,
-  other stack policies use zero and rotated lines keep horizontal categories. Scatter needs numeric
-  axes and separate X and Y ranges. Later series can reuse the first X range. Unstacked lines and
-  scatter accept gaps, connections or zero for blanks. Lines default to gaps and scatter to connections.
+- **Bars and columns** require categories and equally sized values. The automatic plot style sets
+  orientation and clustered, stacked or percentage grouping. Percentage takes precedence and
+  uses a percent scale.
+  The local value-axis style allows 0–500% gap (default 100%) and −100% to 100% overlap in bar
+  widths. Other spacing requires loss permission. Blanks leave gaps. Negative values keep series
+  paint, which defaults to light blue with black outlines. Rectangular categories keep editable
+  levels when every value series uses one direction and matches their point count.
+- **Areas** use categories at tick marks, solid fills and outlines, and overlapping, stacked or
+  percentage grouping. Blanks default to zero, with gaps allowed in overlapping areas. Rotation,
+  gaps in stacks and connecting across blanks require loss permission.
+- **Lines and XY scatter** accept unequal lengths. Lines can number categories implicitly. Scatter
+  uses numeric axes and separate X and Y ranges, with optional reuse of the first X range. Unstacked
+  lines and scatter allow gaps, connections or zeros for blanks, defaulting to gaps and connections
+  respectively. Stacked and percentage lines require `chart:treat-empty-cells="use-zero"`. With
+  loss permission, other stack policies use zero and rotated lines keep horizontal categories.
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns
-  followed by ordinary lines. Series can name the primary value axis. Lines on a secondary value
-  axis have independent scaling, ticks, title and format. Its hidden category axis shares the primary
-  categories and direction. Clustered columns and lines can share one live rectangular category
-  range across both value axes when the series use one direction and match its point count.
-  Hierarchical categories with stacked columns, horizontal plots, percentage stacks and interleaving
-  omit the chart with loss permission.
-- **Radar** requires categories and equally sized values. It keeps solid outlines, filled-radar
-  paint and opacity, and marker and point overrides. Axis directions are independent. Blanks can
-  be gaps, zero or spans. Stacks and axis titles require loss permission.
-- **2-D bubbles** require equally sized X, Y and size ranges. Later series can reuse the first
-  domains. Blank coordinates and blank or nonpositive sizes omit bubbles. Solid fills and outlines
-  survive. Separate categories, labels, point paint and alternate blank policies require loss permission.
-- **Pies and doughnuts** use optional categories and gaps for blanks. Pies have one value range.
-  Doughnuts have one per ring, including Calc's `chart:circle` series in `chart:ring` plots.
-  Automatic plot styles set holes in whole percentages from 10 to 90. The default is one band's
-  width rounded to a whole percent. Defaults below 10% require loss permission. Slices use native
-  clockwise order. An explicit counterclockwise direction requires loss permission. Ring direction
-  selects the outside series. Degrees, gradians and radians are accepted. Fractional degrees round
-  with loss permission to the nearest degree, clockwise at a tie.
+  followed by ordinary lines. Series can name the primary value axis. Secondary lines have their
+  own scaling, ticks, title and format, and share the primary categories and direction through a
+  hidden category axis. Both value axes can share one live rectangular category range for clustered
+  columns and lines with one direction and matching point counts. Loss permission omits the chart
+  for hierarchical categories with stacks, horizontal plots, percentage stacks or interleaving.
+- **Radar** requires categories and equally sized values. It keeps solid outlines, filled-radar paint
+  and opacity, marker and point overrides, and independent axis directions. Blanks allow gaps, zero
+  or spans. Stacks and axis titles require loss permission.
+- **2-D bubbles** require equally sized X, Y and size ranges, and later series can reuse the first
+  domains. Bubbles need both coordinates and a positive size. Solid fills and outlines survive.
+  Separate categories, labels, point paint and alternate blank policies require loss permission.
+- **Pies and doughnuts** use optional categories, gaps for blanks and one value range per pie or
+  ring, including Calc's `chart:circle` series in `chart:ring` plots. Automatic styles set holes
+  from 10 to 90 whole percent. The default is one band's width rounded to a whole percent.
+  Defaults below 10% require loss permission. Slices run clockwise and ring direction selects the
+  outside series. Angles accept degrees, gradians and radians. Explicit counterclockwise direction
+  requires loss permission. Fractional degrees round to the nearest degree with loss permission,
+  clockwise at a tie.
 
 Cartesian strokes keep solid RGB, width, opacity and no stroke. Bars and columns also keep solid
-fill, opacity and no fill. Default strokes are hairlines and connecting lines are blue. Complex
-fills and dashes require loss permission. Line and scatter markers start hidden. Plot, series and
-point styles select named or automatic symbols. Points can hide or recolor them. Active markers
-inherit the series stroke color. Sizes use whole points from 2 to 72. Unequal dimensions, rounding,
-unsupported glyphs and image markers require loss permission.
+fill, opacity and no fill. Strokes default to hairlines and connecting lines to blue. Complex fills
+and dashes require loss permission.
 
-Scatter plots and line or scatter series honor `chart:lines`. The series flag overrides the
-scatter plot flag and graphic stroke visibility. Markers stay independent. The default and
-one-interval splines use straight segments. Other plot splines use native smoothing. Steps become
-straight strokes. Both fallbacks, line-plot visibility flags and series-local interpolation require
-loss permission.
+Line and scatter markers default to hidden. Plot, series or point styles select named or automatic
+symbols, and points can hide or recolor them. Active markers inherit series stroke color and take
+whole-point sizes from 2 to 72. Unequal dimensions, rounding, unsupported glyphs and image markers
+require loss permission. Markers are independent of lines. A series `chart:lines` flag overrides
+the scatter plot flag and graphic stroke visibility. Default and one-interval splines use straight
+segments. With loss permission, other plot splines use native smoothing and steps become straight.
+Line-plot visibility flags and series-local interpolation also require loss permission.
 
-Circular series and point paint keep solid RGB, opacity, absolute outline width and explicit no
-fill or stroke. Points inherit unspecified series paint, including series-wide no fill. Automatic
-slices use theme colors. Repeated points keep their indices. Slice offsets keep whole percentages
-from 0 to 100, including zero overrides. Styled points outside the range and larger offsets require
-loss permission. Calc renders multi-ring offsets on the outer ring.
+Circular series and point paint keep solid RGB, opacity, absolute outline width and explicit no fill
+or stroke. Points inherit unspecified series paint, including no fill. Automatic slices use theme
+colors. Repeated points keep their indices. Offsets allow 0–100 whole percent, including zero
+overrides. Larger offsets or styled points outside the range require loss permission. Calc renders
+multi-ring offsets on the outer ring.
 
 #### Axes and layout
 
@@ -1428,36 +1425,37 @@ loss permission. Calc renders multi-ring offsets on the outer ring.
   Non-finite endpoints, nonpositive log endpoints, equal or inverted bounds and numeric scaling
   on category axes require loss permission.
 - **Formats and tick labels.** Numeric axes keep chart-local number, currency and percentage
-  formats or live worksheet formats. An incompatible fixed format yields to linkage with loss permission.
-  The plot supplies linked percentage scales. Category and temporal formats require loss permission.
-  Visible labels sit by the axis or outside either end of the perpendicular scale, even when reversed.
-  Bars and columns hide labels by default. With loss permission, `near-axis-other-side` uses the usual
-  side and hidden labels drop alternate positions. Label orientation survives when hidden. Whole turns
-  normalize, rotations within ±90° round to 1/60000 degree, and larger angles use the default with
-  loss permission. Stacked labels keep their direction and require loss permission for nonzero rotation.
-- **Gridlines and ticks.** Cartesian axes retain major and minor grids and inward, outward, crossing
-  or absent tick marks. Scatter keeps major grids on both axes. Grid strokes keep solid RGB, width,
-  opacity and no stroke. Loss permission covers solid replacements for dashes and moving detached
-  ticks to the axis. Linear numeric axes keep fixed major intervals and derive minor spacing from
-  the minor divisor. A divisor with automatic major spacing and fixed intervals on category or log
-  axes use automatic spacing with loss permission.
-- **Layout.** Automatic layout ignores cached geometry. A complete manual rectangle inside the
-  viewport maps to native layout. The inner `chart:coordinate-region` takes precedence over the
-  outer `chart:plot-area`. Partial or out-of-viewport rectangles use automatic layout with loss
-  permission. Four legend positions and drawing anchors are supported.
+  formats or live worksheet linkage. The plot supplies linked percentage scales. Category and
+  temporal formats require loss permission, as does replacing an incompatible fixed format with
+  linkage. Visible labels sit near the axis or outside either end of the perpendicular scale,
+  including reversed scales. Bars and columns hide labels by default. With loss permission,
+  `near-axis-other-side` uses the usual side and hidden labels drop alternate positions. Orientation
+  survives hiding. Whole turns normalize and rotations within ±90° round to 1/60000 degree.
+  Larger rotations use the default with loss permission. Stacked labels keep their direction and
+  any nonzero rotation requires loss permission.
+- **Gridlines and ticks.** Cartesian axes retain major and minor grids and inward, outward,
+  crossing or absent ticks. Scatter keeps both major grids. Gridlines keep solid RGB, width,
+  opacity or no stroke. Dashes become solid and detached ticks move to the axis with loss
+  permission. Linear numeric axes keep fixed major intervals and derive minor intervals from
+  the minor divisor. A divisor with automatic major spacing and fixed category or log intervals
+  use automatic spacing with loss permission.
+- **Layout.** Automatic layout ignores cached geometry and stays available with loss permission
+  for partial or out-of-viewport manual rectangles. A complete rectangle inside the viewport maps
+  to native layout. The inner `chart:coordinate-region` overrides the outer `chart:plot-area`.
+  Four legend positions and drawing anchors survive.
 
 #### Labels, trendlines and error bars
 
 - **Data labels** use native placement and can show linked values, categories, series names, legend
-  keys and circular percentages. Series and points override label visibility and plain-text separators.
-  Value-only and percentage-only labels keep compatible local formats or source linkage, including
-  point overrides. Showing both numbers uses default formats with loss permission if a format was
-  authored. Plain captions replace automatic labels, and repeated or series captions become editable
-  point text for the current range. Calc's paired relative offsets of −1 to 1 survive. Absolute
-  positions, rich formatting and dynamic fields require loss permission.
-- **Titles** on the chart and Cartesian axes accept one plain paragraph or one cell link. Calc can
-  display the saved link text alone. Multiple linked cells omit the title with loss permission.
-  Styling and manual positioning also require loss permission.
+  keys and circular percentages. Series and points override visibility and plain-text separators.
+  Value-only and percentage-only labels keep compatible local or linked formats, including point
+  overrides. Showing both numbers uses default formats and requires loss permission for authored
+  formats. Plain captions replace automatic labels. Repeated and series captions become editable
+  point text for the current range. Paired relative Calc offsets of −1 to 1 survive. Absolute positions,
+  rich formatting and dynamic fields require loss permission.
+- **Titles** on the chart or Cartesian axes accept one plain paragraph or one cell link, which
+  Calc can display as saved text alone. Multiple linked cells omit the title with loss permission.
+  Styling and manual placement also require loss permission.
 - **Trendlines** on scatter and unstacked lines, bars and columns keep editable linear, polynomial
   (degree 2–6), logarithmic, exponential, power and preceding-window moving averages where applicable.
   Periods are 2–255 and shorter than the series. Solid strokes, applicable forced intercepts, automatic
