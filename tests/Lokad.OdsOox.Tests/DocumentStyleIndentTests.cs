@@ -258,6 +258,57 @@ public sealed class DocumentStyleIndentTests
     }
 
     [Fact]
+    public async Task NamedTableParagraphsUseCompleteFixedAbsoluteGrids()
+    {
+        await CheckAsync(["132pt", "148pt", "152pt"], "center", true);
+        await CheckAsync(["108pt", "100pt", "104pt", "120pt"], "center", true);
+        await CheckAsync(["132pt", "148pt", "151pt"], "center", false);
+        await CheckAsync(["132pt", "148pt", "152pt"], "left", false);
+        await CheckAsync(["108pt", "100pt", "104pt", "1*"], "center", false);
+
+        static async Task CheckAsync(string[] columnWidths, string alignment, bool styleOwned)
+        {
+            var columns = string.Concat(columnWidths.Select((_, index) =>
+                $"<table:table-column table:style-name='Column{index}'/>"));
+            var cells = string.Concat(columnWidths.Select((_, index) =>
+                $"<table:table-cell><text:p text:style-name='Child'>named{index}</text:p></table:table-cell>"));
+            var columnStyles = string.Concat(columnWidths.Select((width, index) =>
+            {
+                var property = width.EndsWith('*') ? "rel-column-width" : "column-width";
+                return $"""
+                    <style:style style:name="Column{index}" style:family="table-column">
+                      <style:table-column-properties style:{property}="{width}"/>
+                    </style:style>
+                    """;
+            }));
+            var tableFormat = $"""
+                <style:style style:name="Fixed" style:family="table">
+                  <style:table-properties style:width="432pt" table:align="{alignment}"/>
+                </style:style>
+                """;
+            var body = $"""
+                <table:table table:style-name="Fixed">{columns}
+                  <table:table-row>{cells}</table:table-row>
+                </table:table>
+                """;
+            var named = Parent + Auto("Child", """fo:margin-left="18pt" """);
+            using var source = Package(body, tableFormat + columnStyles,
+                "<office:styles>" + named + "</office:styles><office:master-styles/>");
+            using var zip = Open(await ConvertBytes(source));
+            var document = Read(zip, "word/document.xml");
+            var child = FindStyle(Read(zip, "word/styles.xml"), "Child");
+            AssertIndent(child, "360", null, null, null);
+            Assert.Equal(columnWidths.Length, document.Descendants(W + "gridCol").Count());
+            for (var index = 0; index < columnWidths.Length; index++)
+            {
+                var paragraph = Paragraph(document, $"named{index}");
+                Assert.Equal(Id(child), Binding(paragraph));
+                AssertIndent(paragraph, styleOwned ? null : "360", styleOwned ? null : "600", styleOwned ? null : "240", null);
+            }
+        }
+    }
+
+    [Fact]
     public async Task DiagnosedExtraLeadingKeepsTheMaterializedChildAxes()
     {
         using var source = Package(

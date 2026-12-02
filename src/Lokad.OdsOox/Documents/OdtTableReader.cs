@@ -70,10 +70,9 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                         widths = Widths(format);
                         namedIndentGrid = format.Width is > 0 && format.PercentWidth is null
                             && (columns.Count == 1 && widths[0] == format.Width && format.Alignment is "left" or "center"
-                                || columns.Count == 2 && format.Alignment == "center"
-                                    && columns[0].Format is { Width: > 0, RelativeColumn: null }
-                                    && columns[1].Format is { Width: > 0, RelativeColumn: null }
-                                    && (long)widths[0].GetValueOrDefault() + widths[1].GetValueOrDefault() == format.Width);
+                                || columns.Count > 1 && format.Alignment == "center"
+                                    && columns.All(column => column.Format is { Width: > 0, RelativeColumn: null })
+                                    && widths.Sum(width => (long)width.GetValueOrDefault()) == format.Width);
                         if (availableWidth > 0)
                         {
                             var space = Math.Max(0, availableWidth - Math.Max(0, format.LeftMargin ?? 0));

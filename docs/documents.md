@@ -339,7 +339,7 @@ Eligible ordinary body paragraphs follow named horizontal indents and first-line
 Simple named descendants in packages with a master-style group keep inherited axes live
 and preserve local overrides, including zero and values equal to the parent.
 The same inheritance applies to ordinary cells in top-level body tables with one fixed
-column and left or center alignment, or two absolute-width columns in a centered table.
+column and left or center alignment, or positive absolute-width columns in a centered fixed table.
 The column widths must match the fixed table width. Cell paragraph or text fallback,
 repeated rows, header rows and merged cells keep direct indents.
 Qualified automatic children keep explicit indent overrides in their own style.
