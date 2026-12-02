@@ -45,11 +45,9 @@ internal sealed partial class OpenFormula
             { quartile = (int)selected; }
             else
             {
-                var (selectorStart, _) = Unwrap(call.Arguments[3]);
-                if (!IsLiveAuthoredCell(call.Arguments[3]) || tokens[selectorStart] is not { ExplicitRange: false, Area: { } selectorArea }
-                    || !string.Equals(selectorArea.First.Sheet ?? context.Sheet, context.Sheet, StringComparison.OrdinalIgnoreCase))
-                { return UnsupportedReference("AGGREGATE QUARTILE.INC requires a literal integer quartile from 0 to 4 or a direct quartile cell on the formula worksheet."); }
-                inclusiveQuartileCell = tokens[selectorStart].Text;
+                inclusiveQuartileCell = InclusiveQuartileSelectorCell(call.Arguments[3], out selectorAddZeroCell);
+                if (inclusiveQuartileCell is null)
+                { return UnsupportedReference("AGGREGATE QUARTILE.INC requires a literal integer quartile from 0 to 4 or a qualified quartile cell selector on the formula worksheet."); }
             }
         }
         else if (call.Arguments.Count != 3)
@@ -94,7 +92,7 @@ internal sealed partial class OpenFormula
         {
             var selector = Argument(call.Arguments[3]);
             return function == 19
-                ? CompileAggregateLiveQuartile(code, exclusive: true, reference, selector, selectorAddZeroCell)
+                ? CompileAggregateLiveQuartile(code, exclusive: true, reference, selector, selectorAddZeroCell, selectorCell: null)
                 : CompileAggregatePercentile(code, exclusive: function == 18, reference, selector);
         }
         if (function == 1)
@@ -104,7 +102,7 @@ internal sealed partial class OpenFormula
         if (reductionName is not null)
         { return CompileAggregateReduction(code, reductionName, reference, quartile: null); }
         if (inclusiveQuartileCell is { } cell)
-        { return CompileAggregateLiveQuartile(code, exclusive: false, reference, cell, addZeroCell: null); }
+        { return CompileAggregateLiveQuartile(code, exclusive: false, reference, selectorAddZeroCell is null ? cell : cell + "+0", selectorAddZeroCell, cell); }
         if (quartile is { } q)
         { return CompileAggregateReduction(code, "QUARTILE.INC", reference, q); }
 

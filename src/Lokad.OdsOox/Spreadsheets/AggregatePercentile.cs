@@ -21,10 +21,31 @@ internal sealed partial class OpenFormula
 
         // The qualified arithmetic form reads a single cell plus zero. Coerce
         // that cell before the addition so Excel can accept logical text.
+        if (!TryAggregateQuantileAddZeroCell(start, end, out var cell)) { return false; }
+        addZeroCell = cell.Text;
+        return true;
+    }
+
+    private bool TryAggregateQuantileAddZeroCell(int start, int end, out Token cell)
+    {
+        cell = default;
         if (end != start + 3 || tokens[start + 1].Text != "+" || tokens[start + 2].Text != "0"
             || !IsLiveAuthoredCell((start, start + 1))) { return false; }
-        addZeroCell = tokens[start].Text;
+        cell = tokens[start];
         return true;
+    }
+
+    private string? InclusiveQuartileSelectorCell((int Start, int End) argument, out string? addZeroCell)
+    {
+        addZeroCell = null;
+        var (start, end) = Unwrap(argument);
+        Token cell;
+        if (IsLiveAuthoredCell((start, end))) { cell = tokens[start]; }
+        else if (TryAggregateQuantileAddZeroCell(start, end, out cell)) { addZeroCell = cell.Text; }
+        else { return null; }
+
+        return cell is { ExplicitRange: false, Area: { } area }
+            && string.Equals(area.First.Sheet ?? context.Sheet, context.Sheet, StringComparison.OrdinalIgnoreCase) ? cell.Text : null;
     }
 
     private bool IsAggregateQuantileBlankChoice(MappedCall call)
@@ -87,10 +108,10 @@ internal sealed partial class OpenFormula
         result = FinishAggregateScope(extent, $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{single},{result}))");
         var excel = FinishAggregateScope(operand, $"IF(ISERROR({percentile}),{percentile},IF({invalid},#VALUE!,IF(NOT(ISREF({reference})),#REF!,{result})))");
 
-        return RenderLiveAggregateQuantile(code, reference, selector, excel, stableMissingReference: false);
+        return RenderLiveAggregateQuantile(code, reference, selector, excel, selectorCell: null);
     }
 
-    private string CompileAggregateLiveQuartile(string code, bool exclusive, string reference, string selector, string? addZeroCell)
+    private string CompileAggregateLiveQuartile(string code, bool exclusive, string reference, string selector, string? addZeroCell, string? selectorCell)
     {
         var prefix = exclusive ? "_xlpm.aqe" : "_xlpm.aqi";
         var sample = AggregateNumericValues(reference, "#VALUE!");
@@ -137,7 +158,7 @@ internal sealed partial class OpenFormula
         var missing = exclusive ? "#REF!" : AggregateReferenceError;
         var selection = FinishAggregateScope(rounded, $"IF({invalid},#VALUE!,IF(NOT(ISREF({reference})),{missing},{result}))");
         var excel = FinishAggregateScope(operand, $"IF(ISERROR({value}),{value},{selection})");
-        return RenderLiveAggregateQuantile(code, reference, selector, excel, stableMissingReference: !exclusive);
+        return RenderLiveAggregateQuantile(code, reference, selector, excel, selectorCell);
     }
 
     private static string BindAggregateQuantileSelector(LetScope scope, string selector, string? addZeroCell)
@@ -150,19 +171,19 @@ internal sealed partial class OpenFormula
     private static string AggregateExclusiveRankOutside(string rank, string count)
         => $"OR(SIGN(STANDARDIZE({rank},1,1))<0,SIGN(STANDARDIZE({rank},{count},1))>0)";
 
-    private string RenderLiveAggregateQuantile(string code, string reference, string selector, string excel, bool stableMissingReference)
+    private string RenderLiveAggregateQuantile(string code, string reference, string selector, string excel, string? selectorCell)
     {
         // Keep the selector's precedence when the sample has been deleted.
-        // The stable error carrier used for a direct cell needs an explicit
+        // The stable error carrier for a qualified cell selector needs an explicit
         // selector-error check before entering the native reduction.
-        var failed = stableMissingReference
+        var failed = selectorCell is not null
             ? $"IF(ISERROR({selector}),{selector},_xlfn.AGGREGATE({code},6,{AggregateReferenceError},{selector}))"
             : $"_xlfn.AGGREGATE({code},6,{reference},{selector})";
         var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)},{selector}),{failed})";
-        if (stableMissingReference)
+        if (selectorCell is not null)
         {
-            calc = $"IF(ISREF({selector}),{calc},{AggregateReferenceError})";
-            excel = $"IF(ISREF({selector}),{excel},{AggregateReferenceError})";
+            calc = $"IF(ISREF({selectorCell}),{calc},{AggregateReferenceError})";
+            excel = $"IF(ISREF({selectorCell}),{excel},{AggregateReferenceError})";
         }
         return RenderAggregateArray(calc, excel);
     }
