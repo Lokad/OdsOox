@@ -75,6 +75,208 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("number", "", "", true, "[$-409]0.00;[RED]\\(0.00\\)")]
+    [InlineData("number", "", "", false, "[$-409]0.00;\\(0.00\\)")]
+    [InlineData("currency", "<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol>", "", true,
+        "[$$-409]0.00;[RED]\\([$$-409]0.00\\)")]
+    [InlineData("percentage", "", "<number:text>%</number:text>", true, "[$-409]0.00%;[RED]\\(0.00%\\)")]
+    public async Task NonnegativeMapKeepsEditableSignSectionsAndIndependentCellFont(string family, string prefix, string suffix,
+        bool red, string expected)
+    {
+        const string field = "<number:number number:decimal-places=\"2\"/>";
+        var color = red ? "<style:text-properties fo:color=\"#FF0000\"/>" : "";
+        var named = $"""
+            <office:styles>
+              <number:{family}-style style:name="Nonnegative" style:volatile="true" number:language="en" number:country="US">
+                {prefix}{field}{suffix}
+              </number:{family}-style>
+            </office:styles>
+            """;
+        var automatic = $"""
+            <office:automatic-styles>
+              <number:{family}-style style:name="Negative" number:language="en" number:country="US">
+                {color}<number:text>(</number:text>{prefix}{field}{suffix}<number:text>)</number:text>
+                <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
+              </number:{family}-style>
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Negative">
+                <style:text-properties fo:color="#206020"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        await WithOutput(named, automatic, Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1.25"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1.25" table:formula="of:=-[.A1]"/>
+            """), zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            var styles = Read(zip, "xl/styles.xml");
+            var cells = sheet.Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { "1.25", "0", "-1.25" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+            Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+            Assert.All(cells, cell =>
+            {
+                Assert.Equal(expected, Code(zip, cell));
+                var cellStyle = styles.Descendants(Main + "cellXfs").Single().Elements().ElementAt((int?)cell.Attribute("s") ?? 0);
+                var font = styles.Descendants(Main + "fonts").Single().Elements().ElementAt((int?)cellStyle.Attribute("fontId") ?? 0);
+                Assert.Equal("FF206020", (string?)font.Element(Main + "color")?.Attribute("rgb"));
+            });
+        });
+    }
+
+    [Theory]
+    [InlineData("value()&lt;-5", "Nonnegative", "2", "#FF0000", "", 2)]
+    [InlineData("value()&gt;=0", "Missing", "2", "#FF0000", "", 2)]
+    [InlineData("value()&gt;=0", "Nonnegative", "1", "#FF0000", "", 2)]
+    [InlineData("value()&gt;=0", "Nonnegative", "2", "#FF000080", "", 2)]
+    [InlineData("value()&gt;=0", "Nonnegative", "2", "#010203", "", 2)]
+    [InlineData("value()&gt;=0", "Nonnegative", "2", "#FF0000", "<style:map style:condition=\"value()&gt;=0\" style:apply-style-name=\"Nonnegative\"/>", 3)]
+    public async Task OtherSignConditionAndColorProfilesRetainTheSingleSectionFallback(string condition, string target,
+        string positivePrecision, string color, string extraMap, int warningCount)
+    {
+        const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
+        var styles = $"""
+            <office:automatic-styles>
+              <number:number-style style:name="Negative" number:language="en" number:country="US">
+                <style:text-properties fo:color="{color}"/><number:text>(</number:text>
+                <number:number number:decimal-places="2"/><number:text>)</number:text>
+                <style:map style:condition="{condition}" style:apply-style-name="{target}"/>{extraMap}
+              </number:number-style>
+              <number:number-style style:name="Nonnegative" number:language="en" number:country="US">
+                <number:number number:decimal-places="{positivePrecision}"/>
+              </number:number-style>
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Negative"/>
+            </office:automatic-styles>
+            """;
+        using var source = SpreadsheetStyleTests.Package("", styles,
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""));
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, strict, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(unsupported, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, strict.Length);
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        using var lossy = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, lossy, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(warningCount, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic => Assert.Equal(unsupported, diagnostic.Message));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(lossy, ZipArchiveMode.Read);
+        Assert.Equal("[$-409]\"(\"0.00\")\"", Code(zip, Cell(zip)));
+    }
+
+    [Fact]
+    public async Task MatchingDollarGlyphsDoNotIdentifyMatchingCurrencyUnits()
+    {
+        using var source = SpreadsheetStyleTests.Package("", """
+            <office:automatic-styles>
+              <number:currency-style style:name="Negative" number:language="en" number:country="US">
+                <number:text>(</number:text>
+                <number:currency-symbol number:language="en" number:country="US">$</number:currency-symbol>
+                <number:number number:decimal-places="2"/><number:text>)</number:text>
+                <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
+              </number:currency-style>
+              <number:currency-style style:name="Nonnegative" number:language="en" number:country="US">
+                <number:currency-symbol number:language="en" number:country="CA">$</number:currency-symbol>
+                <number:number number:decimal-places="2"/>
+              </number:currency-style>
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Negative"/>
+            </office:automatic-styles>
+            """, Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("Conditional, colored or extended", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal("[$-409]\"(\"\"$\"0.00\")\"", Code(zip, Cell(zip)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AVolatilePartnerRequiresARetainedNegativeSection(bool useOnlyPositive)
+    {
+        using var source = SpreadsheetStyleTests.Package("""
+            <office:styles>
+              <number:number-style style:name="Nonnegative" style:volatile="true" number:language="en" number:country="US">
+                <number:number number:decimal-places="2"/>
+              </number:number-style>
+              <number:number-style style:name="Negative" number:language="en" number:country="US">
+                <number:text>(</number:text><number:number number:decimal-places="2"/><number:text>)</number:text>
+                <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
+              </number:number-style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="Unused" style:family="table-cell" style:data-style-name="Negative"/>
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Nonnegative"/>
+            </office:automatic-styles>
+            """, Table(useOnlyPositive
+            ? """<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""
+            : """<table:table-cell office:value-type="float" office:value="0"/>"""));
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, strict, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("volatile", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        Assert.Null(error.Diagnostic.Sheet);
+        Assert.Null(error.Diagnostic.Cell);
+        Assert.Equal(0, budget.Current);
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        using var lossy = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, lossy, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(error.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, warning);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(lossy, ZipArchiveMode.Read);
+        Assert.Equal(useOnlyPositive ? "[$-409]0.00" : "General", Code(zip, Cell(zip)));
+    }
+
+    [Fact]
+    public async Task DeferredSignColorRetainsWarningOrderBeforeAnUnsupportedFill()
+    {
+        using var source = SpreadsheetStyleTests.Package("", """
+            <office:automatic-styles>
+              <number:number-style style:name="Negative" number:language="en" number:country="US">
+                <style:text-properties fo:color="#ff0000"/>
+                <number:text>(</number:text><number:number number:decimal-places="2"/><number:text>)</number:text>
+                <number:fill-character>ab</number:fill-character>
+                <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
+              </number:number-style>
+              <number:number-style style:name="Nonnegative" number:language="en" number:country="US">
+                <number:number number:decimal-places="2"/>
+              </number:number-style>
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Negative"/>
+            </office:automatic-styles>
+            """, Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>"""));
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, strict, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
+        Assert.Equal(unsupported, error.Diagnostic.Message);
+        Assert.Equal(0, strict.Length);
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        using var lossy = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, lossy, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(new[] { unsupported, "A number-format fill requires one spacing character in a worksheet picture. This fill is omitted.", unsupported },
+            sink.Diagnostics.Select(diagnostic => diagnostic.Message));
+        using var zip = new ZipArchive(lossy, ZipArchiveMode.Read);
+        Assert.Equal("[$-409]\"(\"0.00\")\"", Code(zip, Cell(zip)));
+    }
+
+    [Theory]
     [InlineData("number-style", "<number:number number:decimal-places=\"4\" number:min-decimal-places=\"2\" number:grouping=\"true\"/>", "#,##0.00##")]
     [InlineData("number-style", "<number:number number:decimal-places=\"0\" number:min-integer-digits=\"4\" number:grouping=\"true\"/>", "#,0,000")]
     [InlineData("number-style", "<number:number number:decimal-places=\"2\" number:min-integer-digits=\"0\"/>", "#.00")]

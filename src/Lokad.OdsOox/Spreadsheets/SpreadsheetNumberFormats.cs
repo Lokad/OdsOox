@@ -5,10 +5,19 @@ internal readonly record struct NumberStyleKey(StyleScope Scope, string Name);
 internal readonly record struct NumberStyleReference(bool StylesDocument, string Name);
 internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, bool UsesMinguoEra);
 internal readonly record struct NumberFormatPicture(string StandardCode, string? ExtendedCode);
-internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra);
+internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra, NumberSignStyle? Sign);
+
+internal sealed record NumberSignStyle(string Mask, string? NonnegativeStyle, bool Red, string Part, string? VolatileDiagnostic)
+{
+    public string? Composite { get; set; }
+    public NumberSignStyle? VolatilePartner { get; set; }
+    public bool IsVolatilePartner { get; set; }
+    public bool RetainedInComposite { get; set; }
+}
 
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
+    public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     // Excel's custom format capacity varies by language version.
     private const int MaxCustomFormats = 200;
     private readonly ConversionContext context;
@@ -19,6 +28,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     private long strings;
     private int capacity;
     private bool frozen;
+    private bool hasSignMappingsOrVolatileStyles;
+    private bool hasVolatilePartners;
     public IReadOnlyList<NumberFormatPicture> Pictures => pictures;
 
     public SpreadsheetNumberFormats(IMemoryBudget budget, ConversionContext context)
@@ -28,22 +39,83 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         reservation = context.Reserve(budget, 24 * 1024);
     }
 
-    public void Add(NumberStyleKey key, NumberFormatPicture picture, NumberFormatKind kind, bool usesMinguoEra)
+    public void Add(NumberStyleKey key, NumberFormatPicture picture, NumberFormatKind kind, bool usesMinguoEra, NumberSignStyle? sign)
     {
         if (frozen) { context.Invalid("Number styles must precede the spreadsheet body."); }
-        Admit(checked(key.Name.Length + PictureCharacters(picture)));
-        if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra))) { context.Invalid("A number-style name is duplicated in its scope."); }
+        Admit(checked(key.Name.Length + PictureCharacters(picture) + (sign?.Mask.Length ?? 0)
+            + (sign?.NonnegativeStyle?.Length ?? 0) + (sign?.VolatileDiagnostic?.Length ?? 0)));
+        if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra, sign))) { context.Invalid("A number-style name is duplicated in its scope."); }
+        hasSignMappingsOrVolatileStyles |= sign?.NonnegativeStyle is not null || sign?.VolatileDiagnostic is not null;
     }
 
-    public void Freeze() => frozen = true;
+    public void Freeze()
+    {
+        frozen = true;
+        if (!hasSignMappingsOrVolatileStyles) { return; }
+        foreach (var definition in definitions.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (definition.Sign is not { NonnegativeStyle: { } target } sign) { continue; }
+            var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
+            if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null } nonnegative } partner
+                || partner.Kind != definition.Kind || nonnegative.Mask != sign.Mask) { continue; }
+            var unit = definition.Kind == NumberFormatKind.Currency ? "[$$-409]" : "";
+            var locale = unit.Length != 0 ? unit : "[$-409]";
+            var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask;
+            var color = sign.Red ? "[RED]" : "";
+            var composite = $"{locale}{body};{color}\\({unit}{body}\\)";
+            if (composite.Length > 255) { continue; }
+            Admit(composite.Length);
+            sign.Composite = composite;
+            if (nonnegative.VolatileDiagnostic is not null)
+            {
+                sign.VolatilePartner = nonnegative;
+                nonnegative.IsVolatilePartner = true;
+                hasVolatilePartners = true;
+            }
+        }
+        foreach (var definition in definitions.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (definition.Sign is not { Composite: null } sign) { continue; }
+            if (!sign.IsVolatilePartner && sign.VolatileDiagnostic is { } diagnostic) { Report(sign, diagnostic); }
+            if (sign.NonnegativeStyle is null) { continue; }
+            if (sign.Red) { Report(sign, UnsupportedFormatProperty); }
+            Report(sign, UnsupportedFormatProperty);
+        }
+    }
 
     public NumberFormatSpec Resolve(NumberStyleReference reference)
     {
         var definition = Find(reference);
-        return Intern(definition.Picture, definition.Kind, definition.UsesMinguoEra);
+        if (definition.Sign is not { Composite: { } code } sign)
+        { return Intern(definition.Picture, definition.Kind, definition.UsesMinguoEra); }
+        var format = Intern(new(code, null), definition.Kind, definition.UsesMinguoEra);
+        if (sign.VolatilePartner is { } partner) { partner.RetainedInComposite = true; }
+        return format;
     }
 
     public void ValidateReference(NumberStyleReference reference) => _ = Find(reference);
+
+    // A compatible definition pair can remain unused. Wait for streamed cells and other native styles to bind the composite.
+    public void ReportUnusedVolatilePartners()
+    {
+        if (!hasVolatilePartners) { return; }
+        foreach (var definition in definitions.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (definition.Sign is { IsVolatilePartner: true, RetainedInComposite: false, VolatileDiagnostic: { } diagnostic } sign)
+            { Report(sign, diagnostic); }
+        }
+    }
+
+    private void Report(NumberSignStyle sign, string diagnostic)
+    {
+        var location = (context.Part, context.Sheet, context.Cell);
+        (context.Part, context.Sheet, context.Cell) = (sign.Part, null, null);
+        try { context.Unsupported(diagnostic); }
+        finally { (context.Part, context.Sheet, context.Cell) = location; }
+    }
 
     private NumberStyleDefinition Find(NumberStyleReference reference)
     {

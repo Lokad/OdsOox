@@ -8,6 +8,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 {
     public const string Number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
     private const string Style = OdsStyleReader.Style;
+    private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Loext = OdfPackage.LibreOfficeExtension;
     private const string UsEnglishLocale = "409";
     private const string HebrewLocale = "40D";
@@ -23,6 +24,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
          (Number, "grouping"), (Number, "denominator-value"), (Number, "max-denominator-value")];
     private static readonly (string Namespace, string Name)[] ExtendedFractionAttributes =
         [.. FractionAttributes, (Loext, "max-numerator-digits"), (Loext, "zeros-numerator-digits")];
+    private static readonly (string Namespace, string Name)[] NumberStyleAttributes =
+        [(Style, "name"), (Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"),
+         (Number, "automatic-order"), (Number, "truncate-on-overflow"), (Number, "format-source"),
+         (Number, "transliteration-format"), (Number, "transliteration-language"), (Number, "transliteration-country"), (Number, "transliteration-style")];
+    private static readonly (string Namespace, string Name)[] VolatileNumberStyleAttributes = [.. NumberStyleAttributes, (Style, "volatile")];
 
     private readonly record struct FormatLocale(string? FixedId, string? Name);
 
@@ -39,11 +45,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var fallbackName = xml.Reader.GetAttribute("name", Style);
             context.Unsupported("This number-style family has no preservation mapping.");
             await xml.SkipElementAsync().ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(fallbackName)) { formats.Add(new(scope, fallbackName), new("General", null), NumberFormatKind.Number, false); }
+            if (!string.IsNullOrEmpty(fallbackName)) { formats.Add(new(scope, fallbackName), new("General", null), NumberFormatKind.Number, false, null); }
             return;
         }
         var name = xml.Reader.GetAttribute("name", Style);
         if (string.IsNullOrEmpty(name)) { context.Invalid("A number style requires a name."); }
+        var initialWarnings = context.WarningsReported;
         var selection = ReadLocale(xml.Reader);
         var locale = selection.FixedId;
         var thaiDate = kind == NumberFormatKind.Date && locale == ThaiLocale;
@@ -55,9 +62,22 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
-        xml.CheckAttributes((Style, "name"), (Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"),
-            (Number, "automatic-order"), (Number, "truncate-on-overflow"), (Number, "format-source"),
-            (Number, "transliteration-format"), (Number, "transliteration-language"), (Number, "transliteration-country"), (Number, "transliteration-style"));
+        var signProfile = !chart && kind is (NumberFormatKind.Number or NumberFormatKind.Currency or NumberFormatKind.Percentage)
+            && locale == UsEnglishLocale && selection.Name is null && digits == DigitSystem.Western;
+        string? volatileDiagnostic = null;
+        if (signProfile && xml.Reader.GetAttribute("volatile", Style) == "true"
+            && xml.FirstUnsupportedAttribute(VolatileNumberStyleAttributes) is null)
+        {
+            xml.Reader.MoveToAttribute("volatile", Style);
+            volatileDiagnostic = xml.DescribeUnsupported("Unsupported XML attribute.");
+            xml.Reader.MoveToElement();
+        }
+        xml.CheckAttributes(volatileDiagnostic is null ? NumberStyleAttributes : VolatileNumberStyleAttributes);
+        string? signMask = null;
+        string? nonnegativeStyle = null;
+        var signMaps = 0;
+        var signColors = 0;
+        var usdSymbols = 0;
         var tokens = new List<(string Code, char Field)>();
         var characters = 0;
         var percent = false;
@@ -85,15 +105,16 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     var element = xml.Reader.LocalName;
                     if (element is "text" or "currency-symbol")
                     {
-                        if (element == "currency-symbol" && kind != NumberFormatKind.Currency) { context.Unsupported("A currency symbol outside a currency style has no preservation mapping."); }
+                        if (element == "currency-symbol" && kind != NumberFormatKind.Currency) { Unsupported("A currency symbol outside a currency style has no preservation mapping."); }
                         if (element == "currency-symbol")
                         {
-                            ReadLocale(xml.Reader);
-                            xml.CheckAttributes((Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"));
+                            var currency = ReadLocale(xml.Reader);
+                            if (signProfile && currency is { FixedId: UsEnglishLocale, Name: null }) { usdSymbols++; }
+                            CheckFieldAttributes((Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"));
                         }
-                        else { xml.CheckAttributes(); }
+                        else { CheckFieldAttributes(); }
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
-                        if (element == "currency-symbol" && text.Length == 0) { context.Unsupported("A locale-selected implicit currency symbol has no preservation mapping."); }
+                        if (element == "currency-symbol" && text.Length == 0) { Unsupported("A locale-selected implicit currency symbol has no preservation mapping."); }
                         var start = 0;
                         for (var index = 0; index < text.Length; index++)
                         {
@@ -104,13 +125,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     }
                     else if (element == "fill-character")
                     {
-                        xml.CheckAttributes();
+                        CheckFieldAttributes();
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
                         if (chart || fill is not null || text.Length != 1 || char.GetUnicodeCategory(text[0]) is
                             UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate or UnicodeCategory.LineSeparator
                             or UnicodeCategory.ParagraphSeparator or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
                         {
-                            context.Unsupported("A number-format fill requires one spacing character in a worksheet picture. This fill is omitted.");
+                            Unsupported("A number-format fill requires one spacing character in a worksheet picture. This fill is omitted.");
                             omittedFields = true;
                             continue;
                         }
@@ -120,10 +141,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     else if (element is "number" or "scientific-number" or "fraction")
                     {
                         if (kind is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.Text
-                            || element == "fraction" && kind != NumberFormatKind.Number) { context.Unsupported("A numeric field in this style family has no preservation mapping."); }
+                            || element == "fraction" && kind != NumberFormatKind.Number) { Unsupported("A numeric field in this style family has no preservation mapping."); }
                         if (++numericFields > 1)
                         {
-                            context.Unsupported("Multiple numeric fields in one format are not implemented; only the first is retained.");
+                            Unsupported("Multiple numeric fields in one format are not implemented; only the first is retained.");
                             await xml.SkipElementAsync().ConfigureAwait(false);
                             continue;
                         }
@@ -147,12 +168,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         string code;
                         if (decimals < 0)
                         {
-                            if (replacement is not null) { context.Unsupported("A decimal replacement requires explicit decimal places. The default precision is retained."); }
-                            if (grouping || minimumIntegers != 1 || minimumDecimals >= 0) { context.Unsupported("A default-decimal format combined with other digit constraints is not implemented."); }
+                            if (replacement is not null) { Unsupported("A decimal replacement requires explicit decimal places. The default precision is retained."); }
+                            if (grouping || minimumIntegers != 1 || minimumDecimals >= 0) { Unsupported("A default-decimal format combined with other digit constraints is not implemented."); }
                             code = "General";
                             if (kind is NumberFormatKind.Currency or NumberFormatKind.Percentage || element == "scientific-number")
                             {
-                                context.Unsupported("Currency, percentage and scientific formats require explicit decimal places; two places are used in lossy mode.");
+                                Unsupported("Currency, percentage and scientific formats require explicit decimal places; two places are used in lossy mode.");
                                 code = "0.00";
                             }
                         }
@@ -163,9 +184,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             if (decimals != 0)
                             {
                                 if (replacement == "" && minimumDecimals == 0)
-                                { context.Unsupported("An empty decimal replacement leaves a decimal point in Excel on whole numbers. Optional decimal digits are retained."); }
+                                { Unsupported("An empty decimal replacement leaves a decimal point in Excel on whole numbers. Optional decimal digits are retained."); }
                                 else if (replacement is not (null or "" or " "))
-                                { context.Unsupported("This decimal replacement has no native picture. Ordinary decimal digits are retained."); }
+                                { Unsupported("This decimal replacement has no native picture. Ordinary decimal digits are retained."); }
                                 code += "." + new string('0', minimumDecimals) + new string(replacement == " " ? '?' : '#', decimals - minimumDecimals);
                             }
                         }
@@ -179,7 +200,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var suffix = (sign ? "E+" : "E-") + new string('0', exponent);
                             if (interval > 1 && grouping && minimumIntegers > interval)
                             {
-                                context.Unsupported("Grouped mantissa padding wider than the exponent interval has no native picture. The existing mantissa width is retained.");
+                                Unsupported("Grouped mantissa padding wider than the exponent interval has no native picture. The existing mantissa width is retained.");
                             }
                             else if (interval > 1)
                             {
@@ -195,19 +216,23 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 }
                             }
                             code += suffix;
-                            xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "min-exponent-digits"), (Number, "forced-exponent-sign"), (Number, "exponent-interval"));
+                            CheckFieldAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "min-exponent-digits"), (Number, "forced-exponent-sign"), (Number, "exponent-interval"));
                             await EmptyAsync(xml).ConfigureAwait(false);
                         }
                         else
                         {
-                            xml.CheckAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
+                            CheckFieldAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
+                            var ordinary = code;
                             code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
+                            if (signProfile && decimals >= 0 && minimumDecimals == decimals && minimumIntegers > 0
+                                && replacement is null && displayScale is null && code == ordinary)
+                            { signMask = code; }
                         }
                         Add(code, '\0');
                     }
                     else if (element is "year" or "era" or "month" or "day" or "day-of-week" or "hours" or "minutes" or "seconds" or "am-pm")
                     {
-                        if (kind is not (NumberFormatKind.Date or NumberFormatKind.Time)) { context.Unsupported("Date/time fields in this style family have no preservation mapping."); }
+                        if (kind is not (NumberFormatKind.Date or NumberFormatKind.Time)) { Unsupported("Date/time fields in this style family have no preservation mapping."); }
                         var longStyle = xml.Reader.GetAttribute("style", Number) switch
                         {
                             null or "short" => false, "long" => true, _ => InvalidStyle()
@@ -222,13 +247,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var hijriWeekday = arabicHijriDate && calendar == "hijri" && element == "day-of-week";
                         if (element == "era" && !japaneseEra && !minguo)
                         {
-                            context.Unsupported("An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.");
+                            Unsupported("An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.");
                             omittedFields = true;
                             await xml.SkipElementAsync().ConfigureAwait(false);
                             continue;
                         }
                         if (!japaneseEra && !minguo && !buddhist && !persian && !hijriWeekday && calendar is not (null or "gregorian"))
-                        { context.Unsupported("This calendar has no native mapping in the chosen style; Gregorian fields are used."); }
+                        { Unsupported("This calendar has no native mapping in the chosen style; Gregorian fields are used."); }
                         usesMinguoEra |= minguo && element is "year" or "era";
                         if (arabicHijriDate)
                         {
@@ -259,27 +284,43 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         };
                         var field = element switch { "hours" => 'h', "minutes" => 'm', "seconds" => 's', "month" => 'M', "year" or "era" => 'y', "day" or "day-of-week" => 'd', _ => 'a' };
                         Add(code, field);
-                        if (element == "seconds") { xml.CheckAttributes((Number, "style"), (Number, "decimal-places")); }
-                        else if (element == "month") { xml.CheckAttributes((Number, "style"), (Number, "textual"), (Number, "calendar")); }
-                        else if (element is "year" or "era" or "day" or "day-of-week") { xml.CheckAttributes((Number, "style"), (Number, "calendar")); }
-                        else if (element == "am-pm") { xml.CheckAttributes(); }
-                        else { xml.CheckAttributes((Number, "style")); }
+                        if (element == "seconds") { CheckFieldAttributes((Number, "style"), (Number, "decimal-places")); }
+                        else if (element == "month") { CheckFieldAttributes((Number, "style"), (Number, "textual"), (Number, "calendar")); }
+                        else if (element is "year" or "era" or "day" or "day-of-week") { CheckFieldAttributes((Number, "style"), (Number, "calendar")); }
+                        else if (element == "am-pm") { CheckFieldAttributes(); }
+                        else { CheckFieldAttributes((Number, "style")); }
                         await EmptyAsync(xml).ConfigureAwait(false);
                     }
                     else if (element == "text-content" && kind == NumberFormatKind.Text)
                     {
-                        xml.CheckAttributes(); Add("@", 't'); await EmptyAsync(xml).ConfigureAwait(false);
+                        CheckFieldAttributes(); Add("@", 't'); await EmptyAsync(xml).ConfigureAwait(false);
                     }
                     else
                     {
-                        context.Unsupported("This number-format field has no preservation mapping.");
+                        Unsupported("This number-format field has no preservation mapping.");
                         omittedFields = true;
                         await xml.SkipElementAsync().ConfigureAwait(false);
                     }
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    context.Unsupported("Conditional, colored or extended number-format properties are not implemented.");
+                    if (signProfile && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
+                        && xml.Reader.GetAttribute("condition", Style) == "value()>=0"
+                        && xml.Reader.GetAttribute("apply-style-name", Style) is { Length: > 0 } target
+                        && xml.FirstUnsupportedAttribute((Style, "condition"), (Style, "apply-style-name")) is null)
+                    {
+                        nonnegativeStyle = target;
+                        signMaps++;
+                        continue;
+                    }
+                    if (signProfile && xml.Reader.IsEmptyElement && xml.Is(Style, "text-properties")
+                        && string.Equals(xml.Reader.GetAttribute("color", Fo), "#ff0000", StringComparison.OrdinalIgnoreCase)
+                        && xml.FirstUnsupportedAttribute((Fo, "color")) is null)
+                    {
+                        signColors++;
+                        continue;
+                    }
+                    Unsupported(SpreadsheetNumberFormats.UnsupportedFormatProperty);
                     omittedFields = true;
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
@@ -290,7 +331,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             if ((numericFields == 0 && tokens.All(t => t.Field == '\0')) || tokens.Any(t => t.Code == "General"))
             {
-                context.Unsupported("A number-format fill requires an explicit native field. This fill is omitted.");
+                Unsupported("A number-format fill requires an explicit native field. This fill is omitted.");
                 omittedFields = true;
             }
             else { tokens[repeat.Index] = ("*" + repeat.Character, '\0'); }
@@ -301,7 +342,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var maximumExponent = 128 + scale.Decimals + (percent ? 2 : 0);
             if (scale.Decimals < 0 || scale.Exponent > maximumExponent)
             {
-                context.Unsupported("The display factor needs explicit decimal places and a scale within the native picture limit. The unscaled format is retained.");
+                Unsupported("The display factor needs explicit decimal places and a scale within the native picture limit. The unscaled format is retained.");
             }
             else
             {
@@ -309,17 +350,17 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 tokens[scale.Index] = (token.Code + new string(',', scale.Exponent / 3), token.Field);
             }
         }
-        if (kind == NumberFormatKind.Percentage && numericFields != 0 && !percent) { context.Unsupported("A percentage style must contain a percent symbol to preserve numeric scaling in XLSX."); }
+        if (kind == NumberFormatKind.Percentage && numericFields != 0 && !percent) { Unsupported("A percentage style must contain a percent symbol to preserve numeric scaling in XLSX."); }
         var elapsed = !truncate && kind == NumberFormatKind.Time
             ? tokens.Any(t => t.Field == 'h') ? 'h' : tokens.Any(t => t.Field == 'm') ? 'm' : 's' : '\0';
-        if (elapsed != '\0' && tokens.Any(t => t.Field == 'a')) { context.Unsupported("Elapsed time combined with AM/PM has no preservation mapping."); }
+        if (elapsed != '\0' && tokens.Any(t => t.Field == 'a')) { Unsupported("Elapsed time combined with AM/PM has no preservation mapping."); }
         var hasDateField = kind == NumberFormatKind.Date && tokens.Any(t => t.Field is 'y' or 'M' or 'd');
         if (thaiDate && hasDateField)
         {
             // Thai Buddhist and Gregorian dates share month and day fields. An
             // extended XLSX locale selects a calendar for the entire picture.
             if (buddhistYear && gregorianYear)
-            { context.Unsupported("The date style combines Buddhist and Gregorian years; Gregorian years are used in lossy mode."); }
+            { Unsupported("The date style combines Buddhist and Gregorian years; Gregorian years are used in lossy mode."); }
             locale = (digits == DigitSystem.Thai, buddhistField && !gregorianYear) switch
             {
                 (true, true) => "D07041E",
@@ -332,7 +373,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             // The extended locale applies to the entire date picture.
             if (persianField && otherCalendarField)
-            { context.Unsupported("The date style combines Persian and Gregorian fields; Gregorian dates are retained in lossy mode."); }
+            { Unsupported("The date style combines Persian and Gregorian fields; Gregorian dates are retained in lossy mode."); }
             locale = (digits == DigitSystem.Persian, persianField && !otherCalendarField) switch
             {
                 (true, true) => "3160429",
@@ -341,7 +382,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 _ => locale
             };
         }
-        else if (digits == DigitSystem.Thai) { context.Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
+        else if (digits == DigitSystem.Thai) { Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
         else if (digits == DigitSystem.Burmese) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
         else if (locale is not null && (digits == DigitSystem.ArabicIndic || hasDateField && (arabic || locale == HebrewLocale)))
         {
@@ -371,7 +412,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else if (token.Field == 'm' && previous != 'h' && nextFields[index] != 's'
                 || token.Field == 'M' && token.Code.Length <= 2 && (previous == 'h' || nextFields[index] == 's'))
             {
-                context.Unsupported("A minute/month field has an ambiguous context in the XLSX format language.");
+                Unsupported("A minute/month field has an ambiguous context in the XLSX format language.");
                 result.Append(token.Code);
             }
             else { result.Append(token.Code); }
@@ -391,18 +432,63 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             // The condition applies to both signs in Excel and Calc.
             if (NonzeroSection.Length + result.Length + 1 + zeroPicture.Length + 2 * localeLength > 255)
             {
-                context.Unsupported("The engineering picture has no room for a separate zero section. Zero uses the full mantissa width.");
+                Unsupported("The engineering picture has no room for a separate zero section. Zero uses the full mantissa width.");
             }
             else { zeroCode = zeroPicture.ToString(); }
         }
+        var mainCode = result.ToString();
+        var signStyle = SignStyle();
+        if (signStyle is null) { ReportPendingSignProperties(); }
         var outputKind = kind.Value;
         if (kind == NumberFormatKind.Date && !hasDateField) { outputKind = NumberFormatKind.Time; }
         if (elapsed != '\0') { outputKind = NumberFormatKind.ElapsedTime; }
         if (numericFields == 0 && tokens.All(t => t.Field == '\0')) { outputKind = omittedFields ? NumberFormatKind.Number : NumberFormatKind.Literal; }
-        var mainCode = result.ToString();
         var picture = mainCode.Length == 0 ? new NumberFormatPicture(omittedFields ? "General" : ";;;", null)
             : new NumberFormatPicture(FormatCode(standardPrefix), extendedPrefix is null ? null : FormatCode(extendedPrefix));
-        formats.Add(new(scope, name), picture, outputKind, usesMinguoEra);
+        formats.Add(new(scope, name), picture, outputKind, usesMinguoEra, signStyle);
+
+        void ReportPendingSignProperties()
+        {
+            if (volatileDiagnostic is not null)
+            {
+                context.Unsupported(volatileDiagnostic);
+                volatileDiagnostic = null;
+            }
+            omittedFields |= signMaps != 0 || signColors != 0;
+            for (var index = 0; index < signMaps + signColors; index++) { context.Unsupported(SpreadsheetNumberFormats.UnsupportedFormatProperty); }
+            signMaps = signColors = 0;
+        }
+
+        void Unsupported(string message)
+        {
+            ReportPendingSignProperties();
+            context.Unsupported(message);
+        }
+
+        void CheckFieldAttributes(params ReadOnlySpan<(string Namespace, string Name)> allowed)
+        {
+            if ((volatileDiagnostic is not null || signMaps != 0 || signColors != 0)
+                && xml.FirstUnsupportedAttribute(allowed) is not null) { ReportPendingSignProperties(); }
+            xml.CheckAttributes(allowed);
+        }
+
+        NumberSignStyle? SignStyle()
+        {
+            if (signMask is null || numericFields != 1 || omittedFields || context.WarningsReported != initialWarnings) { return null; }
+            var body = kind switch
+            {
+                NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
+                NumberFormatKind.Percentage => signMask + "%",
+                NumberFormatKind.Number => signMask,
+                _ => null
+            };
+            if (body is null) { return null; }
+            if (signMaps == 0 && signColors == 0 && mainCode == body)
+            { return new(signMask, null, false, context.Part, volatileDiagnostic); }
+            if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && mainCode == "\"(\"" + body + "\")\"")
+            { return new(signMask, nonnegativeStyle, signColors == 1, context.Part, null); }
+            return null;
+        }
 
         string FormatCode(string localePrefix) => zeroCode is null ? localePrefix + mainCode
             : NonzeroSection + localePrefix + mainCode + ";" + localePrefix + zeroCode;
