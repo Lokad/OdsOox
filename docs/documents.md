@@ -359,10 +359,11 @@ Normal, proportional, fixed and minimum heights inherit. Local `fo:line-height` 
 height and extra leading. Eligible ordinary body paragraphs inherit fixed height, authored 50% to
 100% spacing and values mapping above single spacing from a named style or its top-margin-only
 automatic child. Fixed height also stays inherited when the automatic child declares only top and
-bottom margins. Explicit line-height overrides stay direct in the converted file. Word can drop an
-override on save when its height equals the parent’s. Proportions round to 1/240 of a line and
-lengths to twips. Nonpositive or unrepresentable heights fail with `FormatLimit`. Exact zero
-length in standalone `style:line-spacing` resets to normal. Loss permission covers other extra
+bottom margins, optionally with `style:contextual-spacing="false"`. Explicit line-height overrides
+stay direct in the converted file. Word can drop an override on save when its height equals the
+parent’s. Proportions round to 1/240 of a line and lengths to twips. Nonpositive or unrepresentable
+heights fail with `FormatLimit`. Exact zero length in standalone `style:line-spacing` resets to
+normal. Loss permission covers other extra
 leading, nonzero pixel lengths, font-independent spacing and concurrent minimum and extra leading.
 Writer can clamp percentages below 50%.
 

@@ -152,6 +152,74 @@ public sealed class ContextualSpacingTests
     }
 
     [Fact]
+    public async Task PairedMarginsWithAnExplicitResetKeepFixedLineHeightInherited()
+    {
+        const string body = """
+            <text:p text:style-name="Off">first reset</text:p>
+            <text:p text:style-name="Off">second reset</text:p>
+            <text:p text:style-name="On">enabled</text:p>
+            <text:p text:style-name="Equal">authored height</text:p>
+            <text:p text:style-name="Left">extra margin</text:p>
+            """;
+        const string parent = """
+            <office:styles>
+              <style:style style:name="Fixed" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="24pt" style:contextual-spacing="true"/>
+              </style:style>
+            </office:styles>
+            """;
+        var profiles = new[]
+        {
+            (Name: "Off", Flag: "false", Extra: "", Inherits: true),
+            (Name: "On", Flag: "true", Extra: "", Inherits: false),
+            (Name: "Equal", Flag: "false", Extra: """ fo:line-height="24pt" """, Inherits: false),
+            (Name: "Left", Flag: "false", Extra: """ fo:margin-left="3pt" """, Inherits: false)
+        };
+        var automatic = string.Concat(profiles.Select(row => $"""
+            <style:style style:name="{row.Name}" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="{row.Flag}"{row.Extra}/>
+            </style:style>
+            """));
+        using var input = TextDocumentConversionTests.Package(body, automatic, parent);
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var styles = Read(zip, "word/styles.xml").Descendants(W + "style").ToArray();
+        XElement Named(string name) => Assert.Single(styles, style => (string?)style.Element(W + "name")?.Attribute(W + "val") == name);
+        var fixedStyle = Named("Fixed");
+        var fixedId = (string?)fixedStyle.Attribute(W + "styleId");
+        Assert.Equal("1", Flag(fixedStyle));
+        AssertLine(fixedStyle, false);
+
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal(5, paragraphs.Length);
+        Assert.Equal(StyleId(paragraphs[0]), StyleId(paragraphs[1]));
+        Assert.Equal("0", Flag(paragraphs[1]));
+        AssertLine(paragraphs[1], true);
+        foreach (var (paragraph, row) in new[] { paragraphs[0], paragraphs[2], paragraphs[3], paragraphs[4] }.Zip(profiles))
+        {
+            var style = Named(row.Name);
+            Assert.Equal(fixedId, (string?)style.Element(W + "basedOn")?.Attribute(W + "val"));
+            var spacing = style.Element(W + "pPr")?.Element(W + "spacing");
+            Assert.Equal("100", (string?)spacing?.Attribute(W + "before"));
+            Assert.Equal("140", (string?)spacing?.Attribute(W + "after"));
+            Assert.Equal(row.Flag == "true" ? "1" : "0", Flag(style));
+            AssertLine(style, row.Inherits);
+            AssertLine(paragraph, row.Inherits);
+            Assert.Equal(row.Flag == "true" ? "1" : "0", Flag(paragraph));
+            if (row.Flag == "false") { Assert.Equal((string?)style.Attribute(W + "styleId"), StyleId(paragraph)); }
+            else { Assert.NotEqual((string?)style.Attribute(W + "styleId"), StyleId(paragraph)); }
+        }
+
+        static void AssertLine(XElement owner, bool inherited)
+        {
+            var spacing = owner.Element(W + "pPr")?.Element(W + "spacing");
+            Assert.Equal(inherited ? null : "480", (string?)spacing?.Attribute(W + "line"));
+            Assert.Equal(inherited ? null : "exact", (string?)spacing?.Attribute(W + "lineRule"));
+        }
+    }
+
+    [Fact]
     public async Task AnOmittedNativeContextualFlagUsesTheDisabledDefault()
     {
         using var input = Pair(false, false); using var output = Copy(await TextDocumentConversionTests.ConvertBytes(input));
