@@ -315,7 +315,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
+| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM) |
 | [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Matrices | FREQUENCY, MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
@@ -819,6 +819,21 @@ Codes 101–111 also exclude manually hidden rows. With codes 1–11, manually h
 rows within an AutoFilter or filter-hidden rows outside the mapped range require
 loss permission. XLSX's single row-hidden flag can lose the distinction on import.
 Lossy conversion omits the affected formula and keeps its saved value.
+
+`COM.MICROSOFT.AGGREGATE` supports literal COUNT (2), COUNTA (3), and SUM (9)
+with literal integer options 0–7 and one ordered cell rectangle on the formula
+worksheet. Use explicit range notation, including `A2:A2` for a single cell.
+Excel projects one position per cell in column order and counts logicals as 1/0
+in numeric reductions. Single-cell INDEX ranges retain native row visibility
+and nested-aggregate exclusions. Calc retains explicit range identity through
+save and reopen, including after a range shrinks to one cell. An upstream
+`SUBTOTAL` can already differ in Excel when a later manual hide overlaps a live
+filter.
+
+The source rectangle must fit one XLSX column when projected as values. If an
+edit grows it beyond 1,048,576 positions, Excel returns `#VALUE!`. Other function
+codes, bare cell arguments, computed ranges, multiple areas, defined
+expressions, validation rules, and authored arrays require loss permission.
 
 ### Statistical formulas
 

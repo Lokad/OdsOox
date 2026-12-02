@@ -721,6 +721,7 @@ internal sealed partial class OpenFormula
                 || aggregate.Name == "ISREF" || IsReferenceQuery(aggregate.Name)
                 || aggregate.Name == "INDEX" && aggregate.Arguments.Count == 0
                 || aggregate.Name == "SUBTOTAL" && aggregate.Arguments.Count != 0
+                || aggregate.Name == AuthoredAggregate && aggregate.Arguments.Count == 2
                 || aggregate.Name == TextJoin && aggregate.Arguments.Count != 1 || aggregate.Name == Concat || IsExtendedLookupVector(aggregate))
             || tokens[frames[consumer].Opening].Text is "SUM(" or "AVERAGE(" or "MIN(" or "MAX(" or "COUNT(" or "COUNTA(" or "COUNTBLANK(" or "PRODUCT(" or "SUMSQ("
             or "ROWS(" or "COLUMNS(" or "MATCH(" or "VLOOKUP(" or "HLOOKUP(");

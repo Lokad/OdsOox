@@ -294,7 +294,7 @@ internal sealed partial class OpenFormula
             || IsDatabaseFunction(call.Name)
             || call.CellQuery is CellProperty.Column or CellProperty.Row or CellProperty.Sheet
             || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "GCD" or "LCM" or "CODE" or "UNICODE" or "NUMBERVALUE"
-                or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE" or "MDETERM",
+                or "N" or "ERROR.TYPE" or "TYPE" or "FVSCHEDULE" or "LEN" or "FIND" or "ARABIC" or "DECIMAL" or "VALUE" or "MDETERM" or AuthoredAggregate,
             null, DeferredDateValueLength(expression, call.GeneratedLet));
         var returnsText = call.Name is "CHAR" or "DOLLAR" or "FIXED" or "TEXT" or "UNICHAR" or "ROMAN" or "BASE" or Concatenate or TextBefore or TextAfter or LibreOfficeRegex
             || call.CellQuery == CellProperty.Address
