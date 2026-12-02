@@ -844,7 +844,8 @@ history, comments on changes, tracking inside comments or other page-story conte
 overlapping histories and other structural changes require diagnosed fallback. An inline deletion
 with plain text in an ordinary main-story paragraph keeps static string user getters and wholly
 contained bookmark points and ranges in one revision. Nested and overlapping ranges keep their
-individual endpoints. A deletion with bookmarks requires one source use. A mixed fragment
+individual endpoints. On acceptance Word can keep a point bookmark at the deletion boundary.
+A deletion with bookmarks requires one source use. A mixed fragment
 requires every getter and bookmark to qualify. Dangling references, markers that cross the
 deletion boundary, deleted notes and other variable bindings require loss permission.
 
