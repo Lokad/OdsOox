@@ -102,27 +102,27 @@ See [editor save settings](properties.md#editor-save-settings) for format attrib
 ### Inline text and annotations
 
 Paragraph order, authored empties, Unicode and nested spans survive. XML whitespace
-collapses. Explicit spaces, tabs and breaks stay significant. Writer's
-`loext:marker-style-name` maps supported properties to the native paragraph mark
-separately from body text. Explicit list-level formatting wins. Numbered marker positions, unmatched
-bullet weight or posture, and striking an automatic list tab need loss permission.
-Text and supported properties survive.
+collapses. Explicit spaces, tabs and breaks remain significant.
+`loext:marker-style-name` formats the native paragraph mark independently of body
+text. Explicit list-level formatting wins. Numbered marker positions, unmatched
+bullet weight or posture, and strikethrough on an automatic list tab need loss
+permission and keep supported text and formatting.
 
 | Feature | Editable mapping | Cases requiring loss permission |
 | --- | --- | --- |
-| Ruby | Above-base guide with alignment and formatting. | Otherwise supported bases with characters and edge or interior tabs keep the base, tabs and guide editable with different positioning. Below-base guides move above. Tabbed bases without characters or bases with unsupported content such as links, fields, line breaks or nested ruby keep ordinary base content and omit the guide. |
-| Two-line text | One group across adjacent formatted runs, without brackets or with matched `()`, `[]`, `<>` or `{}`. Requires Word mode 14 or later. An unbound East Asian face uses the Latin face. | Other brackets are omitted. Word displays unbroken Latin words and digits on one reduced line. |
-| Kumimoji | Combines up to five leading Han, kana, Bopomofo or fullwidth Latin letters and digits at one size. Later text stays ordinary. | Keeps ordinary text for unmapped glyphs, incompatible tracking or positioning, or markup within the prefix. |
+| Ruby | Formatted, aligned guide above the base. | Below-base guides move above. Edge or interior tabs with base characters keep the guide and tabs with changed positioning. Tabbed bases without characters or unsupported bases (including links, fields, line breaks or nested ruby) keep ordinary base content and lose the guide. |
+| Two-line text | Groups adjacent formatted runs with no brackets or matched `()`, `[]`, `<>` or `{}`. Word mode 14+. An unbound East Asian face uses the Latin face. | Other brackets are omitted. Word displays unbroken Latin words and digits on one reduced line. |
+| Kumimoji | Combines up to five leading Han, kana, Bopomofo or fullwidth Latin letters and digits at one size. Later text stays ordinary. | Unmapped glyphs, incompatible tracking or positioning, or markup in the prefix keep ordinary text. |
 
-- **Visibility.** `text:display` keeps editable hidden (`none`) and visible
-  (`true`) text, plus `condition` with `text:condition="none"` and inherited
-  resets. Fields and sections have separate controls.
+- **Visibility.** `text:display` keeps editable hidden (`none`), visible
+  (`true`), `condition` with `text:condition="none"`, and inherited resets.
+  Fields and sections use separate controls.
 - **Case.** `fo:font-variant` keeps normal and small caps. `fo:text-transform`
   keeps uppercase and resets for ordinary Latin, Greek, Cyrillic, Armenian
   and fullwidth letters, including Turkish dotted I. Sharp S, Georgian,
   ligatures and accented Greek in Greek-language runs are outside the profile.
   Lowercase, capitalization and active transforms with small caps require
-  loss permission. Small caps survive. `SmallCapsPercentage66=false` keeps
+  loss permission and keep small caps. `SmallCapsPercentage66=false` keeps
   Word's 80% display. The 66% policy requires loss permission.
 - **Emphasis.** `style:text-emphasize` uses ODF script ranges for Asian-only
   filled circles above or below, hollow circles and accents above, and `none`
@@ -130,61 +130,61 @@ Text and supported properties survive.
   mixed-script label emphasis require loss permission. Pinned Writer drops
   added filled-circle marks on DOCX save.
 - **Background.** Text and paragraph RGB fills and transparent resets inherit
-  separately from cell shading, including in headers, notes and labels.
-  Images and `draw:fill` require loss permission and leave any solid color.
-  Pinned Writer can ignore an automatic paragraph's transparent reset over
-  a colored parent.
+  separately from cell shading, including in headers, notes and labels. Images
+  and `draw:fill` require loss permission and keep any solid color. Pinned
+  Writer can ignore an automatic paragraph's transparent reset over a colored
+  parent.
 - **Opacity.** `loext:opacity` and legacy `draw:opacity` use Word 2010 text fills
-  and mode 14 for 0–100% in 0.001% steps. Automatic color's 0% sentinel stays
-  opaque. Explicit RGB at 0% stays stored and invisible. Opacity-only styles
-  bind color at use sites. Labels need a bound foreground. Editors can ignore
-  opacity, freeze automatic fills on export or reset opacity on color edits.
+  and mode 14 for 0–100% in 0.001% steps. At 0%, automatic color stays opaque
+  and explicit RGB stays stored and invisible. Opacity-only styles bind color
+  at use sites. Labels need a bound foreground. Editors can ignore opacity,
+  freeze automatic fills on export or reset opacity on color edits.
 - **Relief, outline and shadow.** Embossing, engraving, outline and resets
   stay editable. `fo:text-shadow` keeps one shadow with signed physical
   offsets, optional blur, and sRGB or resolved foreground. `none` resets it.
-  Outlines can coexist with shadows and carry opacity on the stroke. Conflicts
-  require loss permission. Opacity displaces relief and retains any outline.
-  In the absence of opacity, relief overrides outline and shadow. Lossy
-  conversion keeps the first stacked shadow, uses supplied sRGB fallbacks for
-  ICC and uses black for automatic foreground. Relative or device-dependent offsets and system
+  Outlines can coexist with shadows and carry stroke opacity. Conflicts
+  require loss permission. Opacity displaces relief and keeps any outline.
+  Without opacity, relief overrides outline and shadow. Lossy conversion
+  keeps the first stacked shadow, supplied sRGB for ICC, and black for
+  automatic foreground. Relative or device-dependent offsets and system
   colors require omission. Pinned Writer uses a preset shadow.
 
 ### Styles and fonts
 
 Named parents resolve within their family. Automatic styles and aliases resolve in
-their declaring part. Font aliases can fall back from content.xml to styles.xml.
+their declaring part, with font alias fallback from content.xml to styles.xml.
 Missing references, duplicates and inheritance cycles fail.
 
-Named paragraph next styles accept forward references and cycles, including self-links.
-Omission continues the same style. Automatic paragraphs use their common parent's link.
-Explicit automatic or nonparagraph links require loss permission. Named paragraph
-styles keep parent links and inherited vertical margins, subject to explicit resets
-and local automatic margins. Most other properties use resolved values.
+Named paragraph next styles allow forward references and cycles, including self-links.
+An omitted link continues the same style. Automatic paragraphs use their common parent's
+link. Explicit automatic or nonparagraph links require loss permission. Named paragraph
+styles keep parent links and inherited vertical margins unless an explicit reset or local
+automatic margin applies. Most other properties use resolved values.
 
 Word style names need 1–253 UTF-16 units, with no surrounding whitespace, tabs, carriage
 returns or ASCII commas. Invalid names and exact duplicate named paragraph labels require
-loss permission. A matching source key or the first declaration keeps a duplicated label.
-Generated replacements fit the same limits and keep bindings. Table captions keep their
-authored names. Writer's canonical `Heading`, `List`, `Caption` and `Index` paragraph
-classes use native style identities. A qualified `Text body` based on `Standard` uses
-Word's `Body Text` name for paragraphs, next-style links and named TOC selections.
-Conflicting names, contextual spacing, automatic child styles and ambiguous declaration
-order require loss permission for this class. Other named classes also require loss permission.
+loss permission. The matching source key or first declaration keeps a duplicated label.
+Generated names obey the same limits and keep bindings. Table captions keep authored names.
+Writer's canonical `Heading`, `List`, `Caption` and `Index` classes use native style
+identities. Qualified `Text body` based on `Standard` maps to Word's `Body Text` for
+paragraphs, next-style links and named TOC selections. Conflicting names, contextual spacing,
+automatic child styles or ambiguous declaration order require loss permission for this
+class, as do other named classes.
 
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
 fixed/variable pitch hints. Direct hints need a name on the same property element.
-Matching names merge complementary hints. Conflicts keep the first native hint or the
+Matching names merge complementary hints. Conflicts keep the first native hint or
 alias with loss permission. System-family selection is unsupported. A usable embedded
-font can supply a blank or omitted family. A missing family with no usable source requires
-loss permission and uses direct or inherited selection.
+font can supply a blank or omitted family. Otherwise a missing family needs loss
+permission and falls back to direct or inherited selection.
 
 Embedded static TrueType and CFF OpenType keep bytes, aliases, permissions, subsets and
 regular/bold/italic/bold-italic bindings. The font supplies missing family names, linking
 flags and character maps. Explicit descriptors must agree. Container bounds and checksums
 are validated without decoding glyphs. Unused assets stay unbound. Identical alternatives
-share a binding. Competing assets keep their files and warn about selection. Variable/CFF2
-fonts, collections, web-font containers, unsupported descriptors and fonts lacking a Unicode
-family or Unicode/symbol map require omission. Editors can rewrite fonts on save.
+share a binding. Competing files survive with a selection warning. Variable/CFF2 fonts,
+collections, web-font containers, unsupported descriptors and fonts lacking a Unicode family
+or Unicode/symbol map require omission. Editors can rewrite fonts on save.
 
 ### Character and paragraph formatting
 
