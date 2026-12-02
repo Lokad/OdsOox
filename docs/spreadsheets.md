@@ -1343,6 +1343,8 @@ them on XLSX import. Editable shape labels retain fixed underline colors
 for single and double solid lines, including a local return to the text color.
 A bold single line also stays editable when it comes from a direct automatic
 span style with its own color selector used only in ungrouped worksheet text boxes.
+An ordinary fixed-size text box with matching automatic graphic and insertion
+styles also retains the bold line, including an explicit ordinary paragraph override.
 A solid underline with its own color selector uses a single line when a
 direct automatic span or paragraph style, or a child graphic style, omits
 the type. Other untyped overrides of inherited double lines can require

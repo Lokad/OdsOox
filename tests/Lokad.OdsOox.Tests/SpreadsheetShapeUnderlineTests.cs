@@ -13,6 +13,20 @@ public sealed class SpreadsheetShapeUnderlineTests
           <draw:text-box><text:p>Before<text:span text:style-name="Untyped">Untyped</text:span>After</text:p></draw:text-box>
         </draw:frame></table:shapes>
         """;
+    private const string HeavyFrame = """
+        <table:shapes><draw:frame draw:style-name="HeavyGraphic" draw:text-style-name="HeavyInsertion"
+          svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
+          <draw:text-box><text:p text:style-name="HeavyParagraph">Graphic style label</text:p></draw:text-box>
+        </draw:frame></table:shapes>
+        """;
+    private const string FrameBase = """
+        <office:styles xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0">
+          <style:style style:name="FrameBase" style:family="graphic">
+            <style:graphic-properties draw:fill="none" draw:stroke="none" fo:wrap-option="wrap"/>
+            <style:text-properties fo:color="#14328c"/>
+          </style:style>
+        </office:styles>
+        """;
     private const string Shapes = """
         <table:shapes><draw:frame draw:style-name="Shape" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="2in">
           <draw:text-box>
@@ -146,6 +160,77 @@ public sealed class SpreadsheetShapeUnderlineTests
     private static string BoldSpan(string selector) => $"""
         <office:automatic-styles>
           <style:style style:name="Untyped" style:family="text">
+            <style:text-properties style:text-underline-style="solid" style:text-underline-width="bold" style:text-underline-color="{selector}"/>
+          </style:style>
+        </office:automatic-styles>
+        """;
+
+    [Theory]
+    [InlineData("#cc2222", false, "CC2222")]
+    [InlineData("font-color", false, null)]
+    [InlineData("font-color", true, null)]
+    public async Task AutomaticFrameDefaultsAndParagraphKeepTheirOwnUnderlineWeight(string selector, bool reset, string? fill)
+    {
+        using var source = Package(FrameBase, HeavyFrame, "", HeavyFrameStyles(selector, reset));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var fonts = Drawing(package).Descendants().Where(node => node.Attribute("u") is not null).ToArray();
+        var activeWeight = reset ? "sng" : "heavy";
+        Assert.Equal([("defRPr", "heavy", fill), ("defRPr", activeWeight, fill), ("rPr", activeWeight, fill), ("endParaRPr", activeWeight, fill)],
+            fonts.Select(node => (node.Name.LocalName, (string?)node.Attribute("u"), Fill(node))));
+        Assert.All(fonts, node => Assert.Equal("0", (string?)node.Attribute("b")));
+        Assert.Equal("Graphic style label", Assert.Single(Drawing(package).Descendants(A + "t")).Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SharedOrEmptyFrameStyleRetainsDeclarationTimeUnderlineDiagnostic(bool shared)
+    {
+        var frame = shared ? HeavyFrame : HeavyFrame.Replace("Graphic style label", "", StringComparison.Ordinal);
+        var cell = shared ? """
+            <table:table-cell office:value-type="string"><text:p text:style-name="HeavyParagraph">Shared cell paragraph</text:p></table:table-cell>
+            """ : "";
+        using var source = Package(FrameBase, frame, cell, HeavyFrameStyles("font-color", false));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        var first = Assert.Single(strict.Diagnostics);
+        Assert.StartsWith("Explicit underline thickness has no preservation mapping", first.Message);
+        Assert.Equal("content.xml", first.Part);
+        Assert.Null(first.Sheet);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        var sourceLosses = lossy.Diagnostics.Where(d => d.Sheet is null).ToArray();
+        Assert.Equal(shared ? 1 : 3, sourceLosses.Length);
+        Assert.All(sourceLosses, diagnostic => Assert.Equal(first.Message, diagnostic.Message));
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = Drawing(package);
+        Assert.All(drawing.Descendants(A + "endParaRPr"), node => Assert.Equal("sng", (string?)node.Attribute("u")));
+        if (shared) { Assert.Contains("Shared cell paragraph", SpreadsheetPrintTests.Sheet(package).Value); }
+        else { Assert.Empty(drawing.Descendants(A + "t")); }
+    }
+
+    private static string HeavyFrameStyles(string selector, bool reset) => $"""
+        <office:automatic-styles>
+          <style:style style:name="HeavyGraphic" style:family="graphic" style:parent-style-name="FrameBase">
+            <style:text-properties style:text-underline-style="solid" style:text-underline-width="bold" style:text-underline-color="{selector}"/>
+          </style:style>
+          <style:style style:name="HeavyParagraph" style:family="paragraph">
+            <style:text-properties style:text-underline-style="solid" style:text-underline-width="{(reset ? "auto" : "bold")}"
+              style:text-underline-color="{selector}"/>
+          </style:style>
+          <style:style style:name="HeavyInsertion" style:family="paragraph">
             <style:text-properties style:text-underline-style="solid" style:text-underline-width="bold" style:text-underline-color="{selector}"/>
           </style:style>
         </office:automatic-styles>

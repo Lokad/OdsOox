@@ -88,8 +88,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         var activeRasterColor = false;
         var deferWatermark = context.AllowsLossy && scope == StyleScope.ContentAutomatic && !isDefault && parent is null;
         var localTabStyle = scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Paragraph ? name : null;
-        var shapeBold = scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Text
-            && styles.ShapeUnderlines.IsDirectShapeSpan(name);
+        var shapeBold = scope == StyleScope.ContentAutomatic && !isDefault && (family switch
+        {
+            StyleFamily.Text => styles.ShapeUnderlines.IsDirectShapeSpan(name),
+            StyleFamily.Graphic or StyleFamily.Paragraph => styles.ShapeUnderlines.IsFrameTextStyle(family.Value, name),
+            _ => false
+        });
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -202,8 +206,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     }
                     else if (ns == Style && name == "text-underline-width")
                     {
-                        if (OdfTextDecoration.ReadSpreadsheetUnderlineWidth(xml, shapeBold, context))
-                        { font = font with { BoldShapeUnderline = true }; }
+                        var heavy = OdfTextDecoration.ReadSpreadsheetUnderlineWidth(xml, shapeBold, context);
+                        if (heavy || family is StyleFamily.Graphic or StyleFamily.Paragraph or StyleFamily.Text)
+                        { font = font with { BoldShapeUnderline = heavy }; }
                     }
                     else if (ns == Style && name == "text-underline-color")
                     {

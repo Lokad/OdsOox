@@ -30,7 +30,11 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         xml.ObserveElementsUntil(reader =>
         {
             if (!tabIntervalsDone) { tabIntervalsDone = tabIntervals.Observe(reader); }
-            if (!underlinesDone) { underlinesDone = underlines.Observe(reader); }
+            if (!underlinesDone)
+            {
+                underlinesDone = underlines.Observe(reader);
+                if (underlines.WaitingForFrameText) { xml.ObserveNextText(underlines.RecordFrameText); }
+            }
             return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone;
         });
         var collections = 0;
@@ -53,6 +57,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             }
             else { await xml.SkipElementAsync().ConfigureAwait(false); }
         }
+        underlines.FinishFrame();
         // Authored workbook names take precedence over database-range aliases.
         foreach (var (area, name) in ranges)
         {

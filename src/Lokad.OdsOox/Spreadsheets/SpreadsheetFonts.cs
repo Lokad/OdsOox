@@ -36,7 +36,7 @@ internal sealed record FontProfile
 
 internal sealed record FontPatch
 {
-    public bool BoldShapeUnderline { get; init; }
+    public bool? BoldShapeUnderline { get; init; }
     public static FontPatch Empty { get; } = new();
     public FontProfile Latin { get; init; } = FontProfile.Empty;
     public FontProfile Asian { get; init; } = FontProfile.Empty;
@@ -59,7 +59,7 @@ internal sealed record FontPatch
     public FontPatch WithProfile(TextScript script, FontProfile value) => script switch
     { TextScript.Asian => this with { Asian = value }, TextScript.Complex => this with { Complex = value }, _ => this with { Latin = value } };
     public FontPatch ForBinding() => this with { Latin = Latin.ForBinding(), Asian = Asian.ForBinding(),
-        Complex = Complex.ForBinding(), ImplicitShapeUnderlineType = false, SingleShapeUnderline = false };
+        Complex = Complex.ForBinding(), BoldShapeUnderline = null, ImplicitShapeUnderlineType = false, SingleShapeUnderline = false };
     public FontPatch PreferAliases() => this with { Latin = Latin.PreferAlias(), Asian = Asian.PreferAlias(), Complex = Complex.PreferAlias() };
     public void ReportShapeTypographyLoss(ConversionContext context, string story)
     {
@@ -74,7 +74,7 @@ internal sealed record FontPatch
         if (Languages is null && Kerning is null && UnderlineColor is null && !ImplicitShapeUnderlineType && !SingleShapeUnderline) { return this; }
         ReportShapeTypographyLoss(context, story);
         return this with { Languages = null, Kerning = null, UnderlineColor = null,
-            ImplicitShapeUnderlineType = false, SingleShapeUnderline = false };
+            BoldShapeUnderline = null, ImplicitShapeUnderlineType = false, SingleShapeUnderline = false };
     }
 
     public FontPatch Overlay(FontPatch child) => new()
@@ -82,7 +82,7 @@ internal sealed record FontPatch
         Latin = Latin.Overlay(child.Latin), Asian = Asian.Overlay(child.Asian), Complex = Complex.Overlay(child.Complex),
         UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
         UnderlineColor = child.UnderlineColor ?? UnderlineColor,
-        BoldShapeUnderline = child.BoldShapeUnderline,
+        BoldShapeUnderline = child.ShapeUnderlineWeight(BoldShapeUnderline),
         ImplicitShapeUnderlineType = (child.UnderlineType ?? UnderlineType) == "double" && child.UsesImplicitShapeUnderlineType(ImplicitShapeUnderlineType),
         SingleShapeUnderline = child.SingleShapeUnderline || child.UnderlineStyle is null && child.UnderlineType is null && SingleShapeUnderline,
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
@@ -95,6 +95,9 @@ internal sealed record FontPatch
     // component-wise overlay retains an inherited double type.
     public bool UsesImplicitShapeUnderlineType(bool inherited) => UnderlineType is not null ? ImplicitShapeUnderlineType
         : UnderlineStyle == "solid" || UnderlineStyle is null && inherited;
+
+    public bool? ShapeUnderlineWeight(bool? inherited) => BoldShapeUnderline
+        ?? (UnderlineStyle is null && UnderlineType is null ? inherited : null);
 }
 
 // Non-Latin properties stay partial so that an absent script size/face can still
