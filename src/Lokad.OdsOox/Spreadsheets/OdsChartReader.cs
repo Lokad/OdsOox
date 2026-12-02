@@ -803,7 +803,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var clockwiseCircularSlices = false;
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = link == "..";
-        var supportsLegendPaint = worksheetLinked && (line || bars || scatter) || chartLocal && (bars || circular);
+        var supportsLegendPaint = worksheetLinked && (line || bars || numericX) || chartLocal && (bars || circular);
         var localTable = false;
         ChartLocalData? localData = null;
         List<ChartSeries> series = [];
@@ -837,7 +837,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
                 plainLegendPlot = grouping == ChartGrouping.Standard && !plotVertical
-                    && (!(bars || scatter) || style?.HasThreeDimensionalProperty != true);
+                    && (!(bars || numericX) || style?.HasThreeDimensionalProperty != true);
                 if (line || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)
                 {
@@ -885,7 +885,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var rectangle = coordinateRegion ?? outer;
                 var manualPosition = !(layout.AutomaticPosition ?? (rectangle.X is null && rectangle.Y is null));
                 var manualSize = !(layout.AutomaticSize ?? (rectangle.Width is null && rectangle.Height is null));
-                if (scatter && worksheetLinked)
+                if (numericX && worksheetLinked)
                 {
                     plainLegendPlot &= !manualPosition && !manualSize;
                     CompleteLegendPaint(plainLegendPlot);
