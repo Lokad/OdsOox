@@ -21,9 +21,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     {
         if (package.Contains("styles.xml"))
         {
+            await styles.ShapeUnderlines.CheckNamedStylesAsync(package).ConfigureAwait(false);
             await using var styleStream = await package.OpenPartAsync("styles.xml").ConfigureAwait(false);
-            await using var styles = new XmlPart(styleStream, budget, context);
-            await ReadDocumentAsync(styles, true).ConfigureAwait(false);
+            await using var styleDocument = new XmlPart(styleStream, budget, context);
+            await ReadDocumentAsync(styleDocument, true).ConfigureAwait(false);
         }
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);

@@ -1336,6 +1336,8 @@ A bold single line also stays editable when it comes from a direct automatic
 span style with its own color selector used only in ungrouped worksheet text boxes.
 An ordinary fixed-size text box with matching automatic graphic and insertion
 styles also retains the bold line, including an explicit ordinary paragraph override.
+A named graphic style with fixed underline RGB retains its bold line through a
+single automatic child used only for plain labels in fixed worksheet text boxes.
 A solid underline with its own color selector uses a single line when a
 direct automatic span or paragraph style, or a child graphic style, omits
 the type. Other untyped overrides of inherited double lines can require

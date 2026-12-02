@@ -27,6 +27,14 @@ public sealed class SpreadsheetShapeUnderlineTests
           </style:style>
         </office:styles>
         """;
+    private const string NamedFrame = """
+        <table:shapes><draw:frame draw:style-name="Binding" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
+          <draw:text-box><text:p>Named shape label</text:p></draw:text-box>
+        </draw:frame></table:shapes>
+        """;
+    private const string NamedFrameBinding = """
+        <style:style style:name="Binding" style:family="graphic" style:parent-style-name="NamedHeavy"/>
+        """;
     private const string Shapes = """
         <table:shapes><draw:frame draw:style-name="Shape" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="2in">
           <draw:text-box>
@@ -235,6 +243,123 @@ public sealed class SpreadsheetShapeUnderlineTests
           </style:style>
         </office:automatic-styles>
         """;
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("double")]
+    public async Task NamedHeavyWidthUsesSingleLineInItsExclusiveFixedFrame(string parentType)
+    {
+        var type = $""" style:text-underline-style="solid" style:text-underline-type="{parentType}" """;
+        var styles = FrameBase.Replace("fo:color=\"#14328c\"/>", "fo:color=\"#14328c\"" + type + "/>", StringComparison.Ordinal);
+        using var source = Package(NamedHeavyStyles(styles), NamedFrame, "", "<office:automatic-styles>" + NamedFrameBinding + "</office:automatic-styles>");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = Drawing(package);
+        var fonts = drawing.Descendants().Where(node => node.Attribute("u") is not null).ToArray();
+        Assert.Equal(4, fonts.Length);
+        Assert.All(fonts, font =>
+        {
+            Assert.Equal("heavy", (string?)font.Attribute("u"));
+            Assert.Equal("CC2222", Fill(font));
+            Assert.Equal("0", (string?)font.Attribute("b"));
+        });
+        Assert.Equal("Named shape label", Assert.Single(drawing.Descendants(A + "t")).Value);
+    }
+
+    [Theory]
+    [InlineData("note")]
+    [InlineData("shadow")]
+    [InlineData("named-child")]
+    public async Task ASecondGraphicUseKeepsTheNamedWidthDiagnostic(string use)
+    {
+        var frame = use == "shadow" ? NamedFrame.Replace("\"Binding\"", "\"NamedHeavy\"", StringComparison.Ordinal) : NamedFrame;
+        var cell = use == "note" ? """
+            <table:table-cell><office:annotation draw:style-name="Binding"><text:p>Shared note</text:p></office:annotation></table:table-cell>
+            """ : "";
+        var automatic = NamedFrameBinding + (use == "shadow" ? """
+            <style:style style:name="NamedHeavy" style:family="graphic" style:parent-style-name="FrameBase"/>
+            """ : "");
+        var extra = use == "named-child" ? """
+            <style:style style:name="UnusedChild" style:family="graphic" style:parent-style-name="NamedHeavy"/>
+            """ : "";
+        using var source = Package(NamedHeavyStyles(FrameBase, extra), frame, cell, "<office:automatic-styles>" + automatic + "</office:automatic-styles>");
+        await AssertFirstNamedStyleDiagnostic(source, "Explicit underline thickness has no preservation mapping");
+    }
+
+    [Fact]
+    public async Task AnEarlierStyleDiagnosticStillComesBeforeTheNamedHeavyDeclaration()
+    {
+        using var source = NamedOutlineBeforeHeavy();
+        await AssertFirstNamedStyleDiagnostic(source, "}text-outline on element");
+    }
+
+    [Fact]
+    public async Task APreflightMemoryRefusalStopsBeforeTheOriginalStylesRead()
+    {
+        using var source = NamedOutlineBeforeHeavy();
+        using var first = new MemoryStream();
+        using var tracking = new TrackingBudget(32 * 1024 * 1024);
+        var usual = new SpreadsheetConversionTests.DiagnosticSink();
+        await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, first, new(UnsupportedContentHandling.Strict), tracking, usual, CancellationToken.None));
+        Assert.Contains("}text-outline on element", Assert.Single(usual.Diagnostics).Message);
+        // The last two XML readers before the style error are the ownership census and the original style read.
+        var readers = tracking.Requests.Select((bytes, index) => (bytes, index))
+            .Where(item => item.bytes == 128 * 1024).TakeLast(2).ToArray();
+        Assert.Equal(2, readers.Length);
+        var refusedAt = readers[0].index + 1;
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024) { RefuseAt = refusedAt };
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
+        Assert.Equal(refusedAt, budget.Admissions);
+        Assert.Equal(0, budget.Current);
+        var refusal = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(ConversionDiagnosticCode.MemoryRefused, refusal.Code);
+        Assert.Equal("styles.xml", refusal.Part);
+        Assert.Equal(refusal, error.Diagnostic);
+    }
+
+    [Fact]
+    public async Task LaterMalformedXmlDoesNotDisplaceTheNamedWidthDiagnostic()
+    {
+        var malformed = NamedHeavyStyles(FrameBase) + "<unfinished";
+        using var source = Package(malformed, NamedFrame, "", "<office:automatic-styles>" + NamedFrameBinding + "</office:automatic-styles>");
+        await AssertFirstNamedStyleDiagnostic(source, "Explicit underline thickness has no preservation mapping");
+    }
+
+    private static MemoryStream NamedOutlineBeforeHeavy()
+    {
+        var styles = FrameBase.Replace("fo:color=\"#14328c\"", "fo:color=\"#14328c\" style:text-outline=\"true\"", StringComparison.Ordinal);
+        return Package(NamedHeavyStyles(styles), NamedFrame, "", "<office:automatic-styles>" + NamedFrameBinding + "</office:automatic-styles>");
+    }
+
+    private static string NamedHeavyStyles(string styles, string extra = "") => styles.Replace("</office:styles>", """
+        <style:style style:name="NamedHeavy" style:family="graphic" style:parent-style-name="FrameBase">
+          <style:text-properties style:text-underline-style="solid" style:text-underline-width="bold" style:text-underline-color="#cc2222"/>
+        </style:style>
+        """ + extra + "</office:styles>", StringComparison.Ordinal);
+
+    private static async Task AssertFirstNamedStyleDiagnostic(MemoryStream source, string message)
+    {
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Contains(message, diagnostic.Message);
+        Assert.Equal("styles.xml", diagnostic.Part);
+        Assert.Null(diagnostic.Sheet);
+    }
 
     [Theory]
     [InlineData(true, "#4422CC", "4422CC")]

@@ -57,7 +57,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             }
             else { await xml.SkipElementAsync().ConfigureAwait(false); }
         }
-        underlines.FinishFrame();
+        underlines.CompleteContentPlan();
         // Authored workbook names take precedence over database-range aliases.
         foreach (var (area, name) in ranges)
         {

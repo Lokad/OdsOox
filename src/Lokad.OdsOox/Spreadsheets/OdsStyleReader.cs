@@ -88,7 +88,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         var activeRasterColor = false;
         var deferWatermark = context.AllowsLossy && scope == StyleScope.ContentAutomatic && !isDefault && parent is null;
         var localTabStyle = scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Paragraph ? name : null;
-        var shapeBold = scope == StyleScope.ContentAutomatic && !isDefault && (family switch
+        var namedShapeBold = scope == StyleScope.Named && document && !isDefault && family == StyleFamily.Graphic
+            && styles.ShapeUnderlines.IsNamedGraphicStyle(name);
+        var shapeBold = namedShapeBold || scope == StyleScope.ContentAutomatic && !isDefault && (family switch
         {
             StyleFamily.Text => styles.ShapeUnderlines.IsDirectShapeSpan(name),
             StyleFamily.Graphic or StyleFamily.Paragraph => styles.ShapeUnderlines.IsFrameTextStyle(family.Value, name),
@@ -136,7 +138,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         }
         // Calc saves an object-level single underline without the type, both in child
         // graphic styles and on the corresponding automatic paragraph.
-        if (!isDefault && patch.Font is { UnderlineStyle: "solid", UnderlineType: null, UnderlineColor: not null }
+        if (namedShapeBold) { patch = patch with { Font = patch.Font with { UnderlineType = "single" } }; }
+        else if (!isDefault && patch.Font is { UnderlineStyle: "solid", UnderlineType: null, UnderlineColor: not null }
             && (family == StyleFamily.Graphic && parent is not null && scope is (StyleScope.Named or StyleScope.ContentAutomatic)
                 || family == StyleFamily.Paragraph && parent is null && scope == StyleScope.ContentAutomatic))
         { patch = patch with { Font = patch.Font with { SingleShapeUnderline = true } }; }

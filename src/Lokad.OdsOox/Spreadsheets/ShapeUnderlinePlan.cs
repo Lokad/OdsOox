@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Office = OdfPackage.Office;
     private const string Style = OdsStyleReader.Style;
@@ -10,6 +10,7 @@ internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext
     private const string Table = OdfPackage.Table;
     private const string Draw = OdsDrawingReader.Draw;
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    private readonly NamedShapeUnderlines named = new(budget, context);
     private Dictionary<string, StyleUse>? spans;
     private Dictionary<(StyleFamily Family, string Name), StyleUse>? frameStyles;
     private IMemoryReservation? memory;
@@ -19,7 +20,7 @@ internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext
     private StyleFamily? styleFamily;
     private int shapePath;
     private StyleUse? enclosingSpan;
-    private StyleUse? frameGraphic, frameDefault, frameParagraph;
+    private StyleUse? frameGraphic, frameDefault, frameParagraph, frameNamed;
     private bool textBox, paragraph, hasText, unsupportedFrame;
     public bool WaitingForFrameText { get; private set; }
 
@@ -28,11 +29,12 @@ internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext
         var (ns, local, depth) = (reader.NamespaceURI, reader.LocalName, reader.Depth);
         if (!body)
         {
+            named.ObserveContentStyles(reader);
             if (depth == 1)
             {
                 automaticStyles = (ns, local) == (Office, "automatic-styles");
                 body = (ns, local) == (Office, "body");
-                if (body && spans is null && frameStyles is null) { return true; }
+                if (body && spans is null && frameStyles is null && !named.HasAliases) { return true; }
             }
             else if (automaticStyles && depth == 2)
             {
@@ -70,7 +72,7 @@ internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext
             }))
         { shapePath = depth; }
 
-        if (frameStyles is not null) { ObserveFrame(reader, ns, local, depth); }
+        if (frameStyles is not null || named.HasAliases) { ObserveFrame(reader, ns, local, depth); }
         if (spans is null) { return false; }
         if (depth <= 8) { enclosingSpan = null; }
         if (ns != Text) { return false; }
@@ -91,14 +93,27 @@ internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext
     public bool IsFrameTextStyle(StyleFamily family, string name) =>
         FrameStyle(family, name) is { Used: true, Shared: false };
 
+    public bool IsNamedGraphicStyle(string name) => named.IsQualified(name);
+
+    public Task CheckNamedStylesAsync(OdfPackage package) => named.CheckAsync(package);
+
+    public void CompleteContentPlan()
+    {
+        FinishFrame();
+        named.CompleteContent();
+    }
+
     private void ObserveFrame(XmlReader reader, string ns, string local, int depth)
     {
         WaitingForFrameText = false;
         if (depth <= 5) { FinishFrame(); }
         var drawing = ns == Draw || (ns, local) == (Office, "annotation");
-        var graphic = drawing ? FrameStyle(StyleFamily.Graphic, reader.GetAttribute("style-name", Draw)) : null;
-        var insertion = drawing ? FrameStyle(StyleFamily.Paragraph, reader.GetAttribute("text-style-name", Draw)) : null;
-        var bodyStyle = ns == Text ? FrameStyle(StyleFamily.Paragraph, reader.GetAttribute("style-name", Text)) : null;
+        var graphicName = drawing ? reader.GetAttribute("style-name", Draw) : null;
+        var paragraphName = drawing ? reader.GetAttribute("text-style-name", Draw) : null;
+        var graphic = FrameStyle(StyleFamily.Graphic, graphicName);
+        var insertion = FrameStyle(StyleFamily.Paragraph, paragraphName);
+        var namedStyle = graphicName is not null ? named.ObserveUse(graphicName) : null;
+        var bodyStyle = frameStyles is not null && ns == Text ? FrameStyle(StyleFamily.Paragraph, reader.GetAttribute("style-name", Text)) : null;
         // The XLSX body default takes its font from the graphic style. Admit a matching source insertion style.
         if (shapePath == 5 && depth == 5 && graphic is not null && insertion is not null
             && string.Equals(graphic.Color, insertion.Color, StringComparison.OrdinalIgnoreCase))
@@ -106,12 +121,16 @@ internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext
             frameGraphic = graphic; frameDefault = insertion;
             return;
         }
+        if (shapePath == 5 && depth == 5 && namedStyle is { Shared: false } && paragraphName is null)
+        { frameNamed = namedStyle; return; }
+        if (namedStyle is not null) { namedStyle.Shared = true; }
         if (graphic is not null) { graphic.Shared = true; }
         if (insertion is not null) { insertion.Shared = true; }
-        if (frameGraphic is not null && !unsupportedFrame)
+        if ((frameGraphic is not null || frameNamed is not null) && !unsupportedFrame)
         {
             if (depth == 6 && shapePath == 6 && !textBox && !reader.IsEmptyElement) { textBox = true; return; }
-            if (depth == 7 && shapePath == 7 && !paragraph && !reader.IsEmptyElement)
+            if (depth == 7 && shapePath == 7 && !paragraph && !reader.IsEmptyElement
+                && (frameNamed is null || reader.GetAttribute("style-name", Text) is null))
             {
                 paragraph = true; frameParagraph = bodyStyle; WaitingForFrameText = true;
                 return;
@@ -127,12 +146,12 @@ internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext
         WaitingForFrameText = false;
     }
 
-    public void FinishFrame()
+    private void FinishFrame()
     {
-        if (frameGraphic is null) { return; }
+        if (frameGraphic is null && frameNamed is null) { return; }
         var qualified = textBox && paragraph && hasText && !unsupportedFrame;
-        Finish(frameGraphic); Finish(frameDefault); Finish(frameParagraph);
-        frameGraphic = frameDefault = frameParagraph = null;
+        Finish(frameGraphic); Finish(frameDefault); Finish(frameParagraph); Finish(frameNamed);
+        frameGraphic = frameDefault = frameParagraph = frameNamed = null;
         textBox = paragraph = hasText = unsupportedFrame = false;
 
         void Finish(StyleUse? use)
@@ -152,28 +171,30 @@ internal sealed class ShapeUnderlinePlan(IMemoryBudget budget, ConversionContext
         {
             if (spans?.ContainsKey(name) == true) { return; }
         }
-        else if (FrameStyle(family, name) is not null || !IsColor(color)) { return; }
+        else if (FrameStyle(family, name) is not null || color != "font-color" && !IsRgb(color)) { return; }
         var bytes = checked((memory?.Bytes ?? 0) + 512 + (name.Length + (family == StyleFamily.Text ? 0 : color.Length)) * 4L);
         if (memory is null) { memory = context.Reserve(budget, bytes); }
         else { context.Grow(memory, bytes); }
         if (family == StyleFamily.Text) { (spans ??= new(StringComparer.Ordinal)).Add(name, new()); }
         else { (frameStyles ??= []).Add((family, name), new() { Color = color }); }
-
-        static bool IsColor(string color)
-        {
-            if (color == "font-color") { return true; }
-            if (color.Length != 7 || color[0] != '#') { return false; }
-            foreach (var digit in color.AsSpan(1)) { if (!char.IsAsciiHexDigit(digit)) { return false; } }
-            return true;
-        }
     }
 
-    public void Dispose() => memory?.Dispose();
+    private static bool IsRgb(string color)
+    {
+        if (color.Length != 7 || color[0] != '#') { return false; }
+        foreach (var digit in color.AsSpan(1)) { if (!char.IsAsciiHexDigit(digit)) { return false; } }
+        return true;
+    }
+
+    public void Dispose() { named.Dispose(); memory?.Dispose(); }
 
     private sealed class StyleUse
     {
         public string? Color { get; init; }
         public bool Used { get; set; }
         public bool Shared { get; set; }
+        public bool Candidate { get; set; }
+        public bool DeclarationSeen { get; set; }
+        public bool TextPropertiesSeen { get; set; }
     }
 }
