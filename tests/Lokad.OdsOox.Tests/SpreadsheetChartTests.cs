@@ -18,12 +18,99 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
     private const string Main = "content.xml";
     private const string Manifest = "META-INF/manifest.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private static readonly XNamespace Xlink = "http://www.w3.org/1999/xlink";
+
+    [Theory]
+    [InlineData("bottom", "b")]
+    [InlineData("end", "r")]
+    public async Task ClusteredColumnLegendOwnsItsPairedPaintAndKeepsLiveBindings(string position, string nativePosition)
+    {
+        using var source = await WithColumnLegendPaintAsync((_, legend, _) => legend.SetAttributeValue(OdfChart + "legend-position", position));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "barChart"));
+        Assert.Equal("col", (string?)plot.Element(C + "barDir")?.Attribute("val"));
+        Assert.Equal("clustered", (string?)plot.Element(C + "grouping")?.Attribute("val"));
+        Assert.Contains(plot.Descendants(C + "f"), formula => formula.Value == "'Chart data'!$B$1");
+        var legend = Assert.Single(chart.Descendants(C + "legend"));
+        Assert.Equal(nativePosition, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+        var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+        Assert.Equal("EFC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var outline = Assert.IsType<XElement>(paint.Element(A + "ln"));
+        Assert.Equal("6C21AA", (string?)outline.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("19080", (string?)outline.Attribute("w"));
+        Assert.Null(chart.Root?.Element(C + "spPr"));
+    }
+
+    [Theory]
+    [InlineData("horizontal")]
+    [InlineData("stacked")]
+    [InlineData("overlay")]
+    [InlineData("opacity")]
+    [InlineData("no-outline")]
+    public async Task OtherColumnLegendProfilesKeepTheExistingLoss(string mutation)
+    {
+        using var source = await WithColumnLegendPaintAsync((chart, _, paint) =>
+        {
+            var plot = chart.Descendants(OdfChart + "plot-area").Single();
+            switch (mutation)
+            {
+                case "horizontal": StyleProperties(chart, plot, "Horizontal").SetAttributeValue(OdfChart + "vertical", "true"); break;
+                case "stacked": StyleProperties(chart, plot, "Stacked").SetAttributeValue(OdfChart + "stacked", "true"); break;
+                case "overlay": plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line"); break;
+                case "opacity": paint.SetAttributeValue(Draw + "opacity", "50%"); break;
+                case "no-outline":
+                    paint.SetAttributeValue(Draw + "stroke", "none");
+                    paint.SetAttributeValue(Svg + "stroke-color", null);
+                    paint.SetAttributeValue(Svg + "stroke-width", null);
+                    break;
+            }
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var strict = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Embedded, strict.Part);
+        Assert.Contains("style-name", strict.Message);
+        diagnostics.Diagnostics.Clear();
+        output.SetLength(0);
+        source.Position = 0;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(new[] { strict.Message, "Unbound automatic chart styles are omitted." }, diagnostics.Diagnostics.Select(row => row.Message));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Null(Assert.Single(chart.Descendants(C + "legend")).Element(C + "spPr"));
+        var bar = Assert.Single(chart.Descendants(C + "barChart"));
+        Assert.Equal(mutation == "horizontal" ? "bar" : "col", (string?)bar.Element(C + "barDir")?.Attribute("val"));
+        Assert.Equal(mutation == "stacked" ? "stacked" : "clustered", (string?)bar.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal(mutation == "overlay", chart.Descendants(C + "lineChart").Any());
+    }
+
+    private static Task<MemoryStream> WithColumnLegendPaintAsync(Action<XDocument, XElement, XElement> change) =>
+        AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, Embedded);
+            var legend = Assert.Single(chart.Descendants(OdfChart + "legend"));
+            var properties = StyleProperties(chart, legend, "LegendPaint");
+            var paint = new XElement(properties.Name.Namespace + "graphic-properties", new XAttribute(Draw + "fill", "solid"),
+                new XAttribute(Draw + "fill-color", "#efc14a"), new XAttribute(Draw + "stroke", "solid"),
+                new XAttribute(Svg + "stroke-color", "#6c21aa"), new XAttribute(Svg + "stroke-width", "0.053cm"));
+            properties.ReplaceWith(paint);
+            change(chart, legend, paint);
+            Write(zip, Embedded, chart);
+        });
 
     [Theory]
     [InlineData("bindings")]

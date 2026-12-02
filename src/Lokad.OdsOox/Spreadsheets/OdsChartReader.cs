@@ -812,7 +812,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         int? holeSize = null;
         var firstSliceAngle = 0;
         var grouping = ChartGrouping.Standard;
-        var plotVertical = false;
+        var plainLegendPlot = false;
         var horizontalBars = false;
         var includeHiddenCells = true;
         var blankMode = area ? ChartBlankMode.Zero : scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
@@ -834,8 +834,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 Once(ref plot);
                 var style = BindStyle(StyleUse.Plot, "plot");
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
-                plotVertical = style?.Vertical == true;
-                CompleteLegendPaint(grouping == ChartGrouping.Standard && !plotVertical);
+                var plotVertical = style?.Vertical == true;
+                plainLegendPlot = grouping == ChartGrouping.Standard && !plotVertical
+                    && (!bars || style?.HasThreeDimensionalProperty != true);
+                if (line || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)
                 {
                     if (doughnut) { holeSize = style.HoleSize; }
@@ -877,6 +879,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
+                if (bars) { CompleteLegendPaint(plainLegendPlot); }
                 if (lineSeriesStart.HasValue && style is not null) { smooth = ResolveSmoothing(style.Curve); }
                 manualLayout = ManualLayout(coordinateRegion ?? outer, coordinateRegion.HasValue);
             }
@@ -890,12 +893,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 Once(ref legendSeen);
                 var location = reader.GetAttribute("legend-position", Chart);
                 var name = reader.GetAttribute("style-name", Chart);
-                if (line && worksheetLinked && location is "bottom" or "end" && name is not null && styles is not null
+                if ((line || bars) && worksheetLinked && location is "bottom" or "end" && name is not null && styles is not null
                     && styles.TryGetValue(name, out var candidate) && candidate.IsLegendPaintOnly
+                    && (line || candidate.Graphic is { Fill.Kind: "solid", Stroke.Kind: "solid" })
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position"), (Chart, "style-name")) is null
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position")) is { } diagnostic)
                 {
-                    // The ODF legend precedes its plot. Resolve the paint once the plot style is bound.
+                    // The ODF legend precedes its plot. Column legends also require a single plot type.
                     legendPaint = (candidate, diagnostic);
                 }
                 else { xml.CheckAttributes((Chart, "legend-position")); }
@@ -906,7 +910,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     CompleteLegendPaint(false);
                     return OmitAsync(xml, "Legend child content is unsupported.");
                 }).ConfigureAwait(false);
-                if (plot) { CompleteLegendPaint(grouping == ChartGrouping.Standard && !plotVertical); }
+                if (plot) { CompleteLegendPaint(plainLegendPlot); }
             }
             else
             {
@@ -1597,6 +1601,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var seriesClass = reader.GetAttribute("class", Chart);
             var seriesKind = seriesClass is null ? kind : Kind(reader, seriesClass);
             var overlay = bars && seriesKind == SpreadsheetChartKind.Line;
+            if (bars && seriesKind != kind)
+            {
+                plainLegendPlot = false;
+                CompleteLegendPaint(false);
+            }
             var attachedAxis = reader.GetAttribute("attached-axis", Chart);
             var usesSecondaryAxis = attachedAxis is not null && attachedAxis == secondaryYAxis?.Name;
             // Calc writes circle series for ring charts. The enclosing plot makes them concentric rings.

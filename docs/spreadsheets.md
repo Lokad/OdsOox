@@ -1467,6 +1467,8 @@ multi-ring offsets on the outer ring.
   Bottom and right legends on worksheet-linked standard line charts keep an opaque solid RGB
   background, a solid RGB outline of positive absolute width, or both. The legend style contains
   only that paint and sets any absent fill or outline to `none`.
+  Worksheet-linked clustered column charts also keep the paired opaque fill and outline at
+  either position.
 
 #### Labels, trendlines and error bars
 
