@@ -540,8 +540,10 @@ internal sealed class TextStyles : IDisposable
                     Paragraph: { Borders: null, Tabs: null, Direction: null or ParagraphDirection.LeftToRight,
                         AutomaticFirstLineIndent: not true, ContextualSpacing: not true, SnapToGrid: not true }
                 };
-            if (value.AuthorsOnlyTopMargin && !value.UsesDirectMargins
-                && FindNamed(true, value.Parent) is { AuthorsInheritableLineHeight: true, Patch.Paragraph.LineSpacing: { } namedLine })
+            if (!value.UsesDirectMargins
+                && (value.AuthorsOnlyTopMargin || value.IndentOwnership == StyleIndentOwnership.AutomaticMarginPair)
+                && FindNamed(true, value.Parent) is { AuthorsInheritableLineHeight: true, Patch.Paragraph.LineSpacing: { } namedLine }
+                && (value.AuthorsOnlyTopMargin || namedLine.Rule == WordLineSpacingRule.Exact))
             {
                 var format = ParagraphFormat(value);
                 value.InheritsNamedLine = format.Paragraph.LineSpacing == namedLine
