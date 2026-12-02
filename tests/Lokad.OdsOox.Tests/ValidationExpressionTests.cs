@@ -257,10 +257,45 @@ public sealed class ValidationExpressionTests
     }
 
     [Theory]
+    [InlineData("date", "<", "lessThan", true, "1")]
+    [InlineData("date", "<", "lessThan", false, "NA()")]
+    [InlineData("time", ">", "greaterThan", true, "-1")]
+    [InlineData("time", ">", "greaterThan", false, "NA()")]
+    public async Task AbsoluteTemporalComparisonsKeepTheirBoundsAndPhysicalBlankPolicy(string kind, string comparison,
+        string operation, bool allowBlank, string blankBound)
+    {
+        var definition = SpreadsheetValidationTests.Rule(
+            $"of:cell-content-is-{kind}() and cell-content(){comparison}[.$A$1]",
+            $"table:base-cell-address=\"$Entry.$C$2\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\"", "");
+        var row = "<table:table-row><table:table-cell table:number-columns-repeated=\"2\"/>" +
+            SpreadsheetValidationTests.Cell + "</table:table-row>";
+        using var input = SpreadsheetValidationTests.Source(definition,
+            "<table:table-row/>" + row + "<table:table-row/>" + row);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation").ToArray();
+            Assert.Equal(2, rules.Length);
+            Assert.Equal(new[] { "C2", "C4" }, rules.Select(rule => (string?)rule.Attribute("sqref")));
+            foreach (var rule in rules)
+            {
+                var cell = (string?)rule.Attribute("sqref");
+                Assert.Equal(kind, (string?)rule.Attribute("type"));
+                Assert.Equal(operation, (string?)rule.Attribute("operator"));
+                Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+                Assert.Equal($"IF(ISBLANK({cell}),{blankBound},$A$1)", Assert.Single(rule.Elements(s + "formula1")).Value);
+                Assert.Empty(rule.Elements(s + "formula2"));
+            }
+        });
+    }
+
+    [Theory]
     [InlineData("time", "[.A$1]", false, "INDEX($A$1:$XFD$1048576,1,IF(COLUMN(C2)-2<1,16385,COLUMN(C2)-2))")]
-    [InlineData("time", "[.$A$1]", false, "$A$1")]
+    [InlineData("time", "[.$A$1]", true, "$A$1")]
     [InlineData("time", "0.5", false, null)]
     [InlineData("time", "[.A1]", true, "INDEX($A$1:$XFD$1048576,IF(ROW(C2)-1<1,1048577,ROW(C2)-1),IF(COLUMN(C2)-2<1,16385,COLUMN(C2)-2))")]
+    [InlineData("date", "[.A1]", false, "INDEX($A$1:$XFD$1048576,IF(ROW(C2)-1<1,1048577,ROW(C2)-1),IF(COLUMN(C2)-2<1,16385,COLUMN(C2)-2))")]
+    [InlineData("decimal-number", "[.$A$1]", false, "$A$1")]
     [InlineData("decimal-number", "[.A1]", false, "INDEX($A$1:$XFD$1048576,IF(ROW(C2)-1<1,1048577,ROW(C2)-1),IF(COLUMN(C2)-2<1,16385,COLUMN(C2)-2))")]
     public async Task ComparisonBoundsOutsideSingleRelativeTimeCellsKeepTheirNativeAnchors(string sourceType, string operand,
         bool repeated, string? anchoredBound)
@@ -276,7 +311,7 @@ public sealed class ValidationExpressionTests
         {
             var s = SpreadsheetPrintTests.S;
             var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
-            Assert.Equal(sourceType == "time" ? "time" : "decimal", (string?)rule.Attribute("type"));
+            Assert.Equal(sourceType == "decimal-number" ? "decimal" : sourceType, (string?)rule.Attribute("type"));
             Assert.Equal(repeated ? "C2:D2" : "C2", (string?)rule.Attribute("sqref"));
             Assert.Equal(anchoredBound is null ? "1" : "0", (string?)rule.Attribute("allowBlank"));
             Assert.Equal(anchoredBound is null ? "0.5" : "IF(ISBLANK(C2),0," + anchoredBound + ")",

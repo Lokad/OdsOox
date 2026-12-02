@@ -186,7 +186,13 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             });
         var operandCaller = callerRelativeTimeBound ? null : cell;
         var destination = callerRelativeTimeBound ? SpreadsheetValidations.CurrentValidationCell : cell;
-        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || !explicitBlank && type != "custom");
+        var absoluteTemporalComparison = singleCell && condition is
+        {
+            Type: "date" or "time", Second: null,
+            First: LocalValidationOperand { Offset: { FixedRow: true, FixedColumn: true } }
+        };
+        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || absoluteTemporalComparison
+            || !explicitBlank && type != "custom");
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);
         if (typed) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
@@ -215,7 +221,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             await writer.WriteStartElementAsync(prefix, "formula1", ns).ConfigureAwait(false);
             if (extended) { await writer.WriteStartElementAsync("xm", "f", Excel).ConfigureAwait(false); }
             // The bound guards preserve the blank response in Excel. The qualified
-            // time rules also need the native flag for Calc to allow physical blanks.
+            // temporal rules also need the native flag for Calc to allow physical blanks.
             if (explicitBlank) { formula = "IF(ISBLANK(" + destination + ")," + blankBound + "," + formula + ")"; }
             await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
             if (extended) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
