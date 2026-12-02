@@ -140,10 +140,10 @@ to 30 digits. Numerator and denominator alignment, integer padding and grouping 
 independent. Missing `min-integer-digits` selects an improper fraction. Explicit zero keeps
 an optional whole part. Fraction fallbacks require loss permission.
 
-The same sign-section rule supports `# ??/??`, `??/??` and `# ?/16` in en-US, en-GB and
-fr-FR when both branches use the same picture and locale. The en-GB and fr-FR `# ??/??`
-picture also supports the literal ` ft` after the fraction in both branches. In en-US and
-en-GB the picture `#,##0 ??/??` supports grouping and the optional literal ` ft` in both sign sections.
+When both branches share a picture and locale, the sign-section rule supports `# ??/??`,
+`??/??`, `# ???/???`, `???/???` and `# ?/16` in en-US, en-GB and fr-FR. In en-GB and
+fr-FR, `# ??/??` also accepts ` ft` in both branches. En-US and en-GB support grouped
+pictures `#,##0 ??/??` and `#,##0 ???/???` with an optional ` ft` in both branches.
 Other grouped fraction sign sections and other suffixes require loss permission. The fixed
 picture uses standard fraction attributes.
 With Calc's maximum numerator width extension on a fixed fraction, lossy conversion keeps

@@ -89,6 +89,17 @@ public sealed class SpreadsheetNumberFormatTests
         <number:fraction number:min-integer-digits="1" number:grouping="true" number:min-numerator-digits="2"
             number:min-denominator-digits="2" number:max-denominator-value="99"/>
         """;
+    private const string ThreeDigitMixedFractionSignField = """
+        <number:fraction number:min-integer-digits="0" number:min-numerator-digits="3" number:min-denominator-digits="3"
+            number:max-denominator-value="999"/>
+        """;
+    private const string ThreeDigitImproperFractionSignField = """
+        <number:fraction number:min-numerator-digits="3" number:min-denominator-digits="3" number:max-denominator-value="999"/>
+        """;
+    private const string ThreeDigitGroupedFractionSignField = """
+        <number:fraction number:min-integer-digits="1" number:grouping="true" number:min-numerator-digits="3"
+            number:min-denominator-digits="3" number:max-denominator-value="999"/>
+        """;
     private const string FixedFractionSignField = """
         <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="16"/>
         """;
@@ -109,6 +120,8 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(FixedFractionSignField, true, "[$-409]# ?/16;[RED]\\(# ?/16\\)")]
     [InlineData(GroupedFractionSignField, true, "[$-409]#,##0 ??/??;[RED]\\(#,##0 ??/??\\)")]
     [InlineData(GroupedFractionSignField, false, "[$-409]#,##0 ??/??;\\(#,##0 ??/??\\)")]
+    [InlineData(ThreeDigitMixedFractionSignField, true, "[$-409]# ???/???;[RED]\\(# ???/???\\)")]
+    [InlineData(ThreeDigitGroupedFractionSignField, false, "[$-409]#,##0 ???/???;\\(#,##0 ???/???\\)")]
     public Task NonnegativeMapKeepsEditableFractionSignSections(string field, bool red, string expected) =>
         AssertEditableSignSections("number", "", field, "", ClosingSignText, "en", "US", red, expected);
 
@@ -120,6 +133,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("fr", "FR", MixedFractionSignField, false, "[$-40C]# ??/??;\\(# ??/??\\)")]
     [InlineData("fr", "FR", ImproperFractionSignField, true, "[$-40C]??/??;[RED]\\(??/??\\)")]
     [InlineData("fr", "FR", FixedFractionSignField, true, "[$-40C]# ?/16;[RED]\\(# ?/16\\)")]
+    [InlineData("fr", "FR", ThreeDigitImproperFractionSignField, true, "[$-40C]???/???;[RED]\\(???/???\\)")]
     public Task LocalizedFractionSignSectionsKeepTheirExplicitLocale(string language, string country, string field, bool red, string expected) =>
         AssertEditableSignSections("number", "", field, "", ClosingSignText, language, country, red, expected);
 
@@ -142,6 +156,11 @@ public sealed class SpreadsheetNumberFormatTests
     public Task BritishGroupedFractionSignSectionsKeepFeetSuffix() =>
         AssertEditableSignSections("number", "", GroupedFractionSignField, FeetSignText, "<number:text> ft)</number:text>", "en", "GB",
             true, "[$-809]#,##0 ??/??\" ft\";[RED]\\(#,##0 ??/??\" ft)\"");
+
+    [Fact]
+    public Task BritishGroupedThreeDigitFractionSignSectionsKeepFeetSuffix() =>
+        AssertEditableSignSections("number", "", ThreeDigitGroupedFractionSignField, FeetSignText, "<number:text> ft)</number:text>", "en", "GB",
+            true, "[$-809]#,##0 ???/???\" ft\";[RED]\\(#,##0 ???/???\" ft)\"");
 
     private static async Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
         string language, string country,
@@ -268,6 +287,16 @@ public sealed class SpreadsheetNumberFormatTests
     public Task FrenchGroupedFractionWithFeetStillRequiresLossPermission() =>
         AssertSignFallback(("fr", "FR", GroupedFractionSignField + FeetSignText), ("fr", "FR", GroupedFractionSignField + FeetSignText),
             "[$-40C]\"(\"#,##0 ??/??\" ft\"\")\"");
+
+    [Fact]
+    public Task FrenchGroupedThreeDigitFractionStillRequiresLossPermission() =>
+        AssertSignFallback(("fr", "FR", ThreeDigitGroupedFractionSignField), ("fr", "FR", ThreeDigitGroupedFractionSignField),
+            "[$-40C]\"(\"#,##0 ???/???\")\"");
+
+    [Fact]
+    public Task FractionSignMapsRequireMatchingFractionWidths() =>
+        AssertSignFallback(("en", "US", MixedFractionSignField), ("en", "US", ThreeDigitMixedFractionSignField),
+            "[$-409]\"(\"# ??/??\")\"");
 
     [Fact]
     public Task GroupedFractionFeetSuffixDoesNotAdmitDifferentUnits() =>

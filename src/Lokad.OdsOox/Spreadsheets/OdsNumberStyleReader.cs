@@ -154,8 +154,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         if (element == "fraction")
                         {
                             var fraction = ReadFraction(xml);
-                            if (signProfile && kind == NumberFormatKind.Number && (fraction is ("# ??/??" or "??/??" or "# ?/16")
-                                || locale is (UsEnglishLocale or BritishEnglishLocale) && fraction == "#,##0 ??/??"))
+                            if (signProfile && kind == NumberFormatKind.Number
+                                && (fraction is ("# ??/??" or "??/??" or "# ???/???" or "???/???" or "# ?/16")
+                                    || IsGroupedSignFraction(fraction)))
                             { signMask = fraction; }
                             Add(fraction, '\0');
                             await EmptyAsync(xml).ConfigureAwait(false);
@@ -479,6 +480,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             xml.CheckAttributes(allowed);
         }
 
+        bool IsGroupedSignFraction(string mask) => locale is (UsEnglishLocale or BritishEnglishLocale)
+            && mask is ("#,##0 ??/??" or "#,##0 ???/???");
+
         NumberSignStyle? SignStyle()
         {
             if (locale is null || signMask is null || numericFields != 1 || omittedFields || context.WarningsReported != initialWarnings) { return null; }
@@ -491,7 +495,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             if (body is null) { return null; }
             var feetSuffix = (locale is (BritishEnglishLocale or FrenchLocale) && signMask == "# ??/??"
-                || locale is (UsEnglishLocale or BritishEnglishLocale) && signMask == "#,##0 ??/??") &&
+                || IsGroupedSignFraction(signMask)) &&
                 (signMaps == 0 ? MatchesFractionLiteralTail(0, " ft")
                     : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, " ft)"));
             var mask = feetSuffix ? signMask + "\" ft\"" : signMask;
