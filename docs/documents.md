@@ -341,12 +341,13 @@ style or parent. Local margins, explicit resets, and automatic run and paragraph
 take precedence. Conditional styles are unsupported.
 
 Line height inherits as normal, proportional, fixed or minimum. Local `fo:line-height` overrides
-minimum height and extra leading. An eligible ordinary body paragraph can inherit fixed height
-through a named style or a top-margin-only automatic child. Explicit line-height overrides stay
-direct. Proportions round to 1/240 of a line and lengths to twips. Nonpositive or unrepresentable
-heights fail with `FormatLimit`. An exact zero length in standalone `style:line-spacing` resets
-to normal. Other extra leading, nonzero pixel lengths, font-independent spacing and concurrent
-minimum and extra leading need loss permission. Writer can clamp percentages below 50%.
+minimum height and extra leading. Eligible ordinary body paragraphs inherit fixed height or
+proportional height above single spacing through a named style or a top-margin-only automatic
+child. Explicit line-height overrides stay direct. Proportions round to 1/240 of a line and
+lengths to twips. Nonpositive or unrepresentable heights fail with `FormatLimit`. An exact zero
+length in standalone `style:line-spacing` resets to normal. Other extra leading, nonzero pixel
+lengths, font-independent spacing and concurrent minimum and extra leading need loss permission.
+Writer can clamp percentages below 50%.
 
 Word uses paragraph-mark metrics for blank paragraphs and final empty lines. Differences from
 Writer's paragraph defaults or break formatting under font-dependent spacing, including differently

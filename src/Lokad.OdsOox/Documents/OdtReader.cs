@@ -761,15 +761,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
         // Duplicating the named style's line height can block a later style edit.
-        var inheritsFixedLine = format.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } fixedLine
-            && (definition is { Key.Scope: TextStyleScope.Named } && definition.Patch.Paragraph.LineSpacing == fixedLine
-                || definition is { InheritsFixedLine: true } && nativeBase.LineSpacing == fixedLine)
+        var inheritsNamedLine = format.Paragraph.LineSpacing is { CanOmitDuplicate: true } namedLine
+            && (definition is { Key.Scope: TextStyleScope.Named } && definition.Patch.Paragraph.LineSpacing == namedLine
+                || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine)
             && !contextual && inherited == WordStyleFormat.Empty
             && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
             && list is null && noteBody is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
             && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak, inheritsFixedLine,
+            markFont, pageBreak, inheritsNamedLine,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context),
             xml.Is(OdfPackage.Text, "h"));
         if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
@@ -1388,7 +1388,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private readonly record struct ParagraphContinuation(XmlSourcePosition Position, WordStyleFormat Format, string? Style, WordListParagraph? List,
         WordParagraphFormat NativeBase, (int? Before, int? After) Margins, int? FirstLineCharacters, bool RelativeTabs, WordParagraphMark? MarkFont, bool PageBreak,
-        bool InheritsFixedLine, Func<XmlWriter, Task>? Ending, bool Heading)
+        bool InheritsNamedLine, Func<XmlWriter, Task>? Ending, bool Heading)
     {
         public WordParagraphNumberingHistory? NumberingHistory { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
@@ -1396,7 +1396,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-            var paragraph = InheritsFixedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
+            var paragraph = InheritsNamedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, paragraph, List, NativeBase, RelativeTabs, MarkFont,
                 first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, FirstLineCharacters, NumberingHistory, context).ConfigureAwait(false);
             if (columnBreak)

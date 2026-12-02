@@ -148,6 +148,10 @@ internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule R
 {
     // Writer rounds a proportional source line height to a whole percent for trailing spacing.
     public int RoundedPercent { get; init; }
+
+    // Above single spacing, only an authored percentage can use the auto rule.
+    public bool CanOmitDuplicate => Rule == WordLineSpacingRule.Exact
+        || this is { Rule: WordLineSpacingRule.Auto, Value: > 240 };
 }
 internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
 internal readonly record struct WordTabStop(int Position, string Alignment, string Leader, string? Delimiter);
@@ -279,7 +283,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public string Id { get; } = id;
     public string Part { get; } = part;
     public bool AuthorsOnlyTopMargin { get; } = authorsOnlyTopMargin;
-    public bool InheritsFixedLine { get; set; }
+    public bool InheritsNamedLine { get; set; }
     public bool UsesDirectMargins { get; set; }
     public WordStyleFormat? Resolved { get; set; }
 }
@@ -515,10 +519,10 @@ internal sealed class TextStyles : IDisposable
             }
             value.UsesDirectMargins = RequiresDirectMargins(value);
             if (value.AuthorsOnlyTopMargin && !value.UsesDirectMargins
-                && FindNamed(true, value.Parent)?.Patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } fixedLine)
+                && FindNamed(true, value.Parent)?.Patch.Paragraph.LineSpacing is { CanOmitDuplicate: true } namedLine)
             {
                 var format = ParagraphFormat(value);
-                value.InheritsFixedLine = format.Paragraph.LineSpacing == fixedLine
+                value.InheritsNamedLine = format.Paragraph.LineSpacing == namedLine
                     && format.Paragraph.ContextualSpacing != true && !format.ControlsLayout;
             }
             if (value.Next is not null)

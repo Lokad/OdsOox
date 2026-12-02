@@ -119,7 +119,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
         var next = isDefault ? null : xml.Reader.GetAttribute("next-style-name", Style);
-        var canInheritFixedLine = !isDefault && scope == TextStyleScope.ContentAutomatic && family == "paragraph"
+        var canInheritNamedLine = !isDefault && scope == TextStyleScope.ContentAutomatic && family == "paragraph"
             && parent is not null && next is null;
         if (next is not null && (family != "paragraph" || scope != TextStyleScope.Named))
         { context.Unsupported("Next paragraph styles on this style family or automatic style require loss permission."); next = null; }
@@ -148,7 +148,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         ];
         var mappedAttributes = isDefault ? xml.CheckAttributes((Style, "family"))
             : xml.CheckAttributes(builtInClass ? namedAttributes : namedAttributes[..^1]);
-        canInheritFixedLine &= mappedAttributes && list is null && outline is null && master is null;
+        canInheritNamedLine &= mappedAttributes && list is null && outline is null && master is null;
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
         var textHyphenation = new WordHyphenation();
@@ -179,7 +179,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    canInheritFixedLine = false;
+                    canInheritNamedLine = false;
                     xml.Unsupported("This document style property group has no preservation mapping.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
@@ -189,7 +189,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         paragraph = paragraph with { Hyphenation = paragraph.Hyphenation.Overlay(textHyphenation) };
         styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master },
-            aliases, document, isDefault, canInheritFixedLine && onlyTopMargin && !seenText);
+            aliases, document, isDefault, canInheritNamedLine && onlyTopMargin && !seenText);
     }
 
     private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
