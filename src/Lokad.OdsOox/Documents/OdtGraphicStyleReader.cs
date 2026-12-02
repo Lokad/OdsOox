@@ -37,7 +37,8 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                 {
                     if (seen) { context.Invalid("Graphic properties are duplicated."); }
                     seen = true;
-                    (format, watermarkSource, activeRasterColor) = ReadProperties(xml, deferWatermark);
+                    (format, watermarkSource, activeRasterColor) = ReadProperties(xml, deferWatermark,
+                        isDefault && document && scope == TextStyleScope.Named);
                     await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Is(Style, "paragraph-properties"))
@@ -67,7 +68,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
         styles.Add(scope, name, parent, format with { LabelStyle = label }, isDefault, watermarkSource, activeRasterColor);
     }
 
-    private (GraphicFormat Format, string? WatermarkSource, bool ActiveRasterColor) ReadProperties(XmlPart xml, bool deferWatermark)
+    private (GraphicFormat Format, string? WatermarkSource, bool ActiveRasterColor) ReadProperties(XmlPart xml, bool deferWatermark, bool documentDefault)
     {
         var value = new GraphicFormat();
         long? padding = null;
@@ -95,6 +96,8 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             { value = value with { Anchor = Choice(text, "page", "frame", "paragraph", "char", "as-char") }; }
             else if (ns == Style && name == "wrap")
             { value = value with { Wrap = Choice(text, "none", "left", "right", "parallel", "dynamic", "run-through", "biggest") }; }
+            else if (documentDefault && ns == Style && name == "writing-mode" && text == "lr-tb")
+            { /* The native default is horizontal. Drawing-specific modes remain separate. */ }
             else if (ns == Style && name == "number-wrapped-paragraphs" && text == "no-limit")
             { /* Native floating wrapping applies to all overlapping paragraphs. */ }
             else if (ns == Style && name == "wrap-contour")

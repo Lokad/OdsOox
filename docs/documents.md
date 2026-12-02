@@ -561,7 +561,9 @@ circles and ellipses, straight lines, and enhanced rectangles with full rectangu
 paths and text areas and standard connection sites. Enhanced rectangles include
 Writer's literal view-box form and imported width and height guides. Shapes use
 the [anchors and wrapping for pictures](#pictures). Nested groups keep member
-order, geometry, names, alternative text and embedded pictures. Labels retain
+order, geometry, names, alternative text and embedded pictures. The horizontal
+`lr-tb` graphic default uses native text orientation. Other graphic writing
+modes and drawing-specific overrides require loss permission. Labels retain
 paragraphs, supported styles, spans, links, spaces, tabs and line breaks. Shapes
 keep solid fills and strokes, opacity, line width, and supported shadows and text
 insets. Empty or collapsed groups, independent child anchors, group style effects,
