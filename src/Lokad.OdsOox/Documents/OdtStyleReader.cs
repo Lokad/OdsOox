@@ -219,8 +219,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenParagraph) { context.Invalid("Paragraph properties are duplicated."); }
                     seenParagraph = true;
+                    var paragraphScope = isDefault ? ParagraphPropertyScope.DefaultParagraph
+                        : writerParagraph ? ParagraphPropertyScope.WriterNamedParagraphStyle : ParagraphPropertyScope.ParagraphStyle;
                     (paragraph, onlyTopMargin, halfToSingleLineHeight, indentDeclaration) = await ReadParagraphAsync(xml,
-                        isDefault ? ParagraphPropertyScope.DefaultParagraph : ParagraphPropertyScope.ParagraphStyle).ConfigureAwait(false);
+                        paragraphScope).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
@@ -586,13 +588,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     {
         tabs.ReadDefaults(xml, scope, this);
         var format = new WordParagraphFormat { LineSpacing = ReadLineSpacing(xml.Reader, out halfToSingleLineHeight) };
-        var acceptBorders = scope is ParagraphPropertyScope.ParagraphStyle or ParagraphPropertyScope.DefaultParagraph;
+        var paragraphStyle = scope is ParagraphPropertyScope.ParagraphStyle or ParagraphPropertyScope.WriterNamedParagraphStyle;
+        var acceptBorders = paragraphStyle || scope == ParagraphPropertyScope.DefaultParagraph;
         WordParagraphBorderSide all = default, top = default, left = default, bottom = default, right = default;
         bool? join = null;
         OdfShadow? shadow = null;
         var before = false; var after = false;
         onlyTopMargin = false;
-        indents = scope == ParagraphPropertyScope.ParagraphStyle ? ParagraphIndentDeclaration.Empty : ParagraphIndentDeclaration.None;
+        indents = paragraphStyle ? ParagraphIndentDeclaration.Empty : ParagraphIndentDeclaration.None;
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }
         IndentAttributes indentAttributes = 0;
         onlyTopMargin = true;
@@ -604,7 +607,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             // A diagnosed line-spacing declaration can disappear from the mapped format.
             onlyTopMargin = onlyTopMargin && reader.NamespaceURI == Fo && name == "margin-top";
-            if (scope == ParagraphPropertyScope.ParagraphStyle)
+            if (paragraphStyle)
             {
                 indentAttributes |= reader.NamespaceURI switch
                 {
@@ -756,7 +759,15 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 }
                 else { context.Unsupported("This paragraph alignment has no preservation mapping."); }
             }
-            else if (reader.NamespaceURI == Style && name == "vertical-align" && scope == ParagraphPropertyScope.ParagraphStyle)
+            else if (scope == ParagraphPropertyScope.WriterNamedParagraphStyle
+                && reader.NamespaceURI == Style && name == "justify-single-word"
+                && OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var expand) && !expand
+                && reader.GetAttribute("text-align", Fo) == "center" && reader.GetAttribute("text-align-last", Fo) is null)
+            {
+                // In this Writer alignment group, omission keeps single-word expansion disabled even after style edits.
+                continue;
+            }
+            else if (reader.NamespaceURI == Style && name == "vertical-align" && paragraphStyle)
             {
                 var mode = value.AsSpan().Trim(" \t\r\n");
                 switch (mode)

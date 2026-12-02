@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal enum ParagraphPropertyScope { Style, ParagraphStyle, DefaultParagraph, DefaultCell, DefaultGraphic }
+internal enum ParagraphPropertyScope { Style, ParagraphStyle, WriterNamedParagraphStyle, DefaultParagraph, DefaultCell, DefaultGraphic }
 
 internal sealed class OdtParagraphTabsReader(TextStyles styles, ConversionContext context)
 {

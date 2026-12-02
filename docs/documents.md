@@ -307,6 +307,10 @@ tags take precedence. Numbering needs complete locales. Country or script withou
 loss permission. With neither script nor full tag, paired `none` language and country on Writer's
 default graphic style inherit the language of the containing text.
 
+A centered Writer named paragraph style with no local final-line alignment can declare
+single-word expansion off. An enabled expansion or another alignment combination requires
+loss permission when the source declares the property.
+
 Complex runs use Word's separate size (initially 12 pt), weight and slant. East Asian metrics
 use separate runs and styles. Unmapped scalars follow the preceding script, initially Latin.
 Loss permission covers explicit script overrides. Mixed-script labels and note marks with
