@@ -173,8 +173,9 @@ class, as do other named classes.
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
 fixed/variable pitch hints. Direct hints need a name on the same property element.
 Matching names merge complementary hints. Conflicts keep the first native hint or
-alias with loss permission. System-family selection is unsupported. A usable embedded
-font can supply a blank or omitted family. Otherwise a missing family needs loss
+alias with loss permission. System-family selection requires loss permission. An exact simple
+Writer content duplicate with no content-style font bindings adds no second warning.
+A usable embedded font can supply a blank or omitted family. Otherwise a missing family needs loss
 permission and falls back to direct or inherited selection.
 
 Embedded static TrueType and CFF OpenType keep bytes, aliases, permissions, subsets and

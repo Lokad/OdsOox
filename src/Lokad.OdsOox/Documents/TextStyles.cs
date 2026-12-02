@@ -307,6 +307,7 @@ internal sealed class TextStyles : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<TextStyleKey, TextStyleDefinition> definitions = [];
     private readonly Dictionary<(bool Document, string Name), string?> fonts = [];
+    private Dictionary<string, (string Family, string Pitch)>? plainSystemFontFaces;
     private readonly Dictionary<TextStyleFamily, TextStyleDefinition> defaults = [];
     private readonly Dictionary<string, FontHints> fontHints = new(StringComparer.OrdinalIgnoreCase);
     public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
@@ -454,6 +455,17 @@ internal sealed class TextStyles : IDisposable
         if (!fonts.TryAdd((document, name), family)) { context.Invalid("A font-face name is duplicated."); }
         if (family is not null) { MergeFontHints(family, hints); }
     }
+
+    public void RememberPlainSystemFontFace(string name, string family, string pitch)
+    {
+        Retain(checked(256L + family.Length * 2L));
+        (plainSystemFontFaces ??= new(StringComparer.Ordinal)).Add(name, (family, pitch));
+    }
+
+    public bool MatchesPlainSystemFontFace(string name, string family, string pitch)
+        => plainSystemFontFaces is not null && plainSystemFontFaces.TryGetValue(name, out var previous) && previous == (family, pitch);
+
+    public void ReleasePlainSystemFontFaces() => plainSystemFontFaces = null;
 
     public void AddFontHints(string family, FontHints hints)
     {

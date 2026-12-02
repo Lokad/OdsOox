@@ -152,6 +152,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var hasMasterStyles = package.Contains("styles.xml")
             && await ReadStylePartAsync("styles.xml", true, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         await ReadStylePartAsync("content.xml", false, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
+        styles.ReleasePlainSystemFontFaces();
         Comments.PrepareHistoricalAnchors(links);
         styleReader.CheckDefaultHyphenationLimits();
         if (settings.SeparateEndnotePages && Notes.HasBodies(true))

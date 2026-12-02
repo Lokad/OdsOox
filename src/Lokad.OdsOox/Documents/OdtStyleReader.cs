@@ -18,6 +18,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
     private List<string>? defaultHyphenationLimits;
     private bool? writerBodyTextAvailable;
+    private bool? writerContentFontAliasesAbsent;
     private bool hasAutomaticHyphenation;
     public bool HasParagraphBorderSpacing { get; private set; }
     public bool HasHiddenText { get; private set; }
@@ -60,8 +61,21 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 var name = Required(xml.Reader.GetAttribute("name", Style));
                 var declared = xml.Reader.GetAttribute("font-family", Svg);
                 var family = declared is not null && !declared.AsSpan().Trim(" \t\r\n").IsEmpty ? FontName(declared) : null;
-                var hints = FontHints.Read(xml, document: true, namedFamily: family is not null, reportUnmapped: true, context);
+                var pitch = xml.Reader.GetAttribute("font-pitch", Style);
+                var plainWriterFace = writer && family is not null && declared is not null && pitch is ("fixed" or "variable")
+                    && xml.Reader.IsEmptyElement && xml.Reader.GetAttribute("font-family-generic", Style) == "system"
+                    && xml.FirstUnsupportedAttribute((Style, "name"), (Svg, "font-family"), (Style, "font-family-generic"), (Style, "font-pitch")) is null;
+                var reportUnmapped = true;
+                if (!document && plainWriterFace && declared is not null && pitch is not null
+                    && styles.MatchesPlainSystemFontFace(name, declared, pitch))
+                {
+                    var absent = writerContentFontAliasesAbsent ??= await WriterBodyTextStyle.ContentFontAliasesAbsentAsync(package, context).ConfigureAwait(false);
+                    reportUnmapped = !absent;
+                }
+                var hints = FontHints.Read(xml, document: true, namedFamily: family is not null, reportUnmapped, context);
                 styles.AddFont(document, name, family, hints);
+                if (document && plainWriterFace && declared is not null && pitch is not null)
+                { styles.RememberPlainSystemFontFace(name, declared, pitch); }
                 await fonts.ReadSourcesAsync(xml, new(document, name, family, hints)).ConfigureAwait(false);
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
@@ -159,7 +173,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             && !styles.HasContextualSpacing && xml.FirstUnsupportedAttribute(NamedAttributes) is null;
         if (writerBodyClass)
         {
-            writerBodyClass = writerBodyTextAvailable ??= await WriterBodyTextStyle.IsAvailableAsync(package, context).ConfigureAwait(false);
+            if (writerBodyTextAvailable is not { } available)
+            {
+                var result = await WriterBodyTextStyle.IsAvailableAsync(package, context).ConfigureAwait(false);
+                writerBodyTextAvailable = available = result.Available;
+                writerContentFontAliasesAbsent = result.ContentFontAliasesAbsent;
+            }
+            writerBodyClass = available;
         }
         ReadOnlySpan<(string Namespace, string Name)> namedAttributes = NamedAttributes;
         var mappedAttributes = isDefault ? xml.CheckAttributes((Style, "family"))

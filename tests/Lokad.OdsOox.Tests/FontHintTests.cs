@@ -17,6 +17,109 @@ public sealed class FontHintTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task UnboundWriterContentDuplicateKeepsOutputAndTheStylesDiagnostic(bool bodyText)
+    {
+        using var source = WriterFontDuplicate(bodyText, "Arial", "", "system");
+        using var omission = WriterFontDuplicate(bodyText, "Arial", "", null);
+        var sourceSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var omissionSink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(omission, true, UnsupportedContentHandling.AllowLossy, omissionSink),
+            await Convert(source, true, UnsupportedContentHandling.AllowLossy, sourceSink));
+        var warning = Assert.Single(sourceSink.Diagnostics);
+        Assert.Equal(Assert.Single(omissionSink.Diagnostics), warning);
+        Assert.Equal("styles.xml", warning.Part);
+        Assert.Contains("System generic font selection", warning.Message);
+
+        source.Position = 0;
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, true, UnsupportedContentHandling.Strict, strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Same(error.Diagnostic, Assert.Single(strict.Diagnostics));
+        Assert.Equal(warning.Part, error.Diagnostic.Part);
+        Assert.Equal(warning.Message, error.Diagnostic.Message);
+    }
+
+    [Theory]
+    [InlineData("Tahoma", "")]
+    [InlineData("Arial", "font-name")]
+    [InlineData("Arial", "font-name-asian")]
+    [InlineData("Arial", "font-name-complex")]
+    public async Task DistinctOrPotentiallyUsedWriterContentFacesKeepBothDiagnostics(string family, string alias)
+    {
+        var automatic = alias.Length == 0 ? "" : $$"""
+            <style:style style:name="Unused" style:family="text">
+              <style:text-properties style:{{alias}}="Witness"/>
+            </style:style>
+            """;
+        using var source = WriterFontDuplicate(false, family, automatic, "system");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Convert(source, true, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(new[] { "styles.xml", "content.xml" }, sink.Diagnostics.Select(diagnostic => diagnostic.Part));
+        Assert.All(sink.Diagnostics, diagnostic => Assert.Contains("System generic font selection", diagnostic.Message));
+    }
+
+    [Fact]
+    public async Task UnboundWriterContentDuplicateStillValidatesItsPitch()
+    {
+        using var source = WriterFontDuplicate(false, "Arial", "", "system");
+        Change(source, "content.xml", xml => xml.Descendants(Style + "font-face").Single().SetAttributeValue(Style + "font-pitch", "invalid"));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, true, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("font pitch is invalid", error.Diagnostic.Message);
+        Assert.Collection(sink.Diagnostics, warning => Assert.Equal("styles.xml", warning.Part), invalid => Assert.Same(error.Diagnostic, invalid));
+    }
+
+    [Fact]
+    public async Task RefusedWriterFontPrologueReportsAtTheOriginalSinkAndDoesNotRetry()
+    {
+        using var source = WriterFontDuplicate(false, "Arial", "", "system");
+        using var output = new MemoryStream();
+        var payload = ZipPartReadStream.FindPayload(source.ToArray(), "content.xml");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var reads = 0;
+        budget.BeforeAdmission = () =>
+        {
+            if (source.Position == payload && budget.Requests[^1] == 128 * 1024 && ++reads == 2)
+            { budget.RefuseAt = budget.Admissions; }
+        };
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(source, output,
+            new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None));
+        Assert.Equal(2, reads);
+        Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
+        Assert.Equal(ConversionDiagnosticCode.MemoryRefused, error.Diagnostic.Code);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Collection(sink.Diagnostics, warning => Assert.Equal("styles.xml", warning.Part), refusal => Assert.Same(error.Diagnostic, refusal));
+        Assert.Equal(0, budget.Current);
+        Assert.True(source.CanRead && output.CanWrite);
+    }
+
+    private static MemoryStream WriterFontDuplicate(bool bodyText, string family, string automatic, string? contentGeneric)
+    {
+        const string stylesFace = """
+            <office:font-face-decls><style:font-face style:name="Witness" svg:font-family="Arial"
+              style:font-family-generic="system" style:font-pitch="variable"/></office:font-face-decls>
+            """;
+        const string bodyStyles = """
+            <office:styles>
+              <style:style style:name="Standard" style:family="paragraph"/>
+              <style:style style:name="Text_20_body" style:family="paragraph" style:display-name="Text body"
+                style:parent-style-name="Standard" style:class="text"/>
+            </office:styles><office:automatic-styles/><office:master-styles/>
+            """;
+        var input = TextDocumentConversionTests.Package("<text:p>Keep this paragraph</text:p>", automatic, stylesFace + (bodyText ? bodyStyles : ""));
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        Change(input, "content.xml", xml => xml.Root?.AddFirst(new XElement(Office + "font-face-decls", new XElement(Style + "font-face",
+            new XAttribute(Style + "name", "Witness"), new XAttribute(Svg + "font-family", family), new XAttribute(Style + "font-pitch", "variable"),
+            contentGeneric is null ? null : new XAttribute(Style + "font-family-generic", contentGeneric)))));
+        return input;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task AllFiveAuthoredFamiliesAndDocumentPitchHaveIndependentLiveBindingIntent(bool document)
     {
         var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
