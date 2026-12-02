@@ -344,8 +344,8 @@ table. Fixed multicolumn tables aligned left or right also qualify in single-col
 Left alignment allows a nonnegative inset that fits with the table. Right alignment requires the
 table to fit with zero inset. The column widths must match the fixed table width. Cell paragraph
 or text fallback, repeated rows, header rows and merged cells keep direct indents.
-An automatic child with only a top-margin override also inherits indents in these cells
-when its named parent directly defines the axes.
+An automatic child with only a top-margin override inherits named indents in ordinary body
+paragraphs and qualified cells. An indirect named chain also requires the master-style group.
 Qualified automatic children keep explicit indent overrides in their own style.
 
 Widow and orphan counts inherit separately. A pair of twos enables native widow control.

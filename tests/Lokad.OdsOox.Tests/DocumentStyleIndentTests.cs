@@ -191,13 +191,14 @@ public sealed class DocumentStyleIndentTests
     [Fact]
     public async Task NamedTableParagraphsUseExactFixedTwoColumnGrid()
     {
-        await CheckAsync("""style:column-width="204pt" """, "center", "4080", true);
-        await CheckAsync("""style:column-width="203pt" """, "center", "4060", false);
-        await CheckAsync("""style:rel-column-width="1*" """, "center", "4080", false);
-        await CheckAsync("""style:column-width="204pt" """, "left", "4080", true);
-        await CheckAsync("""style:column-width="204pt" """, "right", "4080", true);
+        await CheckAsync("""style:column-width="204pt" """, "center", "4080", true, true);
+        await CheckAsync("""style:column-width="203pt" """, "center", "4060", false, true);
+        await CheckAsync("""style:rel-column-width="1*" """, "center", "4080", false, true);
+        await CheckAsync("""style:column-width="204pt" """, "left", "4080", true, true);
+        await CheckAsync("""style:column-width="204pt" """, "right", "4080", true, true);
+        await CheckAsync("""style:column-width="204pt" """, "center", "4080", true, false);
 
-        static async Task CheckAsync(string secondColumn, string alignment, string rightWidth, bool styleOwned)
+        static async Task CheckAsync(string secondColumn, string alignment, string rightWidth, bool completeGrid, bool hasMasterStyles)
         {
             const string body = """
                 <table:table table:style-name="Fixed">
@@ -215,10 +216,12 @@ public sealed class DocumentStyleIndentTests
                     <table:table-cell table:style-name="Fallback">
                       <text:p>fallback</text:p><text:p text:style-name="Child">overlap</text:p>
                       <text:p text:style-name="AutoTop">auto overlap</text:p>
+                      <text:p text:style-name="AutoDeep">deep overlap</text:p>
                     </table:table-cell>
                     <table:table-cell><text:p>plain</text:p></table:table-cell>
                   </table:table-row>
                 </table:table>
+                <text:p text:style-name="AutoDeep">deep body</text:p>
                 """;
             var automatic = $"""
                 <style:style style:name="Fixed" style:family="table">
@@ -245,7 +248,8 @@ public sealed class DocumentStyleIndentTests
                   <style:paragraph-properties fo:margin-right="30pt"/>
                 </style:style>
                 """;
-            using var source = Package(body, automatic, "<office:styles>" + named + "</office:styles><office:master-styles/>");
+            var master = hasMasterStyles ? "<office:master-styles/>" : "";
+            using var source = Package(body, automatic, "<office:styles>" + named + "</office:styles>" + master);
             using var zip = Open(await ConvertBytes(source));
             var doc = Read(zip, "word/document.xml");
             var styles = Read(zip, "word/styles.xml");
@@ -254,13 +258,14 @@ public sealed class DocumentStyleIndentTests
             var margins = second.Parent?.Element(W + "tcPr")?.Element(W + "tcMar");
             Assert.Equal("220", (string?)margins?.Element(W + "left")?.Attribute(W + "w"));
             Assert.Equal("340", (string?)margins?.Element(W + "right")?.Attribute(W + "w"));
-            foreach (var (label, style) in new[] { ("first", "Child"), ("second", "Deep"), ("auto top", "AutoTop") })
+            foreach (var (label, style) in new[] { ("first", "Child"), ("second", "Deep"), ("auto top", "AutoTop"), ("auto deep", "AutoDeep") })
             {
                 var paragraph = Paragraph(doc, label);
                 Assert.Equal(Id(FindStyle(styles, style)), Binding(paragraph));
+                var styleOwned = completeGrid && (hasMasterStyles || style == "AutoTop");
                 AssertIndent(paragraph, styleOwned ? null : "360", styleOwned ? null : "600", styleOwned ? null : "240", null);
             }
-            AssertIndent(FindStyle(styles, "Deep"), null, "600", null, null);
+            AssertIndent(FindStyle(styles, "Deep"), hasMasterStyles ? null : "360", "600", hasMasterStyles ? null : "240", null);
             var autoTop = FindStyle(styles, "AutoTop");
             Assert.Equal(Id(FindStyle(styles, "Parent")), (string?)autoTop.Element(W + "basedOn")?.Attribute(W + "val"));
             Assert.Equal("100", (string?)autoTop.Descendants(W + "spacing").Single().Attribute(W + "before"));
@@ -268,7 +273,12 @@ public sealed class DocumentStyleIndentTests
             AssertIndent(Paragraph(doc, "fallback"), "140", "180", null, "80");
             AssertIndent(Paragraph(doc, "overlap"), "360", "600", "240", null);
             AssertIndent(Paragraph(doc, "auto overlap"), "360", "600", "240", null);
-            AssertIndent(Paragraph(doc, "auto deep"), "360", "600", "240", null);
+            AssertIndent(Paragraph(doc, "deep overlap"), "360", "600", "240", null);
+            var autoDeep = FindStyle(styles, "AutoDeep");
+            Assert.Equal(Id(FindStyle(styles, "Child")), (string?)autoDeep.Element(W + "basedOn")?.Attribute(W + "val"));
+            Assert.Equal("100", (string?)autoDeep.Descendants(W + "spacing").Single().Attribute(W + "before"));
+            AssertIndent(autoDeep, hasMasterStyles ? null : "360", hasMasterStyles ? null : "600", hasMasterStyles ? null : "240", null);
+            AssertIndent(Paragraph(doc, "deep body"), hasMasterStyles ? null : "360", hasMasterStyles ? null : "600", hasMasterStyles ? null : "240", null);
         }
     }
 

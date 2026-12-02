@@ -525,11 +525,13 @@ internal sealed class TextStyles : IDisposable
                 finally { context.Part = part; }
             }
             value.UsesDirectMargins = RequiresDirectMargins(value);
+            var indentParent = value.IndentOwnership == StyleIndentOwnership.Automatic ? FindNamed(true, value.Parent) : null;
             // Writer only retains the named parent graph when it loads the master-style group.
             value.UseStyleIndents = (value.IndentOwnership == StyleIndentOwnership.NamedRoot
                 || value.IndentOwnership == StyleIndentOwnership.NamedChild && hasMasterStyles && value.HasNamedIndentChain
-                || value.IndentOwnership == StyleIndentOwnership.Automatic
-                    && FindNamed(true, value.Parent) is { IndentOwnership: StyleIndentOwnership.NamedRoot })
+                || indentParent is { IndentOwnership: StyleIndentOwnership.NamedRoot }
+                || value.AuthorsOnlyTopMargin && hasMasterStyles
+                    && indentParent is { IndentOwnership: StyleIndentOwnership.NamedChild, HasNamedIndentChain: true })
                 && ParagraphFormat(value) is
                 {
                     ControlsLayout: false, ListStyle: null,
