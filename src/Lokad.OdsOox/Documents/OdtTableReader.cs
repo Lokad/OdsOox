@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct TableCellLayout(bool VerticallyAligned, long Width, long Height);
+internal readonly record struct TableCellLayout(bool VerticallyAligned, bool SupportsNamedIndents, long Width, long Height);
 
 internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, int availableWidth,
     DocumentRevisions? revisions, bool? rowHeightIncludesBorders,
@@ -215,7 +215,11 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                 var painted = height > 1 ? cellFormat with { Bottom = new("nil", 0, null) } : cellFormat;
                 var width = CellWidth(column, span);
                 var widthBound = gridFits ? width ?? 0 : span == columns.Count && width is null ? tableWidth : 0;
-                var layout = new TableCellLayout(cellFormat.Vertical is "center" or "bottom",
+                var supportsNamedIndents = columns.Count == 1 && format.Width is > 0 && width == format.Width
+                    && format.PercentWidth is null && format.Alignment is "left" or "center"
+                    && !header && !repeated && !cellRepeated && span == 1 && height == 1
+                    && rowHeight is null && cellFormat.Vertical is null or "top";
+                var layout = new TableCellLayout(cellFormat.Vertical is "center" or "bottom", supportsNamedIndents,
                     widthBound - Inset(cellFormat.PaddingLeft, cellFormat.Left ?? format.Left) - Inset(cellFormat.PaddingRight, cellFormat.Right ?? format.Right),
                     height == 1 ? (rowHeight?.Twips ?? 0) - Inset(cellFormat.PaddingTop, cellFormat.Top ?? format.Top)
                         - Inset(cellFormat.PaddingBottom, cellFormat.Bottom ?? format.Bottom) : 0);

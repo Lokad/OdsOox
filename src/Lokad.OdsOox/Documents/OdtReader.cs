@@ -786,15 +786,18 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
-        var ordinaryBody = !contextual && inherited == WordStyleFormat.Empty
-            && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
+        var ordinaryParagraph = !contextual && inherited == WordStyleFormat.Empty && xml.Is(OdfPackage.Text, "p")
             && list is null && noteBody is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
             && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;
+        var ordinaryBody = ordinaryParagraph && plannedLayout && xml.Reader.Depth == 3;
+        var ordinaryCell = ordinaryParagraph && cellLayout.SupportsNamedIndents && cellDepth == 1 && xml.Reader.Depth == 6
+            && !stylesDocument && !textBoxStory && deletionBody is null;
         // A direct copy of the named style's geometry can block later style edits.
         var inheritsNamedLine = ordinaryBody && format.Paragraph.LineSpacing is { } namedLine
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
                 || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine);
-        var usesStyleIndents = ordinaryBody && definition is { UseStyleIndents: true }
+        var usesStyleIndents = definition is { UseStyleIndents: true }
+            && (ordinaryBody || ordinaryCell && definition.IndentOwnership == StyleIndentOwnership.NamedChild)
             && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,

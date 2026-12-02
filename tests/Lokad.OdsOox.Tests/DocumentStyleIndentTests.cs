@@ -111,6 +111,84 @@ public sealed class DocumentStyleIndentTests
     }
 
     [Fact]
+    public async Task NamedTableParagraphsUseTheirStylesAndRetainGenuineCellFallbacks()
+    {
+        const string body = """
+            <table:table table:style-name="Fixed">
+              <table:table-column table:style-name="Column"/>
+              <table:table-header-rows><table:table-row><table:table-cell>
+                <text:p text:style-name="Child">header</text:p>
+              </table:table-cell></table:table-row></table:table-header-rows>
+              <table:table-row><table:table-cell table:style-name="Padded">
+                <text:p text:style-name="Child">child</text:p>
+                <text:p text:style-name="Deep">deep</text:p>
+                <text:p text:style-name="Equal">equal</text:p>
+                <text:p text:style-name="Automatic">automatic</text:p>
+              </table:table-cell></table:table-row>
+              <table:table-row><table:table-cell table:style-name="CellText">
+                <text:p text:style-name="Child">mixed</text:p>
+              </table:table-cell></table:table-row>
+              <table:table-row><table:table-cell table:style-name="Fallback">
+                <text:p>fallback</text:p>
+                <text:p text:style-name="Child">overlap</text:p>
+              </table:table-cell></table:table-row>
+              <table:table-row table:number-rows-repeated="2"><table:table-cell>
+                <text:p text:style-name="Deep">repeated</text:p>
+              </table:table-cell></table:table-row>
+              <table:table-row><table:table-cell table:number-rows-spanned="2">
+                <text:p text:style-name="Deep">merge</text:p>
+              </table:table-cell></table:table-row>
+              <table:table-row><table:covered-table-cell/></table:table-row>
+            </table:table>
+            """;
+        const string automatic = """
+            <style:style style:name="Fixed" style:family="table">
+              <style:table-properties style:width="360pt" table:align="center"/>
+            </style:style>
+            <style:style style:name="Column" style:family="table-column">
+              <style:table-column-properties style:column-width="360pt"/>
+            </style:style>
+            <style:style style:name="Padded" style:family="table-cell">
+              <style:table-cell-properties fo:padding-left="11pt" fo:padding-right="17pt"/>
+            </style:style>
+            <style:style style:name="CellText" style:family="table-cell">
+              <style:text-properties fo:font-weight="bold"/>
+            </style:style>
+            <style:style style:name="Fallback" style:family="table-cell">
+              <style:paragraph-properties fo:margin-left="7pt" fo:margin-right="9pt" fo:text-indent="-4pt"/>
+            </style:style>
+            <style:style style:name="Automatic" style:family="paragraph" style:parent-style-name="Child">
+              <style:paragraph-properties fo:margin-left="20pt"/>
+            </style:style>
+            """;
+        var named = Parent + Auto("Child", "") + Auto("Equal", """fo:margin-right="30pt" """) + """
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Child"/>
+            """;
+        using var source = Package(body, automatic, "<office:styles>" + named + "</office:styles><office:master-styles/>");
+        using var zip = Open(await ConvertBytes(source));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        foreach (var (label, style) in new[] { ("child", "Child"), ("deep", "Deep"), ("equal", "Equal") })
+        {
+            var paragraph = Paragraph(doc, label);
+            Assert.Equal(Id(FindStyle(styles, style)), Binding(paragraph));
+            AssertIndent(paragraph, null, null, null, null);
+        }
+        Assert.Equal(Id(FindStyle(styles, "Child")), (string?)FindStyle(styles, "Deep").Element(W + "basedOn")?.Attribute(W + "val"));
+        AssertIndent(FindStyle(styles, "Equal"), null, "600", null, null);
+        var cellMargins = Paragraph(doc, "child").Parent?.Element(W + "tcPr")?.Element(W + "tcMar");
+        Assert.Equal("220", (string?)cellMargins?.Element(W + "left")?.Attribute(W + "w"));
+        Assert.Equal("340", (string?)cellMargins?.Element(W + "right")?.Attribute(W + "w"));
+        foreach (var label in new[] { "header", "mixed", "overlap", "merge" })
+        { AssertIndent(Paragraph(doc, label), "360", "600", "240", null); }
+        var repeated = doc.Descendants(W + "p").Where(p => Text(p) == "repeated").ToArray();
+        Assert.Equal(2, repeated.Length);
+        Assert.All(repeated, p => AssertIndent(p, "360", "600", "240", null));
+        AssertIndent(Paragraph(doc, "automatic"), "400", "600", "240", null);
+        AssertIndent(Paragraph(doc, "fallback"), "140", "180", null, "80");
+    }
+
+    [Fact]
     public async Task DiagnosedExtraLeadingKeepsTheMaterializedChildAxes()
     {
         using var source = Package(
