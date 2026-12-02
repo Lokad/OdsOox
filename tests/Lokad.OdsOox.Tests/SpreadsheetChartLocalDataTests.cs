@@ -202,6 +202,102 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
     }
 
+    [Theory]
+    [InlineData("absolute")]
+    [InlineData("relative")]
+    public async Task LocalAreaKeepsIndependentEditableLiteralsAndPairedLegendPaint(string address)
+    {
+        using var source = await LocalAreaAsync(address);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var area = Assert.Single(chart.Descendants(C + "areaChart"));
+        Assert.Equal("standard", (string?)area.Element(C + "grouping")?.Attribute("val"));
+        var series = area.Elements(C + "ser").ToArray();
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Equal(new[] { "Planned", "Actual" }, series.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.All(series, s => Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(s, "strLit")));
+        Assert.Equal(new[] { "10", "72", "15" }, Points(series[0], "numLit"));
+        Assert.Equal(new[] { "8", "13", "14" }, Points(series[1], "numLit"));
+        var legend = Assert.Single(chart.Descendants(C + "legend"));
+        var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+        Assert.Equal("EFC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("6C21AA", (string?)paint.Element(A + "ln")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var worksheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+        Assert.Equal("12", worksheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "B3").Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("bare-category")]
+    [InlineData("bare-values")]
+    [InlineData("row-series")]
+    [InlineData("inherited-plot-style")]
+    [InlineData("stacked")]
+    [InlineData("partial-manual")]
+    [InlineData("3-D")]
+    [InlineData("foreign-series")]
+    [InlineData("formatted-number")]
+    [InlineData("formula-cell")]
+    [InlineData("linked-axis-format")]
+    public async Task UnqualifiedLocalAreaRemainsDiagnosedAndOmitted(string mutation)
+    {
+        using var source = await LocalAreaAsync(mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal(Part, Assert.Single(diagnostics.Diagnostics).Part);
+        diagnostics.Diagnostics.Clear();
+        source.Position = 0;
+        output.SetLength(0);
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("A chart-local area chart requires", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+        Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
+    }
+
+    private static Task<MemoryStream> LocalAreaAsync(string mutation)
+        => LocalLegendAsync(mutation is "foreign-series" or "formatted-number" or "formula-cell" ? mutation : "complete", chart =>
+        {
+            chart.SetAttributeValue(OdfChart + "class", "chart:area");
+            var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+            var series = plot.Elements(OdfChart + "series").ToArray();
+            foreach (var item in series) { item.SetAttributeValue(OdfChart + "class", "chart:area"); }
+            var categories = Assert.Single(plot.Descendants(OdfChart + "categories"));
+            if (mutation == "relative" || mutation == "bare-category")
+            { categories.SetAttributeValue(Table + "cell-range-address", mutation == "relative" ? "local-table.A2:.A4" : "local-table.A2:A4"); }
+            if (mutation == "relative" || mutation == "bare-values")
+            {
+                series[0].SetAttributeValue(OdfChart + "values-cell-range-address", mutation == "relative" ? "local-table.B2:.B4" : "local-table.B2:B4");
+                series[1].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.C2:.C4");
+            }
+            var part = Assert.IsType<XDocument>(chart.Document);
+            if (mutation == "stacked" || mutation == "3-D")
+            {
+                var properties = SpreadsheetChartTests.StyleProperties(part, plot, "ExcludedAreaPlot");
+                properties.SetAttributeValue(OdfChart + (mutation == "stacked" ? "stacked" : "three-dimensional"), "true");
+            }
+            else if (mutation is "row-series" or "inherited-plot-style")
+            {
+                var properties = SpreadsheetChartTests.StyleProperties(part, plot, "AreaOrientation");
+                if (mutation == "row-series") { properties.SetAttributeValue(OdfChart + "series-source", "rows"); }
+                else { Assert.IsType<XElement>(properties.Parent).SetAttributeValue(Style + "parent-style-name", "UnresolvedOrientation"); }
+            }
+            else if (mutation == "partial-manual")
+            { plot.SetAttributeValue(XName.Get("x", "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"), "2cm"); }
+            else if (mutation == "linked-axis-format")
+            {
+                var y = Assert.Single(plot.Elements(OdfChart + "axis"), a => (string?)a.Attribute(OdfChart + "dimension") == "y");
+                SpreadsheetChartTests.StyleProperties(part, y, "LinkedAreaAxis")
+                    .SetAttributeValue(OdfChart + "link-data-style-to-source", "true");
+            }
+        });
+
     private static async Task<MemoryStream> LocalLegendAsync(string mutation, Action<XElement> change)
     {
         var source = await LocalChartAsync("Planned", "72", mutation);
@@ -394,7 +490,7 @@ public sealed class SpreadsheetChartLocalDataTests
             if (mutation == "formula-cell") { specimen.SetAttributeValue(Table + "formula", "of:=72"); }
             var rows = new XElement(Table + "table-rows",
                 Row(String("Q1"), Number("10"), Number("8")),
-                Row(String(mutation == "escaped-category" ? "East _x000D_ & été" : "Edited quarter"), specimen, Number("13")),
+                Row(String(mutation == "escaped-category" ? "East _x000D_ & Ã©tÃ©" : "Edited quarter"), specimen, Number("13")),
                 Row(String("Q3"), Number("15"), Number("14")));
             if (mutation == "surplus-row") { rows.Add(Row(String("Unmapped"), Number("1"), Number("2"))); }
             chart.Add(new XElement(Table + "table", new XAttribute(Table + "name", "local-table"),

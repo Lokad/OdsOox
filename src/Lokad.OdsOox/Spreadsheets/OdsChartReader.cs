@@ -189,6 +189,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public bool IsSolidWallFillOnly { get; set; }
         public bool IsLegendPaintOnly { get; set; }
         public bool HasThreeDimensionalProperty { get; init; }
+        public bool HasUnqualifiedSeriesSource { get; set; }
     }
     private long retainedBytes;
 
@@ -332,6 +333,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (string.IsNullOrWhiteSpace(name)) { context.Invalid("An automatic chart style requires a name."); }
             var dataStyle = reader.GetAttribute("data-style-name", Style);
             var percentageDataStyle = reader.GetAttribute("percentage-data-style-name", Style);
+            var inheritsStyle = reader.GetAttribute("parent-style-name", Style) is not null;
             estimate = checked(estimate + 864 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
             var graphicOnly = xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"),
@@ -399,6 +401,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     Regression = regression,
                     ErrorBar = errorBar,
                     HasThreeDimensionalProperty = reader.GetAttribute("three-dimensional", Chart) is not null,
+                    HasUnqualifiedSeriesSource = reader.GetAttribute("series-source", Chart) is not null,
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "pie-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
@@ -434,6 +437,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }).ConfigureAwait(false);
             }).ConfigureAwait(false);
             definition ??= new(null, null, null, null, null, null, null, null, null, default, default);
+            definition.HasUnqualifiedSeriesSource |= inheritsStyle;
             definition.DataStyle = dataStyle;
             definition.PercentageDataStyle = percentageDataStyle;
             definition.Graphic = graphic.GetValueOrDefault();
@@ -763,7 +767,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var chartSpace = rootStyleName is not null && styles is not null && styles.TryGetValue(rootStyleName, out var rootStyle)
             && rootStyle.IsOutlineOnly ? rootStyle : null;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || link is not (null or ".." or ".")
-            || chartLocal && (!embedded || kind is not (SpreadsheetChartKind.Bar or SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut)
+            || chartLocal && (!embedded || kind is not (SpreadsheetChartKind.Bar or SpreadsheetChartKind.Area
+                or SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut)
                 || rootStyleName is not null && chartSpace is null
                 || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"),
                     (Xlink, "type"), (Chart, "style-name")) is not null)
@@ -798,13 +803,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var doughnut = kind == SpreadsheetChartKind.Doughnut;
         var bars = kind == SpreadsheetChartKind.Bar;
         var area = kind == SpreadsheetChartKind.Area;
+        var localArea = chartLocal && area;
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
         var clockwiseCircularSlices = false;
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = link == "..";
         var requiresAutomaticLegendLayout = numericX || area || radar;
-        var supportsLegendPaint = worksheetLinked && (line || bars || requiresAutomaticLegendLayout) || chartLocal && (bars || circular);
+        var supportsLegendPaint = worksheetLinked && (line || bars || requiresAutomaticLegendLayout) || chartLocal && (bars || area || circular);
         var localTable = false;
         ChartLocalData? localData = null;
         List<ChartSeries> series = [];
@@ -815,6 +821,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var firstSliceAngle = 0;
         var grouping = ChartGrouping.Standard;
         var plainLegendPlot = false;
+        var qualifiedLocalAreaPlot = false;
         var horizontalBars = false;
         var includeHiddenCells = true;
         var blankMode = area ? ChartBlankMode.Zero : scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
@@ -835,6 +842,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 Once(ref plot);
                 var style = BindStyle(StyleUse.Plot, "plot");
+                var unknownLocalOrientation = localArea && (style?.HasUnqualifiedSeriesSource
+                    ?? (reader.GetAttribute("style-name", Chart) is not null));
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
                 var groupedLine = line && grouping != ChartGrouping.Standard;
@@ -904,6 +913,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                                 && (item.Marker.Symbol is not null) == markerOnlyRadar)));
                     CompleteLegendPaint(plainLegendPlot);
                 }
+                qualifiedLocalAreaPlot = localArea && !unknownLocalOrientation && plainLegendPlot
+                    && !manualPosition && !manualSize && blankMode == ChartBlankMode.Zero;
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
             else if (xml.Is(Chart, "title"))
@@ -968,7 +979,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 context.Unsupported(circular
                     ? "A chart-local pie or doughnut requires one clockwise series with complete typed local categories, label and values. The chart is omitted."
-                    : "A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
+                    : localArea
+                        ? "A chart-local area chart requires an automatic unstacked plot and complete typed local categories, series labels and values. The chart is omitted."
+                        : "A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
         }
@@ -1087,6 +1100,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         bool HasQualifiedLocalTable() =>
             localData is not null && plot && valid && !horizontalBars && grouping == ChartGrouping.Standard
             && (!circular || clockwiseCircularSlices && series.Count == 1)
+            && (!localArea || qualifiedLocalAreaPlot)
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && yAxis?.Style?.LinkNumberFormat != true && MatchesLocalData(localData, categories, series);
@@ -1611,7 +1625,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                             await OmitAsync(xml, "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
                             return;
                         }
-                        axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet, allowRectangle: bars);
+                        axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet, bars, localArea);
                         xml.CheckAttributes((Table, "cell-range-address"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart categories must be a worksheet range.")).ConfigureAwait(false);
                     }
@@ -1673,7 +1687,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var seriesSupportsMarkers = supportsMarkers || overlay;
             var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
-            var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
+            var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet, false, localArea);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
             var label = labelText is null ? null : Range(labelText, sheet);
             var domainCount = 0;
@@ -1867,9 +1881,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
     }
 
-    private ChartRange? Range(string? source, string sheet) => Range(source, sheet, allowRectangle: false);
+    private ChartRange? Range(string? source, string sheet) => Range(source, sheet, false, false);
 
-    private ChartRange? Range(string? source, string sheet, bool allowRectangle)
+    private ChartRange? Range(string? source, string sheet, bool allowRectangle, bool requireDottedEnd)
     {
         if (string.IsNullOrWhiteSpace(source)) { return null; }
         Grow(checked(192 + source.Length * 8L));
@@ -1887,6 +1901,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             else if (!quote && char.IsWhiteSpace(text[i])) { return null; }
         }
+        // Calc can read a bare second endpoint as the entire local table and switch to row series.
+        if (requireDottedEnd && separator >= 0 && !text[(separator + 1)..].StartsWith(".", StringComparison.Ordinal)) { return null; }
         var first = OdfCellAddress.ReadQualifiedReference(separator < 0 ? text : text[..separator], sheet, context, out var firstSheet);
         var lastSheet = firstSheet;
         var last = separator < 0 ? first : OdfCellAddress.ReadQualifiedReference(text[(separator + 1)..], firstSheet, context, out lastSheet);
