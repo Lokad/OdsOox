@@ -1387,12 +1387,13 @@ default fill. Blur is unsupported. Calc can ignore VML shadows.
 
 Inline and manifest-declared charts remain editable. Values and series names can bind to any
 authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in
-their cells. Manifest-declared clustered columns, automatic unstacked area charts and
-single-series clockwise pies or doughnuts can use one explicit chart-local table. Plain string
+their cells. Manifest-declared clustered columns, automatic unstacked and row-oriented stacked
+areas, and single-series clockwise pies or doughnuts can use one explicit chart-local table. Plain string
 categories, series names and numeric values stay editable as literals in General format.
 Local area plots use zero for empty cells. Their ranges use a dot before each second
 endpoint, as in `local-table.A2:.A4`. A plot with `chart:series-source="rows"` uses the top row after
 the blank corner for categories and each later row for one series, with its name in the first column.
+Row-oriented stacked areas require an automatic plot and explicit `chart:treat-empty-cells="use-zero"`.
 
 An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
 white background. Chart-local clustered columns keep one wall styled only with solid RGB fill,
@@ -1493,8 +1494,8 @@ multi-ring offsets on the outer ring.
   Worksheet-linked filled radar, unmarked radar lines and marker-only radar retain paired paint
   with automatic plot layout, gap handling and no point overrides. Pinned Calc can reverse the
   radar category axis when it saves XLSX, including charts with unstyled legends or without legends.
-  Chart-local clustered columns, automatic unstacked areas and single-series clockwise pies
-  and doughnuts also retain this paint. Worksheet-linked horizontal clustered, stacked and
+  Chart-local clustered columns, automatic unstacked and row-oriented stacked areas, and
+  single-series clockwise pies and doughnuts also retain this paint. Worksheet-linked horizontal clustered, stacked and
   percentage-stacked bars and chart-local tables require automatic plot layout for this paint.
 
 #### Labels, trendlines and error bars

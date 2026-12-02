@@ -847,6 +847,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var grouping = ChartGrouping.Standard;
         var plainLegendPlot = false;
         var qualifiedLocalAreaPlot = false;
+        var stackedLocalAreaByRows = false;
         var horizontalBars = false;
         var includeHiddenCells = true;
         var blankMode = area ? ChartBlankMode.Zero : scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
@@ -875,7 +876,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var groupedLine = line && grouping != ChartGrouping.Standard;
                 var horizontalLegendPlot = worksheetLinked && bars && plotVertical;
                 var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine || horizontalLegendPlot;
-                plainLegendPlot = (grouping == ChartGrouping.Standard || horizontalLegendPlot
+                stackedLocalAreaByRows = rowSeriesStyle is not null && grouping == ChartGrouping.Stacked
+                    && style?.BlankMode == ChartBlankMode.Zero;
+                plainLegendPlot = (grouping == ChartGrouping.Standard || horizontalLegendPlot || stackedLocalAreaByRows
                         || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
                     && (!plotVertical || horizontalLegendPlot)
                     && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
@@ -992,6 +995,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var categories = xAxis?.Categories;
         if (localData is not null) { localData.SeriesByRows = rowSeriesStyle is not null; }
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
+        // Keep the existing legend diagnostic first when the stacked chart is omitted.
+        if (stackedLocalAreaByRows && !qualifiedLocalTable) { CompleteLegendPaint(false); }
         if (!qualifiedLocalTable && rowSeriesStyle?.RowSeriesDiagnostic is { } orientationDiagnostic)
         {
             context.Unsupported(orientationDiagnostic);
@@ -1010,7 +1015,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 context.Unsupported(circular
                     ? "A chart-local pie or doughnut requires one clockwise series with complete typed local categories, label and values. The chart is omitted."
                     : localArea
-                        ? "A chart-local area chart requires an automatic unstacked plot and complete typed local categories, series labels and values. The chart is omitted."
+                        ? LocalAreaDiagnostic()
                         : "A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
@@ -1128,12 +1133,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
 
         bool HasQualifiedLocalTable() =>
-            localData is not null && plot && valid && !horizontalBars && grouping == ChartGrouping.Standard
+            localData is not null && plot && valid && !horizontalBars
+            && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows)
             && (!circular || clockwiseCircularSlices && series.Count == 1)
             && (!localArea || qualifiedLocalAreaPlot && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot }))
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && yAxis?.Style?.LinkNumberFormat != true && MatchesLocalData(localData, categories, series);
+
+        string LocalAreaDiagnostic() => rowSeriesStyle is not null && grouping != ChartGrouping.Standard
+            ? "A chart-local area chart requires an automatic stacked plot with explicit zero handling and complete typed row-oriented local categories, series labels and values. The chart is omitted."
+            : "A chart-local area chart requires an automatic unstacked plot and complete typed local categories, series labels and values. The chart is omitted.";
 
         void CompleteLegendPaint(bool plainPlot)
         {

@@ -229,9 +229,16 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Fact]
-    public async Task LocalAreaByRowsKeepsAuthoredSeriesCoordinatesAndPaint()
+    public Task LocalAreaByRowsKeepsAuthoredSeriesCoordinatesAndPaint()
+        => AssertLocalAreaByRowsAsync("row-bindings", "standard");
+
+    [Fact]
+    public Task LocalStackedAreaByRowsKeepsAuthoredSeriesCoordinatesAndPaint()
+        => AssertLocalAreaByRowsAsync("row-stacked", "stacked");
+
+    private static async Task AssertLocalAreaByRowsAsync(string mutation, string grouping)
     {
-        using var source = await LocalAreaAsync("row-bindings");
+        using var source = await LocalAreaAsync(mutation);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
@@ -242,7 +249,8 @@ public sealed class SpreadsheetChartLocalDataTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
         var area = Assert.Single(chart.Descendants(C + "areaChart"));
-        Assert.Equal("standard", (string?)area.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal(grouping, (string?)area.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal("zero", (string?)chart.Descendants(C + "dispBlanksAs").Single().Attribute("val"));
         var series = area.Elements(C + "ser").ToArray();
         Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, series.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
         Assert.All(series, s => Assert.Equal(new[] { "Planned", "Actual" }, Points(s, "strLit")));
@@ -264,6 +272,9 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("row-bare-value")]
     [InlineData("row-wrong-label")]
     [InlineData("row-shared-style")]
+    [InlineData("row-stacked-implicit-zero")]
+    [InlineData("row-stacked-manual")]
+    [InlineData("row-percent")]
     [InlineData("column-series")]
     [InlineData("unknown-series")]
     [InlineData("inherited-plot-style")]
@@ -287,7 +298,9 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(Part, strict.Part);
         var requiresOrientationDiagnostic = mutation.StartsWith("row-", StringComparison.Ordinal)
             || mutation is "column-series" or "unknown-series";
-        if (requiresOrientationDiagnostic) { Assert.Contains("series-source", strict.Message, StringComparison.Ordinal); }
+        var groupedRows = mutation.StartsWith("row-stacked", StringComparison.Ordinal) || mutation == "row-percent";
+        if (requiresOrientationDiagnostic)
+        { Assert.Contains(groupedRows ? "legend" : "series-source", strict.Message, StringComparison.Ordinal); }
         diagnostics.Diagnostics.Clear();
         source.Position = 0;
         output.SetLength(0);
@@ -336,7 +349,25 @@ public sealed class SpreadsheetChartLocalDataTests
                     var orientation = mutation switch { "column-series" => "columns", "unknown-series" => "unknown", _ => "rows" };
                     properties.SetAttributeValue(OdfChart + "series-source", orientation);
                 }
-                if (mutation is "row-bindings" or "row-bare-value" or "row-wrong-label" or "row-shared-style")
+                var stackedRows = mutation.StartsWith("row-stacked", StringComparison.Ordinal);
+                var percentRows = mutation == "row-percent";
+                if (stackedRows || percentRows)
+                {
+                    properties.SetAttributeValue(OdfChart + (stackedRows ? "stacked" : "percentage"), "true");
+                    if (mutation != "row-stacked-implicit-zero")
+                    { properties.SetAttributeValue(OdfChart + "treat-empty-cells", "use-zero"); }
+                    if (mutation == "row-stacked-manual")
+                    {
+                        XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+                        properties.SetAttributeValue(OdfChart + "auto-position", "false");
+                        properties.SetAttributeValue(OdfChart + "auto-size", "false");
+                        plot.SetAttributeValue(svg + "x", "1cm");
+                        plot.SetAttributeValue(svg + "y", "1cm");
+                        plot.SetAttributeValue(svg + "width", "8cm");
+                        plot.SetAttributeValue(svg + "height", "3cm");
+                    }
+                }
+                if (stackedRows || percentRows || mutation is "row-bindings" or "row-bare-value" or "row-wrong-label" or "row-shared-style")
                 {
                     categories.SetAttributeValue(Table + "cell-range-address", "local-table.$B$1:.$C$1");
                     var third = new XElement(series[1]);
