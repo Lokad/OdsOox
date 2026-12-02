@@ -352,11 +352,12 @@ internal sealed partial class OpenFormula
 
         public string AbsoluteAddress() => "$" + XlsxWriter.ColumnName(Column) + "$" + Row.ToString(CultureInfo.InvariantCulture);
 
-        public string Formula(string caller)
+        public string Formula(string? caller)
         {
             if (FixedRow && FixedColumn) { return AbsoluteAddress(); }
             // Native rule formulas are relative to the first validated cell. Anchor
             // each axis explicitly so repeated bindings can rebase independently.
+            // A missing anchor uses the native validation caller on each axis.
             var row = ReferenceAxis(Row, FixedRow, "ROW(" + caller + ")", 1_048_576);
             var column = ReferenceAxis(Column, FixedColumn, "COLUMN(" + caller + ")", 16_384);
             return "INDEX($A$1:$XFD$1048576," + row + "," + column + ")";

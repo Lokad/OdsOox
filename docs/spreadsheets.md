@@ -1498,6 +1498,9 @@ caller-relative cell. The same live destination lookup applies in either
 operand order and follows same-sheet and cross-sheet copies through save
 and reopen.
 
+Single-cell time intervals with blanks disallowed and two direct, fully relative
+same-row bounds follow same-sheet and cross-sheet copies through save and reopen.
+
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
 display numbers in General. Direct caller-sheet rules follow cross-sheet copies with projection

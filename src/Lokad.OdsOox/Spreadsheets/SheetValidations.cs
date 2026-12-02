@@ -170,6 +170,16 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
         { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
+        // Calc can retain the original coordinate after resaving a cross-sheet copy.
+        // Leave the caller implicit for a single-cell time interval with local same-row bounds.
+        var callerRelativeTimeInterval = !rule.AllowEmpty && range.FirstColumn == range.LastColumn
+            && range.FirstRow == range.LastRow && condition is
+            {
+                Type: "time", Operator: "between" or "notBetween",
+                First: LocalValidationOperand { Offset: { Row: 0, FixedRow: false, FixedColumn: false } },
+                Second: LocalValidationOperand { Offset: { Row: 0, FixedRow: false, FixedColumn: false } }
+            };
+        var operandCaller = callerRelativeTimeInterval ? null : cell;
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);
         if (typed) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
@@ -191,7 +201,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!extended) { await Attribute("sqref", address).ConfigureAwait(false); }
         var formula = extended ? binding.SourceFormula ?? ExtendedFormula(condition)
             : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
-            : condition.First is { } first ? binding.SourceFormula ?? definitions.OperandFormula(first, cell, sheet, range)
+            : condition.First is { } first ? binding.SourceFormula ?? definitions.OperandFormula(first, operandCaller, sheet, range)
             : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
         if (formula is not null)
         {
@@ -199,7 +209,11 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             if (extended) { await writer.WriteStartElementAsync("xm", "f", Excel).ConfigureAwait(false); }
             // Disable native blank bypass; encode acceptance through bounds that
             // accept the blank's numeric/length zero, or reject it with an error.
-            if (explicitBlank) { formula = "IF(ISBLANK(" + cell + ")," + blankBound + "," + formula + ")"; }
+            if (explicitBlank)
+            {
+                var destination = callerRelativeTimeInterval ? SpreadsheetValidations.CurrentValidationCell : cell;
+                formula = "IF(ISBLANK(" + destination + ")," + blankBound + "," + formula + ")";
+            }
             await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
             if (extended) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -207,7 +221,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!dateInterval && condition.Second is { } second)
         {
             await writer.WriteStartElementAsync(null, "formula2", Main).ConfigureAwait(false);
-            var upper = definitions.OperandFormula(second, cell, sheet, range);
+            var upper = definitions.OperandFormula(second, operandCaller, sheet, range);
             if (explicitBlank && rule.AllowEmpty) { upper = "IF(ISBLANK(" + cell + ")," + blankBound + "," + upper + ")"; }
             await XlsxWriter.WriteTextAsync(writer, upper).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);

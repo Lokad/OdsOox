@@ -317,7 +317,7 @@ internal sealed partial class SpreadsheetValidations
         finally { context.Sheet = sheet; context.Cell = cell; }
     }
 
-    public string OperandFormula(ValidationOperand operand, string caller, string sheet, ValidationRange binding)
+    public string OperandFormula(ValidationOperand operand, string? caller, string sheet, ValidationRange binding)
         => operand switch
         {
             InlineValidationOperand inline => inline.Value,
@@ -326,6 +326,8 @@ internal sealed partial class SpreadsheetValidations
             ReferencedValidationOperand reference => BoundSourceFormula(reference.ResolvedSource, sheet, binding),
             _ => throw new InvalidOperationException("Unknown validation operand.")
         };
+
+    public const string CurrentValidationCell = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
     public static bool IsComputedDateInterval(ValidationCondition condition)
         => condition.Type == "date" && condition.Second is not null && (Computed(condition.First) || Computed(condition.Second));
@@ -341,7 +343,7 @@ internal sealed partial class SpreadsheetValidations
         var secondUsesZero = UsesZeroFallback(second, first);
         // Calc can retain the original A1 reference when saving a cross-sheet copy.
         // ROW and COLUMN make the predicate evaluate at each actual destination.
-        var value = firstUsesZero || secondUsesZero ? "INDIRECT(ADDRESS(ROW(),COLUMN(),4))" : caller;
+        var value = firstUsesZero || secondUsesZero ? CurrentValidationCell : caller;
         // Calc sorts the bounds. MEDIAN tests the inclusive interval with each bound evaluated once.
         var operation = condition.Operator == "between" ? "=" : "<>";
         var lower = NumericBound(first, firstUsesZero);

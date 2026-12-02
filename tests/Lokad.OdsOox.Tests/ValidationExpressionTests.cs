@@ -86,6 +86,50 @@ public sealed class ValidationExpressionTests
         }
     }
 
+    [Theory]
+    [InlineData("between", "time", "[.A2]", "[.B2]", false, false, true)]
+    [InlineData("not-between", "time", "[.A2]", "[.B2]", false, false, true)]
+    [InlineData("between", "time", "[.A2]", "[.B2]", true, false, false)]
+    [InlineData("between", "time", "[.A2]", "[.B2]", false, true, false)]
+    [InlineData("between", "time", "[.A3]", "[.B2]", false, false, false)]
+    [InlineData("between", "time", "[.A2]", "[.$B2]", false, false, false)]
+    [InlineData("between", "decimal-number", "[.A2]", "[.B2]", false, false, false)]
+    public async Task DirectTimeIntervalsKeepTheActualCallerOnlyInTheQualifiedShape(string interval,
+        string sourceType, string first, string second, bool allowBlank, bool repeated, bool live)
+    {
+        var definition = SpreadsheetValidationTests.Rule(
+            $"of:cell-content-is-{sourceType}() and cell-content-is-{interval}({first},{second})",
+            $"table:base-cell-address=\"$Entry.$C$2\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\"", "");
+        var testedCell = repeated ? SpreadsheetValidationTests.Cell.Replace("/>", " table:number-columns-repeated=\"2\"/>",
+            StringComparison.Ordinal) : SpreadsheetValidationTests.Cell;
+        using var input = SpreadsheetValidationTests.Source(definition,
+            "<table:table-row/><table:table-row><table:table-cell table:number-columns-repeated=\"2\"/>" + testedCell + "</table:table-row>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            Assert.Equal(sourceType == "time" ? "time" : "decimal", (string?)rule.Attribute("type"));
+            Assert.Equal(interval == "between" ? "between" : "notBetween", (string?)rule.Attribute("operator"));
+            Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+            Assert.Equal(repeated ? "C2:D2" : "C2", (string?)rule.Attribute("sqref"));
+            var lower = Assert.Single(rule.Elements(s + "formula1")).Value;
+            var upper = Assert.Single(rule.Elements(s + "formula2")).Value;
+            if (live)
+            {
+                Assert.Equal("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),"
+                    + "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-2<1,16385,COLUMN()-2)))", lower);
+                Assert.Equal("INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-1<1,16385,COLUMN()-1))", upper);
+            }
+            else
+            {
+                Assert.StartsWith(allowBlank ? "IF(ISBLANK(C2),0," : "IF(ISBLANK(C2),NA(),", lower, StringComparison.Ordinal);
+                Assert.Contains("ROW(C2)", lower, StringComparison.Ordinal);
+                Assert.Contains("ROW(C2)", upper, StringComparison.Ordinal);
+            }
+            Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
+        });
+    }
+
     [Fact]
     public async Task DateIntervalKeepsALiveDirectBoundAndOneCalendarScope()
     {
