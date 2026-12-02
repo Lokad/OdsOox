@@ -64,6 +64,63 @@ public sealed class LineHeightTests
         AssertNamedLineSpacing(output, rule, units);
     }
 
+    [Fact]
+    public async Task ZeroExtraLeadingIsAnExplicitNormalResetAgainstAProportionalParent()
+    {
+        using var literal = Source("""style:line-spacing="0pt" """);
+        using var equivalent = Source("""fo:line-height="normal" """);
+        var output = await TextDocumentConversionTests.ConvertBytes(literal);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(equivalent), output);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var styles = Read(zip, "word/styles.xml");
+        var parent = FindStyle(styles, "Lead");
+        var reset = FindStyle(styles, "Reset");
+        Assert.Equal((string?)parent.Attribute(W + "styleId"), (string?)reset.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal("360", (string?)parent.Descendants(W + "spacing").Single().Attribute(W + "line"));
+        Assert.Equal("240", (string?)reset.Descendants(W + "spacing").Single().Attribute(W + "line"));
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal(["360", "240", "240"], paragraphs.Select(p => (string?)p.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line")));
+        Assert.Equal(["auto", "auto", "auto"], paragraphs.Select(p => (string?)p.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "lineRule")));
+
+        static MemoryStream Source(string declaration) => TextDocumentConversionTests.Package(
+            """
+            <text:p text:style-name="Lead">A1<text:line-break/>A2</text:p>
+            <text:p text:style-name="Reset">Z1<text:line-break/>Z2</text:p>
+            <text:p text:style-name="Reset"/>
+            """, "",
+            $"""
+            <office:styles>
+              <style:style style:name="Lead" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="150%"/>
+              </style:style>
+              <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Lead">
+                <style:paragraph-properties {declaration}/>
+              </style:style>
+            </office:styles>
+            """);
+    }
+
+    [Theory]
+    [InlineData("style:line-spacing=\"0.0000000000000000000000000000000000000000001pt\"", "Extra inter-line spacing", null)]
+    [InlineData("style:line-height-at-least=\"24pt\" style:line-spacing=\"0pt\"", "Concurrent minimum height and extra line spacing", "480")]
+    public async Task TinyPositiveAndCompetingMinimumDoNotBecomeZeroResets(string declaration, string expectedMessage, string? minimum)
+    {
+        using var input = Package(declaration);
+        var rejected = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, rejected.Failure);
+        Assert.Contains(expectedMessage, rejected.Diagnostic.Message);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains(expectedMessage, Assert.Single(sink.Diagnostics).Message);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var spacing = Read(zip, "word/document.xml").Descendants(W + "spacing").SingleOrDefault();
+        Assert.Equal(minimum, (string?)spacing?.Attribute(W + "line"));
+        Assert.Equal(minimum is null ? null : "atLeast", (string?)spacing?.Attribute(W + "lineRule"));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("NORMAL")]

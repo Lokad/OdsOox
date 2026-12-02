@@ -344,8 +344,9 @@ Line height inherits as normal, proportional, fixed or minimum. Local `fo:line-h
 minimum height and extra leading. An eligible ordinary body paragraph can inherit fixed height
 through a named style or a top-margin-only automatic child. Explicit line-height overrides stay
 direct. Proportions round to 1/240 of a line and lengths to twips. Nonpositive or unrepresentable
-heights fail with `FormatLimit`. Font-independent spacing, pixels, standalone extra leading and
-concurrent minimum and extra leading need loss permission. Writer can clamp percentages below 50%.
+heights fail with `FormatLimit`. Standalone `style:line-spacing="0pt"` resets to normal.
+Font-independent spacing, pixels, other extra leading and concurrent minimum and extra leading
+need loss permission. Writer can clamp percentages below 50%.
 
 Word uses paragraph-mark metrics for blank paragraphs and final empty lines. Differences from
 Writer's paragraph defaults or break formatting under font-dependent spacing, including differently

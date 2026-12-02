@@ -746,10 +746,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var height = reader.GetAttribute("line-height", Fo);
         var minimum = reader.GetAttribute("line-height-at-least", Style);
         var extra = reader.GetAttribute("line-spacing", Style);
+        var normal = new WordLineSpacing(240, WordLineSpacingRule.Auto);
         if (height is not null)
         {
             var token = height.AsSpan().Trim(" \t\r\n");
-            if (token is "normal") { return new(240, WordLineSpacingRule.Auto); }
+            if (token is "normal") { return normal; }
             if (token.EndsWith("%", StringComparison.Ordinal))
             {
                 var number = token[..^1];
@@ -768,7 +769,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (extra is not null) { context.Unsupported("Concurrent minimum height and extra line spacing have no qualified precedence; minimum height is retained."); }
             return Physical(minimum.AsSpan().Trim(" \t\r\n"), WordLineSpacingRule.AtLeast);
         }
-        if (extra is not null) { context.Unsupported("Extra inter-line spacing has no native font-independent mapping; inherited line height is retained."); }
+        if (extra is not null)
+        {
+            if (extra.AsSpan().Trim(" \t\r\n") is "0pt") { return normal; }
+            context.Unsupported("Extra inter-line spacing has no native font-independent mapping; inherited line height is retained.");
+        }
         return null;
 
         WordLineSpacing? Physical(ReadOnlySpan<char> value, WordLineSpacingRule rule)
