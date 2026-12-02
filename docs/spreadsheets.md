@@ -144,13 +144,16 @@ When both branches share a picture and locale, the sign-section rule supports `#
 `??/??`, `# ???/???`, `???/???` and `# ?/16` in en-US, en-GB and fr-FR. In en-GB and
 fr-FR, `# ??/??` also accepts ` ft` in both branches. En-US and en-GB support grouped
 pictures `#,##0 ??/??` and `#,##0 ???/???` with an optional ` ft` in both branches.
-Other grouped fraction sign sections and suffixes require loss permission. A Calc maximum
-numerator width equal to the explicit minimum is redundant on a fixed worksheet fraction.
+A Calc maximum numerator width equal to the explicit minimum is redundant on a fixed
+worksheet fraction.
 Calc and Excel can round halfway values differently in fixed fractions.
 
 Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or
 999 with explicit minima. An explicit maximum numerator width must equal its minimum.
-Extended zero-filled denominators require loss permission.
+Matching fully zero-filled sign sections also support `# 00/??` and `# 000/???` in en-US,
+en-GB and fr-FR. En-US also supports `00/??`, `000/???` and `#,##0 00/??`.
+For mixed pictures Excel can show one fewer zero when the value rounds to zero.
+Other grouped sign pictures, suffixes and extended zero-filled denominators require loss permission.
 
 - Explicit maxima through eight digits widen to the all-nine bound of the same width when
   needed and clip excess denominator padding. One warning records both adjustments when

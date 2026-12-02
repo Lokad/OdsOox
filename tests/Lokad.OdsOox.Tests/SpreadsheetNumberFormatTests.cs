@@ -134,6 +134,29 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NonnegativeMapKeepsEditableFractionSignSections(string field, bool red, string expected) =>
         AssertEditableSignSections("number", "", field, "", ClosingSignText, "en", "US", red, expected);
 
+    [Theory]
+    [InlineData("en", "US", MixedFractionSignField, "2", "[$-409]# 00/??;[RED]\\(# 00/??\\)")]
+    [InlineData("en", "GB", ThreeDigitMixedFractionSignField, "3", "[$-809]# 000/???;[RED]\\(# 000/???\\)")]
+    [InlineData("fr", "FR", MixedFractionSignField, "2", "[$-40C]# 00/??;[RED]\\(# 00/??\\)")]
+    [InlineData("en", "US", ThreeDigitImproperFractionSignField, "3", "[$-409]000/???;[RED]\\(000/???\\)")]
+    [InlineData("en", "US", GroupedFractionSignField, "2", "[$-409]#,##0 00/??;[RED]\\(#,##0 00/??\\)")]
+    public Task FullyZeroFilledFractionsKeepEditableSignSections(string language, string country, string field, string zeros, string expected) =>
+        AssertEditableSignSections("number", "", WithZeroNumerator(field, zeros), "", ClosingSignText, language, country, true, expected);
+
+    [Fact]
+    public Task PartiallyZeroFilledFractionSignSectionsStillRequireLossPermission()
+    {
+        var field = WithZeroNumerator(MixedFractionSignField, "1");
+        return AssertSignFallback(("en", "US", field), ("en", "US", field), "[$-409]\"(\"# ?0/??\")\"");
+    }
+
+    private static string WithZeroNumerator(string field, string zeros)
+    {
+        const string loext = " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"";
+        var declaration = field == MixedFractionSignField ? "" : loext;
+        return field.Replace("/>", $"{declaration} loext:zeros-numerator-digits=\"{zeros}\"/>", StringComparison.Ordinal);
+    }
+
     [Fact]
     public Task RedundantFixedNumeratorWidthKeepsBritishFractionSignSections() =>
         AssertEditableSignSections("number", "", FixedFractionSignField.Replace("/>", """

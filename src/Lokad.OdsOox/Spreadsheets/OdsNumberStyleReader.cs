@@ -157,8 +157,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             var fraction = ReadFraction(xml);
                             if (signProfile && kind == NumberFormatKind.Number
-                                && (fraction is ("# ??/??" or "??/??" or "# ???/???" or "???/???" or "# ?/16")
-                                    || IsGroupedSignFraction(fraction)))
+                                && (fraction is ("# ??/??" or "??/??" or "# ???/???" or "???/???" or "# ?/16" or "# 00/??" or "# 000/???")
+                                    || IsGroupedSignFraction(fraction)
+                                    || locale == UsEnglishLocale && fraction is ("00/??" or "000/???" or "#,##0 00/??")))
                             { signMask = fraction; }
                             Add(fraction, '\0');
                             await EmptyAsync(xml).ConfigureAwait(false);
