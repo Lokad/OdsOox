@@ -863,8 +863,10 @@ numeric values, and ignore data errors.
   deletion and reopening. Excel can round subnormal inputs and modes to zero.
 - QUARTILE.INC accepts a literal integer 0–4, a direct selector cell on the
   formula worksheet, or that cell plus zero. A live selector uses Calc's
-  approximate floor. A failing
-  selector can stay visible in XLSX after deleting the sample, where Calc's ODS
+  approximate floor. For a sample already saved as a broken reference, an
+  invalid numeric quartile still reports an invalid argument. Other selector
+  values and errors report the broken reference. If the sample is deleted after
+  conversion, a failing selector can stay visible in XLSX where Calc's ODS
   reopen reports the deleted reference. QUARTILE.EXC (19) accepts live
   literals, direct cells, `cell+0`, and `IF(ISBLANK(cell), number, cell)`. It
   applies Calc's approximate floor before validating 1–3. Selector errors

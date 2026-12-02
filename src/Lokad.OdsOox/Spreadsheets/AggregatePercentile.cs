@@ -111,10 +111,9 @@ internal sealed partial class OpenFormula
         return RenderLiveAggregateQuantile(code, reference, selector, excel, selectorCell: null);
     }
 
-    private string CompileAggregateLiveQuartile(string code, bool exclusive, string reference, string selector, string? addZeroCell, string? selectorCell)
+    private string CompileAggregateLiveQuartile(string code, bool exclusive, string? reference, string selector, string? addZeroCell, string? selectorCell)
     {
         var prefix = exclusive ? "_xlpm.aqe" : "_xlpm.aqi";
-        var sample = AggregateNumericValues(reference, "#VALUE!");
         var operand = new LetScope(prefix, nested: false);
         var value = BindAggregateQuantileSelector(operand, selector, addZeroCell);
         var rounded = new LetScope(prefix, nested: false);
@@ -123,7 +122,18 @@ internal sealed partial class OpenFormula
         var ceiling = exclusive ? "4" : "5";
         var safe = rounded.Bind("safe", $"MIN({ceiling},MAX(0,{value}))");
         var quartile = BindApproximateFloorOfBoundedMagnitude(rounded, "ordinal", safe);
+        var invalid = exclusive ? $"OR({quartile}<1,{quartile}>3)" : $"OR(SIGN({value})<0,{quartile}>4)";
+        if (reference is null)
+        {
+            // Calc reloads the deleted sample as a value error. A coerced but
+            // invalid ordinal still takes precedence over that saved error.
+            var calc = $"_xlfn.AGGREGATE({code},6,{AggregateReferenceError},{selector})";
+            var checkedOrdinal = FinishAggregateScope(rounded, $"IF({invalid},#VALUE!,{AggregateReferenceError})");
+            var saved = FinishAggregateScope(operand, $"IF(ISERROR({value}),{AggregateReferenceError},{checkedOrdinal})");
+            return RenderAggregateArray(calc, saved);
+        }
 
+        var sample = AggregateNumericValues(reference, "#VALUE!");
         var extent = new LetScope(prefix, nested: false);
         var size = extent.Bind("size", $"ROWS({reference})*COLUMNS({reference})");
         var countScope = new LetScope(prefix, nested: false);
@@ -153,7 +163,6 @@ internal sealed partial class OpenFormula
         var singleton = exclusive ? $"IF({quartile}=2,{sample},#VALUE!)" : sample;
         var result = FinishAggregateScope(extent,
             $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{singleton},{counted}))");
-        var invalid = exclusive ? $"OR({quartile}<1,{quartile}>3)" : $"OR(SIGN({value})<0,{quartile}>4)";
         // This reference error survives Calc's XLSX serialization of a deleted area.
         var missing = exclusive ? "#REF!" : AggregateReferenceError;
         var selection = FinishAggregateScope(rounded, $"IF({invalid},#VALUE!,IF(NOT(ISREF({reference})),{missing},{result}))");

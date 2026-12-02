@@ -67,6 +67,13 @@ internal sealed partial class OpenFormula
         }
 
         var (start, end) = Unwrap(call.Arguments[2]);
+        if (function == 17 && IsSavedReferenceError((start, end)) && tokens[start].AuthoredReference)
+        {
+            if (inclusiveQuartileCell is not { } savedSelectorCell) { return AggregateReferenceError; }
+            var selector = selectorAddZeroCell is null ? savedSelectorCell : savedSelectorCell + "+0";
+            return CompileAggregateLiveQuartile("17", exclusive: false, reference: null, selector, selectorAddZeroCell, selectorCell: null);
+        }
+
         if (end != start + 1 || tokens[start] is not { ExplicitRange: true, Area: { } area }
             || !SameWorksheet(area)
             || !string.Equals(area.First.Sheet ?? context.Sheet, context.Sheet, StringComparison.OrdinalIgnoreCase)

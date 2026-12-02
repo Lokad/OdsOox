@@ -51,6 +51,9 @@ public sealed class SpreadsheetAggregateTests
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];[.F1:.F1])", "qualified quartile cell selector")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];IF(ISBLANK([.F1]);3;[.F1]))", "qualified quartile cell selector")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];IF(ISBLANK([.F1]);3;[.F1])+0)", "qualified quartile cell selector")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[#REF!];[.F1]+1)", "qualified quartile cell selector")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(19;6;[#REF!];[.F1])", "ordered rectangle")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(17;6;#REF!;[.F1])", "ordered rectangle")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];1.5)", "literal integer quartile")]
     [InlineData("COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];5)", "literal integer quartile")]
     [InlineData("1+COM.MICROSOFT.AGGREGATE(17;6;[.D2:.D5];3)", "QUARTILE.INC requires a complete")]
@@ -138,6 +141,41 @@ public sealed class SpreadsheetAggregateTests
         Assert.Contains("IF(ISERROR($F$1+0),$F$1+0,_xlfn.AGGREGATE(17,6,INDEX({0},2,1),$F$1+0))", formula.Value);
         Assert.Contains("IF(ISREF($F$1),_xlfn.LET(_xlpm.aqiarg,$F$1,_xlpm.aqik,IF(ISTEXT(_xlpm.aqiarg)", formula.Value);
         Assert.Contains("_xlpm.aqiarg*1)+0,IF(ISERROR(_xlpm.aqik),_xlpm.aqik,", formula.Value);
+        await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Theory]
+    [InlineData("[.$F$1]", "$F$1", "")]
+    [InlineData("[.$F$1]+0", "$F$1+0", "+0")]
+    public async Task SavedInclusiveQuartileReferenceKeepsTheEditableOrdinal(string authored, string selector, string addition)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            $"of:=COM.MICROSOFT.AGGREGATE(17;6;[#REF!];{authored})", "float", "61"), "");
+        using var target = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetFilterTests.S;
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        var formula = Assert.Single(cell.Elements(ns + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Equal("61", cell.Element(ns + "v")?.Value);
+        Assert.Contains($"_xlfn.AGGREGATE(17,6,INDEX({{0}},2,1),{selector})", formula.Value);
+        Assert.Contains($"_xlpm.aqiarg*1){addition},IF(ISERROR(_xlpm.aqik),INDEX({{0}},2,1),", formula.Value);
+        Assert.Contains("IF(OR(SIGN(_xlpm.aqik)<0,_xlpm.aqiordinalwhole>4),#VALUE!,INDEX({0},2,1))", formula.Value);
+        Assert.DoesNotContain("ISREF(", formula.Value);
+        await SpreadsheetFormulaTests.Validate(target);
+    }
+
+    [Fact]
+    public async Task SavedInclusiveQuartileReferenceWithLiteralOrdinalRemainsAnErrorFormula()
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            "of:=COM.MICROSOFT.AGGREGATE(17;6;[#REF!];0)", "float", "61"), "");
+        using var target = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var formula = Assert.Single(SpreadsheetFormulaTests.Cells(zip).Single().Elements(SpreadsheetFilterTests.S + "f"));
+        Assert.Equal("INDEX({0},2,1)", formula.Value);
+        Assert.Null(formula.Attribute("t"));
         await SpreadsheetFormulaTests.Validate(target);
     }
 
