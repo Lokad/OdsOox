@@ -171,14 +171,12 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
-        // Leave the caller implicit for a single-cell time interval with fully relative local bounds.
+        // Keep local time bounds and the blank check at the copied cell.
         var callerRelativeTimeInterval = range.FirstColumn == range.LastColumn
-            && range.FirstRow == range.LastRow && condition is
-            {
-                Type: "time", Operator: "between" or "notBetween",
-                First: LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } },
-                Second: LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } }
-            };
+            && range.FirstRow == range.LastRow
+            && condition is { Type: "time", Operator: "between" or "notBetween", First: { } lower, Second: { } upperBound }
+            && (IsRelativeCell(lower) && (IsRelativeCell(upperBound) || FitsLiteral(upperBound, rule.AllowEmpty))
+                || IsRelativeCell(upperBound) && FitsLiteral(lower, true));
         var operandCaller = callerRelativeTimeInterval ? null : cell;
         var destination = callerRelativeTimeInterval ? SpreadsheetValidations.CurrentValidationCell : cell;
         var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeInterval || !explicitBlank && type != "custom");
@@ -227,6 +225,14 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (extended) { await writer.WriteElementStringAsync("xm", "sqref", Excel, address).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, XlsxWriter.EscapeName(value));
+
+        static bool IsRelativeCell(ValidationOperand operand)
+            => operand is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } };
+
+        bool FitsLiteral(ValidationOperand operand, bool guarded)
+            => operand is InlineValidationOperand literal && (!guarded
+                || literal.Value.Length + SpreadsheetValidations.CurrentValidationCell.Length + blankBound.Length
+                    + "IF(ISBLANK(),,)".Length <= 255);
 
         static string ExtendedFormula(ValidationCondition condition)
         {

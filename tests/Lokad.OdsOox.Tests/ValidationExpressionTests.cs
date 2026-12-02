@@ -95,6 +95,8 @@ public sealed class ValidationExpressionTests
     [InlineData("between", "time", "[.A2]", "[.B2]", false, true, false)]
     [InlineData("between", "time", "[.A1]", "[.B3]", false, true, false)]
     [InlineData("between", "time", "[.A2]", "[.$B2]", false, false, false)]
+    [InlineData("between", "time", "0.25", "[.$B2]", false, false, false)]
+    [InlineData("between", "time", "0.25", "[.B3]", true, true, false)]
     [InlineData("between", "decimal-number", "[.A2]", "[.B2]", false, false, false)]
     public async Task DirectTimeIntervalsKeepTheActualCallerOnlyInTheQualifiedShape(string interval,
         string sourceType, string first, string second, bool allowBlank, bool repeated, bool live)
@@ -127,8 +129,10 @@ public sealed class ValidationExpressionTests
             else
             {
                 Assert.StartsWith(allowBlank ? "IF(ISBLANK(C2),0," : "IF(ISBLANK(C2),NA(),", lower, StringComparison.Ordinal);
-                Assert.Contains("ROW(C2)", lower, StringComparison.Ordinal);
-                Assert.Contains("ROW(C2)", upper, StringComparison.Ordinal);
+                if (first.StartsWith('[')) { Assert.Contains("ROW(C2)", lower, StringComparison.Ordinal); }
+                else { Assert.EndsWith("," + first + ")", lower, StringComparison.Ordinal); }
+                if (second.StartsWith('[')) { Assert.Contains("ROW(C2)", upper, StringComparison.Ordinal); }
+                else { Assert.EndsWith(second + (allowBlank ? ")" : ""), upper, StringComparison.Ordinal); }
                 if (allowBlank) { Assert.StartsWith("IF(ISBLANK(C2),0,", upper, StringComparison.Ordinal); }
             }
             Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
@@ -136,14 +140,25 @@ public sealed class ValidationExpressionTests
     }
 
     [Theory]
-    [InlineData("between", false, "NA()")]
-    [InlineData("not-between", false, "NA()")]
-    [InlineData("between", true, "0")]
-    [InlineData("not-between", true, "1")]
-    public async Task SingleCellTimeIntervalsPreserveBothRelativeRowOffsets(string interval, bool allowBlank, string sentinel)
+    [InlineData("between", false, "NA()", null, null)]
+    [InlineData("not-between", false, "NA()", null, null)]
+    [InlineData("between", true, "0", null, null)]
+    [InlineData("not-between", true, "1", null, null)]
+    [InlineData("between", false, "NA()", "0.250", null)]
+    [InlineData("not-between", false, "NA()", "0.250", null)]
+    [InlineData("between", true, "0", "0.250", null)]
+    [InlineData("not-between", true, "1", "0.250", null)]
+    [InlineData("between", false, "NA()", null, "0.750")]
+    [InlineData("not-between", false, "NA()", null, "0.750")]
+    [InlineData("between", true, "0", null, "0.750")]
+    [InlineData("not-between", true, "1", null, "0.750")]
+    public async Task SingleCellTimeIntervalsPreserveRelativeRowOffsets(string interval, bool allowBlank,
+        string sentinel, string? lowerLiteral, string? upperLiteral)
     {
+        var first = lowerLiteral ?? "[.A1]";
+        var second = upperLiteral ?? "[.B3]";
         var definition = SpreadsheetValidationTests.Rule(
-            $"of:cell-content-is-time() and cell-content-is-{interval}([.A1],[.B3])",
+            $"of:cell-content-is-time() and cell-content-is-{interval}({first},{second})",
             $"table:base-cell-address=\"$Entry.$C$2\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\"", "");
         using var input = SpreadsheetValidationTests.Source(definition,
             "<table:table-row/><table:table-row><table:table-cell table:number-columns-repeated=\"2\"/>" + SpreadsheetValidationTests.Cell + "</table:table-row>");
@@ -156,11 +171,38 @@ public sealed class ValidationExpressionTests
             Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
             Assert.Equal("C2", (string?)rule.Attribute("sqref"));
             var guard = "IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4)))," + sentinel + ",";
-            const string lower = "INDEX($A$1:$XFD$1048576,IF(ROW()-1<1,1048577,ROW()-1),IF(COLUMN()-2<1,16385,COLUMN()-2))";
-            const string upper = "INDEX($A$1:$XFD$1048576,IF(ROW()+1>1048576,1048577,ROW()+1),IF(COLUMN()-1<1,16385,COLUMN()-1))";
+            var lower = lowerLiteral ??
+                "INDEX($A$1:$XFD$1048576,IF(ROW()-1<1,1048577,ROW()-1),IF(COLUMN()-2<1,16385,COLUMN()-2))";
+            var upper = upperLiteral ??
+                "INDEX($A$1:$XFD$1048576,IF(ROW()+1>1048576,1048577,ROW()+1),IF(COLUMN()-1<1,16385,COLUMN()-1))";
             Assert.Equal(guard + lower + ")", Assert.Single(rule.Elements(s + "formula1")).Value);
             Assert.Equal(allowBlank ? guard + upper + ")" : upper, Assert.Single(rule.Elements(s + "formula2")).Value);
             Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
+        });
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task GuardedLiteralTimeBoundKeepsNativeFormulaLimit(int extraCharacters, bool live)
+    {
+        const string guard = "IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),";
+        const string value = "0.25";
+        var literal = value + new string('0', 254 - guard.Length - value.Length + extraCharacters);
+        var definition = SpreadsheetValidationTests.Rule(
+            $"of:cell-content-is-time() and cell-content-is-between({literal},[.B3])",
+            "table:base-cell-address=\"$Entry.$C$2\" table:allow-empty-cell=\"false\"", "");
+        using var input = SpreadsheetValidationTests.Source(definition,
+            "<table:table-row/><table:table-row><table:table-cell table:number-columns-repeated=\"2\"/>" + SpreadsheetValidationTests.Cell + "</table:table-row>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            var lower = Assert.Single(rule.Elements(s + "formula1")).Value;
+            var upper = Assert.Single(rule.Elements(s + "formula2")).Value;
+            Assert.Equal((live ? guard : "IF(ISBLANK(C2),NA(),") + literal + ")", lower);
+            Assert.True(lower.Length <= 255);
+            Assert.Contains(live ? "ROW()" : "ROW(C2)", upper, StringComparison.Ordinal);
         });
     }
 
