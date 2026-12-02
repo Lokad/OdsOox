@@ -13,6 +13,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string JapaneseLocale = "411";
     private const string MyanmarLocale = "455";
     private const string PersianLocale = "429";
+    private const string SaudiArabicLocale = "401";
     private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
     private const string NonzeroSection = "[<>0]";
@@ -43,6 +44,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var persianDate = kind == NumberFormatKind.Date && locale == PersianLocale;
         var arabic = IsArabicLocale(locale);
         var digits = ReadDigits(xml.Reader, locale, kind.Value);
+        var arabicHijriDate = kind == NumberFormatKind.Date && locale == SaudiArabicLocale && digits == DigitSystem.Western && !chart;
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
@@ -63,6 +65,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var gregorianYear = false;
         var persianField = false;
         var otherCalendarField = false;
+        var hijriWeekdayField = false;
+        var otherSaudiDateField = false;
         var usesMinguoEra = false;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
@@ -209,6 +213,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             && (dateField || element == "era");
                         var buddhist = calendar == "buddhist" && thaiDate && dateField;
                         var persian = calendar == "persian" && persianDate && dateField;
+                        var hijriWeekday = arabicHijriDate && calendar == "hijri" && element == "day-of-week";
                         if (element == "era" && !japaneseEra && !minguo)
                         {
                             context.Unsupported("An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.");
@@ -216,9 +221,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             await xml.SkipElementAsync().ConfigureAwait(false);
                             continue;
                         }
-                        if (!japaneseEra && !minguo && !buddhist && !persian && calendar is not (null or "gregorian"))
+                        if (!japaneseEra && !minguo && !buddhist && !persian && !hijriWeekday && calendar is not (null or "gregorian"))
                         { context.Unsupported("This calendar has no native mapping in the chosen style; Gregorian fields are used."); }
                         usesMinguoEra |= minguo && element is "year" or "era";
+                        if (arabicHijriDate)
+                        {
+                            hijriWeekdayField |= hijriWeekday;
+                            otherSaudiDateField |= !hijriWeekday;
+                        }
                         if (thaiDate)
                         {
                             buddhistField |= buddhist;
@@ -329,9 +339,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         else if (digits == DigitSystem.Burmese) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
         else if (locale is not null && (digits == DigitSystem.ArabicIndic || hasDateField && (arabic || locale == HebrewLocale)))
         {
-            // The extended locale pins the Gregorian calendar and chooses Western or Arabic-Indic digits.
+            // A Hijri weekday has the Gregorian name in this locale. The native calendar applies to the whole picture.
+            var calendar = hijriWeekdayField && !otherSaudiDateField ? "06" : "01";
             var numeral = digits == DigitSystem.ArabicIndic ? '2' : '1';
-            locale = $"{numeral}01{locale.PadLeft(4, '0')}";
+            locale = $"{numeral}{calendar}{locale.PadLeft(4, '0')}";
         }
         var result = new StringBuilder();
         var nextFields = new char[tokens.Count];

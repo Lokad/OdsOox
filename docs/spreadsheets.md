@@ -120,8 +120,10 @@ standard fallback.
   calendars require loss permission. Explicit short Persian transliteration preserves
   Persian digits in dates and numbers. Pinned Calc shows Gregorian dates and Western digits
   in scientific notation.
-- Arabic and Hebrew date styles use the Gregorian calendar. Arabic Gregorian dates and
-  numeric pictures support explicit short Arabic-Indic transliteration.
+- Arabic and Hebrew date styles use the Gregorian calendar. Saudi Arabic Hijri weekdays
+  with Western numerals keep their calendar in weekday-only pictures and the same names
+  beside Gregorian date fields. Arabic Gregorian dates and numbers support short Arabic-Indic
+  transliteration.
 - Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese
   transliteration. Omitted transliteration uses Western digits. Calc can change the digits
   or the ODS currency or fraction display on XLSX import.
