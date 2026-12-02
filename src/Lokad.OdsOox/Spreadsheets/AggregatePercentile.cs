@@ -87,18 +87,20 @@ internal sealed partial class OpenFormula
         result = FinishAggregateScope(extent, $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{single},{result}))");
         var excel = FinishAggregateScope(operand, $"IF(ISERROR({percentile}),{percentile},IF({invalid},#VALUE!,IF(NOT(ISREF({reference})),#REF!,{result})))");
 
-        return RenderLiveAggregateQuantile(code, reference, selector, excel);
+        return RenderLiveAggregateQuantile(code, reference, selector, excel, stableMissingReference: false);
     }
 
-    private string CompileAggregateExclusiveQuartile(string code, string reference, string selector, string? addZeroCell)
+    private string CompileAggregateLiveQuartile(string code, bool exclusive, string reference, string selector, string? addZeroCell)
     {
-        const string prefix = "_xlpm.aqe";
+        var prefix = exclusive ? "_xlpm.aqe" : "_xlpm.aqi";
         var sample = AggregateNumericValues(reference, "#VALUE!");
         var operand = new LetScope(prefix, nested: false);
         var value = BindAggregateQuantileSelector(operand, selector, addZeroCell);
         var rounded = new LetScope(prefix, nested: false);
-        // Every value outside this interval gives an inadmissible quartile.
-        var safe = rounded.Bind("safe", $"MIN(4,MAX(0,{value}))");
+        // Round within a safe magnitude. For INC, negative values still
+        // reject and a selector close enough to five can round to five.
+        var ceiling = exclusive ? "4" : "5";
+        var safe = rounded.Bind("safe", $"MIN({ceiling},MAX(0,{value}))");
         var quartile = BindApproximateFloorOfBoundedMagnitude(rounded, "ordinal", safe);
 
         var extent = new LetScope(prefix, nested: false);
@@ -113,24 +115,29 @@ internal sealed partial class OpenFormula
         var median = FinishAggregateScope(center, AggregateMedianExpression(count, lower, AggregateOrderStatistic("15", values, midpoint + "+1")));
 
         var rankScope = new LetScope(prefix, nested: false);
-        var rank = rankScope.Bind("rank", $"({count}+1)*{quartile}/4");
+        var rank = rankScope.Bind("rank", $"({count}{(exclusive ? '+' : '-')}1)*{quartile}/4");
         var interpolation = new LetScope(prefix, nested: false);
-        var index = interpolation.Bind("index", $"STANDARDIZE({rank},1,1)");
-        // Quartiles 1 and 3 give exactly representable quarter steps in a bounded worksheet sample.
+        var index = exclusive ? interpolation.Bind("index", $"STANDARDIZE({rank},1,1)") : rank;
+        // Quarter steps are exactly representable in a bounded worksheet sample.
         var position = interpolation.Bind("position", $"INT({index})");
-        var fraction = interpolation.Bind("frac", $"STANDARDIZE({index},{position},1)");
+        var fraction = interpolation.Bind("frac", exclusive ? $"STANDARDIZE({index},{position},1)" : $"{index}-{position}");
         var first = interpolation.Bind("first", AggregateOrderStatistic("15", values, position + "+1"));
         var next = AggregateOrderStatistic("15", values, position + "+2");
         var interpolated = FinishAggregateScope(interpolation,
             $"IF({fraction}=0,{first},{first}+{fraction}*STANDARDIZE({next},{first},1))");
-        var ranked = FinishAggregateScope(rankScope, $"IF({AggregateExclusiveRankOutside(rank, count)},#VALUE!,{interpolated})");
+        var ranked = FinishAggregateScope(rankScope,
+            exclusive ? $"IF({AggregateExclusiveRankOutside(rank, count)},#VALUE!,{interpolated})" : interpolated);
         var ordered = FinishAggregateScope(sampleScope, $"IF({quartile}=2,{median},{ranked})");
         var counted = FinishAggregateScope(countScope, $"IF({count}=0,#VALUE!,{ordered})");
+        var singleton = exclusive ? $"IF({quartile}=2,{sample},#VALUE!)" : sample;
         var result = FinishAggregateScope(extent,
-            $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,IF({quartile}=2,{sample},#VALUE!),{counted}))");
-        var selection = FinishAggregateScope(rounded, $"IF(OR({quartile}<1,{quartile}>3),#VALUE!,IF(NOT(ISREF({reference})),#REF!,{result}))");
+            $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{singleton},{counted}))");
+        var invalid = exclusive ? $"OR({quartile}<1,{quartile}>3)" : $"OR(SIGN({value})<0,{quartile}>4)";
+        // This reference error survives Calc's XLSX serialization of a deleted area.
+        var missing = exclusive ? "#REF!" : AggregateReferenceError;
+        var selection = FinishAggregateScope(rounded, $"IF({invalid},#VALUE!,IF(NOT(ISREF({reference})),{missing},{result}))");
         var excel = FinishAggregateScope(operand, $"IF(ISERROR({value}),{value},{selection})");
-        return RenderLiveAggregateQuantile(code, reference, selector, excel);
+        return RenderLiveAggregateQuantile(code, reference, selector, excel, stableMissingReference: !exclusive);
     }
 
     private static string BindAggregateQuantileSelector(LetScope scope, string selector, string? addZeroCell)
@@ -143,12 +150,20 @@ internal sealed partial class OpenFormula
     private static string AggregateExclusiveRankOutside(string rank, string count)
         => $"OR(SIGN(STANDARDIZE({rank},1,1))<0,SIGN(STANDARDIZE({rank},{count},1))>0)";
 
-    private string RenderLiveAggregateQuantile(string code, string reference, string selector, string excel)
+    private string RenderLiveAggregateQuantile(string code, string reference, string selector, string excel, bool stableMissingReference)
     {
-        // Preserve the selector's precedence after structural deletion. An
-        // INDEX normalization on an already failed area can mask that error.
-        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)},{selector}),"
-            + $"_xlfn.AGGREGATE({code},6,{reference},{selector}))";
+        // Keep the selector's precedence when the sample has been deleted.
+        // The stable error carrier used for a direct cell needs an explicit
+        // selector-error check before entering the native reduction.
+        var failed = stableMissingReference
+            ? $"IF(ISERROR({selector}),{selector},_xlfn.AGGREGATE({code},6,{AggregateReferenceError},{selector}))"
+            : $"_xlfn.AGGREGATE({code},6,{reference},{selector})";
+        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)},{selector}),{failed})";
+        if (stableMissingReference)
+        {
+            calc = $"IF(ISREF({selector}),{calc},{AggregateReferenceError})";
+            excel = $"IF(ISREF({selector}),{excel},{AggregateReferenceError})";
+        }
         return RenderAggregateArray(calc, excel);
     }
 

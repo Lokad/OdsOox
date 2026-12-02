@@ -858,7 +858,10 @@ numeric values, and ignore data errors.
 - MODE (13) selects the smallest tied mode and returns `#VALUE!` when no value
   repeats. It uses a live typed sample and preserves `#REF!` after full range
   deletion and reopening. Excel can round subnormal inputs and modes to zero.
-- QUARTILE.INC requires a literal integer 0–4. QUARTILE.EXC (19) accepts live
+- QUARTILE.INC accepts a literal integer 0–4 or a direct selector cell on the
+  formula worksheet. A live selector uses Calc's approximate floor. A failing
+  selector can stay visible in XLSX after deleting the sample, where Calc's ODS
+  reopen reports the deleted reference. QUARTILE.EXC (19) accepts live
   literals, direct cells, `cell+0`, and `IF(ISBLANK(cell), number, cell)`. It
   applies Calc's approximate floor before validating 1–3. Selector errors
   precede a deleted sample range. Quartile 2 uses the median rule in both

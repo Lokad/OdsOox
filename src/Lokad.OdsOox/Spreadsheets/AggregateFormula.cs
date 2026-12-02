@@ -16,6 +16,7 @@ internal sealed partial class OpenFormula
         var quantile = IsLiveAggregateQuantile(function);
         string? selectorAddZeroCell = null;
         int? quartile = null;
+        string? inclusiveQuartileCell = null;
         if (rank)
         {
             if (option != 6 || call.Arguments.Count != 4)
@@ -40,9 +41,16 @@ internal sealed partial class OpenFormula
             { return UnsupportedReference("AGGREGATE QUARTILE.INC requires option 6 and one quartile argument."); }
             if (call.Opening != 0 || !remaining.IsEmpty)
             { return UnsupportedReference("AGGREGATE QUARTILE.INC requires a complete scalar worksheet formula."); }
-            if (!TrySignedNumericLiteral(call.Arguments[3], out var selected) || selected is < 0 or > 4 || selected != Math.Truncate(selected))
-            { return UnsupportedReference("AGGREGATE QUARTILE.INC requires a literal integer quartile from 0 to 4."); }
-            quartile = (int)selected;
+            if (TrySignedNumericLiteral(call.Arguments[3], out var selected) && selected is >= 0 and <= 4 && selected == Math.Truncate(selected))
+            { quartile = (int)selected; }
+            else
+            {
+                var (selectorStart, _) = Unwrap(call.Arguments[3]);
+                if (!IsLiveAuthoredCell(call.Arguments[3]) || tokens[selectorStart] is not { ExplicitRange: false, Area: { } selectorArea }
+                    || !string.Equals(selectorArea.First.Sheet ?? context.Sheet, context.Sheet, StringComparison.OrdinalIgnoreCase))
+                { return UnsupportedReference("AGGREGATE QUARTILE.INC requires a literal integer quartile from 0 to 4 or a direct quartile cell on the formula worksheet."); }
+                inclusiveQuartileCell = tokens[selectorStart].Text;
+            }
         }
         else if (call.Arguments.Count != 3)
         { return UnsupportedReference("AGGREGATE requires exactly one explicit same-sheet data rectangle."); }
@@ -86,7 +94,7 @@ internal sealed partial class OpenFormula
         {
             var selector = Argument(call.Arguments[3]);
             return function == 19
-                ? CompileAggregateExclusiveQuartile(code, reference, selector, selectorAddZeroCell)
+                ? CompileAggregateLiveQuartile(code, exclusive: true, reference, selector, selectorAddZeroCell)
                 : CompileAggregatePercentile(code, exclusive: function == 18, reference, selector);
         }
         if (function == 1)
@@ -95,6 +103,8 @@ internal sealed partial class OpenFormula
         { return CompileAggregateMode(code, reference); }
         if (reductionName is not null)
         { return CompileAggregateReduction(code, reductionName, reference, quartile: null); }
+        if (inclusiveQuartileCell is { } cell)
+        { return CompileAggregateLiveQuartile(code, exclusive: false, reference, cell, addZeroCell: null); }
         if (quartile is { } q)
         { return CompileAggregateReduction(code, "QUARTILE.INC", reference, q); }
 
@@ -183,16 +193,17 @@ internal sealed partial class OpenFormula
         return RenderAggregateArray(calc, excel);
     }
 
+    // An independent out-of-range INDEX keeps #REF! after Calc saves and
+    // reopens a deleted area, where the stored reference can parse as a name.
+    private const string AggregateReferenceError = "INDEX({0},2,1)";
+
     private string CompileAggregateMode(string code, string reference)
     {
-        // An independent out-of-range INDEX keeps #REF! after Calc saves and
-        // reopens a deleted area, where the stored reference can parse as a name.
-        const string deleted = "INDEX({0},2,1)";
-        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)}),{deleted})";
+        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)}),{AggregateReferenceError})";
         var data = AggregateNumericValues(reference, "\"\"");
         var mode = $"IFERROR(MIN(_xlfn.MODE.MULT({data})),#VALUE!)";
         var extent = $"ROWS({reference})*COLUMNS({reference})";
-        var excel = $"IF(ISREF({reference}),IF({extent}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{mode}),{deleted})";
+        var excel = $"IF(ISREF({reference}),IF({extent}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{mode}),{AggregateReferenceError})";
         return RenderAggregateArray(calc, excel);
     }
 
