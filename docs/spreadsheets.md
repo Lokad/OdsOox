@@ -337,27 +337,22 @@ other formulas or merges, including overlapping repeated anchors, fail under
 either policy. Calc can display logical XLSX array results as numbers and give
 them a numeric `TYPE` code.
 
-The tables in this section list supported functions and their argument, reference
-and editor limits. A prefix in the first column applies to every name in that row.
+See the profiles for [finance](#finance), [text conversion](#text-conversion),
+[numerals and radices](#numerals-and-radices), [type and reference tests](#type-and-reference-tests),
+[arithmetic and arrays](#arithmetic-and-rounding), [aggregates](#product-sums-and-subtotals),
+[statistics](#statistical-formulas), [dates and durations](#calendar-and-duration-formulas),
+and [criteria and lookups](#criteria-and-lookup-formulas).
 
-| Group | Names |
-| --- | --- |
-| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 AVERAGE, MAX, MIN, MEDIAN, MODE, LARGE, SMALL, PERCENTILE.INC, QUARTILE.INC, PERCENTILE.EXC, QUARTILE.EXC) |
-| [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
-| Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
-| Matrices | FREQUENCY, MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
-| Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
-| Bitwise | BITAND, BITOR, BITXOR, BITLSHIFT, BITRSHIFT |
-| Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
-| [Finance](#finance) | Cash flow, depreciation, schedules and returns |
-| Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
-| Logic/types | AND, OR, XOR, NOT, TRUE, FALSE, IF, IFERROR, IFNA, TYPE, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, CHAR, CODE, UNICHAR, UNICODE, VALUE, NUMBERVALUE, FIXED, DOLLAR, TEXT, ROMAN, ARABIC, DECIMAL, BASE, ROW, COLUMN, ROWS, COLUMNS, INDEX, OFFSET, CHOOSE, SHEET, SHEETS, AREAS, CELL |
-| Signed radix conversions | BIN2DEC, BIN2HEX, BIN2OCT, DEC2BIN, DEC2HEX, DEC2OCT, HEX2BIN, HEX2DEC, HEX2OCT, OCT2BIN, OCT2DEC, OCT2HEX |
-| Criteria/lookups | DSUM, DCOUNT, DCOUNTA, DAVERAGE, DMIN, DMAX, DPRODUCT, DGET, DVAR, DVARP, DSTDEV, DSTDEVP, COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, LOOKUP, MATCH, VLOOKUP, HLOOKUP |
-| Dates/durations | DATE, DATEDIF, DATEVALUE, TODAY, NOW, DAYS, DAYS360, YEARFRAC, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, TIMEVALUE, HOUR, MINUTE, SECOND |
-| Other `COM.MICROSOFT.` aliases | CEILING, CEILING.MATH, CEILING.PRECISE, CHOOSECOLS, CHOOSEROWS, CONCAT, DROP, EXPAND, FILTER, FLOOR, FLOOR.MATH, FLOOR.PRECISE, HSTACK, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, SEQUENCE, SORT, SORTBY, SWITCH, TAKE, TEXTAFTER, TEXTBEFORE, TEXTJOIN, TEXTSPLIT, TOCOL, TOROW, UNIQUE, VSTACK, WORKDAY.INTL, WRAPCOLS, WRAPROWS, XLOOKUP, XMATCH |
-| Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
+- Basic aggregation includes `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `COUNTBLANK`, `PRODUCT`, `SUMSQ`.
+- Basic arithmetic and angle functions include `ABS`, `INT`, `TRUNC`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `SIGN`,
+  `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `ATAN2`, `PI`, `SINH`, `COSH`, `TANH`,
+  `ASINH`, `ACOSH`, `ATANH`, `ACOTH`.
+- Logic and type functions include `AND`, `OR`, `XOR`, `NOT`, `TRUE`, `FALSE`, `ISERROR`, `ISERR`, `ISNA`,
+  `ISNUMBER`, `ISTEXT`, `ISLOGICAL`, `ISBLANK`, `ISNONTEXT`, `NA`.
+- Text and reference functions include `LEN`, `LEFT`, `RIGHT`, `MID`, `LOWER`, `UPPER`, `TRIM`, `EXACT`,
+  `REPLACE`, `REPT`, `SUBSTITUTE`, `ROW`, `COLUMN`, `ROWS`, `COLUMNS`.
+- The `ORG.OPENOFFICE.` prefix applies to `DAYSINMONTH`, `DAYSINYEAR`, `ISLEAPYEAR`,
+  `MONTHS`, `WEEKS`, `WEEKSINYEAR` and `YEARS`.
 
 Scalar comparisons accept cells, literals, arithmetic, concatenation and `INDEX` over
 one worksheet reference with the default calendar. `IF`, `CHOOSE`, `IFERROR` and `IFNA`
@@ -610,6 +605,9 @@ formulas for `ARABIC`, `DECIMAL`, `BASE` and signed radix conversions.
 | `BASE` | Zero-pads nonnegative numbers in bases 2–36 with Calc coercion and approximate flooring. Excel preserves unsigned integers below `2^64`. Wider values use `SCAN`, with `MAP` for wide array elements. Literal widths over 32,767 that produce text require loss permission. Edited widths above that limit give `#VALUE!`. |
 | Signed radix conversions | Use up to ten ASCII digits for binary, octal and hexadecimal inputs with two's-complement signs. Truncated widths must be 1–10. Empty text omits the width. A blank width cell supplies zero and gives `#VALUE!`. Calc rounding applies, including flooring negative fractions for `DEC2HEX`. Worksheets intersect first-operand ranges. Constant arrays can use a scalar width elementwise. Excel uses `REGEXTEST` for numeric and date text. |
 
+Signed radix conversions include `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `DEC2BIN`, `DEC2HEX`,
+`DEC2OCT`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `OCT2BIN`, `OCT2DEC` and `OCT2HEX`.
+
 #### Type and reference tests
 
 `XOR` is true for an odd number of nonzero numbers or true logicals. Ranges,
@@ -801,8 +799,8 @@ Sign checks use operand signs even when their product would underflow in Calc.
 | Forms | Sign and mode |
 | --- | --- |
 | `CEILING`, `FLOOR` | OpenFormula sign constraint. Significance defaults to one. Explicit zero yields zero for valid operands. Mode changes rounding direction for negative values. |
-| `CEILING.MATH`, `FLOOR.MATH` | Ignore the significance sign and accept mode. |
-| `CEILING.PRECISE`, `FLOOR.PRECISE`, `ISO.CEILING` | Absolute significance and mathematical direction. |
+| `CEILING.MATH`, `FLOOR.MATH` and their `COM.MICROSOFT.` aliases | Ignore the significance sign and accept mode. |
+| `CEILING.PRECISE`, `FLOOR.PRECISE`, `ISO.CEILING` and their `COM.MICROSOFT.` aliases | Absolute significance and mathematical direction. |
 | `COM.MICROSOFT.CEILING`, `COM.MICROSOFT.FLOOR` | Legacy two-argument rules permit positive significance for a negative value. Legacy `FLOOR` with zero significance and nonzero value yields `#VALUE!`. |
 
 `ACOT`, `DEGREES`, `RADIANS` and the hyperbolic functions take one scalar
@@ -933,14 +931,12 @@ coerce direct logicals and numeric text, and propagate errors. A-function sample
 skip blanks and count referenced or literal text as zero and logicals as 1/0.
 Direct areas and unions in scalar selectors require loss permission.
 
-`NORMDIST`, `POISSON`, `EXPONDIST` and `BETADIST` default to cumulative
-probability. An explicit empty flag selects density or mass. `GAMMADIST` and
-`CHISQDIST` also default to cumulative. Chi-square, Student’s t and F distributions
-and quantiles use Calc’s approximate floor for degrees of freedom. Chi-square and
-F quantiles accept [0, 1) on the left and (0, 1] on the right, return zero at the
-included endpoint and refine extreme tails in the log domain. Beta distributions
-and quantiles need positive shapes and default to [0, 1] bounds. Explicit bounds
-must increase.
+Chi-square, Student’s t and F distributions and quantiles floor degrees of freedom
+using Calc’s approximation. Chi-square and F quantiles accept [0, 1) on the left
+and (0, 1] on the right, with zero at the included endpoint and precision in extreme tails.
+Beta functions need positive shapes and increasing bounds, defaulting to [0, 1].
+`NORMDIST`, `POISSON`, `EXPONDIST`, `BETADIST`, `GAMMADIST` and `CHISQDIST`
+default to cumulative. An empty flag selects density or mass in the first four.
 
 | Formulas | Domains and results |
 | --- | --- |
@@ -953,27 +949,23 @@ must increase.
 | `NEGBINOMDIST`, `COM.MICROSOFT.NEGBINOM.DIST` | Legacy mass accepts signed counts with a sum greater than one. The four-argument form needs nonnegative failures and positive successes. Both accept probability endpoints. Excel can retain small probabilities that Calc rounds to zero. |
 | `HYPGEOMDIST`, `COM.MICROSOFT.HYPGEOM.DIST` | A fifth argument selects cumulative probability and is optional for `HYPGEOMDIST`. Valid but impossible outcomes have zero mass. For large populations the fallback covers sample or success groups, or their complements, up to 512. |
 | `WEIBULL`, `COM.MICROSOFT.WEIBULL.DIST` | Density and cumulative probability for nonnegative inputs and positive shape and scale. At zero, density is `1/scale` for shape one, zero above one and `#NUM!` below one. Scaling retains small probabilities and wide finite densities. |
-| `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Positive rate, zero for negative inputs. Scaling retains small probabilities and finite tail densities. |
+| `EXPONDIST`, `COM.MICROSOFT.EXPON.DIST` | Positive rate and zero for negative inputs. Retains small probabilities and finite tail densities. |
 | `GAMMA`, `GAMMALN`, `COM.MICROSOFT.GAMMALN.PRECISE` | Gamma accepts positive values and negative nonintegers and preserves precision near integer poles. Log gamma needs positive values and retains small results around one and two. |
 | `ERF`, `ERFC`, `COM.MICROSOFT.ERF.PRECISE`, `COM.MICROSOFT.ERFC.PRECISE` | Error and complementary error functions. A second `ERF` argument sets a signed interval’s upper endpoint. Omission or an empty slot uses one argument. Narrow intervals and same-sign tails retain precision. |
 | `FISHER`, `FISHERINV` | Correlation transform inputs strictly between −1 and 1, or any finite input for the inverse. Both act pointwise in authored arrays. |
-| `GAMMADIST`, `COM.MICROSOFT.GAMMA.DIST` | Density and cumulative probability with positive shape and scale. Negative inputs give zero for `GAMMADIST`, `#NUM!` for its Microsoft alias. At zero, density gives `#DIV/0!` for shape below one. Scaling preserves finite tails and resolves distances from large means. |
-| `GAMMAINV`, `COM.MICROSOFT.GAMMA.INV` | Quantiles on [0, 1), with positive shape and scale. Log refinement and scaling retain small quantiles. Shapes from 8,192 use a normal-quantile expansion. |
+| `GAMMADIST`, `COM.MICROSOFT.GAMMA.DIST` | Density and cumulative probability with positive shape and scale. Negative inputs give zero for `GAMMADIST`, `#NUM!` for its Microsoft alias. At zero, density gives `#DIV/0!` for shape below one. Retains finite tails and precision around large means. |
+| `GAMMAINV`, `COM.MICROSOFT.GAMMA.INV` | Quantiles on [0, 1), with positive shape and scale. Small quantiles retain precision. Shapes from 8,192 use a normal approximation. |
 | `CHISQDIST`, `COM.MICROSOFT.CHISQ.DIST` | Left-tail probability or density, zero at the origin. Negative inputs give zero in OpenFormula and `#NUM!` for the Microsoft spelling, which limits degrees of freedom to 10¹⁰. |
 | `LEGACY.CHIDIST`, `COM.MICROSOFT.CHISQ.DIST.RT` | Right-tail probability. OpenFormula gives one for nonpositive inputs. The Microsoft spelling gives `#NUM!` for negative inputs. Large degrees of freedom use a scaled gamma-tail approximation. |
 | `CHISQINV`, `LEGACY.CHIINV`, `COM.MICROSOFT.CHISQ.INV`, `COM.MICROSOFT.CHISQ.INV.RT` | Chi-square quantiles. From 16,384 degrees of freedom, uses a normal-quantile expansion. |
-| `LEGACY.CHITEST`, `COM.MICROSOFT.CHISQ.TEST` | Right-tail probability for paired actual and expected frequencies in matching rectangles. |
-| `LEGACY.TDIST`, `COM.MICROSOFT.T.DIST`, `COM.MICROSOFT.T.DIST.RT`, `COM.MICROSOFT.T.DIST.2T` | Student’s t density and tails. Modern left and right forms accept signed inputs. Legacy and two-tailed forms require nonnegative inputs. Log scaling preserves small densities and tail probabilities. |
-| `TINV`, `COM.MICROSOFT.T.INV`, `COM.MICROSOFT.T.INV.2T` | Student’s t quantiles for probabilities between zero and one, exclusive. Two-tailed inverses also return zero at one. Log refinement preserves extreme quantiles. |
-| `TTEST`, `COM.MICROSOFT.T.TEST` | One- and two-tailed paired, pooled-variance and unequal-variance (Welch) tests. Calc’s approximate floor applies to live scalar selectors. |
+| `LEGACY.TDIST`, `COM.MICROSOFT.T.DIST`, `COM.MICROSOFT.T.DIST.RT`, `COM.MICROSOFT.T.DIST.2T` | Student’s t density and tails. Modern left and right forms accept signed inputs. Legacy and two-tailed forms require nonnegative inputs. Small densities and tail probabilities retain precision. |
+| `TINV`, `COM.MICROSOFT.T.INV`, `COM.MICROSOFT.T.INV.2T` | Student’s t quantiles for probabilities between zero and one, exclusive. Two-tailed inverses also return zero at one. Extreme quantiles retain precision. |
 | `FDIST`, `LEGACY.FDIST`, `COM.MICROSOFT.F.DIST`, `COM.MICROSOFT.F.DIST.RT` | F density and tails with each rounded degree in [1, 10¹⁰). Omitted or empty density/cumulative selector uses cumulative. Negative inputs give zero for `FDIST` and `#NUM!` otherwise. Pointwise tails use worksheet reshape and matrix functions within consumer array limits. |
 | `FINV`, `LEGACY.FINV`, `COM.MICROSOFT.F.INV`, `COM.MICROSOFT.F.INV.RT` | F quantiles with the same degree bounds. |
-| `FTEST`, `COM.MICROSOFT.F.TEST` | Two-tailed test for equal variances. Each sample needs at least two values and positive variance. Scaling retains subnormal variances. |
-| `ZTEST`, `COM.MICROSOFT.Z.TEST` | One-sided upper-tail test with optional positive population standard deviation. |
 | `BETADIST`, `COM.MICROSOFT.BETA.DIST` | Density and cumulative probability. Outside the interval, `BETADIST` returns zero density and saturates cumulative probability. The Microsoft spelling gives `#NUM!`. |
 | `BETAINV`, `COM.MICROSOFT.BETA.INV` | Quantiles on [0, 1]. Zero and one return the respective bounds. Concentrated shapes use the authored interval. |
 | `PHI`, `GAUSS` | Standard normal density and centered cumulative probability. Very large finite inputs yield zero density and signed one-half probability. Excel rounds subnormal results to zero. |
-| `CONFIDENCE`, `COM.MICROSOFT.CONFIDENCE.NORM`, `COM.MICROSOFT.CONFIDENCE.T` | Normal and Student’s t margins. Alpha in (0, 1), positive deviation and sample size at least one after Calc’s approximate floor. Student’s t at size one gives `#DIV/0!`. Lower-tail inversion and scaling retain small probabilities and wide finite margins. |
+| `CONFIDENCE`, `COM.MICROSOFT.CONFIDENCE.NORM`, `COM.MICROSOFT.CONFIDENCE.T` | Normal and Student’s t margins. Alpha in (0, 1), positive deviation and sample size at least one after Calc’s approximate floor. Student’s t at size one gives `#DIV/0!`. Retains small probabilities and wide finite margins. |
 
 Poisson, binomial mass and quantile, negative binomial and hypergeometric counts
 use Calc’s approximate floor. Excel can differ at large counts or give `#NUM!`.
@@ -1005,39 +997,26 @@ direct numeric text, return zero for empty deviations, give `#VALUE!` for invali
 round large midpoints or overflow finite results. Editors can also differ on
 empty samples and zero spread.
 
-`CORREL` and `PEARSON` measure correlation, `COVAR` population covariance,
-and `SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST` and `STEYX` regression. `FORECAST`
-needs a scalar prediction. Paired ranges must match both dimensions. Ordinary
-ranges follow Excel and give `#N/A` on mismatch. Live depreciation slices give
-`#VALUE!` for mismatches, empty samples or fewer than three `STEYX` pairs.
-The `SUMX` functions accept rectangular constants and give `#VALUE!` on mismatch.
+Paired statistics and t, F and chi-square tests require loss permission for explicit
+unions and sheet spans. Paired regression and correlation normally give `#N/A` on
+a shape mismatch. Depreciation slices and `SUMX` give `#VALUE!` instead. Rectangular
+constants are supported by `SUMX`. Blank or text pairs are skipped and logicals count
+as 1/0 in depreciation slices, `SUMX2MY2` and `SUMX2PY2`. `SUMXMY2` uses editor
+numeric-text coercion before squaring differences.
 
-Live depreciation slices, `SUMX2MY2` and `SUMX2PY2` skip text or blank pairs and
-count logicals as 1/0. `SUMXMY2` uses editor numeric-text coercion before squaring
-differences. Explicit unions and sheet spans require loss permission in paired
-functions and t, F and chi-square tests.
+| Functions | Sample and error rules |
+| --- | --- |
+| `CORREL`, `PEARSON`, `COVAR`, `SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST`, `STEYX` | Correlation, population covariance and regression. Both dimensions must match. `FORECAST` needs a scalar prediction. Live depreciation slices give `#VALUE!` for empty samples or fewer than three `STEYX` pairs. |
+| `TTEST`, `COM.MICROSOFT.T.TEST` | One- or two-tailed paired, pooled or Welch tests with approximate flooring of scalar selectors. Unpaired samples can have different shapes. Matching paired ranges skip a pair with a missing member, including errors in its partner. |
+| `FTEST`, `COM.MICROSOFT.F.TEST` | Two-tailed equal-variance test over independently shaped rectangles. Each sample needs at least two values and positive variance, or gives `#VALUE!`. Variance overflow gives `#NUM!`. Scaling retains subnormal variances. |
+| `LEGACY.CHITEST`, `COM.MICROSOFT.CHISQ.TEST` | Right-tail test for paired actual and expected frequencies in matching rectangles. Shape sets degrees of freedom. Skip pairs with a blank member. Text gives `#VALUE!` and zero expected frequencies give `#DIV/0!`. Logical values count as 1/0. Scaling handles subnormal squared differences and expected literals. A finite statistic gives zero when the probability underflows. |
+| `ZTEST`, `COM.MICROSOFT.Z.TEST` | One-sided upper tail. At least two numbers, including every union occurrence. Omitted population deviation uses the positive sample estimate. Empty or nonpositive supplied deviation gives `#VALUE!`. Direct and absolute named spans follow sheet insertion and removal. Excel needs three-dimensional `HSTACK`. |
 
-The t, F and Z tests skip text and blanks and count logicals as 1/0. `TTEST` and
-`FTEST` accept independently shaped rectangles. Paired `TTEST` needs matching
-shapes and skips a pair if either member is missing, including any error in the
-other member. `FTEST` gives `#VALUE!` for inadequate count or zero variance and
-`#NUM!` for variance overflow.
-
-Chi-square tests skip pairs with a blank member and count logicals as 1/0.
-Selected text gives `#VALUE!` and zero expected frequencies give `#DIV/0!`.
-Shape sets degrees of freedom. Scaling handles subnormal squared differences
-and expected literals. Excel rounds subnormal worksheet values to zero.
-A finite statistic gives zero when its probability underflows.
-
-Z-tests count every occurrence in a reference union and need at least two numeric
-values. Omitted deviation uses the sample estimate, which must be positive.
-Empty or nonpositive supplied deviation gives `#VALUE!`. Scaling protects mean
-and variance from overflow and underflow. Direct upper-tail calculation retains
-small probabilities. With a small supplied deviation, exact signed accumulation
-retains remainders after strong cancellation. Packed array and formula-size
-limits can force scaled summation. Direct and absolute named sheet spans stay
-live through sheet insertions and removals. Calc uses ranked retrieval and Excel
-requires three-dimensional `HSTACK`.
+T, F and Z tests skip text and blanks and count logicals as 1/0. Z-test scaling
+protects mean and variance from overflow and underflow. Direct upper-tail evaluation retains small probabilities.
+With a small supplied deviation, exact signed accumulation retains cancellation remainders.
+Packed array and formula limits can force scaled summation. Calc uses ranked retrieval.
+Excel rounds subnormal worksheet values to zero.
 
 ### Calendar and duration formulas
 
@@ -1100,156 +1079,115 @@ empty text as blank or reject nested `LET`.
 
 ### Criteria and lookup formulas
 
-Conditional aggregates take explicit ranges with literal numbers, logicals,
-numeric comparisons, empty strings or whole-cell text equality or inequality.
+Conditional aggregates use explicit ranges with numeric or logical literals,
+numeric comparisons, empty strings, or whole-cell text equality or inequality.
 Names and validation helpers need fixed sheets and axes. Single-cell arrays
-distinguish numeric, text, logical, blank and error matches.
+distinguish numbers, text, logicals, blanks and errors.
 
 | Functions | Range and result rules |
 | --- | --- |
-| `SUMIF`, `AVERAGEIF` | Use the criteria range by default. Otherwise size the value area from its top-left cell and the criteria dimensions, clipped to the grid. |
+| `COUNTIF`, `SUMIF`, `AVERAGEIF` | `SUMIF` and `AVERAGEIF` use the criteria range by default. An explicit value range starts at its top-left cell and uses the criteria dimensions, clipped to the grid. |
 | `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS`, `COM.MICROSOFT.MAXIFS` | AND up to 127 pairs over ranges of equal shape. |
-| Conditional averages | Skip blanks, text and logicals and propagate selected errors. An empty numeric selection gives `#DIV/0!`. Calc can count logicals. `LET` shares the match mask. |
-| `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. Return zero when no number or logical matches. |
+| Conditional averages | Skip blanks, text and logicals, propagate selected errors and give `#DIV/0!` for an empty numeric selection. Calc can count logicals. `LET` shares the match mask. |
+| `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0, and propagate selected errors. Return zero when no number or logical matches. |
 
-Text criteria and lookup keys compare whole cells case-insensitively.
+Text criteria and lookup keys compare whole cells case-insensitively. Logicals
+become `TRUE` or `FALSE`. Numbers use editor text conversion.
 
-| Source mode | Supported text criteria and keys |
+| Source mode | Text criteria and keys |
 | --- | --- |
-| Default ODF regex | Escaped punctuation is literal. Regex operators require loss permission. |
-| Literal | Punctuation is literal |
+| Default ODF regex | Escaped punctuation is literal. Regex operators in criteria require loss permission. |
+| Literal | Punctuation is literal. |
 | Wildcard | `*`, `?`, `~*`, `~?`, `~~`. Active wildcards require **Microsoft 365** or equivalent `REGEXTEST` support. |
 
-Logicals become `TRUE`/`FALSE`. Numbers use editor text conversion. Other
-tilde escapes, locale-dependent coercion, dynamic criteria, ordered text
-and 3-D criteria ranges for these functions require loss permission.
+Other tilde escapes, locale-dependent criteria coercion, dynamic criteria,
+ordered text criteria and 3-D criteria ranges require loss permission.
 
-Database and criteria rectangles stay editable in literal and wildcard modes.
-Range operands accept fixed workbook or worksheet-local names, aliases, authored
-database range names and named reference expressions. Use `OFFSET`, `IF`, `CHOOSE`
-and `INDEX` inline or in names. `IF` and `CHOOSE` select reference branches.
-`IF` can also select `NA()`. `INDEX` selects among areas on one worksheet using
-scalar positions. Named `CHOOSE` and `INDEX` can compute positions using cells
-on a very hidden worksheet. Caller-relative positions support
-`NORMDIST`, `NORMINV`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`, `LOGNORMDIST`,
-`LOGINV`, `EXPONDIST`, `WEIBULL`, `PHI`, `GAUSS`, `ERF`, `ERFC`, `STANDARDIZE`,
-`MOD`, `POWER`, `^`, `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP`,
-corresponding producer aliases and native scalar formulas. Scalar `IF` positions
-support all six comparisons between these computed numbers, cells or numeric
-literals, plus case-sensitive equality or inequality between cells. `AND`, `OR`
-and `NOT` accept numeric predicates. `AND` and `OR` also accept direct cell
-references. `IFNA` handles `#N/A` in computed positions and predicates. Long
-named positions can use shorter caller-sheet addresses to fit the XLSX formula limit.
-Out-of-grid relative positions return reference errors.
+**Database functions.** `DSUM`, `DCOUNT`, `DCOUNTA`, `DAVERAGE`, `DMIN`, `DMAX`,
+`DPRODUCT`, `DGET`, `DVAR`, `DVARP`, `DSTDEV` and `DSTDEVP` keep editable
+database and criteria rectangles in literal and wildcard modes. Fields use
+numbers or header text. Criteria have headers and up to 16,384 condition
+cells. AND applies within rows, OR across populated rows, including inserted
+rows. A header-only criteria range or entirely empty condition area matches all records.
 
-Fields use numbers or header text. Criteria have headers and up to 16,384
-condition cells. AND applies within rows. OR applies across populated rows,
-including inserted rows. A header-only range or entirely empty condition area
-matches all records.
+Ranges accept fixed workbook or sheet-local names, aliases, authored database
+range names and named reference expressions. Inline and named `OFFSET`, `IF`,
+`CHOOSE` and `INDEX` can return ranges. `IF` also accepts an `NA()` branch.
+`INDEX` selects among same-sheet areas with scalar positions. Named `CHOOSE`
+and `INDEX` can read cells on a very hidden sheet. Caller-relative positions
+accept `NORMDIST`, `NORMINV`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`,
+`LOGNORMDIST`, `LOGINV`, `EXPONDIST`, `WEIBULL`, `PHI`, `GAUSS`, `ERF`, `ERFC`,
+`STANDARDIZE`, `MOD`, `POWER`, `^`, `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`,
+`EXP`, corresponding producer aliases and supported native scalar formulas.
+Scalar `IF` accepts all six comparisons of those results, cells or numeric
+literals, plus case-sensitive equality and inequality between cells. `AND`,
+`OR` and `NOT` accept numeric predicates, and `AND` and `OR` also accept direct
+cells. `IFNA` catches `#N/A` in positions and predicates. Short caller-sheet
+addresses can keep long positions within XLSX limits. Out-of-grid relative
+positions give reference errors.
 
-Numeric reductions use numbers and count logicals as 1/0. `DCOUNTA` counts
-nonblank cells, including empty formula results. `DCOUNT` and `DCOUNTA` count
-all matches when the field is omitted, its scalar index rounds to zero or it
-repeats the database rectangle, including under another name. Other multi-cell
-named fields give an argument error. Selected field errors propagate. Empty
-numeric selections give `#DIV/0!` for `DAVERAGE`,
-variance and standard deviation, and zero for sums, products and extrema.
-Sample variance and deviation need at least two values. Excel flushes
-subnormal results to zero. Recalculation uses current array functions. Naming
-a complex `OFFSET` range can keep a composed call within the XLSX formula-length limit.
-Regex criteria require loss permission. On XLSX import, Calc can lose literal
-empty text and embedded line feeds, changing matches and nonblank counts.
-
-`DGET` returns the field from exactly one matching record, including text,
-logicals and errors. No match or a selected physical blank gives `#VALUE!`.
-Multiple matches give `#NUM!`, even with blank fields. Defined expressions
-can return this value.
-
-`SEARCH` takes scalar arguments for needle, text and optional start. Literal
-mode escapes live wildcards. Wildcard mode uses the criteria tokens. Regex accepts
-literals and whole `\Q…\E` quotations. Other regex requires loss permission.
-Standalone literal- and wildcard-mode `SEARCH` over direct cells checks the
-start, subject and needle in that order. The start accepts logical text.
-The direct-cell profile reads an explicit start as a UTF-16 offset and returns a
-character position, including after a Calc resave. In wildcard mode an intact
-supplementary pair is one character and a start within a pair leaves a unit
-that can match a wildcard. The generated position formulas require Microsoft
-365 Excel with LET, SEQUENCE, MAP and SCAN. Wildcard matching on supplementary
-subjects also requires REGEXREPLACE, REGEXTEST and REGEXEXTRACT. Empty and BMP-only
-subjects and wildcard patterns above the conservative 4,679-unit limit measured
-by Excel's LEN use native SEARCH. The previous mapping also applies when the
-generated formula exceeds the XLSX size or nesting bound. Both compatibility
-versions were checked on the same Microsoft 365 build. Case folding outside
-the tested patterns can differ by editor.
-`FIND` searches literal text case-sensitively with positions starting at one.
-Empty needles give `#VALUE!`. Text arguments coerce logicals to `1` or `0`.
-Authored arrays apply these rules per position. `LEN`, `LEFT`, `RIGHT`, `MID`,
-`REPLACE`, `FIND` and `SEARCH` request Excel Compatibility Version 2 to count
-supplementary characters once. Older Excel can count them twice.
-Standalone scalar `FIND` with direct cell or literal operands can preserve
-Calc's explicit UTF-16 start offset while returning a character position.
-The result mapping also covers omitted starts and literal starts that truncate
-to one, including Excel workbooks reopened without the compatibility flag.
-Those result-only formulas use LET and SEQUENCE for the width-two calculation.
-A whole-cell `IFERROR` also retains those positions when its first argument is
-`FIND` over two direct cells with an omitted start or a direct start cell, and
-its fallback is a numeric literal.
-
-| Lookup | Qualified arguments and limits |
+| Functions | Sample and result rules |
 | --- | --- |
-| `MATCH`, `VLOOKUP`, `HLOOKUP` | `0`, `FALSE()` or an empty final slot selects exact mode over bounded rectangles. `MATCH` takes a row, column or cell. Literal and wildcard settings accept live scalar keys. |
-| Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Bounded sorted numeric ranges with numeric or logical scalar keys. `MATCH` truncates literal modes toward zero. Mode `1` or omission uses ascending order. Mode `-1` uses descending order. `VLOOKUP` and `HLOOKUP` accept `TRUE()`, nonzero numeric literals or omission for ascending order. |
-| `LOOKUP` | Numeric or logical scalar keys over bounded ascending ranges. Square or tall tables search the first column. Wide tables search the first row. An omitted result uses the opposite edge. An empty third argument supplies a single zero. Explicit result vectors can extend within the sheet. |
-| Editable legacy lookup modes | Scalar cells, fixed single-cell names and scalar expressions with numeric or logical keys. Modes accept numeric text and Boolean spellings. `MATCH` truncates toward zero. |
-| `VLOOKUP`, `HLOOKUP` indexes | Floor live scalar indexes, with `LET` bounds checks and editor coercion of numeric text. Multi-cell indexes require loss permission. |
-| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys and bounded search vectors. Exact and nearest modes search forward, in reverse or by binary search. Wildcard and regex modes search forward or in reverse. Binary search needs sorted keys. |
+| Numeric reductions | Use numbers, count logicals as 1/0 and propagate selected field errors. Empty numeric selections give `#DIV/0!` for `DAVERAGE`, variance and standard deviation, zero for sums, products and extrema. Sample variance and deviation need two values. Excel flushes subnormal results to zero. |
+| `DCOUNT`, `DCOUNTA` | Count all matching records for an omitted field, an index rounding to zero, or a repeated database rectangle even under another name. Other multi-cell named fields give an argument error. `DCOUNTA` counts nonblank cells, including empty formula results. |
+| `DGET` | Returns the field from exactly one match, including text, logicals and errors. No match or a selected physical blank gives `#VALUE!`. Multiple matches give `#NUM!`, including blank fields. Can return a value in a defined expression. |
 
-Lookup tables, search vectors and return ranges accept bounded absolute
-range names. Sheet-local names shadow workbook names. A sheet qualifier
-resolves names on its sheet. `VLOOKUP` and `HLOOKUP` check result indexes
-against current table dimensions. `MATCH` needs a row or column after edits.
-Explicit named `LOOKUP` results follow range changes through volatile `OFFSET`.
-`XMATCH` and `XLOOKUP` accept fixed single-cell names for keys and fallbacks.
-A blank key cell searches for empty text. An omitted `XLOOKUP` key searches
-for blank cells.
+Database recalculation uses current array functions. Naming a complex `OFFSET`
+range can keep a composed call within the formula limit. Regex criteria require
+loss permission. Calc can lose literal empty text and embedded line feeds on
+XLSX import, changing matches and nonblank counts.
 
-Wildcard keys stay editable. Regex lookup needs an authored pattern or a choice
-among authored patterns, and matches whole nonblank cells. Excel needs Microsoft
-365 regex functions. Multi-character Unicode case folds, such as `ß` to `ss`,
-can differ between editors. Arbitrary editable regex and unsupported ICU syntax
-require loss permission.
+**Lookups.** Lookup ranges are bounded and can use absolute range names.
+Sheet-local names shadow workbook names, and a qualifier resolves names on
+its sheet. Numeric and logical keys share a match class. Exact lookup compares
+whole values for literal and referenced text keys, including simple numeric
+and logical strings. Format-dependent text and locale-specific casing can
+differ by editor.
 
-Numeric and logical keys share a match class in legacy and modern lookups.
-Exact mode compares whole values for literal and referenced text keys, including
-simple numeric and logical input strings. Format-dependent text and locale-specific
-casing can differ between editors. Linear nearest searches consider the key’s
-match class and physical blanks. A later blank can take precedence over the
-nearest value. Binary searches skip blanks, and generated searches can scan
-the vector even in binary mode. Text order follows editor collation.
-In sorted horizontal binary searches, Calc 26.8 can miss a present key or return
-a value outside the nearest-match bound. Computed keys in exact and nearest
-modes use native editor behavior outside mapped numeric reductions. For an
-error in a key cell, `XLOOKUP` uses zero to decide between the key error and
-the supplied fallback.
+| Lookup | Qualified operands and behavior |
+| --- | --- |
+| Exact `MATCH`, `VLOOKUP`, `HLOOKUP` | `0`, `FALSE()` or an empty final slot selects exact mode over bounded rectangles. `MATCH` needs a row, column or cell after edits. Literal and wildcard settings accept live scalar keys and fixed single-cell names. Text keys search the input text of nonblank cells, including numbers and errors. |
+| Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Sorted numeric ranges and numeric or logical scalar keys, including expressions such as `N(A1)`. `MATCH` truncates literal modes toward zero. `1` or omission selects ascending order, `-1` descending. `VLOOKUP` and `HLOOKUP` use ascending order for `TRUE()`, nonzero numeric literals or omission. |
+| Legacy modes and result indexes | With numeric or logical keys, editable modes accept scalar cells, fixed single-cell names and scalar expressions, including numeric text and Boolean spellings. `MATCH` truncates modes toward zero. `VLOOKUP` and `HLOOKUP` floor scalar result indexes, check current dimensions with `LET`, and use editor numeric-text coercion. Multi-cell indexes require loss permission. |
+| `LOOKUP` | Scalar numeric or logical keys over ascending ranges. Search the first column of square or tall tables and the first row of wide tables. Omission uses the opposite edge for results. An empty third argument supplies one zero. Explicit vectors can extend within the sheet. Explicit named result vectors follow edits through volatile `OFFSET`. A direct text result passed to `SUM` gives `#VALUE!`. |
+| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys, bounded vectors and fixed single-cell names for keys and fallbacks. Forward and reverse searches support exact, nearest, wildcard and regex modes. Exact and nearest searches also support binary search on sorted keys. A blank key searches empty text. An omitted `XLOOKUP` key searches blank cells. `XLOOKUP` uses zero for an error-valued key cell to decide between the key error and the fallback. |
+| `XLOOKUP` array results | Authored arrays return rows or columns from bounded ranges that match the search axis. A single search cell uses the vertical axis. Multi-value results convert logicals to numbers. Numeric reductions used as authored array keys may run more than once. |
 
-`XLOOKUP` returns rows or columns inside authored arrays. The bounded return
-area must match the search vector along the lookup axis. A single search cell
-uses the vertical axis. Multi-value array results convert selected logicals
-to numbers. Numeric reductions used as authored array keys can run more than once.
+Wildcard keys stay editable. Regex lookup needs Microsoft 365 regex functions
+and an authored pattern or choice of patterns. It matches whole nonblank cells.
+Unsupported ICU syntax and arbitrary editable regex keys require loss permission.
+Multi-character Unicode case folds such as `ß` to `ss` can differ by editor.
 
-Legacy exact keys accept fixed single-cell names. Text keys search the input
-text of nonblank cells, including numbers and errors. `VLOOKUP` and `HLOOKUP`
-return selected logicals as numbers. Excel displays selected blanks as empty
-text in standalone results and conditional result branches. Direct type checks
-and arithmetic can distinguish these blanks from formula-produced empty text.
-`SUM` gives `#VALUE!` when a direct `LOOKUP` argument returns text.
+In `XMATCH` and `XLOOKUP`, linear nearest searches consider the key’s match
+class and physical blanks. A later blank can beat the nearest value. Binary
+searches skip blanks, and generated searches can still scan the vector.
+Collation governs text order. Calc 26.8 can miss keys or exceed the nearest-match
+bound in horizontal binary search. Outside mapped numeric reductions, computed
+keys use native exact or nearest behavior.
 
+`VLOOKUP` and `HLOOKUP` return logicals as numbers. Excel can display selected
+blanks as empty text in standalone results or conditional branches. Type
+checks and arithmetic can distinguish them from formula-produced empty text.
 Sorted text keys in `LOOKUP`, `MATCH`, `VLOOKUP` and `HLOOKUP` depend on Calc’s
-application locale and require loss permission. Sorted numeric keys accept
-expressions such as `N(A1)`. Whole axes, 3-D areas, named lookup definitions,
-editable regex keys and unqualified literal criteria require loss permission.
-`LOOKUP` extensions of single-cell results or across a sheet edge also require
-loss permission because Calc and OpenFormula disagree.
+locale and need loss permission. Whole axes, 3-D areas, named lookup definitions
+and unqualified literal criteria also require loss permission. So do `LOOKUP`
+extensions of single-cell results or across a sheet edge, where Calc and
+OpenFormula disagree.
+
+**Text positions.** `LEN`, `LEFT`, `RIGHT`, `MID`, `REPLACE`, `FIND` and `SEARCH`
+request Excel Compatibility Version 2 to count supplementary characters once.
+Older Excel can count them twice.
+
+| Function | Scalar profiles and editor limits |
+| --- | --- |
+| `SEARCH` | Needle, subject and optional start. Literal mode escapes live wildcards, wildcard mode uses the criteria tokens, and regex mode accepts literals and whole `\Q…\E` quotations. Other regex requires loss permission. Direct-cell literal and wildcard calls check start, subject and needle in that order. Starts accept logical text. |
+| Direct-cell `SEARCH` positions | Read an explicit UTF-16 start and return a character position, including after Calc resave. In wildcard mode an intact supplementary pair is one character and a start inside it leaves one wildcard-matchable unit. Needs Microsoft 365 Excel with `LET`, `SEQUENCE`, `MAP` and `SCAN`. Supplementary wildcard matching also needs `REGEXREPLACE`, `REGEXTEST` and `REGEXEXTRACT`. |
+| `FIND` | One-based, case-sensitive literal search. An empty needle gives `#VALUE!`. Logical values in text arguments become `1` or `0`. Authored arrays apply these rules per position. |
+| Scalar `FIND` positions | Direct cells or literals preserve an explicit UTF-16 start and return character positions. Omitted starts and literal starts truncating to one preserve positions after loss of the compatibility flag, using `LET` and `SEQUENCE` for width-two calculation. A whole-cell `IFERROR` also supports `FIND` on two direct cells with an omitted or direct-cell start and a numeric literal fallback. |
+
+Empty or BMP-only subjects, wildcard patterns above 4,679 units measured by
+Excel’s `LEN`, and formulas exceeding the generated size or nesting bound use
+native `SEARCH`. Case folding can vary by editor.
 
 ### Defined names and saved results
 
