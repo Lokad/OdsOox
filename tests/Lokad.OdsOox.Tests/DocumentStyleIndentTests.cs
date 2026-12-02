@@ -210,6 +210,7 @@ public sealed class DocumentStyleIndentTests
                       <text:p text:style-name="Deep">second</text:p>
                       <text:p text:style-name="AutoTop">auto top</text:p>
                       <text:p text:style-name="AutoDeep">auto deep</text:p>
+                      <text:p text:style-name="AutoBoth">auto both</text:p>
                     </table:table-cell>
                   </table:table-row>
                   <table:table-row>
@@ -217,11 +218,15 @@ public sealed class DocumentStyleIndentTests
                       <text:p>fallback</text:p><text:p text:style-name="Child">overlap</text:p>
                       <text:p text:style-name="AutoTop">auto overlap</text:p>
                       <text:p text:style-name="AutoDeep">deep overlap</text:p>
+                      <text:p text:style-name="AutoBoth">both overlap</text:p>
                     </table:table-cell>
                     <table:table-cell><text:p>plain</text:p></table:table-cell>
                   </table:table-row>
                 </table:table>
                 <text:p text:style-name="AutoDeep">deep body</text:p>
+                <text:p text:style-name="AutoBoth">both body</text:p>
+                <text:p text:style-name="AutoBottom">bottom body</text:p>
+                <text:p text:style-name="AutoBothLocal">both local left</text:p>
                 """;
             var automatic = $"""
                 <style:style style:name="Fixed" style:family="table">
@@ -242,6 +247,15 @@ public sealed class DocumentStyleIndentTests
                 <style:style style:name="AutoDeep" style:family="paragraph" style:parent-style-name="Child">
                   <style:paragraph-properties fo:margin-top="5pt"/>
                 </style:style>
+                <style:style style:name="AutoBoth" style:family="paragraph" style:parent-style-name="Child">
+                  <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt"/>
+                </style:style>
+                <style:style style:name="AutoBottom" style:family="paragraph" style:parent-style-name="Child">
+                  <style:paragraph-properties fo:margin-bottom="7pt"/>
+                </style:style>
+                <style:style style:name="AutoBothLocal" style:family="paragraph" style:parent-style-name="Child">
+                  <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" fo:margin-left="18pt"/>
+                </style:style>
                 """ + Auto("AutoTop", """fo:margin-top="5pt" """);
             var named = Parent + Auto("Child", "") + """
                 <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Child">
@@ -258,7 +272,8 @@ public sealed class DocumentStyleIndentTests
             var margins = second.Parent?.Element(W + "tcPr")?.Element(W + "tcMar");
             Assert.Equal("220", (string?)margins?.Element(W + "left")?.Attribute(W + "w"));
             Assert.Equal("340", (string?)margins?.Element(W + "right")?.Attribute(W + "w"));
-            foreach (var (label, style) in new[] { ("first", "Child"), ("second", "Deep"), ("auto top", "AutoTop"), ("auto deep", "AutoDeep") })
+            foreach (var (label, style) in new[] { ("first", "Child"), ("second", "Deep"), ("auto top", "AutoTop"),
+                ("auto deep", "AutoDeep"), ("auto both", "AutoBoth") })
             {
                 var paragraph = Paragraph(doc, label);
                 Assert.Equal(Id(FindStyle(styles, style)), Binding(paragraph));
@@ -279,6 +294,27 @@ public sealed class DocumentStyleIndentTests
             Assert.Equal("100", (string?)autoDeep.Descendants(W + "spacing").Single().Attribute(W + "before"));
             AssertIndent(autoDeep, hasMasterStyles ? null : "360", hasMasterStyles ? null : "600", hasMasterStyles ? null : "240", null);
             AssertIndent(Paragraph(doc, "deep body"), hasMasterStyles ? null : "360", hasMasterStyles ? null : "600", hasMasterStyles ? null : "240", null);
+
+            var autoBoth = FindStyle(styles, "AutoBoth");
+            Assert.Equal(Id(FindStyle(styles, "Child")), (string?)autoBoth.Element(W + "basedOn")?.Attribute(W + "val"));
+            var spacing = autoBoth.Descendants(W + "spacing").Single();
+            Assert.Equal("100", (string?)spacing.Attribute(W + "before"));
+            Assert.Equal("140", (string?)spacing.Attribute(W + "after"));
+            var bothBody = Paragraph(doc, "both body");
+            Assert.Equal(Id(autoBoth), Binding(bothBody));
+            Assert.Null(bothBody.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before"));
+            Assert.Null(bothBody.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after"));
+            AssertIndent(autoBoth, hasMasterStyles ? null : "360", hasMasterStyles ? null : "600", hasMasterStyles ? null : "240", null);
+            AssertIndent(bothBody, hasMasterStyles ? null : "360", hasMasterStyles ? null : "600", hasMasterStyles ? null : "240", null);
+            AssertIndent(Paragraph(doc, "both overlap"), "360", "600", "240", null);
+            foreach (var (label, style) in new[] { ("bottom body", "AutoBottom"), ("both local left", "AutoBothLocal") })
+            {
+                var definition = FindStyle(styles, style);
+                var paragraph = Paragraph(doc, label);
+                Assert.Equal(Id(definition), Binding(paragraph));
+                AssertIndent(definition, "360", "600", "240", null);
+                AssertIndent(paragraph, "360", "600", "240", null);
+            }
         }
     }
 

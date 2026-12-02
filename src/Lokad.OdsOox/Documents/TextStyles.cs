@@ -258,7 +258,7 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
 internal sealed record TextStyleReference(bool StylesDocument, string Name);
 internal enum TextStyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal enum TextStyleFamily { Character, Paragraph, Ruby }
-internal enum StyleIndentOwnership { Materialized, NamedRoot, NamedChild, Automatic }
+internal enum StyleIndentOwnership { Materialized, NamedRoot, NamedChild, Automatic, AutomaticMarginPair }
 internal readonly record struct TextStyleKey(TextStyleFamily Family, TextStyleScope Scope, string Name)
 {
     public bool Paragraph => Family == TextStyleFamily.Paragraph;
@@ -287,6 +287,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
             || patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } or { Rule: WordLineSpacingRule.Auto, Value: > 240 });
     public bool InheritsNamedLine { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
+    public bool HasIsolatedVerticalMargins => AuthorsOnlyTopMargin || IndentOwnership == StyleIndentOwnership.AutomaticMarginPair;
     public bool HasNamedIndentChain { get; set; }
     public bool UseStyleIndents { get; set; }
     public bool UsesDirectMargins { get; set; }
@@ -525,12 +526,13 @@ internal sealed class TextStyles : IDisposable
                 finally { context.Part = part; }
             }
             value.UsesDirectMargins = RequiresDirectMargins(value);
-            var indentParent = value.IndentOwnership == StyleIndentOwnership.Automatic ? FindNamed(true, value.Parent) : null;
+            var indentParent = value.IndentOwnership is StyleIndentOwnership.Automatic or StyleIndentOwnership.AutomaticMarginPair
+                ? FindNamed(true, value.Parent) : null;
             // Writer only retains the named parent graph when it loads the master-style group.
             value.UseStyleIndents = (value.IndentOwnership == StyleIndentOwnership.NamedRoot
                 || value.IndentOwnership == StyleIndentOwnership.NamedChild && hasMasterStyles && value.HasNamedIndentChain
-                || indentParent is { IndentOwnership: StyleIndentOwnership.NamedRoot }
-                || value.AuthorsOnlyTopMargin && hasMasterStyles
+                || value.IndentOwnership == StyleIndentOwnership.Automatic && indentParent is { IndentOwnership: StyleIndentOwnership.NamedRoot }
+                || value.HasIsolatedVerticalMargins && hasMasterStyles
                     && indentParent is { IndentOwnership: StyleIndentOwnership.NamedChild, HasNamedIndentChain: true })
                 && ParagraphFormat(value) is
                 {

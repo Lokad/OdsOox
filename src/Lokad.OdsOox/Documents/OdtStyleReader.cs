@@ -217,6 +217,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             { indentOwnership = StyleIndentOwnership.NamedRoot; }
             else if (automaticChild && !seenText && indentDeclaration is ParagraphIndentDeclaration.Local or ParagraphIndentDeclaration.EndAligned)
             { indentOwnership = StyleIndentOwnership.Automatic; }
+            else if (automaticChild && !seenText && indentDeclaration == ParagraphIndentDeclaration.MarginPair)
+            { indentOwnership = StyleIndentOwnership.AutomaticMarginPair; }
             else if (scope == TextStyleScope.Named && parent is not null
                 && (!seenText || boldOnly && indentDeclaration == ParagraphIndentDeclaration.Empty)
                 && indentDeclaration is ParagraphIndentDeclaration.Empty or ParagraphIndentDeclaration.Root
@@ -518,10 +520,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return new(rgb);
     }
 
-    internal enum ParagraphIndentDeclaration { None, Empty, Root, Local, PositiveFirstLine, EndAligned }
+    internal enum ParagraphIndentDeclaration { None, Empty, Root, Local, PositiveFirstLine, EndAligned, MarginPair }
 
     [Flags]
-    private enum IndentAttributes { Left = 1, Right = 2, FirstLine = 4, Top = 8, EndAlign = 16, Other = 32 }
+    private enum IndentAttributes { Left = 1, Right = 2, FirstLine = 4, Top = 8, EndAlign = 16, Other = 32, Bottom = 64 }
 
     public async Task<(WordParagraphFormat Format, bool OnlyTopMargin, bool HalfToSingleLineHeight, ParagraphIndentDeclaration Indents)>
         ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
@@ -580,6 +582,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                     "margin-right" => IndentAttributes.Right,
                     "text-indent" => IndentAttributes.FirstLine,
                     "margin-top" => IndentAttributes.Top,
+                    "margin-bottom" => IndentAttributes.Bottom,
                     "text-align" when value == "end" => IndentAttributes.EndAlign,
                     _ => IndentAttributes.Other
                 } : IndentAttributes.Other;
@@ -759,6 +762,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             IndentAttributes.FirstLine when format.FirstLine is <= 0 => ParagraphIndentDeclaration.Local,
             IndentAttributes.FirstLine when format.FirstLine is > 0 => ParagraphIndentDeclaration.PositiveFirstLine,
             IndentAttributes.Top when onlyTopMargin => ParagraphIndentDeclaration.Local,
+            IndentAttributes.Top | IndentAttributes.Bottom when format is { Before: not null, After: not null }
+                => ParagraphIndentDeclaration.MarginPair,
             IndentAttributes.EndAlign => ParagraphIndentDeclaration.EndAligned,
             _ => ParagraphIndentDeclaration.None
         };
