@@ -1167,6 +1167,8 @@ Calc's explicit UTF-16 start offset while returning a character position.
 The result mapping also covers omitted starts and literal starts that truncate
 to one, including Excel workbooks reopened without the compatibility flag.
 Those result-only formulas use LET and SEQUENCE for the width-two calculation.
+A whole-cell `IFERROR` also retains those positions when its first argument is
+an omitted-start `FIND` over two direct cells and its fallback is a numeric literal.
 
 | Lookup | Qualified arguments and limits |
 | --- | --- |

@@ -4,7 +4,7 @@ internal sealed partial class OpenFormula
 {
     private const string SupplementaryCharacterWidth = "LEN(_xlfn.UNICHAR(128512))";
     private sealed record FindOperand(string? Reference, string Raw, string Text);
-    private sealed record FindOperands(FindOperand Needle, FindOperand Subject);
+    private sealed record FindOperands(FindOperand Needle, FindOperand Subject, string? DefaultPosition);
 
     private bool InFindOperand() => frames.Exists(static frame => frame.Mapped?.Name == "FIND");
 
@@ -67,8 +67,8 @@ internal sealed partial class OpenFormula
 
         var start = arguments.Count == 2 ? 1 : arguments[2].Start == arguments[2].End ? 0
             : TrySortLiteral(arguments[2], out var literal) ? Math.Truncate(literal) : (double?)null;
-        var direct = atEnd && call.Opening == 0 && frames.Count == 1
-            && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation();
+        var scalarWorksheet = !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation();
+        var direct = scalarWorksheet && atEnd && call.Opening == 0 && frames.Count == 1;
         var literalNeedle = FormulaStringLiteral(arguments[0]);
         var literalText = FormulaStringLiteral(arguments[1]);
         var supplementaryText = literalText is not null && literalText.Any(char.IsSurrogate);
@@ -122,8 +122,13 @@ internal sealed partial class OpenFormula
             && (needleReference is not null || literalNeedle is { Length: > 0 })
             && (textReference is not null || supplementaryText)
             && (start is not null || SingleCellReference(arguments[2]) is not null);
+        var findFallback = scalarWorksheet && arguments.Count == 2 && call.Opening == 1 && frames.Count == 2
+            && frames[^1] is { Opening: 0, Separators: 0 } && tokens[0].Text == "IFERROR("
+            && needleReference is not null && textReference is not null
+            && DirectCell(arguments[0]) && DirectCell(arguments[1]);
         string? utf16Expression = null;
-        if (useCharacterPositions)
+        string? defaultPosition = null;
+        if (useCharacterPositions || findFallback)
         {
             var defaultStart = position == "1";
             var exceedsLength = defaultStart ? $"({position}>{length})" : ExceedsUtf16Length();
@@ -132,13 +137,15 @@ internal sealed partial class OpenFormula
             var native = WithOperandErrors(defaultStart ? legacySearch : $"FIND({needle},{text},{position})", exceedsLength);
             var excel = WithOperandErrors(defaultStart ? FindWithDefaultStart(text, legacySearch)
                 : FindWithUtf16Start(needle, text, position, length), exceedsLength);
-            utf16Expression = scope.Finish(call, $"IF({NativeBaseSupportsWideValues},{native},{excel})");
+            var result = $"IF({NativeBaseSupportsWideValues},{native},{excel})";
+            if (findFallback) { defaultPosition = result; }
+            else { utf16Expression = scope.Finish(call, result); }
         }
         var expression = utf16Expression is not null && (position == "1" ? FitsCharacterPositionMapping(utf16Expression, call)
                 : utf16Expression.Length + call.PrefixLength <= MaxFormulaLength)
             ? utf16Expression : scope.Finish(call, WithOperandErrors(legacySearch, $"({position}>{length})"));
         if (!pointwise && call.GeneratedLet is { } plan)
-        { call.GeneratedLet = plan with { FindInputs = new(boundNeedle, boundText) }; }
+        { call.GeneratedLet = plan with { FindInputs = new(boundNeedle, boundText, defaultPosition) }; }
         CheckNesting(expression, call.Name);
         return expression;
 
@@ -191,6 +198,10 @@ internal sealed partial class OpenFormula
                 ? Argument(argument) : null;
         }
 
+        bool DirectCell((int Start, int End) argument) => argument.End == argument.Start + 1
+            && tokens[argument.Start] is { AuthoredReference: true, DefinedName: false, ContainsAbsentWorksheet: false } token
+            && !token.Text.Contains(':');
+
         string PreserveExpressionError((int Start, int End) argument, string raw, string otherwise)
         {
             var (first, last) = Unwrap(argument);
@@ -207,6 +218,19 @@ internal sealed partial class OpenFormula
             var selection = reference is null ? literalError : literalError is null ? reference : $"OR({reference},{literalError})";
             return $"IF(IF(ISERROR({raw}),NOT(IFERROR({selection},FALSE())),FALSE()),{raw},{otherwise})";
         }
+    }
+
+    private string? TryCompileDefaultFindFallback(Frame frame, ReadOnlySpan<char> remaining)
+    {
+        // The entire first argument must be the one completed FIND token.
+        if (frame is not { Opening: 0, Separators: 1, Start: 3 } || tokens[0].Text != "IFERROR("
+            || tokens[1].GeneratedLet is not { FindInputs.DefaultPosition: { } result } program
+            || !remaining.Trim(" \t\r\n").IsEmpty || program.Declarations.Count > MaxLetBindings
+            || !TrySignedNumericLiteral((frame.Start, tokens.Count), out _))
+        { return null; }
+        var fallback = Argument((frame.Start, tokens.Count));
+        var expression = $"IFERROR({RenderProgram(program with { Result = result })},{fallback})";
+        return expression.Length <= MaxFormulaLength && FitsNesting(expression) ? expression : null;
     }
 
     private bool FitsCharacterPositionMapping(string expression, MappedCall call)

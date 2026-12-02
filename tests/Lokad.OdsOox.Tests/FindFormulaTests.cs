@@ -38,7 +38,12 @@ public sealed class FindFormulaTests
     [InlineData("FIND(\"b\";\"😀b\")", true, false)]
     [InlineData("FIND(\"b\";\"ab\")", false, false)]
     [InlineData("FIND([.D1];[.E1];)", false, false)]
-    [InlineData("IFERROR(FIND([.D1];[.E1]);-1)", false, false)]
+    [InlineData("IFERROR(FIND([.D1];[.E1]);-1)", true, false)]
+    [InlineData("IFERROR(FIND([.D1];[.E1]);[.F1])", false, false)]
+    [InlineData("IFERROR([.F1];FIND([.D1];[.E1]))", false, false)]
+    [InlineData("IFERROR(FIND([.D1];[.E1];1);-1)", false, false)]
+    [InlineData("IFERROR(FIND([.D1];[.E1])+2;-1)", false, false)]
+    [InlineData("IFERROR(FIND([.D1];[.E1]);-1)+2", false, false)]
     public async Task TranslatesUtf16PositionsOnlyInTheQualifiedScalarShape(string formula, bool correctsResult, bool correctsStart)
     {
         using var input = Input(formula);
