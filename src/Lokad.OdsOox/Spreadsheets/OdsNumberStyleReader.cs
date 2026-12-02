@@ -87,6 +87,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         string? negativeStyle = null;
         string? zeroStyle = null;
         var decimalSignMask = false;
+        var blueFractionPicture = false;
         var signMaps = 0;
         var signColors = 0;
         var sectionColor = NumberSectionColor.None;
@@ -172,9 +173,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             await xml.SkipElementAsync().ConfigureAwait(false);
                             continue;
                         }
-                        if (element != "number" || !xml.Reader.IsEmptyElement) { ExcludeExtendedPalette(); }
                         if (element == "fraction")
                         {
+                            blueFractionPicture = palettePicture && locale == UsEnglishLocale && kind == NumberFormatKind.Number
+                                && IsBlueFractionField(xml);
+                            if (!blueFractionPicture || sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red or NumberSectionColor.Blue))
+                            { ExcludeExtendedPalette(); }
                             var fraction = ReadFraction(xml);
                             if (signProfile && kind == NumberFormatKind.Number
                                 && (fraction is ("# ??/??" or "# ?/16")
@@ -187,6 +191,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             await EmptyAsync(xml).ConfigureAwait(false);
                             continue;
                         }
+                        if (element != "number" || !xml.Reader.IsEmptyElement) { ExcludeExtendedPalette(); }
                         var decimals = Integer(xml.Reader.GetAttribute("decimal-places", Number), -1, 30);
                         var replacement = element == "number" ? xml.Reader.GetAttribute("decimal-replacement", Number) : null;
                         var defaultMinimum = decimals >= 0 && replacement is ("" or " ") ? 0 : decimals;
@@ -365,7 +370,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     {
                         var declared = NumberSectionColors.Read(xml.Reader.GetAttribute("color", Fo).AsSpan());
                         if (declared != NumberSectionColor.None && (declared == NumberSectionColor.Red || palettePicture
-                            && !omittedFields && context.WarningsReported == initialWarnings))
+                            && (!blueFractionPicture || declared == NumberSectionColor.Blue) && !omittedFields && context.WarningsReported == initialWarnings))
                         {
                             if (signColors != 0 && (declared != NumberSectionColor.Red || sectionColor != NumberSectionColor.Red))
                             {
@@ -753,6 +758,19 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             return IsArabicLocale(FixedLocaleId(tag));
         }
     }
+
+    // Check the qualified source before field parsing can report anything after a pending paint.
+    private static bool IsBlueFractionField(XmlPart xml) =>
+        xml.Reader.IsEmptyElement
+        && xml.Reader.GetAttribute("min-integer-digits", Number) == "0"
+        && xml.Reader.GetAttribute("min-numerator-digits", Number) == "2"
+        && xml.Reader.GetAttribute("min-denominator-digits", Number) == "2"
+        && xml.Reader.GetAttribute("max-denominator-value", Number) == "99"
+        && xml.Reader.GetAttribute("grouping", Number) is null or "false"
+        && xml.Reader.GetAttribute("denominator-value", Number) is null
+        && xml.Reader.GetAttribute("max-numerator-digits", Loext) is null or "2"
+        && xml.Reader.GetAttribute("zeros-numerator-digits", Loext) is null
+        && xml.FirstUnsupportedAttribute(ExtendedFractionAttributes) is null;
 
     private string ReadFraction(XmlPart xml)
     {

@@ -195,6 +195,78 @@ public sealed class SpreadsheetNumberFormatTests
         return AssertSignFallback(("en", "US", field), ("en", "US", field), "[$-409]\"(\"# ?0/??\")\"");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BlueMixedFractionSignSectionsKeepTypedValuesAndIndependentFont(bool colorFirst)
+    {
+        await WithOutput("", FractionPaintStyles(MixedFractionSignField, MixedFractionSignField, "value()&gt;=0", colorFirst, "#0000ff"), Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.5"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.5" table:formula="of:=-[.A1]"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { "0.5", "0", "-0.5" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+            Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+            var styles = Read(zip, "xl/styles.xml");
+            var cellStyles = styles.Descendants(Main + "cellXfs").Single().Elements().ToArray();
+            var fonts = styles.Descendants(Main + "fonts").Single().Elements().ToArray();
+            Assert.All(cells, cell =>
+            {
+                Assert.Equal("""[$-409]# ??/??;[BLUE]\(# ??/??\)""", Code(zip, cell));
+                var cellStyle = cellStyles[(int?)cell.Attribute("s") ?? 0];
+                var font = fonts[(int?)cellStyle.Attribute("fontId") ?? 0];
+                Assert.Equal("FF206020", (string?)font.Element(Main + "color")?.Attribute("rgb"));
+            });
+        });
+    }
+
+    [Theory]
+    [InlineData(GroupedFractionSignField, GroupedFractionSignField, "#0000ff", "value()&gt;=0", "[$-409]\"(\"#,##0 ??/??\")\"")]
+    [InlineData(FixedFractionSignField, FixedFractionSignField, "#0000ff", "value()&gt;=0", "[$-409]\"(\"# ?/16\")\"")]
+    [InlineData(MixedFractionSignField, ThreeDigitMixedFractionSignField, "#0000ff", "value()&gt;=0", "[$-409]\"(\"# ??/??\")\"")]
+    [InlineData(MixedFractionSignField, MixedFractionSignField, "#0000ff", "value()&gt;=1", "[$-409]\"(\"# ??/??\")\"")]
+    [InlineData(MixedFractionSignField, MixedFractionSignField, "#0000ff", null, "[$-409]\"(\"# ??/??\")\"")]
+    [InlineData(MixedFractionSignField, MixedFractionSignField, "#00ff00", "value()&gt;=0", "[$-409]\"(\"# ??/??\")\"")]
+    public async Task UnqualifiedFractionPaintKeepsTheSingleSectionFallback(string negative, string nonnegative, string rgb,
+        string? condition, string expected)
+    {
+        using var source = SpreadsheetStyleTests.Package("", FractionPaintStyles(negative, nonnegative, condition, true, rgb),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.5"/>"""));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(condition is null ? 1 : 2, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic => Assert.Equal(SpreadsheetNumberFormatsWarning, diagnostic.Message));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal(expected, Code(zip, Cell(zip)));
+    }
+
+    private static string FractionPaintStyles(string negative, string nonnegative, string? condition, bool colorFirst, string rgb)
+    {
+        var color = $"""<style:text-properties fo:color="{rgb}"/>""";
+        var map = condition is null ? "" : $"""<style:map style:condition="{condition}" style:apply-style-name="Nonnegative"/>""";
+        var picture = "<number:text>(</number:text>" + negative + ClosingSignText;
+        return $"""
+            <office:automatic-styles>
+              <number:number-style style:name="Nonnegative" number:language="en" number:country="US">
+                {nonnegative}
+              </number:number-style>
+              <number:number-style style:name="Negative" number:language="en" number:country="US">
+                {(colorFirst ? color + picture : picture + color)}
+                {map}
+              </number:number-style>
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Negative">
+                <style:text-properties fo:color="#206020"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+    }
+
     private static string WithZeroNumerator(string field, string zeros)
     {
         const string loext = " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"";

@@ -160,6 +160,8 @@ The ungrouped mixed pictures `# ??/??` and `# ?/16` also support de-DE, it-IT, e
 In en-GB and fr-FR, `# ??/??` also accepts ` ft` in both branches. En-US and en-GB support grouped
 pictures `#,##0 ??/??` and `#,##0 ???/???` with an optional ` ft` in both branches, plus
 fixed pictures `#,##0 ?/8` and `#,##0 ???/100`.
+The en-US worksheet picture `# ??/??` also supports blue negative parentheses with
+the same optional mixed picture in the nonnegative branch and maximum denominator 99.
 A Calc maximum numerator width equal to the explicit minimum is redundant on a fixed
 worksheet fraction.
 Calc and Excel can round halfway values differently in fixed fractions.
