@@ -364,27 +364,27 @@ Contextual spacing suppresses adjacent margins when both paragraphs enable it an
 style or parent. Local margins, explicit resets, and automatic run and paragraph-mark formatting
 take precedence. Conditional styles are unsupported.
 
-Normal, proportional, fixed and minimum heights inherit. Local `fo:line-height` overrides minimum
-height and extra leading. Eligible ordinary body paragraphs inherit fixed height, authored 50% to
-100% spacing and values mapping above single spacing from a named style or its top-margin-only
-automatic child. Fixed height also stays inherited when the automatic child declares only top and
-bottom margins, optionally with `style:contextual-spacing="false"`. Above-single proportional
-spacing also stays inherited when the automatic child declares both margins and explicitly
-disables contextual spacing. Explicit line-height overrides stay direct in the converted file.
-Word can drop an override on save when its height equals the
-parent’s. In packages with a master-style group, plain named descendants keep the fixed height
-live in ordinary body paragraphs and when applied later. A named descendant can declare both
-margins and `style:contextual-spacing="false"`. Fixed-size run-through frames with explicit
-paragraph-relative offsets retain a named style’s fixed line height. This includes automatic
-styles that declare only top and bottom margins
-and `style:contextual-spacing="false"`. The same automatic styles keep fixed line height inherited
-in fixed inline frames aligned bottom to the baseline, with zero outer margins and offsets in ordinary paragraphs
-with normal line spacing. Top-to-baseline frames in this profile use an unraised Word run when all
-four outer margins are explicitly zero. Proportions round to 1/240 of a line and lengths to twips.
-Nonpositive or unrepresentable heights fail with `FormatLimit`. Standalone `style:line-spacing`
-with exact zero length resets to normal. Loss permission covers other extra leading,
-nonzero pixel lengths, font-independent spacing and concurrent minimum and extra leading.
-Writer can clamp percentages below 50%.
+Normal, proportional, fixed and minimum heights inherit. Local `fo:line-height` overrides
+minima and extra leading. Explicit overrides stay direct. Word can drop overrides equal to
+the parent's height on save.
+
+In eligible ordinary body paragraphs, a named style or its top-margin-only automatic child
+keeps fixed height, authored 50% to 100% spacing and values mapping above single spacing live.
+Automatic children with only top and bottom margins keep fixed height live. Adding
+`style:contextual-spacing="false"` also keeps above-single spacing live. With a master-style
+group, plain named descendants retain fixed height in ordinary body paragraphs and when applied
+later, including descendants with both margins and contextual spacing off.
+
+Fixed-size run-through frames with explicit paragraph-relative offsets inherit named fixed
+height, including through automatic children declaring only both margins and contextual
+spacing off. Those children also work with fixed bottom-to-baseline inline frames with zero
+outer margins and offsets in ordinary paragraphs with normal line spacing. Top-to-baseline
+frames in this profile use an unraised Word run with four explicitly zero outer margins.
+
+Proportions round to 1/240 of a line, lengths to twips. Nonpositive or unrepresentable
+heights fail with `FormatLimit`. Standalone zero `style:line-spacing` resets to normal.
+Other extra leading, nonzero pixels, font-independent spacing and concurrent minimum and
+extra leading require loss permission. Writer can clamp percentages below 50%.
 
 Word measures blank paragraphs and final empty lines with paragraph marks. Font-dependent spacing
 differences from Writer's paragraph defaults or break formatting, including differently styled
@@ -622,65 +622,55 @@ only the first expanded copy. Nested text boxes require loss permission.
 
 ### Equations
 
-Inline formula objects become editable Word math from inline MathML or a manifest-declared
-formula directory linked from the frame. Identifiers, numbers, fixed operators, text, rows,
-fractions, roots, scripts and common fixed or stretchy delimiters survive. Writer's StarMath
-notation must match the supported MathML presentation, including spelling of explicit `func`
-names. Supported notation includes quoted text with escaped quotes, decimal and scientific
-numbers, infinity, Greek names, unary signs, square and indexed roots, and Latin trigonometric,
-exponential and logarithmic keywords. Juxtaposition preserves grouping, including a function
-followed by a differential.
+Inline formula objects use editable Word math from inline MathML or a frame link to a
+manifest-declared formula directory. StarMath must match supported MathML, including
+explicit `func` spelling, brace direction and both operand scopes.
 
-MathML tokens and `mstyle` support normal, italic, bold and bold italic. StarMath `bold`,
-`nbold`, `italic` and `nitalic` scope weight and slant independently. MathML sans-serif and
-monospace variants use native alphabets where available, with editable text runs for other forms.
-StarMath `font serif`, `font sans` and `font fixed` scope identifiers, numbers, function names and
-quoted text. Greek symbols and operators keep native math styling. Formula settings supply font
-names when declared. Liberation Serif, Liberation Sans and Liberation Mono map to Times New Roman,
-Arial and Courier New, respectively. Word rendering of other retained names depends on font availability.
+- **Tokens and grouping.** Identifiers, numbers, fixed operators, text, rows and square or
+  indexed roots. StarMath also supports escaped quotes in quoted text, decimal and scientific
+  numbers, infinity, Greek names, unary signs and Latin trigonometric, exponential and
+  logarithmic keywords. Juxtaposition keeps grouping, including a function and its differential.
+- **Fonts and variants.** MathML tokens and `mstyle` support normal, italic, bold and bold
+  italic. Sans-serif and monospace use native alphabets where available, or editable text
+  runs. StarMath `bold`, `nbold`, `italic` and `nitalic` scope weight and slant independently.
+  `font serif`, `font sans` and `font fixed` apply to identifiers, numbers, function names and
+  quoted text. Greek symbols and operators retain native styling. Formula settings supply
+  declared fonts. Liberation Serif, Liberation Sans and Liberation Mono map to Times New
+  Roman, Arial and Courier New. Other retained fonts depend on availability.
+- **Color and size.** Both formats color tokens and native marks, including fraction rules,
+  radicals and delimiters. StarMath RGBA keeps transparency. Separately colored delimiter
+  marks use literal operators with loss permission. MathML point and percentage sizes and
+  StarMath `size` use half-points. Fractions and scripts keep explicit operand sizes.
+  Relative StarMath sizes use declared base and script sizes or Writer defaults.
+- **Scripts and fences.** One script pair per side and ordinary centered scripts allow mixed
+  placement and missing slots. Right-side `rsub`/`rsup` and `sub`/`sup` accept either
+  source order. `mfenced` and expanded operator rows retain paired or one-sided fences and
+  uniform separators, including `mline`. Mixed separators use diagnosed literal tokens.
+  Fixed and growing edges keep independent sizes, including nested pairs.
+- **Fractions and hidden math.** Fractions keep bars, zero thickness or bevels. Custom
+  thickness or argument alignment needs loss permission. `over`, `frac` and `wideslash`
+  keep grouping. `binom` stacks two rows. `/` and `slash` use linear fractions.
+  Multiplication, division and fixed reverse slashes retain glyphs and grouping.
+  `widebslash` uses a fixed reverse slash and both operands with loss permission.
+  MathML `mphantom` and StarMath `phantom` reserve space for editable hidden expressions.
+- **Matrices and arrays.** MathML tables pad short matrix rows with empty cells. Consistent
+  table, row and cell alignment sets columns. Conflicts use the table default with a diagnostic.
+  StarMath stacks and centered `newline` lines use arrays. Uniform left or right alignment
+  uses a one-column matrix. Blank lines stay editable. Stack alignment overrides, spanning
+  cells and labeled rows need loss permission.
+- **Accents and braces.** Fixed hats, dots and tildes, stretched vector arrows and spanning
+  overlines and underlines stay editable. Stretched hats and fixed-width vectors need loss
+  permission. Word limits hat width and stretches vectors. Stretching overbraces and
+  underbraces use native grouping characters with editable upper or lower annotation limits.
+- **Large operators and limits.** Grouped sums, products and integrals keep operands and
+  bounds. Side bounds use n-ary operators, vertical bounds use limit elements above or below
+  inline operators, and mixed positions survive. `lim`, `liminf` and `limsup` keep lower
+  bounds and grouped operands. StarMath `from` and `to` bounds stay vertical.
 
-Foreground colors in MathML and StarMath apply to editable tokens and native marks, including
-fraction rules, radicals and delimiters. StarMath RGBA retains transparency. Separately colored
-delimiter marks become editable literal operators with loss permission. MathML point and
-percentage sizes and StarMath `size` scopes use native half-points. Fractions and scripts retain
-explicit operand sizes. Relative StarMath sizes use declared formula base and script sizes or
-Writer defaults.
-
-Right-side scripts accept `rsub`/`rsup` or `sub`/`sup` in either source order. One pair per side
-and ordinary centered scripts support mixed placements and missing slots on either side.
-`mfenced` and expanded operator rows retain paired or one-sided fences and uniform separators,
-including StarMath `mline`. Mixed separators remain editable literal tokens with a diagnostic.
-Fixed and growing edges retain independent sizes, including nested pairs.
-
-Fractions retain bars, zero thickness or bevels. Custom thickness or argument alignment requires
-loss permission. StarMath `over`, `frac` and `wideslash` preserve grouping. `binom` keeps two
-editable stacked rows. `/` and `slash` use editable linear fractions. Multiplication, division
-and fixed reverse slashes retain glyphs and grouping. With loss permission, `widebslash` keeps both
-operands with a fixed reverse slash. MathML `mphantom` and StarMath `phantom` reserve space for
-editable hidden expressions.
-
-MathML tables become editable matrices with empty cells padding short rows. Consistent table,
-row and cell declarations set column alignment. Conflicts use the table default with a diagnostic.
-StarMath stacks and centered `newline` lines use equation arrays. Uniformly left- or right-aligned
-lines use a one-column matrix. Every authored line stays editable, including blank lines.
-Stack alignment overrides, spanning cells and labeled rows require loss permission.
-
-Fixed hats, dots and tildes, stretched vector arrows, and spanning overlines and underlines
-stay editable. Stretched hats and fixed-width vectors require loss permission. Word limits hat
-width and stretches vector arrows. Stretching overbraces and underbraces use native grouping
-characters with editable upper or lower annotation limits. The StarMath verifier checks brace
-direction and both operand scopes.
-
-Grouped sums, products and integrals retain editable operands and bounds. Word uses n-ary
-operators for side bounds and limit elements above or below inline operators. Mixed bounds
-preserve their positions. `lim`, `liminf` and `limsup` retain lower bounds and grouped operands.
-StarMath `from` and `to` bounds stay vertical.
-
-Fixed dimensions, custom offsets, floating placement, other stretching and formula-specific
-formatting without a native mapping require loss permission. Supported expressions then use Word's
-inline layout. With loss permission, conversion omits the editable equation for unverified StarMath
-or unsupported MathML structures and keeps any supported frame preview. The converter diagnoses
-object settings and display behavior outside this profile.
+Fixed dimensions, custom offsets, floating placement, other stretching and unmapped formula
+formatting require loss permission. Supported expressions use native inline layout.
+Unverified StarMath and unsupported MathML keep any supported preview and omit editable
+math with loss permission. Other object settings and display behavior are diagnosed.
 
 ### Pages and sections
 
@@ -811,92 +801,86 @@ Zero maximum footnote-area height means unbounded. Finite caps are unsupported.
 
 ## Comments
 
-Main-story comments support points and ranges, including ranges across paragraphs
-and tables. Each repeated occurrence gets its own body and ID. Paragraphs and
-lists retain supported spans, links, bookmarks, fields and PNG/JPEG/SVG pictures.
-Resolved character formatting stays fixed when native styles are edited.
+Main-story points and ranges, including ranges across paragraphs and tables, remain
+editable. Repeats get distinct bodies and IDs. Comment paragraphs and lists keep supported
+spans, links, bookmarks, fields and PNG/JPEG/SVG pictures. Resolved formatting stays fixed
+when native styles are edited.
 
-Authors and initials are limited to 255 and nine UTF-16 units, respectively.
-An absent author becomes an empty string. Initials and typed dates retain their
-values or absence. Dates require four-digit positive years. Hour 24 becomes the
-next midnight, preserving fractions and offsets. Values exceeding these limits fail.
+Authors and initials allow 255 and nine UTF-16 units, respectively. Absent authors become
+empty strings. Initials and typed dates retain values or absence. Dates need four-digit
+positive years. Hour 24 becomes the next midnight with fractions and offsets intact.
+Values exceeding these limits fail.
 
-Range names must be unique, and each range stays in one story. Point names may
-repeat and unmatched ends are ignored. Across repeat boundaries, extra starts
-become points and extra ends are omitted with a warning. Comments anchored in notes, headers,
-footers, text frames or other comments require loss permission and are omitted. Unsupported
-blocks, box geometry, initially open boxes and date captions also require loss permission.
-One point or nonempty range strictly inside a plain inline deletion in an ordinary
-body paragraph stays inside the native revision. Two distinct Writer points
-separated by text can share the same deletion. Accept removes these anchors and
-comments. Reject restores them with the deleted text. Boundary anchors and
-comments mixed with other kinds of deleted content still require loss permission.
-Writer can save a temporary bookmark from a previous annotation name at the start
-of a complete historical range. The range is retained when the obsolete bookmark
-has no live annotation or document reference. The same deletion can also hold
-one separate interior point before or after that range, with text between them.
-Unreferenced Writer helpers can start comments inside a plain inline deletion used
-once. One range or two ranges that share a surviving start and end at distinct
-positions in the same body paragraph can be retained. Accept keeps the surviving
-ranges. Reject restores their starts by annotation name. Two separate deletions
-in one paragraph can each hold one crossing start when the first range ends
-before the second deletion and both helpers are unreferenced. A helper can sit
-between two direct text-only styled spans. Their supported formatting stays in
-the deleted revision. With those styled spans, the live start can be direct or
-inside an annotation-only styled span, and the surviving text can use a separate
-styled span before the direct range end. A single crossing range can share its
-deletion with one or two distinct interior points separated by text. Accept removes the points and reject restores them at their historical
-positions along with the earlier range start.
+Ranges need unique names and one story. Point names may repeat. Unmatched ends are ignored.
+Across repeats, extra starts become points and extra ends are omitted with a warning.
+With loss permission, conversion omits anchors in notes, headers, footers, text frames or comments.
+Unsupported blocks, box geometry, initially open boxes and date captions need loss permission.
+
+In ordinary body paragraphs, boundary anchors and mixed deleted content require loss
+permission outside these profiles.
+
+| Anchor | Supported deletion profile |
+| --- | --- |
+| Contained | One point or nonempty range strictly inside a plain inline deletion, or two distinct Writer points separated by text. |
+| Contained range and point | A complete historical range with an obsolete Writer bookmark from an earlier annotation name at its start qualifies if the bookmark has no live annotation or document reference. The same deletion can contain one separate point on either side, with text between them. |
+| Crossing | An unreferenced Writer helper starts a range in a once-used plain inline deletion, ending in the same live paragraph. Two ranges may share a surviving start and end at distinct positions. Two deletions can each hold one start if the first range ends before the second deletion and both helpers are unreferenced. |
+| Crossing with points | One crossing range and one or two distinct interior points separated by text share a plain inline deletion. |
+
+A crossing helper can also sit between two direct text-only styled spans, which keep
+their supported formatting. The live start may be direct or wrapped in an annotation-only
+styled span. Surviving text can use a separate styled span before the direct range end.
+
+Accept removes contained comments and keeps surviving crossing ranges. Reject restores
+contained anchors with deleted text and crossing starts by annotation name.
 
 ## Tracked changes
 
-Insertions and paragraph-based deletions stay editable in the main story and notes.
-Required authors and typed dates follow the [comment limits](#comments). Paragraph
-marks preserve joins and restored breaks across paragraphs and repeated cells.
-Deleted content keeps supported spans, links, fields and PNG/JPEG/SVG pictures.
-Editors may add a caret paragraph to an empty current story.
+Main-story and note insertions and paragraph-based deletions stay editable. Required authors
+and typed dates follow the [comment limits](#comments). Paragraph marks preserve joins and
+restored breaks across paragraphs and repeated cells. Deleted content keeps supported spans,
+links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty story.
 
-Visible default, first-page and even-page headers and footers keep local insertions,
-deletions and changed marks in ordinary paragraphs. Each story keeps its own history.
-Word uses one recording setting. A conflicting page-story setting requires loss
-permission. The mapped history uses the document setting.
+Visible default, first-page and even-page headers and footers keep separate local insertions,
+deletions and changed marks in ordinary paragraphs. Word uses the document recording setting.
+Conflicting page-story settings require loss permission.
 
 Native row revisions cover unmerged, unrepeated body rows outside headers with
 `loext:text-changes-only=false`. Deletion needs one plain deleted paragraph per cell.
-Insertion keeps exactly one U+200D at the end of the first cell's insertion. Each
-remaining cell is empty or has one plain insertion. Cell revisions share attribution.
-Other structural row changes require loss permission and keep supported text history.
+Insertion keeps exactly one U+200D at the end of the first cell's insertion. Other cells
+are empty or have one plain insertion. Cell revisions share attribution. Other structural row
+changes keep supported text history with loss permission.
 
-Deleting a plain middle item in a top-level body list keeps editable numbering for decimal
-labels followed by a period. The saved history needs removed and empty join paragraphs with
-matching list and paragraph styles. The change point starts the next plain item. Explicit historical
-restarts require loss permission because Word can review numbering separately from deletion.
-A contiguous plain, same-style suffix keeps its history until the next ordinary explicit
-restart or list end. One explicit backward continuation can extend it through a second ordinary
-root list with matching styles. A separate native numbering definition gives the restored item
-and its successors one editable counter after rejection. Other suffixes keep editable deleted
-text with the surviving list's numbering. Nested lists, overlaps, unresolved continuations
-and incompatible change points require loss permission.
+A plain middle-item deletion in a top-level body list keeps editable decimal numbering
+with a period. Removed and empty join paragraphs need matching list and paragraph styles.
+The change point starts the next plain item. Explicit historical restarts need loss permission
+because Word can review numbering separately. The plain contiguous same-style suffix extends
+to the next ordinary explicit restart or list end, with one explicit backward continuation
+into a second matching ordinary root list. A separate native definition gives the restored
+item and suffix one editable counter after rejection. Other suffixes keep editable deleted
+text under surviving numbering. Nested lists, overlaps, unresolved continuations and
+incompatible change points need loss permission.
 
 Character-format changes with a prior text style use native run-property revisions within
-one ordinary paragraph. Reject restores prior run properties. One source change can produce
-separate editable run and paragraph-mark revisions.
+one ordinary paragraph. Reject restores prior run properties. One change can produce separate
+editable run and paragraph-mark revisions.
 
 `text:track-changes` controls future recording and defaults to true in a tracked-change
 declaration. Markup defaults to shown. See [`ShowRedlineChanges`](#editing-view-and-saved-state).
-An empty `RedlineProtectionKey` leaves tracking unlocked. A nonempty key requires loss
-permission to keep recording and omit the lock.
+Empty `RedlineProtectionKey` leaves tracking unlocked. A nonempty key needs loss permission
+and keeps recording without the lock.
 
-Ranges must balance within a story. Marks without scoped declarations are ignored. Crossing repeats,
-overlapping paragraph-mark attribution, empty deletion bodies, unattached changes, unsupported formatting
-history, comments on changes, tracking inside comments or other page-story content, mixed or
-overlapping histories and other structural changes require diagnosed fallback. An inline deletion
-with plain text in an ordinary main-story paragraph keeps static string user getters and wholly
-contained bookmark points and ranges in one revision. Nested and overlapping ranges keep their
-individual endpoints. On acceptance Word can keep a point bookmark at the deletion boundary.
-A deletion with bookmarks requires one source use. A mixed fragment
-requires every getter and bookmark to qualify. Dangling references, markers that cross the
-deletion boundary, deleted notes and other variable bindings require loss permission.
+Ranges must balance within a story. Marks without scoped declarations are ignored.
+Crossing repeats, overlapping paragraph-mark attribution, empty deletion bodies, unattached changes,
+unsupported formatting history and tracking inside comments or other page-story content require
+diagnosed fallback. So do other mixed, overlapping or structural histories and comment anchors
+outside the [supported comment profiles](#comments).
+
+One plain inline deletion in an ordinary main-story paragraph can keep static string user
+getters and wholly contained bookmark points and ranges in one revision. Nested and overlapping
+ranges keep separate endpoints. Word can keep a point bookmark at the deletion boundary on
+acceptance. Bookmarked deletions need one source use, and every getter and bookmark in a
+mixed fragment must qualify. Dangling references, markers crossing the deletion boundary,
+deleted notes and other variable bindings require loss permission.
 
 ## Fields, properties and indexes
 
