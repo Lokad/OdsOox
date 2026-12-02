@@ -26,6 +26,17 @@ public sealed class ValidationBlankPolicyTests(ValidationBlankPolicyFixture fixt
     public Task TypedKindsBlankOnlyRulesRepeatedBindingsAndQuotedNameScopesRemainLive() => fixture.WithCopyAsync(CheckAll);
 
     [Theory]
+    [InlineData("ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4)))", "1", "INDEX($A$1:$XFD$1048576,ROW(),COLUMN())")]
+    [InlineData("ISBLANK('D''Angelo),2026'!A1)", "IF(A1=0,\"),\",2)", "'D''Angelo),2026'!B1")]
+    public void BlankGuardMutationsKeepCompleteBranches(string condition, string whenBlank, string body)
+    {
+        var formula = $"IF({condition},{whenBlank},{body})";
+        Assert.Equal(body, ValidationTestFormula.Body(formula));
+        Assert.Equal($"IF({condition},{whenBlank},$B$2)", ValidationTestFormula.WithBody(formula, "$B$2"));
+        Assert.Equal($"IF(NOT({condition}),{body},{whenBlank})", ValidationTestFormula.InvertBlankGuard(formula));
+    }
+
+    [Theory]
     [InlineData("guard-delete")] [InlineData("guard-other")] [InlineData("guard-accept")] [InlineData("guard-always")]
     [InlineData("guard-fixed")] [InlineData("guard-row")] [InlineData("guard-column")]
     [InlineData("typed-allow")] [InlineData("accept-guard-delete")] [InlineData("upper-guard-delete")] [InlineData("upper-snapshot")]
@@ -100,11 +111,7 @@ public sealed class ValidationBlankPolicyTests(ValidationBlankPolicyFixture fixt
             foreach (var operand in sheet.Descendants(s + "dataValidation").SelectMany(n => n.Elements().Where(n => n.Name == s + "formula1" || n.Name == s + "formula2")))
             {
                 var source = operand.Value;
-                if (representation == "inverted-guard" && source.StartsWith("IF(ISBLANK(", StringComparison.Ordinal))
-                {
-                    var condition = source.IndexOf("),", StringComparison.Ordinal) + 1; var separator = source.IndexOf(',', condition + 1);
-                    operand.Value = "IF(NOT(" + source[3..condition] + ")," + ValidationTestFormula.Body(source) + "," + source[(condition + 1)..separator] + ")";
-                }
+                if (representation == "inverted-guard") { operand.Value = ValidationTestFormula.InvertBlankGuard(source); }
                 else if (representation == "blank-only-if" && source == "NOT(ISBLANK(A31))") { operand.Value = "IF(ISBLANK(A31),FALSE(),TRUE())"; }
                 else if (representation == "different-blank-bound") { operand.Value = source.Replace("ISBLANK(A2),1,", "ISBLANK(A2),100,", StringComparison.Ordinal); }
                 else if (representation == "zero-reject-bound") { operand.Value = source.Replace("ISBLANK(A1),NA(),", "ISBLANK(A1),0,", StringComparison.Ordinal); }
