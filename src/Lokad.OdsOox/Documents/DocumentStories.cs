@@ -22,6 +22,7 @@ internal sealed record DocumentStory(string Master, string Kind, bool Display, X
 {
     public bool Referenced { get; set; } // Set when a section activates the story.
     public XmlSourcePosition? FinalParagraph { get; set; }
+    public DocumentRevisions? Revisions { get; set; }
     public bool Footer => Kind.StartsWith("footer", StringComparison.Ordinal);
     public string Type => Kind.EndsWith("-first", StringComparison.Ordinal) ? "first" : Kind.EndsWith("-left", StringComparison.Ordinal) ? "even" : "default";
 }
@@ -62,5 +63,9 @@ internal sealed class DocumentStories(IMemoryBudget budget, ConversionContext co
             definitions.ContainsKey((master, "header-first")) || definitions.ContainsKey((master, "footer-first")));
         DocumentStory? Get(string kind) => definitions.GetValueOrDefault((master, kind));
     }
-    public void Dispose() => memory.Dispose();
+    public void Dispose()
+    {
+        foreach (var story in definitions.Values) { story.Revisions?.Dispose(); }
+        memory.Dispose();
+    }
 }

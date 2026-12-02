@@ -82,6 +82,9 @@ internal sealed class DocumentLinks : IDisposable
         var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup, bool PageStoryFlow)>
             { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false, pageStory?.Display == true) };
         var depth = xml.Reader.Depth;
+        var plainPage = pageStory is { Display: true, Type: "default" };
+        var pageMarker = false;
+        var declarationsDepth = -1;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -95,6 +98,8 @@ internal sealed class DocumentLinks : IDisposable
             }
             if (reader.NodeType == XmlNodeType.EndElement)
             {
+                if (pageStory?.Revisions is { } pageHistory) { pageHistory.EndParagraph(rootStory, reader.Depth); }
+                if (reader.Depth == declarationsDepth) { declarationsDepth = -1; }
                 if (!story)
                 {
                     revisions.EndParagraph(frames[^1].Story, reader.Depth);
@@ -107,6 +112,35 @@ internal sealed class DocumentLinks : IDisposable
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
+                if (plainPage && pageStory is not null)
+                {
+                    if (pageStory.Revisions is not { } history)
+                    {
+                        if (reader.Depth == depth + 1 && xml.Is(OdfPackage.Text, "tracked-changes") && !reader.IsEmptyElement)
+                        {
+                            history = new DocumentRevisions(budget, context, revisions);
+                            pageStory.Revisions = history;
+                            history.Observe(xml, rootStory, true, false, false);
+                            declarationsDepth = reader.Depth;
+                        }
+                        else { plainPage = false; }
+                    }
+                    else if (declarationsDepth >= 0)
+                    {
+                        if (IsOrdinaryPageDefinition(xml, reader.Depth - declarationsDepth))
+                        { history.Observe(xml, rootStory, false, false, false); }
+                        else { DropPageHistory(); }
+                    }
+                    else if (reader.Depth == depth + 1 && xml.Is(OdfPackage.Text, "p"))
+                    { history.Observe(xml, rootStory, false, true, false); }
+                    else if (reader.Depth == depth + 2 && reader.NamespaceURI == OdfPackage.Text
+                        && reader.LocalName is "change" or "change-start" or "change-end" or "s" or "tab" or "line-break")
+                    {
+                        pageMarker |= reader.LocalName is "change" or "change-start" or "change-end";
+                        history.Observe(xml, rootStory, false, false, true);
+                    }
+                    else { DropPageHistory(); }
+                }
                 var parent = frames[^1].Kind;
                 var bodyInline = !story && frames[^1].Story == rootStory && parent is Grammar.Paragraph or Grammar.Inline;
                 var groupMember = frames[^1].DrawingGroup;
@@ -187,9 +221,32 @@ internal sealed class DocumentLinks : IDisposable
                 }
             }
         }
+        if (pageStory?.Revisions is { } planned)
+        {
+            if (pageMarker) { planned.Prepare(); }
+            else { DropPageHistory(); }
+        }
+
+        void DropPageHistory()
+        {
+            plainPage = false;
+            if (pageStory is null) { return; }
+            pageStory.Revisions?.Dispose();
+            pageStory.Revisions = null;
+        }
         for (var i = first; i < ordered.Count; i++)
         { if (!ordered[i].Closed) { context.Invalid("A bookmark range crosses its body/header/footer story boundary or has no end."); } }
     }
+
+    private static bool IsOrdinaryPageDefinition(XmlPart xml, int depth) => depth switch
+    {
+        1 => xml.Is(OdfPackage.Text, "changed-region"),
+        2 => xml.Is(OdfPackage.Text, "insertion") || xml.Is(OdfPackage.Text, "deletion"),
+        3 => xml.Is(OdfPackage.Office, "change-info") || xml.Is(OdfPackage.Text, "p"),
+        4 => xml.Reader.NamespaceURI == DocumentAttribution.Dc && xml.Reader.LocalName is "creator" or "date"
+            || xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "s" or "tab" or "line-break",
+        _ => false
+    };
 
     public void Prepare()
     {

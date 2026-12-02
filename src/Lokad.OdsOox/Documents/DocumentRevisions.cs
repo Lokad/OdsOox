@@ -40,7 +40,7 @@ internal readonly record struct WordRevision(int Id, bool Deletion, RevisionAttr
 
 // Uses the existing identity pass to plan paragraph marks. Native run fragments receive
 // fresh IDs; source definitions and active memberships retain their shared attribution.
-internal sealed partial class DocumentRevisions(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed partial class DocumentRevisions(IMemoryBudget budget, ConversionContext context, DocumentRevisions? document) : IDisposable
 {
     private const string UnsupportedDeletedBlock = "This deleted block structure has no qualified native history mapping; the deletion body is omitted.";
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
@@ -783,9 +783,10 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     public WordRevision Next(RevisionSource source)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
-        if (nextId == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native revision identities are exhausted."); }
+        var owner = document ?? this;
+        if (owner.nextId == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native revision identities are exhausted."); }
         source.Produced = true;
-        return new(nextId++, source.Kind == "deletion", source.Attribution ?? throw new InvalidOperationException("Only attributed changes produce native revisions."));
+        return new(owner.nextId++, source.Kind == "deletion", source.Attribution ?? throw new InvalidOperationException("Only attributed changes produce native revisions."));
     }
 
     public WordRevision? ParagraphMark(XmlSourcePosition position)

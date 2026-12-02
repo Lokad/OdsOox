@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal static class WordSectionWriter
 {
-    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, bool mirrorMargins, bool formModeDeclared, bool pageWideFootnotes, ConversionContext context)
+    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, bool mirrorMargins, bool formModeDeclared, bool pageWideFootnotes, bool omitInactiveRevisionAliases, ConversionContext context)
     {
         var page = section.Page;
         await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -22,6 +22,9 @@ internal static class WordSectionWriter
                 (true, "default", bindings.Footer), (true, "even", bindings.FooterEven), (true, "first", bindings.FooterFirst)
             })
             {
+                if (omitInactiveRevisionAliases && (type == "even" || type == "first" && !firstPage)
+                    && story is { Type: "default", Revisions: not null })
+                { continue; }
                 if (story?.Display == true && (type != "first" || firstPage)) { story.Referenced = true; }
                 await DocxWriter.Start(writer, footer ? "footerReference" : "headerReference").ConfigureAwait(false);
                 await DocxWriter.Attribute(writer, "type", type).ConfigureAwait(false);

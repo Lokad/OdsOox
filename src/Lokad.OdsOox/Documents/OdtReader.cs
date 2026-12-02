@@ -91,7 +91,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private HiddenMarkJoin? pendingHiddenMark;
     public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
-    public DocumentRevisions Revisions { get; } = new(budget, context);
+    public DocumentRevisions Revisions { get; } = new(budget, context, null);
+    private DocumentRevisions? pageRevisions;
+    private bool revisionProtectionEnablesTracking;
+    private DocumentRevisions CurrentRevisions => pageRevisions ?? Revisions;
+    private DocumentRevisions? ParagraphRevisions => commentBody || textBoxStory ? null : stylesDocument ? pageRevisions : Revisions;
     public DocumentVariables Variables { get; } = new(links, budget, context);
     public bool HasProtectedSections => layouts.HasProtectedSections;
     public bool HasNativeTextCombinations => combinationIds.Any;
@@ -108,6 +112,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private ParagraphContinuation? previousParagraph;
     public async Task ReadStylesAsync(DocumentSettings settings)
     {
+        revisionProtectionEnablesTracking = settings.ProtectionEnablesTracking;
         styles.AutomaticIndentIgnoresLineSpacing = settings.AutomaticIndentIgnoresLineSpacing;
         styles.InvertParagraphBorderSpacing = settings.InvertBorderSpacing == true;
         formModeDeclared = settings.HasFormProtectionMode;
@@ -422,7 +427,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await WriteImageCarrierAsync(writer).ConfigureAwait(false);
         }
         frameBindings?.Verify();
-        if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context).ConfigureAwait(false); }
+        if (layouts.Final is { } final)
+        {
+            await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared,
+                PageWideFootnotes, layouts.SingleSection && !pages.EvenAndOddHeaders, context).ConfigureAwait(false);
+        }
         else if (Notes.Any || formModeDeclared)
         {
             await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -457,11 +466,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var previousStylesDocument = stylesDocument;
         var previousFrameBindings = frameBindings;
         var previousCellDepth = cellDepth;
+        var savedParagraph = previousParagraph;
         var storyLists = new OdtListReader(styles, numbering, tables, graphics, pages, true, context);
         using var storyHeadings = new DocumentHeadings(numbering, budget, context);
         try
         {
             stylesDocument = true;
+            pageRevisions = story.Revisions;
             readingReferencedPageStory = story.Referenced;
             finalPageStoryParagraph = story.Referenced ? story.FinalParagraph : null;
             frameBindings = linkedFrames?.At(story.Part);
@@ -471,6 +482,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             lastBlockIsParagraph = false;
             bodyBlockSeen = false;
             pendingHiddenMark = null;
+            previousParagraph = null;
             context.Part = "styles.xml";
             var page = pages.Master(story.Master);
             pageStoryWidth = WordHeaderFooterWriter.StoryWidth(page, story.Footer);
@@ -482,12 +494,17 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             // explicit one-twip carrier instead of an implicit ordinary-height paragraph.
             await WriteCarrierAsync(writer, null).ConfigureAwait(false);
             frameBindings?.Verify();
+            pageRevisions?.FinishStory();
+            pageRevisions?.Finish();
         }
         finally
         {
             headings = previousHeadings;
             lists = previousLists;
             stylesDocument = previousStylesDocument;
+            pageRevisions?.Dispose();
+            story.Revisions = null;
+            pageRevisions = null;
             readingReferencedPageStory = false;
             finalPageStoryParagraph = null;
             pageStoryWidth = null;
@@ -495,6 +512,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;
             bodyBlockSeen = previousBody;
+            previousParagraph = savedParagraph;
             pendingHiddenMark = null;
         }
     }
@@ -535,9 +553,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             }
             else if (xml.Is(OdfPackage.Text, "tracked-changes"))
             {
-                if (stylesDocument || commentBody || noteBody is not null)
+                if (stylesDocument && pageRevisions is null || commentBody || noteBody is not null)
                 { context.Unsupported("Tracked-change declarations in this secondary story have no qualified mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
-                else { await Revisions.ReadDefinitionsAsync(xml, styles).ConfigureAwait(false); }
+                else
+                {
+                    await CurrentRevisions.ReadDefinitionsAsync(xml, styles).ConfigureAwait(false);
+                    if (pageRevisions is not null && pageRevisions.TrackChanges != (revisionProtectionEnablesTracking || Revisions.TrackChanges == true))
+                    {
+                        context.Unsupported("The page story has a different future change recording policy. Word keeps the document-wide recording setting and preserves the mapped history.");
+                    }
+                }
             }
             else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, null, null).ConfigureAwait(false); }
             else if (depth == 2 && !stylesDocument && !textBoxStory && !commentBody && noteBody is null
@@ -770,7 +795,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak, inheritsNamedLine,
-            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context),
+            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"));
         if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
             && Revisions.ActiveCount == 0 && !format.ControlsLayout && end is null && !columnBreak && !pageBreak
@@ -802,7 +827,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             continuation = continuation with { NumberingHistory = new(Revisions.Next(history.Source), history.HistoricalId) };
             numberedRestart = history.Remaining == 1 ? null : history with { Remaining = history.Remaining - 1 };
         }
-        var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody || textBoxStory ? null : Revisions.ParagraphMark(continuation.Position);
+        var revision = historicalEnd is { } ending ? ending.Revision
+            : deletionBody is not null ? CurrentRevisions.Next(deletionBody) : ParagraphRevisions?.ParagraphMark(continuation.Position);
         if (historicalEnd?.Properties is { } current)
         {
             if (continuation.Format != current.Format || continuation.Style != current.Style || continuation.Margins != current.Margins
@@ -823,7 +849,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (indexStart is not null || customStop || listTab) { ObserveTabPlacement(customStop || indexStart is not null); }
         }
         await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
+        using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, ParagraphRevisions, deletionBody, links, combinationIds, budget, context);
         TrackLineHeightSettings(paragraph, continuation.Format.Run, continuation.MarkFont?.Font,
             continuation.List?.VisibleLabel == true || continuation.HasHiddenMark || revision is not null);
         if (!textBoxStory)
@@ -856,8 +882,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         lastBlockIsParagraph = true;
-        if (deletionBody is null && !stylesDocument && !commentBody && !textBoxStory)
-        { previousParagraph = Revisions.NeedsTerminalProperties(continuation.Position) ? continuation : null; }
+        if (deletionBody is null && ParagraphRevisions is { } revisions)
+        { previousParagraph = revisions.NeedsTerminalProperties(continuation.Position) ? continuation : null; }
     }
 
     private void TrackLineHeightSettings(WordParagraph paragraph, WordRunFormat baseline, WordRunFormat? mark, bool specialLineMetrics)
@@ -1277,12 +1303,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (commentBody && Revisions.HasDeclarations)
         { context.Unsupported("Change tracking inside native comments has no qualified editing behavior; current comment text is retained."); }
         if (deletionBody is not null) { context.Unsupported("Nested change history in deleted content has no qualified reconstruction mapping and is omitted."); }
-        else if (!stylesDocument && !commentBody && Revisions.Marker(xml) is { } source)
+        else if ((!stylesDocument || pageRevisions is not null) && !commentBody && CurrentRevisions.Marker(xml) is { } source)
         {
-            if (source.Kind == "deletion" && !Revisions.OmittedDeletion(xml.Position))
+            if (source.Kind == "deletion" && !CurrentRevisions.OmittedDeletion(xml.Position))
             {
                 if (source.Deletion is not { Count: > 0 } body) { context.Unsupported("This deletion contains no reconstructible paragraph history and is omitted."); }
-                else if (paragraph is null) { await WriteDeletedBlocksAsync(source, body, writer, Revisions.TerminalAt(xml.Position)).ConfigureAwait(false); }
+                else if (paragraph is null) { await WriteDeletedBlocksAsync(source, body, writer, CurrentRevisions.TerminalAt(xml.Position)).ConfigureAwait(false); }
                 else if (continuation is { } current)
                 {
                     var position = xml.Position;
@@ -1340,7 +1366,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     {
                         var current = previousParagraph is { } prior && prior.Position == terminal.Previous ? prior
                             : throw new InvalidOperationException("A terminal deletion lost its preceding paragraph properties.");
-                        end = new(terminal.Next is null ? current : null, terminal.Next is null ? null : Revisions.Next(terminal.Next));
+                        end = new(terminal.Next is null ? current : null, terminal.Next is null ? null : CurrentRevisions.Next(terminal.Next));
                     }
                     await WriteParagraphAsync(xml, writer, null, end).ConfigureAwait(false);
                 }
@@ -1376,7 +1402,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     if (index != body.Count)
                     {
                         await history.NextDeletedParagraphAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
-                        var mark = index < body.Count - 1 ? Revisions.Next(source) : Revisions.ContinuationMark(position, current.Position);
+                        var mark = index < body.Count - 1 ? CurrentRevisions.Next(source) : CurrentRevisions.ContinuationMark(position, current.Position);
                         await current.StartAsync(writer, mark, first: false, columnBreak: false, context).ConfigureAwait(false);
                     }
                 }
@@ -1931,7 +1957,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await DocxWriter.Attribute(writer, "line", textBoxPicture is null ? "1" : "240").ConfigureAwait(false);
             await DocxWriter.Attribute(writer, "lineRule", textBoxPicture is null ? "exact" : "auto").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
-            if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, context).ConfigureAwait(false); }
+            if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, combinationIds, budget, context);
             await WriteDrawingsAsync(paragraph, drawings).ConfigureAwait(false);

@@ -13,6 +13,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     public bool PageBreakAt(XmlSourcePosition position) => pageBreaks.Contains(position);
     public NativeSection? Final { get; private set; }
     public IReadOnlyList<NativeSection> ExplicitPages => explicitPages;
+    public bool SingleSection => ends.Count == 0 && explicitPages.Count <= 1;
     public bool MultipleColumns { get; private set; }
     public bool HasLocalColumns { get; private set; }
     public bool HasMultiColumnPages { get; private set; }

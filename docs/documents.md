@@ -825,6 +825,12 @@ across paragraphs and repeated cells. Deleted content retains supported spans,
 links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an
 empty current story.
 
+Visible default headers and footers retain local text insertions and inline
+paragraph deletions in ordinary paragraphs, including changed paragraph marks.
+Their histories remain independent of the body and each other. Word uses one
+future recording setting for the document. A conflicting page-story setting
+requires loss permission and keeps the mapped history with the document setting.
+
 Native row revisions cover unmerged, unrepeated, non-header body rows with
 `loext:text-changes-only=false`. Deletion requires one plain deleted paragraph per
 cell. Insertion requires exactly one U+200D in the first cell's insertion, at
@@ -860,7 +866,7 @@ permission to keep recording enabled and omit the lock.
 Ranges must balance within a story. Marks with no scoped declaration are ignored.
 Crossing repeats, overlapping paragraph-mark attribution, empty deletion bodies,
 unattached changes, unsupported formatting history, comments on changes, tracking
-inside comments or page stories, mixed or overlapping histories and other
+inside comments or other page-story content, mixed or overlapping histories and other
 structural changes require diagnosed fallback. Deleted bookmark, note and
 variable bindings are omitted with a warning.
 
