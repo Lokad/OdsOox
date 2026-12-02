@@ -370,8 +370,11 @@ height and extra leading. Eligible ordinary body paragraphs inherit fixed height
 automatic child. Fixed height also stays inherited when the automatic child declares only top and
 bottom margins, optionally with `style:contextual-spacing="false"`. Explicit line-height overrides
 stay direct in the converted file. Word can drop an override on save when its height equals the
-parent’s. Fixed-size run-through frames with explicit paragraph-relative offsets retain a named
-style’s fixed line height. This includes automatic styles that declare only top and bottom margins
+parent’s. In packages with a master-style group, plain named descendants keep the fixed height
+live in ordinary body paragraphs and when applied later. A named descendant can declare both
+margins and `style:contextual-spacing="false"`. Fixed-size run-through frames with explicit
+paragraph-relative offsets retain a named style’s fixed line height. This includes automatic
+styles that declare only top and bottom margins
 and `style:contextual-spacing="false"`. The same automatic styles keep fixed line height inherited
 in fixed inline frames aligned bottom to the baseline, with zero outer margins and offsets in ordinary paragraphs
 with normal line spacing. Top-to-baseline frames in this profile use an unraised Word run when all

@@ -249,10 +249,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             { indentOwnership = StyleIndentOwnership.NamedChild; }
         }
         var plainAutomaticChild = simpleParagraphStyle && !seenText && automaticChild;
+        var plainNamedLineChild = simpleParagraphStyle && !seenText && !isDefault && scope == TextStyleScope.Named && parent is not null
+            && indentDeclaration is ParagraphIndentDeclaration.Empty or ParagraphIndentDeclaration.MarginPairWithContextualReset;
         var definition = styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master },
             aliases, document, isDefault, plainAutomaticChild && onlyTopMargin, halfToSingleLineHeight, indentOwnership,
-            plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualReset);
+            plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualReset, plainNamedLineChild);
         if (writerBodyClass) { styles.UseWriterBodyTextName(definition); }
         if (writerStandard) { styles.UseWriterStandardName(definition, writerStandardSingleSpacing); }
     }
@@ -298,7 +300,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
         }
         styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault, false, false,
-            StyleIndentOwnership.Materialized, false);
+            StyleIndentOwnership.Materialized, false, false);
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(

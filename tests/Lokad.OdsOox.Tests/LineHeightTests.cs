@@ -288,6 +288,68 @@ public sealed class LineHeightTests
         AssertInheritedSpacingAsync("fo:line-height=\"150%\"", "auto", "360", true);
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedFixedLineHeightFollowsTheWholeDeclaredChain(bool hasMasterStyles)
+    {
+        const string body = """
+            <text:p text:style-name="Leaf">leaf<text:line-break/>next line</text:p>
+            <text:p text:style-name="Equal">equal</text:p>
+            <text:p text:style-name="Local">local</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+              <text:p text:style-name="Leaf">cell</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        const string automaticStyles = """
+            <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Leaf">
+              <style:paragraph-properties fo:line-height="28pt"/>
+            </style:style>
+            """;
+        const string namedStyles = """
+            <office:styles>
+              <style:style style:name="Root" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="24pt"/>
+              </style:style>
+              <style:style style:name="Middle" style:family="paragraph" style:parent-style-name="Root"/>
+              <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Middle">
+                <style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="7pt" style:contextual-spacing="false"/>
+              </style:style>
+              <style:style style:name="Future" style:family="paragraph" style:parent-style-name="Leaf"/>
+              <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Root">
+                <style:paragraph-properties fo:line-height="24pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string masterStyles = """
+            <office:automatic-styles><style:page-layout style:name="Layout"/></office:automatic-styles>
+            <office:master-styles><style:master-page style:name="Page" style:page-layout-name="Layout"/></office:master-styles>
+            """;
+        using var input = TextDocumentConversionTests.Package(body, automaticStyles, namedStyles + (hasMasterStyles ? masterStyles : ""));
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var styles = Read(zip, "word/styles.xml");
+        var root = FindStyle(styles, "Root");
+        var middle = FindStyle(styles, "Middle");
+        var leaf = FindStyle(styles, "Leaf");
+        var future = FindStyle(styles, "Future");
+        Assert.Equal("480", Line(root));
+        Assert.Equal("480", Line(FindStyle(styles, "Equal")));
+        Assert.Equal("560", Line(FindStyle(styles, "Local")));
+        Assert.Equal("140", (string?)leaf.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after"));
+        Assert.Equal((string?)root.Attribute(W + "styleId"), BasedOn(middle));
+        Assert.Equal((string?)middle.Attribute(W + "styleId"), BasedOn(leaf));
+        Assert.Equal((string?)leaf.Attribute(W + "styleId"), BasedOn(future));
+        foreach (var style in new[] { middle, leaf, future })
+        { Assert.Equal(hasMasterStyles ? null : "480", Line(style)); }
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal(new[] { hasMasterStyles ? null : "480", null, "560", "480" }, paragraphs.Select(Line));
+
+        static string? Line(XElement owner) => (string?)owner.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
+        static string? BasedOn(XElement owner) => (string?)owner.Element(W + "basedOn")?.Attribute(W + "val");
+    }
+
+    [Theory]
     [InlineData("fo:line-height=\"50%\"", "120", true)]
     [InlineData("fo:line-height=\"80%\"", "192", true)]
     [InlineData("fo:line-height=\"100%\"", "240", true)]
