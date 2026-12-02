@@ -87,6 +87,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         string? watermarkSource = null;
         var activeRasterColor = false;
         var deferWatermark = context.AllowsLossy && scope == StyleScope.ContentAutomatic && !isDefault && parent is null;
+        var localTabStyle = scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Paragraph ? name : null;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -116,7 +117,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     }
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
                     var next = ReadProperties(xml, property, document, family.Value, isDefault,
-                        deferWatermark, ref watermarkSource, ref activeRasterColor);
+                        localTabStyle, deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -145,7 +146,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     }
 
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
-        bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
+        string? localTabStyle, bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
     {
         var patch = new StylePatch();
         var automatic = property == "text-properties" ? xml.Reader.GetAttribute("use-window-font-color", Style) : null;
@@ -300,6 +301,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 { patch = patch with { AutomaticDirection = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
                 else if (property == "paragraph-properties" && family is StyleFamily.Paragraph or StyleFamily.Graphic && ns == Style && name == "punctuation-wrap")
                 { patch = patch with { HangingPunctuation = Choice(value, "hanging", "simple") }; }
+                else if (localTabStyle is not null && property == "paragraph-properties"
+                    && ns == OdfPackage.LibreOfficeExtension && name == ShapeTabIntervals.Attribute)
+                {
+                    if (!styles.TabIntervals.Retain(localTabStyle, value, xml)) { UnsupportedProperty(); }
+                }
                 else if (property == "paragraph-properties" && family is StyleFamily.Paragraph or StyleFamily.Graphic
                     && ns == Style && name == "font-independent-line-spacing")
                 {

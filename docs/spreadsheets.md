@@ -1306,8 +1306,11 @@ loss permission. Unsupported direction in cells, notes and print stories is
 diagnosed. Calc can misrender Mongolian text and drop horizontal column direction.
 
 Shapes retain up to 32 editable left, center or right tab stops per paragraph,
-with inheritance and resets. Character alignment, leaders and default intervals
-need loss permission. Editors can differ beyond the explicit stops. Latin,
+with inheritance and resets. A positive physical default interval from a direct
+LibreOffice automatic paragraph style stays editable in the single paragraph
+of a fixed, sheet-anchored text box, including alongside explicit stops.
+Character alignment, leaders and other default-interval settings need loss
+permission. Editors can differ beyond the explicit stops. Latin,
 East Asian and complex-script run languages inherit and accept span overrides.
 Empty insertion keeps one language. Conflicting insertion languages and
 language settings in cells, notes or print stories require loss permission.

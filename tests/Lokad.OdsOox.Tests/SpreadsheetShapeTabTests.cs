@@ -58,6 +58,112 @@ public sealed class SpreadsheetShapeTabTests
             .Select(tab => ((int)tab.Attribute("pos")!, (string?)tab.Attribute("algn"))).ToArray();
     }
 
+    [Fact]
+    public async Task DirectAutomaticDefaultIntervalsStayLocalAndCoexistWithExplicitStops()
+    {
+        using var source = Sheets("", """
+            <table:shapes>
+              <draw:frame svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
+                <draw:text-box><text:p text:style-name="Later">Later</text:p></draw:text-box>
+              </draw:frame>
+              <draw:frame svg:x="1in" svg:y="2in" svg:width="4in" svg:height="1in">
+                <draw:text-box><text:p text:style-name="Mixed">A<text:tab/>B<text:tab/>C</text:p></draw:text-box>
+              </draw:frame>
+            </table:shapes>
+            <table:table-row/>
+            """, contentStyles: """
+            <office:automatic-styles xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0">
+              <style:style style:name="Later" style:family="paragraph">
+                <style:paragraph-properties loext:tab-stop-distance="48pt"/>
+              </style:style>
+              <style:style style:name="Mixed" style:family="paragraph">
+                <style:paragraph-properties loext:tab-stop-distance="60pt"><style:tab-stops>
+                  <style:tab-stop style:position="72pt"/>
+                </style:tab-stops></style:paragraph-properties>
+              </style:style>
+            </office:automatic-styles>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var paragraphs = drawing.Descendants(A + "pPr").ToArray();
+        Assert.Equal([609600, 762000], paragraphs.Select(p => (int)p.Attribute("defTabSz")!));
+        Assert.Empty(drawing.Descendants(A + "defPPr").Attributes("defTabSz"));
+        Assert.Equal(914400, (int?)Assert.Single(paragraphs[1].Descendants(A + "tab")).Attribute("pos"));
+        Assert.Equal(["Later", "A\tB\tC"], drawing.Descendants(A + "t").Select(t => t.Value));
+    }
+
+    [Theory]
+    [InlineData("cell")]
+    [InlineData("note")]
+    [InlineData("multi-paragraph")]
+    public async Task DirectIntervalWarnsWhenANonlocalUseCannotBePreserved(string otherUse)
+    {
+        var multiParagraph = otherUse == "multi-paragraph";
+        var secondParagraph = multiParagraph ? """<text:p text:style-name="Local">Second</text:p>""" : "";
+        var cells = otherUse switch
+        {
+            "cell" => """<table:table-cell office:value-type="string"><text:p text:style-name="Local">Cell</text:p></table:table-cell>""",
+            "note" => """<table:table-cell><office:annotation draw:text-style-name="Local"><text:p>Note</text:p></office:annotation></table:table-cell>""",
+            _ => ""
+        };
+        using var source = Sheets("", $"""
+            <table:shapes><draw:frame svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
+                <draw:text-box><text:p text:style-name="Local">Box</text:p>{secondParagraph}</draw:text-box>
+            </draw:frame></table:shapes>
+            <table:table-row>{cells}</table:table-row>
+            """, contentStyles: """
+            <office:automatic-styles xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0">
+              <style:style style:name="Local" style:family="paragraph">
+                <style:paragraph-properties loext:tab-stop-distance="48pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal(0, budget.Current);
+        source.Position = 0;
+        output.SetLength(0);
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        var warning = Assert.Single(lossy.Diagnostics, entry => entry.Message.Contains("}tab-stop-distance", StringComparison.Ordinal));
+        var error = Assert.Single(strict.Diagnostics);
+        if (otherUse == "cell")
+        {
+            Assert.Equal(2, lossy.Diagnostics.Count);
+            Assert.Contains("}style-name", error.Message);
+            Assert.Equal("A1", error.Cell);
+        }
+        else
+        {
+            Assert.Single(lossy.Diagnostics);
+            Assert.Equal(warning.Message, error.Message);
+        }
+        Assert.Equal("content.xml", warning.Part);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var intervals = drawing.Descendants(A + "pPr").Attributes("defTabSz");
+        if (multiParagraph) { Assert.Empty(intervals); }
+        else { Assert.Equal("609600", Assert.Single(intervals).Value); }
+        Assert.Contains("Box", drawing.Descendants(A + "t").Select(t => t.Value));
+        if (otherUse == "note")
+        {
+            var notes = SpreadsheetCommentTests.Notes(zip);
+            var ns = notes.Root!.Name.Namespace;
+            var note = Assert.Single(notes.Descendants(ns + "comment"));
+            Assert.Equal("A1", (string?)note.Attribute("ref"));
+            Assert.Equal("Note", Assert.Single(note.Descendants(ns + "t")).Value);
+        }
+    }
+
     [Theory]
     [InlineData("""style:type="char" style:char="/" """, "delimiter", "dec")]
     [InlineData("""style:leader-style="dotted" """, "leaders", "l")]
@@ -115,7 +221,7 @@ public sealed class SpreadsheetShapeTabTests
     private static string GraphicTabs(string stops) =>
         "<style:paragraph-properties><style:tab-stops>" + stops + "</style:tab-stops></style:paragraph-properties>";
 
-    private static MemoryStream Sheets(string styles, string table, string graphicDefaults = "") => SpreadsheetStyleTests.Package($"""
+    private static MemoryStream Sheets(string styles, string table, string graphicDefaults = "", string contentStyles = "") => SpreadsheetStyleTests.Package($"""
         <office:styles xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0">
           <style:default-style style:family="graphic">
             <style:graphic-properties draw:fill="none" draw:stroke="none" fo:wrap-option="wrap"/>
@@ -123,7 +229,7 @@ public sealed class SpreadsheetShapeTabTests
           </style:default-style>
           {styles}
         </office:styles>
-        """, "", $"""
+        """, contentStyles, $"""
         <table:table table:name="Tabs" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
             xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0">{table}</table:table>
         """);

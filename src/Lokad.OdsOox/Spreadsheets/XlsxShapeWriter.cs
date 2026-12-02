@@ -77,6 +77,7 @@ internal static class XlsxShapeWriter
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await Start(A, "p").ConfigureAwait(false); await Start(A, "pPr").ConfigureAwait(false);
+                if (paragraph.DefaultTabInterval is { } interval) { await Number("defTabSz", interval).ConfigureAwait(false); }
                 await Attr("algn", Alignment(paragraph.Alignment, paragraph.Direction == OdfWritingMode.RightToLeft)).ConfigureAwait(false);
                 if (paragraph.Direction is { } paragraphMode) { await Attr("rtl", paragraphMode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false); }
                 await Punctuation(paragraph.HangingPunctuation).ConfigureAwait(false);

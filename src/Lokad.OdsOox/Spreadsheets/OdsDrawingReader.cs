@@ -505,6 +505,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             languages = languages?.Overlay(declared.Font.Languages) ?? declared.Font.Languages;
             var kerning = declared.Font.Kerning ?? style.Font.Kerning ?? defaults.Font.Kerning;
             var automaticDirectionReported = false;
+            string? firstParagraphStyle = null;
             var depth = r.Depth;
             if (!r.IsEmptyElement)
             {
@@ -519,6 +520,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                     {
                         scratch.Retain(512);
                         var local = r.GetAttribute("style-name", OdfPackage.Text);
+                        if (paragraphs.Count == 0) { firstParagraphStyle = local; }
                         var paragraph = local is null ? baseParagraph : baseParagraph.Overlay(styles.Layout(StyleFamily.Paragraph, local));
                         xml.CheckAttributes((OdfPackage.Text, "style-name"));
                         var text = new CellTextBuilder(scratch, context, int.MaxValue); text.BeginParagraph();
@@ -569,6 +571,11 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var format = style.Shape;
             if (textBox && (format.GrowHeight == true || format.GrowWidth == true))
             { context.Unsupported("Automatic text-box growth axes have no qualified native mapping; fixed frame geometry and all text are retained."); }
+            if (textBox && !grouped && column == 0 && width is > 0 && height is > 0
+                && format.GrowHeight != true && format.GrowWidth != true
+                && paragraphs.Count == 1 && firstParagraphStyle is { } tabStyle
+                && styles.TabIntervals.Consume(tabStyle) is { } interval)
+            { paragraphs[0] = paragraphs[0] with { DefaultTabInterval = interval }; }
             if (!line && format.Fill is null || format.Stroke is null)
             { context.Unsupported("An unspecified shape paint policy has no qualified default; transparent fill and no stroke are used where absent."); }
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)

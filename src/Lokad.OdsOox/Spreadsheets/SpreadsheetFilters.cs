@@ -20,12 +20,17 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     private long hiddenSpans;
     public bool MayUseContentFontFaces { get; private set; }
 
-    public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames)
+    public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames, ShapeTabIntervals tabIntervals)
     {
         context.Part = "content.xml";
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
-        xml.ObserveElementsUntil(ObserveFontFaceUse);
+        var tabIntervalsDone = false;
+        xml.ObserveElementsUntil(reader =>
+        {
+            if (!tabIntervalsDone) { tabIntervalsDone = tabIntervals.Observe(reader); }
+            return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone;
+        });
         var collections = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
