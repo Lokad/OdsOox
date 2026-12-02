@@ -338,52 +338,47 @@ and editor limits. A prefix in the first column applies to every name in that ro
 | Other `COM.MICROSOFT.` aliases | CEILING, CEILING.MATH, CEILING.PRECISE, CHOOSECOLS, CHOOSEROWS, CONCAT, DROP, EXPAND, FILTER, FLOOR, FLOOR.MATH, FLOOR.PRECISE, HSTACK, IFS, ISO.CEILING, MAXIFS, MINIFS, NETWORKDAYS.INTL, SEQUENCE, SORT, SORTBY, SWITCH, TAKE, TEXTAFTER, TEXTBEFORE, TEXTJOIN, TEXTSPLIT, TOCOL, TOROW, UNIQUE, VSTACK, WORKDAY.INTL, WRAPCOLS, WRAPROWS, XLOOKUP, XMATCH |
 | Calc calendar add-ins (`ORG.OPENOFFICE.`) | DAYSINMONTH, DAYSINYEAR, ISLEAPYEAR, MONTHS, WEEKS, WEEKSINYEAR, YEARS |
 
-Scalar comparisons accept cells, literals, arithmetic and concatenation, plus
-`INDEX` over one worksheet reference with default calendar settings. `IF`, `CHOOSE`,
-`IFERROR` and `IFNA` can select these operands, including blanks. Booleans use 0/1.
-Numeric comparisons honor Calc's near-equality tolerance and distinguish representable
-integers. Text equality defaults to case sensitive. An explicit false flag uses the
-editor's case-insensitive equality. Locale affects ordering. An explicit true flag
-requires loss permission for ordered text or equality outside the scalar profile.
-Errors propagate in evaluation order, with the right cell's error taking precedence
-when both operands select error cells.
+Scalar comparisons accept cells, literals, arithmetic, concatenation and `INDEX` over
+one worksheet reference with the default calendar. `IF`, `CHOOSE`, `IFERROR` and `IFNA`
+can select these operands and blanks. Booleans compare as 0/1. Numeric comparisons use
+Calc's near-equality tolerance and distinguish representable integers. Text equality is
+case sensitive by default. An explicit false flag uses case-insensitive equality. An
+explicit true flag requires loss permission for ordered text or equality outside this
+profile. Locale affects ordering. When both operands select error cells, the right
+cell's error takes precedence. Other errors follow evaluation order.
 
-Single-cell array formulas can share comparisons across logical expressions and
-homogeneous `IF` branches. Mixed-type `IF` conditions can share comparisons of one
-repeated pair. Long logical formulas can share `INDEX` positions across lazy branches
-and supported error handlers.
+Single-cell arrays can share comparisons across logical expressions and homogeneous
+`IF` branches. Mixed-type `IF` conditions can share one repeated pair. Long logical
+formulas can share `INDEX` positions across lazy branches and supported error handlers.
 
-`IF` with only a condition returns a logical. A missing third argument supplies
-logical `FALSE`, and an explicitly empty branch supplies numeric zero. Scalar
-logical and rounding functions can share generated scopes for conditional text
-operands. Composed `AND` and `OR` preserve eager errors and native range handling.
-Mixed-type `IF` can keep a native outer conditional when its condition compares
-one cell with a numeric literal of magnitude at least `1E-280` and one arm uses a
-generated scope. This preserves the selected value's type in Calc.
+`IF` with only a condition returns a logical. An omitted third argument gives `FALSE`.
+An explicitly empty branch gives numeric zero. A mixed-type `IF` can keep its native outer
+conditional and result type in Calc when the condition compares a cell with a numeric
+literal of magnitude at least `1E-280` and one arm uses a generated scope. Scalar logical
+and rounding functions can share scopes for conditional text operands. Composed `AND` and
+`OR` keep eager errors and native range handling.
 
-`COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches and
-use editor coercion. `IFS` allows 127 pairs and treats an omitted condition as
-false. With literal results or supported explicit errors, it coerces text in
-one direct-cell condition, or one or two such conditions followed by a `TRUE()`
-fallback. Empty or unrecognized text yields `#VALUE!`. `SWITCH` allows 126 pairs and
-an optional default. A standalone scalar worksheet `SWITCH` with a direct-cell
-selector and numeric literal keys matches text against the editor's spelling
-of the keys. Physical blanks fall through, logicals match zero or one, and live
-numbers and errors retain their behavior. The mapping matches Calc in en-US
-and cs-CZ and Excel with a decimal point. Decimal spelling follows the
-editor's calculation locale. A composed scalar expression uses the same keys
-for one retained `SWITCH`, including a direct result arm of an unchanged
-three-argument scalar `IF` or a complete operand of scalar `POWER`. Selection
-prefers a direct call, then an `IF` arm, then a `POWER` operand. Rewritten
-or ambiguous sites keep native coercion, as do calls where typed keys would
-exceed the XLSX bounds.
-Other omissions and explicit unreduced ranges
-require loss permission. With two supported
-cell-to-number equalities and a `TRUE()` fallback condition, `IFS` shares
-comparison bindings for numeric, Boolean and text literals and supported
-explicit errors. It checks the second condition only when the first is false.
-Native `CHOOSE` preserves Boolean and text results. `IFNA` needs two scalar
-arguments and uses its fallback only for `#N/A`.
+`COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` keep ordered scalar branches and editor
+coercion. Unmapped omissions and explicit unreduced ranges require loss permission.
+
+`IFS` allows 127 pairs. Omitted conditions are false. With literal or supported error
+results, text coercion covers one direct-cell condition or one or two followed by a
+`TRUE()` fallback. Empty or unrecognized text yields `#VALUE!`. With two supported
+cell-to-number equalities and a `TRUE()` fallback, `IFS` shares comparison bindings for numeric,
+Boolean and text literals and supported errors. It checks the second equality only
+after a false first result.
+
+`SWITCH` allows 126 pairs and a default. With a direct-cell selector and numeric literal
+keys, a standalone scalar worksheet `SWITCH` matches the keys' spelling in the editor's
+calculation locale. Physical blanks fall through, logicals match zero or one, and numbers and
+errors keep their behavior. The mapping matches Calc in en-US and cs-CZ and Excel
+with a decimal point. A composed scalar expression applies the same mapping to one
+retained `SWITCH`, preferring a direct call, then a direct result arm of an unchanged
+three-argument scalar `IF`, then a complete scalar `POWER` operand. Rewritten or
+ambiguous sites and keys exceeding XLSX bounds use native coercion.
+
+Native `CHOOSE` preserves Boolean and text results. `IFNA` needs two scalar arguments
+and uses its fallback only for `#N/A`.
 
 With default calendar settings, direct worksheet `INDEX`, `ABS` and scalar arithmetic
 support live selectors over a single worksheet reference. Scalar uses intersect the
