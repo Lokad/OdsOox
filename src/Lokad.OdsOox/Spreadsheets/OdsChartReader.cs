@@ -441,11 +441,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 var noOutline = paint.Stroke == new StrokeStyle("none", null, null, null);
                 var opaqueSolidFill = paint.Fill is { Kind: "solid", Color: not null, Opacity: null };
+                var noFill = paint.Fill == new FillStyle("none", null, null);
                 var solidOutline = paint.Stroke is { Kind: "solid", Color: not null, Width: not null, Opacity: null };
                 definition.IsOutlineOnly = noOutline && paint.Fill == default;
                 definition.IsSolidWallFillOnly = paint.Stroke == default && opaqueSolidFill;
-                definition.IsLegendPaintOnly = noOutline && opaqueSolidFill
-                    || solidOutline && paint.Fill == new FillStyle("none", null, null);
+                definition.IsLegendPaintOnly = noOutline && opaqueSolidFill || solidOutline && (noFill || opaqueSolidFill);
             }
             if (!styles.TryAdd(name, definition))
             { context.Invalid("An automatic chart style name is duplicated."); }

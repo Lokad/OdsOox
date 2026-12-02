@@ -405,6 +405,54 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("50%")]
+    public async Task LegendKeepsPairedOpaqueFillAndOutlineUnderItsOwnShape(string? opacity)
+    {
+        using var source = await WithLegendOutlineAsync((_, paint) =>
+        {
+            paint.SetAttributeValue(Draw + "fill", "solid");
+            paint.SetAttributeValue(Draw + "fill-color", "#efc14a");
+            paint.SetAttributeValue(Draw + "opacity", opacity);
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        if (opacity is null)
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None);
+            Assert.Empty(diagnostics.Diagnostics);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Contains("style-name", Assert.Single(diagnostics.Diagnostics).Message);
+            diagnostics.Diagnostics.Clear();
+            output.SetLength(0);
+            source.Position = 0;
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+            Assert.Contains(diagnostics.Diagnostics, row => row.Message == "Unbound automatic chart styles are omitted.");
+        }
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var legend = Assert.Single(chart.Descendants(C + "legend"));
+        var shape = legend.Element(C + "spPr");
+        if (opacity is null)
+        {
+            Assert.Equal("EFC14A", (string?)shape?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+            var line = shape?.Element(A + "ln");
+            Assert.Equal("6C21AA", (string?)line?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+            Assert.Equal("19080", (string?)line?.Attribute("w"));
+        }
+        else { Assert.Null(shape); }
+        Assert.Null(chart.Root?.Element(C + "spPr"));
+    }
+
+    [Theory]
     [InlineData("0pt", null)]
     [InlineData("10%", null)]
     [InlineData("0.053cm", "#d9d9d9")]

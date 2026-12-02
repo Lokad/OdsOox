@@ -1458,8 +1458,8 @@ multi-ring offsets on the outer ring.
   to native layout. The inner `chart:coordinate-region` overrides the outer `chart:plot-area`.
   Four legend positions and drawing anchors survive.
   Bottom and right legends on worksheet-linked standard line charts keep an opaque solid RGB
-  background with no outline, or a solid RGB outline of positive absolute width with no fill.
-  The legend style must contain only the selected paint.
+  background, a solid RGB outline of positive absolute width, or both. The legend style contains
+  only that paint and sets any absent fill or outline to `none`.
 
 #### Labels, trendlines and error bars
 
