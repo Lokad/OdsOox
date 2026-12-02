@@ -308,6 +308,87 @@ public sealed class TemporalValidationTests
         });
     }
 
+    [Theory]
+    [InlineData("between", "true", false)]
+    [InlineData("not-between", "false", true)]
+    public async Task EarlierSameColumnDateBoundsTrackTheUnroundedSerials(string operation, string allow, bool reversed)
+    {
+        var interval = Rule("Interval", "date", $"-is-{operation}([.D2],[.D3])", allow, "Entry.D6");
+        var firstDate = reversed ? "2024-01-03T06:00:00" : "2024-01-01T18:00:00";
+        var secondDate = reversed ? "2024-01-01T18:00:00" : "2024-01-03T06:00:00";
+        string BoundsRow(string date) => "<table:table-row><table:table-cell table:number-columns-repeated=\"3\"/>"
+            + $"<table:table-cell office:value-type=\"date\" office:date-value=\"{date}\"/></table:table-row>";
+        var rows = "<table:table-row/>" + BoundsRow(firstDate) + BoundsRow(secondDate)
+            + "<table:table-row table:number-rows-repeated=\"2\"/>" + BoundCell("Interval", true) + BoundCell("Interval", true);
+        using var input = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{interval}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var sheet = SpreadsheetPrintTests.Sheet(zip);
+            var rule = Assert.Single(sheet.Descendants(ns + "dataValidation"));
+            Assert.Equal("date", (string?)rule.Attribute("type"));
+            Assert.Equal("D6:E7", (string?)rule.Attribute("sqref"));
+            Assert.Equal(reversed ? "notBetween" : "between", (string?)rule.Attribute("operator"));
+            Assert.Equal(reversed ? "0" : "1", (string?)rule.Attribute("allowBlank"));
+            Assert.Equal(reversed ? new[] { "45294.25", "45292.75" } : new[] { "45292.75", "45294.25" },
+                sheet.Descendants(ns + "v").Select(v => v.Value));
+            const string x = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+            const string l = "INDIRECT(_OdsOox.T00001,0)";
+            const string u = "INDIRECT(_OdsOox.T00002,0)";
+            var text = reversed ? x : $"--({x}=0)";
+            var condition = $"IF(ISTEXT({l})+ISTEXT({u}),{text},";
+            var operands = $"(IFERROR(0+{l},0),IFERROR(0+{u},0)))";
+            Assert.Equal($"IF(ISBLANK({x}),{(reversed ? "NA()" : "0")},{condition}MIN{operands})", rule.Element(ns + "formula1")?.Value);
+            var upper = condition + "MAX" + operands;
+            Assert.Equal(reversed ? upper : $"IF(ISBLANK({x}),0,{upper})", rule.Element(ns + "formula2")?.Value);
+            var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
+            Assert.Equal(["R[-4]C[0]", "R[-3]C[0]"], helpers.Select(v => v.Value));
+        });
+    }
+
+    [Theory]
+    [InlineData("1899-12-30", ".A2", ".G10", false)]
+    [InlineData("1904-01-01", ".D2", ".D3", true)]
+    public async Task OutsideTheQualifiedDateIntervalProfileKeepsTheOriginalReferences(string epoch, string lower,
+        string upper, bool warns)
+    {
+        var settings = $"<table:calculation-settings><table:null-date table:date-value=\"{epoch}\"/></table:calculation-settings>";
+        var interval = Rule("Interval", "date", $"-is-between([{lower}],[{upper}])", "true", "Entry.D6");
+        var rows = "<table:table-row table:number-rows-repeated=\"5\"/>" + BoundCell("Interval", true) + BoundCell("Interval", true);
+        using var input = SpreadsheetStyleTests.Package("", "", settings + $"<table:content-validations>{interval}</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows));
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(warns, sink.Diagnostics.Any(d => d.Message.Contains("calculation epoch", StringComparison.Ordinal)));
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        Assert.StartsWith("IF(ISBLANK(D6),", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "formula1")).Value);
+        Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+    }
+
+    [Theory]
+    [InlineData(UnsupportedContentHandling.Strict)]
+    [InlineData(UnsupportedContentHandling.AllowLossy)]
+    public async Task EarlierCalendarValueStillRequiresDateSystemAwareValidation(UnsupportedContentHandling policy)
+    {
+        var interval = Rule("Interval", "date", "-is-between([.D2],[.D3])", "true", "Entry.D6");
+        const string early = "<table:table-row><table:table-cell table:number-columns-repeated=\"3\"/>"
+            + "<table:table-cell office:value-type=\"date\" office:date-value=\"1900-02-28\"/></table:table-row>";
+        var rows = "<table:table-row/>" + early + "<table:table-row table:number-rows-repeated=\"3\"/>"
+            + BoundCell("Interval", true) + BoundCell("Interval", true);
+        using var input = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{interval}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("date-system-aware", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+    }
+
     private static string Rule(string name, string kind, string condition, string allow, string basis)
         => SpreadsheetValidationTests.Rule($"of:cell-content-is-{kind}() and cell-content{(condition.StartsWith('-') ? "" : "()")}{condition}",
             $"table:base-cell-address=\"{basis}\" table:allow-empty-cell=\"{allow}\"", "")

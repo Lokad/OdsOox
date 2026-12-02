@@ -47,7 +47,7 @@ internal sealed partial class SpreadsheetValidations
         return formula;
     }
 
-    private static bool IsGroupedTimeTracker(ValidationOperand first, ValidationOperand second, string operation, bool allowEmpty)
+    private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string type, string operation, bool allowEmpty)
     {
         if (first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: < 0 } lower }
             || second is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } upper }) { return false; }
@@ -55,13 +55,14 @@ internal sealed partial class SpreadsheetValidations
         {
             return lower.Row < upper.Row && upper.Row < 0 && (operation == "between" ? allowEmpty : !allowEmpty);
         }
-        return lower.Column < 0 && upper is { Row: > 0, Column: > 0 } && (operation == "between" || allowEmpty);
+        return type == "time" && lower.Column < 0 && upper is { Row: > 0, Column: > 0 } && (operation == "between" || allowEmpty);
     }
 
-    public (string Lower, string Upper)? GroupedTimeBounds(ValidationCondition condition, ValidationRange binding,
+    public (string Lower, string Upper)? GroupedTemporalBounds(ValidationCondition condition, ValidationRange binding,
         string sheet, string blankBound)
     {
-        if (condition is not { GroupedTimeOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
+        if (condition is not { GroupedTemporalOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
+            || condition.Type == "date" && !formulas.DateCalendarSupported
             || binding.FirstRow == binding.LastRow || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1

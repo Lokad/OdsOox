@@ -25,6 +25,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public string? ValidationSelfReference(string basis) => compiler.ValidationSelfReference(basis);
     public string BindProjectedListSelector(string template, Func<int, string> resolve) => compiler.BindProjectedListSelector(template, resolve);
     public bool HasCells { get; private set; }
+    public bool DateCalendarSupported => compiler.DateCalendarSupported;
     public bool NeedsUnicodeTextPositions => compiler.NeedsUnicodeTextPositions;
     public bool UsesNumberCodePoints { get; private set; }
     public WorksheetFormulaFeatures WorksheetFeatures { get; private set; }

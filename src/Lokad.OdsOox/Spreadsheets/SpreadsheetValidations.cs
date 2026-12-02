@@ -13,7 +13,7 @@ internal sealed record ReferencedValidationOperand(ValidationSource Source) : Va
 }
 internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second)
 {
-    public OpenFormula.LocalValidationBase? GroupedTimeOrigin { get; init; }
+    public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList);
@@ -169,10 +169,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
         var lower = Operand(first); if (lower is null) { return null; }
         var upper = Operand(second); if (upper is null) { return null; }
-        var groupedOrigin = type == "time" && IsGroupedTimeTracker(lower, upper, op, allowEmpty)
+        var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
+        var groupedOrigin = trackTemporal && IsGroupedTemporalTracker(lower, upper, type, op, allowEmpty)
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
-        return new(type, op, lower, upper) { GroupedTimeOrigin = groupedOrigin };
+        return new(type, op, lower, upper) { GroupedTemporalOrigin = groupedOrigin };
 
         ValidationOperand? Operand(ReadOnlySpan<char> value)
         {
