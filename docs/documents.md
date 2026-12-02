@@ -1,13 +1,12 @@
 # Text-document conversion: ODT → DOCX
 
-Use `TextDocumentConverter.ConvertAsync` with ODT input and DOCX output.
 See the [usage example](../README.md#use-the-library) and
-[stream, failure and ownership contract](memory.md).
+[stream and memory contract](memory.md) for `TextDocumentConverter.ConvertAsync`.
 
-The profile accepts ODF 1.2, 1.3 and 1.4 ZIP32 packages with matching
-mimetype and manifest identities, safe XML, and validated paths and CRCs.
-Encryption and ZIP64 fail. Empty script and event registries are accepted.
-Script code, event bindings and unknown registry content require loss permission.
+ODT input uses ODF 1.2–1.4 ZIP32 with matching mimetype and manifest identities.
+The reader checks XML, paths and CRCs. Encryption and ZIP64 fail. Empty script and event
+registries are accepted. Script code, event bindings and unknown registry content require loss
+permission and are omitted.
 
 ## Document settings
 

@@ -1,26 +1,22 @@
 # Spreadsheet conversion: ODS → XLSX
 
-Call `SpreadsheetConverter.ConvertAsync` with `SpreadsheetConversionOptions`, a host memory
-budget, diagnostic sink and cancellation token. See [README](../README.md#use-the-library)
-for usage and the shared [stream, failure and ownership contract](memory.md).
+See the [usage example](../README.md#use-the-library) and
+[stream and memory contract](memory.md) for `SpreadsheetConverter.ConvertAsync`.
 
 ## Packages and values
 
-Inputs declare ODF 1.2/1.3/1.4 and use single-disk ZIP32, UTF-8 part names and stored/deflate
-compression. The first entry is the uncompressed ODS mimetype without a local extra field;
-it agrees with the manifest. The reader validates identities, paths, local/central headers,
-manifest references and consumed-part CRCs. DTDs/external XML resolution are disabled.
-Encryption and ZIP64 fail. Output is ZIP32 with at most 65,534 parts and sizes/offsets below
-the ZIP64 sentinel. These are format bounds, not processing quotas.
+ODS input uses ODF 1.2–1.4, single-disk ZIP32, UTF-8 part names and stored or deflate compression.
+The first entry is the stored mimetype with no local extra field and agrees with the manifest.
+The reader checks package identities, paths, headers, manifest references and consumed-part CRCs.
+Encryption, ZIP64, DTDs and external XML entities are unsupported. Empty script and event
+registries are accepted. Script code, event bindings and unknown registry content require loss
+permission and are omitted.
 
-Empty document script/event registries are accepted. Script code, event bindings and unknown
-registry content require diagnosed omission; no scripts are executed.
-
-The converter is not a complete source-schema validator. Omitted column declarations are
-accepted for compatibility; `tests/fixtures/SOURCE-SCHEMA.md` in the source checkout distinguishes
-these inputs from schema-valid variants. Output uses transitional SpreadsheetML/OPC,
-deterministic ordering/timestamps and inline strings. Worksheet names are preserved;
-unrepresentable names and case-insensitive duplicates fail rather than being renamed.
+Schema validation is separate. Omitted column declarations are accepted for compatibility. See
+`tests/fixtures/SOURCE-SCHEMA.md` in the source checkout for schema-valid and compatibility inputs.
+Output uses Transitional SpreadsheetML/OPC, inline strings and deterministic order and timestamps.
+ZIP32 output is limited to 65,534 parts and sizes and offsets below the ZIP64 sentinel. Worksheet
+names survive. Unrepresentable names and case-insensitive duplicates fail.
 
 | Source | Mapping |
 | --- | --- |
@@ -37,26 +33,21 @@ unrepresentable names and case-insensitive duplicates fail rather than being ren
 | Hidden rows/columns | Preserved, including blank hidden rows and compact column ranges |
 
 Limits are 1,048,576 rows, 16,384 columns and 32,767 UTF-16 code units per cell/note text.
-Repeat arithmetic is checked before loops. Unknown scalar types and unmapped temporal domains
-fail under both policies.
+The converter checks repeat arithmetic before expansion. Unknown scalar types and unmapped temporal
+domains fail under both policies.
 
-ODF 1.4 `office:value-type="error"` requires a nonempty `office:string-value` in this profile.
-Constants and formula caches map `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!` and
-`#VALUE!` to native errors. Identical ordinary strings stay text. For native ODF errors,
-unknown codes, display-only errors and the prose-only `office:error` attribute fail under both
-policies. ODF 1.4's schema and prose disagree on the payload attribute. Earlier content
-versions cannot use the native error type.
-Error display captions or rich formatting that cannot survive need diagnosed loss permission.
+The native error type is available in ODF 1.4. Use `office:value-type="error"` with a nonempty
+`office:string-value`, as specified by the schema. The prose-only `office:error` attribute,
+unknown codes and display-only errors fail under both policies. Constants and caches accept
+`#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!` and `#VALUE!`. The same tokens in ordinary
+strings stay text. Unsupported captions or rich error formatting require loss permission.
 
-Paragraph raw tabs/CR/LF become spaces; raw space runs collapse across spans and lose leading/
-trailing spaces. Explicit `text:s`, tabs and breaks retain significance; NBSP remains unchanged.
-For LibreOffice literal string cells without `office:string-value`, lossy
-conversion can retain bare space-only paragraphs in multiline cells or one
-trailing ASCII space in plain single-paragraph text. It warns at the cell.
-Strict conversion reports the ambiguity as unsupported.
-Scalar `office:string-value` preserves its literal value, including CR/LF. Paragraph boundaries,
-hard breaks and scalar LF enable native wrapping. An authored no-wrap conflict needs loss
-permission; lossy mode enables wrapping with a warning. Fixed row sizes remain fixed and can clip.
+Paragraph tabs, CR and LF in raw text become spaces. Spaces collapse across spans and trim at the
+ends. Explicit `text:s`, tabs, breaks and NBSP survive. Without `office:string-value`, lossy mode can
+retain space-only paragraphs in multiline literal strings or one trailing ASCII space in plain
+single-paragraph strings, with a warning. Strict mode rejects the ambiguity. Scalar
+`office:string-value` retains literal whitespace. Paragraph boundaries, hard breaks and scalar LF
+enable wrapping. Lossy mode overrides conflicting no-wrap with a warning. Fixed row heights can clip.
 
 ### Calendar and number formats
 
