@@ -914,7 +914,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         if (minimum is not null)
         {
             if (extra is not null) { context.Unsupported("Concurrent minimum height and extra line spacing have no qualified precedence; minimum height is retained."); }
-            return Physical(minimum.AsSpan().Trim(" \t\r\n"), WordLineSpacingRule.AtLeast);
+            var spacing = Physical(minimum.AsSpan().Trim(" \t\r\n"), WordLineSpacingRule.AtLeast);
+            return spacing is { } floor ? floor with { HasCompetingLeading = extra is not null } : null;
         }
         if (extra is not null)
         {

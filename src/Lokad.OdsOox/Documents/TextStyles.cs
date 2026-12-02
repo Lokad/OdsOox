@@ -148,6 +148,7 @@ internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule R
 {
     // Writer rounds a proportional source line height to a whole percent for trailing spacing.
     public int RoundedPercent { get; init; }
+    public bool HasCompetingLeading { get; init; }
 }
 internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
 internal readonly record struct WordTabStop(int Position, string Alignment, string Leader, string? Delimiter);
@@ -531,7 +532,7 @@ internal sealed class TextStyles : IDisposable
             try { borders.Validate(context); }
             finally { context.Part = part; }
         }
-        var useNamedFixedLine = hasMasterStyles && SupportsNamedFixedLine(Default);
+        var useNamedFixedLine = hasMasterStyles && SupportsNamedLineGeometry(Default);
         foreach (var value in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value);
@@ -818,13 +819,13 @@ internal sealed class TextStyles : IDisposable
             item.HasNamedFixedLineChain = hasNamedFixedLineChain =
                 (item.AuthorsInheritableLineHeight && patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact }
                     || item.PlainNamedLineChild && hasNamedFixedLineChain)
-                && SupportsNamedFixedLine(result);
+                && SupportsNamedLineGeometry(result);
             item.Resolved = result;
         }
         return result;
     }
 
-    private static bool SupportsNamedFixedLine(WordStyleFormat format) => format is
+    public static bool SupportsNamedLineGeometry(WordStyleFormat format) => format is
     {
         ControlsLayout: false, ListStyle: null, DefaultOutline: null,
         Paragraph: { Borders: null, Tabs: null, ContextualSpacing: not true, SnapToGrid: not true,

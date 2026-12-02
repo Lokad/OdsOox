@@ -38,8 +38,49 @@ public sealed class LineHeightTests
     public async Task MinimumHeightUsesPhysicalUnitsInsteadOfProportionalOrExactSpacing(string value, string units)
     {
         using var input = Package("style:line-height-at-least=\"" + value + "\""); var output = await TextDocumentConversionTests.ConvertBytes(input);
-        await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output)); var spacing = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "spacing"));
-        Assert.Equal("atLeast", (string?)spacing.Attribute(W + "lineRule")); Assert.Equal(units, (string?)spacing.Attribute(W + "line"));
+        await Inspect(output, _ => { }); AssertNamedLineSpacing(output, "atLeast", units, true);
+    }
+
+    [Fact]
+    public async Task MinimumHeightKeepsLocalAndIndirectFloorOwnership()
+    {
+        using var input = TextDocumentConversionTests.Package(
+            """
+            <text:p text:style-name="Floor">named</text:p>
+            <text:p text:style-name="EqualLocal">equal local</text:p>
+            <text:p text:style-name="HigherLocal">higher local</text:p>
+            <text:p text:style-name="Child">indirect</text:p>
+            """,
+            """
+            <style:style style:name="EqualLocal" style:family="paragraph" style:parent-style-name="Floor">
+              <style:paragraph-properties style:line-height-at-least="24pt"/>
+            </style:style>
+            <style:style style:name="HigherLocal" style:family="paragraph" style:parent-style-name="Floor">
+              <style:paragraph-properties style:line-height-at-least="30pt"/>
+            </style:style>
+            """,
+            """
+            <office:styles>
+              <style:style style:name="Floor" style:family="paragraph">
+                <style:paragraph-properties style:line-height-at-least="24pt"/>
+              </style:style>
+              <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Floor"/>
+            </office:styles>
+            """);
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        var styles = Read(zip, "word/styles.xml");
+        var named = FindStyle(styles, "Floor");
+        Assert.Equal((string?)named.Attribute(W + "styleId"),
+            (string?)paragraphs[0].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        var namedFloor = Assert.Single(named.Descendants(W + "spacing"));
+        Assert.Equal("480", (string?)namedFloor.Attribute(W + "line"));
+        Assert.Equal("atLeast", (string?)namedFloor.Attribute(W + "lineRule"));
+        var local = paragraphs.Select(p => p.Element(W + "pPr")?.Element(W + "spacing")).ToArray();
+        Assert.Equal([null, "480", "600", "480"], local.Select(s => (string?)s?.Attribute(W + "line")));
+        Assert.Equal([null, "atLeast", "atLeast", "atLeast"], local.Select(s => (string?)s?.Attribute(W + "lineRule")));
     }
 
     [Fact]
@@ -210,7 +251,13 @@ public sealed class LineHeightTests
     public async Task ActiveMainPartMutationsCannotBeHiddenByCanonicalParagraphs()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); using var output = Copy(fixture.Output); NativeDocumentMutation.Redirect(output, "document.xml", "active-document.xml", "officeDocument");
-        Change(output, "word/active-document.xml", xml => xml.Descendants(W + "p").ElementAt(3).Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + "lineRule", "exact"));
+        Change(output, "word/active-document.xml", xml =>
+        {
+            var properties = Assert.Single(xml.Descendants(W + "p").ElementAt(3).Elements(W + "pPr"));
+            var style = Assert.Single(properties.Elements(W + "pStyle"));
+            Assert.Empty(properties.Elements(W + "spacing"));
+            style.AddAfterSelf(new XElement(W + "spacing", new XAttribute(W + "lineRule", "exact")));
+        });
         await Inspect(output.ToArray(), path => Assert.Contains("Paragraph line spacing differs.", ContentExpectations.CheckNative(path, Expectations, "line-height")));
     }
 

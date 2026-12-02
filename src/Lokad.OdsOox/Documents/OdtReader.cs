@@ -808,7 +808,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine
                     && (ordinaryBody || definition.AuthorsPairedMarginsWithContextualReset)
                 || ordinaryBody && namedLine is { Value: 240, Rule: WordLineSpacingRule.Auto }
-                    && styles.InheritsWriterStandardSingleSpacing(definition) && nativeBase.LineSpacing == namedLine);
+                    && styles.InheritsWriterStandardSingleSpacing(definition) && nativeBase.LineSpacing == namedLine
+                || ordinaryBody && namedLine is { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false }
+                    && definition is { Key.Scope: TextStyleScope.Named } && definition.Patch.Paragraph.LineSpacing == namedLine
+                    && markFont is null && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
+                    && TextStyles.SupportsNamedLineGeometry(format));
         var usesStyleIndents = definition is { UseStyleIndents: true }
             && (ordinaryBody || ordinaryCell
                 && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins))
