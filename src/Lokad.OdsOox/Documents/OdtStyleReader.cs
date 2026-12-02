@@ -119,8 +119,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
         var next = isDefault ? null : xml.Reader.GetAttribute("next-style-name", Style);
-        var canInheritNamedLine = !isDefault && scope == TextStyleScope.ContentAutomatic && family == "paragraph"
-            && parent is not null && next is null;
+        var simpleParagraphStyle = !isDefault && family == "paragraph" && next is null;
         if (next is not null && (family != "paragraph" || scope != TextStyleScope.Named))
         { context.Unsupported("Next paragraph styles on this style family or automatic style require loss permission."); next = null; }
         var display = xml.Reader.GetAttribute("display-name", Style);
@@ -148,7 +147,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         ];
         var mappedAttributes = isDefault ? xml.CheckAttributes((Style, "family"))
             : xml.CheckAttributes(builtInClass ? namedAttributes : namedAttributes[..^1]);
-        canInheritNamedLine &= mappedAttributes && list is null && outline is null && master is null;
+        simpleParagraphStyle &= mappedAttributes && list is null && outline is null && master is null;
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
         var textHyphenation = new WordHyphenation();
@@ -158,6 +157,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var seenParagraph = false;
         var onlyTopMargin = false;
         var halfToSingleLineHeight = false;
+        var indentDeclaration = ParagraphIndentDeclaration.None;
         if (!xml.Reader.IsEmptyElement)
         {
             while (await xml.ReadAsync().ConfigureAwait(false))
@@ -175,12 +175,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenParagraph) { context.Invalid("Paragraph properties are duplicated."); }
                     seenParagraph = true;
-                    (paragraph, onlyTopMargin, halfToSingleLineHeight) = await ReadParagraphAsync(xml,
+                    (paragraph, onlyTopMargin, halfToSingleLineHeight, indentDeclaration) = await ReadParagraphAsync(xml,
                         isDefault ? ParagraphPropertyScope.DefaultParagraph : ParagraphPropertyScope.ParagraphStyle).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    canInheritNamedLine = false;
+                    simpleParagraphStyle = false;
                     xml.Unsupported("This document style property group has no preservation mapping.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
@@ -188,9 +188,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
         }
         paragraph = paragraph with { Hyphenation = paragraph.Hyphenation.Overlay(textHyphenation) };
+        simpleParagraphStyle &= !seenText;
+        var automaticChild = scope == TextStyleScope.ContentAutomatic && parent is not null;
+        var ownsStyleIndents = simpleParagraphStyle && (indentDeclaration == ParagraphIndentDeclaration.Root
+            && scope == TextStyleScope.Named && parent is null
+            || indentDeclaration == ParagraphIndentDeclaration.Local && automaticChild);
         styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master },
-            aliases, document, isDefault, canInheritNamedLine && onlyTopMargin && !seenText, halfToSingleLineHeight);
+            aliases, document, isDefault, simpleParagraphStyle && automaticChild && onlyTopMargin, halfToSingleLineHeight, ownsStyleIndents);
     }
 
     private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
@@ -233,7 +238,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a ruby style."); }
             }
         }
-        styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault, false, false);
+        styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault, false, false, false);
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(
@@ -482,15 +487,25 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return new(rgb);
     }
 
-    public async Task<(WordParagraphFormat Format, bool OnlyTopMargin, bool HalfToSingleLineHeight)> ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
+    internal enum ParagraphIndentDeclaration { None, Root, Local }
+
+    [Flags]
+    private enum IndentAttributes { Left = 1, Right = 2, FirstLine = 4, Top = 8, EndAlign = 16, Other = 32 }
+
+    public async Task<(WordParagraphFormat Format, bool OnlyTopMargin, bool HalfToSingleLineHeight, ParagraphIndentDeclaration Indents)>
+        ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
     {
-        var format = ReadParagraph(xml, scope, out var onlyTopMargin, out var halfToSingleLineHeight);
-        if (xml.Reader.IsEmptyElement) { return (format, onlyTopMargin, halfToSingleLineHeight); }
+        var format = ReadParagraph(xml, scope, out var onlyTopMargin, out var halfToSingleLineHeight, out var indents);
+        if (xml.Reader.IsEmptyElement) { return (format, onlyTopMargin, halfToSingleLineHeight, indents); }
         var depth = xml.Reader.Depth; var seen = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-            if (xml.Reader.NodeType == XmlNodeType.Element) { onlyTopMargin = false; }
+            if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                onlyTopMargin = false;
+                indents = ParagraphIndentDeclaration.None;
+            }
             if (xml.Is(Style, "tab-stops"))
             {
                 if (seen) { context.Invalid("A paragraph tab-stop set is duplicated."); }
@@ -500,11 +515,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             { xml.Unsupported("This paragraph property child has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in paragraph properties."); }
         }
-        return (format, onlyTopMargin, halfToSingleLineHeight);
+        return (format, onlyTopMargin, halfToSingleLineHeight, indents);
     }
 
     private WordParagraphFormat ReadParagraph(XmlPart xml, ParagraphPropertyScope scope, out bool onlyTopMargin,
-        out bool halfToSingleLineHeight)
+        out bool halfToSingleLineHeight, out ParagraphIndentDeclaration indents)
     {
         tabs.ReadDefaults(xml, scope, this);
         var format = new WordParagraphFormat { LineSpacing = ReadLineSpacing(xml.Reader, out halfToSingleLineHeight) };
@@ -514,7 +529,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         OdfShadow? shadow = null;
         var before = false; var after = false;
         onlyTopMargin = false;
+        indents = ParagraphIndentDeclaration.None;
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }
+        IndentAttributes indentAttributes = 0;
         onlyTopMargin = true;
         do
         {
@@ -524,6 +541,18 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             // A diagnosed line-spacing declaration can disappear from the mapped format.
             onlyTopMargin = onlyTopMargin && reader.NamespaceURI == Fo && name == "margin-top";
+            if (scope == ParagraphPropertyScope.ParagraphStyle)
+            {
+                indentAttributes |= reader.NamespaceURI == Fo ? name switch
+                {
+                    "margin-left" => IndentAttributes.Left,
+                    "margin-right" => IndentAttributes.Right,
+                    "text-indent" => IndentAttributes.FirstLine,
+                    "margin-top" => IndentAttributes.Top,
+                    "text-align" when value == "end" => IndentAttributes.EndAlign,
+                    _ => IndentAttributes.Other
+                } : IndentAttributes.Other;
+            }
             if (reader.NamespaceURI == Style && name == "tab-stop-distance"
                 || reader.NamespaceURI == OdfPackage.Text && name == "relative-tab-stop-position") { continue; }
             // Writer's default graphic style uses zero for the ordinary document interval.
@@ -690,6 +719,17 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         onlyTopMargin &= format.Before is not null;
+        indents = indentAttributes switch
+        {
+            IndentAttributes.Left | IndentAttributes.Right | IndentAttributes.FirstLine
+                when format is { Left: >= 0, Right: >= 0, FirstLine: > 0 } => ParagraphIndentDeclaration.Root,
+            IndentAttributes.Left when format.Left is >= 0 => ParagraphIndentDeclaration.Local,
+            IndentAttributes.Right when format.Right is >= 0 => ParagraphIndentDeclaration.Local,
+            IndentAttributes.FirstLine when format.FirstLine is <= 0 => ParagraphIndentDeclaration.Local,
+            IndentAttributes.Top when onlyTopMargin => ParagraphIndentDeclaration.Local,
+            IndentAttributes.EndAlign => ParagraphIndentDeclaration.Local,
+            _ => ParagraphIndentDeclaration.None
+        };
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
         if (all == default && top == default && left == default && bottom == default && right == default && join is null && shadow is null) { return format; }
         return format with

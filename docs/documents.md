@@ -333,6 +333,9 @@ Horizontal LTR and RTL inherit and reset. `page` selects LTR. Logical alignment 
 Physical alignment keeps its edge. Vertical or sideways writing, automatic direction and RTL
 layout objects need loss permission.
 
+Eligible ordinary body paragraphs follow the named style's horizontal indents and first-line
+offset. Qualified automatic children keep their explicit indent overrides in their own style.
+
 Widow and orphan counts inherit separately. A pair of twos enables native widow control.
 Counts at zero or one disable it. Other pairs keep the inherited flag with loss permission.
 

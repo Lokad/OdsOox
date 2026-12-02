@@ -785,16 +785,19 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
-        // Duplicating the named style's line height can block a later style edit.
-        var inheritsNamedLine = format.Paragraph.LineSpacing is { } namedLine
-            && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
-                || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine)
-            && !contextual && inherited == WordStyleFormat.Empty
+        var ordinaryBody = !contextual && inherited == WordStyleFormat.Empty
             && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
             && list is null && noteBody is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
             && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;
+        // A direct copy of the named style's geometry can block later style edits.
+        var inheritsNamedLine = ordinaryBody && format.Paragraph.LineSpacing is { } namedLine
+            && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
+                || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine);
+        var usesStyleIndents = ordinaryBody && definition is { UseStyleIndents: true }
+            && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
+                == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak, inheritsNamedLine,
+            markFont, pageBreak, inheritsNamedLine, usesStyleIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"));
         if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
@@ -1414,7 +1417,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private readonly record struct ParagraphContinuation(XmlSourcePosition Position, WordStyleFormat Format, string? Style, WordListParagraph? List,
         WordParagraphFormat NativeBase, (int? Before, int? After) Margins, int? FirstLineCharacters, bool RelativeTabs, WordParagraphMark? MarkFont, bool PageBreak,
-        bool InheritsNamedLine, Func<XmlWriter, Task>? Ending, bool Heading)
+        bool InheritsNamedLine, bool UseStyleIndents, Func<XmlWriter, Task>? Ending, bool Heading)
     {
         public WordParagraphNumberingHistory? NumberingHistory { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
@@ -1423,6 +1426,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
             var paragraph = InheritsNamedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
+            if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, paragraph, List, NativeBase, RelativeTabs, MarkFont,
                 first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, FirstLineCharacters, NumberingHistory, context).ConfigureAwait(false);
             if (columnBreak)
