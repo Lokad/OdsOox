@@ -47,13 +47,13 @@ internal sealed partial class SpreadsheetValidations
         return formula;
     }
 
-    private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string type, string operation, bool allowEmpty)
+    private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string operation, bool allowEmpty)
     {
         if (first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } lower }
             || second is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } upper }) { return false; }
         if (lower.Row == 0)
         {
-            return type == "date" && operation == "between" && allowEmpty
+            return operation == "between" && allowEmpty
                 && lower.Column < 0 && upper is { Row: 0, Column: > 0 };
         }
         if (lower.Row > 0) { return false; }

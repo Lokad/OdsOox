@@ -1558,8 +1558,8 @@ group on the authored worksheet. Both bounds must be fully relative.
   supports either blank policy and `notBetween` requires blanks allowed.
 - For multi-row ranges with both bounds above the group in the caller's column,
   `between` requires blanks allowed and `notBetween` requires blanks disallowed.
-- A single row spanning multiple columns supports DATE `between` with blanks
-  allowed when the bounds are on that row and straddle the caller's column.
+- A single row spanning multiple columns supports TIME and DATE `between` with
+  blanks allowed when both bounds are on that row and straddle the caller's column.
 
 Blank or failing bounds contribute zero. Text bounds reject numeric entries.
 DATE comparisons retain fractional days. Excel can reject error-valued entries
