@@ -47,6 +47,17 @@ internal sealed partial class SpreadsheetValidations
         return formula;
     }
 
+    private static bool IsGroupedTimeTracker(ValidationOperand first, ValidationOperand second, string operation, bool allowEmpty)
+    {
+        if (first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: < 0 } lower }
+            || second is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } upper }) { return false; }
+        if (lower.Column == 0 && upper.Column == 0)
+        {
+            return lower.Row < upper.Row && upper.Row < 0 && (operation == "between" ? allowEmpty : !allowEmpty);
+        }
+        return lower.Column < 0 && upper is { Row: > 0, Column: > 0 } && (operation == "between" || allowEmpty);
+    }
+
     public (string Lower, string Upper)? GroupedTimeBounds(ValidationCondition condition, ValidationRange binding,
         string sheet, string blankBound)
     {

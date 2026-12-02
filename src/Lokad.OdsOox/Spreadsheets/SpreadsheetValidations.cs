@@ -169,9 +169,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
         var lower = Operand(first); if (lower is null) { return null; }
         var upper = Operand(second); if (upper is null) { return null; }
-        var groupedOrigin = type == "time" && (op == "between" || allowEmpty)
-            && lower is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: < 0, Column: < 0 } }
-            && upper is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: > 0, Column: > 0 } }
+        var groupedOrigin = type == "time" && IsGroupedTimeTracker(lower, upper, op, allowEmpty)
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
         return new(type, op, lower, upper) { GroupedTimeOrigin = groupedOrigin };

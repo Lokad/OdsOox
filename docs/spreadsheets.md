@@ -1592,10 +1592,13 @@ inputs.
 
 With automatic calculation, a multi-row time interval can also follow row and
 column insertions when its base is the first cell of the group on the authored
-worksheet. The first fully relative bound must be above and to the left, and the
-second below and to the right. This covers `between` with either blank policy and
-`notBetween` with blanks allowed. The live bounds treat blank or failing
-endpoints as zero and reject numeric entries when an endpoint is text.
+worksheet. With fully relative bounds above-left and below-right, `between`
+allows either blank policy and `notBetween` requires blanks allowed. When both
+fully relative bounds are in the caller's column and precede the group in row
+order, the mapping covers `between` with blanks allowed and `notBetween` with
+blanks disallowed. The live bounds treat blank or failing endpoints as zero and
+reject numeric entries when an endpoint is text. Excel can reject error-valued
+entries that Calc accepts.
 
 With automatic calculation, a single-cell DATE or TIME less-than rule with a
 fixed local row and the caller's column tracks the fixed row on its authored
