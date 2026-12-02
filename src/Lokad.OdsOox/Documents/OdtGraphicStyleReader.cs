@@ -95,6 +95,8 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             { value = value with { Anchor = Choice(text, "page", "frame", "paragraph", "char", "as-char") }; }
             else if (ns == Style && name == "wrap")
             { value = value with { Wrap = Choice(text, "none", "left", "right", "parallel", "dynamic", "run-through", "biggest") }; }
+            else if (ns == Style && name == "number-wrapped-paragraphs" && text == "no-limit")
+            { /* Native floating wrapping applies to all overlapping paragraphs. */ }
             else if (ns == Style && name == "wrap-contour")
             {
                 if (!OdfLexical.TryBoolean(text, out var contour)) { context.Invalid("The graphic wrap-contour flag is invalid."); }

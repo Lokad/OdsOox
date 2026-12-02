@@ -13,6 +13,66 @@ public sealed class DocumentDynamicWrappingSettingsTests
     private static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
 
     [Theory]
+    [InlineData("", "wrapSquare", "bothSides")]
+    [InlineData(" style:wrap=\"right\"", "wrapSquare", "right")]
+    [InlineData(" style:wrap=\"run-through\"", "wrapNone", null)]
+    public async Task UnlimitedParagraphWrappingKeepsTheNativeWrappingMode(string wrap, string element, string? side)
+    {
+        var body = Place("paragraph", 116, 10, false) + "<text:p>Following paragraph</text:p>";
+        using var baseline = Package(body, GraphicProperties(wrap), "");
+        using var input = Package(body, GraphicProperties(wrap + " style:number-wrapped-paragraphs=\"no-limit\""), "");
+        var output = await ConvertBytes(input);
+        Assert.Equal(await ConvertBytes(baseline), output);
+
+        using var zip = new ZipArchive(new MemoryStream(output), ZipArchiveMode.Read);
+        var anchor = Assert.Single(Read(zip, "word/document.xml").Descendants(Wp + "anchor"));
+        var nativeWrap = Assert.Single(anchor.Elements(), child => child.Name.LocalName.StartsWith("wrap", StringComparison.Ordinal));
+        Assert.Equal(Wp + element, nativeWrap.Name);
+        Assert.Equal(side, (string?)nativeWrap.Attribute("wrapText"));
+    }
+
+    [Fact]
+    public async Task InheritedUnlimitedWrappingKeepsTheNamedParentWrap()
+    {
+        const string child = """
+            <style:style style:name="Square" style:parent-style-name="Parent" style:family="graphic"/>
+            """;
+        const string parent = """
+            <office:styles><style:style style:name="Parent" style:family="graphic">
+              <style:graphic-properties draw:fill="solid" draw:fill-color="#993399" draw:stroke="none" style:wrap="left" LIMIT/>
+            </style:style></office:styles>
+            """;
+        var body = Place("paragraph", 116, 10, false);
+        using var baseline = Package(body, child, parent.Replace("LIMIT", "", StringComparison.Ordinal));
+        using var input = Package(body, child, parent.Replace("LIMIT", "style:number-wrapped-paragraphs=\"no-limit\"", StringComparison.Ordinal));
+        var output = await ConvertBytes(input);
+        Assert.Equal(await ConvertBytes(baseline), output);
+        using var zip = new ZipArchive(new MemoryStream(output), ZipArchiveMode.Read);
+        var wrap = Assert.Single(Read(zip, "word/document.xml").Descendants(Wp + "wrapSquare"));
+        Assert.Equal("left", (string?)wrap.Attribute("wrapText"));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    public async Task FiniteParagraphWrappingRequiresLossPermission(string limit)
+    {
+        var body = Place("paragraph", 116, 10, false);
+        const string wrap = "style:wrap=\"parallel\"";
+        using var baseline = Package(body, GraphicProperties(wrap), "");
+        using var input = Package(body, GraphicProperties($"{wrap} style:number-wrapped-paragraphs=\"{limit}\""), "");
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("content.xml", strict.Diagnostic.Part);
+        Assert.Contains("number-wrapped-paragraphs", strict.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var sink = new DiagnosticSink();
+        Assert.Equal(await ConvertBytes(baseline), await Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(strict.Diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+    }
+
+    [Theory]
     [InlineData("paragraph", "parallel", "false")]
     [InlineData("paragraph", "parallel", " &#x9;1 ")]
     [InlineData("as-char", "dynamic", "true")]

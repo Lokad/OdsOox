@@ -517,9 +517,11 @@ or resolving resources. The first supported alternative wins. SVG uses Office
 
 Pictures keep inline, paragraph, character and page anchors, fixed sizes,
 supported reference areas, alignment, offsets, stacking, mirrors, metadata and
-whole-image links. Wrapping supports square, top-bottom and run-through. Repeats
-get distinct IDs. Standalone frames before first-page body blocks use the first
-paragraph or a one-twip carrier. Later standalone frames need explicit page sequences.
+whole-image links. Wrapping supports square, top-bottom and run-through. Explicit
+unlimited paragraph wrapping uses native wrapping. Finite paragraph limits require
+loss permission. Repeats get distinct IDs. Standalone frames before first-page body
+blocks use the first paragraph or a one-twip carrier. Later standalone frames need
+explicit page sequences.
 
 Nonpositive 32-bit `ImagePreferredDPI` uses the default. Positive values require
 loss permission. Word uses its default insertion size and keeps existing pictures intact.
