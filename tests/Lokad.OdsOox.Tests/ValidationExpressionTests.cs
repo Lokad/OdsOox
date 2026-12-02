@@ -182,6 +182,71 @@ public sealed class ValidationExpressionTests
     }
 
     [Theory]
+    [InlineData(">", "greaterThan", "-1")]
+    [InlineData("<", "lessThan", "1")]
+    [InlineData("=", "equal", "0")]
+    [InlineData(">=", "greaterThanOrEqual", "0")]
+    [InlineData("<=", "lessThanOrEqual", "0")]
+    [InlineData("!=", "notEqual", "1")]
+    public async Task SingleCellTimeComparisonsUseTheLiveBoundAndBlankDestination(string comparison, string operation,
+        string allowedBlankBound)
+    {
+        foreach (var allowBlank in new[] { false, true })
+        {
+            var definition = SpreadsheetValidationTests.Rule(
+                $"of:cell-content-is-time() and cell-content(){comparison}[.A1]",
+                $"table:base-cell-address=\"$Entry.$C$2\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\"", "");
+            using var input = SpreadsheetValidationTests.Source(definition,
+                "<table:table-row/><table:table-row><table:table-cell table:number-columns-repeated=\"2\"/>" +
+                SpreadsheetValidationTests.Cell + "</table:table-row>");
+            await SpreadsheetCommentTests.Check(input, zip =>
+            {
+                var s = SpreadsheetPrintTests.S;
+                var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+                Assert.Equal("time", (string?)rule.Attribute("type"));
+                Assert.Equal(operation, (string?)rule.Attribute("operator"));
+                Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+                Assert.Equal("C2", (string?)rule.Attribute("sqref"));
+                var blankBound = allowBlank ? allowedBlankBound : "NA()";
+                Assert.Equal("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4)))," + blankBound +
+                    ",INDEX($A$1:$XFD$1048576,IF(ROW()-1<1,1048577,ROW()-1),IF(COLUMN()-2<1,16385,COLUMN()-2)))",
+                    Assert.Single(rule.Elements(s + "formula1")).Value);
+                Assert.Empty(rule.Elements(s + "formula2"));
+                Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData("time", "[.A$1]", false, "INDEX($A$1:$XFD$1048576,1,IF(COLUMN(C2)-2<1,16385,COLUMN(C2)-2))")]
+    [InlineData("time", "[.$A$1]", false, "$A$1")]
+    [InlineData("time", "0.5", false, null)]
+    [InlineData("time", "[.A1]", true, "INDEX($A$1:$XFD$1048576,IF(ROW(C2)-1<1,1048577,ROW(C2)-1),IF(COLUMN(C2)-2<1,16385,COLUMN(C2)-2))")]
+    [InlineData("decimal-number", "[.A1]", false, "INDEX($A$1:$XFD$1048576,IF(ROW(C2)-1<1,1048577,ROW(C2)-1),IF(COLUMN(C2)-2<1,16385,COLUMN(C2)-2))")]
+    public async Task ComparisonBoundsOutsideSingleRelativeTimeCellsKeepTheirNativeAnchors(string sourceType, string operand,
+        bool repeated, string? anchoredBound)
+    {
+        var definition = SpreadsheetValidationTests.Rule(
+            $"of:cell-content-is-{sourceType}() and cell-content()>={operand}",
+            "table:base-cell-address=\"$Entry.$C$2\" table:allow-empty-cell=\"true\"", "");
+        var cell = repeated ? SpreadsheetValidationTests.Cell.Replace("/>", " table:number-columns-repeated=\"2\"/>",
+            StringComparison.Ordinal) : SpreadsheetValidationTests.Cell;
+        using var input = SpreadsheetValidationTests.Source(definition,
+            "<table:table-row/><table:table-row><table:table-cell table:number-columns-repeated=\"2\"/>" + cell + "</table:table-row>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            Assert.Equal(sourceType == "time" ? "time" : "decimal", (string?)rule.Attribute("type"));
+            Assert.Equal(repeated ? "C2:D2" : "C2", (string?)rule.Attribute("sqref"));
+            Assert.Equal(anchoredBound is null ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+            Assert.Equal(anchoredBound is null ? "0.5" : "IF(ISBLANK(C2),0," + anchoredBound + ")",
+                Assert.Single(rule.Elements(s + "formula1")).Value);
+            Assert.Empty(rule.Elements(s + "formula2"));
+        });
+    }
+
+    [Theory]
     [InlineData(0, true)]
     [InlineData(1, false)]
     public async Task GuardedLiteralTimeBoundKeepsNativeFormulaLimit(int extraCharacters, bool live)

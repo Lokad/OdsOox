@@ -172,14 +172,20 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
         // Keep local time bounds and the blank check at the copied cell.
-        var callerRelativeTimeInterval = range.FirstColumn == range.LastColumn
+        var callerRelativeTimeBound = range.FirstColumn == range.LastColumn
             && range.FirstRow == range.LastRow
-            && condition is { Type: "time", Operator: "between" or "notBetween", First: { } lower, Second: { } upperBound }
-            && (IsRelativeCell(lower) && (IsRelativeCell(upperBound) || FitsLiteral(upperBound, rule.AllowEmpty))
-                || IsRelativeCell(upperBound) && FitsLiteral(lower, true));
-        var operandCaller = callerRelativeTimeInterval ? null : cell;
-        var destination = callerRelativeTimeInterval ? SpreadsheetValidations.CurrentValidationCell : cell;
-        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeInterval || !explicitBlank && type != "custom");
+            && condition is { Type: "time", First: { } lower }
+            && (condition switch
+            {
+                { Second: null } => IsRelativeCell(lower),
+                { Operator: "between" or "notBetween", Second: { } upperBound } =>
+                    IsRelativeCell(lower) && (IsRelativeCell(upperBound) || FitsLiteral(upperBound, rule.AllowEmpty))
+                    || IsRelativeCell(upperBound) && FitsLiteral(lower, true),
+                _ => false
+            });
+        var operandCaller = callerRelativeTimeBound ? null : cell;
+        var destination = callerRelativeTimeBound ? SpreadsheetValidations.CurrentValidationCell : cell;
+        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || !explicitBlank && type != "custom");
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);
         if (typed) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
@@ -208,7 +214,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             await writer.WriteStartElementAsync(prefix, "formula1", ns).ConfigureAwait(false);
             if (extended) { await writer.WriteStartElementAsync("xm", "f", Excel).ConfigureAwait(false); }
             // The bound guards preserve the blank response in Excel. The qualified
-            // time intervals also need the native flag for Calc to allow physical blanks.
+            // time rules also need the native flag for Calc to allow physical blanks.
             if (explicitBlank) { formula = "IF(ISBLANK(" + destination + ")," + blankBound + "," + formula + ")"; }
             await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
             if (extended) { await writer.WriteEndElementAsync().ConfigureAwait(false); }

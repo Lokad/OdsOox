@@ -1541,9 +1541,10 @@ caller-relative cell. The same live destination lookup applies in either
 operand order and follows same-sheet and cross-sheet copies through save
 and reopen.
 
-Single-cell time intervals with two fully relative local cell bounds, or one such
-bound and a literal that fits the native formula limit, follow same-sheet and
-cross-sheet copies through save and reopen. Cell bounds can refer to other rows.
+Single-cell time comparisons with a fully relative local bound follow same-sheet
+and cross-sheet copies through save and reopen. Time intervals do the same with
+two such bounds or one such bound and a literal that fits the native formula
+limit. Bounds can refer to other rows. Editors can differ on text and error inputs.
 
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
