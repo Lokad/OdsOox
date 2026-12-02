@@ -618,7 +618,6 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
-    [InlineData("CHOOSE([.A1];POWER(2;[.D6]);3^[.D7])")]
     [InlineData("POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])")]
     public async Task UnqualifiedPowerConcatenationKeepsTheExistingFormula(string source)
     {
@@ -653,12 +652,71 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(19)]
+    [InlineData(30)]
+    public async Task LazyPowerChoiceSharesOneProgramAcrossAllArms(int count)
+    {
+        var choices = Enumerable.Range(1, count).ToArray();
+        var source = "CHOOSE([.A1];" + string.Join(';', choices.Select(i => $"POWER({i};[.D{i}])")) + ")";
+        var formula = await ReadSwitchFormula(source);
+        Assert.StartsWith($"_xlfn.LET(_xlpm.chindex,CHOOSE(A1,{string.Join(',', choices)}),"
+            + $"_xlpm.pw0.bval,CHOOSE(_xlpm.chindex,{string.Join(',', choices)}),"
+            + $"_xlpm.pw0.eraw,CHOOSE(_xlpm.chindex,{string.Join(',', choices.Select(i => $"D{i}"))}),", formula, StringComparison.Ordinal);
+        Assert.Single(formula.Split("_xlfn.LET(", StringSplitOptions.None).Skip(1));
+        Assert.Single(formula.Split("IF(IF(ISTEXT(_xlpm.pw0.eraw)", StringSplitOptions.None).Skip(1));
+    }
+
+    [Theory]
     [InlineData("CHOOSE([.A1]+0;POWER(2;[.D6]);3^[.D7];POWER(5;[.D8]))")]
     [InlineData("CHOOSE([.A1];POWER(-2;[.D6]);3^[.D7];POWER(5;[.D8]))")]
     [InlineData("CHOOSE([.A1];POWER([.D6];2);3^[.D7];POWER(5;[.D8]))")]
-    [InlineData("CHOOSE([.A1];POWER(2;[.D6]);3^[.D7];POWER(5;[.D8]);7^[.D9])")]
+    [InlineData("CHOOSE([.A1];POWER(2;[.D6]);3^[.D7];;POWER(5;[.D8]))")]
     [InlineData("CHOOSE([.A1];POWER(2;[.D6])+0;3^[.D7];POWER(5;[.D8]))")]
     [InlineData(PowerChoice + "+1")]
+    public async Task LazyPowerChoiceRequiresAnUnwrappedSelectorAndCompleteScalarArms(string source)
+    {
+        var formula = await ReadSwitchFormula(source);
+        Assert.StartsWith("CHOOSE(", formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(31, "", "")]
+    [InlineData(30, "+1", "")]
+    [InlineData(29, "", ";2")]
+    [InlineData(29, "", ";UNKNOWN_FUNCTION(2)")]
+    public async Task OverlengthPowerChoiceRequiresACompleteSupportedFormula(int count, string suffix, string extraArm)
+    {
+        var source = "CHOOSE([.A1];" + string.Join(';', Enumerable.Repeat("1^[.B1]", count)) + extraArm + ")" + suffix;
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ReadSwitchFormula(source));
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+        Assert.Contains("8192-character bound", error.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LazyPowerChoiceChecksTheLengthOfTheSharedFormula()
+    {
+        var choices = Enumerable.Repeat("1", 30).ToArray();
+        var compact = await ReadSwitchFormula(Source());
+        var remaining = 8192 - compact.Length;
+        for (var index = 0; index < choices.Length; index++)
+        {
+            choices[index] += "." + new string('0', remaining / choices.Length - 1 + (index < remaining % choices.Length ? 1 : 0));
+        }
+        Assert.Equal(8192, (await ReadSwitchFormula(Source())).Length);
+        choices[0] += "0";
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ReadSwitchFormula(Source()));
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+
+        string Source() => "CHOOSE([.A1];" + string.Join(';', choices.Select(choice => $"{choice}^[.B1]")) + ")";
+    }
+
+    [Theory]
     [InlineData("POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])&\"|\"&POWER(5;[.D8])")]
     public async Task AdditionalPowerConcatenationRequiresEveryCarrierToSurvive(string source)
     {

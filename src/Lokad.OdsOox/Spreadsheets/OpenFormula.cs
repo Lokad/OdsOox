@@ -22,6 +22,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private const string InvalidReferenceArgumentFormula = "ROW(" + InvalidReferenceArgument + ")";
     private const string MissingWorksheetOperator = "This use of an unresolved worksheet with explicit reference operators has no qualified mapping.";
     private const int MaxFormulaLength = 8192;
+    private const string FormulaLengthError = "A formula exceeds the XLSX 8192-character bound.";
     private const double MaxNumberLiteral = 9.99999999999999E+307;
     private const string TextJoin = "COM.MICROSOFT.TEXTJOIN";
     private const string Concat = "COM.MICROSOFT.CONCAT";
@@ -81,6 +82,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         deferredScalarComparisons = 0;
         deferredIndexCharacters = 0;
         deferredDateValueCharacters = 0;
+        deferredPowerChoiceCharacters = 0;
+        rejectedPowerChoice = false;
+        expandedPowerChoiceOverlength = false;
         unqualifiedCaseComparison = false;
         requiresSingleCellArray = false;
         arrayRequiringMatrixFunction = null;
@@ -154,6 +158,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
                 frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
+                if (deferredPowerChoiceCharacters != 0 && frame.Opening == 0)
+                { FinishPowerChoiceArm(frame, in powerText, source.AsSpan(position + 1).Trim(" \t\r\n").IsEmpty); }
                 var isIndex = frame.Function && tokens[frame.Opening].Text == "INDEX(";
                 var indexArguments = isIndex ? frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments : null;
                 var indexError = indexArguments is { Count: > 0 } ? FailedReferenceSourceError(indexArguments[0]) : null;
@@ -414,6 +420,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 ReduceScalarComparison(frame, wholeFormula: false);
                 frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
+                if (deferredPowerChoiceCharacters != 0 && frame.Opening == 0)
+                { FinishPowerChoiceArm(frame, in powerText, frame.Separators < CalcChoiceArms); }
                 frame = RememberScalarArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
                 Add(","); position++;
@@ -706,6 +714,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (!explicitName && sheet is null && position < source.Length && source[position] == '(')
             {
                 var function = identifier.ToUpperInvariant();
+                if (function != "POWER") { RequireOriginalPowerChoiceLength(); }
                 usesUnicodeTextPositions |= function is "LEN" or "LEFT" or "RIGHT" or "MID" or "REPLACE" or "FIND" or "SEARCH";
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
@@ -906,6 +915,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { return Complete(new(indexFormula, recalculate, WritesArrayFormula || indexArray) { WorksheetFeatures = worksheetFeatures }, null, -1, -1); }
         if (ShareScalarComparisons(out var packedComparisons) is { } sharedFormula)
         { return Complete(new(sharedFormula, recalculate, WritesArrayFormula || packedComparisons) { WorksheetFeatures = worksheetFeatures }, null, -1, -1); }
+        if (expandedPowerChoiceOverlength && !WritesArrayFormula
+            && RenderPowerTextChoice(in powerText) is { } choice)
+        {
+            expandedPowerChoiceOverlength = false;
+            return Complete(new(choice, recalculate, false) { WorksheetFeatures = worksheetFeatures }, null, -1, -1);
+        }
+        RequireOriginalPowerChoiceLength();
         if (characters > MaxFormulaLength && deferredDateValueCharacters == 0)
         { Limit("A formula exceeds the XLSX 8192-character bound."); }
         if (usesGeneratedText) { ComposeTextConcatenation(0); }
@@ -998,6 +1014,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (RenderPowerTextChoice(in powerText) ?? RenderPowerTextConcatenation(in powerText)) is { } merged)
                 { converted = converted with { Expression = merged }; }
             }
+            deferredPowerChoiceCharacters = 0;
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
             return converted;
         }
@@ -1420,14 +1437,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     }
     private void CheckLength()
     {
-        if (characters - deferredIndexCharacters - deferredDateValueCharacters > MaxFormulaLength)
-        { Limit("A formula exceeds the XLSX 8192-character bound."); }
+        var length = characters - deferredIndexCharacters - deferredDateValueCharacters;
+        if (length <= MaxFormulaLength) { return; }
+        if (length - deferredPowerChoiceCharacters > MaxFormulaLength) { Limit(FormulaLengthError); }
+        expandedPowerChoiceOverlength = true;
     }
-    private CellFormula? Unsupported(string message) { context.Unsupported(message); return null; }
-    private string? UnsupportedReference(string message) { context.Unsupported(message); return null; }
-    private ReferenceEnd? UnsupportedEndpoint(string message) { context.Unsupported(message); return null; }
-    private void Invalid() => context.Invalid("The formula expression or reference is malformed.");
-    private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
+    private CellFormula? Unsupported(string message) { RequireOriginalPowerChoiceLength(); context.Unsupported(message); return null; }
+    private string? UnsupportedReference(string message) { RequireOriginalPowerChoiceLength(); context.Unsupported(message); return null; }
+    private ReferenceEnd? UnsupportedEndpoint(string message) { RequireOriginalPowerChoiceLength(); context.Unsupported(message); return null; }
+    private void Invalid() { RequireOriginalPowerChoiceLength(); context.Invalid("The formula expression or reference is malformed."); }
+    private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+        expandedPowerChoiceOverlength ? FormulaLengthError : message);
     private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area)
     {
         public bool WeekendMask { get; init; }

@@ -6,6 +6,11 @@ internal sealed partial class OpenFormula
     private const string PermutationArrayBindingPrefix = "_xlpm.pa";
     private const string PermutationProductBindingPrefix = "_xlpm.v";
     private const string ExtraPermutationProductBindingPrefix = "_xlpm.z";
+    // Calc rejects CHOOSE with more value arms, even though XLSX can store more.
+    private const int CalcChoiceArms = 30;
+    private int deferredPowerChoiceCharacters;
+    private bool rejectedPowerChoice;
+    private bool expandedPowerChoiceOverlength;
 
     private readonly record struct PowerTextOperand(int Offset, LetDeclaration Declaration, string Original, string Replacement)
     {
@@ -14,7 +19,7 @@ internal sealed partial class OpenFormula
 
     private readonly record struct PowerTextSite(string Carrier, PowerTextOperand First, PowerTextOperand? Second, int Declarations)
     {
-        public bool DirectChoiceArm { get; init; }
+        public LetProgram? ChoiceProgram { get; init; }
         public int Growth => First.Growth + (Second?.Growth ?? 0);
     }
 
@@ -28,11 +33,13 @@ internal sealed partial class OpenFormula
         public bool OverBindingLimit { get; private set; }
         public readonly PowerTextSite? Single => second is null ? first : null;
         public readonly bool Multiple => second is not null;
+        public readonly PowerTextSite Last => additional is { } rest ? rest[^1] : second ?? first.GetValueOrDefault();
+        public readonly bool FitsEagerBindings => declarations <= MaxLetBindings;
         public readonly int Count => additional is { } rest ? rest.Count + 2 : Multiple ? 2 : first.HasValue ? 1 : 0;
 
         public void Add(PowerTextSite site)
         {
-            if (site.Declarations > MaxLetBindings - declarations)
+            if (site.Declarations > MaxLetBindings - declarations && site.ChoiceProgram is null)
             {
                 this = default;
                 OverBindingLimit = true;
@@ -168,6 +175,8 @@ internal sealed partial class OpenFormula
     {
         // Number the bindings even at the root, where another caret can consume this term.
         var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
+        var mayProjectText = !powerText.OverBindingLimit && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation();
+        var directChoiceArm = mayProjectText && IsDirectPowerChoiceArm(call, powerText.Count);
         var switchText = switchSite is { } candidate && !InArrayCalculation()
             && !call.Arguments.Exists(static argument => argument.Start == argument.End) ? candidate.Carrier : null;
         var basis = BindPowerOperand(scope, "b", call.Arguments[0], switchText, out _, out var baseSite);
@@ -189,19 +198,29 @@ internal sealed partial class OpenFormula
             expression = scope.Finish(call, result, (binding, site.Carrier), out var offset);
             switchSite = offset >= 0 ? site with { Carrier = expression, Offset = offset + site.Offset } : null;
         }
+        else if (directChoiceArm)
+        {
+            // These operands have no nested scopes to compose. Render once even
+            // when the checked choice prefix has deferred separate LET overhead.
+            expression = scope.Finish(result, logical: false, out var program);
+            call.GeneratedLet = program;
+        }
         else { expression = scope.Finish(call, result); }
         CheckNesting(expression, call.Name);
-        if (!powerText.OverBindingLimit
-            && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
+        if (mayProjectText
             && (basis.Raw is not null || exponent.Raw is not null)
             && ReadPowerTextSite(expression, call.GeneratedLet, scope.Prefix) is { } textSite)
         {
-            var (start, end) = call.Arguments[0];
-            var directChoiceArm = frames.Count >= 2 && frames[1] is { Opening: 0, Mapped: null }
-                && tokens[0].Text == "CHOOSE(" && end == start + 1
-                && tokens[start].Numeric && TryFiniteNumber(tokens[start].Text, out var value) && value > 0 && double.IsNormal(value)
-                && IsDirectPowerChoiceCell(call.Arguments[1]);
-            powerText.Add(textSite with { DirectChoiceArm = directChoiceArm });
+            if (directChoiceArm && textSite.Second is null
+                && call.GeneratedLet is { Declarations: [var baseValue, var raw, _, var number, _, _, _] } choice
+                && ReferenceEquals(number.Name, textSite.First.Declaration.Name)
+                && ReferenceEquals(number.Value, textSite.First.Declaration.Value))
+            {
+                // Charge the operands while the complete choice can still share this scope.
+                deferredPowerChoiceCharacters += expression.Length - baseValue.Value.Length - raw.Value.Length;
+                textSite = textSite with { ChoiceProgram = choice };
+            }
+            powerText.Add(textSite);
         }
         return expression;
     }
@@ -244,40 +263,66 @@ internal sealed partial class OpenFormula
                 ResolvedReferenceError: false, Before: false, After: false } token
             && !token.Text.Contains('!') && !token.Text.Contains(':');
 
+    private bool IsDirectPowerChoiceArm(MappedCall call, int precedingSites)
+    {
+        var (start, end) = call.Arguments[0];
+        return !rejectedPowerChoice && frames.Count >= 2
+            && frames[1] is { Opening: 0, Mapped: null, Separators: >= 1 and <= CalcChoiceArms } choice
+            && choice.Separators == precedingSites + 1 && tokens[0].Text == "CHOOSE("
+            && IsDirectPowerChoiceCell((1, 2)) && tokens[2].Text == "," && end == start + 1
+            && tokens[start].Numeric && TryFiniteNumber(tokens[start].Text, out var value) && value > 0 && double.IsNormal(value)
+            && IsDirectPowerChoiceCell(call.Arguments[1]);
+    }
+
+    private void FinishPowerChoiceArm(Frame frame, in PowerTextSites sites, bool retainsChoice)
+    {
+        if (deferredPowerChoiceCharacters == 0 || frame.Opening != 0 || tokens[0].Text != "CHOOSE(") { return; }
+        var (start, end) = Unwrap((frame.Start, tokens.Count));
+        if (retainsChoice && sites.Count == frame.Separators && end == start + 1
+            && sites.Last.ChoiceProgram is { } choice
+            && tokens[start] is { GeneratedLet: { } program, Before: false, After: false } token
+            && ReferenceEquals(token.Text, sites.Last.Carrier) && ReferenceEquals(program, choice)) { return; }
+        RestorePowerChoiceLength();
+    }
+
+    private void RestorePowerChoiceLength()
+    {
+        RequireOriginalPowerChoiceLength();
+        deferredPowerChoiceCharacters = 0;
+        rejectedPowerChoice = true;
+        CheckLength();
+    }
+
+    private void RequireOriginalPowerChoiceLength()
+    {
+        if (expandedPowerChoiceOverlength) { Limit(FormulaLengthError); }
+    }
+
     private string? RenderPowerTextChoice(in PowerTextSites sites)
     {
-        // Keep the native CHOOSE index semantics and select the raw cell before conversion.
-        // The entire arm must be the same power token produced from a literal base and a direct exponent cell.
-        if (sites.Count != 3 || tokens.Count < 8 || tokens[0].Text != "CHOOSE("
-            || !IsDirectPowerChoiceCell((1, 2)) || tokens[2].Text != ",") { return null; }
+        // The root frame verified each whole arm against its original POWER carrier.
+        // Use the native CHOOSE index in the shared program and coerce only the chosen cell.
+        var count = sites.Count;
+        if (deferredPowerChoiceCharacters == 0 || count < 2) { return null; }
 
         const string ordinal = "_xlpm.chindex";
-        var basis = new string[3];
-        var exponent = new string[3];
+        var basis = new string[count];
+        var exponent = new string[count];
         LetProgram? first = null;
         PowerTextOperand conversion = default;
-        var index = 3;
         var arm = 0;
         foreach (var site in sites.Enumerate())
         {
-            if (!site.DirectChoiceArm || site.Second is not null || index == tokens.Count) { return null; }
-            var end = Math.Max(index + 1, tokens[index].GroupEnd + 1);
-            var (start, finish) = Unwrap((index, end));
-            if (finish != start + 1 || tokens[start] is not { GeneratedLet: { } program, Before: false, After: false } token
-                || !ReferenceEquals(token.Text, site.Carrier)
-                || program.Declarations is not [var baseValue, var raw, _, var number, _, _, _]
-                || !ReferenceEquals(number.Name, site.First.Declaration.Name)
-                || !ReferenceEquals(number.Value, site.First.Declaration.Value)
-                || end >= tokens.Count || tokens[end].Text != (arm == 2 ? ")" : ",")) { return null; }
-            basis[arm] = baseValue.Value;
-            exponent[arm] = raw.Value;
+            if (site.ChoiceProgram is not { } program) { return null; }
+            basis[arm] = program.Declarations[0].Value;
+            exponent[arm] = program.Declarations[1].Value;
             if (arm == 0) { first = program; conversion = site.First; }
-            index = end + 1;
             arm++;
         }
-        if (index != tokens.Count || first is null || first.Declarations.Count >= MaxLetBindings) { return null; }
+        if (first is null) { return null; }
 
-        var declarations = new List<LetDeclaration>(first.Declarations.Count + 1) { new(ordinal, $"CHOOSE({tokens[1].Text},1,2,3)") };
+        var ordinals = string.Join(',', Enumerable.Range(1, count).Select(Dimension));
+        var declarations = new List<LetDeclaration>(first.Declarations.Count + 1) { new(ordinal, $"CHOOSE({tokens[1].Text},{ordinals})") };
         declarations.AddRange(first.Declarations);
         declarations[1] = declarations[1] with { Value = $"CHOOSE({ordinal},{string.Join(',', basis)})" };
         declarations[2] = declarations[2] with { Value = $"CHOOSE({ordinal},{string.Join(',', exponent)})" };
@@ -298,7 +343,7 @@ internal sealed partial class OpenFormula
 
     private string? RenderPowerTextConcatenation(in PowerTextSites sites)
     {
-        if (requiresSingleCellArray || Unwrap((0, tokens.Count)) != (0, tokens.Count)) { return null; }
+        if (!sites.FitsEagerBindings || requiresSingleCellArray || Unwrap((0, tokens.Count)) != (0, tokens.Count)) { return null; }
         var count = sites.Count;
         Span<bool> seen = stackalloc bool[count];
         seen.Clear();
