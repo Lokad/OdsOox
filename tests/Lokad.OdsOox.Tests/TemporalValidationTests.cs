@@ -348,7 +348,68 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
-    [InlineData("1899-12-30", ".A2", ".G10", false)]
+    [InlineData("between", "true", ".A4", ".G8", true, "R[-2]C[-3]", "R[2]C[3]", 252, 252)]
+    [InlineData("between", "false", ".A4", ".G8", true, "R[-2]C[-3]", "R[2]C[3]", 255, 201)]
+    [InlineData("not-between", "true", ".A4", ".G8", true, "R[-2]C[-3]", "R[2]C[3]", 246, 246)]
+    [InlineData("between", "true", ".A6", ".G6", false, "R[0]C[-3]", "R[0]C[3]", 252, 252)]
+    public async Task DateIntervalTrackersFollowQualifiedRowsAndColumns(string operation, string blanks, string lower,
+        string upper, bool multiRow, string lowerOffset, string upperOffset, int lowerLength, int upperLength)
+    {
+        var rule = Rule("Interval", "date", $"-is-{operation}([{lower}],[{upper}])", blanks, "Entry.D6");
+        var rows = "<table:table-row table:number-rows-repeated=\"5\"/>" + BoundCell("Interval", true);
+        if (multiRow) { rows += BoundCell("Interval", true); }
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{rule}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal("date", (string?)target.Attribute("type"));
+            Assert.Equal(operation == "between" ? "between" : "notBetween", (string?)target.Attribute("operator"));
+            Assert.Equal(blanks == "true" ? "1" : "0", (string?)target.Attribute("allowBlank"));
+            Assert.Equal(multiRow ? "D6:E7" : "D6:E6", (string?)target.Attribute("sqref"));
+            var formulas = target.Elements().Select(f => f.Value).ToArray();
+            Assert.Equal([lowerLength, upperLength], formulas.Select(f => f.Length + 1));
+            Assert.All(formulas, value =>
+            {
+                Assert.Contains("INDIRECT(_OdsOox.T00001,0)", value);
+                Assert.Contains("INDIRECT(_OdsOox.T00002,0)", value);
+            });
+            var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "c").ToArray();
+            Assert.Equal([lowerOffset, upperOffset], helpers.Select(c => c.Element(ns + "v")?.Value));
+            Assert.Contains($"ROW('Entry'!${lower[1]}${lower[2..]})", helpers[0].Element(ns + "f")?.Value);
+            Assert.Contains($"COLUMN('Entry'!${upper[1]}${upper[2..]})", helpers[1].Element(ns + "f")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("date", "not-between", "true", ".A6", ".G6", true, false)]
+    [InlineData("date", "between", "false", ".A6", ".G6", true, false)]
+    [InlineData("date", "between", "true", ".A6", ".G6", true, true)]
+    [InlineData("date", "between", "true", ".A6", ".G6", false, false)]
+    [InlineData("date", "between", "true", ".A4", ".G8", true, false)]
+    [InlineData("date", "not-between", "false", ".A4", ".G8", true, true)]
+    [InlineData("time", "between", "true", ".A6", ".G6", true, false)]
+    public async Task DateTrackerExclusionsKeepOriginalNativeFormulas(string kind, string operation, string blanks,
+        string lower, string upper, bool multiColumn, bool multiRow)
+    {
+        var rule = Rule("Interval", kind, $"-is-{operation}([{lower}],[{upper}])", blanks, "Entry.D6");
+        var rows = "<table:table-row table:number-rows-repeated=\"5\"/>" + BoundCell("Interval", multiColumn);
+        if (multiRow) { rows += BoundCell("Interval", multiColumn); }
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{rule}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal(kind, (string?)target.Attribute("type"));
+            Assert.DoesNotContain("_OdsOox.T", target.Value);
+            Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+        });
+    }
+
+    [Theory]
+    [InlineData("1899-12-30", ".A2", ".B10", false)]
     [InlineData("1904-01-01", ".D2", ".D3", true)]
     public async Task OutsideTheQualifiedDateIntervalProfileKeepsTheOriginalReferences(string epoch, string lower,
         string upper, bool warns)

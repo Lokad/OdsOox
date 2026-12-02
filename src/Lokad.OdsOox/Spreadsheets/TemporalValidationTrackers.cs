@@ -49,13 +49,19 @@ internal sealed partial class SpreadsheetValidations
 
     private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string type, string operation, bool allowEmpty)
     {
-        if (first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: < 0 } lower }
+        if (first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } lower }
             || second is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } upper }) { return false; }
+        if (lower.Row == 0)
+        {
+            return type == "date" && operation == "between" && allowEmpty
+                && lower.Column < 0 && upper is { Row: 0, Column: > 0 };
+        }
+        if (lower.Row > 0) { return false; }
         if (lower.Column == 0 && upper.Column == 0)
         {
             return lower.Row < upper.Row && upper.Row < 0 && (operation == "between" ? allowEmpty : !allowEmpty);
         }
-        return type == "time" && lower.Column < 0 && upper is { Row: > 0, Column: > 0 } && (operation == "between" || allowEmpty);
+        return lower.Column < 0 && upper is { Row: > 0, Column: > 0 } && (operation == "between" || allowEmpty);
     }
 
     public (string Lower, string Upper)? GroupedTemporalBounds(ValidationCondition condition, ValidationRange binding,
@@ -63,7 +69,7 @@ internal sealed partial class SpreadsheetValidations
     {
         if (condition is not { GroupedTemporalOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
             || condition.Type == "date" && !formulas.DateCalendarSupported
-            || binding.FirstRow == binding.LastRow || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
+            || !FitsGroupedTemporalRange(first, binding) || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
             || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns)
@@ -104,6 +110,11 @@ internal sealed partial class SpreadsheetValidations
             (temporalAddressRows ??= []).Add(address);
         }
     }
+
+    private static bool FitsGroupedTemporalRange(LocalValidationOperand first, ValidationRange binding)
+        => first.Offset.Row == 0
+            ? binding.FirstRow == binding.LastRow && binding.FirstColumn < binding.LastColumn
+            : binding.FirstRow < binding.LastRow;
 
     private static string TemporalAddressName(int row)
     {

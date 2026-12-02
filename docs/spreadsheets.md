@@ -1545,17 +1545,20 @@ also follows copies if both bounds are fully relative cells on the current row.
 Single-cell bounds can refer to other rows. Editors can differ on text and error
 inputs.
 
-With automatic calculation, a multi-row time interval can also follow row and
-column insertions when its base is the first cell of the group on the authored
-worksheet. With fully relative bounds above-left and below-right, `between`
-allows either blank policy and `notBetween` requires blanks allowed. When both
-fully relative bounds are in the caller's column and precede the group in row
-order, the mapping covers `between` with blanks allowed and `notBetween` with
-blanks disallowed. The live bounds treat blank or failing endpoints as zero and
-reject numeric entries when an endpoint is text. The same-column geometry also
-supports date intervals under the default date calendar. Comparisons retain
-fractional days in the entry and both bounds. Excel can reject error-valued
-entries that Calc accepts.
+With automatic calculation, grouped TIME and default-calendar DATE intervals
+can follow row and column insertions when the base is the first cell of the
+group on the authored worksheet. Both bounds must be fully relative.
+
+- For multi-row ranges with bounds above-left and below-right, `between`
+  supports either blank policy and `notBetween` requires blanks allowed.
+- For multi-row ranges with both bounds above the group in the caller's column,
+  `between` requires blanks allowed and `notBetween` requires blanks disallowed.
+- A single row spanning multiple columns supports DATE `between` with blanks
+  allowed when the bounds are on that row and straddle the caller's column.
+
+Blank or failing bounds contribute zero. Text bounds reject numeric entries.
+DATE comparisons retain fractional days. Excel can reject error-valued entries
+that Calc accepts.
 
 With automatic calculation, a single-cell DATE or TIME less-than rule with a
 fixed local row and the caller's column tracks the fixed row on its authored
