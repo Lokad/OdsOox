@@ -154,7 +154,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         if (element == "fraction")
                         {
                             var fraction = ReadFraction(xml);
-                            if (signProfile && kind == NumberFormatKind.Number && fraction is ("# ??/??" or "??/??" or "# ?/16"))
+                            if (signProfile && kind == NumberFormatKind.Number && (fraction is ("# ??/??" or "??/??" or "# ?/16")
+                                || locale == UsEnglishLocale && fraction == "#,##0 ??/??"))
                             { signMask = fraction; }
                             Add(fraction, '\0');
                             await EmptyAsync(xml).ConfigureAwait(false);

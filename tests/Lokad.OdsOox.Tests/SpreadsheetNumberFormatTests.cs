@@ -85,6 +85,10 @@ public sealed class SpreadsheetNumberFormatTests
     private const string ImproperFractionSignField = """
         <number:fraction number:min-numerator-digits="2" number:min-denominator-digits="2" number:max-denominator-value="99"/>
         """;
+    private const string GroupedFractionSignField = """
+        <number:fraction number:min-integer-digits="1" number:grouping="true" number:min-numerator-digits="2"
+            number:min-denominator-digits="2" number:max-denominator-value="99"/>
+        """;
     private const string FixedFractionSignField = """
         <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="16"/>
         """;
@@ -103,6 +107,8 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(MixedFractionSignField, false, "[$-409]# ??/??;\\(# ??/??\\)")]
     [InlineData(ImproperFractionSignField, true, "[$-409]??/??;[RED]\\(??/??\\)")]
     [InlineData(FixedFractionSignField, true, "[$-409]# ?/16;[RED]\\(# ?/16\\)")]
+    [InlineData(GroupedFractionSignField, true, "[$-409]#,##0 ??/??;[RED]\\(#,##0 ??/??\\)")]
+    [InlineData(GroupedFractionSignField, false, "[$-409]#,##0 ??/??;\\(#,##0 ??/??\\)")]
     public Task NonnegativeMapKeepsEditableFractionSignSections(string field, bool red, string expected) =>
         AssertEditableSignSections("number", "", field, "", ClosingSignText, "en", "US", red, expected);
 
@@ -238,6 +244,13 @@ public sealed class SpreadsheetNumberFormatTests
     public Task LocalizedFractionSuffixDoesNotAdmitADifferentNegativeMask() =>
         AssertSignFallback(("fr", "FR", ImproperFractionSignField + FeetSignText),
             ("fr", "FR", MixedFractionSignField + FeetSignText), "[$-40C]\"(\"??/??\" ft\"\")\"");
+
+    [Theory]
+    [InlineData("en", "GB", "809")]
+    [InlineData("fr", "FR", "40C")]
+    public Task RegionalGroupedFractionSignSectionsContinueToRequireLossPermission(string language, string country, string locale) =>
+        AssertSignFallback((language, country, GroupedFractionSignField), (language, country, GroupedFractionSignField),
+            $"[$-{locale}]\"(\"#,##0 ??/??\")\"");
 
     private static async Task AssertSignFallback((string Language, string Country, string Field) negative,
         (string Language, string Country, string Field) nonnegative, string expected)
