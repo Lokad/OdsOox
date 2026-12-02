@@ -65,9 +65,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
         var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
+        var regionalMixedFractionLocale = locale is "407" or "410" or "C0A" or "413";
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || locale == UsEnglishLocale && kind == NumberFormatKind.Currency
-            || locale == FrenchLocale && kind == NumberFormatKind.Number)
+            || (locale == FrenchLocale || regionalMixedFractionLocale) && kind == NumberFormatKind.Number)
             && selection.Name is null && digits == DigitSystem.Western;
         string? volatileDiagnostic = null;
         if (signProfile && xml.Reader.GetAttribute("volatile", Style) == "true"
@@ -157,7 +158,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             var fraction = ReadFraction(xml);
                             if (signProfile && kind == NumberFormatKind.Number
-                                && (fraction is ("# ??/??" or "??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ?/16" or "# ??/32"
+                                && (fraction is ("# ??/??" or "# ?/16")
+                                    || !regionalMixedFractionLocale && fraction is ("??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ??/32"
                                         or "# 00/??" or "00/??" or "# 000/???" or "000/???")
                                     || IsGroupedSignFraction(fraction)
                                     || englishSignLocale && fraction is ("#,##0 00/??" or "#,##0 000/???" or "#,##0 ?/8" or "#,##0 ???/100")))

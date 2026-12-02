@@ -142,6 +142,7 @@ an optional whole part. Fraction fallbacks require loss permission.
 
 When both branches share a picture and locale, the sign-section rule supports `# ??/??`,
 `??/??`, `# ???/???`, `???/???`, `# ?/8`, `# ?/16` and `# ??/32` in en-US, en-GB and fr-FR.
+The ungrouped mixed pictures `# ??/??` and `# ?/16` also support de-DE, it-IT, es-ES and nl-NL.
 In en-GB and fr-FR, `# ??/??` also accepts ` ft` in both branches. En-US and en-GB support grouped
 pictures `#,##0 ??/??` and `#,##0 ???/???` with an optional ` ft` in both branches, plus
 fixed pictures `#,##0 ?/8` and `#,##0 ???/100`.

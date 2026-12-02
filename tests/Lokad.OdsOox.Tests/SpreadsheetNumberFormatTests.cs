@@ -138,6 +138,10 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("en", "US", false, 1, 8, "[$-409]# ?/8;[RED]\\(# ?/8\\)")]
     [InlineData("en", "GB", false, 2, 32, "[$-809]# ??/32;[RED]\\(# ??/32\\)")]
     [InlineData("fr", "FR", false, 1, 8, "[$-40C]# ?/8;[RED]\\(# ?/8\\)")]
+    [InlineData("de", "DE", false, 1, 16, "[$-407]# ?/16;[RED]\\(# ?/16\\)")]
+    [InlineData("it", "IT", false, 1, 16, "[$-410]# ?/16;[RED]\\(# ?/16\\)")]
+    [InlineData("es", "ES", false, 1, 16, "[$-C0A]# ?/16;[RED]\\(# ?/16\\)")]
+    [InlineData("nl", "NL", false, 1, 16, "[$-413]# ?/16;[RED]\\(# ?/16\\)")]
     [InlineData("en", "US", true, 1, 8, "[$-409]#,##0 ?/8;[RED]\\(#,##0 ?/8\\)")]
     [InlineData("en", "GB", true, 3, 100, "[$-809]#,##0 ???/100;[RED]\\(#,##0 ???/100\\)")]
     public Task LocalizedFixedDenominatorsKeepEditableSignSections(string language, string country, bool grouping,
@@ -213,6 +217,10 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("fr", "FR", ImproperFractionSignField, true, "[$-40C]??/??;[RED]\\(??/??\\)")]
     [InlineData("fr", "FR", FixedFractionSignField, true, "[$-40C]# ?/16;[RED]\\(# ?/16\\)")]
     [InlineData("fr", "FR", ThreeDigitImproperFractionSignField, true, "[$-40C]???/???;[RED]\\(???/???\\)")]
+    [InlineData("de", "DE", MixedFractionSignField, true, "[$-407]# ??/??;[RED]\\(# ??/??\\)")]
+    [InlineData("it", "IT", MixedFractionSignField, true, "[$-410]# ??/??;[RED]\\(# ??/??\\)")]
+    [InlineData("es", "ES", MixedFractionSignField, true, "[$-C0A]# ??/??;[RED]\\(# ??/??\\)")]
+    [InlineData("nl", "NL", MixedFractionSignField, true, "[$-413]# ??/??;[RED]\\(# ??/??\\)")]
     public Task LocalizedFractionSignSectionsKeepTheirExplicitLocale(string language, string country, string field, bool red, string expected) =>
         AssertEditableSignSections("number", "", field, "", ClosingSignText, language, country, red, expected);
 
@@ -358,6 +366,7 @@ public sealed class SpreadsheetNumberFormatTests
 
     [Theory]
     [InlineData("fr", "FR", "40C")]
+    [InlineData("de", "DE", "407")]
     public Task RegionalGroupedFractionSignSectionsContinueToRequireLossPermission(string language, string country, string locale) =>
         AssertSignFallback((language, country, GroupedFractionSignField), (language, country, GroupedFractionSignField),
             $"[$-{locale}]\"(\"#,##0 ??/??\")\"");
