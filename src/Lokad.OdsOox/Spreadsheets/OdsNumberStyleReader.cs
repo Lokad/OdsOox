@@ -490,7 +490,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 _ => null
             };
             if (body is null) { return null; }
-            var feetSuffix = locale is (BritishEnglishLocale or FrenchLocale) && signMask == "# ??/??" &&
+            var feetSuffix = (locale is (BritishEnglishLocale or FrenchLocale) && signMask == "# ??/??"
+                || locale == UsEnglishLocale && signMask == "#,##0 ??/??") &&
                 (signMaps == 0 ? MatchesFractionLiteralTail(0, " ft")
                     : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, " ft)"));
             var mask = feetSuffix ? signMask + "\" ft\"" : signMask;

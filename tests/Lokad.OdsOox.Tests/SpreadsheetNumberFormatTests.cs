@@ -130,6 +130,13 @@ public sealed class SpreadsheetNumberFormatTests
         bool red, string expected) =>
         AssertEditableSignSections("number", "", MixedFractionSignField, positiveTail, negativeTail, language, country, red, expected);
 
+    [Theory]
+    [InlineData(true, "<number:text> ft)</number:text>", "[$-409]#,##0 ??/??\" ft\";[RED]\\(#,##0 ??/??\" ft)\"")]
+    [InlineData(false, "<number:text> </number:text><number:text>ft</number:text>" + ClosingSignText,
+        "[$-409]#,##0 ??/??\" ft\";\\(#,##0 ??/??\" ft)\"")]
+    public Task UsGroupedFractionSignSectionsKeepOrderedFeetSuffix(bool red, string negativeTail, string expected) =>
+        AssertEditableSignSections("number", "", GroupedFractionSignField, FeetSignText, negativeTail, "en", "US", red, expected);
+
     private static async Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
         string language, string country,
         bool red, string expected)
@@ -251,6 +258,11 @@ public sealed class SpreadsheetNumberFormatTests
     public Task RegionalGroupedFractionSignSectionsContinueToRequireLossPermission(string language, string country, string locale) =>
         AssertSignFallback((language, country, GroupedFractionSignField), (language, country, GroupedFractionSignField),
             $"[$-{locale}]\"(\"#,##0 ??/??\")\"");
+
+    [Fact]
+    public Task GroupedFractionFeetSuffixDoesNotAdmitDifferentUnits() =>
+        AssertSignFallback(("en", "US", GroupedFractionSignField + "<number:text> m</number:text>"),
+            ("en", "US", GroupedFractionSignField + FeetSignText), "[$-409]\"(\"#,##0 ??/??\" m\"\")\"");
 
     private static async Task AssertSignFallback((string Language, string Country, string Field) negative,
         (string Language, string Country, string Field) nonnegative, string expected)
