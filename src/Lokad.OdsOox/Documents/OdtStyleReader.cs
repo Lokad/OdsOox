@@ -330,14 +330,15 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (paragraph) { hyphenation = hyphenation with { Zone = distance }; }
             else { context.Unsupported("Hyphenation zones in character, table or label styles have no paragraph-wide native mapping and are omitted."); }
         }
+        var nonePair = defaultGraphic ? TextLanguage.NonePair.Inherit : TextLanguage.NonePair.Invalid;
         var format = new WordRunFormat
         {
             Hidden = ReadHidden(xml.Reader),
             Size = FontSize(xml.Reader, "", relativeSizes), AsianSize = FontSize(xml.Reader, "-asian", relativeSizes),
             ComplexSize = FontSize(xml.Reader, "-complex", relativeSizes),
-            LatinLanguage = TextLanguage.Read(xml.Reader, "", defaultGraphic, context),
-            AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", defaultGraphic, context),
-            ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", defaultGraphic, context)
+            LatinLanguage = TextLanguage.Read(xml.Reader, "", nonePair, context),
+            AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", nonePair, context),
+            ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", nonePair, context)
         };
         var opacity = xml.Reader.GetAttribute("opacity", Loext);
         var legacyOpacity = xml.Reader.GetAttribute("opacity", Draw);

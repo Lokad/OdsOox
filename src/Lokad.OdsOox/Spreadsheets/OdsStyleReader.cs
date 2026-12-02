@@ -414,10 +414,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             };
             if (hasLanguages)
             {
-                var defaultGraphic = isDefault && family == StyleFamily.Graphic;
-                var latin = TextLanguage.Read(xml.Reader, "", defaultGraphic, context);
-                var asian = TextLanguage.Read(xml.Reader, "-asian", defaultGraphic, context);
-                var complex = TextLanguage.Read(xml.Reader, "-complex", defaultGraphic, context);
+                var nonePair = isDefault && family == StyleFamily.Graphic
+                    ? TextLanguage.NonePair.WarnAndInherit : TextLanguage.NonePair.Invalid;
+                var latin = TextLanguage.Read(xml.Reader, "", nonePair, context);
+                var asian = TextLanguage.Read(xml.Reader, "-asian", nonePair, context);
+                var complex = TextLanguage.Read(xml.Reader, "-complex", nonePair, context);
                 if (latin != default || asian != default || complex != default)
                 { font = font with { Languages = new(latin, asian, complex) }; }
             }

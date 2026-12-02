@@ -83,24 +83,16 @@ public sealed class TextLanguageTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DefaultGraphicNonePairsUseInheritedLanguageWithLossPermission(bool includeLabel)
+    public async Task DefaultGraphicNonePairsUseInheritedLanguage(bool includeLabel)
     {
         var body = "<text:p>Keep</text:p>" + (includeLabel ? GraphicLabel : "");
         using var baseline = TextDocumentConversionTests.Package(body, "", GraphicDefaults(""));
         using var source = TextDocumentConversionTests.Package(body, "", GraphicDefaults(LatinNone
             + """style:language-asian="none" style:country-asian="none" style:language-complex="none" style:country-complex="none" """));
-        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict,
-            new SpreadsheetConversionTests.DiagnosticSink()));
-        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
-        Assert.Equal("styles.xml", strict.Diagnostic.Part);
-        source.Position = 0;
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var native = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        var native = await Convert(source, UnsupportedContentHandling.Strict, sink);
         Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), native);
-        Assert.Collection(sink.Diagnostics,
-            diagnostic => CheckOmittedGraphicLanguage(diagnostic, "Latin"),
-            diagnostic => CheckOmittedGraphicLanguage(diagnostic, "East Asian"),
-            diagnostic => CheckOmittedGraphicLanguage(diagnostic, "complex-script"));
+        Assert.Empty(sink.Diagnostics);
         await Inspect(native, _ => { });
     }
 
@@ -113,8 +105,8 @@ public sealed class TextLanguageTests
             """;
         using var source = TextDocumentConversionTests.Package(GraphicLabel, "", GraphicDefaults(LatinNone + retained));
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
-        CheckOmittedGraphicLanguage(Assert.Single(sink.Diagnostics), "Latin");
+        var output = await Convert(source, UnsupportedContentHandling.Strict, sink);
+        Assert.Empty(sink.Diagnostics);
         using var zip = new ZipArchive(new MemoryStream(output));
         var textbox = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "txbxContent"));
         var label = Assert.Single(textbox.Descendants(W + "r"), run => TextDocumentConversionTests.Text(run) == "Label");
@@ -345,14 +337,6 @@ public sealed class TextLanguageTests
           </style:default-style>
         </office:styles>
         """;
-
-    private static void CheckOmittedGraphicLanguage(ConversionDiagnostic diagnostic, string slot)
-    {
-        Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity);
-        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, diagnostic.Code);
-        Assert.Equal("styles.xml", diagnostic.Part);
-        Assert.Contains(slot + " language and country", diagnostic.Message, StringComparison.Ordinal);
-    }
 
     private static string? Language(XElement run, string attribute) => (string?)run.Element(W + "rPr")?.Element(W + "lang")?.Attribute(W + attribute);
     private static async Task<byte[]> Convert(Stream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)

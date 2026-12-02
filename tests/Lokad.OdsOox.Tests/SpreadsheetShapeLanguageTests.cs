@@ -34,6 +34,28 @@ public sealed class SpreadsheetShapeLanguageTests
         Assert.Empty(drawing.Descendants(A + "defRPr").Attributes("lang"));
     }
 
+    [Fact]
+    public async Task DefaultGraphicNonePairStillRequiresSpreadsheetLossPermission()
+    {
+        using var source = SpreadsheetStyleTests.Package("""
+            <office:styles>
+              <style:default-style style:family="graphic">
+                <style:text-properties fo:language="none" fo:country="none"/>
+              </style:default-style>
+            </office:styles>
+            """, "", """<table:table table:name="Languages"><table:table-row/></table:table>""");
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("styles.xml", warning.Part);
+        Assert.Contains("Latin language and country are both none", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("")] [InlineData("<text:p/>")]
     public async Task AnEmptyShapeKeepsItsSingleInsertionLanguage(string body)

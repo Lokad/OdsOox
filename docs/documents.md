@@ -305,7 +305,7 @@ flags.
 Font and language slots inherit separately for Latin, East Asian and complex scripts. Full RFC
 tags take precedence. Numbering needs complete locales. Country or script without language needs
 loss permission. With neither script nor full tag, paired `none` language and country on Writer's
-default graphic style inherit with a warning.
+default graphic style inherit the language of the containing text.
 
 Complex runs use Word's separate size (initially 12 pt), weight and slant. East Asian metrics
 use separate runs and styles. Unmapped scalars follow the preceding script, initially Latin.
