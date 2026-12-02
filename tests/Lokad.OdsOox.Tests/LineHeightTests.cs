@@ -473,6 +473,66 @@ public sealed class LineHeightTests
     }
 
     [Fact]
+    public async Task ContextualMarginResetPreservesNamedFixedLineHeightInFixedFrame()
+    {
+        const string automatic = """
+            <style:style style:name="Floating" style:family="graphic">
+              <style:graphic-properties style:wrap="run-through" style:run-through="foreground"
+                  style:horizontal-pos="from-left" style:horizontal-rel="paragraph"
+                  style:vertical-pos="from-top" style:vertical-rel="paragraph"/>
+            </style:style>
+            <style:style style:name="Margins" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="false"/>
+            </style:style>
+            <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Fixed">
+              <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="11pt"
+                  style:contextual-spacing="false" fo:line-height="24pt"/>
+            </style:style>
+            """;
+        const string named = """
+            <office:styles>
+              <style:style style:name="Fixed" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="24pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string fixedHeight = """ svg:height="42mm" """;
+        using var source = TextDocumentConversionTests.Package(Frame("Margins", fixedHeight, 15, "inherited")
+            + Frame("Local", fixedHeight, 63, "authored equal") + Frame("Margins", "", 111, "content height"), automatic, named);
+        var target = await TextDocumentConversionTests.ConvertBytes(source);
+        await Inspect(target, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(target));
+        var styles = Read(zip, "word/styles.xml");
+        var parent = FindStyle(styles, "Fixed");
+        var local = FindStyle(styles, "Margins");
+        var id = (string?)local.Attribute(W + "styleId");
+        Assert.Equal((string?)parent.Attribute(W + "styleId"), (string?)local.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal("480", (string?)parent.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line"));
+        var spacing = local.Element(W + "pPr")?.Element(W + "spacing");
+        Assert.Equal("100", (string?)spacing?.Attribute(W + "before"));
+        Assert.Equal("140", (string?)spacing?.Attribute(W + "after"));
+        Assert.Null(spacing?.Attribute(W + "line"));
+        Assert.Equal("0", (string?)local.Element(W + "pPr")?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
+        var frames = Read(zip, "word/document.xml").Descendants(W + "txbxContent").Elements(W + "p").ToArray();
+        Assert.Equal(3, frames.Length);
+        foreach (var (paragraph, expected) in frames.Zip(new string?[] { null, "480", "480" }))
+        {
+            var props = Assert.Single(paragraph.Elements(W + "pPr"));
+            Assert.Equal(expected, (string?)props.Element(W + "spacing")?.Attribute(W + "line"));
+            Assert.Equal(expected is null ? null : "exact", (string?)props.Element(W + "spacing")?.Attribute(W + "lineRule"));
+            Assert.Equal("0", (string?)props.Element(W + "contextualSpacing")?.Attribute(W + "val"));
+        }
+        Assert.Equal(id, (string?)frames[0].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+
+        static string Frame(string style, string height, int top, string text) => $"""
+            <text:p><draw:frame draw:style-name="Floating" text:anchor-type="paragraph"
+                svg:x="5mm" svg:y="{top}mm" svg:width="58mm"{height}>
+              <draw:text-box><text:p text:style-name="{style}">{text}</text:p></draw:text-box>
+            </draw:frame></text:p>
+            """;
+    }
+
+    [Fact]
     public async Task StoryCellNoteAndListParagraphsUseTheSameMinimumHeight()
     {
         using var input = TextDocumentConversionTests.Package("<table:table><table:table-column/><table:table-row><table:table-cell><text:p text:style-name=\"P\">cell<text:note text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name=\"P\">note</text:p></text:note-body></text:note></text:p></table:table-cell></table:table-row></table:table><text:list><text:list-item><text:p text:style-name=\"P\">list</text:p></text:list-item></text:list>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties style:line-height-at-least=\"24pt\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"Layout\"><style:page-layout-properties fo:page-width=\"8.5in\" fo:page-height=\"11in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Page\" style:page-layout-name=\"Layout\"><style:header><text:p text:style-name=\"P\">header</text:p></style:header></style:master-page></office:master-styles>");

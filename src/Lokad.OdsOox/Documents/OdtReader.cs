@@ -802,9 +802,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         // A direct copy of the named style's geometry can block later style edits.
         var ordinaryTextBox = ordinaryParagraph && cellDepth == 0 && xml.Reader.Depth == namedLineTextBoxParagraphDepth;
         var inheritsNamedLine = (ordinaryBody || ordinaryTextBox) && format.Paragraph.LineSpacing is { } namedLine
+            && (ordinaryBody || namedLine.Rule == WordLineSpacingRule.Exact)
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
-                    && (ordinaryBody || namedLine.Rule == WordLineSpacingRule.Exact)
-                || ordinaryBody && definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine);
+                || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine
+                    && (ordinaryBody || definition.AuthorsPairedMarginsWithContextualReset));
         var usesStyleIndents = definition is { UseStyleIndents: true }
             && (ordinaryBody || ordinaryCell
                 && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins))
