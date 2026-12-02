@@ -110,6 +110,44 @@ public sealed class ValidationExpressionTests
         });
     }
 
+    [Theory]
+    [InlineData("between", "DATEVALUE([.B1])", "[.C1]", false, true)]
+    [InlineData("not-between", "[.C1]", "DateValue( [.B1] )", false, true)]
+    [InlineData("between", "DATEVALUE([.B1])", "[.C1]", true, false)]
+    [InlineData("between", "DATEVALUE([.B1])+0", "[.C1]", false, false)]
+    [InlineData("between", "DATEVALUE([.$B1])", "[.C1]", false, false)]
+    [InlineData("between", "DATEVALUE([.B1])", "[.$C1]", false, false)]
+    [InlineData("between", "DATEVALUE([.B1])", "DATEVALUE([.C1])", false, false)]
+    public async Task DateIntervalUsesZeroOnlyForTheQualifiedDateValueOperand(string interval, string first, string second,
+        bool allowBlank, bool usesZeroFallback)
+    {
+        var definition = SpreadsheetValidationTests.Rule(
+            $"of:cell-content-is-date() and cell-content-is-{interval}({first},{second})",
+            $"table:base-cell-address=\"$Entry.$A$1\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\"", "");
+        using var input = SpreadsheetValidationTests.Source(definition,
+            "<table:table-row>" + SpreadsheetValidationTests.Cell + "</table:table-row>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            Assert.Equal("custom", (string?)rule.Attribute("type"));
+            Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+            var formula = rule.Element(s + "formula1")?.Value ?? "";
+            const string fallback = "IFERROR((_OdsOox.ValidationRange1)*1,0)";
+            const string reference = "(INDIRECT(\"RC[2]\",FALSE()))*1";
+            if (usesZeroFallback)
+            {
+                var inRange = interval == "between" ? fallback + "," + reference + ")=A1" : reference + "," + fallback + ")<>A1";
+                Assert.Equal("IF(ISNUMBER(A1),IFERROR(MEDIAN(A1," + inRange + ",FALSE()),FALSE())", formula);
+            }
+            else
+            {
+                Assert.DoesNotContain("IFERROR((_OdsOox.ValidationRange", formula, StringComparison.Ordinal);
+                Assert.EndsWith(allowBlank ? ",ISBLANK(A1))" : ",FALSE())", formula, StringComparison.Ordinal);
+            }
+        });
+    }
+
     [Fact]
     public async Task AnUnusedExpressionDoesNotEmitItsNameAliasesOrAcquireCalendarDependencies()
     {

@@ -1448,6 +1448,10 @@ entries stay in stored values and caches.
 | Live bounds | One cell, supported name or scalar expression. Dates and rolling clock bounds need the default epoch. Date expressions rebase local references and accept either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | `is-true-formula` uses scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. The expression handles blanks with `allowBlank` off, including blank-only constraints. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
+A computed date interval with blanks disallowed uses zero for a failing
+`DATEVALUE([.B1])`-style bound when the other
+bound is a direct fully caller-relative cell.
+
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
 display numbers in General. Direct caller-sheet rules follow cross-sheet copies with projection

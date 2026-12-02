@@ -64,6 +64,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public string? Basis { get; set; } = basis;
     public bool Scoped { get; } = scoped;
     public ValidationFormulaKind Kind { get; } = kind;
+    public bool IsRelativeCellDateValue { get; init; }
     public bool IsDirectSingleCellList => Kind == ValidationFormulaKind.ListReference
         && (ListRange is { UsesRangeSyntax: false }
             || PendingExpression is { } source && OpenFormula.IsSingleDeferredValidationCell(source));
@@ -150,6 +151,7 @@ internal sealed partial class SpreadsheetValidations
         var reference = new ReferencedValidationSource(name, expression, baseSheet, scoped, kind, predicateAllowEmpty)
         {
             PendingExpression = pending, ListRange = listRange, RectangularList = rectangularList, FixedRectangularList = fixedRectangularList,
+            IsRelativeCellDateValue = kind == ValidationFormulaKind.DateExpression && IsRelativeCellDateValue(body),
             FixedNamedRectangle = named && kind == ValidationFormulaKind.ListReference && identifier is not null
                 ? formulas.FixedValidationRectangle(identifier, baseSheet) : null
         };
@@ -175,6 +177,14 @@ internal sealed partial class SpreadsheetValidations
     private static bool IsLocalValidationCell(ReadOnlySpan<char> value)
         => value.StartsWith("[.", StringComparison.Ordinal) && IsBracketedValidationReference(value)
             && value[2..^1].IndexOfAny(':', '#') < 0;
+
+    private static bool IsRelativeCellDateValue(ReadOnlySpan<char> value)
+    {
+        const string prefix = "DATEVALUE(";
+        if (!value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || value[^1] != ')') { return false; }
+        var argument = value[prefix.Length..^1].Trim();
+        return IsLocalValidationCell(argument) && argument.IndexOf('$') < 0;
+    }
 
     private OpenFormula.LocalValidationOffset? ReadLocalValidationCell(ReadOnlySpan<char> value, string? basis)
     {
@@ -322,13 +332,15 @@ internal sealed partial class SpreadsheetValidations
     {
         // Calc sorts the bounds. MEDIAN tests the inclusive interval with each bound evaluated once.
         var operation = condition.Operator == "between" ? "=" : "<>";
-        var inRange = "MEDIAN(" + caller + "," + NumericBound(condition.First!) + "," + NumericBound(condition.Second!) + ")" + operation + caller;
+        var lower = NumericBound(condition.First!, condition.Second!);
+        var upper = NumericBound(condition.Second!, condition.First!);
+        var inRange = "MEDIAN(" + caller + "," + lower + "," + upper + ")" + operation + caller;
         var blank = binding.Rule.AllowEmpty ? "ISBLANK(" + caller + ")" : "FALSE()";
         var formula = "IF(ISNUMBER(" + caller + "),IFERROR(" + inRange + ",FALSE())," + blank + ")";
         Bound(formula.Length, 255, "A computed date interval exceeds the native validation formula bound.");
         return formula;
 
-        string NumericBound(ValidationOperand operand)
+        string NumericBound(ValidationOperand operand, ValidationOperand other)
         {
             var expression = operand switch
             {
@@ -336,7 +348,13 @@ internal sealed partial class SpreadsheetValidations
                 ClockValidationOperand clock => clock.Clock + clock.Operator + Indirect(clock.Offset),
                 _ => OperandFormula(operand, caller, sheet, binding)
             };
-            return "(" + expression + ")*1";
+            var numeric = "(" + expression + ")*1";
+            // Calc uses zero for a failing DATEVALUE in this interval shape.
+            // Keep the other bound's text or error behavior and the outer blank test.
+            return !binding.Rule.AllowEmpty
+                && operand is ReferencedValidationOperand { Source: ReferencedValidationSource { IsRelativeCellDateValue: true } }
+                && other is LocalValidationOperand { Offset: { FixedColumn: false, FixedRow: false } }
+                ? "IFERROR(" + numeric + ",0)" : numeric;
         }
 
         static string Indirect(OpenFormula.LocalValidationOffset offset) => "INDIRECT(\"" + offset.R1C1() + "\",FALSE())";
