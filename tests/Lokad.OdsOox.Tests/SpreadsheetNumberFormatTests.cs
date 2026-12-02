@@ -116,6 +116,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("en", "GB", MixedFractionSignField, true, "[$-809]# ??/??;[RED]\\(# ??/??\\)")]
     [InlineData("en", "GB", ImproperFractionSignField, true, "[$-809]??/??;[RED]\\(??/??\\)")]
     [InlineData("en", "GB", FixedFractionSignField, true, "[$-809]# ?/16;[RED]\\(# ?/16\\)")]
+    [InlineData("en", "GB", GroupedFractionSignField, true, "[$-809]#,##0 ??/??;[RED]\\(#,##0 ??/??\\)")]
     [InlineData("fr", "FR", MixedFractionSignField, false, "[$-40C]# ??/??;\\(# ??/??\\)")]
     [InlineData("fr", "FR", ImproperFractionSignField, true, "[$-40C]??/??;[RED]\\(??/??\\)")]
     [InlineData("fr", "FR", FixedFractionSignField, true, "[$-40C]# ?/16;[RED]\\(# ?/16\\)")]
@@ -136,6 +137,11 @@ public sealed class SpreadsheetNumberFormatTests
         "[$-409]#,##0 ??/??\" ft\";\\(#,##0 ??/??\" ft)\"")]
     public Task UsGroupedFractionSignSectionsKeepOrderedFeetSuffix(bool red, string negativeTail, string expected) =>
         AssertEditableSignSections("number", "", GroupedFractionSignField, FeetSignText, negativeTail, "en", "US", red, expected);
+
+    [Fact]
+    public Task BritishGroupedFractionSignSectionsKeepFeetSuffix() =>
+        AssertEditableSignSections("number", "", GroupedFractionSignField, FeetSignText, "<number:text> ft)</number:text>", "en", "GB",
+            true, "[$-809]#,##0 ??/??\" ft\";[RED]\\(#,##0 ??/??\" ft)\"");
 
     private static async Task AssertEditableSignSections(string family, string prefix, string field, string positiveTail, string negativeTail,
         string language, string country,
@@ -253,11 +259,15 @@ public sealed class SpreadsheetNumberFormatTests
             ("fr", "FR", MixedFractionSignField + FeetSignText), "[$-40C]\"(\"??/??\" ft\"\")\"");
 
     [Theory]
-    [InlineData("en", "GB", "809")]
     [InlineData("fr", "FR", "40C")]
     public Task RegionalGroupedFractionSignSectionsContinueToRequireLossPermission(string language, string country, string locale) =>
         AssertSignFallback((language, country, GroupedFractionSignField), (language, country, GroupedFractionSignField),
             $"[$-{locale}]\"(\"#,##0 ??/??\")\"");
+
+    [Fact]
+    public Task FrenchGroupedFractionWithFeetStillRequiresLossPermission() =>
+        AssertSignFallback(("fr", "FR", GroupedFractionSignField + FeetSignText), ("fr", "FR", GroupedFractionSignField + FeetSignText),
+            "[$-40C]\"(\"#,##0 ??/??\" ft\"\")\"");
 
     [Fact]
     public Task GroupedFractionFeetSuffixDoesNotAdmitDifferentUnits() =>

@@ -155,7 +155,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             var fraction = ReadFraction(xml);
                             if (signProfile && kind == NumberFormatKind.Number && (fraction is ("# ??/??" or "??/??" or "# ?/16")
-                                || locale == UsEnglishLocale && fraction == "#,##0 ??/??"))
+                                || locale is (UsEnglishLocale or BritishEnglishLocale) && fraction == "#,##0 ??/??"))
                             { signMask = fraction; }
                             Add(fraction, '\0');
                             await EmptyAsync(xml).ConfigureAwait(false);
@@ -491,7 +491,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             if (body is null) { return null; }
             var feetSuffix = (locale is (BritishEnglishLocale or FrenchLocale) && signMask == "# ??/??"
-                || locale == UsEnglishLocale && signMask == "#,##0 ??/??") &&
+                || locale is (UsEnglishLocale or BritishEnglishLocale) && signMask == "#,##0 ??/??") &&
                 (signMaps == 0 ? MatchesFractionLiteralTail(0, " ft")
                     : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, " ft)"));
             var mask = feetSuffix ? signMask + "\" ft\"" : signMask;
