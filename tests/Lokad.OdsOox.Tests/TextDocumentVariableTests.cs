@@ -338,12 +338,80 @@ public sealed class TextDocumentVariableTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PairedDeletedStaticGettersShareOneNativeRevision(bool distinct)
+    {
+        var second = distinct ? "SecondLabel" : "HistoricalLabel";
+        var declarations = distinct ? DeclareSecondHistoricalLabel("string", "string-value", "SecondValue") : HistoricalDeclaration;
+        using var input = Package(DeletedGetter(StaticGetter("HistoricalLabel", "FirstCache") + " Between " + StaticGetter(second, "SecondCache"))
+            + declarations + HistoricalMark + "<text:p>Live " + StaticGetter("HistoricalLabel", "LiveCache") + "</text:p>", "", "");
+        var bytes = await ConvertBytes(input);
+        await Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            Assert.Equal("History Author", (string?)revision.Attribute(W + "author"));
+            var firstCode = """DOCVARIABLE "HistoricalLabel" \* MERGEFORMAT""";
+            var secondCode = distinct ? """DOCVARIABLE "SecondLabel" \* MERGEFORMAT""" : firstCode;
+            Assert.Equal(new[] { firstCode, secondCode }, revision.Descendants(W + "delInstrText").Select(n => n.Value.Trim()));
+            Assert.Equal(new[] { "begin", "separate", "end", "begin", "separate", "end" },
+                revision.Descendants(W + "fldChar").Select(n => (string?)n.Attribute(W + "fldCharType")));
+            Assert.Equal("DeletedLeft FirstCache Between SecondCache DeletedRight", string.Concat(revision.Descendants(W + "delText").Select(n => n.Value)));
+            Assert.Equal(firstCode, Assert.Single(document.Descendants(W + "instrText")).Value.Trim());
+            Assert.Equal(new[] { "Before After", "Live LiveCache" }, document.Descendants(W + "p").Select(n => DocumentText.Read(n)));
+            var variables = Read(zip, "word/settings.xml").Descendants(W + "docVar")
+                .Select(n => ((string?)n.Attribute(W + "name"), (string?)n.Attribute(W + "val")));
+            (string?, string?)[] expectedVariables = distinct ? [("HistoricalLabel", "SharedValue"), ("SecondLabel", "SecondValue")]
+                : [("HistoricalLabel", "SharedValue")];
+            Assert.Equal(expectedVariables, variables);
+        });
+        if (distinct) { await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), Convert, 8 * 1024 * 1024); }
+    }
+
+    [Theory]
+    [InlineData("bookmark")]
+    [InlineData("third")]
+    [InlineData("unmapped-second")]
+    public async Task UnqualifiedHistoricalGetterFragmentsKeepTheirOrderedLoss(string shape)
+    {
+        const string getterLoss = "Deleted variable bindings have no qualified history mapping and are omitted.";
+        const string bookmarkLoss = "Bookmark identities in deleted content have no qualified history binding and are omitted.";
+        const string typeLoss = "This variable type, expression, chapter numbering or cross-story update has no qualified native mapping; its cached displays are retained.";
+        var historical = StaticGetter("HistoricalLabel", "FirstCache") + " Between ";
+        if (shape == "bookmark") { historical += "<text:bookmark text:name='HistoryPoint'/>"; }
+        historical += StaticGetter("SecondLabel", "SecondCache");
+        if (shape == "third") { historical += StaticGetter("HistoricalLabel", "ThirdCache"); }
+        var declarations = shape == "unmapped-second" ? DeclareSecondHistoricalLabel("float", "value", "2")
+            : DeclareSecondHistoricalLabel("string", "string-value", "SecondValue");
+        using var input = Package(DeletedGetter(historical) + declarations + HistoricalMark, "", "");
+        await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        string[] diagnostics = shape switch
+        {
+            "bookmark" => [getterLoss, bookmarkLoss, getterLoss],
+            "third" => [getterLoss, getterLoss, getterLoss],
+            _ => [typeLoss, getterLoss, getterLoss]
+        };
+        Assert.Equal(diagnostics, sink.Diagnostics.Select(d => d.Message));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Empty(Read(zip, "word/document.xml").Descendants(W + "delInstrText"));
+    }
+
+    [Theory]
     [InlineData("missing")]
     [InlineData("late")]
     [InlineData("ordinary")]
     [InlineData("nested")]
     [InlineData("duplicate")]
     [InlineData("nested-cache")]
+    [InlineData("missing-second")]
     public async Task HistoricalPreludeDoesNotPermitInvalidVariableUses(string shape)
     {
         const string getter = "<text:user-field-get text:name='HistoricalLabel'>cache</text:user-field-get>";
@@ -355,6 +423,7 @@ public sealed class TextDocumentVariableTests
             "ordinary" => "<text:p>" + getter + "</text:p>" + HistoricalDeclaration,
             "nested" => DeletedGetter("<text:span>" + getter + "</text:span>") + HistoricalDeclaration + mark,
             "duplicate" => DeletedGetter(getter) + HistoricalDeclaration + HistoricalDeclaration + mark,
+            "missing-second" => DeletedGetter(getter + StaticGetter("SecondLabel", "SecondCache")) + HistoricalDeclaration + mark,
             _ => DeletedGetter("<text:user-field-get text:name='HistoricalLabel'><text:span>cache</text:span></text:user-field-get>")
                 + HistoricalDeclaration + mark
         };
@@ -382,6 +451,16 @@ public sealed class TextDocumentVariableTests
 
     private const string HistoricalDeclaration =
         "<text:user-field-decls><text:user-field-decl text:name='HistoricalLabel' office:value-type='string' office:string-value='SharedValue'/></text:user-field-decls>";
+
+    private const string HistoricalMark = "<text:p>Before <text:change text:change-id='history'/>After</text:p>";
+
+    private static string StaticGetter(string name, string cache)
+        => $"<text:user-field-get text:name='{name}'>{cache}</text:user-field-get>";
+
+    private static string DeclareSecondHistoricalLabel(string type, string valueAttribute, string value)
+        => HistoricalDeclaration.Replace("</text:user-field-decls>",
+            $"<text:user-field-decl text:name='SecondLabel' office:value-type='{type}' office:{valueAttribute}='{value}'/></text:user-field-decls>",
+            StringComparison.Ordinal);
 
     private static string DeletedGetter(string getter)
         => "<text:tracked-changes><text:changed-region text:id='history'><text:deletion>" +

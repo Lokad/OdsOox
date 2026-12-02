@@ -24,7 +24,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly Dictionary<(VariableKind Kind, string Name), DocumentVariable> definitions = [];
     private readonly Dictionary<string, (DocumentVariable Definition, bool Eligible, DocumentBookmark? Bookmark)> targets = new(StringComparer.Ordinal);
-    private readonly Dictionary<XmlSourcePosition, string> historicalGetters = [];
+    private readonly Dictionary<XmlSourcePosition, (string First, string? Second)> historicalGetters = [];
     private long bytes;
     public bool HasUserValues => definitions.Values.Any(v => v.Kind == VariableKind.User && v.Mapped);
     public static bool IsContainer(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "variable-decls" or "user-field-decls" or "sequence-decls";
@@ -39,7 +39,8 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         HashSet<string>? pendingHistoricalNames = null;
         long frameBytes = 65536;
         long pendingBytes = 0;
-        string? deletedGetter = null;
+        string? firstDeletedGetter = null;
+        string? secondDeletedGetter = null;
         XmlSourcePosition deletedParagraphPosition = default;
         var plainDeletedParagraph = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -49,10 +50,11 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
             {
                 if (r.Depth == rootDepth) { break; }
                 if (frames[^1].Depth != r.Depth) { continue; }
-                if (frames[^1].Kind == Kind.DeletedParagraph && plainDeletedParagraph && deletedGetter is not null)
+                if (frames[^1].Kind == Kind.DeletedParagraph && plainDeletedParagraph && firstDeletedGetter is not null)
                 {
-                    AdmitBytes(checked(256 + deletedGetter.Length * 8L));
-                    historicalGetters.Add(deletedParagraphPosition, deletedGetter);
+                    var second = secondDeletedGetter == firstDeletedGetter ? null : secondDeletedGetter;
+                    AdmitBytes(checked(256 + 8L * (firstDeletedGetter.Length + (long)(second?.Length ?? 0))));
+                    historicalGetters.Add(deletedParagraphPosition, (firstDeletedGetter, second));
                 }
                 frames.RemoveAt(frames.Count - 1);
             }
@@ -76,7 +78,8 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                 if (kind == Kind.DeletedParagraph)
                 {
                     plainDeletedParagraph = true;
-                    deletedGetter = null;
+                    firstDeletedGetter = null;
+                    secondDeletedGetter = null;
                     deletedParagraphPosition = xml.ParagraphPosition;
                 }
                 var ordinaryDeletedGetter = parent == Kind.DeletedParagraph && IsOrdinaryUserGetter(xml);
@@ -92,8 +95,9 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                         context.Grow(memory, checked(frameBytes + pendingBytes));
                         (pendingHistoricalNames ??= new(StringComparer.Ordinal)).Add(name);
                     }
-                    plainDeletedParagraph &= deletedGetter is null;
-                    deletedGetter = name;
+                    if (firstDeletedGetter is null) { firstDeletedGetter = name; }
+                    else if (secondDeletedGetter is null) { secondDeletedGetter = name; }
+                    else { plainDeletedParagraph = false; }
                 }
                 else if (IsField(xml) && r.LocalName != "sequence-ref")
                 {
@@ -142,8 +146,9 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         }
     }
 
-    public bool HasHistoricalGetter(XmlSourcePosition paragraph)
-        => historicalGetters.TryGetValue(paragraph, out var name) && Find(VariableKind.User, name).Mapped;
+    public bool HasHistoricalGetters(XmlSourcePosition paragraph)
+        => historicalGetters.TryGetValue(paragraph, out var names) && Find(VariableKind.User, names.First).Mapped
+            && (names.Second is null || Find(VariableKind.User, names.Second).Mapped);
 
     public static bool IsOrdinaryUserGetter(XmlPart xml) => xml.Is(OdfPackage.Text, "user-field-get")
         && xml.Reader.GetAttribute("display", OdfPackage.Text) is null or "value";

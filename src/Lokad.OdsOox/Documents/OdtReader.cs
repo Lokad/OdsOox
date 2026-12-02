@@ -1409,7 +1409,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
                     var leading = current.Format.Paragraph.LeadingIndent(current.List, true, context);
-                    if (historicalUserGetters && Variables.HasHistoricalGetter(xml.ParagraphPosition))
+                    if (historicalUserGetters && Variables.HasHistoricalGetters(xml.ParagraphPosition))
                     { await history.BeginGroupedDeletionAsync().ConfigureAwait(false); }
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;
