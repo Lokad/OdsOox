@@ -413,6 +413,35 @@ public sealed class TemporalValidationTests
         });
     }
 
+    [Fact]
+    public async Task SameRowTimeBoundsTrackOneRectangleAcrossTwoRows()
+    {
+        var time = Rule("Time", "time", "-is-between([.B6],[.H6])", "true", "Entry.D6");
+        var rows = "<table:table-row table:number-rows-repeated=\"5\"/>" + BoundCell("Time", true) + BoundCell("Time", true);
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{time}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal("D6:E7", (string?)rule.Attribute("sqref"));
+            Assert.Equal("time", (string?)rule.Attribute("type"));
+            Assert.Equal("between", (string?)rule.Attribute("operator"));
+            Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+            const string x = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+            const string l = "INDIRECT(_OdsOox.T00001,0)";
+            const string u = "INDIRECT(_OdsOox.T00002,0)";
+            var conditional = $"IF(ISTEXT({l})+ISTEXT({u}),--({x}=0),";
+            var endpoints = $"(IFERROR(0+{l},0),IFERROR(0+{u},0))))";
+            Assert.Equal($"IF(ISBLANK({x}),0,{conditional}MIN{endpoints}", rule.Element(ns + "formula1")?.Value);
+            Assert.Equal($"IF(ISBLANK({x}),0,{conditional}MAX{endpoints}", rule.Element(ns + "formula2")?.Value);
+            var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "c").ToArray();
+            Assert.Equal(["R[0]C[-2]", "R[0]C[4]"], cells.Select(c => c.Element(ns + "v")?.Value));
+            Assert.Contains("COLUMN('Entry'!$B$6)-COLUMN('Entry'!$D$6)", cells[0].Element(ns + "f")?.Value);
+            Assert.Contains("COLUMN('Entry'!$H$6)-COLUMN('Entry'!$D$6)", cells[1].Element(ns + "f")?.Value);
+        });
+    }
+
     [Theory]
     [InlineData("date", "not-between", "true", ".A6", ".G6", true, false)]
     [InlineData("date", "between", "false", ".A6", ".G6", true, false)]
@@ -420,7 +449,7 @@ public sealed class TemporalValidationTests
     [InlineData("date", "between", "true", ".A6", ".G6", false, false)]
     [InlineData("date", "between", "true", ".A4", ".G8", true, false)]
     [InlineData("date", "not-between", "false", ".A4", ".G8", true, true)]
-    [InlineData("time", "between", "true", ".A6", ".G6", true, true)]
+    [InlineData("time", "between", "true", ".A6", ".G6", false, true)]
     [InlineData("time", "between", "false", ".A6", ".G6", true, false)]
     [InlineData("time", "not-between", "true", ".A6", ".G6", true, false)]
     public async Task DateTrackerExclusionsKeepOriginalNativeFormulas(string kind, string operation, string blanks,
