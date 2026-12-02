@@ -1328,7 +1328,8 @@ Shape, picture and note shadows inherit visibility, RGB, opacity and signed
 physical offsets. Visible shadows need both offsets and color. Hidden shadows
 omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Notes use
 Cartesian points and Excel rounds opacity to a 16-bit fraction. Resizing keeps
-the physical offset. Note visibility is independent. Blur is unsupported.
+the physical offset. Notes preserve disabled outlines independently of note
+visibility and shadows. Blur is unsupported.
 Calc can ignore VML shadows.
 
 ### Charts

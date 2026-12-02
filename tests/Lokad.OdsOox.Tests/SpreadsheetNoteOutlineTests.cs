@@ -56,6 +56,61 @@ public sealed class SpreadsheetNoteOutlineTests
         Assert.Equal(used, zip.GetEntry("xl/comments1.xml") is not null);
     }
 
+    [Fact]
+    public async Task InheritedDisabledOutlineAndExplicitSolidRestorePreserveNoteBindings()
+    {
+        using var source = SpreadsheetStyleTests.Package($"""
+            <office:styles>
+              <style:style {Draw} style:name="Parent" style:family="graphic">
+                <style:graphic-properties draw:stroke="none" {SpreadsheetNoteShadowTests.Properties}/>
+              </style:style>
+              <style:style style:name="Disabled" style:family="graphic" style:parent-style-name="Parent"/>
+              <style:style {Draw} style:name="Restored" style:family="graphic" style:parent-style-name="Parent">
+                <style:graphic-properties {Solid} {Black}/>
+              </style:style>
+            </office:styles>
+            """, "", $"""
+            <table:table table:name="Notes"><table:table-column table:number-columns-repeated="2"/><table:table-row>
+              <table:table-cell>{StyledNote("Disabled", "Inherited", true)}</table:table-cell>
+              <table:table-cell>{StyledNote("Restored", "Restored", false)}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var (s, v, x) = (SpreadsheetCommentTests.S, SpreadsheetCommentTests.V, SpreadsheetCommentTests.X);
+        Assert.Collection(SpreadsheetCommentTests.Notes(zip).Descendants(s + "comment"),
+            comment => CheckBody(comment, "A1", "Inherited"),
+            comment => CheckBody(comment, "B1", "Restored"));
+        Assert.Collection(SpreadsheetCommentTests.Shapes(zip).Descendants(v + "shape"),
+            shape => CheckShape(shape, "0", true, "f"),
+            shape => CheckShape(shape, "1", false, null));
+
+        static string StyledNote(string style, string body, bool visible)
+            => SpreadsheetCommentTests.Note("<text:p>" + body + "</text:p>",
+                $"{Draw} draw:style-name=\"{style}\" office:display=\"{(visible ? "true" : "false")}\"");
+
+        void CheckBody(System.Xml.Linq.XElement comment, string address, string body)
+        {
+            Assert.Equal(address, (string?)comment.Attribute("ref"));
+            Assert.Equal(body, Assert.Single(comment.Descendants(s + "t")).Value);
+        }
+
+        void CheckShape(System.Xml.Linq.XElement shape, string column, bool visible, string? stroked)
+        {
+            Assert.Equal(stroked, (string?)shape.Attribute("stroked"));
+            var client = Assert.Single(shape.Elements(x + "ClientData"));
+            Assert.Equal("Note", (string?)client.Attribute("ObjectType"));
+            Assert.Equal("0", (string?)client.Element(x + "Row"));
+            Assert.Equal(column, (string?)client.Element(x + "Column"));
+            Assert.Equal(visible, client.Element(x + "Visible") is not null);
+            var shadow = Assert.Single(shape.Elements(v + "shadow"));
+            Assert.Equal("#204060", (string?)shadow.Attribute("color"));
+            Assert.Equal("0.75", (string?)shadow.Attribute("opacity"));
+            Assert.Equal("3pt,4pt", (string?)shadow.Attribute("offset"));
+        }
+    }
+
     [Theory]
     [InlineData("0%", null, false)]
     [InlineData("0", null, false)]

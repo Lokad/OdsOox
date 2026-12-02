@@ -64,6 +64,7 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
             context.CancellationToken.ThrowIfCancellationRequested();
             var note = placement.Comment;
             await writer.WriteStartElementAsync("v", "shape", Vml).ConfigureAwait(false);
+            if (note.StrokeDisabled) { await Attribute("stroked", "f").ConfigureAwait(false); }
             await Attribute("id", "_x0000_s" + id.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); id++;
             await Attribute("type", "#_x0000_t202").ConfigureAwait(false);
             var x = note.X ?? placement.Column * 48m + 9; var y = note.Y ?? (placement.Row - 1) * 15m + 2;
