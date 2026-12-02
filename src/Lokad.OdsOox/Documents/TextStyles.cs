@@ -565,11 +565,7 @@ internal sealed class TextStyles : IDisposable
                         AutomaticFirstLineIndent: not true, ContextualSpacing: not true, SnapToGrid: not true }
                 };
             if (useNamedLineGraph && value.PlainNamedLineChild
-                && (value.HasNamedFixedLineChain
-                    || value.Patch == WordStyleFormat.Empty
-                        && FindNamed(true, value.Parent) is
-                            { Patch.Paragraph.LineSpacing: { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false } }
-                        && SupportsNamedLineGeometry(ParagraphFormat(value))))
+                && (value.HasNamedFixedLineChain || InheritsNamedMinimum(value)))
             {
                 // Style edits must also reach descendants applied after conversion.
                 value.InheritsNamedLine = true;
@@ -591,6 +587,17 @@ internal sealed class TextStyles : IDisposable
                 { UseContextualSpacing(); }
                 context.Part = part;
             }
+        }
+
+        bool InheritsNamedMinimum(TextStyleDefinition child)
+        {
+            if (child.Patch != WordStyleFormat.Empty) { return false; }
+            var parent = FindNamed(true, child.Parent);
+            // Keep a plain intermediate editable without flattening its edge to the minimum owner.
+            var owner = parent is { PlainNamedLineChild: true } && parent.Patch == WordStyleFormat.Empty
+                ? FindNamed(true, parent.Parent) : parent;
+            return owner is { Patch.Paragraph.LineSpacing: { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false } }
+                && SupportsNamedLineGeometry(ParagraphFormat(child));
         }
     }
 

@@ -101,7 +101,9 @@ public sealed class LineHeightTests
               <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Floor">
                 <style:paragraph-properties style:line-height-at-least="24pt"/>
               </style:style>
-              <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+              <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties fo:margin-top="5pt"/>
+              </style:style>
             </office:styles>
             <office:automatic-styles>
               <style:page-layout style:name="Layout">
@@ -137,6 +139,73 @@ public sealed class LineHeightTests
         AssertFloor(header);
 
         static XElement? Spacing(XElement owner) => owner.Element(W + "pPr")?.Element(W + "spacing");
+        static void AssertFloor(XElement owner)
+        {
+            var spacing = Spacing(owner);
+            Assert.Equal("480", (string?)spacing?.Attribute(W + "line"));
+            Assert.Equal("atLeast", (string?)spacing?.Attribute(W + "lineRule"));
+        }
+    }
+
+    [Fact]
+    public async Task PlainTwoHopMinimumUsesForwardStyleReferencesAndPreservesThreeHopFloor()
+    {
+        using var input = TextDocumentConversionTests.Package(
+            """
+            <text:p text:style-name="Leaf">two links</text:p>
+            <text:p text:style-name="Deep">three links</text:p>
+            <text:p text:style-name="Equal">authored equal floor</text:p>
+            """, "",
+            """
+            <office:styles>
+              <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Leaf"/>
+              <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Mid"/>
+              <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Mid">
+                <style:paragraph-properties style:line-height-at-least="24pt"/>
+              </style:style>
+              <style:style style:name="Mid" style:family="paragraph" style:parent-style-name="Root"/>
+              <style:style style:name="Root" style:family="paragraph">
+                <style:paragraph-properties style:line-height-at-least="24pt"/>
+              </style:style>
+            </office:styles>
+            <office:automatic-styles>
+              <style:page-layout style:name="Layout">
+                <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in"/>
+              </style:page-layout>
+            </office:automatic-styles>
+            <office:master-styles>
+              <style:master-page style:name="Page" style:page-layout-name="Layout"/>
+            </office:master-styles>
+            """);
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var styles = Read(zip, "word/styles.xml");
+        var root = FindStyle(styles, "Root");
+        var mid = FindStyle(styles, "Mid");
+        var leaf = FindStyle(styles, "Leaf");
+        var deep = FindStyle(styles, "Deep");
+        var equal = FindStyle(styles, "Equal");
+        AssertLink(mid, root);
+        AssertLink(leaf, mid);
+        AssertLink(deep, leaf);
+        AssertLink(equal, mid);
+        Assert.Null(Spacing(mid));
+        Assert.Null(Spacing(leaf));
+        AssertFloor(root);
+        AssertFloor(deep);
+        AssertFloor(equal);
+
+        var body = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal((string?)leaf.Attribute(W + "styleId"),
+            (string?)body[0].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        Assert.Null(Spacing(body[0]));
+        AssertFloor(body[1]);
+        Assert.Null(Spacing(body[2]));
+
+        static XElement? Spacing(XElement owner) => owner.Element(W + "pPr")?.Element(W + "spacing");
+        static void AssertLink(XElement child, XElement parent) =>
+            Assert.Equal((string?)parent.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
         static void AssertFloor(XElement owner)
         {
             var spacing = Spacing(owner);
