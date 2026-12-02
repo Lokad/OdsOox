@@ -837,7 +837,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var style = BindStyle(StyleUse.Plot, "plot");
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
-                plainLegendPlot = grouping == ChartGrouping.Standard && !plotVertical
+                plainLegendPlot = (grouping == ChartGrouping.Standard || area && worksheetLinked) && !plotVertical
                     && (!(bars || requiresAutomaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
                 if (line || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)

@@ -21,9 +21,21 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("bottom", "b", false)]
     [InlineData("end", "r", false)]
     [InlineData("end", "r", true)]
-    public async Task StandardAreaLegendOwnsPairedPaintAndKeepsLinkedSeries(string dock, string nativeDock, bool cachedGeometry)
+    public Task StandardAreaLegendOwnsPairedPaintAndKeepsLinkedSeries(string dock, string nativeDock, bool cachedGeometry)
+        => AssertAreaLegendAsync(1, dock, nativeDock, cachedGeometry);
+
+    [Theory]
+    [InlineData(2, "bottom", "b", false)]
+    [InlineData(2, "end", "r", false)]
+    [InlineData(3, "bottom", "b", false)]
+    [InlineData(3, "end", "r", false)]
+    [InlineData(3, "end", "r", true)]
+    public Task GroupedAreaLegendOwnsPairedPaintAndKeepsLinkedSeries(int index, string dock, string nativeDock, bool cachedGeometry)
+        => AssertAreaLegendAsync(index, dock, nativeDock, cachedGeometry);
+
+    private async Task AssertAreaLegendAsync(int index, string dock, string nativeDock, bool cachedGeometry)
     {
-        using var source = await WithLegendPaintAsync(1, dock, (chart, plot, _) =>
+        using var source = await WithLegendPaintAsync(index, dock, (chart, plot, _) =>
         {
             if (!cachedGeometry) { return; }
             var properties = SpreadsheetChartTests.StyleProperties(chart, plot, "AutomaticAreaPlot");
@@ -35,7 +47,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
-        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var target = SpreadsheetConversionTests.ReadXml(zip, $"xl/charts/chart{index}.xml");
         var legend = Assert.Single(target.Descendants(C + "legend"));
         Assert.Equal(nativeDock, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
         Assert.Equal("0", (string?)legend.Element(C + "overlay")?.Attribute("val"));
@@ -46,17 +58,17 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         Assert.Equal("19080", (string?)outline.Attribute("w"));
         Assert.Equal("solid", (string?)outline.Element(A + "prstDash")?.Attribute("val"));
         Assert.Empty(target.Descendants(C + "manualLayout"));
-        AssertOriginalChartsExceptLegend(zip, 1, target);
+        AssertOriginalChartsExceptLegend(zip, index, target);
     }
 
     [Theory]
-    [InlineData("manual", "Unsupported XML attribute.", "Unbound automatic chart styles are omitted.")]
-    [InlineData("stacked", "Unsupported XML attribute.", "Unbound automatic chart styles are omitted.")]
-    [InlineData("wrong owner", "Chart stroke formatting requires", "Chart fill formatting requires")]
-    public async Task ManualStackedAndWrongOwnerAreaLegendsStayUnpainted(string shape, string firstDiagnostic, string secondDiagnostic)
+    [InlineData(1, "manual", "Unsupported XML attribute.", "Unbound automatic chart styles are omitted.")]
+    [InlineData(2, "manual", "Unsupported XML attribute.", "Unbound automatic chart styles are omitted.")]
+    [InlineData(3, "3-D", "Unsupported XML attribute.", "Unsupported XML attribute.")]
+    [InlineData(1, "wrong owner", "Chart stroke formatting requires", "Chart fill formatting requires")]
+    public async Task ManualThreeDimensionalAndWrongOwnerAreaLegendsStayUnpainted(int index, string shape, string firstDiagnostic, string secondDiagnostic)
     {
-        var index = shape == "stacked" ? 2 : 1;
-        using var source = await WithLegendPaintAsync(index, "end", (_, plot, legend) =>
+        using var source = await WithLegendPaintAsync(index, "end", (chart, plot, legend) =>
         {
             if (shape == "manual")
             {
@@ -64,6 +76,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 plot.SetAttributeValue(Svg + "y", "1cm");
                 plot.SetAttributeValue(Svg + "width", "8cm");
                 plot.SetAttributeValue(Svg + "height", "4cm");
+            }
+            else if (shape == "3-D")
+            {
+                SpreadsheetChartTests.StyleProperties(chart, plot, "Plot")
+                    .SetAttributeValue(Chart + "three-dimensional", "true");
             }
             else if (shape == "wrong owner")
             {
@@ -86,8 +103,22 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         output.SetLength(0);
         sink.Diagnostics.Clear();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        Assert.Collection(sink.Diagnostics, first => Assert.Equal(strict.Message, first.Message),
-            second => Assert.StartsWith(secondDiagnostic, second.Message, StringComparison.Ordinal));
+        if (shape == "3-D")
+        {
+            Assert.Contains("three-dimensional", strict.Message, StringComparison.Ordinal);
+            Assert.Collection(sink.Diagnostics, first => Assert.Equal(strict.Message, first.Message),
+                second =>
+                {
+                    Assert.StartsWith(secondDiagnostic, second.Message, StringComparison.Ordinal);
+                    Assert.Contains("style-name", second.Message, StringComparison.Ordinal);
+                },
+                third => Assert.Equal("Unbound automatic chart styles are omitted.", third.Message));
+        }
+        else
+        {
+            Assert.Collection(sink.Diagnostics, first => Assert.Equal(strict.Message, first.Message),
+                second => Assert.StartsWith(secondDiagnostic, second.Message, StringComparison.Ordinal));
+        }
         Assert.Equal(0, budget.Current);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
