@@ -47,17 +47,21 @@ internal sealed partial class OpenFormula
             // Direct references read the start, then the subject, then the
             // needle. Eager expressions retain the original binding path.
             var searchStart = hasStart ? $"IF(ISTEXT({start}),{CoerceCalcLogicalText($"TRIM({start})", start, "")},{start})" : "";
-            guarded = $"IF(ISERROR({text}),{text},{Render(searchStart)})";
-            if (hasStart)
+            var native = WithReferenceErrors(searchStart, Render(searchStart, null));
+            guarded = Fits(native) ? native : null;
+            if (guarded is not null && !emptyLiteral)
             {
-                var ordinal = $"TRUNC({searchStart})";
-                // Native SEARCH keeps the invalid-position error distinct
-                // from an error converting the position to a number.
-                guarded = $"IF(ISERROR({ordinal}),{ordinal},IF(OR({ordinal}<1,{ordinal}>2147483647),SEARCH(\"x\",\"x\",0),{guarded}))";
+                var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
+                var args = (Pattern: pattern, Text: "(" + text + ")&\"\"", Start: hasStart ? searchStart : null);
+                var useScalarWildcard = wildcard && (!literalNeedle || pattern.Contains('*') || pattern.Contains('?') || pattern.Contains('~'));
+                var versionOne = Utf16Search(args.Pattern, args.Text, args.Start, versionOne: true, scalarWildcard: useScalarWildcard);
+                var versionTwo = Utf16Search(args.Pattern, args.Text, args.Start, versionOne: false, scalarWildcard: useScalarWildcard);
+                var translated = DispatchUtf16Search(native, WithReferenceErrors(searchStart, Render(searchStart, versionOne)),
+                    WithReferenceErrors(searchStart, Render(searchStart, versionTwo)));
+                if (Fits(translated) && FitsNesting(translated)) { guarded = translated; }
             }
-            if (guarded.Length + call.PrefixLength > MaxFormulaLength) { guarded = null; }
         }
-        var expression = guarded ?? Render(start);
+        var expression = guarded ?? Render(start, null);
         CheckNesting(expression, "SEARCH");
         return expression;
 
@@ -68,10 +72,22 @@ internal sealed partial class OpenFormula
                 && IsSingleCell(area) && !token.Text.Contains(':');
         }
 
-        string Render(string searchStart)
+        bool Fits(string expression) => expression.Length + call.PrefixLength <= MaxFormulaLength;
+
+        string WithReferenceErrors(string searchStart, string search)
+        {
+            var subject = $"IF(ISERROR({text}),{text},{search})";
+            if (!hasStart) { return subject; }
+            var ordinal = $"TRUNC({searchStart})";
+            // Native SEARCH keeps the invalid-position error distinct
+            // from an error converting the position to a number.
+            return $"IF(ISERROR({ordinal}),{ordinal},IF(OR({ordinal}<1,{ordinal}>2147483647),SEARCH(\"x\",\"x\",0),{subject}))";
+        }
+
+        string Render(string searchStart, string? translation)
         {
             var suffix = hasStart ? "," + (searchStart.Length == 0 ? "0" : searchStart) : "";
-            var search = "SEARCH(" + pattern + ",(" + text + ")&\"\"" + suffix + ")";
+            var search = translation ?? ("SEARCH(" + pattern + ",(" + text + ")&\"\"" + suffix + ")");
             if (literalNeedle) { return emptyLiteral ? "(" + search + "+--\"empty search\")" : search; }
             return "_xlfn.LET(" + boundNeedle + ",(" + needle + ")&\"\",IF(ISERROR(" + boundNeedle + ")," + boundNeedle + ","
                 + search + "+IF(" + boundNeedle + "=\"\",--\"empty search\",0)))";

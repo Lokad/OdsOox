@@ -2,7 +2,7 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private const string FindSupplementaryWidth = "LEN(_xlfn.UNICHAR(128512))";
+    private const string SupplementaryCharacterWidth = "LEN(_xlfn.UNICHAR(128512))";
     private sealed record FindOperand(string? Reference, string Raw, string Text);
     private sealed record FindOperands(FindOperand Needle, FindOperand Subject);
 
@@ -136,8 +136,8 @@ internal sealed partial class OpenFormula
             if (needleReference is null) { return "FALSE()"; }
             // A needle reference error loses to an invalid start. Only an
             // error with a start past LEN needs the exact UTF-16 length.
-            var extra = FindSupplementaryCount(text, length);
-            var utf16Length = $"IF(({length}>0)*({FindSupplementaryWidth}=1),{length}+{extra},{length})";
+            var extra = SupplementaryPairCount(text, length);
+            var utf16Length = $"IF(({length}>0)*({SupplementaryCharacterWidth}=1),{length}+{extra},{length})";
             return $"IF(ISERROR({rawNeedle})*({position}>{length}),{position}>{utf16Length},FALSE())";
         }
 
@@ -201,30 +201,40 @@ internal sealed partial class OpenFormula
         var utf16 = new LetScope(VariableBalanceBindingPrefix, nested: true, NextCompactDistributionBinding);
         var native = $"FIND({needle},{text},{position})";
         var found = utf16.Bind("found", native);
-        var pairedPrefix = FindSupplementaryCount(text, $"{found}-1");
+        var pairedPrefix = SupplementaryPairCount(text, $"{found}-1");
         var legacy = utf16.Finish($"IF({found}=1,1,{found}-{pairedPrefix})", logical: false, out _);
 
         // Excel v2 starts at a character boundary. Count the character starts
         // strictly before the requested UTF-16 offset.
         var forward = new LetScope(VariableBalanceBindingPrefix, nested: true, NextCompactDistributionBinding);
-        var index = NextCompactDistributionBinding();
-        var previous = NextCompactDistributionBinding();
-        var unit = NextCompactDistributionBinding();
-        var scalars = FutureCall("UNICODE", [$"MID({text},{index},1)"]);
-        var width = forward.Bind("width", FutureCall("MAP", [FutureCall("SEQUENCE", [length]),
-            FutureCall("LAMBDA", [index, $"IF(IFERROR({scalars},0)>65535,2,1)"])]));
-        var end = forward.Bind("end", FutureCall("SCAN", ["0", width, FutureCall("LAMBDA", [previous, unit, $"{previous}+{unit}"])]));
-        var start = forward.Finish($"FIND({needle},{text},1+SUMPRODUCT(--({end}-{width}+1<{position})))", logical: false, out _);
+        var (_, starts) = BindUtf16CharacterStarts(forward, text, length, "width", "end",
+            NextCompactDistributionBinding(), NextCompactDistributionBinding(), NextCompactDistributionBinding());
+        var start = forward.Finish($"FIND({needle},{text},1+SUMPRODUCT(--({starts}<{position})))", logical: false, out _);
         var versionTwo = $"IF({position}=1,FIND({needle},{text}),{start})";
-        // Keep both probes inside the outer editor dispatch. When the paired
-        // control moved the detector around the v2 LET, Calc prefixed its
-        // dormant MAP and LAMBDA calls on resave and could not evaluate it.
-        var versionTwoOrCalc = $"IF({NativeBaseSupportsWideValues},{native},{versionTwo})";
-        var versionOne = $"IF({NativeBaseSupportsWideValues},FALSE(),{FindSupplementaryWidth}=2)";
-        return $"IF({length}=0,#VALUE!,IF({versionOne},{legacy},{versionTwoOrCalc}))";
+        return $"IF({length}=0,#VALUE!,{DispatchUtf16Search(native, legacy, versionTwo)})";
     }
 
-    private static string FindSupplementaryCount(string text, string length)
+    private static string DispatchUtf16Search(string native, string versionOne, string versionTwo)
+    {
+        // Keep both probes inside the dispatch. Moving the width detector
+        // around the v2 LET caused Calc to corrupt the dormant MAP and LAMBDA
+        // call names when saving XLSX.
+        var versionTwoOrCalc = $"IF({NativeBaseSupportsWideValues},{native},{versionTwo})";
+        var usesVersionOne = $"IF({NativeBaseSupportsWideValues},FALSE(),{SupplementaryCharacterWidth}=2)";
+        return $"IF({usesVersionOne},{versionOne},{versionTwoOrCalc})";
+    }
+
+    private static (string Width, string Starts) BindUtf16CharacterStarts(LetScope scope, string text, string length,
+        string widthName, string endName, string index, string previous, string unit)
+    {
+        var scalars = FutureCall("UNICODE", [$"MID({text},{index},1)"]);
+        var width = scope.Bind(widthName, FutureCall("MAP", [FutureCall("SEQUENCE", [length]),
+            FutureCall("LAMBDA", [index, $"IF(IFERROR({scalars},0)>65535,2,1)"])]));
+        var end = scope.Bind(endName, FutureCall("SCAN", ["0", width, FutureCall("LAMBDA", [previous, unit, $"{previous}+{unit}"])]));
+        return (width, $"{end}-{width}+1");
+    }
+
+    private static string SupplementaryPairCount(string text, string length)
     {
         var places = FutureCall("SEQUENCE", [length]);
         var points = FutureCall("UNICODE", [$"MID({text},{places},2)"]);

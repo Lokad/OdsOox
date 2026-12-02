@@ -23,6 +23,7 @@ public sealed class SearchIntentTests(LiteralSearchFixture fixture) : IClassFixt
 
     [Theory]
     [InlineData("A1", "f", "SEARCH(B1,C1,D1)", "calculations")]
+    [InlineData("A4", "f", "SEARCH(\"x\",C4,D4)", "calculations")]
     [InlineData("A6", "f", "SEARCH(B6,C6)", "calculations")]
     [InlineData("A7", "f", "IFERROR(SEARCH(\"\",C7,D7),0)", "calculations")]
     [InlineData("A1", "v", "7", "content")]
@@ -31,7 +32,7 @@ public sealed class SearchIntentTests(LiteralSearchFixture fixture) : IClassFixt
             SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, cell, field, replacement, affected));
 
     [Fact]
-    public Task RemovingTheCompatibilityRequestChangesTheLiveSupplementaryCharacterPosition()
+    public Task RemovingTheCompatibilityRequestPreservesLiveSupplementaryCharacterPositions()
         => fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -48,25 +49,26 @@ public sealed class SearchIntentTests(LiteralSearchFixture fixture) : IClassFixt
             }
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Empty(ContentExpectations.Check(path, expectations, "content"));
-            var errors = ContentExpectations.Check(path, expectations, "calculations");
-            Assert.Collection(errors,
-                error => Assert.StartsWith("A4:", error, StringComparison.Ordinal),
-                error => Assert.StartsWith("A4 operand-edit probe:", error, StringComparison.Ordinal));
+            Assert.Empty(ContentExpectations.Check(path, expectations, "calculations"));
         });
 }
 
 public sealed class SearchFormulaTests
 {
     [Theory]
-    [InlineData(false, false, "SEARCH([.B1];[.C1];[.D1])", "IF(ISERROR(TRUNC(", true)]
-    [InlineData(false, true, "SEARCH([.B1];[.C1];[.D1])", "IF(ISERROR(TRUNC(", true)]
-    [InlineData(false, true, "SEARCH([.B1];[.C1])", "IF(ISERROR(C1),C1,", false)]
-    [InlineData(false, false, "SEARCH(\"b\";[.C1];[.D1])", "IF(ISERROR(TRUNC(", true)]
-    [InlineData(true, false, "SEARCH(\"b\";[.C1];[.D1])", "SEARCH(", false)]
-    [InlineData(false, false, "SEARCH(NA();[.C1];[.D1])", "_xlfn.LET(", false)]
-    [InlineData(false, false, "SEARCH([.B1:.B1];[.C1];[.D1])", "_xlfn.LET(", false)]
-    [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);0)", "IFERROR(SEARCH(", false)]
-    public async Task OrdinaryReferenceSearchKeepsOperandPrecedence(bool regex, bool wildcard, string source, string prefix, bool explicitGuard)
+    [InlineData(false, false, "SEARCH([.B1];[.C1];[.D1])", "IF(IF(", true, false)]
+    [InlineData(false, true, "SEARCH([.B1];[.C1];[.D1])", "IF(IF(", true, true)]
+    [InlineData(false, true, "SEARCH([.B1];[.C1])", "IF(IF(", false, true)]
+    [InlineData(false, false, "SEARCH(\"b\";[.C1];[.D1])", "IF(IF(", true, false)]
+    [InlineData(false, true, "SEARCH(\"*b\";[.C1];[.D1])", "IF(IF(", true, true)]
+    [InlineData(false, true, "SEARCH(\"b\";[.C1];[.D1])", "IF(IF(", true, false)]
+    [InlineData(false, false, "SEARCH(\"\";[.C1];[.D1])", "IF(ISERROR(TRUNC(", true, false)]
+    [InlineData(true, false, "SEARCH(\"b\";[.C1];[.D1])", "SEARCH(", false, false)]
+    [InlineData(false, false, "SEARCH(NA();[.C1];[.D1])", "_xlfn.LET(", false, false)]
+    [InlineData(false, false, "SEARCH([.B1:.B1];[.C1];[.D1])", "_xlfn.LET(", false, false)]
+    [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);0)", "IFERROR(SEARCH(", false, false)]
+    public async Task OrdinaryReferenceSearchKeepsOperandPrecedence(bool regex, bool wildcard, string source, string prefix,
+        bool explicitGuard, bool scalarWildcard)
     {
         using var input = SpreadsheetStyleTests.Package("", "", $$"""
             <table:calculation-settings table:use-regular-expressions="{{(regex ? "true" : "false")}}"
@@ -85,7 +87,18 @@ public sealed class SearchFormulaTests
             var formula = Assert.IsType<XElement>(cell.Element(sheet + "f")).Value;
             Assert.StartsWith(prefix, formula, StringComparison.Ordinal);
             Assert.Equal(explicitGuard, formula.Contains("SEARCH(\"x\",\"x\",0),IF(ISERROR(C1),C1,", StringComparison.Ordinal));
-            Assert.Equal(explicitGuard, formula.Contains(",IF(ISTEXT(D1),IF(TRIM(D1)=\"TRUE\",1,IF(TRIM(D1)=\"FALSE\",0,D1)),D1))", StringComparison.Ordinal));
+            Assert.Equal(explicitGuard, formula.Contains("IF(ISTEXT(D1),IF(TRIM(D1)=\"TRUE\",1,IF(TRIM(D1)=\"FALSE\",0,D1)),D1))", StringComparison.Ordinal));
+            Assert.Equal(prefix == "IF(IF(", formula.Contains("LEN(_xlfn.UNICHAR(128512))=2", StringComparison.Ordinal));
+            Assert.Equal(scalarWildcard, formula.Contains("_xlfn.REGEXEXTRACT(", StringComparison.Ordinal));
+            if (scalarWildcard)
+            {
+                Assert.Contains("IF(OR(_xlpm.searchPos.length=0,LEN(", formula, StringComparison.Ordinal);
+                Assert.Contains(")>4679),SEARCH(", formula, StringComparison.Ordinal);
+                Assert.Contains(",_xlpm.searchPos.subject" + (explicitGuard ? ",_xlpm.searchPos.ordinal)" : ")"),
+                    formula, StringComparison.Ordinal);
+                Assert.Contains("IF(SUM(_xlpm.searchPos.width)>_xlpm.searchPos.length,", formula, StringComparison.Ordinal);
+                Assert.Contains("_xlfn.REGEXTEST(", formula, StringComparison.Ordinal);
+            }
             Assert.Equal("2", cell.Element(sheet + "v")?.Value);
         });
     }

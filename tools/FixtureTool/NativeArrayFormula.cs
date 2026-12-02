@@ -301,6 +301,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return column ? (length, 1) : (1, length);
             }
             if (call.Name == "_XLFN.MAP" && call.Arguments is [var mapped, _]) { return Shape(mapped); }
+            if (call.Name == "_XLFN.SCAN" && call.Arguments is [_, var scanned, _]) { return Shape(scanned); }
             if (call.Name == "_XLFN.REGEXEXTRACT" && call.Arguments is [_, Constant { Value.Text: { } pattern }, Constant { Value.Number: 2 }, _])
             { return (1, new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)).GetGroupNumbers().Length - 1); }
             if (call.Name == "IF" && call.Arguments is [var test, var whenTrue, var whenFalse] && Shape(test) == (1, 1))
@@ -652,6 +653,24 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 bindings = new Binding(parameter.Name, (_, _) => item, [], (1, 1), false, null, previous);
                 try { return Evaluate(body, 0, 0); }
                 finally { bindings = previous; }
+            }
+            if (call.Name == "_XLFN.SCAN" && call.Arguments is
+                [var scanInitial, var scanInput, Call { Name: "_XLFN.LAMBDA", Arguments: [Variable scanAccumulator, Variable scanParameter, var scanBody] }])
+            {
+                if (Shape(scanInput) is not { Columns: 1 } scanShape || row >= scanShape.Rows || column != 0)
+                { throw new FormatException("The native SCAN fixture requires a column vector."); }
+                var result = Evaluate(scanInitial, 0, 0);
+                var previous = bindings;
+                for (var index = 0; index <= row; index++)
+                {
+                    var item = Evaluate(scanInput, index, 0);
+                    var accumulated = result;
+                    bindings = new Binding(scanAccumulator.Name, (_, _) => accumulated, [], (1, 1), false, null, previous);
+                    bindings = new Binding(scanParameter.Name, (_, _) => item, [], (1, 1), false, null, bindings);
+                    try { result = Evaluate(scanBody, 0, 0); }
+                    finally { bindings = previous; }
+                }
+                return result;
             }
             if (call.Name == "_XLFN.TEXTJOIN" && call.Arguments.Length is >= 3 and <= 254)
             { return TextJoin(call.Arguments); }
@@ -1240,11 +1259,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var text = Evaluate(call.Arguments[0], row, column); var pattern = Evaluate(call.Arguments[1], row, column); var mode = Evaluate(call.Arguments[2], row, column);
                 if (text.Error is not null) { return text; } if (pattern.Error is not null) { return pattern; } if (mode.Error is not null) { return mode; }
                 if (pattern.Text is null || mode.Number is not (0 or 1)) { return FormulaScalar.Failure("#VALUE!"); }
-                // PCRE2 UTF dots consume Unicode scalars. The .NET test reader consumes
-                // UTF-16 units, so adapt the two dot-all forms in this bounded grammar.
-                var expression = pattern.Text.Replace("(?s:.)", UnicodeScalar, StringComparison.Ordinal).Replace("(?s:.*)", UnicodeScalar + "*", StringComparison.Ordinal);
-                expression = Regex.Replace(expression, @"(?<!\\)\\x\{([0-9a-fA-F]{1,4})\}",
-                    static match => @"\u" + match.Groups[1].Value.PadLeft(4, '0'), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+                var expression = NativeRegex(pattern.Text);
                 var options = RegexOptions.CultureInvariant | (mode.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
                 return FormulaScalar.Boolean(Regex.IsMatch(Text(text), expression, options, TimeSpan.FromSeconds(1)));
             }
@@ -1258,7 +1273,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (pattern.Text is not { } regex || mode.Number is not (0 or 2) || casing.Number is not (0 or 1))
                 { throw new FormatException("Unsupported regex extraction in the fixture reader."); }
                 var options = RegexOptions.CultureInvariant | (casing.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
-                var match = Regex.Match(Text(text), regex, options, TimeSpan.FromSeconds(1));
+                var match = Regex.Match(Text(text), NativeRegex(regex), options, TimeSpan.FromSeconds(1));
                 if (!match.Success) { return FormulaScalar.Failure("#N/A"); }
                 return FormulaScalar.String(mode.Number == 0 ? match.Value : match.Groups[column + 1].Value);
             }
@@ -1402,7 +1417,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
                 foreach (var item in arguments) { if (item.Error is not null) { return item; } }
                 var text = Text(arguments[0]);
-                if (call.Name == "LEN" && arguments.Length == 1) { return FormulaScalar.Numeric(text.Length); }
+                if (call.Name == "LEN" && arguments.Length == 1)
+                { return FormulaScalar.Numeric(unicodePositions ? ScalarLength(text) : text.Length); }
                 if (call.Name == "TRIM" && arguments.Length == 1) { return FormulaScalar.String(string.Join(" ", text.Split(' ', StringSplitOptions.RemoveEmptyEntries))); }
                 if (call.Name is "LEFT" or "RIGHT" && arguments.Length == 2 && Number(arguments[1], out var take) && take >= 0)
                 {
@@ -1412,7 +1428,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (call.Name is "MID" or "MIDB" && arguments.Length == 3 && Number(arguments[1], out var first) && first >= 1 && Number(arguments[2], out var count) && count >= 0)
                 {
                     var start = (int)Math.Min(Math.Truncate(first) - 1, text.Length);
-                    return FormulaScalar.String(text.Substring(start, (int)Math.Min(Math.Truncate(count), text.Length - start)));
+                    var length = (int)Math.Min(Math.Truncate(count), text.Length);
+                    if (unicodePositions && call.Name == "MID")
+                    {
+                        var begin = ScalarBoundary(text, start);
+                        var end = ScalarBoundary(text, start + length);
+                        return FormulaScalar.String(text[begin..end]);
+                    }
+                    return FormulaScalar.String(text.Substring(start, Math.Min(length, text.Length - start)));
                 }
                 if (call.Name == "SUBSTITUTE" && arguments.Length == 3)
                 {
@@ -1589,21 +1612,39 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         }
     }
 
+    private static string NativeRegex(string pattern)
+    {
+        // Excel regex dots consume scalars. Adapt the wildcard dot-all forms
+        // for the UTF-16 fixture reader.
+        var expression = pattern.Replace("(?s:.)", UnicodeScalar, StringComparison.Ordinal)
+            .Replace("(?s:.*)", UnicodeScalar + "*", StringComparison.Ordinal);
+        return Regex.Replace(expression, @"(?<!\\)\\x\{([0-9a-fA-F]{1,4})\}",
+            static match => @"\u" + match.Groups[1].Value.PadLeft(4, '0'), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    }
+
+    private static int ScalarLength(string text)
+    {
+        var length = 0;
+        foreach (var rune in text.EnumerateRunes()) { length++; }
+        return length;
+    }
+
+    private static int ScalarBoundary(string text, int index)
+    {
+        var offset = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (index-- == 0) { break; }
+            offset += rune.Utf16SequenceLength;
+        }
+        return offset;
+    }
+
     private FormulaScalar SearchText(string pattern, string text, double start)
     {
         if (start < 1 || start > text.Length) { return FormulaScalar.Failure("#VALUE!"); }
-        var offset = (int)start - 1;
-        if (unicodePositions)
-        {
-            offset = 0;
-            var skip = (int)start - 1;
-            foreach (var rune in text.EnumerateRunes())
-            {
-                if (skip-- == 0) { break; }
-                offset += rune.Utf16SequenceLength;
-            }
-            if (offset >= text.Length) { return FormulaScalar.Failure("#VALUE!"); }
-        }
+        var offset = unicodePositions ? ScalarBoundary(text, (int)start - 1) : (int)start - 1;
+        if (offset >= text.Length) { return FormulaScalar.Failure("#VALUE!"); }
         var regex = new StringBuilder();
         var atom = unicodePositions ? UnicodeScalar : ".";
         for (var index = 0; index < pattern.Length; index++)

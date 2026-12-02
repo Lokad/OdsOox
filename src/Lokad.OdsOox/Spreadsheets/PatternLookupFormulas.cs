@@ -79,10 +79,15 @@ internal sealed partial class OpenFormula
     }
 
     private static string WildcardRegexPattern(string key)
-        => WildcardRegexPattern(key, static (value, pattern, replacement) =>
-            $"_xlfn.REGEXREPLACE({value},{WorkbookFormulaString(pattern)},{WorkbookFormulaString(replacement)})");
+        => WildcardRegexPattern(key, ReplaceWildcardToken);
 
     private static string WildcardRegexPattern(string key, Func<string, string, string, string> replace)
+        => $"\"\\A\"&{WildcardRegexBody(key, replace)}&\"\\z\"";
+
+    private static string ReplaceWildcardToken(string value, string pattern, string replacement)
+        => $"_xlfn.REGEXREPLACE({value},{WorkbookFormulaString(pattern)},{WorkbookFormulaString(replacement)})";
+
+    private static string WildcardRegexBody(string key, Func<string, string, string, string> replace)
     {
         // Calc drops a tilde that escapes an ordinary character and treats
         // an unpaired trailing tilde as literal.
@@ -93,6 +98,6 @@ internal sealed partial class OpenFormula
         var single = replace(escaped, @"((?<!~)(?:~~)*)\?", "$1(?s:.)");
         var many = replace(single, @"((?<!~)(?:~~)*)\*", "$1(?s:.*)");
         var literals = replace(many, @"((?<!~)(?:~~)*)~([?*])", @"$1\x{5C}$2");
-        return $"\"\\A\"&SUBSTITUTE({literals},\"~~\",\"~\")&\"\\z\"";
+        return $"SUBSTITUTE({literals},\"~~\",\"~\")";
     }
 }

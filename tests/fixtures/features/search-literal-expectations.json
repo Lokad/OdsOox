@@ -70,7 +70,7 @@
           {
             "cell": "A4", "type": "number", "value": "2",
             "ranges": [{"sheet": "Search", "bounds": [4, 3, 4, 3]}, {"sheet": "Search", "bounds": [4, 4, 4, 4]}],
-            "probes": [{"type": "number", "value": "4", "changes": [{"sheet": "Search", "cell": "D4", "type": "number", "value": "3"}]}]
+            "probes": [{"type": "number", "value": "2", "changes": [{"sheet": "Search", "cell": "D4", "type": "number", "value": "3"}]}]
           },
           {
             "cell": "A5", "type": "number", "value": "1",

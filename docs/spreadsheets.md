@@ -1143,6 +1143,17 @@ mode escapes live wildcards. Wildcard mode uses the criteria tokens. Regex accep
 literals and whole `\Q…\E` quotations. Other regex requires loss permission.
 Standalone literal- and wildcard-mode `SEARCH` over direct cells checks the
 start, subject and needle in that order. The start accepts logical text.
+The direct-cell profile reads an explicit start as a UTF-16 offset and returns a
+character position, including after a Calc resave. In wildcard mode an intact
+supplementary pair is one character and a start within a pair leaves a unit
+that can match a wildcard. The generated position formulas require Microsoft
+365 Excel with LET, SEQUENCE, MAP and SCAN. Wildcard matching on supplementary
+subjects also requires REGEXREPLACE, REGEXTEST and REGEXEXTRACT. Empty and BMP-only
+subjects and wildcard patterns above the conservative 4,679-unit limit measured
+by Excel's LEN use native SEARCH. The previous mapping also applies when the
+generated formula exceeds the XLSX size or nesting bound. Both compatibility
+versions were checked on the same Microsoft 365 build. Case folding outside
+the tested patterns can differ by editor.
 `FIND` searches literal text case-sensitively with positions starting at one.
 Empty needles give `#VALUE!`. Text arguments coerce logicals to `1` or `0`.
 Authored arrays apply these rules per position. `LEN`, `LEFT`, `RIGHT`, `MID`,
