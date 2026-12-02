@@ -98,6 +98,10 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         if (retained && graphic.FullyTransparentStroke != true
             && graphic.Shape is { Stroke: null or "solid", StrokeColor: not (null or "FF000000") })
         { context.Unsupported("A nonblack solid annotation outline has no qualified Excel mapping; the native outline uses its default color."); }
+        if (retained && declaredPaint.Fill == "none")
+        { context.Unsupported("A disabled annotation background has no qualified Excel mapping; the note uses the default fill."); }
+        else if (retained && solidFill && fillColor is null && declaredPaint.FillOpacity is not (null or 100000))
+        { context.Unsupported("This annotation background opacity has no qualified Excel mapping; the note uses the default fill."); }
 
         void CheckPunctuation(bool? hanging)
         {

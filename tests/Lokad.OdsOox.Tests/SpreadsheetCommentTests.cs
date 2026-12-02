@@ -232,25 +232,86 @@ public sealed class SpreadsheetCommentTests
     }
 
     [Theory]
-    [InlineData("draw:fill=\"none\"")]
-    [InlineData("draw:fill=\"solid\" draw:opacity=\"35%\"")]
-    [InlineData("draw:fill=\"solid\" draw:opacity=\"25.001%\"")]
-    public async Task DisabledAndTranslucentNoteFillsStillUseDefaultBackground(string properties)
+    [InlineData("draw:fill=\"none\" draw:fill-color=\"#2aa876\"", true)]
+    [InlineData("draw:fill=\"solid\" draw:fill-color=\"#2aa876\" draw:opacity=\"35%\"", false)]
+    [InlineData("draw:fill=\"solid\" draw:fill-color=\"#2aa876\" draw:opacity=\"25.001%\"", false)]
+    [InlineData("draw:opacity=\"35%\" draw:fill-color=\"#2aa876\"", false)]
+    [InlineData("draw:opacity=\"50%\"", false)]
+    public async Task UnqualifiedRetainedNoteFillRequiresLossPermission(string properties, bool disabled)
     {
         const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
         var style = $"""
             <style:style {draw} style:name="Note" style:family="graphic">
-              <style:graphic-properties draw:fill-color="#2aa876" {properties}/>
+              <style:graphic-properties {properties}/>
             </style:style>
             """;
         using var source = Source(Note("<text:p>Note</text:p>", draw + " draw:style-name=\"Note\""), style, "", "");
-        await Check(source, zip =>
-        {
-            var shape = Assert.Single(Shapes(zip).Descendants(V + "shape"));
-            Assert.Equal("#ffffe1", (string?)shape.Attribute("fillcolor"));
-            Assert.Null(shape.Attribute("filled"));
-            Assert.Empty(shape.Elements(V + "fill"));
-        });
+        using var rejected = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, rejected, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var diagnostic = Assert.Single(strict.Diagnostics);
+        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, diagnostic.Code);
+        Assert.Equal(ConversionDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(disabled
+            ? "A disabled annotation background has no qualified Excel mapping; the note uses the default fill."
+            : "This annotation background opacity has no qualified Excel mapping; the note uses the default fill.", diagnostic.Message);
+        Assert.Equal("content.xml", diagnostic.Part);
+        Assert.Equal("Notes", diagnostic.Sheet);
+        Assert.Equal("A1", diagnostic.Cell);
+        Assert.Equal(0, budget.Current);
+
+        source.Position = 0;
+        using var target = new MemoryStream();
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, target, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(lossy.Diagnostics));
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(target);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var shape = Assert.Single(Shapes(zip).Descendants(V + "shape"));
+        Assert.Equal("#ffffe1", (string?)shape.Attribute("fillcolor"));
+        Assert.Null(shape.Attribute("filled"));
+        Assert.Empty(shape.Elements(V + "fill"));
+        Assert.Equal("Note", Assert.Single(Notes(zip).Descendants(S + "t")).Value);
+    }
+
+    [Fact]
+    public async Task DiscardedNotePaintDoesNotAddAnotherLossWarning()
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        const string style = $"""
+            <style:style {draw} style:name="Disabled" style:family="graphic">
+              <style:graphic-properties draw:fill="none"/>
+            </style:style>
+            """;
+        using var source = Source(Note("<text:p>Retained</text:p>", "")
+            + Note("<text:p>Discarded</text:p>", draw + " draw:style-name=\"Disabled\""), style, "", "");
+        using var target = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, target, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Contains("Multiple annotations on one cell", Assert.Single(lossy.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        Assert.Equal("Retained", Assert.Single(Notes(zip).Descendants(S + "t")).Value);
+    }
+
+    [Fact]
+    public async Task ComplexNoteFillKeepsItsSingleStylePropertyDiagnostic()
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        const string style = $"""
+            <style:style {draw} style:name="Gradient" style:family="graphic">
+              <style:graphic-properties draw:fill="gradient" draw:opacity="35%"/>
+            </style:style>
+            """;
+        using var source = Source(Note("<text:p>Note</text:p>", draw + " draw:style-name=\"Gradient\""), style, "", "");
+        using var target = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, target, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Contains("This source style property has no preservation mapping.", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Null(diagnostic.Cell);
     }
 
     [Fact]
