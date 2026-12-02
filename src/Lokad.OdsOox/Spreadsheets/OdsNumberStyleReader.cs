@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, ConversionContext context)
+internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, ConversionContext context, bool chart)
 {
     public const string Number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
     private const string Style = OdsStyleReader.Style;
@@ -662,6 +662,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (tag.Equals("fr-DZ", StringComparison.OrdinalIgnoreCase)) { return new("40C", "fr-DZ"); }
         if (tag.Equals("sw-TZ", StringComparison.OrdinalIgnoreCase)) { return new("441", "sw-TZ"); }
         if (tag.Equals("gsw-CH", StringComparison.OrdinalIgnoreCase)) { return new("807", "gsw-CH"); }
+        // These tags use the worksheet format extension. Chart format codes need a fixed locale.
+        if (!chart)
+        {
+            if (tag.Equals("en-KE", StringComparison.OrdinalIgnoreCase)) { return new("809", "en-KE"); }
+            if (tag.Equals("ca-AD", StringComparison.OrdinalIgnoreCase)) { return new("403", "ca-AD"); }
+        }
         return UnsupportedLocale();
     }
 

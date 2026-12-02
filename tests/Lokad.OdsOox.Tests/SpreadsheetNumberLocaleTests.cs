@@ -58,6 +58,8 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("zh-Hans-SG", """number:language="zh" number:country="SG" """)]
     [InlineData("bs-Cyrl-BA", """number:language="bs" number:script="Cyrl" number:country="BA" """)]
     [InlineData(" \t en-GB ", """number:language="en" number:country="GB" """)]
+    [InlineData("eN-kE", """number:language="en" number:country="KE" """)]
+    [InlineData("CA-ad", """number:language="Ca" number:country="ad" """)]
     public async Task EquivalentLocaleSyntaxProducesIdenticalWorkbooks(string tag, string components)
     {
         using var tagged = NumberWithLocale($"""number:rfc-language-tag="{tag}" """, false);
@@ -179,6 +181,8 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("""number:language="fr" number:country="DZ" """, "fr-DZ", "40C")]
     [InlineData("""number:language="sw" number:country="TZ" """, "sw-TZ", "441")]
     [InlineData("""number:rfc-language-tag="gsw-CH" """, "gsw-CH", "807")]
+    [InlineData("""number:rfc-language-tag="EN-ke" """, "en-KE", "809")]
+    [InlineData("""number:language="ca" number:country="AD" """, "ca-AD", "403")]
     public async Task NamedNumberFormatTagsCarryTheRegionalFallback(string attributes, string tag, string lcid)
     {
         using var source = NumberWithLocale(attributes, false);
@@ -209,12 +213,15 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         Assert.Equal("""[<>0][$-fr-DZ]"[$-40C]"##0.00E+0;[$-fr-DZ]"[$-40C]"0.00E+0""", (string?)format.Attribute(FormatCode16));
     }
 
-    [Fact]
-    public async Task NamedLocaleNumberFormatIsRetainedInItsDifferentialStyle()
+    [Theory]
+    [InlineData("fr-DZ", "40C")]
+    [InlineData("en-KE", "809")]
+    [InlineData("ca-AD", "403")]
+    public async Task NamedLocaleNumberFormatIsRetainedInItsDifferentialStyle(string tag, string lcid)
     {
-        const string styles = """
+        var styles = $"""
             <office:styles>
-              <number:number-style style:name="Picture" number:rfc-language-tag="fr-DZ">
+              <number:number-style style:name="Picture" number:rfc-language-tag="{tag}">
                 <number:number number:decimal-places="2"/>
               </number:number-style>
               <style:style style:name="Target" style:family="table-cell" style:data-style-name="Picture"/>
@@ -230,8 +237,26 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         var native = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
         var differential = Assert.Single(native.Descendants(S + "dxf")).Element(S + "numFmt");
         Assert.NotNull(differential);
-        Assert.Equal("[$-40C]0.00", (string?)differential.Attribute("formatCode"));
-        Assert.Equal("[$-fr-DZ]0.00", (string?)differential.Attribute(FormatCode16));
+        Assert.Equal($"[$-{lcid}]0.00", (string?)differential.Attribute("formatCode"));
+        Assert.Equal($"[$-{tag}]0.00", (string?)differential.Attribute(FormatCode16));
+    }
+
+    [Theory]
+    [InlineData("en-KE", "809", "KSh")]
+    [InlineData("ca-AD", "403", "€")]
+    public async Task NamedCurrencyFormatCarriesTheExplicitSymbol(string tag, string lcid, string symbol)
+    {
+        using var source = WithNumberDefinition($"""
+            <number:currency-style style:name="N" number:rfc-language-tag="{tag}">
+              <number:currency-symbol number:rfc-language-tag="{tag}">{symbol}</number:currency-symbol>
+              <number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+            </number:currency-style>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var number = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt"));
+        Assert.Equal($"[$-{lcid}]\"{symbol}\"\" \"#,##0.00", (string?)number.Attribute("formatCode"));
+        Assert.Equal($"[$-{tag}]\"{symbol}\"\" \"#,##0.00", (string?)number.Attribute(FormatCode16));
     }
 
     private static async Task CheckNumberFormatLocale(string language, string region, string lcid)
@@ -274,6 +299,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("""number:rfc-language-tag="en-ID" """)]
     [InlineData("""number:language="zh" number:script="Hans" number:country="TW" """)]
     [InlineData("""number:language="sr" number:country="RS" """)]
+    [InlineData("""number:rfc-language-tag="pt-AO" """)]
     public async Task UnmappedLocaleIdentityRequiresDiagnosedLoss(string attributes)
     {
         using var output = new MemoryStream();

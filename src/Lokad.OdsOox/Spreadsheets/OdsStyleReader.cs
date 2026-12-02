@@ -40,7 +40,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             }
             else if (container is "styles" or "automatic-styles" && xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == OdsNumberStyleReader.Number)
             {
-                await new OdsNumberStyleReader(styles.Numbers, context).ReadAsync(xml, scope).ConfigureAwait(false);
+                await new OdsNumberStyleReader(styles.Numbers, context, chart: false).ReadAsync(xml, scope).ConfigureAwait(false);
             }
             else if (container == "automatic-styles" && xml.Is(Style, "page-layout")) { await styles.Printing.ReadLayoutAsync(xml, stylesDocument, false).ConfigureAwait(false); }
             else if (container == "styles" && xml.Is(Style, "default-page-layout")) { await styles.Printing.ReadLayoutAsync(xml, stylesDocument, true).ConfigureAwait(false); }

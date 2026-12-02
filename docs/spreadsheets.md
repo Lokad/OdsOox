@@ -99,10 +99,11 @@ the decimal point on whole values. Other replacement text requires loss permissi
 Fixed Microsoft locale IDs cover explicit script variants such as
 az-Cyrl-AZ and numeric regions such as en-029. Azerbaijani without a script uses Latin.
 [Microsoft locale IDs](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/a9eac961-e77d-41a6-90a5-ce1a8b0cdb9c).
-Worksheet formats preserve fr-DZ, sw-TZ and gsw-CH as Excel named locales, with fr-FR,
-sw-KE and de-CH as the standard fallbacks. Calc can use its profile locale for sw-KE.
-Excel resaves can replace the standard fallback with a locale placeholder. Explicit chart
-locale tags require a fixed ID.
+Worksheet formats retain the named tags fr-DZ, sw-TZ, gsw-CH, en-KE and ca-AD, with
+fr-FR, sw-KE, de-CH, en-GB and ca-ES as the corresponding standard fallbacks.
+Calc can use its profile locale for sw-KE. Calc resaves can drop named tags, and Excel
+resaves can replace the standard fallback with a locale placeholder. Explicit chart locale
+tags require a fixed ID.
 `number:rfc-language-tag` takes precedence over the split language, script and country attributes.
 Split attributes use two-letter language and country codes with an optional four-letter script.
 A lone `en` or `US` selects en-US.

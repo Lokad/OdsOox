@@ -301,7 +301,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         Task ReadNumberStyleAsync(XmlPart style)
         {
             numberFormats ??= new(budget, context);
-            return new OdsNumberStyleReader(numberFormats, context).ReadAsync(style, StyleScope.ContentAutomatic);
+            return new OdsNumberStyleReader(numberFormats, context, chart: true).ReadAsync(style, StyleScope.ContentAutomatic);
         }
     }
 
