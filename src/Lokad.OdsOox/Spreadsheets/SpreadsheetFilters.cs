@@ -20,13 +20,16 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     private long hiddenSpans;
     public bool MayUseContentFontFaces { get; private set; }
 
-    public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames, ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines)
+    public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames, SheetNames sheets,
+        ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines)
     {
         context.Part = "content.xml";
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
         var tabIntervalsDone = false;
         var underlinesDone = false;
+        var temporalRules = false;
+        var temporalNamesDone = false;
         xml.ObserveElementsUntil(reader =>
         {
             if (!tabIntervalsDone) { tabIntervalsDone = tabIntervals.Observe(reader); }
@@ -35,7 +38,8 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
                 underlinesDone = underlines.Observe(reader);
                 if (underlines.WaitingForFrameText) { xml.ObserveNextText(underlines.RecordFrameText); }
             }
-            return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone;
+            if (!temporalNamesDone) { temporalNamesDone = ObserveTemporalNames(reader, sheets, ref temporalRules); }
+            return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone && temporalNamesDone;
         });
         var collections = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -67,6 +71,68 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         lookupNames.ResolveDependencies();
         RetainAmbiguousRows();
         context.Sheet = null;
+    }
+
+    private bool ObserveTemporalNames(XmlReader reader, SheetNames sheets, ref bool temporalRules)
+    {
+        const string xlink = "http://www.w3.org/1999/xlink";
+        if (reader.NamespaceURI == Table)
+        {
+            switch (reader.LocalName)
+            {
+                case "table" when reader.Depth == 3:
+                    // The reader requires the validation collection before the first sheet.
+                    return !temporalRules;
+                case "content-validation":
+                    var condition = reader.GetAttribute("condition", Table);
+                    temporalRules |= condition is not null && condition.Contains("cell-content()", StringComparison.Ordinal)
+                        && condition.Contains("[.", StringComparison.Ordinal) && condition.Contains('$')
+                        && (condition.Contains("cell-content-is-date()", StringComparison.Ordinal)
+                            || condition.Contains("cell-content-is-time()", StringComparison.Ordinal));
+                    Record(condition);
+                    Record(reader.GetAttribute("base-cell-address", Table));
+                    break;
+                case "named-range":
+                case "named-expression":
+                    Record(reader.GetAttribute(reader.LocalName == "named-range" ? "cell-range-address" : "expression", Table));
+                    Record(reader.GetAttribute("base-cell-address", Table));
+                    break;
+                case "table-cell" or "covered-table-cell" when temporalRules:
+                    Record(reader.GetAttribute("formula", Table));
+                    break;
+            }
+        }
+        else if (temporalRules && reader.NamespaceURI == OdfPackage.Text && reader.LocalName == "a"
+            && reader.GetAttribute("href", xlink) is { Length: > 1 } href && href[0] == '#')
+        {
+            if (href.Contains('%'))
+            {
+                using var scratch = context.Reserve(budget, checked(64 + href.Length * 4L));
+                Record(OdfHyperlinkTarget.DecodeFragment(href));
+            }
+            else { Record(href.AsSpan(1)); }
+        }
+        return false;
+
+        void Record(ReadOnlySpan<char> text)
+        {
+            // Reserve possible identities even in omitted expressions. The actual
+            // parser still owns interpretation and diagnostics in the writing pass.
+            const string prefix = SpreadsheetValidations.TemporalSheetPrefix;
+            while (!text.IsEmpty)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var position = text.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+                if (position < 0) { return; }
+                text = text[position..];
+                var end = prefix.Length;
+                // Auxiliary suffixes are at most ten decimal digits. A longer run
+                // cannot equal any generated worksheet name.
+                while (end < text.Length && end < prefix.Length + 11 && char.IsAsciiDigit(text[end])) { end++; }
+                if (end < prefix.Length + 11) { sheets.Reference(text[..end].ToString()); }
+                text = text[end..];
+            }
+        }
     }
 
     private bool ObserveFontFaceUse(XmlReader reader)

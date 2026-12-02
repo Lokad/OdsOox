@@ -89,6 +89,129 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("date", "true", "1")]
+    [InlineData("time", "false", "0")]
+    public async Task ZeroOffsetMixedAxesKeepDistinctBoundTypesAndOneTrackerPerOwnerAxis(string kind, string allow, string flag)
+    {
+        var row = Rule("Row", kind, "<[.D$1]", allow, "$Entry.$D$2");
+        var column = Rule("Column", kind, ">=[.$A3]", allow, "$Entry.$D$3");
+        var shared = Rule("Shared", kind, "<[.D$1]", allow, "$Entry.$D$4");
+        var rows = "<table:table-row/>" + BoundCell("Row", false) + BoundCell("Column", false) + BoundCell("Shared", false);
+        using var input = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{row}{column}{shared}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var owner = SpreadsheetPrintTests.Sheet(zip);
+            var validations = owner.Descendants(ns + "dataValidation").ToArray();
+            Assert.Equal(["D2", "D3", "D4"], validations.Select(node => (string?)node.Attribute("sqref")));
+            Assert.All(validations, node =>
+            {
+                Assert.Equal(kind, (string?)node.Attribute("type"));
+                Assert.Equal(flag, (string?)node.Attribute("allowBlank"));
+                Assert.Null(node.Element(ns + "formula2"));
+            });
+            Assert.Equal(["lessThan", "greaterThanOrEqual", "lessThan"], validations.Select(node => (string?)node.Attribute("operator")));
+            var rowBound = "INDEX($A$1:$XFD$1048576,INDIRECT(\"_OdsOoxTemporal!$A$1\"),COLUMN())";
+            var columnBound = "INDEX($A$1:$XFD$1048576,ROW(),INDIRECT(\"_OdsOoxTemporal!$A$2\"))";
+            const string caller = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+            var blankRow = allow == "true" ? "1" : "NA()";
+            var blankColumn = allow == "true" ? "0" : "NA()";
+            var rowFormula = $"IF(ISBLANK({caller}),{blankRow},IF(ISTEXT({rowBound}),{caller},{rowBound}))";
+            var columnFormula = $"IF(ISBLANK({caller}),{blankColumn},IF(ISNA({columnBound}),0,{columnBound}))";
+            Assert.Equal([rowFormula, columnFormula, rowFormula], validations.Select(node => node.Element(ns + "formula1")?.Value));
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var helper = book.Descendants(ns + "sheet").Last();
+            Assert.Equal("_OdsOoxTemporal", (string?)helper.Attribute("name"));
+            Assert.Equal("veryHidden", (string?)helper.Attribute("state"));
+            var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "c").ToArray();
+            Assert.Equal(["A1", "A2"], cells.Select(node => (string?)node.Attribute("r")));
+            Assert.Equal(["ROW('Entry'!$A$1)", "COLUMN('Entry'!$A$1)"], cells.Select(node => node.Element(ns + "f")?.Value));
+            Assert.Equal(["1", "1"], cells.Select(node => node.Element(ns + "v")?.Value));
+        });
+    }
+
+    [Fact]
+    public async Task TemporalTrackerDoesNotCaptureAuthoredWorksheetNamesOrDanglingReferences()
+    {
+        var rules = "<table:content-validations>" + Rule("Mixed", "time", "<[.D$1]", "false", "$Entry.$D$2") + "</table:content-validations>";
+        const string witnesses = """
+            <table:table-row>
+              <table:table-cell table:formula="of:=IFERROR([$_OdsOoxTemporal2.$A$1];-77)" office:value-type="float" office:value="-77"/>
+              <table:table-cell office:value-type="string"><text:p><text:a xmlns:xlink="http://www.w3.org/1999/xlink" xlink:type="simple" xlink:href="#%5FOdsOoxTemporal3.A1">Dangling</text:a></text:p></table:table-cell>
+            </table:table-row>
+            """;
+        const string authored = "<table:table table:name=\"_oDSooXTEMPORAL\"><table:table-row><table:table-cell/></table:table-row></table:table>";
+        using var input = SpreadsheetStyleTests.Package("", "", rules + SpreadsheetValidationTests.Table(witnesses + BoundCell("Mixed", false)) + authored);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            Assert.Equal(["Entry", "_oDSooXTEMPORAL", "_OdsOoxTemporal4"], book.Descendants(ns + "sheet").Select(node => (string?)node.Attribute("name")));
+            var owner = SpreadsheetPrintTests.Sheet(zip);
+            Assert.Equal("'_OdsOoxTemporal3'!A1", (string?)Assert.Single(owner.Descendants(ns + "hyperlink")).Attribute("location"));
+            Assert.Contains("\"_OdsOoxTemporal4!$A$1\"", Assert.Single(owner.Descendants(ns + "formula1")).Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("<[.C$1]", "$Entry.$D$1", "D1")]
+    [InlineData(">=[.$A2]", "$Entry.$D$1", "D1")]
+    [InlineData(">=[.D$2]", "$Entry.$D$1", "D1")]
+    [InlineData("<[.$A1]", "$Entry.$D$1", "D1")]
+    [InlineData("<[.D$2]", "$Entry.$D$1", "D1:E1")]
+    public async Task UnqualifiedTemporalGeometryKeepsTheExistingNativeRule(string condition, string basis, string area)
+    {
+        var rule = Rule("Mixed", "time", condition, "true", basis);
+        var cells = BoundCell("Mixed", area == "D1:E1");
+        using var input = SpreadsheetStyleTests.Package("", "",
+            "<table:content-validations>" + rule + "</table:content-validations>" + SpreadsheetValidationTests.Table(cells));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal(area, (string?)native.Attribute("sqref"));
+            Assert.Equal("0", (string?)native.Attribute("allowBlank"));
+            Assert.StartsWith("IF(ISBLANK(D1),", native.Element(ns + "formula1")?.Value ?? "");
+            Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+        });
+    }
+
+    [Fact]
+    public async Task MixedAxisTrackersBelongToTheirAuthoredWorksheet()
+    {
+        var entry = Rule("Entry", "time", "<[.D$1]", "false", "$Entry.$D$2");
+        var peer = Rule("Peer", "time", "<[.D$1]", "false", "$Peer.$D$2");
+        var entrySheet = SpreadsheetValidationTests.Table("<table:table-row/>" + BoundCell("Entry", false));
+        var peerSheet = SpreadsheetValidationTests.Table("<table:table-row/>" + BoundCell("Peer", false) + BoundCell("Entry", false))
+            .Replace("table:name=\"Entry\"", "table:name=\"Peer\"", StringComparison.Ordinal);
+        using var input = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{entry}{peer}</table:content-validations>" + entrySheet + peerSheet);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var owner = SpreadsheetPrintTests.Sheet(zip);
+            var second = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            Assert.Contains("\"_OdsOoxTemporal!$A$1\"", Assert.Single(owner.Descendants(ns + "formula1")).Value);
+            var bounds = second.Descendants(ns + "formula1").Select(node => node.Value).ToArray();
+            Assert.Contains("\"_OdsOoxTemporal!$A$2\"", bounds[0]);
+            Assert.StartsWith("IF(ISBLANK(D3),NA(),", bounds[1]);
+            var helper = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet3.xml");
+            Assert.Equal(["ROW('Entry'!$A$1)", "ROW('Peer'!$A$1)"], helper.Descendants(ns + "f").Select(node => node.Value));
+        });
+    }
+
+    private static string Rule(string name, string kind, string condition, string allow, string basis)
+        => SpreadsheetValidationTests.Rule($"of:cell-content-is-{kind}() and cell-content(){condition}",
+            $"table:base-cell-address=\"{basis}\" table:allow-empty-cell=\"{allow}\"", "")
+            .Replace("table:name=\"Rule\"", $"table:name=\"{name}\"", StringComparison.Ordinal);
+
+    private static string BoundCell(string name, bool repeated)
+        => "<table:table-row><table:table-cell table:number-columns-repeated=\"3\"/>" +
+            (repeated ? "<table:table-cell table:number-columns-repeated=\"2\" " : "<table:table-cell ") +
+            $"table:content-validation-name=\"{name}\"/></table:table-row>";
+
+    [Theory]
     [InlineData("TODAY()")]
     [InlineData("TODAY()+[.B1]")]
     [InlineData("1+100")]

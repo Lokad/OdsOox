@@ -191,10 +191,10 @@ internal sealed partial class SpreadsheetValidations
         return IsLocalValidationCell(argument) && argument.IndexOf('$') < 0;
     }
 
-    private OpenFormula.LocalValidationOffset? ReadLocalValidationCell(ReadOnlySpan<char> value, string? basis)
+    private OpenFormula.LocalValidationOffset? ReadLocalValidationCell(ReadOnlySpan<char> value, string? basis, out string? sheet)
     {
         Bound(value.Length, 8192, "A validation source reference exceeds the native formula bound.");
-        return formulas.ReadLocalValidationOffset(value[1..^1].ToString(), basis);
+        return formulas.ReadLocalValidationOffset(value[1..^1].ToString(), basis, out sheet);
     }
 
     private void CompilePendingExpression(ReferencedValidationSource reference, string source, string basis)

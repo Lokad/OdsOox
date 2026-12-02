@@ -1564,6 +1564,14 @@ also follows copies if both bounds are fully relative cells on the current row.
 Single-cell bounds can refer to other rows. Editors can differ on text and error
 inputs.
 
+With automatic calculation, a single-cell DATE or TIME less-than rule with a
+fixed local row and the caller's column tracks the fixed row on its authored
+worksheet. The matching greater-than-or-equal rule tracks a fixed local column
+and uses the caller's row. Copies use the destination sheet. Text in the
+less-than bound rejects numeric input. A not-available error in the
+greater-than-or-equal bound compares as zero. Other mixed offsets and grouped
+bindings keep the existing native reference mapping.
+
 Rectangular lists flatten live values in row order on hidden sheets. Each list
 must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
 display numbers in General. Direct caller-sheet rules follow cross-sheet copies with projection

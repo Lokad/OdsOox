@@ -3,6 +3,8 @@ namespace Lokad.OdsOox;
 // Callers admit URI parsing/copy scratch before invoking this shared lexical mapping.
 internal readonly record struct OdfHyperlinkTarget(string? External, string? Fragment)
 {
+    public static string DecodeFragment(string href) => Uri.UnescapeDataString(href[1..]);
+
     public static OdfHyperlinkTarget? Parse(string href, ConversionContext context)
     {
         if (href.Length == 0) { context.Unsupported("An empty self-document hyperlink target has no implemented mapping."); return null; }
@@ -14,7 +16,7 @@ internal readonly record struct OdfHyperlinkTarget(string? External, string? Fra
             if (index + 2 >= href.Length || !char.IsAsciiHexDigit(href[index + 1]) || !char.IsAsciiHexDigit(href[index + 2])) { context.Invalid("A hyperlink IRI contains an invalid percent escape."); }
             index += 2;
         }
-        if (href[0] == '#') { return new(null, Uri.UnescapeDataString(href[1..])); }
+        if (href[0] == '#') { return new(null, DecodeFragment(href)); }
         if (!Uri.TryCreate(href, UriKind.RelativeOrAbsolute, out var uri))
         {
             context.Unsupported("This external IRI has no mapping in the framework URI profile."); return null;

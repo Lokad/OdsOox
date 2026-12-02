@@ -128,6 +128,7 @@ internal sealed class SheetNames : IDisposable
     private readonly IMemoryReservation reservation;
     public IReadOnlyList<string> Names => names;
     public bool ContainsSheet(string name) => unique.ContainsKey(name);
+    public bool HasReference(string name) => referenced.Contains(name);
     public int IndexOfSheet(string name) => unique.TryGetValue(name, out var index) ? index : -1;
     public bool IsHidden(int index) => hidden.BinarySearch(index) >= 0;
 
@@ -160,6 +161,7 @@ internal sealed class SheetNames : IDisposable
         // Helper-like identities must stay unavailable even when the original worksheet is
         // missing. Retain distinct referenced identities, never processed formula/link history.
         if (name.Length > 31 || !(name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(SpreadsheetValidations.TemporalSheetPrefix, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith(NumberCodePoints.SheetPrefix, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith(SheetAddressLookup.SheetPrefix, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith(SpreadsheetFormulas.OffsetAnchorSheetPrefix, StringComparison.OrdinalIgnoreCase)

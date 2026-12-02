@@ -47,7 +47,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!hasProjectedLists)
         {
             await StartListAsync(writer, ranges.Count, false).ConfigureAwait(false);
-            foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet).ConfigureAwait(false); }
+            foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet, automaticCalculation).ConfigureAwait(false); }
         }
         else
         {
@@ -60,7 +60,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             await StartListAsync(writer, bindings.Count - extendedCount, false).ConfigureAwait(false);
             foreach (var binding in bindings)
             {
-                if (!binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet).ConfigureAwait(false); }
+                if (!binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, automaticCalculation).ConfigureAwait(false); }
             }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -78,7 +78,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         await StartListAsync(writer, extendedCount, true).ConfigureAwait(false);
         foreach (var binding in bindings)
         {
-            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet).ConfigureAwait(false); }
+            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, false).ConfigureAwait(false); }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -151,7 +151,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         await writer.WriteAttributeStringAsync(null, "count", null, count.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
     }
 
-    private async Task WriteRuleAsync(XmlWriter writer, BoundValidation binding, string sheet)
+    private async Task WriteRuleAsync(XmlWriter writer, BoundValidation binding, string sheet, bool automaticCalculation)
     {
         var range = binding.Range;
         var extended = binding.UsesExtendedList;
@@ -184,14 +184,18 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                     || singleCell && IsRelativeCell(upperBound, false) && FitsLiteral(lower, true),
                 _ => false
             });
+        var temporal = singleCell && automaticCalculation && condition is
+            { First: LocalValidationOperand { TemporalOwner: { } owner } local, Second: null }
+            && owner.Equals(sheet, StringComparison.OrdinalIgnoreCase)
+            ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
         var operandCaller = callerRelativeTimeBound ? null : cell;
-        var destination = callerRelativeTimeBound ? SpreadsheetValidations.CurrentValidationCell : cell;
+        var destination = callerRelativeTimeBound || temporal is not null ? SpreadsheetValidations.CurrentValidationCell : cell;
         var absoluteTemporalComparison = singleCell && condition is
         {
             Type: "date" or "time", Second: null,
             First: LocalValidationOperand { Offset: { FixedRow: true, FixedColumn: true } }
         };
-        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || absoluteTemporalComparison
+        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || absoluteTemporalComparison || temporal is not null
             || !explicitBlank && type != "custom");
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);
@@ -214,7 +218,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!extended) { await Attribute("sqref", address).ConfigureAwait(false); }
         var formula = extended ? binding.SourceFormula ?? ExtendedFormula(condition)
             : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
-            : condition.First is { } first ? binding.SourceFormula ?? definitions.OperandFormula(first, operandCaller, sheet, range)
+            : condition.First is { } first ? temporal ?? binding.SourceFormula ?? definitions.OperandFormula(first, operandCaller, sheet, range)
             : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
         if (formula is not null)
         {
