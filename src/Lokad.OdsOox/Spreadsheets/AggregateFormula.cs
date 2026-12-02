@@ -2,17 +2,25 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private string? CompileAuthoredAggregate(MappedCall call)
+    private string? CompileAuthoredAggregate(MappedCall call, ReadOnlySpan<char> remaining)
     {
         if (call.Arguments.Count < 3)
         { return UnsupportedReference("AGGREGATE requires a function code, an option and data."); }
-        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (2 or 3 or 9))
-        { return UnsupportedReference("AGGREGATE requires a literal COUNT (2), COUNTA (3), or SUM (9) function code."); }
+        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (2 or 3 or 9 or 14 or 15))
+        { return UnsupportedReference("AGGREGATE requires a literal COUNT (2), COUNTA (3), SUM (9), LARGE (14), or SMALL (15) function code."); }
         if (!TrySignedNumericLiteral(call.Arguments[1], out var option) || option is < 0 or > 7 || option != Math.Truncate(option))
         { return UnsupportedReference("AGGREGATE requires a literal integer option from 0 to 7."); }
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation())
         { return UnsupportedReference("AGGREGATE requires a scalar worksheet formula."); }
-        if (call.Arguments.Count != 3)
+        var rank = function is 14 or 15;
+        if (rank)
+        {
+            if (option != 6 || call.Arguments.Count != 4)
+            { return UnsupportedReference("AGGREGATE LARGE and SMALL require option 6 and one rank argument."); }
+            if (call.Opening != 0 || !remaining.IsEmpty)
+            { return UnsupportedReference("AGGREGATE LARGE and SMALL require a complete scalar worksheet formula."); }
+        }
+        else if (call.Arguments.Count != 3)
         { return UnsupportedReference("AGGREGATE requires exactly one explicit same-sheet data rectangle."); }
 
         var (start, end) = Unwrap(call.Arguments[2]);
@@ -28,6 +36,16 @@ internal sealed partial class OpenFormula
 
         var reference = tokens[start].Text;
         var code = Dimension((int)function);
+        if (rank)
+        {
+            var (rankStart, rankEnd) = Unwrap(call.Arguments[3]);
+            if (rankEnd != rankStart + 1 || tokens[rankStart] is not
+                { AuthoredReference: true, ExplicitRange: false, ScalarCell: true, Area: { } rankArea }
+                || !string.Equals(rankArea.First.Sheet ?? context.Sheet, context.Sheet, StringComparison.OrdinalIgnoreCase))
+            { return UnsupportedReference("AGGREGATE LARGE and SMALL require a direct rank cell on the formula worksheet."); }
+            return CompileAggregateRank(code, small: function == 15, reference, tokens[rankStart].Text);
+        }
+
         var mode = Dimension((int)option);
         const string prefix = "_xlpm.agg";
         var extent = new LetScope(prefix, nested: false);
@@ -62,12 +80,44 @@ internal sealed partial class OpenFormula
         var projected = reduction.Finish(result, logical: false, out _);
         var guarded = extent.Finish($"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{projected})",
             logical: false, out _);
-        // Calc can save equal literal endpoints as a scalar reference.
-        // Construct the area explicitly so a one-cell range stays an area on reopen.
-        var calcArea = $"INDEX({reference},1,1):INDEX({reference},ROWS({reference}),COLUMNS({reference}))";
-        var native = $"_xlfn.AGGREGATE({code},{mode},{calcArea})";
+        var native = $"_xlfn.AGGREGATE({code},{mode},{AggregateCalcArea(reference)})";
         var expression = $"IF({NativeBaseSupportsWideValues},{native},{guarded})";
         CheckNesting(expression, "AGGREGATE");
         return expression;
     }
+
+    private string CompileAggregateRank(string code, bool small, string reference, string rankCell)
+    {
+        const string prefix = "_xlpm.agr";
+        var limit = Dimension(SheetGeometry.MaxRows);
+        var scope = new LetScope(prefix, nested: false);
+        var rank = scope.Bind("k", rankCell);
+        var valid = scope.Bind("valid", $"ISNUMBER({rank})+ISLOGICAL({rank})");
+        var size = scope.Bind("size", $"IFERROR(ROWS({reference})*COLUMNS({reference}),0)");
+        // Allow rounding to the last usable ordinal from just above the grid limit.
+        var roundingLimit = Dimension(SheetGeometry.MaxRows + 1);
+        var safe = scope.Bind("safe", $"IF({valid},IF({rank}*1<={roundingLimit},MAX(0,{rank}*1),0),0)");
+        var ordinal = small
+            ? BindApproximateFloorOfBoundedMagnitude(scope, "", safe)
+            : BindApproximateCeilingOfBoundedMagnitude(scope, "", safe);
+        // Option 6 includes hidden and nested numeric cells. Mark other cell
+        // types as excluded and let the aggregate skip the resulting errors.
+        var data = $"IF(ISNUMBER({reference})+ISLOGICAL({reference}),{reference}*1,#VALUE!)";
+        var reduction = $"_xlfn.AGGREGATE({code},6,{data},{ordinal})";
+        var result = scope.Bind("result", $"IF(OR({size}>{limit},{ordinal}<1,{ordinal}>{size}),#VALUE!,{reduction})");
+        var value = $"IF(IFERROR(ERROR.TYPE({result}),0)=6,#VALUE!,{result})";
+        var excel = scope.Finish($"IF(ISERROR({rank}),{rank},IF(NOT(ISREF({reference})),#REF!,IF({valid},{value},#VALUE!)))",
+            logical: false, out _);
+        var calc = $"_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)},{rankCell})";
+        var expression = $"IF({NativeBaseSupportsWideValues},{calc},{excel})";
+        // Excel otherwise implicitly intersects the projected data argument.
+        requiresSingleCellArray = true;
+        CheckNesting(expression, "AGGREGATE");
+        return expression;
+    }
+
+    // Calc can save equal literal endpoints as a scalar reference. Construct
+    // the area explicitly so a one-cell range stays an area on reopen.
+    private static string AggregateCalcArea(string reference)
+        => $"INDEX({reference},1,1):INDEX({reference},ROWS({reference}),COLUMNS({reference}))";
 }

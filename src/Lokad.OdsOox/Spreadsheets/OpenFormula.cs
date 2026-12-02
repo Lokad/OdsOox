@@ -278,7 +278,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "FIND" => CompileFind(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
-                        AuthoredAggregate => CompileAuthoredAggregate(call),
+                        AuthoredAggregate => CompileAuthoredAggregate(call, source.AsSpan(position + 1).TrimStart()),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "SUM" when call.HasOrdinaryIndex => CompileWorksheetSum(call),
                         "SUM" when authoredArray && call.Arguments.Any(IsCompleteOffset) => CompileOffsetArraySum(call),

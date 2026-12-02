@@ -35,7 +35,7 @@ public sealed class SpreadsheetAggregateTests
     [Theory]
     [InlineData("AGGREGATE(9;6;[.D2:.D5])", "Unsupported formula function")]
     [InlineData("COM.MICROSOFT.AGGREGATE([.D1];6;[.D2:.D5])", "literal COUNT")]
-    [InlineData("COM.MICROSOFT.AGGREGATE(14;6;[.D2:.D5];2)", "literal COUNT")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(14;6;[.D2:.D5];2)", "direct rank cell")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;[.D1];[.D2:.D5])", "literal integer option")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6.5;[.D2:.D5])", "literal integer option")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6;[.D2:.D5];[.D8:.D9])", "exactly one")]

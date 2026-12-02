@@ -315,7 +315,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM) |
+| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 LARGE and SMALL) |
 | [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Matrices | FREQUENCY, MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
@@ -830,10 +830,17 @@ save and reopen, including after a range shrinks to one cell. An upstream
 `SUBTOTAL` can already differ in Excel when a later manual hide overlaps a live
 filter.
 
+LARGE (14) and SMALL (15) support option 6 when the call is the entire
+worksheet formula and takes a direct rank cell on the same worksheet. The data
+range includes numeric logicals and hidden or nested values. Data errors are
+ignored. Rank errors propagate, and empty or invalid ranks return `#VALUE!`.
+LARGE rounds positive ranks up and SMALL rounds them down using Calc's integer
+approximation. The workbook stores the result as a single-cell array formula.
+
 The source rectangle must fit one XLSX column when projected as values. If an
 edit grows it beyond 1,048,576 positions, Excel returns `#VALUE!`. Other function
-codes, bare cell arguments, computed ranges, multiple areas, defined
-expressions, validation rules, and authored arrays require loss permission.
+codes, bare data cells, computed ranges, multiple areas, defined expressions,
+validation rules, and authored arrays require loss permission.
 
 ### Statistical formulas
 

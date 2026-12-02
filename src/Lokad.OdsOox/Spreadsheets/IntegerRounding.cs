@@ -51,14 +51,24 @@ internal sealed partial class OpenFormula
         return scope.Bind(stem + "whole", $"{floor}+IF({dyadic},0,{RoundAcrossInteger(magnitude, floor, scale)})");
     }
 
+    private static string BindApproximateCeilingOfBoundedMagnitude(LetScope scope, string stem, string magnitude)
+    {
+        var floor = BindExactFloor(scope, stem, magnitude);
+        var scale = BindIntegerScale(scope, stem, floor, pointwise: false);
+        var dyadic = BindDyadicFraction(scope, stem, magnitude, floor, pointwise: false);
+        return scope.Bind(stem + "whole", $"{floor}+{CeilingStep(magnitude, floor, scale, dyadic)}");
+    }
+
+    private static string CeilingStep(string value, string floor, string scale, string skip)
+        => $"IF(({skip})+({floor}=0),SIGN(STANDARDIZE({value},{floor},1)),--(SIGN(STANDARDIZE({value}*{scale},{floor}*{scale}+0.5,1))>=0))";
+
     private static string BindApproximateSignedFloor(LetScope scope, string stem, string value, bool pointwise)
     {
         var magnitude = scope.Bind(stem + "arg", $"ABS({value})");
         var (bounded, floor, scale, skip) = BindIntegerApproximation(scope, stem, magnitude, Binary64IntegralLimit, pointwise);
         var upward = RoundAcrossInteger(bounded, floor, scale);
         // A negative operand floors toward the negative of the magnitude's ceiling.
-        var fractional = $"SIGN(STANDARDIZE({bounded},{floor},1))";
-        var ceilingStep = $"IF(({skip})+({floor}=0),{fractional},--(SIGN(STANDARDIZE({bounded}*{scale},{floor}*{scale}+0.5,1))>=0))";
+        var ceilingStep = CeilingStep(bounded, floor, scale, skip);
         var rounded = $"IF(SIGN({value})<0,-({floor}+{ceilingStep}),{floor}+IF({skip},0,{upward}))";
         return scope.Bind(stem + "whole", $"IF(SIGN(STANDARDIZE({magnitude},{Binary64IntegralLimit},1))>=0,{value},{rounded})");
     }
