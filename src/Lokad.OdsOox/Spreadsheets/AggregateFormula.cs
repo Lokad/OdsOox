@@ -6,8 +6,8 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count < 3)
         { return UnsupportedReference("AGGREGATE requires a function code, an option and data."); }
-        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (2 or 3 or 4 or 5 or 9 or 14 or 15))
-        { return UnsupportedReference("AGGREGATE requires a literal COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), LARGE (14), or SMALL (15) function code."); }
+        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (2 or 3 or 4 or 5 or 9 or 12 or 14 or 15))
+        { return UnsupportedReference("AGGREGATE requires a literal COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), MEDIAN (12), LARGE (14), or SMALL (15) function code."); }
         if (!TrySignedNumericLiteral(call.Arguments[1], out var option) || option is < 0 or > 7 || option != Math.Truncate(option))
         { return UnsupportedReference("AGGREGATE requires a literal integer option from 0 to 7."); }
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation())
@@ -23,11 +23,15 @@ internal sealed partial class OpenFormula
         else if (call.Arguments.Count != 3)
         { return UnsupportedReference("AGGREGATE requires exactly one explicit same-sheet data rectangle."); }
 
-        var extrema = function is 4 or 5;
-        if (extrema && option != 6)
-        { return UnsupportedReference("AGGREGATE MAX and MIN require option 6."); }
-        if (extrema && (call.Opening != 0 || !remaining.IsEmpty))
-        { return UnsupportedReference("AGGREGATE MAX and MIN require a complete scalar worksheet formula."); }
+        var reductionName = function switch { 4 => "MAX", 5 => "MIN", 12 => "MEDIAN", _ => null };
+        if (reductionName is not null)
+        {
+            var requirement = function == 12 ? "MEDIAN requires" : "MAX and MIN require";
+            if (option != 6)
+            { return UnsupportedReference($"AGGREGATE {requirement} option 6."); }
+            if (call.Opening != 0 || !remaining.IsEmpty)
+            { return UnsupportedReference($"AGGREGATE {requirement} a complete scalar worksheet formula."); }
+        }
 
         var (start, end) = Unwrap(call.Arguments[2]);
         if (end != start + 1 || tokens[start] is not { ExplicitRange: true, Area: { } area }
@@ -51,8 +55,8 @@ internal sealed partial class OpenFormula
             { return UnsupportedReference("AGGREGATE LARGE and SMALL require a direct rank cell on the formula worksheet."); }
             return CompileAggregateRank(code, small: function == 15, reference, tokens[rankStart].Text);
         }
-        if (extrema)
-        { return CompileAggregateExtremum(code, function == 4 ? "MAX" : "MIN", reference); }
+        if (reductionName is not null)
+        { return CompileAggregateReduction(code, reductionName, reference); }
 
         var mode = Dimension((int)option);
         const string prefix = "_xlpm.agg";
@@ -111,7 +115,7 @@ internal sealed partial class OpenFormula
         // Option 6 includes hidden and nested numeric cells. Mark other cell
         // types as excluded and let the aggregate skip the resulting errors.
         var data = AggregateNumericValues(reference, "#VALUE!");
-        var reduction = $"_xlfn.AGGREGATE({code},6,{data},{ordinal})";
+        var reduction = AggregateOrderStatistic(code, data, ordinal);
         var result = scope.Bind("result", $"IF(OR({size}>{limit},{ordinal}<1,{ordinal}>{size}),#VALUE!,{reduction})");
         var value = $"IF(IFERROR(ERROR.TYPE({result}),0)=6,#VALUE!,{result})";
         var excel = scope.Finish($"IF(ISERROR({rank}),{rank},IF(NOT(ISREF({reference})),#REF!,IF({valid},{value},#VALUE!)))",
@@ -120,20 +124,40 @@ internal sealed partial class OpenFormula
         return RenderAggregateArray(calc, excel);
     }
 
-    private string CompileAggregateExtremum(string code, string reduction, string reference)
+    private string CompileAggregateReduction(string code, string reduction, string reference)
     {
-        // Text placeholders are ignored by MAX/MIN without introducing zero
-        // into ranges containing only positive or only negative numbers. A
-        // one-cell array can collapse to scalar text, which MAX/MIN reject.
-        var data = AggregateNumericValues(reference, "\"\"");
-        var single = AggregateNumericValues(reference, "0");
-        var extent = new LetScope("_xlpm.agx", nested: false);
+        // A one-cell array can collapse to scalar text, which MAX/MIN reject.
+        var empty = reduction == "MEDIAN" ? "#VALUE!" : "0";
+        var single = AggregateNumericValues(reference, empty);
+        const string prefix = "_xlpm.agx";
+        var extent = new LetScope(prefix, nested: false);
         var size = extent.Bind("size", $"ROWS({reference})*COLUMNS({reference})");
-        var excel = extent.Finish($"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{single},{reduction}({data})))",
+        var result = reduction == "MEDIAN"
+            ? AggregateMedian(prefix, reference)
+            : $"{reduction}({AggregateNumericValues(reference, "\"\"")})";
+        var excel = extent.Finish($"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{single},{result}))",
             logical: false, out _);
         var calc = $"_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)})";
         return RenderAggregateArray(calc, excel);
     }
+
+    private static string AggregateMedian(string prefix, string reference)
+    {
+        var sample = new LetScope(prefix, nested: false);
+        var count = sample.Bind("count", $"SUMPRODUCT(ISNUMBER({reference})+ISLOGICAL({reference}))");
+        var center = new LetScope(prefix, nested: false);
+        var position = center.Bind("position", $"INT(({count}+1)/2)");
+        var values = center.Bind("values", AggregateNumericValues(reference, "#VALUE!"));
+        var first = center.Bind("first", AggregateOrderStatistic("15", values, position));
+        var next = AggregateOrderStatistic("15", values, position + "+1");
+        // For an even count Calc adds the two centers before division, so
+        // the sum can overflow even though the mathematical midpoint fits.
+        var result = center.Finish($"IF(MOD({count},2),{first},({first}+{next})/2)", logical: false, out _);
+        return sample.Finish($"IF({count}=0,#VALUE!,{result})", logical: false, out _);
+    }
+
+    private static string AggregateOrderStatistic(string code, string data, string ordinal)
+        => $"_xlfn.AGGREGATE({code},6,{data},{ordinal})";
 
     private static string AggregateNumericValues(string reference, string excluded)
         => $"IF(ISNUMBER({reference})+ISLOGICAL({reference}),{reference}*1,{excluded})";

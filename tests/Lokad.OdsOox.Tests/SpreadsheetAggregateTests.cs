@@ -42,6 +42,9 @@ public sealed class SpreadsheetAggregateTests
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6;[.D2:.D5]*2)", "ordered rectangle")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6;[.D2])", "ordered rectangle")]
     [InlineData("COM.MICROSOFT.AGGREGATE(9;6;[.D5:.D2])", "ordered rectangle")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(1;6;[.D2:.D5])", "literal COUNT")]
+    [InlineData("COM.MICROSOFT.AGGREGATE(12;5;[.D2:.D5])", "MEDIAN requires option 6")]
+    [InlineData("ABS(COM.MICROSOFT.AGGREGATE(12;6;[.D2:.D5]))", "MEDIAN requires a complete")]
     public async Task UnqualifiedReductionReportsItsLossAndRetainsItsCache(string formula, string diagnostic)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "61");
@@ -67,6 +70,31 @@ public sealed class SpreadsheetAggregateTests
         Assert.Equal("61", cells[0].Element(ns + "v")?.Value);
         Assert.Null(cells[0].Element(ns + "f"));
         Assert.Contains("_xlfn.AGGREGATE(9,6,INDEX(D2:D5,1,1):INDEX(", cells[1].Element(ns + "f")?.Value);
+    }
+
+    [Fact]
+    public async Task MedianSelectsTwoCentralValuesOnlyForAnEvenSample()
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            "of:=COM.MICROSOFT.AGGREGATE(12;6;[.$D$2:.$D$3])", "float", "-7"), "");
+        using var target = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetFilterTests.S;
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        var formula = cell.Element(ns + "f") ?? throw new InvalidDataException("Expected a live reduction formula.");
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Equal("-7", cell.Element(ns + "v")?.Value);
+        const string data = "$D$2:$D$3";
+        const string numeric = $"ISNUMBER({data})+ISLOGICAL({data})";
+        Assert.Contains($"_xlfn.AGGREGATE(12,6,INDEX({data},1,1):INDEX({data},ROWS({data}),COLUMNS({data})))", formula.Value);
+        Assert.Contains($"IF(_xlpm.agxsize=1,IF({numeric},{data}*1,#VALUE!),", formula.Value);
+        Assert.Contains($"_xlpm.agxcount,SUMPRODUCT({numeric}),IF(_xlpm.agxcount=0,#VALUE!,", formula.Value);
+        Assert.Contains($"_xlpm.agxvalues,IF({numeric},{data}*1,#VALUE!),", formula.Value);
+        Assert.Contains("_xlpm.agxfirst,_xlfn.AGGREGATE(15,6,_xlpm.agxvalues,_xlpm.agxposition),"
+            + "IF(MOD(_xlpm.agxcount,2),_xlpm.agxfirst,(_xlpm.agxfirst+_xlfn.AGGREGATE(15,6,_xlpm.agxvalues,_xlpm.agxposition+1))/2)",
+            formula.Value);
+        await SpreadsheetFormulaTests.Validate(target);
     }
 
     [Fact]

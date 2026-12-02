@@ -320,7 +320,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 MAX, MIN, LARGE, SMALL) |
+| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 MAX, MIN, MEDIAN, LARGE, SMALL) |
 | [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Matrices | FREQUENCY, MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
@@ -835,15 +835,15 @@ save and reopen, including after a range shrinks to one cell. An upstream
 `SUBTOTAL` can already differ in Excel when a later manual hide overlaps a live
 filter.
 
-MAX (4), MIN (5), LARGE (14), and SMALL (15) support option 6 when the call is
-the entire worksheet formula. These calls include logicals as 1/0 and include
-hidden and nested numeric values. They ignore data errors. MAX and MIN return
-zero when no numeric or logical values remain.
+MAX (4), MIN (5), MEDIAN (12), LARGE (14), and SMALL (15) support option 6 as
+complete worksheet formulas stored as single-cell arrays. They count logicals
+as 1/0, include hidden and nested numeric values, and ignore data errors. An
+empty numeric sample gives zero for MAX and MIN and `#VALUE!` for MEDIAN.
+For an even sample, MEDIAN adds the two center values before dividing by two.
 
 LARGE and SMALL take a direct rank cell on the same worksheet. Rank errors
 propagate, and empty or invalid ranks return `#VALUE!`. LARGE rounds positive
-ranks up and SMALL rounds them down using Calc's integer approximation. The
-workbook stores these four functions as single-cell array formulas.
+ranks up and SMALL rounds them down using Calc's integer approximation.
 
 The source rectangle must fit one XLSX column when projected as values. If an
 edit grows it beyond 1,048,576 positions, Excel returns `#VALUE!`. Other function
