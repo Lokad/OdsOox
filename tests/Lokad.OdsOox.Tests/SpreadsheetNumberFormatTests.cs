@@ -140,8 +140,26 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("fr", "FR", MixedFractionSignField, "2", "[$-40C]# 00/??;[RED]\\(# 00/??\\)")]
     [InlineData("en", "US", ThreeDigitImproperFractionSignField, "3", "[$-409]000/???;[RED]\\(000/???\\)")]
     [InlineData("en", "US", GroupedFractionSignField, "2", "[$-409]#,##0 00/??;[RED]\\(#,##0 00/??\\)")]
+    [InlineData("en", "GB", ImproperFractionSignField, "2", "[$-809]00/??;[RED]\\(00/??\\)")]
+    [InlineData("fr", "FR", ThreeDigitImproperFractionSignField, "3", "[$-40C]000/???;[RED]\\(000/???\\)")]
+    [InlineData("en", "US", ThreeDigitGroupedFractionSignField, "3", "[$-409]#,##0 000/???;[RED]\\(#,##0 000/???\\)")]
+    [InlineData("en", "GB", GroupedFractionSignField, "2", "[$-809]#,##0 00/??;[RED]\\(#,##0 00/??\\)")]
     public Task FullyZeroFilledFractionsKeepEditableSignSections(string language, string country, string field, string zeros, string expected) =>
         AssertEditableSignSections("number", "", WithZeroNumerator(field, zeros), "", ClosingSignText, language, country, true, expected);
+
+    [Theory]
+    [InlineData("en", "GB", GroupedFractionSignField, "[$-809]#,##0 00/??\" ft\";[RED]\\(#,##0 00/??\" ft)\"")]
+    [InlineData("fr", "FR", MixedFractionSignField, "[$-40C]# 00/??\" ft\";[RED]\\(# 00/??\" ft)\"")]
+    public Task FullyZeroFilledFractionsKeepQualifiedFeetSuffix(string language, string country, string field, string expected) =>
+        AssertEditableSignSections("number", "", WithZeroNumerator(field, "2"), FeetSignText, "<number:text> ft)</number:text>",
+            language, country, true, expected);
+
+    [Fact]
+    public Task FrenchGroupedZeroFilledFractionsKeepTheirSignSectionDiagnostic()
+    {
+        var field = WithZeroNumerator(GroupedFractionSignField, "2");
+        return AssertSignFallback(("fr", "FR", field), ("fr", "FR", field), "[$-40C]\"(\"#,##0 00/??\")\"");
+    }
 
     [Fact]
     public Task PartiallyZeroFilledFractionSignSectionsStillRequireLossPermission()

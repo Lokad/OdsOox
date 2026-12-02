@@ -157,9 +157,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             var fraction = ReadFraction(xml);
                             if (signProfile && kind == NumberFormatKind.Number
-                                && (fraction is ("# ??/??" or "??/??" or "# ???/???" or "???/???" or "# ?/16" or "# 00/??" or "# 000/???")
+                                && (fraction is ("# ??/??" or "??/??" or "# ???/???" or "???/???" or "# ?/16"
+                                        or "# 00/??" or "00/??" or "# 000/???" or "000/???")
                                     || IsGroupedSignFraction(fraction)
-                                    || locale == UsEnglishLocale && fraction is ("00/??" or "000/???" or "#,##0 00/??")))
+                                    || englishSignLocale && fraction is ("#,##0 00/??" or "#,##0 000/???")))
                             { signMask = fraction; }
                             Add(fraction, '\0');
                             await EmptyAsync(xml).ConfigureAwait(false);
@@ -483,8 +484,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             xml.CheckAttributes(allowed);
         }
 
-        bool IsGroupedSignFraction(string mask) => locale is (UsEnglishLocale or BritishEnglishLocale)
-            && mask is ("#,##0 ??/??" or "#,##0 ???/???");
+        bool IsGroupedSignFraction(string mask) => englishSignLocale && mask is ("#,##0 ??/??" or "#,##0 ???/???");
 
         NumberSignStyle? SignStyle()
         {
@@ -497,8 +497,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 _ => null
             };
             if (body is null) { return null; }
-            var feetSuffix = (locale is (BritishEnglishLocale or FrenchLocale) && signMask == "# ??/??"
-                || IsGroupedSignFraction(signMask)) &&
+            var feetSuffix = (locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
+                || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??") &&
                 (signMaps == 0 ? MatchesFractionLiteralTail(0, " ft")
                     : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, " ft)"));
             var mask = feetSuffix ? signMask + "\" ft\"" : signMask;

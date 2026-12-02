@@ -150,8 +150,10 @@ Calc and Excel can round halfway values differently in fixed fractions.
 
 Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or
 999 with explicit minima. An explicit maximum numerator width must equal its minimum.
-Matching fully zero-filled sign sections also support `# 00/??` and `# 000/???` in en-US,
-en-GB and fr-FR. En-US also supports `00/??`, `000/???` and `#,##0 00/??`.
+Matching fully zero-filled sign sections support mixed and improper two- and three-digit
+pictures in en-US, en-GB and fr-FR, and grouped pictures in en-US and en-GB. A literal
+` ft` is supported on two-digit grouped English pictures and ungrouped mixed British
+and French pictures.
 For mixed pictures Excel can show one fewer zero when the value rounds to zero.
 Other grouped sign pictures, suffixes and extended zero-filled denominators require loss permission.
 
