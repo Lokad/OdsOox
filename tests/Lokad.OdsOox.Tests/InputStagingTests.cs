@@ -229,7 +229,7 @@ public sealed class InputStagingTests
     private static byte[] StoredPackage(bool document, int size)
     {
         using var original = document ? TextDocumentConversionTests.Package("<text:p>keep 世界</text:p>", "", "")
-            : SpreadsheetConversionTests.Package("<table:table table:name=\"Data\"><table:table-row><table:table-cell office:value-type=\"string\"><text:p>keep 世界</text:p></table:table-cell></table:table-row></table:table>");
+            : SpreadsheetConversionTests.Package("<table:table table:name=\"Data\"><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\"><text:p>keep 世界</text:p></table:table-cell></table:table-row></table:table>");
         using var zip = new ZipArchive(original, ZipArchiveMode.Read); var parts = zip.Entries.Select(entry => { using var input = entry.Open(); using var bytes = new MemoryStream(); input.CopyTo(bytes); return (entry.FullName, Bytes: bytes.ToArray()); }).ToArray();
         var initial = Build(0); Assert.True(initial.Length < size); var result = Build(size - initial.Length); Assert.Equal(size, result.Length); return result;
         byte[] Build(int padding)
