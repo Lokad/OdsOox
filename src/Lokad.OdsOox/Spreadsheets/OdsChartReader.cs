@@ -803,7 +803,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var clockwiseCircularSlices = false;
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = link == "..";
-        var supportsLegendPaint = worksheetLinked && (line || bars) || chartLocal && (bars || circular);
+        var supportsLegendPaint = worksheetLinked && (line || bars || scatter) || chartLocal && (bars || circular);
         var localTable = false;
         ChartLocalData? localData = null;
         List<ChartSeries> series = [];
@@ -837,7 +837,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
                 plainLegendPlot = grouping == ChartGrouping.Standard && !plotVertical
-                    && (!bars || style?.HasThreeDimensionalProperty != true);
+                    && (!(bars || scatter) || style?.HasThreeDimensionalProperty != true);
                 if (line || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)
                 {
@@ -882,7 +882,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
                 if (bars && !chartLocal) { CompleteLegendPaint(plainLegendPlot); }
                 if (lineSeriesStart.HasValue && style is not null) { smooth = ResolveSmoothing(style.Curve); }
-                manualLayout = ManualLayout(coordinateRegion ?? outer, coordinateRegion.HasValue);
+                var rectangle = coordinateRegion ?? outer;
+                var manualPosition = !(layout.AutomaticPosition ?? (rectangle.X is null && rectangle.Y is null));
+                var manualSize = !(layout.AutomaticSize ?? (rectangle.Width is null && rectangle.Height is null));
+                if (scatter && worksheetLinked)
+                {
+                    plainLegendPlot &= !manualPosition && !manualSize;
+                    CompleteLegendPaint(plainLegendPlot);
+                }
+                manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
             else if (xml.Is(Chart, "title"))
             {
@@ -1445,10 +1453,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         PlotRectangle ReadPlotRectangle() => new(reader.GetAttribute("x", Svg), reader.GetAttribute("y", Svg),
             reader.GetAttribute("width", Svg), reader.GetAttribute("height", Svg));
 
-        ChartManualLayout? ManualLayout(PlotRectangle rectangle, bool inner)
+        ChartManualLayout? ManualLayout(PlotRectangle rectangle, bool inner, bool position, bool size)
         {
-            var position = !(layout.AutomaticPosition ?? (rectangle.X is null && rectangle.Y is null));
-            var size = !(layout.AutomaticSize ?? (rectangle.Width is null && rectangle.Height is null));
             if (!position || !size)
             {
                 if (position) { xml.Unsupported("Manual chart plot positioning requires a manual size. Automatic layout is used."); }

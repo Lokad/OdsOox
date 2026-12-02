@@ -973,6 +973,145 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 
+    private const string Source = "live-scatter-charts.ods.xml";
+    private const string Part = "Trial/content.xml";
+    private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+
+    [Theory]
+    [InlineData("bottom", "b", false)]
+    [InlineData("end", "r", false)]
+    [InlineData("end", "r", true)]
+    public async Task ScatterLegendOwnsPairedPaintAndKeepsLinkedCoordinatesAndNames(string dock, string nativeDock, bool cachedGeometry)
+    {
+        using var source = await WithLegendPaintAsync((chart, plot, legend) =>
+        {
+            legend.SetAttributeValue(OdfChart + "legend-position", dock);
+            if (!cachedGeometry) { return; }
+            var properties = SpreadsheetChartTests.StyleProperties(chart, plot, "Connectivity");
+            properties.SetAttributeValue(OdfChart + "auto-position", "true");
+            properties.SetAttributeValue(OdfChart + "auto-size", "true");
+            plot.AddFirst(new XElement(OdfChart + "coordinate-region", new XAttribute(Svg + "x", "1cm"),
+                new XAttribute(Svg + "y", "2cm"), new XAttribute(Svg + "width", "8cm"), new XAttribute(Svg + "height", "4cm")));
+        });
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var legend = Assert.Single(chart.Descendants(C + "legend"));
+        Assert.Equal(nativeDock, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+        AssertPairedPaint(legend);
+        Assert.Null(chart.Root?.Element(C + "spPr"));
+        Assert.Null(Assert.Single(chart.Descendants(C + "plotArea")).Element(C + "spPr"));
+        Assert.Empty(chart.Descendants(C + "manualLayout"));
+        AssertScatterBindings(chart);
+    }
+
+    [Theory]
+    [InlineData("manual layout")]
+    [InlineData("partial layout")]
+    [InlineData("shared series style")]
+    public async Task ScatterLegendDoesNotAdmitManualLayoutOrAuthorizeSeriesFill(string change)
+    {
+        var sharedSeriesStyle = change == "shared series style";
+        var partialLayout = change == "partial layout";
+        using var source = await WithLegendPaintAsync((_, plot, legend) =>
+        {
+            if (sharedSeriesStyle)
+            {
+                plot.Elements(OdfChart + "series").First().SetAttributeValue(OdfChart + "style-name",
+                    (string?)legend.Attribute(OdfChart + "style-name"));
+            }
+            else
+            {
+                plot.SetAttributeValue(Svg + "x", "1cm");
+                plot.SetAttributeValue(Svg + "y", "2cm");
+                if (!partialLayout)
+                {
+                    plot.SetAttributeValue(Svg + "width", "8cm");
+                    plot.SetAttributeValue(Svg + "height", "4cm");
+                }
+            }
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var strict = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Part, strict.Part);
+        Assert.Contains(sharedSeriesStyle ? "Chart fill formatting" : "style-name", strict.Message, StringComparison.Ordinal);
+
+        source.Position = 0;
+        output.SetLength(0);
+        diagnostics.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        var warnings = diagnostics.Diagnostics;
+        Assert.Equal(partialLayout ? 3 : 2, warnings.Count);
+        Assert.Equal(strict.Message, warnings[0].Message);
+        if (partialLayout)
+        {
+            Assert.StartsWith("Manual chart plot positioning requires a manual size. Automatic layout is used.",
+                warnings[1].Message, StringComparison.Ordinal);
+        }
+        Assert.Equal("Unbound automatic chart styles are omitted.", warnings[^1].Message);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var nativeLegend = Assert.Single(chart.Descendants(C + "legend"));
+        if (sharedSeriesStyle)
+        {
+            AssertPairedPaint(nativeLegend);
+            Assert.All(chart.Descendants(C + "ser"), item => Assert.Null(item.Element(C + "spPr")?.Element(A + "solidFill")));
+        }
+        else
+        {
+            Assert.Null(nativeLegend.Element(C + "spPr"));
+            Assert.Equal(partialLayout ? 0 : 1, chart.Descendants(C + "manualLayout").Count());
+        }
+        AssertScatterBindings(chart);
+    }
+
+    private static void AssertPairedPaint(XElement legend)
+    {
+        var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+        Assert.Equal("EDC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var outline = Assert.IsType<XElement>(paint.Element(A + "ln"));
+        Assert.Equal("6C21AA", (string?)outline.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("19080", (string?)outline.Attribute("w"));
+    }
+
+    private static void AssertScatterBindings(XDocument chart)
+    {
+        var series = Assert.Single(chart.Descendants(C + "scatterChart")).Elements(C + "ser").ToArray();
+        Assert.Equal(4, series.Length);
+        Assert.Equal(new[] { "$A$2:$A$4", "$A$2:$A$4", "$D$2:$D$3", "$A$2:$A$4" }, ReadRole("xVal"));
+        Assert.Equal(new[] { "$B$2:$B$4", "$C$2:$C$4", "$E$2:$E$3", "$F$2:$F$3" }, ReadRole("yVal"));
+        Assert.Equal(new[] { "$B$1", "$C$1", "$E$1", "$F$1" }, ReadRole("tx"));
+
+        IEnumerable<string> ReadRole(string role) => series.Select(item =>
+        {
+            var formula = Assert.Single(Assert.IsType<XElement>(item.Element(C + role)).Descendants(C + "f")).Value;
+            Assert.StartsWith("'XY data'!", formula, StringComparison.Ordinal);
+            return formula["'XY data'!".Length..];
+        });
+    }
+
+    private static Task<MemoryStream> WithLegendPaintAsync(Action<XDocument, XElement, XElement> change) =>
+        SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var legend = Assert.Single(chart.Descendants(OdfChart + "legend"));
+            var properties = SpreadsheetChartTests.StyleProperties(chart, legend, "LegendPaint");
+            properties.ReplaceWith(new XElement(Style + "graphic-properties", new XAttribute(Draw + "fill", "solid"),
+                new XAttribute(Draw + "fill-color", "#edc14a"), new XAttribute(Draw + "stroke", "solid"),
+                new XAttribute(Svg + "stroke-color", "#6c21aa"), new XAttribute(Svg + "stroke-width", "0.053cm")));
+            change(chart, Assert.Single(chart.Descendants(OdfChart + "plot-area")), legend);
+            SpreadsheetChartTests.Write(zip, Part, chart);
+        }, Source);
+
     [Theory]
     [InlineData("cubic-spline", "100000000000000000000000", "smoothMarker", "1", "approximates the ODF spline")]
     [InlineData("b-spline", "20", "smoothMarker", "1", "approximates the ODF spline")]

@@ -1473,9 +1473,9 @@ multi-ring offsets on the outer ring.
   Bottom and right legends on worksheet-linked standard line charts keep an opaque solid RGB
   background, a solid RGB outline of positive absolute width, or both. The legend style contains
   only that paint and sets any absent fill or outline to `none`.
-  Paired opaque fill and outline also survive at either position on clustered columns and
-  single-series clockwise chart-local pies and doughnuts. Chart-local tables require automatic
-  plot layout for this legend paint.
+  Paired opaque fill and outline also survive at either position on worksheet-linked XY scatter
+  with automatic plot layout, clustered columns, and single-series clockwise chart-local pies and
+  doughnuts. Chart-local tables require automatic plot layout for this legend paint.
 
 #### Labels, trendlines and error bars
 
