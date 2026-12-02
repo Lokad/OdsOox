@@ -1447,9 +1447,10 @@ lists can retain the original source sheet on a copy.
 With loss permission, a direct rectangle with an absolute sheet and two absolute
 cell endpoints follows row and column insertions if it starts with at most 256
 cells. Matching direct sources share a projection. The same loss policy covers
-absolute rectangular workbook and worksheet names and unshadowed one-hop workbook
-aliases. A copied rule keeps its bound worksheet name. Each projected name follows
-range edits, including rebinding supported aliases. Named projections require
+absolute rectangular workbook and worksheet names, unshadowed one-hop workbook
+aliases, and one-hop aliases to direct rectangles in their own worksheet scope.
+A copied rule keeps its bound name. Projected names follow range edits and
+supported aliases follow rebinding. Named projections require
 automatic calculation and at most 256 initial cells. Other recognized bindings are
 omitted with a diagnostic.
 

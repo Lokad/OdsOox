@@ -196,11 +196,18 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     {
         caller ??= FirstWorksheet;
         if (caller is null || !local.TryGetValue(caller, out var scope)) { return null; }
-        if (scope.Names?.TryGetValue(name, out var scoped) == true)
+        if (scope.Names is { } scopedNames && scopedNames.TryGetValue(name, out var scoped))
         {
-            // A qualified helper can follow a local rectangular name directly.
-            // A local alias body can resolve differently from that helper in Excel.
-            return ValidationRectangle(scoped, scoped, scope.Name);
+            var resolved = scoped;
+            if (scoped.Dependency is { Selector: false, Targets: [var anchor] } dependency)
+            {
+                // A local alias is live only when its authored dependency
+                // resolves to a direct range in the same scope.
+                resolved = DependencyTarget(dependency, anchor);
+                if (!scopedNames.TryGetValue(anchor.Name, out var localTarget)
+                    || resolved.Order != localTarget.Order) { return null; }
+            }
+            return ValidationRectangle(scoped, resolved, scope.Name);
         }
         if (!global.TryGetValue(name, out var binding)) { return null; }
 
@@ -211,6 +218,16 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 || HasLocalName(target.Name)) { return null; }
         }
         return ValidationRectangle(binding, source, null);
+    }
+
+    public void UseFixedValidationAlias(NamedValidationRectangle rectangle)
+    {
+        if (rectangle.Scope is { } scope && local[scope].Names?.TryGetValue(rectangle.Name, out var binding) == true)
+        {
+            // Qualify the alias body through the existing defined-name rebasing
+            // pass. An unqualified body can bind elsewhere from the helper sheet.
+            Use(binding);
+        }
     }
 
     private NamedValidationRectangle? ValidationRectangle(NameEntry binding, NameEntry source, string? scope)

@@ -54,6 +54,7 @@ internal sealed partial class SpreadsheetValidations
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             context.Unsupported($"The named rectangular validation list '{source}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
             projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox);
+            formulas.UseFixedValidationAlias(rectangle);
             (namedFixedProjections ??= new(StringComparer.OrdinalIgnoreCase)).Add(box, projection);
         }
         return new(binding, projection.Rule) { UsesExtendedList = true };

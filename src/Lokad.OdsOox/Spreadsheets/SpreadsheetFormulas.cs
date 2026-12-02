@@ -129,6 +129,9 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public NamedValidationRectangle? FixedValidationRectangle(string name, string? sheet)
         => lookupNames.FixedValidationRectangle(name, sheet);
 
+    public void UseFixedValidationAlias(NamedValidationRectangle rectangle)
+        => lookupNames.UseFixedValidationAlias(rectangle);
+
     public bool TryValidationBase(string? source, out string? sheet)
     {
         Admit();

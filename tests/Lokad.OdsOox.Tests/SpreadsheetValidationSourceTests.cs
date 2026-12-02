@@ -848,7 +848,7 @@ public sealed class SpreadsheetValidationSourceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task WorksheetRectangularNamesKeepTheirScopeAndAliasesStayNative(bool forward)
+    public async Task WorksheetRectangularAliasesKeepTheirAuthoredLocalDependency(bool forward)
     {
         const string choices = """<table:named-range table:name="Choices" table:cell-range-address="$Data.$C$1:$Data.$D$2"/>""";
         const string alias = """<table:named-expression table:name="ZAlias" table:base-cell-address="$Entry.$A$1" table:expression="of:=Choices"/>""";
@@ -863,6 +863,7 @@ public sealed class SpreadsheetValidationSourceTests
               <table:table-cell table:content-validation-name="EntryRule"/>
               <table:table-cell table:content-validation-name="PeerRule"/>
               <table:table-cell table:content-validation-name="AliasRule"/>
+              <table:table-cell table:formula="of:=ROWS(ZAlias)" office:value-type="float" office:value="2"/>
             </table:table-row><table:named-expressions>{declarations}</table:named-expressions></table:table>
             <table:table table:name="Peer"><table:table-row>
               <table:table-cell table:content-validation-name="EntryRule"/>
@@ -890,7 +891,7 @@ public sealed class SpreadsheetValidationSourceTests
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         await SpreadsheetFormulaTests.Validate(output);
-        Assert.Equal(["A1", "B1"], sink.Diagnostics.Select(d => d.Cell));
+        Assert.Equal(forward ? new[] { "A1", "B1" } : ["A1", "B1", "C1"], sink.Diagnostics.Select(d => d.Cell));
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
@@ -898,20 +899,21 @@ public sealed class SpreadsheetValidationSourceTests
         var names = book.Descendants(S + "definedName").ToArray();
         Assert.Equal(["0", "1", null], names.Where(n => (string?)n.Attribute("name") == "Choices")
             .Select(n => (string?)n.Attribute("localSheetId")));
-        Assert.Equal("Choices", Assert.Single(names, n => (string?)n.Attribute("name") == "ZAlias").Value);
+        Assert.Equal(forward ? "Choices" : "'Entry'!Choices", Assert.Single(names, n => (string?)n.Attribute("name") == "ZAlias").Value);
         var boxes = names.Where(n => ((string?)n.Attribute("name"))?.EndsWith(".Box", StringComparison.Ordinal) == true);
-        Assert.Equal(["'Entry'!Choices", "'Peer'!Choices"],
+        Assert.Equal(forward ? new[] { "'Entry'!Choices", "'Peer'!Choices" } : ["'Entry'!Choices", "'Peer'!Choices", "'Entry'!ZAlias"],
             boxes.Select(n => n.Value));
         Assert.All(boxes, box => Assert.Null(box.Attribute("localSheetId")));
         var slots = names.Where(n => ((string?)n.Attribute("name"))?.EndsWith(".Slots", StringComparison.Ordinal) == true);
         Assert.All(slots, slot => Assert.StartsWith("'_OdsOoxValidation2'!", slot.Value, StringComparison.Ordinal));
         var entry = SpreadsheetPrintTests.Sheet(zip);
         var projected = entry.Descendants(X14 + "dataValidation").ToArray();
-        Assert.Equal(["1", "0"], projected.Select(r => (string?)r.Attribute("allowBlank")));
+        Assert.Equal(forward ? new[] { "1", "0" } : ["1", "0", "1"], projected.Select(r => (string?)r.Attribute("allowBlank")));
         Assert.Equal(projected[0].Element(X14 + "formula1")?.Value, Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml")
             .Descendants(X14 + "formula1")).Value);
-        Assert.Single(entry.Descendants(S + "dataValidation"));
-        Assert.Contains("_OdsOox.ValidationRange", entry.Descendants(S + "formula1").Single().Value, StringComparison.Ordinal);
+        Assert.Equal("ROWS(ZAlias)", entry.Descendants(S + "f").Single().Value);
+        Assert.Equal(forward ? 1 : 0, entry.Descendants(S + "dataValidation").Count());
+        if (forward) { Assert.Contains("_OdsOox.ValidationRange", entry.Descendants(S + "formula1").Single().Value, StringComparison.Ordinal); }
     }
 
     [Theory]
