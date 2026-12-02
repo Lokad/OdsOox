@@ -14,6 +14,7 @@ internal sealed partial class OpenFormula
 
     private readonly record struct PowerTextSite(string Carrier, PowerTextOperand First, PowerTextOperand? Second, int Declarations)
     {
+        public bool DirectChoiceArm { get; init; }
         public int Growth => First.Growth + (Second?.Growth ?? 0);
     }
 
@@ -194,7 +195,14 @@ internal sealed partial class OpenFormula
             && !namedDefinition && !validationRange && !validationScalar && !InArrayCalculation()
             && (basis.Raw is not null || exponent.Raw is not null)
             && ReadPowerTextSite(expression, call.GeneratedLet, scope.Prefix) is { } textSite)
-        { powerText.Add(textSite); }
+        {
+            var (start, end) = call.Arguments[0];
+            var directChoiceArm = frames.Count >= 2 && frames[1] is { Opening: 0, Mapped: null }
+                && tokens[0].Text == "CHOOSE(" && end == start + 1
+                && tokens[start].Numeric && TryFiniteNumber(tokens[start].Text, out var value) && value > 0 && double.IsNormal(value)
+                && IsDirectPowerChoiceCell(call.Arguments[1]);
+            powerText.Add(textSite with { DirectChoiceArm = directChoiceArm });
+        }
         return expression;
     }
 
@@ -228,6 +236,64 @@ internal sealed partial class OpenFormula
             offset += declaration.Value.Length + 1;
         }
         return first is { } site ? new(expression, site, second, program.Declarations.Count) : null;
+    }
+
+    private bool IsDirectPowerChoiceCell((int Start, int End) argument)
+        => argument.End == argument.Start + 1
+            && tokens[argument.Start] is { ScalarCell: true, AuthoredReference: true, ContainsAbsentWorksheet: false,
+                ResolvedReferenceError: false, Before: false, After: false } token
+            && !token.Text.Contains('!') && !token.Text.Contains(':');
+
+    private string? RenderPowerTextChoice(in PowerTextSites sites)
+    {
+        // Keep the native CHOOSE index semantics and select the raw cell before conversion.
+        // The entire arm must be the same power token produced from a literal base and a direct exponent cell.
+        if (sites.Count != 3 || tokens.Count < 8 || tokens[0].Text != "CHOOSE("
+            || !IsDirectPowerChoiceCell((1, 2)) || tokens[2].Text != ",") { return null; }
+
+        const string ordinal = "_xlpm.chindex";
+        var basis = new string[3];
+        var exponent = new string[3];
+        LetProgram? first = null;
+        PowerTextOperand conversion = default;
+        var index = 3;
+        var arm = 0;
+        foreach (var site in sites.Enumerate())
+        {
+            if (!site.DirectChoiceArm || site.Second is not null || index == tokens.Count) { return null; }
+            var end = Math.Max(index + 1, tokens[index].GroupEnd + 1);
+            var (start, finish) = Unwrap((index, end));
+            if (finish != start + 1 || tokens[start] is not { GeneratedLet: { } program, Before: false, After: false } token
+                || !ReferenceEquals(token.Text, site.Carrier)
+                || program.Declarations is not [var baseValue, var raw, _, var number, _, _, _]
+                || !ReferenceEquals(number.Name, site.First.Declaration.Name)
+                || !ReferenceEquals(number.Value, site.First.Declaration.Value)
+                || end >= tokens.Count || tokens[end].Text != (arm == 2 ? ")" : ",")) { return null; }
+            basis[arm] = baseValue.Value;
+            exponent[arm] = raw.Value;
+            if (arm == 0) { first = program; conversion = site.First; }
+            index = end + 1;
+            arm++;
+        }
+        if (index != tokens.Count || first is null || first.Declarations.Count >= MaxLetBindings) { return null; }
+
+        var declarations = new List<LetDeclaration>(first.Declarations.Count + 1) { new(ordinal, $"CHOOSE({tokens[1].Text},1,2,3)") };
+        declarations.AddRange(first.Declarations);
+        declarations[1] = declarations[1] with { Value = $"CHOOSE({ordinal},{string.Join(',', basis)})" };
+        declarations[2] = declarations[2] with { Value = $"CHOOSE({ordinal},{string.Join(',', exponent)})" };
+        if (ReplacePowerTextBinding(declarations[4], conversion) is not { } numeric) { return null; }
+        declarations[4] = numeric;
+        var result = $"IF(ISERROR({ordinal}),{ordinal},{first.Result})";
+        var candidate = RenderProgram(new(declarations, result));
+        return candidate.Length <= MaxFormulaLength && FitsNesting(candidate, 0) ? candidate : null;
+    }
+
+    private static LetDeclaration? ReplacePowerTextBinding(LetDeclaration binding, PowerTextOperand operand)
+    {
+        var start = binding.Value.IndexOf(operand.Original, StringComparison.Ordinal);
+        var end = start + operand.Original.Length;
+        if (start < 0 || binding.Value.IndexOf(operand.Original, end, StringComparison.Ordinal) >= 0) { return null; }
+        return binding with { Value = string.Concat(binding.Value.AsSpan(0, start), operand.Replacement, binding.Value.AsSpan(end)) };
     }
 
     private string? RenderPowerTextConcatenation(in PowerTextSites sites)
@@ -275,12 +341,8 @@ internal sealed partial class OpenFormula
                 if (index >= 0) { return false; }
                 index = i;
             }
-            if (index < 0) { return false; }
-            var binding = declarations[index];
-            var start = binding.Value.IndexOf(operand.Original, StringComparison.Ordinal);
-            var end = start + operand.Original.Length;
-            if (start < 0 || binding.Value.IndexOf(operand.Original, end, StringComparison.Ordinal) >= 0) { return false; }
-            declarations[index] = binding with { Value = string.Concat(binding.Value.AsSpan(0, start), operand.Replacement, binding.Value.AsSpan(end)) };
+            if (index < 0 || ReplacePowerTextBinding(declarations[index], operand) is not { } binding) { return false; }
+            declarations[index] = binding;
             return true;
         }
 

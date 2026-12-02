@@ -788,8 +788,11 @@ at zero. Editor precision, coercion and domain errors apply.
 `POWER` and `^` keep grouping, use Calc’s scalar coercion and apply `LET` as
 needed. One retained scalar power operation parses text in Calc’s calculation
 locale and keeps Excel’s existing coercion. Retained scalar powers in eager
-text concatenation can share one `LET` with the same coercion. The original
-formula applies if the shared scope exceeds the XLSX binding or formula limits.
+text concatenation can share one `LET` with the same coercion. A complete scalar
+`CHOOSE` with a local cell selector and three positive literal-base powers
+selects the base and the directly referenced local exponent before applying
+coercion. The original formula applies if the shared scope exceeds the XLSX
+binding or formula limits.
 Zero to the power zero gives one. Negative bases accept integer
 exponents and approximate reciprocals of odd integers. Calc’s native range
 behavior can vary by platform and formula grouping. Excel gives `#NUM!`

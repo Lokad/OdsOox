@@ -638,13 +638,41 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal(coercions + 1, formula.Split("IF(IF(ISTEXT(_xlpm.pw", StringSplitOptions.None).Length);
     }
 
+    private const string PowerChoice = "CHOOSE([.A1];POWER(2;[.D6]);(3^[.D7]);POWER(5;[.D8]))";
+
+    [Fact]
+    public async Task LazyPowerChoiceSelectsOneRawExponentBeforeCoercion()
+    {
+        var formula = await ReadSwitchFormula(PowerChoice);
+        Assert.StartsWith("_xlfn.LET(_xlpm.chindex,CHOOSE(A1,1,2,3),_xlpm.pw0.bval,CHOOSE(_xlpm.chindex,2,3,5),"
+            + "_xlpm.pw0.eraw,CHOOSE(_xlpm.chindex,D6,D7,D8),", formula, StringComparison.Ordinal);
+        Assert.Equal(2, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length);
+        Assert.Contains("IF(IF(ISTEXT(_xlpm.pw0.eraw)", formula, StringComparison.Ordinal);
+        Assert.Contains("IF(ISERROR(_xlpm.chindex),_xlpm.chindex,IF(ISERROR(_xlpm.pw0.bval)+ISERROR(_xlpm.pw0.eval),",
+            formula, StringComparison.Ordinal);
+    }
+
     [Theory]
-    [InlineData("CHOOSE([.A1];POWER(2;[.D6]);3^[.D7];POWER(5;[.D8]))")]
+    [InlineData("CHOOSE([.A1]+0;POWER(2;[.D6]);3^[.D7];POWER(5;[.D8]))")]
+    [InlineData("CHOOSE([.A1];POWER(-2;[.D6]);3^[.D7];POWER(5;[.D8]))")]
+    [InlineData("CHOOSE([.A1];POWER([.D6];2);3^[.D7];POWER(5;[.D8]))")]
+    [InlineData("CHOOSE([.A1];POWER(2;[.D6]);3^[.D7];POWER(5;[.D8]);7^[.D9])")]
+    [InlineData("CHOOSE([.A1];POWER(2;[.D6])+0;3^[.D7];POWER(5;[.D8]))")]
+    [InlineData(PowerChoice + "+1")]
     [InlineData("POWER(POWER(2;[.D6]);2)&\"|\"&POWER(3;[.D7])&\"|\"&POWER(5;[.D8])")]
     public async Task AdditionalPowerConcatenationRequiresEveryCarrierToSurvive(string source)
     {
         var formula = await ReadSwitchFormula(source);
         Assert.DoesNotContain("IF(IF(ISTEXT(_xlpm.pw", formula, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ComposedPowerChoiceKeepsTheNativeFormulaAtTheLengthBound()
+    {
+        var native = await ReadSwitchFormula(PowerChoice + "&\"\"");
+        var text = new string('x', 8192 - native.Length);
+        Assert.Equal(native.Insert(native.Length - 1, text), await ReadSwitchFormula(PowerChoice + "&\"" + text + "\""));
+        Assert.StartsWith("CHOOSE(", native, StringComparison.Ordinal);
     }
 
     [Fact]

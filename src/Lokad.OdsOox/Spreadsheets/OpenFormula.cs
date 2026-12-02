@@ -995,7 +995,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && RenderPowerTextSite(converted.Expression, power, powerOffset, switchOffset, switchGrowth) is { } projected)
                 { converted = converted with { Expression = projected }; }
                 else if (switchSite is null && powerText.Multiple
-                    && RenderPowerTextConcatenation(in powerText) is { } merged)
+                    && (RenderPowerTextChoice(in powerText) ?? RenderPowerTextConcatenation(in powerText)) is { } merged)
                 { converted = converted with { Expression = merged }; }
             }
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
