@@ -89,7 +89,9 @@ public sealed class ValidationExpressionTests
     [Theory]
     [InlineData("between", "time", "[.A2]", "[.B2]", false, false, true)]
     [InlineData("not-between", "time", "[.A2]", "[.B2]", false, false, true)]
-    [InlineData("between", "time", "[.A2]", "[.B2]", true, false, false)]
+    [InlineData("between", "time", "[.A2]", "[.B2]", true, false, true)]
+    [InlineData("not-between", "time", "[.A2]", "[.B2]", true, false, true)]
+    [InlineData("between", "time", "[.A2]", "[.B2]", true, true, false)]
     [InlineData("between", "time", "[.A2]", "[.B2]", false, true, false)]
     [InlineData("between", "time", "[.A3]", "[.B2]", false, false, false)]
     [InlineData("between", "time", "[.A2]", "[.$B2]", false, false, false)]
@@ -110,21 +112,24 @@ public sealed class ValidationExpressionTests
             var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
             Assert.Equal(sourceType == "time" ? "time" : "decimal", (string?)rule.Attribute("type"));
             Assert.Equal(interval == "between" ? "between" : "notBetween", (string?)rule.Attribute("operator"));
-            Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+            Assert.Equal(live && allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
             Assert.Equal(repeated ? "C2:D2" : "C2", (string?)rule.Attribute("sqref"));
             var lower = Assert.Single(rule.Elements(s + "formula1")).Value;
             var upper = Assert.Single(rule.Elements(s + "formula2")).Value;
             if (live)
             {
-                Assert.Equal("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),"
-                    + "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-2<1,16385,COLUMN()-2)))", lower);
-                Assert.Equal("INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-1<1,16385,COLUMN()-1))", upper);
+                const string upperIndex = "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-1<1,16385,COLUMN()-1))";
+                var sentinel = allowBlank ? (interval == "between" ? "0" : "1") : "NA()";
+                var guard = "IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4)))," + sentinel + ",";
+                Assert.Equal(guard + "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-2<1,16385,COLUMN()-2)))", lower);
+                Assert.Equal(allowBlank ? guard + upperIndex + ")" : upperIndex, upper);
             }
             else
             {
                 Assert.StartsWith(allowBlank ? "IF(ISBLANK(C2),0," : "IF(ISBLANK(C2),NA(),", lower, StringComparison.Ordinal);
                 Assert.Contains("ROW(C2)", lower, StringComparison.Ordinal);
                 Assert.Contains("ROW(C2)", upper, StringComparison.Ordinal);
+                if (allowBlank) { Assert.StartsWith("IF(ISBLANK(C2),0,", upper, StringComparison.Ordinal); }
             }
             Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
         });
