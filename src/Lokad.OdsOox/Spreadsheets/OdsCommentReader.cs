@@ -36,12 +36,13 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             (Draw, "style-name"), (Draw, "text-style-name"));
         var text = new CellTextBuilder(scratch, context, 32767);
         var baseFont = basePatch.Font;
-        if (graphic.Font.Languages is not null || graphic.Font.Kerning is not null)
+        if (graphic.Font.Languages is not null || graphic.Font.Kerning is not null || graphic.Font.UnderlineColor is not null)
         {
             baseFont = baseFont with
             {
                 Languages = baseFont.Languages ?? graphic.Font.Languages,
-                Kerning = baseFont.Kerning ?? graphic.Font.Kerning
+                Kerning = baseFont.Kerning ?? graphic.Font.Kerning,
+                UnderlineColor = baseFont.UnderlineColor ?? graphic.Font.UnderlineColor
             };
         }
         text.Enter(-1, baseFont.WithoutShapeTypography(context, Story));

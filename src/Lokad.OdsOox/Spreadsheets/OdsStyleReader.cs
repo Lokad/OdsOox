@@ -178,7 +178,14 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     {
                         font = font with { UnderlineType = Enum(value, "single", "double", "none") };
                     }
-                    else if (ns == Style && name is "text-underline-width" or "text-underline-color") { OdfTextDecoration.ReadSpreadsheetUnderline(xml, context); }
+                    else if (ns == Style && name == "text-underline-width") { OdfTextDecoration.ReadSpreadsheetUnderlineWidth(xml, context); }
+                    else if (ns == Style && name == "text-underline-color")
+                    {
+                        var underlineColor = OdfTextDecoration.ReadColor(value.AsSpan().Trim(" \t\r\n"), "underline", context);
+                        if (family != StyleFamily.Cell) { font = font with { UnderlineColor = underlineColor }; }
+                        else if (underlineColor != "auto")
+                        { xml.Unsupported("Separate underline colors have no preservation mapping; the native line follows its text color."); }
+                    }
                     else if (ns == Style && name == "text-line-through-style") { font = font with { Strike = Choice(value, "solid", "none") }; }
                     else { UnsupportedProperty(); }
                 }

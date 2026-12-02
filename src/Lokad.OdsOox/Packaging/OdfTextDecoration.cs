@@ -6,15 +6,9 @@ internal enum OdfLineWidth { Auto, Bold, Other }
 
 internal static class OdfTextDecoration
 {
-    public static void ReadSpreadsheetUnderline(XmlPart xml, ConversionContext context)
+    public static void ReadSpreadsheetUnderlineWidth(XmlPart xml, ConversionContext context)
     {
         var value = xml.Reader.Value.AsSpan().Trim(" \t\r\n");
-        if (xml.Reader.LocalName == "text-underline-color")
-        {
-            if (ReadColor(value, "underline", context) != "auto")
-            { xml.Unsupported("Separate underline colors have no preservation mapping; the native line follows its text color."); }
-            return;
-        }
         if (ReadWidth(value, "underline", context) != OdfLineWidth.Auto)
         { xml.Unsupported("Explicit underline thickness has no preservation mapping; the native line keeps automatic sizing."); }
     }

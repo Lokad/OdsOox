@@ -5,6 +5,7 @@ internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic
     public FontFamilyKind? Family { get; init; }
     public bool? AutomaticColor { get; init; }
     public bool? Kerning { get; init; }
+    public string? UnderlineColor { get; init; }
     public string Underline => UnderlineStyle == "none" || UnderlineType == "none" ? "none" : UnderlineType;
 }
 
@@ -39,6 +40,7 @@ internal sealed record FontPatch
     public FontProfile Complex { get; init; } = FontProfile.Empty;
     public string? UnderlineStyle { get; init; }
     public string? UnderlineType { get; init; }
+    public string? UnderlineColor { get; init; }
     public bool? Strike { get; init; }
     public string? Color { get; init; }
     public bool? AutomaticColor { get; init; }
@@ -57,19 +59,22 @@ internal sealed record FontPatch
     {
         if (Languages is not null) { context.Unsupported($"Text languages in {story} have no native field. The text is retained."); }
         if (Kerning is not null) { context.Unsupported($"Pair kerning in {story} has no native field. The text is retained."); }
+        if (UnderlineColor is not (null or "auto"))
+        { context.Unsupported($"Separate underline color in {story} has no native field. The native line follows its text color. Source attribute style:text-underline-color."); }
     }
 
     public FontPatch WithoutShapeTypography(ConversionContext context, string story)
     {
-        if (Languages is null && Kerning is null) { return this; }
+        if (Languages is null && Kerning is null && UnderlineColor is null) { return this; }
         ReportShapeTypographyLoss(context, story);
-        return this with { Languages = null, Kerning = null };
+        return this with { Languages = null, Kerning = null, UnderlineColor = null };
     }
 
     public FontPatch Overlay(FontPatch child) => new()
     {
         Latin = Latin.Overlay(child.Latin), Asian = Asian.Overlay(child.Asian), Complex = Complex.Overlay(child.Complex),
         UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
+        UnderlineColor = child.UnderlineColor ?? UnderlineColor,
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
         AutomaticColor = child.AutomaticColor ?? AutomaticColor,
         Kerning = child.Kerning ?? Kerning,

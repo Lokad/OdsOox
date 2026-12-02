@@ -1272,7 +1272,8 @@ Empty insertion keeps one language. Conflicting insertion languages and
 language settings in cells, notes or print stories require loss permission.
 Automatic line height uses font metrics. Font-independent spacing needs loss
 permission. Excel applies explicit pair kerning and resets. Calc can ignore
-them on XLSX import.
+them on XLSX import. Editable shape labels retain a fixed underline color
+for single solid lines, including a local return to the text color.
 
 Text boxes share shape text, anchors, paint and shadows. They need fixed
 dimensions or cell endpoints. Auto-growth uses fixed geometry with a warning.
