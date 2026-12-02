@@ -151,44 +151,37 @@ Text and supported properties survive.
 
 ### Styles and fonts
 
-Named parents resolve within their family. Automatic styles and font aliases use
-their declaring part, with aliases falling back from content.xml to styles.xml.
+Named parents resolve within their family. Automatic styles and aliases resolve in
+their declaring part. Font aliases can fall back from content.xml to styles.xml.
 Missing references, duplicates and inheritance cycles fail.
 
-Named paragraph next-style links support forward references, self-links and cycles.
-An omitted link continues with the same style. Automatic paragraphs use their common
-parent's link. Explicit automatic or nonparagraph links require loss permission.
-Native named paragraph styles retain parent links and inherited vertical margins.
-Explicit resets and local automatic margins override the parent. Other paragraph
-and character properties retain resolved values.
+Named paragraph next styles accept forward references and cycles, including self-links.
+Omission continues the same style. Automatic paragraphs use their common parent's link.
+Explicit automatic or nonparagraph links require loss permission. Named paragraph
+styles keep parent links and inherited vertical margins, subject to explicit resets
+and local automatic margins. Other properties keep resolved values.
 
-Word text style names must be nonempty, fit within 253 UTF-16 units, and omit
-surrounding whitespace, tabs, carriage returns and ASCII commas. Invalid names and
-exact duplicate display names on named paragraph styles require loss permission.
-Lossy repair gives affected styles distinct names and keeps their bindings. For a
-duplicate name, a matching source key or the first declaration keeps the name.
-Generated labels fit the same limits. Table captions retain their authored names.
-Writer's canonical `Heading`, `List`, `Caption` and `Index` paragraph classes
-use their native style identities. Other named paragraph classes require loss
-permission.
+Word style names need 1–253 UTF-16 units, with no surrounding whitespace, tabs, carriage
+returns or ASCII commas. Invalid names and exact duplicate named paragraph labels require
+loss permission. A matching source key or the first declaration keeps a duplicated label.
+Generated replacements fit the same limits and keep bindings. Table captions keep their
+authored names. Writer's canonical `Heading`, `List`, `Caption` and `Index` paragraph
+classes use native style identities. Other named classes require loss permission.
 
-Declared faces and direct script-specific names retain roman, swiss, modern, script,
-decorative and fixed/variable pitch hints. Direct hints need a name on the same
-property element. Matching names merge complementary hints. With loss permission,
-conflicts keep the first native hint or the alias. System-family selection is
-unsupported.
-Blank and omitted families can resolve through an embedded font. With neither a
-family nor a usable source, loss permission leaves the font to direct or inherited selection.
+Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
+fixed/variable pitch hints. Direct hints need a name on the same property element.
+Matching names merge complementary hints. Conflicts keep the first native hint or the
+alias with loss permission. System-family selection is unsupported. A usable embedded
+font can supply a blank or omitted family. A missing family with no usable source requires
+loss permission and uses direct or inherited selection.
 
-Embedded static TrueType and CFF OpenType fonts retain their bytes, aliases and
-regular/bold/italic/bold-italic bindings. Omitted family names, linking flags and
-character maps come from the font. Explicit descriptors must agree. Container bounds
-and checksums are validated without glyph decoding. Unused assets remain unbound,
-identical alternatives share a binding, and competing assets retain their files
-with a warning about selection. Variable/CFF2 fonts, collections, web-font containers,
-unsupported descriptors and fonts lacking a Unicode family or Unicode/symbol map
-require omission. Original permissions and subsets stay intact. Editor resaves can
-rewrite the font data.
+Embedded static TrueType and CFF OpenType keep bytes, aliases, permissions, subsets and
+regular/bold/italic/bold-italic bindings. The font supplies missing family names, linking
+flags and character maps. Explicit descriptors must agree. Container bounds and checksums
+are validated without decoding glyphs. Unused assets stay unbound. Identical alternatives
+share a binding. Competing assets keep their files and warn about selection. Variable/CFF2
+fonts, collections, web-font containers, unsupported descriptors and fonts lacking a Unicode
+family or Unicode/symbol map require omission. Editors can rewrite fonts on save.
 
 ### Character and paragraph formatting
 
@@ -200,33 +193,31 @@ rewrite the font data.
 | Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
-Underlines support RGB or font color, single solid, dot, dash, long dash, dot-dash,
-dot-dot-dash and wave at automatic or bold weight, and double solid or wave.
-Single solid can skip interword spaces. Other whitespace, weight and double-line
-combinations require loss permission. Numeric and other named widths fall back to
-automatic. Fixed colors bind at use sites. Named styles keep pattern and weight,
-allowing stable font-color resets.
+Underlines use RGB or font color. Automatic or bold single lines use solid, dot, dash,
+long dash, dot-dash, dot-dot-dash or wave. Double lines use solid or wave. Single solid
+can skip interword spaces. Other whitespace, weight and double-line combinations require
+loss permission. Numeric and other named widths fall back to automatic. Fixed colors
+bind at use sites. Named styles keep pattern and weight for font-color resets.
 
-Strikethrough supports single and double solid lines at automatic weight, with
-continuous spacing and font color. With double lines present, the resolved effect
-binds to runs and labels for inherited switches and resets. Other patterns, colors,
-widths, word-only lining and glyph substitutions require loss permission and keep
-the text and solid line count.
+Single and double solid strikethrough use automatic weight, continuous spacing and font
+color. When double lines occur, resolved effects bind to runs and labels for inherited
+switches and resets. Other patterns, colors, widths, word-only lining and glyph substitutions
+require loss permission and keep text and solid line count.
 
-Paragraph styles support editable RGB solid, dotted, dashed and double borders,
-side overrides and resets. Word rounds stroke widths to eighth-points and border
-distances to points. Insets over 31 pt, independent adjacent edges, partial box
-overrides that Writer resolves differently, and unbound vertical padding require
-loss permission. Explicit inner stroke, gap and outer stroke widths override the
-generic double-border width and set the paragraph inset. Equal and matching
-thin/thick presets stay editable. Other combinations require loss permission
-and use an equal double border with a similar total width. Component widths
-are inactive on other stroke styles. Pixel widths fall back to the generic
-double-border width with a warning.
-Black, unblurred lower-right shadows with equal offsets matching the width of
-all four single-line borders stay editable. Other shadows require loss
-permission and are omitted. Widths outside Word's editing choices require loss
-permission and retain the authored size in the package.
+Paragraph styles keep editable RGB solid, dotted, dashed and double borders with side
+overrides and resets. Word rounds strokes to eighth-points and distances to points.
+Insets above 31 pt, independent adjacent edges, differently resolved partial boxes and
+unbound vertical padding require loss permission.
+
+Explicit double-border inner stroke, gap and outer stroke widths set the paragraph inset
+and override the generic width. Equal and matching thin/thick presets stay editable.
+Other combinations use an equal double border of similar total width with loss permission.
+Components are inactive on other strokes. Pixels use the generic double-border width
+with a warning.
+
+Black, unblurred lower-right shadows stay editable when both offsets match all four
+single-line border widths. Other shadows are omitted with loss permission. Widths outside
+Word's editing choices keep their authored size in the package with loss permission.
 
 ### Text flow
 
