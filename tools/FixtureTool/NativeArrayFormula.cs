@@ -34,7 +34,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private sealed record Call(string Name, Node[] Arguments) : Node;
     private sealed record Variable(string Name) : Node;
     private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, (int Rows, int Columns)? Size,
-        bool IsReferenceUnion, Area? ReferenceAddress, Binding? Parent);
+        bool IsReferenceUnion, Area? ReferenceAddress, Binding? Parent)
+    {
+        public Dictionary<Call, ScanPrefix>? ScanPrefixes { get; set; }
+    }
+
+    private sealed record ScanPrefix(int Rows, List<FormulaScalar> Values);
     private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"
         or "_XLFN.PERCENTILE.INC" or "_XLFN.PERCENTILE.EXC" or "_XLFN.QUARTILE.INC" or "_XLFN.QUARTILE.EXC";
     private static bool IsRank(string name) => name is "RANK" or "_XLFN.RANK.EQ" or "_XLFN.RANK.AVG";
@@ -112,6 +117,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         ((int Row, int Column) Origin, IReadOnlyDictionary<string, int> SheetNumbers)? location)
     {
         Binding? bindings = null;
+        Dictionary<Call, ScanPrefix>? rootScanPrefixes = null;
         return Evaluate(node, 0, 0);
 
         FormulaScalar ExtendedLookup(Call call, int row, int column)
@@ -657,20 +663,32 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (call.Name == "_XLFN.SCAN" && call.Arguments is
                 [var scanInitial, var scanInput, Call { Name: "_XLFN.LAMBDA", Arguments: [Variable scanAccumulator, Variable scanParameter, var scanBody] }])
             {
-                if (Shape(scanInput) is not { Columns: 1 } scanShape || row >= scanShape.Rows || column != 0)
-                { throw new FormatException("The native SCAN fixture requires a column vector."); }
-                var result = Evaluate(scanInitial, 0, 0);
                 var previous = bindings;
-                for (var index = 0; index <= row; index++)
+                // A lambda or LET invocation can evaluate the same call with different operands.
+                // Keep prefixes with the current binding instance and discard them with this calculation.
+                var scans = previous is null
+                    ? rootScanPrefixes ??= new(ReferenceEqualityComparer.Instance)
+                    : previous.ScanPrefixes ??= new(ReferenceEqualityComparer.Instance);
+                if (!scans.TryGetValue(call, out var scan))
                 {
-                    var item = Evaluate(scanInput, index, 0);
-                    var accumulated = result;
+                    if (Shape(scanInput) is not { Columns: 1 } shape || row >= shape.Rows || column != 0)
+                    { throw new FormatException("The native SCAN fixture requires a column vector."); }
+                    scan = new ScanPrefix(shape.Rows, [Evaluate(scanInitial, 0, 0)]);
+                    scans.Add(call, scan);
+                }
+                else if (row >= scan.Rows || column != 0)
+                { throw new FormatException("The native SCAN fixture requires a column vector."); }
+                // Index zero holds the seed. Extend only as far as the requested output.
+                while (scan.Values.Count <= row + 1)
+                {
+                    var item = Evaluate(scanInput, scan.Values.Count - 1, 0);
+                    var accumulated = scan.Values[^1];
                     bindings = new Binding(scanAccumulator.Name, (_, _) => accumulated, [], (1, 1), false, null, previous);
                     bindings = new Binding(scanParameter.Name, (_, _) => item, [], (1, 1), false, null, bindings);
-                    try { result = Evaluate(scanBody, 0, 0); }
+                    try { scan.Values.Add(Evaluate(scanBody, 0, 0)); }
                     finally { bindings = previous; }
                 }
-                return result;
+                return scan.Values[row + 1];
             }
             if (call.Name == "_XLFN.TEXTJOIN" && call.Arguments.Length is >= 3 and <= 254)
             { return TextJoin(call.Arguments); }
