@@ -809,20 +809,18 @@ Zero maximum footnote-area height means unbounded. Finite caps are unsupported.
 
 ## Comments
 
-Main-story points and ranges, including ranges across paragraphs and tables, remain
-editable. Repeats get distinct bodies and IDs. Comment paragraphs and lists keep supported
-spans, links, bookmarks, fields and PNG/JPEG/SVG pictures. Resolved formatting stays fixed
-when native styles are edited.
+Main-story points and ranges, including spans across paragraphs and tables, stay editable.
+Repeats get distinct bodies and IDs. Paragraphs and lists keep supported spans, links, bookmarks,
+fields and PNG/JPEG/SVG pictures. Editing native styles leaves resolved comment formatting fixed.
 
-Authors and initials allow 255 and nine UTF-16 units, respectively. Absent authors become
-empty strings. Initials and typed dates retain values or absence. Dates need four-digit
-positive years. Hour 24 becomes the next midnight with fractions and offsets intact.
-Values exceeding these limits fail.
+Authors and initials allow 255 and nine UTF-16 units. Missing authors become empty strings.
+Initials and typed dates keep their presence or absence. Dates require four-digit positive
+years, and hour 24 advances to midnight with fractions and offsets intact. Invalid values fail.
 
-Ranges need unique names and one story. Point names may repeat. Unmatched ends are ignored.
-Across repeats, extra starts become points and extra ends are omitted with a warning.
-With loss permission, conversion omits anchors in notes, headers, footers, text frames or comments.
-Unsupported blocks, box geometry, initially open boxes and date captions need loss permission.
+Ranges need unique names and one story. Points can repeat names. Unmatched ends are ignored.
+Across repeats, extra starts become points and extra ends are omitted with a warning. Anchors
+in notes, headers, footers, text frames or comments are omitted with loss permission. Unmapped
+blocks, box geometry, initially open boxes and date captions also require permission.
 
 In ordinary body paragraphs, boundary anchors and mixed deleted content require loss
 permission outside these profiles.
@@ -843,30 +841,28 @@ contained anchors with deleted text and crossing starts by annotation name.
 
 ## Tracked changes
 
-Main-story and note insertions and paragraph-based deletions stay editable. Required authors
-and typed dates follow the [comment limits](#comments). Paragraph marks preserve joins and
-restored breaks across paragraphs and repeated cells. Deleted content keeps supported spans,
-links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty story.
+Main-story and note insertions and paragraph-based deletions stay editable. Authors are required.
+Typed dates and authors follow the [comment limits](#comments). Changed paragraph marks preserve
+joins and restored breaks across paragraphs and repeated cells. Deleted content keeps supported
+spans, links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty story.
 
-Visible default, first-page and even-page headers and footers keep separate local insertions,
-deletions and changed marks in ordinary paragraphs. Word uses the document recording setting.
-Conflicting page-story settings require loss permission.
+Ordinary paragraphs in visible default, first-page and even-page headers and footers keep separate
+local insertions, deletions and marks. Word uses document-wide recording. Conflicting story settings
+require loss permission.
 
-Native row revisions cover unmerged, unrepeated body rows outside headers with
-`loext:text-changes-only=false`. Deletion needs one plain deleted paragraph per cell.
-Insertion keeps exactly one U+200D at the end of the first cell's insertion. Other cells
-are empty or have one plain insertion. Cell revisions share attribution. Other structural row
-changes keep supported text history with loss permission.
+Native row revisions cover unmerged, unrepeated body rows outside headers with shared cell
+attribution and `loext:text-changes-only=false`. Deletion needs one plain deleted paragraph per
+cell. Insertion needs exactly one U+200D at the end of the first cell's insertion and zero or one
+plain insertion in each other cell. Other row changes keep supported text history with loss permission.
 
-A plain middle-item deletion in a top-level body list keeps editable decimal numbering
-with a period. Removed and empty join paragraphs need matching list and paragraph styles.
-The change point starts the next plain item. Explicit historical restarts need loss permission
-because Word can review numbering separately. The plain contiguous same-style suffix extends
-to the next ordinary explicit restart or list end, with one explicit backward continuation
-into a second matching ordinary root list. A separate native definition gives the restored
-item and suffix one editable counter after rejection. Other suffixes keep editable deleted
-text under surviving numbering. Nested lists, overlaps, unresolved continuations and
-incompatible change points need loss permission.
+Deleting a plain middle item in a top-level body list keeps decimal numbering with a period.
+Removed and empty join paragraphs need matching list and paragraph styles. The change point starts
+the next plain item. On rejection, one native counter numbers the restored item and the contiguous
+plain same-style suffix up to its next ordinary explicit restart or list end. One explicit backward
+continuation can extend into a second matching ordinary root list. Other suffixes keep editable
+deleted text under surviving numbering. Explicit historical restarts, nested lists, overlaps,
+unresolved continuations and incompatible change points require loss permission. Word can review
+numbering separately.
 
 Character-format changes with a prior text style use native run-property revisions within
 one ordinary paragraph. Reject restores prior run properties. One change can produce separate

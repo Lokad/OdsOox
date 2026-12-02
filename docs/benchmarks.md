@@ -33,10 +33,10 @@ dotnet $tool probe $workloads $verified typed-large Cap64MiB artifacts/benchmark
 Use the tool and receipt for the job's framework. The scenario is `all` or a manifest name.
 `--cli` selects `dotnet`. `--job Dry` checks execution. Run each memory probe in a fresh process.
 
-Global setup verifies intent and exact output against the preflight receipt and records the
-job binaries. Time stream opening, host adapter creation, public API conversion, ZIP
-finalization, flushing and disposal. Generation, validation, hashing and compilation precede
-timing. File streams use ordinary buffering and OS caches may be warm.
+Setup verifies intent and exact output against the receipt and identifies job binaries. Timing covers
+stream opening, host adapter creation, conversion, ZIP finalization, flushing and disposal.
+Generation, validation, hashing and compilation precede timing. File streams use ordinary
+buffering and OS caches may be warm.
 
 | Measure | Meaning / limit |
 | --- | --- |
@@ -63,15 +63,14 @@ pwsh -File tools/qualify-benchmark-reference.ps1 -Soffice $soffice -Distribution
 pwsh -File tools/measure-conversions.ps1 -Soffice $soffice -Distribution $distribution -InputDirectory $workloads -NativeVerificationDirectory $native -ReferenceQualification "$reference/receipt.json" -OutputDirectory artifacts/benchmarks/observations
 ```
 
-Qualification uses fresh profiles and records identities, fonts, settings, logs and raw
-outputs. Each required repeat must pass SDK and content checks. Independent readers resolve
-live bindings, including styles, currency units and date systems. Keep raw package differences.
+Qualify with fresh profiles. Keep identities, fonts, settings, logs, warmups and raw outputs
+and differences. Each required repeat passes SDK and independent content checks of live bindings,
+including styles, currency units and date systems. Verify outputs before closing receipts.
 
-Cold runs time startup, JIT, conversion, reporting and shutdown with OS caches intact.
-Resident runs reuse a process with one untimed warmup per scenario and policy. Native timings
-cover API conversion and cleanup. Reference timings cover UNO load, export and close.
-Resident timings exclude profiles, validation, timeout setup and startup. Macros and
-link updates are disabled. Keep warmups, outputs and logs. Verify outputs before closing receipts.
+Cold runs time startup, JIT, conversion, reporting and shutdown with OS caches intact. Resident
+runs reuse a process and warm up once per scenario and policy. Native timings cover API conversion
+and cleanup. Reference timings cover UNO load, export and close. Resident timings exclude profiles,
+validation, timeout setup and startup. The resident reference disables macros and link updates.
 
 The resident driver needs Windows 10+ and assigns the server tree to a Job Object at process
 creation. Outside timing, `-ShutdownTimeoutSeconds` defaults to 15 seconds each for graceful

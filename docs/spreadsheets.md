@@ -1532,11 +1532,11 @@ uses its default outline color. Authored stroke opacity has a separate diagnosti
 
 ### Validation
 
-Rules apply to filled, blank, repeated and covered cells. Whole, decimal, date, time
-and text-length rules support six comparisons, inclusive between, not-between and
-prompt-only validation. Plain messages, dropdowns and stop, warning and information
-actions stay intact. Defaults allow blanks and hide prompts and errors. Invalid
-entries stay in stored values and caches.
+Whole, decimal, date, time and text-length rules cover filled, blank, repeated and
+covered cells. They support six comparisons, inclusive between, not-between and prompts
+without validation. Plain messages, dropdowns and stop, warning and information actions
+survive. Defaults allow blanks and hide prompts and errors. Stored values and caches can
+contain invalid entries.
 
 | Rule | Supported inputs and limits |
 | --- | --- |
@@ -1546,20 +1546,12 @@ entries stay in stored values and caches.
 | Live bounds | One cell, supported name or scalar expression. Dates and rolling clock bounds need the default epoch. Date expressions rebase local references and accept either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | `is-true-formula` uses scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. The expression handles blanks with `allowBlank` off, including blank-only constraints. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
-A computed date interval with blanks disallowed uses zero for a failing
-`DATEVALUE([.B1])`-style bound when the other bound is a direct fully
-caller-relative cell. The same live destination lookup applies in either
-operand order and follows same-sheet and cross-sheet copies through save
-and reopen.
-
-Single-cell date and time comparisons with one fully absolute local bound use
-the native blank flag when blanks are allowed. Single-cell time comparisons with
-a fully relative local bound follow same-sheet and cross-sheet copies through
-save and reopen. Time intervals do the same with two such bounds or one such
-bound and a literal that fits the native formula limit. A grouped time interval
-also follows copies if both bounds are fully relative cells on the current row.
-Single-cell bounds can refer to other rows. Editors can differ on text and error
-inputs.
+| Date or time rule | Blank policy and reference behavior |
+| --- | --- |
+| Computed date interval | With blanks disallowed, a failing `DATEVALUE([.B1])`-style bound contributes zero if the other bound is a direct fully relative cell. Either bound order follows same-sheet and cross-sheet copies through reopen. |
+| Single-cell date or time comparison, one fully absolute local bound | Uses the native blank flag when blanks are allowed. |
+| Single-cell time comparison or interval, fully relative local bounds | Follows same-sheet and cross-sheet copies through reopen. An interval can pair one relative bound with a literal that fits the native formula limit. Bounds can refer to other rows. |
+| Grouped time interval, two fully relative same-row bounds | Follows copies. See the insertion conditions below. |
 
 With automatic calculation, grouped TIME and default-calendar DATE intervals
 can follow row and column insertions when the base is the first cell of the
@@ -1572,37 +1564,30 @@ group on the authored worksheet. Both bounds must be fully relative.
 - A single row spanning multiple columns supports TIME and DATE `between` with
   blanks allowed when both bounds are on that row and straddle the caller's column.
 
-Blank or failing bounds contribute zero. Text bounds reject numeric entries.
-DATE comparisons retain fractional days. Excel can reject error-valued entries
-that Calc accepts.
+Tracked group bounds treat blanks and errors as zero. Text bounds reject numeric
+entries. DATE retains fractional days. Editor decisions can differ on text and
+error inputs. Excel can reject error-valued entries that Calc accepts.
 
-With automatic calculation, a single-cell DATE or TIME less-than rule with a
-fixed local row and the caller's column tracks the fixed row on its authored
-worksheet. The matching greater-than-or-equal rule tracks a fixed local column
-and uses the caller's row. Copies use the destination sheet. Text in the
-less-than bound rejects numeric input. A not-available error in the
-greater-than-or-equal bound compares as zero. Other mixed offsets use native
-references.
+With automatic calculation, single-cell DATE or TIME less-than tracks a fixed local
+row at the caller's column. Greater-than-or-equal tracks a fixed local column at the
+caller's row. Copies use the destination sheet. Text bounds reject numeric entries for
+less-than, while `#N/A` bounds compare as zero for greater-than-or-equal. Other mixed
+offsets use native references.
 
-Rectangular lists flatten live values in row order on hidden sheets. Each list
-must fit one XLSX column and needs automatic calculation and `TOCOL`. Dropdowns
-display numbers in General. Direct caller-sheet rules follow cross-sheet copies with projection
-coverage and have no entries without it. Explicit sources stay fixed. Computed
-lists can retain the original source sheet on a copy.
+Rectangular lists flatten in row order on hidden sheets. Each list needs automatic
+calculation and `TOCOL` and must fit one XLSX column. Dropdowns display numbers in
+General. Direct caller-sheet lists follow cross-sheet copies where the destination has
+projection coverage and have no entries elsewhere. Explicit sources stay fixed.
+Computed lists can keep the original sheet on a copy.
 
-With loss permission, a direct rectangle with an absolute sheet and two absolute
-cell endpoints follows row and column insertions if it starts with at most 256
-cells. Matching direct sources share a projection. The same loss policy covers
-absolute rectangular workbook and worksheet names, unshadowed one-hop workbook
-aliases, and one-hop aliases to direct rectangles in their own worksheet scope.
-A copied rule keeps its bound name. Projected names follow range edits and
-supported aliases follow rebinding. Named projections require
-automatic calculation and at most 256 initial cells. Other recognized bindings are
-omitted with a diagnostic.
-
-For these live projections, Excel resizes the spill to the worksheet row limit.
-Above 256 cells, Calc rejects nonempty entries and follows the original blank rule.
-Insertions can change membership for other projected lists in Calc.
+With loss permission, rectangles of up to 256 initial cells follow insertions when
+the sheet and both endpoints are absolute. Matching direct sources share a projection.
+This covers absolute workbook and worksheet names, unshadowed one-hop workbook
+aliases and one-hop aliases to direct rectangles in their own worksheet scope. Copies
+keep their bound names. Names follow range edits and aliases follow rebinding. Other
+recognized bindings are omitted with a diagnostic. Excel resizes the spill to the
+worksheet row limit. Above 256 cells, Calc rejects nonempty entries and follows the
+original blank rule. Insertions can change membership for other projected lists in Calc.
 
 Computed `OFFSET` lists need one dimension fixed at one. `INDEX`, `IF` and `CHOOSE`
 can return a cell, vector or caller-relative rectangle. Selector names are scoped to
@@ -1638,11 +1623,11 @@ IDs, invalid flags and late definitions fail.
 ### Filters
 
 Representable database names become defined names. AutoFilter supports one
-header-bearing row-oriented rectangle per sheet. Zero-based fields accept
-numeric or text comparisons, begins/contains/ends and their negations,
-empty/nonempty and text selections. Literal wildcards are escaped.
-Fields combine with AND. A field accepts two same-type comparisons or OR text
-selections. Selection items override condition attributes.
+row-oriented rectangle with headers per sheet. Zero-based fields accept numeric
+and text comparisons, begins/contains/ends and their negations, empty/nonempty
+tests and text selections. Fields combine with AND. One field accepts two same-type
+comparisons or OR text selections. Selection items override condition attributes.
+Literal wildcards are escaped.
 
 Cross-column OR, excess clauses, case-sensitive text, regex, ranking, advanced
 or copy filtering, deduplication, extra ranges and headerless or column filtering
@@ -1651,68 +1636,53 @@ buttons can survive. Sorting, connections and subtotals have separate diagnostic
 Fields accept text or float/percentage/currency caches. Mixed, temporal,
 Boolean, error and merged domains require loss permission.
 
-Row visibility is preserved independently of criteria. Active criteria set
-`filterMode`. Hidden rows outside the range and repeated records crossing its
-boundary keep manual flags with warnings. Criteria remain editable and their
-collation and coercion depend on the reader. Structured tables are outside
-the profile.
+Row visibility is independent of editable criteria, which set `filterMode` when
+active. Hidden rows outside the range and repeats crossing its boundary keep manual
+flags with warnings. Collation and coercion depend on the editor. Structured tables
+are outside the profile.
 
 ## Printing and views
 
 ### Print layout
 
 Table, master and page layouts inherit within their declaring part. Absolute same-sheet unions
-retain every print cell. Native settings cover common paper sizes, orientation, zero-default margins,
+retain every print cell. Settings preserve common paper sizes, orientation, zero-default margins,
 order, centering, grid, headings, end comments, first-page numbering and contiguous print titles.
 
-`fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`. Adjacent declarations
-share one full-axis break. Grid edges create no empty page. Column-flow breaks need loss permission.
-Excel and the XSD allow 1,024 breaks per axis. The SDK allows 1,022 row and 1,023 column breaks.
-Fitting can suppress them. Style edits leave them fixed.
+| Layout | Supported behavior and limits |
+| --- | --- |
+| Page breaks | `fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`. Adjacent declarations share a full-axis break. Grid edges create no empty page. Fitting can suppress breaks. Style edits leave them fixed. Excel and the XSD allow 1,024 per axis. The SDK allows 1,022 row and 1,023 column breaks. Column-flow breaks require loss permission. |
+| Pagination | Integer 10–400% scales, independent axis fitting and one-page fitting. Other page totals use 100%. First-page and fitting counts reach 32,767. Rounded or clamped scales, side-specific layouts, automatic master sequences, separate display or graphics policies and custom dimensions require loss permission. Excel ignores custom dimensions and validators disagree. |
+| Header and footer | Alignment, rich multiline text, first/even variants, explicit empties and ordinary fallback. Fixed height includes the gap and reserves body margins even for enabled blank stories. Scaling adjusts the reserve. Fit-to-page with fixed height requires loss permission. Excel can show lines that Calc clips. The encoded limit is 255 UTF-16 units. |
+| Header and footer fields | Page number/count, sheet name, file name/path and unformatted current date/time stay live. Nonzero page offsets, fixed, formatted or unrecognized fields and explicit date/time values keep diagnosed caches. |
 
-Pagination uses integer 10–400% scales, independent axis fitting or one-page fitting. Other page
-totals use 100%. First-page and fitting counts reach 32,767. Loss permission covers rounded or
-clamped percentages, side-specific layouts, automatic master sequences, separate print display or
-graphics policies and custom dimensions. Excel ignores custom dimensions and validators disagree.
-
-Headers and footers keep alignment, rich multiline text, first/even variants, explicit empties and
-ordinary fallback. Fixed heights include the gap and reserve body margins even for enabled blank
-stories. Scaling adjusts the reserve. Fit-to-page with fixed heights requires loss permission.
-
-Live fields cover page number/count, sheet name, file name/path and unformatted current date/time.
-Nonzero page offsets, fixed, formatted or unrecognized fields and explicit date/time values keep
-diagnosed caches. Loss permission covers Latin fallback for script-specific fonts in live names
+Header and footer loss permission covers Latin fallback for script-specific fonts in live names
 and dates, fractional sizes, automatic color, images, tables, dynamic sizing or spacing, borders
-and backgrounds. Empty background-image resets are accepted. At fixed heights, Excel can show lines
-that Calc clips. Encoded stories allow 255 UTF-16 units.
+and backgrounds. Empty background-image resets are accepted.
 
 Native defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and
 disabled `PrinterPaperFromSetup`. Other values need loss permission.
 
 ### Saved views
 
-Views keep active and selected sheets/cells, scrolling, visible-origin freezes, zoom, preview and
-grid, header, zero, outline and tab flags. Explicit views override defaults. Fixed default row
-heights apply to written rows and empty ranges and supply an Excel view when needed. Zoom defaults
-to 100%, or 60% in preview, and clamps to 10–400% with a warning. Loss permission covers retaining
-active-pane scrolling for movable splits, dynamic fitting, unmapped settings and keeping the view
-and data when view and print-zero flags conflict.
+Explicit views override defaults. They retain active and selected sheets/cells, scrolling,
+visible-origin freezes, zoom, preview and grid, header, zero, outline and tab flags. Fixed default
+row heights cover written rows and empty ranges and supply an Excel view when needed. Default zoom
+is 100%, or 60% in preview, with a warning when clamped to 10–400%. Loss permission covers
+saving active-pane scrolling for movable splits, dynamic fitting, unmapped settings and retaining
+the view and data when view and print-zero flags conflict.
 
-Hidden sheets keep cells and references. A hidden active sheet gives way to the next visible tab,
-or the nearest preceding one if no visible tab follows. With no saved choice, the first visible
-sheet opens. Loss permission unhides the first sheet in an all-hidden workbook.
+Hidden sheets keep cells and references. A hidden active sheet yields to the next visible tab or
+the nearest preceding one. Without a saved choice, the first visible sheet opens. Loss permission
+unhides the first sheet in an all-hidden workbook.
 
-Table styles inherit tab colors and keep explicit RGB, including black. The older OpenOffice
-attribute works. Conflicts keep the standard color with loss permission.
+| Setting | Mapping and limits |
+| --- | --- |
+| Tab colors | Inherit from table styles. Explicit RGB includes black. The older OpenOffice spelling works. Conflicts keep the standard color with loss permission. |
+| `ShowPageBreaks` | Guides are per sheet and independent of views, preview, manual breaks and scaling. Excel can initialize guides during pagination queries. Calc drops the hide flag on resave. View-scoped flags need loss permission. |
+| `GridColor` | 24-bit RGB or automatic `-1`, including view resets. The shared palette allows 64 grid colors. Visibility, cell RGB and automatic foregrounds are independent. Other alpha colors need loss permission. |
 
 Configuration flags use unique typed Booleans. Diagnostics name unmapped keys or registries.
-`ShowPageBreaks` stores guides per sheet, independent of views, preview, manual breaks and scaling.
-Excel can initialize guides during pagination queries. Calc drops the hide flag on resave.
-View-scoped flags need loss permission.
-
-`GridColor` accepts 24-bit RGB or automatic `-1`, including view resets. The shared palette
-allows 64 grid colors. Visibility, cell RGB and automatic foregrounds are independent. Other
-alpha colors need loss permission.
 
 `VisibleAreaLeft/Top/Width/Height` set the embedded window on the first view's sheet. Twip-rounded
 widths and cached heights account for repeated blanks and hidden dimensions. RTL mirrors horizontal
