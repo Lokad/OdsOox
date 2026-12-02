@@ -247,11 +247,27 @@ public sealed class SpreadsheetShapeUnderlineTests
     [Theory]
     [InlineData("none")]
     [InlineData("double")]
-    public async Task NamedHeavyWidthUsesSingleLineInItsExclusiveFixedFrame(string parentType)
+    public Task NamedHeavyWidthUsesSingleLineInItsExclusiveFixedFrame(string parentType)
     {
         var type = $""" style:text-underline-style="solid" style:text-underline-type="{parentType}" """;
         var styles = FrameBase.Replace("fo:color=\"#14328c\"/>", "fo:color=\"#14328c\"" + type + "/>", StringComparison.Ordinal);
-        using var source = Package(NamedHeavyStyles(styles), NamedFrame, "", "<office:automatic-styles>" + NamedFrameBinding + "</office:automatic-styles>");
+        return VerifyNamedHeavyFrame(NamedHeavyStyles(styles), "CC2222");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task NamedHeavyFollowTextClearsAnyInheritedFixedPaint(bool coloredAncestor)
+    {
+        var styles = coloredAncestor ? FrameBase.Replace("fo:color=\"#14328c\"/>", """
+            fo:color="#14328c" style:text-underline-style="solid" style:text-underline-type="double" style:text-underline-color="#4422cc"/>
+            """, StringComparison.Ordinal) : FrameBase;
+        return VerifyNamedHeavyFrame(NamedHeavyStyles(styles, "", "font-color"), null);
+    }
+
+    private static async Task VerifyNamedHeavyFrame(string styles, string? fill)
+    {
+        using var source = Package(styles, NamedFrame, "", "<office:automatic-styles>" + NamedFrameBinding + "</office:automatic-styles>");
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -261,10 +277,27 @@ public sealed class SpreadsheetShapeUnderlineTests
         Assert.All(fonts, font =>
         {
             Assert.Equal("heavy", (string?)font.Attribute("u"));
-            Assert.Equal("CC2222", Fill(font));
+            Assert.Equal(fill, Fill(font));
             Assert.Equal("0", (string?)font.Attribute("b"));
         });
         Assert.Equal("Named shape label", Assert.Single(drawing.Descendants(A + "t")).Value);
+    }
+
+    [Fact]
+    public async Task ALocalOrdinaryResetKeepsTheNamedHeavyFollowTextDiagnostic()
+    {
+        var frame = NamedFrame.Replace("draw:style-name=\"Binding\"", "draw:style-name=\"Binding\" draw:text-style-name=\"Plain\"", StringComparison.Ordinal)
+            .Replace("<text:p>", "<text:p text:style-name=\"Plain\">", StringComparison.Ordinal);
+        const string ordinary = """
+            <style:text-properties style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/>
+            """;
+        using var source = Package(NamedHeavyStyles(FrameBase, "", "font-color"), frame, "", $"""
+            <office:automatic-styles>
+              <style:style style:name="Binding" style:family="graphic" style:parent-style-name="NamedHeavy">{ordinary}</style:style>
+              <style:style style:name="Plain" style:family="paragraph">{ordinary}</style:style>
+            </office:automatic-styles>
+            """);
+        await AssertFirstNamedStyleDiagnostic(source, "Explicit underline thickness has no preservation mapping");
     }
 
     [Theory]
@@ -339,9 +372,11 @@ public sealed class SpreadsheetShapeUnderlineTests
         return Package(NamedHeavyStyles(styles), NamedFrame, "", "<office:automatic-styles>" + NamedFrameBinding + "</office:automatic-styles>");
     }
 
-    private static string NamedHeavyStyles(string styles, string extra = "") => styles.Replace("</office:styles>", """
+    private static string NamedHeavyStyles(string styles, string extra = "") => NamedHeavyStyles(styles, extra, "#cc2222");
+
+    private static string NamedHeavyStyles(string styles, string extra, string selector) => styles.Replace("</office:styles>", $"""
         <style:style style:name="NamedHeavy" style:family="graphic" style:parent-style-name="FrameBase">
-          <style:text-properties style:text-underline-style="solid" style:text-underline-width="bold" style:text-underline-color="#cc2222"/>
+          <style:text-properties style:text-underline-style="solid" style:text-underline-width="bold" style:text-underline-color="{selector}"/>
         </style:style>
         """ + extra + "</office:styles>", StringComparison.Ordinal);
 

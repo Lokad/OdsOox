@@ -102,7 +102,7 @@ internal sealed partial class ShapeUnderlinePlan
                     definition.Candidate = reader.GetAttribute("text-underline-width", Style) == "bold"
                         && reader.GetAttribute("text-underline-style", Style) == "solid"
                         && reader.GetAttribute("text-underline-type", Style) is null or "single"
-                        && reader.GetAttribute("text-underline-color", Style) is { } color && IsRgb(color);
+                        && reader.GetAttribute("text-underline-color", Style) is { } color && IsUnderlineColor(color);
                 }
                 else if (reader.NamespaceURI == Draw || Is(reader, Office, "annotation"))
                 { ShareReference(reader.GetAttribute("style-name", Draw)); }

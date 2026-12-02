@@ -171,7 +171,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
         {
             if (spans?.ContainsKey(name) == true) { return; }
         }
-        else if (FrameStyle(family, name) is not null || color != "font-color" && !IsRgb(color)) { return; }
+        else if (FrameStyle(family, name) is not null || !IsUnderlineColor(color)) { return; }
         var bytes = checked((memory?.Bytes ?? 0) + 512 + (name.Length + (family == StyleFamily.Text ? 0 : color.Length)) * 4L);
         if (memory is null) { memory = context.Reserve(budget, bytes); }
         else { context.Grow(memory, bytes); }
@@ -179,8 +179,9 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
         else { (frameStyles ??= []).Add((family, name), new() { Color = color }); }
     }
 
-    private static bool IsRgb(string color)
+    private static bool IsUnderlineColor(string color)
     {
+        if (color == "font-color") { return true; }
         if (color.Length != 7 || color[0] != '#') { return false; }
         foreach (var digit in color.AsSpan(1)) { if (!char.IsAsciiHexDigit(digit)) { return false; } }
         return true;
