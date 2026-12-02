@@ -11,7 +11,7 @@ internal sealed partial class SpreadsheetValidations
     private readonly Dictionary<string, Dictionary<(Span Columns, Span Rows), FixedProjection>> fixedProjectionSources
         = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<FixedProjection> fixedProjections = [];
-    private Dictionary<string, FixedProjection>? namedFixedProjections;
+    private Dictionary<(string? Scope, string Name), FixedProjection>? namedFixedProjections;
 
     private BoundValidation BindFixedProjection(ValidationRange binding, string sheet, Span columns, Span rows)
     {
@@ -39,25 +39,28 @@ internal sealed partial class SpreadsheetValidations
 
     public BoundValidation? BindNamedFixedProjection(ValidationRange binding, NamedValidationRectangle rectangle, bool automaticCalculation)
     {
-        var source = rectangle.Scope is { } scope ? $"{scope}!{rectangle.Name}" : rectangle.Name;
         if (!automaticCalculation || rectangle.Cells > FixedProjectionReserve)
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             var reason = !automaticCalculation ? "requires automatic calculation"
                 : $"exceeds the {FixedProjectionReserve}-entry initial Calc reserve";
-            context.Unsupported($"The named rectangular validation list '{source}' {reason}; its binding is omitted.");
+            context.Unsupported($"The named rectangular validation list '{DisplayName()}' {reason}; its binding is omitted.");
             return null;
         }
-        var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
-        if (namedFixedProjections is null || !namedFixedProjections.TryGetValue(box, out var projection))
+        // The case-insensitive name resolver supplies the authored spelling of both key parts.
+        var key = (rectangle.Scope, rectangle.Name);
+        if (namedFixedProjections is null || !namedFixedProjections.TryGetValue(key, out var projection))
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
-            context.Unsupported($"The named rectangular validation list '{source}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
+            context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
+            var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
             projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox);
             formulas.UseFixedValidationAlias(rectangle);
-            (namedFixedProjections ??= new(StringComparer.OrdinalIgnoreCase)).Add(box, projection);
+            (namedFixedProjections ??= []).Add(key, projection);
         }
         return new(binding, projection.Rule) { UsesExtendedList = true };
+
+        string DisplayName() => rectangle.Scope is { } scope ? $"{scope}!{rectangle.Name}" : rectangle.Name;
     }
 
     private FixedProjection RegisterFixedProjection(string box, bool localBox)

@@ -856,6 +856,7 @@ public sealed class SpreadsheetValidationSourceTests
         using var input = SpreadsheetStyleTests.Package("", "", $"""
             <table:content-validations>
               <table:content-validation table:name="EntryRule" table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+              <table:content-validation table:name="EntryCaseRule" table:base-cell-address="$eNtRy.$A$1" table:condition="of:cell-content-is-in-list(cHoIcEs)"/>
               <table:content-validation table:name="PeerRule" table:base-cell-address="$Peer.$A$1" table:condition="of:cell-content-is-in-list(Choices)" table:allow-empty-cell="false"/>
               <table:content-validation table:name="AliasRule" table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(ZAlias)"/>
             </table:content-validations>
@@ -866,7 +867,7 @@ public sealed class SpreadsheetValidationSourceTests
               <table:table-cell table:formula="of:=ROWS(ZAlias)" office:value-type="float" office:value="2"/>
             </table:table-row><table:named-expressions>{declarations}</table:named-expressions></table:table>
             <table:table table:name="Peer"><table:table-row>
-              <table:table-cell table:content-validation-name="EntryRule"/>
+              <table:table-cell table:content-validation-name="EntryCaseRule"/>
             </table:table-row><table:named-expressions>
               <table:named-range table:name="Choices" table:cell-range-address="$Data.$E$1:$Data.$F$2"/>
             </table:named-expressions></table:table>
