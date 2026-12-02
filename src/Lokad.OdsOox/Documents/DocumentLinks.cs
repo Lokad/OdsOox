@@ -94,8 +94,10 @@ internal sealed class DocumentLinks : IDisposable
         var plainDeletion = false;
         var plainCommentDeletion = false;
         XmlSourcePosition? deletedAnnotation = null;
+        XmlSourcePosition? deletedAnnotationEnd = null;
         var deletedText = false;
         var textAfterDeletedAnnotation = false;
+        var deletedRangeText = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -127,7 +129,7 @@ internal sealed class DocumentLinks : IDisposable
                         deletedBookmarkParagraphs.Add(deletedParagraph, hasDeletedGetters);
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && plainCommentDeletion && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
-                    { comments.PlanHistoricalPoint(deletedParagraph, annotation); }
+                    { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd); }
                     frames.RemoveAt(frames.Count - 1);
                 }
             }
@@ -188,8 +190,10 @@ internal sealed class DocumentLinks : IDisposable
                         plainDeletion = true;
                         plainCommentDeletion = true;
                         deletedAnnotation = null;
+                        deletedAnnotationEnd = null;
                         deletedText = false;
                         textAfterDeletedAnnotation = false;
+                        deletedRangeText = false;
                     }
                 }
                 // Only the outer flow counts. A last table ends it without selecting a paragraph in a cell.
@@ -229,11 +233,16 @@ internal sealed class DocumentLinks : IDisposable
                     ordered.Add(section);
                 }
                 var bookmarkToken = IsBookmarkToken(xml);
-                // A deleted point comment qualifies in a text-only fragment, independently of other history carriers.
+                // In one text-only fragment, admit one interior point or nonempty range.
                 if (parent == Grammar.DeletedParagraph && plainCommentDeletion && !xml.Is(OdfPackage.Text, "s"))
                 {
                     if (deletedText && deletedAnnotation is null && xml.Is(OdfPackage.Office, "annotation"))
                     { deletedAnnotation = xml.AnnotationPosition; }
+                    else if (deletedRangeText && deletedAnnotationEnd is null && xml.Is(OdfPackage.Office, "annotation-end"))
+                    {
+                        deletedAnnotationEnd = xml.AnnotationPosition;
+                        textAfterDeletedAnnotation = false;
+                    }
                     else { plainCommentDeletion = false; }
                 }
                 if (parent == Grammar.DeletedParagraph && !bookmarkToken && !xml.Is(OdfPackage.Text, "s"))
@@ -300,6 +309,7 @@ internal sealed class DocumentLinks : IDisposable
             {
                 deletedText = true;
                 textAfterDeletedAnnotation |= deletedAnnotation is not null;
+                deletedRangeText |= deletedAnnotation is not null && reader.NodeType == XmlNodeType.Text;
             }
         }
         if (pageStory?.Revisions is { } planned)

@@ -84,6 +84,7 @@ public sealed class DocumentCommentTests
 
     [Theory]
     [InlineData("one", "two<office:annotation-end office:name=\"historical\"/>", "onetwo")]
+    [InlineData("one", "<office:annotation-end office:name=\"historical\"/>two", "onetwo")]
     [InlineData("one", "two<text:span> extra</text:span>", "onetwo extra")]
     [InlineData("one", "", "one")]
     [InlineData("", "two", "two")]
@@ -107,6 +108,61 @@ public sealed class DocumentCommentTests
         });
         Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Code == ConversionDiagnosticCode.UnsupportedContent
             && diagnostic.Message.Contains("annotation", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ANonemptyRangeCommentKeepsBothEndpointsInsideOneDeletion()
+    {
+        var historical = Annotation("historical", "<dc:creator>Reviewer</dc:creator>", "<text:p>historical body</text:p>");
+        var definitions = DocumentDeletionTests.Deletion("<text:p>old " + historical + "selected"
+            + "<office:annotation-end office:name=\"historical\"/> text</text:p>");
+        using var input = Source("<text:tracked-changes>" + definitions + "</text:tracked-changes>"
+            + "<text:p>before<text:change text:change-id=\"d\"/>after</text:p>");
+        await DocumentOutputAssertions.Inspect(await Convert(input), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            var start = Assert.Single(deletion.Elements(W + "commentRangeStart"));
+            var end = Assert.Single(deletion.Elements(W + "commentRangeEnd"));
+            var reference = Assert.Single(deletion.Descendants(W + "commentReference"));
+            Assert.Same(deletion, reference.Parent?.Parent);
+            Assert.True(XNode.CompareDocumentOrder(end, reference) < 0);
+            var id = (string?)start.Attribute(W + "id");
+            Assert.Equal(id, (string?)end.Attribute(W + "id"));
+            Assert.Equal(id, (string?)reference.Attribute(W + "id"));
+            Assert.Equal("selected", string.Concat(deletion.Descendants(W + "delText").Where(text =>
+                XNode.CompareDocumentOrder(start, text) < 0 && XNode.CompareDocumentOrder(text, end) < 0).Select(text => text.Value)));
+            var comment = Assert.Single(TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment"));
+            Assert.Equal(id, (string?)comment.Attribute(W + "id"));
+            Assert.Equal("historical body", TextDocumentConversionTests.Text(comment));
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(new[] { "beforeafter" }, history.AcceptedParagraphs);
+            Assert.Equal(new[] { "beforeold selected textafter" }, history.RejectedParagraphs);
+        });
+    }
+
+    [Fact]
+    public async Task AWriterBookmarkHelperDoesNotPullALiveCommentStartIntoADeletion()
+    {
+        const string name = "__Annotation__119_4132085771";
+        var definitions = DocumentDeletionTests.Deletion("<text:p>old <text:bookmark text:name=\"" + name + "____ Copy 1\"/>selected</text:p>");
+        var outside = Annotation(name, "", "<text:p>outside body</text:p>") + "kept<office:annotation-end office:name=\"" + name + "\"/>";
+        using var input = Source("<text:tracked-changes>" + definitions + "</text:tracked-changes>"
+            + "<text:p>before<text:change text:change-id=\"d\"/>" + outside + "</text:p>");
+        await DocumentOutputAssertions.Inspect(await Convert(input), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            Assert.Single(deletion.Elements(W + "bookmarkStart"));
+            var start = Assert.Single(document.Descendants(W + "commentRangeStart"));
+            Assert.Same(deletion.Parent, start.Parent);
+            Assert.True(XNode.CompareDocumentOrder(deletion, start) < 0);
+            Assert.Equal("kept", string.Concat(document.Descendants(W + "t").Where(text =>
+                XNode.CompareDocumentOrder(start, text) < 0).Select(text => text.Value)));
+        });
     }
 
     [Theory]

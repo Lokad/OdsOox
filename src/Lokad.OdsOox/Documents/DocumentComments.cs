@@ -14,7 +14,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<XmlSourcePosition, Source> sources = [];
     private readonly Dictionary<XmlSourcePosition, Source> ends = [];
-    private Dictionary<XmlSourcePosition, Source>? historicalPoints;
+    private Dictionary<XmlSourcePosition, Source>? historicalAnchors;
     private readonly Dictionary<string, Source> names = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, List<DocumentComment>> occurrences = [];
     private readonly Dictionary<Source, DocumentComment> open = [];
@@ -57,23 +57,29 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    public void PlanHistoricalPoint(XmlSourcePosition paragraph, XmlSourcePosition annotation)
+    public void PlanHistoricalAnchor(XmlSourcePosition paragraph, XmlSourcePosition start, XmlSourcePosition? end)
     {
+        var source = sources[start];
+        if (end is { } position && (!ends.TryGetValue(position, out var paired) || !ReferenceEquals(paired, source))) { return; }
         Admit(256);
-        (historicalPoints ??= []).Add(paragraph, sources[annotation]);
+        source.HistoricalRange = end.HasValue;
+        (historicalAnchors ??= []).Add(paragraph, source);
     }
 
-    public bool HasHistoricalPoint(XmlSourcePosition paragraph)
-        => historicalPoints is not null && historicalPoints.TryGetValue(paragraph, out var source) && !source.Range;
+    private Source? HistoricalAnchor(XmlSourcePosition paragraph)
+        // A start considered a point during discovery may later acquire an end outside the deletion.
+        => historicalAnchors is not null && historicalAnchors.TryGetValue(paragraph, out var anchor)
+            && anchor.Range == anchor.HistoricalRange ? anchor : null;
 
-    public bool IsHistoricalPoint(XmlPart xml)
-        => historicalPoints is not null && historicalPoints.TryGetValue(xml.ParagraphPosition, out var source)
-            && source.Position == xml.AnnotationPosition && !source.Range;
+    public bool HasHistoricalAnchor(XmlSourcePosition paragraph) => HistoricalAnchor(paragraph) is not null;
 
-    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalPoint)
+    public bool IsHistoricalStart(XmlPart xml)
+        => HistoricalAnchor(xml.ParagraphPosition)?.Position == xml.AnnotationPosition;
+
+    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart)
     {
         if (!sources.TryGetValue(xml.AnnotationPosition, out var source)) { context.Invalid("A source annotation identity was not indexed."); }
-        if (!source.Eligible && !historicalPoint)
+        if (!source.Eligible && !historicalStart)
         {
             context.Unsupported("Annotations outside the main text story have no qualified native comment anchor; the annotation is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false);
@@ -97,9 +103,10 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         return comment;
     }
 
-    public DocumentComment? End(XmlPart xml)
+    public DocumentComment? End(XmlPart xml, bool groupedDeletion)
     {
-        if (!ends.TryGetValue(xml.AnnotationPosition, out var source) || !source.Eligible) { return null; }
+        if (!ends.TryGetValue(xml.AnnotationPosition, out var source) || (!source.Eligible && !(groupedDeletion && source.HistoricalRange)))
+        { return null; }
         if (open.Remove(source, out var comment)) { return comment; }
         context.Unsupported("A repeated annotation end has no expanded start; the first completed range is retained.");
         return null;
@@ -169,6 +176,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public bool Eligible { get; set; } = eligible;
         public bool DuplicateName { get; set; }
         public bool Range { get; set; }
+        public bool HistoricalRange { get; set; }
         public CommentMetadata? Metadata { get; set; }
     }
 }

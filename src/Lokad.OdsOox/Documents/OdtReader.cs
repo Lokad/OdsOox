@@ -1203,8 +1203,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (xml.Is(OdfPackage.Office, "annotation"))
                 {
-                    var historicalPoint = deletionBody is not null && paragraph.GroupedDeletion && Comments.IsHistoricalPoint(xml);
-                    if ((deletionBody is not null && !historicalPoint) || commentBody || stylesDocument || noteBody is not null)
+                    var historicalStart = deletionBody is not null && paragraph.GroupedDeletion && Comments.IsHistoricalStart(xml);
+                    if ((deletionBody is not null && !historicalStart) || commentBody || stylesDocument || noteBody is not null)
                     {
                         context.Unsupported(deletionBody is not null
                             ? "This annotation in deleted content has no qualified native comment anchor and is omitted."
@@ -1213,14 +1213,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     else
                     {
-                        var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalPoint).ConfigureAwait(false);
+                        var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart).ConfigureAwait(false);
                         if (comment is not null) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
                     }
                 }
                 else if (xml.Is(OdfPackage.Office, "annotation-end"))
                 {
                     xml.CheckAttributes((OdfPackage.Office, "name"));
-                    if (!commentBody && !stylesDocument && noteBody is null && Comments.End(xml) is { } comment)
+                    if (!commentBody && !stylesDocument && noteBody is null && Comments.End(xml, paragraph.GroupedDeletion) is { } comment)
                     { await paragraph.CommentAsync(comment, true).ConfigureAwait(false); }
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
@@ -1424,8 +1424,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     {
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks);
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
-                        var pointComment = source.PointUses == 1 && Comments.HasHistoricalPoint(xml.ParagraphPosition);
-                        if (pointComment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
+                        var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition);
+                        if (comment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
                         { await history.BeginGroupedDeletionAsync().ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
