@@ -1181,7 +1181,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         anchorDepth = null;
                     }
                 }
-                else if (xml.Is(OdfPackage.Text, "bookmark") || xml.Is(OdfPackage.Text, "bookmark-start") || xml.Is(OdfPackage.Text, "bookmark-end"))
+                else if (DocumentLinks.IsBookmarkToken(xml))
                 {
                     var bookmark = deletionBody is null ? links.Bookmark(xml, suppressIdentities)
                         : paragraph.GroupedDeletion ? links.DeletedBookmark(xml) : null;
@@ -1413,9 +1413,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
                     var leading = current.Format.Paragraph.LeadingIndent(current.List, true, context);
-                    if (plainHistoricalFragment && (Variables.HasHistoricalGetters(xml.ParagraphPosition)
-                        || source.PointUses == 1 && links.HasDeletedBookmarks(xml.ParagraphPosition)))
-                    { await history.BeginGroupedDeletionAsync().ConfigureAwait(false); }
+                    if (plainHistoricalFragment)
+                    {
+                        var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks);
+                        var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
+                        if (getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
+                        { await history.BeginGroupedDeletionAsync().ConfigureAwait(false); }
+                    }
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;
                     if (index != body.Count)

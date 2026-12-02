@@ -403,7 +403,42 @@ public sealed class TextDocumentVariableTests
     }
 
     [Theory]
-    [InlineData("bookmark")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HistoricalGettersAndBookmarksStayInOneRevision(bool range)
+    {
+        var startTag = range ? "bookmark-start" : "bookmark";
+        const string end = "<text:bookmark-end text:name='Saved History'/>";
+        var historical = StaticGetter("HistoricalLabel", "FirstCache") + " Between "
+            + $"<text:{startTag} text:name='Saved History'/>" + StaticGetter("SecondLabel", "SecondCache") + (range ? end : "");
+        using var input = Package(DeletedGetter(historical) + DeclareSecondHistoricalLabel("string", "string-value", "SecondValue")
+            + HistoricalMark + "<text:p>Live " + StaticGetter("HistoricalLabel", "LiveCache") + "</text:p>", "", "");
+        await Inspect(await ConvertBytes(input), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            const string firstCode = """DOCVARIABLE "HistoricalLabel" \* MERGEFORMAT""";
+            const string secondCode = """DOCVARIABLE "SecondLabel" \* MERGEFORMAT""";
+            Assert.Equal(new[] { firstCode, secondCode }, revision.Descendants(W + "delInstrText").Select(node => node.Value.Trim()));
+            Assert.Equal(firstCode, Assert.Single(document.Descendants(W + "instrText")).Value.Trim());
+            Assert.Equal(new[] { "Before After", "Live LiveCache" }, document.Descendants(W + "p").Select(DocumentText.Read));
+            var start = Assert.Single(revision.Elements(W + "bookmarkStart"));
+            var finish = Assert.Single(revision.Elements(W + "bookmarkEnd"));
+            Assert.Equal("OdsOox1", (string?)start.Attribute(W + "name"));
+            Assert.Equal((string?)start.Attribute(W + "id"), (string?)finish.Attribute(W + "id"));
+            Assert.Equal("DeletedLeft FirstCache Between ", string.Concat(start.ElementsBeforeSelf().SelectMany(node => node.Descendants(W + "delText")).Select(node => node.Value)));
+            var selected = start.ElementsAfterSelf().TakeWhile(node => node != finish).ToArray();
+            Assert.Equal(range ? "SecondCache" : "", string.Concat(selected.SelectMany(node => node.Descendants(W + "delText")).Select(node => node.Value)));
+            Assert.Equal(range ? new[] { "begin", "separate", "end" } : [],
+                selected.SelectMany(node => node.Descendants(W + "fldChar")).Select(node => (string?)node.Attribute(W + "fldCharType")));
+        });
+    }
+
+    [Theory]
+    [InlineData("crossing-bookmark")]
+    [InlineData("reused-bookmark")]
+    [InlineData("mixed-unmapped")]
     [InlineData("unmapped-second")]
     [InlineData("unmapped-last")]
     public async Task UnqualifiedHistoricalGetterFragmentsKeepTheirOrderedLoss(string shape)
@@ -412,10 +447,15 @@ public sealed class TextDocumentVariableTests
         const string bookmarkLoss = "Bookmark identities in deleted content have no qualified history binding and are omitted.";
         const string typeLoss = "This variable type, expression, chapter numbering or cross-story update has no qualified native mapping; its cached displays are retained.";
         var historical = StaticGetter("HistoricalLabel", "FirstCache") + " Between ";
-        if (shape == "bookmark") { historical += "<text:bookmark text:name='HistoryPoint'/>"; }
+        historical += shape switch
+        {
+            "crossing-bookmark" => "<text:bookmark-start text:name='HistoryPoint'/>",
+            "reused-bookmark" or "mixed-unmapped" => "<text:bookmark text:name='HistoryPoint'/>",
+            _ => ""
+        };
         historical += StaticGetter("SecondLabel", "SecondCache");
         if (shape == "unmapped-last") { historical += StaticGetter("LastLabel", "ThirdCache"); }
-        var declarations = shape == "unmapped-second" ? DeclareSecondHistoricalLabel("float", "value", "2")
+        var declarations = shape is "unmapped-second" or "mixed-unmapped" ? DeclareSecondHistoricalLabel("float", "value", "2")
             : DeclareSecondHistoricalLabel("string", "string-value", "SecondValue");
         if (shape == "unmapped-last")
         {
@@ -423,7 +463,13 @@ public sealed class TextDocumentVariableTests
                 "<text:user-field-decl text:name='LastLabel' office:value-type='float' office:value='2'/></text:user-field-decls>",
                 StringComparison.Ordinal);
         }
-        using var input = Package(DeletedGetter(historical) + declarations + HistoricalMark, "", "");
+        var body = shape switch
+        {
+            "crossing-bookmark" => HistoricalMark.Replace("After</text:p>", "After<text:bookmark-end text:name='HistoryPoint'/></text:p>", StringComparison.Ordinal),
+            "reused-bookmark" => HistoricalMark + HistoricalMark,
+            _ => HistoricalMark
+        };
+        using var input = Package(DeletedGetter(historical) + declarations + body, "", "");
         await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent);
         input.Position = 0;
         using var output = new MemoryStream();
@@ -433,13 +479,18 @@ public sealed class TextDocumentVariableTests
         Assert.Equal(0, budget.Current);
         string[] diagnostics = shape switch
         {
-            "bookmark" => [getterLoss, bookmarkLoss, getterLoss],
+            "crossing-bookmark" => [getterLoss, bookmarkLoss, getterLoss],
+            "reused-bookmark" => [getterLoss, bookmarkLoss, getterLoss, getterLoss, bookmarkLoss, getterLoss],
+            "mixed-unmapped" => [typeLoss, getterLoss, bookmarkLoss, getterLoss],
             "unmapped-last" => [typeLoss, getterLoss, getterLoss, getterLoss],
             _ => [typeLoss, getterLoss, getterLoss]
         };
         Assert.Equal(diagnostics, sink.Diagnostics.Select(d => d.Message));
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        Assert.Empty(Read(zip, "word/document.xml").Descendants(W + "delInstrText"));
+        var document = Read(zip, "word/document.xml");
+        Assert.Empty(document.Descendants(W + "delInstrText"));
+        Assert.Empty(document.Descendants(W + "bookmarkStart"));
+        Assert.Empty(document.Descendants(W + "bookmarkEnd"));
     }
 
     [Theory]

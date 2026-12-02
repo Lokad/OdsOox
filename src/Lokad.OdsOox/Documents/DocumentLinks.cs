@@ -25,7 +25,7 @@ internal sealed class DocumentLinks : IDisposable
     private readonly IMemoryReservation retained;
     private readonly IMemoryReservation scratch;
     private readonly Dictionary<string, DocumentBookmark> bookmarks = new(StringComparer.Ordinal);
-    private readonly HashSet<XmlSourcePosition> deletedBookmarkParagraphs = [];
+    private readonly Dictionary<XmlSourcePosition, bool> deletedBookmarkParagraphs = [];
     private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
     private readonly Dictionary<string, NoteTarget> noteTargets = new(StringComparer.Ordinal);
@@ -90,6 +90,7 @@ internal sealed class DocumentLinks : IDisposable
         XmlSourcePosition deletedParagraph = default;
         var openDeletedRanges = 0;
         var hasDeletedBookmarks = false;
+        var hasDeletedGetters = false;
         var plainDeletion = false;
         var deletedText = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -120,7 +121,7 @@ internal sealed class DocumentLinks : IDisposable
                     if (frames[^1].Kind == Grammar.DeletedParagraph && plainDeletion && deletedText && hasDeletedBookmarks && openDeletedRanges == 0)
                     {
                         Admit(256);
-                        deletedBookmarkParagraphs.Add(deletedParagraph);
+                        deletedBookmarkParagraphs.Add(deletedParagraph, hasDeletedGetters);
                     }
                     frames.RemoveAt(frames.Count - 1);
                 }
@@ -178,6 +179,7 @@ internal sealed class DocumentLinks : IDisposable
                         deletedParagraph = xml.ParagraphPosition;
                         openDeletedRanges = 0;
                         hasDeletedBookmarks = false;
+                        hasDeletedGetters = false;
                         plainDeletion = true;
                         deletedText = false;
                     }
@@ -218,8 +220,12 @@ internal sealed class DocumentLinks : IDisposable
                     if (!sections.TryAdd(name, section)) { context.Invalid("A named text section identity is duplicated."); }
                     ordered.Add(section);
                 }
-                var bookmarkToken = reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "bookmark-end";
-                if (parent == Grammar.DeletedParagraph && !bookmarkToken && !xml.Is(OdfPackage.Text, "s")) { plainDeletion = false; }
+                var bookmarkToken = IsBookmarkToken(xml);
+                if (parent == Grammar.DeletedParagraph && !bookmarkToken && !xml.Is(OdfPackage.Text, "s"))
+                {
+                    if (DocumentVariables.IsOrdinaryUserGetter(xml)) { hasDeletedGetters = true; }
+                    else { plainDeletion = false; }
+                }
                 if (bookmarkToken)
                 {
                     var name = Name(xml);
@@ -360,10 +366,14 @@ internal sealed class DocumentLinks : IDisposable
         return suppress || !bookmark.Eligible ? null : bookmark;
     }
 
-    public bool HasDeletedBookmarks(XmlSourcePosition paragraph) => deletedBookmarkParagraphs.Contains(paragraph);
+    public static bool IsBookmarkToken(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text
+        && xml.Reader.LocalName is "bookmark" or "bookmark-start" or "bookmark-end";
+
+    public bool HasDeletedBookmarks(XmlSourcePosition paragraph, out bool needsGetters)
+        => deletedBookmarkParagraphs.TryGetValue(paragraph, out needsGetters);
 
     public DocumentBookmark? DeletedBookmark(XmlPart xml)
-        => HasDeletedBookmarks(xml.ParagraphPosition) && bookmarks.TryGetValue(Name(xml), out var bookmark)
+        => deletedBookmarkParagraphs.ContainsKey(xml.ParagraphPosition) && bookmarks.TryGetValue(Name(xml), out var bookmark)
             && bookmark.DeletedParagraph == xml.ParagraphPosition ? bookmark : null;
 
     public DocumentBookmark? Section(XmlPart xml, bool suppress)
