@@ -840,7 +840,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var groupedLine = line && grouping != ChartGrouping.Standard;
                 var horizontalLegendPlot = worksheetLinked && bars && plotVertical;
                 var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine || horizontalLegendPlot;
-                plainLegendPlot = (grouping == ChartGrouping.Standard
+                plainLegendPlot = (grouping == ChartGrouping.Standard || horizontalLegendPlot
                         || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
                     && (!plotVertical || horizontalLegendPlot)
                     && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);

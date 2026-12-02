@@ -30,20 +30,34 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
     [InlineData("bottom", "b")]
     [InlineData("end", "r")]
     public Task ClusteredColumnLegendOwnsItsPairedPaintAndKeepsLiveBindings(string position, string nativePosition)
-        => AssertClusteredLegendAsync(position, nativePosition, horizontal: false);
+        => AssertBarLegendAsync(position, nativePosition, horizontal: false, "clustered", null);
 
     [Theory]
     [InlineData("bottom", "b")]
     [InlineData("end", "r")]
     public Task AutomaticHorizontalBarLegendOwnsItsPairedPaintAndKeepsLiveBindings(string position, string nativePosition)
-        => AssertClusteredLegendAsync(position, nativePosition, horizontal: true);
+        => AssertBarLegendAsync(position, nativePosition, horizontal: true, "clustered", null);
 
-    private static async Task AssertClusteredLegendAsync(string position, string nativePosition, bool horizontal)
+    [Theory]
+    [InlineData("stacked", "stacked", "bottom", "b")]
+    [InlineData("stacked", "stacked", "end", "r")]
+    [InlineData("percentage", "percentStacked", "bottom", "b")]
+    [InlineData("percentage", "percentStacked", "end", "r")]
+    public Task AutomaticHorizontalGroupedLegendKeepsPaintAxesAndLinkedSeries(string attribute, string grouping, string position, string side)
+        => AssertBarLegendAsync(position, side, horizontal: true, grouping, attribute);
+
+    private static async Task AssertBarLegendAsync(string position, string nativePosition, bool horizontal,
+        string grouping, string? groupingAttribute)
     {
         using var source = await WithColumnLegendPaintAsync((chart, legend, _) =>
         {
             legend.SetAttributeValue(OdfChart + "legend-position", position);
-            if (horizontal) { HorizontalPlotProperties(chart).SetAttributeValue(OdfChart + "vertical", "true"); }
+            if (horizontal)
+            {
+                var properties = HorizontalPlotProperties(chart);
+                properties.SetAttributeValue(OdfChart + "vertical", "true");
+                if (groupingAttribute is not null) { properties.SetAttributeValue(OdfChart + groupingAttribute, "true"); }
+            }
         });
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
@@ -51,7 +65,18 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
         var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
         var plot = Assert.Single(chart.Descendants(C + "barChart"));
         Assert.Equal(horizontal ? "bar" : "col", (string?)plot.Element(C + "barDir")?.Attribute("val"));
-        Assert.Equal("clustered", (string?)plot.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal(grouping, (string?)plot.Element(C + "grouping")?.Attribute("val"));
+        if (groupingAttribute is not null)
+        {
+            Assert.Equal("100", (string?)plot.Element(C + "overlap")?.Attribute("val"));
+            var category = Assert.Single(chart.Descendants(C + "catAx"));
+            var value = Assert.Single(chart.Descendants(C + "valAx"));
+            Assert.Equal("l", (string?)category.Element(C + "axPos")?.Attribute("val"));
+            Assert.Equal("b", (string?)value.Element(C + "axPos")?.Attribute("val"));
+            Assert.Equal((string?)value.Element(C + "axId")?.Attribute("val"), (string?)category.Element(C + "crossAx")?.Attribute("val"));
+            Assert.Equal((string?)category.Element(C + "axId")?.Attribute("val"), (string?)value.Element(C + "crossAx")?.Attribute("val"));
+            Assert.Equal(grouping == "percentStacked" ? "0%" : null, (string?)value.Element(C + "numFmt")?.Attribute("formatCode"));
+        }
         Assert.Equal(new[]
         {
             "'Chart data'!$B$1", "'Chart data'!$A$2:$A$4", "'Chart data'!$B$2:$B$4",
@@ -116,18 +141,23 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
     }
 
     [Theory]
-    [InlineData("manual", "style-name")]
-    [InlineData("3-D", "three-dimensional")]
-    [InlineData("stacked", "style-name")]
-    [InlineData("mixed", "style-name")]
-    [InlineData("wrong owner", "Chart stroke formatting requires")]
-    public async Task HorizontalBarLegendKeepsLossBoundaries(string mutation, string firstDiagnostic)
+    [InlineData("manual", "style-name", null, "clustered")]
+    [InlineData("3-D", "three-dimensional", null, "clustered")]
+    [InlineData("mixed", "style-name", null, "clustered")]
+    [InlineData("wrong owner", "Chart stroke formatting requires", null, "clustered")]
+    [InlineData("manual", "style-name", "stacked", "stacked")]
+    [InlineData("3-D", "three-dimensional", "percentage", "percentStacked")]
+    [InlineData("mixed", "style-name", "stacked", "stacked")]
+    [InlineData("wrong owner", "Chart stroke formatting requires", "percentage", "percentStacked")]
+    public async Task HorizontalBarLegendKeepsLossBoundaries(string mutation, string firstDiagnostic,
+        string? groupingAttribute, string grouping)
     {
         using var source = await WithColumnLegendPaintAsync((chart, legend, paint) =>
         {
             var plot = chart.Descendants(OdfChart + "plot-area").Single();
             var properties = HorizontalPlotProperties(chart);
             properties.SetAttributeValue(OdfChart + "vertical", "true");
+            if (groupingAttribute is not null) { properties.SetAttributeValue(OdfChart + groupingAttribute, "true"); }
             switch (mutation)
             {
                 case "manual":
@@ -137,7 +167,6 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
                     plot.SetAttributeValue(Svg + "height", "4cm");
                     break;
                 case "3-D": properties.SetAttributeValue(OdfChart + "three-dimensional", "true"); break;
-                case "stacked": properties.SetAttributeValue(OdfChart + "stacked", "true"); break;
                 case "mixed": plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line"); break;
                 case "wrong owner":
                     var legendStyle = paint.Parent!;
@@ -177,7 +206,7 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
         var chart = SpreadsheetConversionTests.ReadXml(zip, part);
         Assert.Null(Assert.Single(chart.Descendants(C + "legend")).Element(C + "spPr"));
         Assert.Equal("bar", (string?)Assert.Single(chart.Descendants(C + "barDir")).Attribute("val"));
-        Assert.Equal(mutation == "stacked" ? "stacked" : "clustered", (string?)Assert.Single(chart.Descendants(C + "grouping")).Attribute("val"));
+        Assert.Equal(grouping, (string?)Assert.Single(chart.Descendants(C + "grouping")).Attribute("val"));
         Assert.Equal(mutation == "manual", chart.Descendants(C + "manualLayout").Any());
     }
 

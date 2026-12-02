@@ -1505,8 +1505,8 @@ multi-ring offsets on the outer ring.
   Stacked and percentage-stacked line charts use the same paired paint with automatic plot layout
   and explicit zero handling for empty cells.
   Clustered columns and single-series clockwise chart-local pies and doughnuts also retain this
-  paint. Worksheet-linked horizontal clustered bars and chart-local tables require automatic
-  plot layout for this legend paint.
+  paint. Worksheet-linked horizontal clustered, stacked and percentage-stacked bars and
+  chart-local tables require automatic plot layout for this legend paint.
 
 #### Labels, trendlines and error bars
 
