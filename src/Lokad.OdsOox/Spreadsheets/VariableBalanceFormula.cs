@@ -17,11 +17,11 @@ internal sealed partial class OpenFormula
         => VariableBalanceBinding(variableBalanceBindings++);
 
     private string NextCompactDistributionBinding()
-    {
-        var index = variableBalanceBindings++;
-        return index < CompactVariableBalanceLetters.Length
+        => CompactDistributionBinding(variableBalanceBindings++);
+
+    private static string CompactDistributionBinding(int index)
+        => index < CompactVariableBalanceLetters.Length
             ? LetParameterPrefix + CompactVariableBalanceLetters[index] : VariableBalanceBinding(index);
-    }
 
     private static string VariableBalanceBinding(int index)
     {

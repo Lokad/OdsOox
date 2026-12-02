@@ -186,7 +186,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
-                if (TryCompileDefaultFindFallback(frame, source.AsSpan(position + 1)) is { } findFallback)
+                if (TryCompileFindFallback(frame, source.AsSpan(position + 1)) is { } findFallback)
                 {
                     if (frame.Mapped is not null) { mappedFunctions--; }
                     ReplaceTail(frame.Opening, findFallback, numeric: false);

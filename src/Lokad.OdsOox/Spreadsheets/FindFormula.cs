@@ -4,7 +4,7 @@ internal sealed partial class OpenFormula
 {
     private const string SupplementaryCharacterWidth = "LEN(_xlfn.UNICHAR(128512))";
     private sealed record FindOperand(string? Reference, string Raw, string Text);
-    private sealed record FindOperands(FindOperand Needle, FindOperand Subject, string? DefaultPosition);
+    private sealed record FindOperands(FindOperand Needle, FindOperand Subject, string? FallbackPosition);
 
     private bool InFindOperand() => frames.Exists(static frame => frame.Mapped?.Name == "FIND");
 
@@ -122,12 +122,14 @@ internal sealed partial class OpenFormula
             && (needleReference is not null || literalNeedle is { Length: > 0 })
             && (textReference is not null || supplementaryText)
             && (start is not null || SingleCellReference(arguments[2]) is not null);
-        var findFallback = scalarWorksheet && arguments.Count == 2 && call.Opening == 1 && frames.Count == 2
+        var findFallback = scalarWorksheet && call.Opening == 1 && frames.Count == 2
             && frames[^1] is { Opening: 0, Separators: 0 } && tokens[0].Text == "IFERROR("
             && needleReference is not null && textReference is not null
-            && DirectCell(arguments[0]) && DirectCell(arguments[1]);
+            && DirectCell(arguments[0]) && DirectCell(arguments[1])
+            && (arguments.Count == 2 || start is null
+                && DirectCell(arguments[2]) && SingleCellReference(arguments[2]) is not null);
         string? utf16Expression = null;
-        string? defaultPosition = null;
+        string? fallbackPosition = null;
         if (useCharacterPositions || findFallback)
         {
             var defaultStart = position == "1";
@@ -136,16 +138,16 @@ internal sealed partial class OpenFormula
             // LET importer resolves the operands before the Excel selectors.
             var native = WithOperandErrors(defaultStart ? legacySearch : $"FIND({needle},{text},{position})", exceedsLength);
             var excel = WithOperandErrors(defaultStart ? FindWithDefaultStart(text, legacySearch)
-                : FindWithUtf16Start(needle, text, position, length), exceedsLength);
+                : FindWithUtf16Start(needle, text, position, length, deferred: findFallback), exceedsLength);
             var result = $"IF({NativeBaseSupportsWideValues},{native},{excel})";
-            if (findFallback) { defaultPosition = result; }
+            if (findFallback) { fallbackPosition = result; }
             else { utf16Expression = scope.Finish(call, result); }
         }
         var expression = utf16Expression is not null && (position == "1" ? FitsCharacterPositionMapping(utf16Expression, call)
                 : utf16Expression.Length + call.PrefixLength <= MaxFormulaLength)
             ? utf16Expression : scope.Finish(call, WithOperandErrors(legacySearch, $"({position}>{length})"));
         if (!pointwise && call.GeneratedLet is { } plan)
-        { call.GeneratedLet = plan with { FindInputs = new(boundNeedle, boundText, defaultPosition) }; }
+        { call.GeneratedLet = plan with { FindInputs = new(boundNeedle, boundText, fallbackPosition) }; }
         CheckNesting(expression, call.Name);
         return expression;
 
@@ -220,11 +222,11 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string? TryCompileDefaultFindFallback(Frame frame, ReadOnlySpan<char> remaining)
+    private string? TryCompileFindFallback(Frame frame, ReadOnlySpan<char> remaining)
     {
         // The entire first argument must be the one completed FIND token.
         if (frame is not { Opening: 0, Separators: 1, Start: 3 } || tokens[0].Text != "IFERROR("
-            || tokens[1].GeneratedLet is not { FindInputs.DefaultPosition: { } result } program
+            || tokens[1].GeneratedLet is not { FindInputs.FallbackPosition: { } result } program
             || !remaining.Trim(" \t\r\n").IsEmpty || program.Declarations.Count > MaxLetBindings
             || !TrySignedNumericLiteral((frame.Start, tokens.Count), out _))
         { return null; }
@@ -249,19 +251,24 @@ internal sealed partial class OpenFormula
         return scope.Finish($"IF({found}=1,1,{found}-{pairedPrefix})", logical: false, out _);
     }
 
-    private string FindWithUtf16Start(string needle, string text, string position, string length)
+    private string FindWithUtf16Start(string needle, string text, string position, string length, bool deferred)
     {
-        var utf16 = new LetScope(VariableBalanceBindingPrefix, nested: true, NextCompactDistributionBinding);
+        // The outer IFERROR can still reject the conditional position carrier.
+        // Leave the enclosing formula's binding sequence alone in that case.
+        var next = variableBalanceBindings;
+        string NextBinding() => CompactDistributionBinding(next++);
+        var utf16 = new LetScope(VariableBalanceBindingPrefix, nested: true, NextBinding);
         var native = $"FIND({needle},{text},{position})";
         var legacy = FindLegacyPosition(utf16, text, native);
 
         // Excel v2 starts at a character boundary. Count the character starts
         // strictly before the requested UTF-16 offset.
-        var forward = new LetScope(VariableBalanceBindingPrefix, nested: true, NextCompactDistributionBinding);
+        var forward = new LetScope(VariableBalanceBindingPrefix, nested: true, NextBinding);
         var (_, starts) = BindUtf16CharacterStarts(forward, text, length, "width", "end",
-            NextCompactDistributionBinding(), NextCompactDistributionBinding(), NextCompactDistributionBinding());
+            NextBinding(), NextBinding(), NextBinding());
         var start = forward.Finish($"FIND({needle},{text},1+SUMPRODUCT(--({starts}<{position})))", logical: false, out _);
         var versionTwo = $"IF({position}=1,FIND({needle},{text}),{start})";
+        if (!deferred) { variableBalanceBindings = next; }
         return $"IF({length}=0,#VALUE!,{DispatchUtf16Search(native, legacy, versionTwo)})";
     }
 
