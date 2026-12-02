@@ -327,7 +327,7 @@ and editor limits. A prefix in the first column applies to every name in that ro
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 AVERAGE, MAX, MIN, MEDIAN, LARGE, SMALL, PERCENTILE.INC, QUARTILE.INC, PERCENTILE.EXC, QUARTILE.EXC) |
+| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, COM.MICROSOFT.AGGREGATE (COUNT, COUNTA, SUM, option-6 AVERAGE, MAX, MIN, MEDIAN, MODE, LARGE, SMALL, PERCENTILE.INC, QUARTILE.INC, PERCENTILE.EXC, QUARTILE.EXC) |
 | [Statistics](#statistical-formulas) | Sample and paired statistics, distributions and quantiles |
 | Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, GCD, LCM, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP, ERF, ERFC |
 | Matrices | FREQUENCY, MDETERM, MINVERSE, MMULT, MUNIT, TRANSPOSE |
@@ -849,6 +849,9 @@ numeric values, and ignore data errors.
   adds the two center values before halving. AVERAGE sums down columns with
   compensation and Calc's final cancellation rule. Excel can round subnormal
   operands and results to zero.
+- MODE (13) selects the smallest tied mode and returns `#VALUE!` when no value
+  repeats. It uses a live typed sample and preserves `#REF!` after full range
+  deletion and reopening. Excel can round subnormal inputs and modes to zero.
 - QUARTILE.INC requires a literal integer 0–4. QUARTILE.EXC (19) accepts live
   literals, direct cells, `cell+0`, and `IF(ISBLANK(cell), number, cell)`. It
   applies Calc's approximate floor before validating 1–3. Selector errors
