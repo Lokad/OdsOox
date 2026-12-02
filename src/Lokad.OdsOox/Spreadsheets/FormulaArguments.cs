@@ -218,6 +218,7 @@ internal sealed partial class OpenFormula
         var financeIndexSelection = call.Name == "INDEX" && expression.StartsWith("INDEX(", StringComparison.Ordinal)
             && IsFinanceIndexSelection(call);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && (composeMatrix || expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal));
+        var wideSumProduct = ClassifyWideSumProduct(call, expression);
         var mayReturnReference = tokens[call.Opening].MayReturnReference;
         var listOrdinalChoice = validationBareSelector && !call.OffsetSelector && call.Name is "IF" or "CHOOSE";
         var arrayListOrdinal = listOrdinalChoice && call.Arguments.Any(HasCalcArrayArgument);
@@ -315,7 +316,7 @@ internal sealed partial class OpenFormula
             || matrixValue != MatrixValueKind.None || mayReturnArray || call.ProductFactor is not null
             || extent is not null || financeIndexSelection || mayReturnReference || branchValues || call.OffsetArrayPredicate
             || positiveListOrdinal || call.VectorListReference || lookupArrayResult || call.LookupQuery is not null
-            || call.LegacyLookupDisplay is not null)
+            || call.LegacyLookupDisplay is not null || wideSumProduct != WideSumProductResult.None)
         {
             tokens[^1] = tokens[^1] with
             {
@@ -324,6 +325,7 @@ internal sealed partial class OpenFormula
                 ReturnsText = returnsText, ReturnsLogical = returnsLogical, ConditionalType = conditionalType, TextSplitLengthBound = splitTextBound,
                 AuthoredTextChoices = textChoices,
                 MaterializedValues = branchValues, MatrixValue = matrixValue, MayReturnArray = mayReturnArray,
+                WideSumProduct = wideSumProduct,
                 SortReturnsNumeric = call.SortReturnsNumeric,
                 ProductFactor = call.ProductFactor, PresenceStatus = call.PresenceStatus,
                 ComputedExtent = extent, FinanceIndexSelection = financeIndexSelection, FinanceSelectionFailure = call.FinanceSelectionFailure,
@@ -420,7 +422,8 @@ internal sealed partial class OpenFormula
         { return CompileSharedProducts(null, product); }
         var operands = new string[call.Arguments.Count];
         var valueArrays = call.Arguments.Any(ContainsValueArray);
-        var separateScopes = valueArrays || call.Arguments.Any(HasIndependentScopes);
+        var numericWrapper = NumericWideSumProductOperand();
+        var separateScopes = valueArrays || numericWrapper >= 0 || call.Arguments.Any(HasIndependentScopes);
         var inline = separateScopes || operands.Length > MaxLetBindings;
         var independentBase = separateScopes && call.Arguments.Any(argument =>
             tokens.Skip(argument.Start).Take(argument.End - argument.Start)
@@ -430,7 +433,8 @@ internal sealed partial class OpenFormula
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var argument = call.Arguments[index];
-            if (valueArrays && ContainsValueArray(argument) && NumericArrayExpression(argument)) { operands[index] = TokenText(argument); }
+            if (index == numericWrapper) { operands[index] = "(" + TokenText(argument) + ")*1"; }
+            else if (valueArrays && ContainsValueArray(argument) && NumericArrayExpression(argument)) { operands[index] = TokenText(argument); }
             else if (inline && DirectOperand(argument, independentBase || valueArrays) is { } direct) { operands[index] = direct; }
             else { bound.Add(index); }
         }
@@ -458,6 +462,24 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;
+
+        int NumericWideSumProductOperand()
+        {
+            if (call.Arguments.Count != 2 || call.Opening != 0 || frames.Count != 1
+                || namedDefinition || validationRange || validationScalar) { return -1; }
+            // This sibling is already a scalar numeric literal. Keep the
+            // outer reduction, operand order and numeric/error result intact.
+            if (TrySignedNumericLiteral(call.Arguments[1], out _) && IsNumericWrapper(call.Arguments[0])) { return 0; }
+            return TrySignedNumericLiteral(call.Arguments[0], out _) && IsNumericWrapper(call.Arguments[1]) ? 1 : -1;
+
+            bool IsNumericWrapper((int Start, int End) argument)
+            {
+                var (first, last) = Unwrap(argument);
+                return last == first + 1 && tokens[first].WideSumProduct == WideSumProductResult.NumericChoice
+                    || last == first + 3 && tokens[first].WideSumProduct == WideSumProductResult.Direct
+                        && tokens[first + 1].Text == "+" && tokens[first + 2].NumericLiteral;
+            }
+        }
 
         string CompileSharedProducts(IReadOnlyList<PermutationArgument>? direct, PermutationProduct? product)
         {
@@ -526,6 +548,21 @@ internal sealed partial class OpenFormula
                 && token.Text is not ("+" or "-" or "*" or "/" or "^" or "%" or "(" or ")")
                 && !(token.ConstantArray && token.Text.AsSpan().IndexOfAny("\"#TF") < 0)) < 0;
 
+    }
+
+    private WideSumProductResult ClassifyWideSumProduct(MappedCall call, string expression)
+    {
+        if (call.Name == "SUMPRODUCT" && call.Arguments.Count > MaxLetBindings && call.GeneratedLet is null
+            && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal) && expression.Contains(LetOpen, StringComparison.Ordinal))
+        { return WideSumProductResult.Direct; }
+        if (call is not { Name: "IF", Arguments.Count: 3, GeneratedLet: null } || InnermostMappedCall()?.Name != "SUMPRODUCT"
+            || !expression.StartsWith("IF(", StringComparison.Ordinal)) { return WideSumProductResult.None; }
+        var (first, last) = Unwrap(call.Arguments[1]);
+        // A text-producing IF arm needs the existing typed operand scope,
+        // since multiplying that result by one can coerce or reject the text.
+        return last == first + 1 && tokens[first].WideSumProduct == WideSumProductResult.Direct
+            && IsNumericOrErrorResult(call.Arguments[2]) && IsScalarTest(call.Arguments[0])
+            ? WideSumProductResult.NumericChoice : WideSumProductResult.None;
     }
 
     // ODF arrays count logicals and ignore text. Native N can scalarize an array.

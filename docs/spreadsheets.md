@@ -821,7 +821,10 @@ Within each argument, arithmetic and comparisons retain array evaluation and
 scalar broadcasting. Rectangular constant arrays are supported. Up to 255
 arguments fit within the formula limit. Wide calls keep literals and references
 direct and split computed operands across `LET` scopes as needed. Pinned Calc
-can reject nested native `LET` scopes in compound formulas.
+can reject nested native `LET` scopes in compound formulas. With a numeric
+literal as the other argument, the outer `SUMPRODUCT` keeps a wide nested
+call live through literal addition or the true arm of a scalar `IF` with a
+numeric literal or qualified error as its alternate result.
 
 `SUBTOTAL` takes literal codes 1–11 or 101–111 and explicit same-sheet references
 per argument. Both groups exclude mapped filter-hidden rows and nested subtotals.

@@ -1473,6 +1473,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool ReturnsLogical { get; init; }
         public LetProgram? ConditionalType { get; init; }
         public bool MaterializedValues { get; init; }
+        public WideSumProductResult WideSumProduct { get; init; }
         public MatrixValueKind MatrixValue { get; init; }
         public bool SortReturnsNumeric { get; init; }
         public bool MayReturnArray { get; init; }
@@ -1533,6 +1534,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
     }
     private enum MatrixValueKind { None, Constructed, Inverse, Transposed }
+    private enum WideSumProductResult : byte { None, Direct, NumericChoice }
     private readonly record struct Frame(int Opening, int Start, int Separators, int UnionCount, MappedCall? Mapped)
     {
         public bool Function => Opening >= 0;

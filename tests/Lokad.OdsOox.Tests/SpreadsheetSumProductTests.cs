@@ -147,6 +147,28 @@ public sealed class SpreadsheetSumProductConversionTests
     }
 
     [Theory]
+    [InlineData("@+1;2", "SUMPRODUCT((SUMPRODUCT(", ")*1,2)")]
+    [InlineData("2;@+1", "SUMPRODUCT(2,(SUMPRODUCT(", ")*1)")]
+    [InlineData("IF(TRUE();@;0);2", "SUMPRODUCT((IF(TRUE(),SUMPRODUCT(", ")*1,2)")]
+    [InlineData("IF([.C1]>0;@;NA());2", "SUMPRODUCT((IF(C1>0,SUMPRODUCT(", ",NA()))*1,2)")]
+    [InlineData("IF([.C1]>0;@;\"2\");2", "_xlfn.LET(", null)]
+    [InlineData("@+1;[.C1]", "_xlfn.LET(", null)]
+    [InlineData("IF([.C1:.C2]>0;@;0);2", "_xlfn.LET(", null)]
+    public async Task WideComputedWrappersPreserveNumericScopeAndTypedExclusions(string operands, string prefix, string? suffix)
+    {
+        var wide = "SUMPRODUCT(" + string.Join(';', Enumerable.Repeat("([.B1]+0)", 128)) + ")";
+        using var input = Source("SUMPRODUCT(" + operands.Replace("@", wide, StringComparison.Ordinal) + ")");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "f"));
+        Assert.StartsWith(prefix, formula.Value, StringComparison.Ordinal);
+        if (suffix is not null) { Assert.EndsWith(suffix, formula.Value, StringComparison.Ordinal); }
+        Assert.Equal(suffix is null ? 129 : 128, formula.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length - 1);
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+    }
+
+    [Theory]
     [InlineData(60, true)]
     [InlineData(61, false)]
     public async Task GeneratedCallsShareTheNativeNestingLimit(int depth, bool supported)
