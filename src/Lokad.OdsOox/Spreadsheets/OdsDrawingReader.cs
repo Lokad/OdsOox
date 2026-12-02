@@ -614,7 +614,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var insertion = styles.ShapeFonts(FontSet.Initial, style.Font with { Languages = languages, Kerning = kerning });
             return new SpreadsheetShapeContent(preset, cornerRadius, format, insertion, paragraphs)
                 {
-                    Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
+                    Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Decorative = style.Decorative == true,
+                    Direction = direction, DefaultRightToLeft = defaultRightToLeft,
                     DefaultHangingPunctuation = hangingPunctuation,
                     InsertionTabStops = tabStops,
                     DefaultAlignment = paragraphs.Count == 0 && (defaultDirection is not null || textBox

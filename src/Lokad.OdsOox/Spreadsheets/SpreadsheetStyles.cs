@@ -56,6 +56,7 @@ internal sealed record StylePatch
     public OdfImageCrop? ImageCrop { get; init; }
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
     public bool? FullyTransparentStroke { get; init; }
+    public bool? Decorative { get; init; }
     public double? FixedRowHeight => Optimal == true ? null : Height;
 
     public StylePatch Overlay(StylePatch child) => new()
@@ -77,7 +78,8 @@ internal sealed record StylePatch
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape),
-        FullyTransparentStroke = child.FullyTransparentStroke ?? FullyTransparentStroke
+        FullyTransparentStroke = child.FullyTransparentStroke ?? FullyTransparentStroke,
+        Decorative = child.Decorative ?? Decorative
     };
 }
 
@@ -127,6 +129,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public SpreadsheetConditions Conditions { get; }
     public ShapeTabIntervals TabIntervals { get; }
     public ShapeUnderlinePlan ShapeUnderlines { get; }
+    public ShapeDecorations Decorations { get; }
     public DocumentTheme? Theme { get; private set; }
     private bool themeSeen;
     public async Task ReadThemeAsync(XmlPart xml)
@@ -146,6 +149,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         Conditions = new(this, budget, context);
         TabIntervals = new(budget, context);
         ShapeUnderlines = new(budget, context);
+        Decorations = new(budget, context);
     }
 
     // This group covers source definitions, resolution paths, lookup/cache growth and interned
@@ -699,7 +703,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
     private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.DataStyle?.Name.Length ?? 0)
         + (patch.MasterPage?.Length ?? 0) + (patch.TabColor?.Length ?? 0));
-    public void Dispose() { ShapeUnderlines.Dispose(); TabIntervals.Dispose(); Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
+    public void Dispose() { Decorations.Dispose(); ShapeUnderlines.Dispose(); TabIntervals.Dispose(); Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 
     private sealed class Definition(string? parent, string? displayName, StylePatch patch, RasterWatermark? watermark)
     {

@@ -150,6 +150,17 @@ internal static class XlsxDrawingWriter
         await writer.WriteAttributeStringAsync(null, "name", null, drawing.Name).ConfigureAwait(false);
         if (drawing.Title is { } title) { await writer.WriteAttributeStringAsync(null, "title", null, title).ConfigureAwait(false); }
         if (drawing.Description is { } description) { await writer.WriteAttributeStringAsync(null, "descr", null, description).ConfigureAwait(false); }
+        if (drawing.Content is SpreadsheetShapeContent { Decorative: true })
+        {
+            await writer.WriteStartElementAsync("a", "extLst", A).ConfigureAwait(false);
+            await writer.WriteStartElementAsync("a", "ext", A).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "uri", null, "{C183D7F6-B498-43B3-948B-1728B52AA6E4}").ConfigureAwait(false);
+            await writer.WriteStartElementAsync("adec", "decorative", "http://schemas.microsoft.com/office/drawing/2017/decorative").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "val", null, "1").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 }

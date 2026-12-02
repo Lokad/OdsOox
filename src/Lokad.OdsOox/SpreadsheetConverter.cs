@@ -43,7 +43,7 @@ public static class SpreadsheetConverter
         using var styles = new SpreadsheetStyles(scope, context);
         using var filters = new SpreadsheetFilters(scope, context);
         using var lookupNames = new LookupRangeNames(scope, context);
-        await filters.ReadAsync(package, lookupNames, sheets, styles.TabIntervals, styles.ShapeUnderlines).ConfigureAwait(false);
+        await filters.ReadAsync(package, lookupNames, sheets, styles.TabIntervals, styles.ShapeUnderlines, styles.Decorations).ConfigureAwait(false);
         using var formulas = new SpreadsheetFormulas(sheets, filters, lookupNames, scope, context);
         using var validations = new SpreadsheetValidations(formulas, sheets, scope, context);
         using var settings = new SpreadsheetSettings(scope, context);

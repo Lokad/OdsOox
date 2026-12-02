@@ -125,7 +125,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     }
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
                     var next = ReadProperties(xml, property, document, family.Value, isDefault,
-                        localTabStyle, shapeBold, deferWatermark, ref watermarkSource, ref activeRasterColor);
+                        localTabStyle, scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Graphic ? name : null,
+                        shapeBold, deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -161,7 +162,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     }
 
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
-        string? localTabStyle, bool shapeBold, bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
+        string? localTabStyle, string? localGraphicStyle, bool shapeBold, bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
     {
         var patch = new StylePatch();
         var automatic = property == "text-properties" ? xml.Reader.GetAttribute("use-window-font-color", Style) : null;
@@ -225,7 +226,14 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 }
                 else if (property == "graphic-properties")
                 {
-                    if (ns == Draw && name is "fill" or "stroke")
+                    if (ns == OdfPackage.LibreOfficeExtension && name == ShapeDecorations.Attribute)
+                    {
+                        if (localGraphicStyle is not null && OdfLexical.TryBoolean(value, out var decorative)
+                            && styles.Decorations.Admits(localGraphicStyle, decorative))
+                        { patch = patch with { Decorative = decorative }; }
+                        else { UnsupportedProperty(); }
+                    }
+                    else if (ns == Draw && name is "fill" or "stroke")
                     {
                         var kind = name == "fill" ? Enum(value, "none", "solid", "bitmap", "gradient", "hatch") : Enum(value, "none", "solid", "dash");
                         if (kind is not ("none" or "solid")) { UnsupportedProperty(); }

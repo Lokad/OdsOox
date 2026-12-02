@@ -21,17 +21,19 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     public bool MayUseContentFontFaces { get; private set; }
 
     public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames, SheetNames sheets,
-        ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines)
+        ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines, ShapeDecorations decorations)
     {
         context.Part = "content.xml";
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
         var tabIntervalsDone = false;
         var underlinesDone = false;
+        var decorationsDone = false;
         var temporalRules = false;
         var temporalNamesDone = false;
         xml.ObserveElementsUntil(reader =>
         {
+            if (!decorationsDone) { decorationsDone = decorations.Observe(reader); }
             if (!tabIntervalsDone) { tabIntervalsDone = tabIntervals.Observe(reader); }
             if (!underlinesDone)
             {
@@ -39,7 +41,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
                 if (underlines.WaitingForFrameText) { xml.ObserveNextText(underlines.RecordFrameText); }
             }
             if (!temporalNamesDone) { temporalNamesDone = ObserveTemporalNames(reader, sheets, ref temporalRules); }
-            return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone && temporalNamesDone;
+            return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone && decorationsDone && temporalNamesDone;
         });
         var collections = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -62,6 +64,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             else { await xml.SkipElementAsync().ConfigureAwait(false); }
         }
         underlines.CompleteContentPlan();
+        decorations.CompleteFrame();
         // Authored workbook names take precedence over database-range aliases.
         foreach (var (area, name) in ranges)
         {

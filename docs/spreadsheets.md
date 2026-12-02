@@ -1387,6 +1387,11 @@ Text boxes share shape text, anchors, paint and shadows. They need fixed
 dimensions or cell endpoints. Auto-growth uses fixed geometry with a warning.
 Linked boxes, nested lists or tables, and size constraints need loss permission.
 Calc can drop text-box flags and empty insertion defaults on save.
+The decorative flag on an ordinary fixed worksheet text box uses native
+accessibility metadata when its automatic graphic style is exclusive to such
+boxes. Ordinary false keeps alternative titles and descriptions. Decorative
+true with alternative metadata requires loss permission. Excel clears that
+metadata when a native shape is marked decorative after opening.
 
 Connectors keep straight lines, orthogonal routes of two to five segments and
 open routes of one to four cubics that fit a DrawingML preset. Bends match within
