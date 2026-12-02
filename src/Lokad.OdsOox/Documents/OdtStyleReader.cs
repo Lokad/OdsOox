@@ -19,6 +19,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private List<string>? defaultHyphenationLimits;
     private bool? writerBodyTextAvailable;
     private bool writerStandardAvailable;
+    private bool writerStandardSingleSpacing;
     private bool? writerContentFontAliasesAbsent;
     private bool hasAutomaticHyphenation;
     public bool HasParagraphBorderSpacing { get; private set; }
@@ -178,6 +179,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var result = await WriterBodyTextStyle.InspectAsync(package, context).ConfigureAwait(false);
             writerBodyTextAvailable = result.BodyText;
             writerStandardAvailable = result.Standard;
+            writerStandardSingleSpacing = result.StandardSingleSpacing;
             writerContentFontAliasesAbsent = result.ContentFontAliasesAbsent;
         }
         writerBodyClass &= writerBodyTextAvailable == true;
@@ -252,7 +254,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             aliases, document, isDefault, plainAutomaticChild && onlyTopMargin, halfToSingleLineHeight, indentOwnership,
             plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualReset);
         if (writerBodyClass) { styles.UseWriterBodyTextName(definition); }
-        if (writerStandard) { styles.UseWriterStandardName(definition); }
+        if (writerStandard) { styles.UseWriterStandardName(definition, writerStandardSingleSpacing); }
     }
 
     private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)

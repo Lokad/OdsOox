@@ -12,13 +12,15 @@ internal static class WriterBodyTextStyle
     private const string Office = OdfPackage.Office;
     private const string Style = OdtStyleReader.Style;
 
-    public static async Task<(bool BodyText, bool Standard, bool? ContentFontAliasesAbsent)> InspectAsync(OdfPackage package, ConversionContext context)
+    public static async Task<(bool BodyText, bool Standard, bool StandardSingleSpacing, bool? ContentFontAliasesAbsent)> InspectAsync(
+        OdfPackage package, ConversionContext context)
     {
         var standard = false;
         var body = false;
         var bodyNames = true;
         var plainStandard = false;
         var normalEligible = true;
+        var standardSingleSpacing = false;
         var normalStyles = false;
         var normalContent = false;
         var fonts = new ContentFontAliases();
@@ -29,7 +31,7 @@ internal static class WriterBodyTextStyle
             var bodyContent = await package.ReadNestedPartAsync("content.xml", probe, xml => ReadPartAsync(xml, false)).ConfigureAwait(false);
             return bodyStyles && bodyContent;
         }).ConfigureAwait(false);
-        return (available, normalStyles && normalContent, fonts.Absent);
+        return (available, normalStyles && normalContent, standardSingleSpacing, fonts.Absent);
 
         async Task<bool> ReadPartAsync(XmlPart xml, bool document)
         {
@@ -54,13 +56,13 @@ internal static class WriterBodyTextStyle
                 if (xml.Is(Office, "body"))
                 {
                     if (!document && automatic && normalStyles && normalEligible)
-                    { normalContent = await HasNoIndexRemainderAsync(xml, false).ConfigureAwait(false); }
+                    { normalContent = await HasNoIndexRemainderAsync(xml, false, standardSingleSpacing).ConfigureAwait(false); }
                     return !document && automatic && bodyNames;
                 }
                 if (xml.Is(Office, "master-styles"))
                 {
                     if (document && named && automatic && plainStandard && normalEligible)
-                    { normalStyles = await HasNoIndexRemainderAsync(xml, true).ConfigureAwait(false); }
+                    { normalStyles = await HasNoIndexRemainderAsync(xml, true, standardSingleSpacing).ConfigureAwait(false); }
                     return document && named && automatic && standard && body && bodyNames;
                 }
                 if (xml.Is(Office, "styles"))
@@ -99,8 +101,14 @@ internal static class WriterBodyTextStyle
                     if (bodyNames && xml.Is(Style, "style") && !CheckStyle(reader, named))
                     { bodyNames = false; if (!normalEligible) { return false; } }
                 }
-                if (normalEligible && paragraphDefaults && reader.Depth == depth + 2 && xml.Is(Style, "paragraph-properties")
-                    && HasAuthoredDefaultLayout(reader)) { normalEligible = false; }
+                if (normalEligible && paragraphDefaults && reader.Depth == depth + 2 && xml.Is(Style, "paragraph-properties"))
+                {
+                    var (eligible, singleSpacing) = DefaultLayout(reader, context.CancellationToken);
+                    normalEligible = eligible;
+                    standardSingleSpacing |= singleSpacing;
+                }
+                if (standardSingleSpacing && xml.Is(Style, "page-layout-properties")
+                    && reader.GetAttribute("layout-grid-mode", Style) is { } grid && grid != "none") { normalEligible = false; }
                 if (xml.Is(Style, "paragraph-properties") && reader.GetAttribute("contextual-spacing", Style) is { } contextual
                     && (!OdtStyleReader.TryContextualSpacing(contextual, out var enabled) || enabled))
                 { normalEligible = false; return false; }
@@ -149,17 +157,28 @@ internal static class WriterBodyTextStyle
     private static bool IsStandardLabel(string? value)
         => string.Equals(value, StandardName, StringComparison.OrdinalIgnoreCase) || string.Equals(value, NormalName, StringComparison.OrdinalIgnoreCase);
 
-    private static bool HasAuthoredDefaultLayout(XmlReader reader)
+    private static (bool Eligible, bool SingleSpacing) DefaultLayout(XmlReader reader, CancellationToken cancellationToken)
     {
         const string fo = OdtStyleReader.Fo;
-        return reader.GetAttribute("margin", fo) is not null || reader.GetAttribute("margin-top", fo) is not null
-            || reader.GetAttribute("margin-bottom", fo) is not null || reader.GetAttribute("margin-left", fo) is not null
+        if (reader.GetAttribute("margin", fo) is not null || reader.GetAttribute("margin-left", fo) is not null
             || reader.GetAttribute("margin-right", fo) is not null || reader.GetAttribute("text-indent", fo) is not null
-            || reader.GetAttribute("line-height", fo) is not null || reader.GetAttribute("line-spacing", Style) is not null
-            || reader.GetAttribute("line-height-at-least", Style) is not null || reader.GetAttribute("auto-text-indent", Style) is not null;
+            || reader.GetAttribute("line-spacing", Style) is not null || reader.GetAttribute("line-height-at-least", Style) is not null
+            || reader.GetAttribute("auto-text-indent", Style) is not null) { return default; }
+        var before = reader.GetAttribute("margin-top", fo);
+        var after = reader.GetAttribute("margin-bottom", fo);
+        var height = reader.GetAttribute("line-height", fo);
+        if (before is null && after is null && height is null) { return (true, false); }
+        var single = height.AsSpan().Trim(" \t\r\n") is "100%"
+            && IsZero(before.AsSpan().Trim(" \t\r\n"), cancellationToken)
+            && IsZero(after.AsSpan().Trim(" \t\r\n"), cancellationToken);
+        return (single, single);
+
+        static bool IsZero(ReadOnlySpan<char> value, CancellationToken token)
+            => OdfLexical.LengthUnit(value) != OdfLengthUnit.Unknown && OdfLexical.IsLength(value, token)
+                && value[..^2].IndexOfAnyInRange('1', '9') < 0;
     }
 
-    private static async Task<bool> HasNoIndexRemainderAsync(XmlPart xml, bool document)
+    private static async Task<bool> HasNoIndexRemainderAsync(XmlPart xml, bool document, bool standardSingleSpacing)
     {
         try
         {
@@ -172,6 +191,12 @@ internal static class WriterBodyTextStyle
                 if (reader.NodeType != XmlNodeType.Element) { continue; }
                 if (reader.Depth == 1
                     || reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "table-of-content" or "index-source-style") { return false; }
+                if (standardSingleSpacing && reader.NamespaceURI == OdfPackage.Text)
+                {
+                    if (reader.LocalName == "tracked-changes" && !reader.IsEmptyElement) { return false; }
+                    if (reader.LocalName is "p" or "h" && reader.GetAttribute("style-name", OdfPackage.Text) == StandardName
+                        && (document || reader.Depth != 3 || reader.LocalName != "p")) { return false; }
+                }
                 if (!document && reader.Depth == 2)
                 {
                     if (body || !xml.Is(Office, "text")) { return false; }

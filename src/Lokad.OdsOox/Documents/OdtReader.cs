@@ -806,7 +806,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
                     && (ordinaryBody || namedLineTextBox?.Mode == TextBoxLineInheritance.Floating)
                 || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine
-                    && (ordinaryBody || definition.AuthorsPairedMarginsWithContextualReset));
+                    && (ordinaryBody || definition.AuthorsPairedMarginsWithContextualReset)
+                || ordinaryBody && namedLine is { Value: 240, Rule: WordLineSpacingRule.Auto }
+                    && styles.InheritsWriterStandardSingleSpacing(definition) && nativeBase.LineSpacing == namedLine);
         var usesStyleIndents = definition is { UseStyleIndents: true }
             && (ordinaryBody || ordinaryCell
                 && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins))

@@ -169,8 +169,10 @@ identities. Qualified `Text body` based on `Standard` maps to Word's `Body Text`
 paragraphs, next-style links and named TOC selections. Conflicting names, contextual spacing,
 automatic child styles or ambiguous declaration order require loss permission for this
 class. Writer’s empty canonical `Standard` maps to Word’s built-in `Normal` when the
-document has no competing style name, authored default margin or line geometry, or TOC.
-Other named classes require loss permission.
+document has no competing style name or TOC and the default geometry qualifies.
+The paragraph default may declare zero before and after margins with 100% line spacing.
+Directly bound ordinary body paragraphs inherit that line spacing from the native style.
+Local line spacing, other default geometry and named classes follow their existing rules.
 
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
 fixed/variable pitch hints. Direct hints need a name on the same property element.

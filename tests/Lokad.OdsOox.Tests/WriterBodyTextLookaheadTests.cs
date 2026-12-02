@@ -19,6 +19,11 @@ public sealed class WriterBodyTextLookaheadTests
         </office:automatic-styles>
         """;
     private const string Standard = "<style:style style:name=\"Standard\" style:family=\"paragraph\" style:class=\"text\"/>";
+    private const string SingleSpacing = """
+        <style:default-style style:family="paragraph">
+          <style:paragraph-properties fo:margin-top="0in" fo:margin-bottom="0cm" fo:line-height="100%"/>
+        </style:default-style>
+        """;
 
     [Theory]
     [InlineData(false)]
@@ -47,11 +52,47 @@ public sealed class WriterBodyTextLookaheadTests
         }
     }
 
+    [Fact]
+    public async Task WriterNeutralDefaultKeepsSingleSpacingLiveAndRetainsAnEqualLocalOverride()
+    {
+        using var source = StandardSample(Standard, SingleSpacing, """
+            <text:p text:style-name="Standard">Inherits the builtin</text:p>
+            <text:p text:style-name="Local">Authors single spacing</text:p>
+            """);
+        ChangeContent(source, text => text.Replace(EmptyAutomatic, """
+            <office:automatic-styles>
+              <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Standard">
+                <style:paragraph-properties fo:line-height="100%"/>
+              </style:style>
+            </office:automatic-styles>
+            """, StringComparison.Ordinal));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "word/styles.xml");
+        var normal = Assert.Single(styles.Descendants(W + "style"), style => (string?) style.Element(W + "name")?.Attribute(W + "val") == "Normal");
+        Assert.Equal("240", (string?) normal.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line"));
+        var defaults = Assert.Single(styles.Descendants(W + "docDefaults"));
+        Assert.Equal("240", (string?) Assert.Single(defaults.Descendants(W + "spacing")).Attribute(W + "line"));
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p");
+        Assert.Collection(paragraphs, inherited => Assert.Null(Pitch(inherited)), authored => Assert.Equal("240", Pitch(authored)));
+
+        static string? Pitch(System.Xml.Linq.XElement paragraph)
+            => (string?) paragraph.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
+    }
+
     [Theory]
     [InlineData("normal-name")]
     [InlineData("normal-display")]
     [InlineData("direct-margin")]
     [InlineData("default-margin")]
+    [InlineData("proportional-default")]
+    [InlineData("nested-standard")]
     [InlineData("toc")]
     public async Task WriterStandardKeepsItsFirstClassDiagnosticForUnqualifiedGraphs(string blocked)
     {
@@ -62,10 +103,17 @@ public sealed class WriterBodyTextLookaheadTests
             "normal-name" => "<style:style style:name=\"normal\" style:family=\"paragraph\"/>",
             "normal-display" => "<style:style style:name=\"Other\" style:display-name=\"Normal\" style:family=\"paragraph\"/>",
             "default-margin" => "<style:default-style style:family=\"paragraph\"><style:paragraph-properties fo:margin-top=\"6pt\"/></style:default-style>",
+            "proportional-default" => SingleSpacing.Replace("100%", "125%", StringComparison.Ordinal),
+            "nested-standard" => SingleSpacing,
             _ => ""
         };
-        var body = blocked == "toc" ? "<text:p>Keep</text:p><text:table-of-content text:name=\"Contents\">"
-            + "<text:table-of-content-source/><text:index-body/></text:table-of-content>" : "<text:p>Keep</text:p>";
+        var body = blocked switch
+        {
+            "toc" => "<text:p>Keep</text:p><text:table-of-content text:name=\"Contents\">"
+                + "<text:table-of-content-source/><text:index-body/></text:table-of-content>",
+            "nested-standard" => "<text:section text:name=\"Nested\"><text:p text:style-name=\"Standard\">Keep</text:p></text:section>",
+            _ => "<text:p>Keep</text:p>"
+        };
         using var source = StandardSample(standard, named, body);
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var sink = new DiagnosticSink();

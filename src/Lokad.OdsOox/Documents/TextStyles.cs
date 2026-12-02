@@ -408,6 +408,7 @@ internal sealed class TextStyles : IDisposable
     private Dictionary<string, string>? repairedWordNames;
     private TextStyleDefinition? writerBodyText;
     private TextStyleDefinition? writerStandard;
+    private bool writerStandardSingleSpacing;
     private bool hasNamedParagraphDisplayAliases;
     private bool? declaredRelativeTabs;
     private bool hasTabOrigin;
@@ -575,7 +576,10 @@ internal sealed class TextStyles : IDisposable
     }
 
     public void UseWriterBodyTextName(TextStyleDefinition body) => writerBodyText = body;
-    public void UseWriterStandardName(TextStyleDefinition standard) => writerStandard = standard;
+    public void UseWriterStandardName(TextStyleDefinition standard, bool keepSingleSpacingLive)
+    { writerStandard = standard; writerStandardSingleSpacing = keepSingleSpacingLive; }
+
+    public bool InheritsWriterStandardSingleSpacing(TextStyleDefinition? value) => writerStandardSingleSpacing && value == writerStandard;
 
     public string WordName(TextStyleDefinition value) => value == writerStandard ? WriterBodyTextStyle.NormalName
         : value == writerBodyText ? WriterBodyTextStyle.NativeName
