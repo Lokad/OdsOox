@@ -260,17 +260,20 @@ public sealed class DocumentStyleIndentTests
     [Fact]
     public async Task NamedTableParagraphsUseCompleteFixedAbsoluteGrids()
     {
-        await CheckAsync(["132pt", "148pt", "152pt"], "center", null, true);
-        await CheckAsync(["108pt", "100pt", "104pt", "120pt"], "center", null, true);
-        await CheckAsync(["132pt", "148pt", "151pt"], "center", null, false);
-        await CheckAsync(["132pt", "148pt", "152pt"], "left", null, true);
-        await CheckAsync(["132pt", "148pt", "152pt"], "left", 24, true);
-        await CheckAsync(["132pt", "148pt", "152pt"], "left", 48, false);
-        await CheckAsync(["132pt", "148pt", "152pt"], "left", -1, false);
-        await CheckAsync(["132pt", "148pt", "152pt"], "right", null, false);
-        await CheckAsync(["108pt", "100pt", "104pt", "1*"], "center", null, false);
+        await CheckAsync(["132pt", "148pt", "152pt"], 432, "center", null, true);
+        await CheckAsync(["108pt", "100pt", "104pt", "120pt"], 432, "center", null, true);
+        await CheckAsync(["132pt", "148pt", "151pt"], 432, "center", null, false);
+        await CheckAsync(["132pt", "148pt", "152pt"], 432, "left", null, true);
+        await CheckAsync(["132pt", "148pt", "152pt"], 432, "left", 24, true);
+        await CheckAsync(["132pt", "148pt", "152pt"], 432, "left", 48, false);
+        await CheckAsync(["132pt", "148pt", "152pt"], 432, "left", -1, false);
+        await CheckAsync(["132pt", "148pt", "152pt"], 432, "right", null, true);
+        await CheckAsync(["132pt", "148pt", "152pt"], 432, "right", 0, true);
+        await CheckAsync(["132pt", "148pt", "152pt"], 432, "right", 24, false);
+        await CheckAsync(["150pt", "150pt", "180pt"], 480, "right", null, false);
+        await CheckAsync(["108pt", "100pt", "104pt", "1*"], 432, "center", null, false);
 
-        static async Task CheckAsync(string[] columnWidths, string alignment, int? inset, bool styleOwned)
+        static async Task CheckAsync(string[] columnWidths, int tableWidth, string alignment, int? inset, bool styleOwned)
         {
             var columns = string.Concat(columnWidths.Select((_, index) =>
                 $"<table:table-column table:style-name='Column{index}'/>"));
@@ -288,7 +291,7 @@ public sealed class DocumentStyleIndentTests
             var tableInset = inset is { } points ? $""" fo:margin-left="{points}pt" """ : "";
             var tableFormat = $"""
                 <style:style style:name="Fixed" style:family="table">
-                  <style:table-properties style:width="432pt" table:align="{alignment}"{tableInset}/>
+                  <style:table-properties style:width="{tableWidth}pt" table:align="{alignment}"{tableInset}/>
                 </style:style>
                 """;
             var body = $"""

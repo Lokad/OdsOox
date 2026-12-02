@@ -340,9 +340,10 @@ Simple named descendants in packages with a master-style group keep inherited ax
 and preserve local overrides, including zero and values equal to the parent.
 The same inheritance applies to ordinary cells in top-level body tables with one fixed column
 and left or center alignment, or multiple positive absolute-width columns in a centered fixed
-table. Fixed left-aligned multicolumn tables also qualify in single-column body flow when the
-table and nonnegative left inset fit the body. The column widths must match the fixed table
-width. Cell paragraph or text fallback, repeated rows, header rows and merged cells keep direct indents.
+table. Fixed multicolumn tables aligned left or right also qualify in single-column body flow.
+Left alignment allows a nonnegative inset that fits with the table. Right alignment requires the
+table to fit with zero inset. The column widths must match the fixed table width. Cell paragraph
+or text fallback, repeated rows, header rows and merged cells keep direct indents.
 Qualified automatic children keep explicit indent overrides in their own style.
 
 Widow and orphan counts inherit separately. A pair of twos enables native widow control.

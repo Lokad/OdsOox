@@ -73,7 +73,9 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                             && (columns.Count == 1 && widths[0] == format.Width && format.Alignment is "left" or "center"
                                 || columns.Count > 1 && (format.Alignment == "center"
                                     || format.Alignment == "left" && tableInset >= 0
-                                        && format.Width.Value + (long)tableInset <= namedIndentBodyWidth)
+                                        && format.Width.Value + (long)tableInset <= namedIndentBodyWidth
+                                    || format.Alignment == "right" && tableInset == 0
+                                        && format.Width.Value <= namedIndentBodyWidth)
                                     && columns.All(column => column.Format is { Width: > 0, RelativeColumn: null })
                                     && widths.Sum(width => (long)width.GetValueOrDefault()) == format.Width);
                         if (availableWidth > 0)
