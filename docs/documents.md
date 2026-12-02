@@ -645,31 +645,28 @@ object settings and display behavior outside this profile.
 
 #### Page starts and grids
 
-Pages retain dimensions, margins, orientation, vertical alignment and supported
-page number formats. An explicit default layout sets defaults. The first-block
-master selects initial layout and stories, falling back to Writer's last
-`Standard` master. Nonempty `style:display-name` overrides `style:name`.
-Paragraph and table masters start pages even on repeats. Cell assignments are
-inactive. Restarts require page starts. Inherited `auto` clears breaks and
-restarts. Ordinary page breaks keep the section. Geometry changes, master
-assignments, numbering resets and table boundaries keep section controls. Later
-master-bound restarts use odd/even sections, parity pages, shared stories and authored margins.
+Pages keep dimensions, margins, orientation, vertical alignment and supported number formats.
+The explicit default layout supplies defaults. Initial layout and stories use the first-block
+master or Writer's last `Standard`. Nonempty `style:display-name` overrides `style:name`.
+Paragraph and table masters start pages, including repeats. Cell assignments are inactive.
+Restarts need page starts. Inherited `auto` clears breaks and restarts. Ordinary page breaks
+keep the section. Geometry changes, master assignments, numbering resets and table boundaries
+retain section controls. Later master-bound restarts use odd/even sections, parity pages,
+shared stories and authored margins.
 
-Word-compatible horizontal grids with explicit base height and zero ruby height
-stay editable. Snap flags inherit and reset. Disabling a grid clears inheritance
-and omits validated cached options. Centering, ruby baselines, visible or printed
-rules, and snapped body paragraphs with exact, non-100% proportional or
-above-pitch minimum spacing require loss permission. Margins, spacing and
-representable pitch survive. `MsWordCompGridMetrics=false` also affects CJK
-metrics outside grids.
+Editable horizontal grids need Word-compatible metrics, explicit base height and zero ruby
+height. Snap flags inherit and reset. Disabling the grid clears inheritance and omits validated
+cached options. Loss permission covers centering, ruby baselines, visible or printed rules and
+snapped body paragraphs with exact, non-100% proportional or above-pitch minimum spacing.
+Margins, spacing and representable pitch survive. `MsWordCompGridMetrics=false` also affects
+non-grid CJK metrics.
 
-`TreatSingleColumnBreakAsPageBreak=true` keeps a native column break before a
-qualified later body paragraph. It starts a page in one column and the next
-column after widening. Leading single-column breaks, single-column break-after
-at a body boundary and column breaks before tables require loss permission.
-With `false` or omission, single-column breaks stay dormant. Loss permission is
-required for `false`, or for omission at an affected body boundary. The fallback
-keeps current flow. Supported multicolumn breaks stay native.
+`TreatSingleColumnBreakAsPageBreak=true` preserves qualified later column breaks before body
+paragraphs. They start pages in one column and advance columns after widening. Loss permission
+covers leading single-column breaks, single-column break-after at body boundaries and breaks
+before tables. With `false` or omission, single-column breaks stay dormant and preserve flow.
+Loss permission covers explicit `false` or omission at affected body boundaries. Supported
+multicolumn breaks stay native.
 
 `text:page-sequence` retains blank pages, masters, ordered page-anchored
 drawings and named-frame links. Flowing body blocks are incompatible.
@@ -677,66 +674,54 @@ Unsupported drawings and anchors require loss permission.
 
 #### Margins, gutters and borders
 
-Mirroring swaps side margins and gutters on even pages. Mixed policies keep
-the first with a warning. Mirrored top gutters fold into the top margin with a
-warning, preserving insets. Native margins subtract ODF's included gutter to
-preserve body area and columns. `style:margin-gutter` and `loext:margin-gutter`
-inherit through page defaults and reset at zero. Writing direction sets the side
-unless `GutterAtTop` applies. Nonnegative gutters must fit their binding margin.
-Geometry fits the 22-inch/twip limits. Negative margins warn and become zero.
-Unsupported page flow requires loss permission.
+Mirroring swaps side margins and gutters on even pages. Mixed policies warn and keep the first.
+Mirrored top gutters warn and fold into the top margin, preserving insets. Native margins subtract
+ODF's included gutter to preserve body area and columns. `style:margin-gutter` and
+`loext:margin-gutter` inherit through page defaults and reset at zero. Writing direction sets the
+side unless `GutterAtTop` applies. Nonnegative gutters must fit their binding margin. Geometry fits
+the 22-inch/twip limits. Negative margins warn and become zero. Unsupported flow needs loss permission.
 
-Border widths and padding contribute fully to body insets. Solid, dashed, dotted
-and supported double borders stay editable. Word uses one offset origin, with
-padding for text-relative distances or margins for page-relative distances.
-Incompatible offsets or unequal mirrored horizontal insets require loss permission. Body
-insets stay exact and border distances can change. Equal black lower-right
-shadows stay editable when offsets match each stroke within half a twip. Other
-shadows require loss permission. A single unblurred physical shadow keeps its
-insets when omitted.
+Body insets include full border widths and padding. Solid, dashed, dotted and supported double
+borders stay editable. Word uses one offset origin, with padding for text-relative distances or
+margins for page-relative distances. Incompatible offsets or unequal mirrored horizontal insets
+require loss permission. Body insets stay exact and border distances can change. Equal black
+lower-right shadows stay editable when offsets match each stroke within half a twip. Other
+shadows require loss permission. Omitting a single unblurred physical shadow keeps its insets.
 
 #### Columns, sections and protection
 
-Named sections keep bookmarks and region links. Equal columns/gaps and positive
-weighted columns with adjacent indents become sequential native sections.
-Nested unstyled sections use one column and restore enclosing columns. Native
-sections flatten source nesting using the saved layout. Continuous and page
-boundaries attach to paragraphs or a one-twip carrier after a table. Final
-columns can restore directly. Native sections allow 32,767 columns and Word's
-editor supports 45.
-Unequal columns store an explicit count and fixed widths. Later margin or
-gutter edits can resize weighted columns differently.
+Named sections keep bookmarks and region links. Equal columns/gaps and positive weighted columns
+with adjacent indents become sequential native sections. Unstyled nested sections use one column
+and restore enclosing columns. Native sections flatten nesting with the saved layout. Continuous
+and page boundaries attach to paragraphs or a one-twip carrier after a table. Final columns can
+restore directly. Native sections allow 32,767 columns and Word's editor supports 45. Unequal
+columns store an explicit count and fixed widths. Later margin or gutter edits can resize weighted
+columns differently.
 [Word's explicit count requirement](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ef7027d4-e05d-473b-8777-dcc2aee91935).
 
-Active separators require loss permission. Word centers solid black rules
-between occupied columns. Width, pattern, position and extent can differ,
-especially with asymmetric indents or page layouts. Disabled and zero-size
-separators stay off. Column breaks take priority over separator-only changes.
+Active separators require loss permission. Word centers solid black rules between occupied
+columns. Width, pattern, position and extent can differ, especially with asymmetric indents or
+layouts. Disabled and zero-size separators stay off. Column breaks override separator-only changes.
 
-Password-free protection keeps locked and editable body regions across text,
-lists, tables and supported column boundaries. Declared or default policies
-apply to each region, including nested exceptions, adjacent locks and terminal
-locks. Word can split a nested range into independently unlocked fragments.
-Password keys, empty ranges and cell, secondary-story or history protection
-require loss permission.
+Password-free protection keeps locked and editable body regions across text, lists, tables and
+supported column boundaries. Regional policies include defaults, nested exceptions and adjacent
+or terminal locks. Word can split nested ranges into independently unlocked fragments. Password
+keys, empty ranges and cell, secondary-story or history protection require loss permission.
 
-Different automatic masters, side-only pages, outer indents, unbalanced
-columns, conditional, hidden or linked sections, cell column/page changes and
-incompatible boundaries require loss permission. Cached section text survives
-without fetching links. Invalid, cyclic or missing references and
-unrepresentable geometry fail.
+Different automatic masters, side-only pages, outer indents, unbalanced columns, conditional,
+hidden or linked sections, cell column/page changes and incompatible boundaries require loss
+permission. Cached section text survives without fetching links. Invalid, cyclic or missing
+references and unrepresentable geometry fail.
 
 #### Page backgrounds
 
-One opaque full-page background becomes editable page color. Automatic
-drawing-page fills linked by a master override local fills, warning on color
-conflicts. `transparent`, drawing `none`, zero opacity and empty background
-images without local fills clear the page. LibreOffice documents and those
-declaring `PrintPageBackground` can use default paragraph shading as fallback
-paint. Translucent fills become opaque in lossy mode. Mixed colors, border-clipped
-fills, unqualified linked styles and nonempty background images require loss
-permission. `PrintPageBackground` is inactive without paint. With paint it
-requires loss permission and Word uses its application preference.
+One opaque full-page background becomes editable page color. Master-linked automatic drawing-page
+fills override local fills and warn on color conflicts. `transparent`, drawing `none`, zero
+opacity and empty background images without local fills clear the page. LibreOffice documents and
+those declaring `PrintPageBackground` can use default paragraph shading as fallback paint.
+Translucent fills become opaque in lossy mode. Mixed colors, border-clipped fills, unqualified
+linked styles and nonempty background images require loss permission. `PrintPageBackground` is
+inactive without paint. With paint, it requires loss permission and Word uses its own preference.
 
 ### Headers and footers
 
