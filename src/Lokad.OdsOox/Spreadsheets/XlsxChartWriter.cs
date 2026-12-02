@@ -111,9 +111,14 @@ internal static class XlsxChartWriter
             {
                 await Start("spPr").ConfigureAwait(false);
                 await FillAsync(chart.LegendFill, null).ConfigureAwait(false);
-                await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false);
-                await NoFillAsync().ConfigureAwait(false);
-                await End().ConfigureAwait(false);
+                if (chart.LegendStroke != default)
+                { await StrokeAsync(chart.LegendStroke, "000000").ConfigureAwait(false); }
+                else
+                {
+                    await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false);
+                    await NoFillAsync().ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
                 await End().ConfigureAwait(false);
             }
             await End().ConfigureAwait(false);

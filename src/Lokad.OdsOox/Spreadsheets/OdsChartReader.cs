@@ -101,6 +101,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
     public bool WhiteChartSpaceWithoutOutline { get; init; }
     public ChartFill PlotWallFill { get; init; }
     public ChartFill LegendFill { get; init; }
+    public ChartStroke LegendStroke { get; init; }
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
@@ -114,6 +115,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
+    private const long MaximumStrokeWidth = 20116800;
     [Flags]
     private enum StyleUse
     {
@@ -185,7 +187,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public bool? LinkNumberFormat { get; init; }
         public bool IsOutlineOnly { get; set; }
         public bool IsSolidWallFillOnly { get; set; }
-        public bool IsSolidLegendFillWithoutOutline { get; set; }
+        public bool IsLegendPaintOnly { get; set; }
         public bool HasThreeDimensionalProperty { get; init; }
     }
     private long retainedBytes;
@@ -439,9 +441,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 var noOutline = paint.Stroke == new StrokeStyle("none", null, null, null);
                 var opaqueSolidFill = paint.Fill is { Kind: "solid", Color: not null, Opacity: null };
+                var solidOutline = paint.Stroke is { Kind: "solid", Color: not null, Width: not null, Opacity: null };
                 definition.IsOutlineOnly = noOutline && paint.Fill == default;
                 definition.IsSolidWallFillOnly = paint.Stroke == default && opaqueSolidFill;
-                definition.IsSolidLegendFillWithoutOutline = noOutline && opaqueSolidFill;
+                definition.IsLegendPaintOnly = noOutline && opaqueSolidFill
+                    || solidOutline && paint.Fill == new FillStyle("none", null, null);
             }
             if (!styles.TryAdd(name, definition))
             { context.Invalid("An automatic chart style name is duplicated."); }
@@ -774,6 +778,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartTitle? title = null;
         string? legend = null;
         ChartFill legendFill = default;
+        ChartStroke legendStroke = default;
         (ChartStyle Style, string Diagnostic)? legendPaint = null;
         var plot = false;
         var titleSeen = false;
@@ -886,7 +891,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var location = reader.GetAttribute("legend-position", Chart);
                 var name = reader.GetAttribute("style-name", Chart);
                 if (line && worksheetLinked && location is "bottom" or "end" && name is not null && styles is not null
-                    && styles.TryGetValue(name, out var candidate) && candidate.IsSolidLegendFillWithoutOutline
+                    && styles.TryGetValue(name, out var candidate) && candidate.IsLegendPaintOnly
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position"), (Chart, "style-name")) is null
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position")) is { } diagnostic)
                 {
@@ -1020,7 +1025,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             ManualLayout = manualLayout, Smooth = smooth, LineSeriesStart = lineSeriesStart, SecondaryAxis = alternate, LocalData = localData,
             WhiteChartSpaceWithoutOutline = chartSpace is not null,
-            PlotWallFill = wallFill, LegendFill = legendFill
+            PlotWallFill = wallFill, LegendFill = legendFill, LegendStroke = legendStroke
         };
 
         ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary)
@@ -1054,7 +1059,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (legendPaint is not { } paint) { return; }
             legendPaint = null;
             if (!plainPlot) { context.Unsupported(paint.Diagnostic); return; }
-            legendFill = paint.Style.NativeFill ??= ReadFill(paint.Style.Graphic.Fill);
+            var graphic = paint.Style.Graphic;
+            if (graphic.Stroke.Kind == "solid")
+            {
+                if (!OdfLexical.TryRgbColor(graphic.Stroke.Color, out var color)
+                    || !OdfDrawingLength.TryReadValue(graphic.Stroke.Width, context, out var length, "The chart legend stroke width")
+                    || length is < 0.5m or > MaximumStrokeWidth)
+                {
+                    context.Unsupported(paint.Diagnostic);
+                    return;
+                }
+                legendStroke = paint.Style.NativeStroke ??= new ChartStroke(color, OdfDrawingLength.Round(length, false, context), null, true);
+            }
+            legendFill = paint.Style.NativeFill ??= ReadFill(graphic.Fill);
             paint.Style.UsedBy |= StyleUse.Legend;
         }
 
@@ -1200,7 +1217,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else
                 {
                     if (length < 0) { context.Invalid("A chart stroke width must be nonnegative."); }
-                    if (length > 20116800)
+                    if (length > MaximumStrokeWidth)
                     { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The chart stroke exceeds the native width bound."); }
                     width = OdfDrawingLength.Round(length, false, context);
                 }

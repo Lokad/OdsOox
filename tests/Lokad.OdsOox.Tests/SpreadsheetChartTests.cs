@@ -383,6 +383,70 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
     }
 
     [Theory]
+    [InlineData("bottom", "b")]
+    [InlineData("end", "r")]
+    public async Task DockedLegendKeepsItsOwnSolidOutlineWithoutFill(string sourceSide, string nativeSide)
+    {
+        using var source = await WithLegendOutlineAsync((legend, _) => legend.SetAttributeValue(OdfChart + "legend-position", sourceSide));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var legend = Assert.Single(chart.Descendants(C + "legend"));
+        Assert.Equal(nativeSide, (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+        var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+        Assert.NotNull(paint.Element(A + "noFill"));
+        var outline = Assert.IsType<XElement>(paint.Element(A + "ln"));
+        Assert.Equal("6C21AA", (string?)outline.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("19080", (string?)outline.Attribute("w"));
+        Assert.Equal("solid", (string?)outline.Element(A + "prstDash")?.Attribute("val"));
+        Assert.Null(chart.Root?.Element(C + "spPr"));
+        Assert.Contains(chart.Descendants(C + "f"), formula => formula.Value == "'Trend data'!$B$1");
+    }
+
+    [Theory]
+    [InlineData("0pt", null)]
+    [InlineData("10%", null)]
+    [InlineData("0.053cm", "#d9d9d9")]
+    public async Task UnqualifiedLegendOutlinesKeepOriginalDiagnosticsAndDoNotPaint(string width, string? dormantFill)
+    {
+        using var source = await WithLegendOutlineAsync((_, paint) =>
+        {
+            paint.SetAttributeValue(Svg + "stroke-width", width);
+            paint.SetAttributeValue(Draw + "fill-color", dormantFill);
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var strict = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(LabeledLinePart, strict.Part);
+        Assert.Contains("style-name", strict.Message);
+        diagnostics.Diagnostics.Clear();
+        output.SetLength(0);
+        source.Position = 0;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(new[] { strict.Message, "Unbound automatic chart styles are omitted." }, diagnostics.Diagnostics.Select(row => row.Message));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Null(Assert.Single(chart.Descendants(C + "legend")).Element(C + "spPr"));
+    }
+
+    private static Task<MemoryStream> WithLegendOutlineAsync(Action<XElement, XElement> change) =>
+        WithLegendFillAsync((_, legend, paint) =>
+        {
+            paint.SetAttributeValue(Draw + "fill", "none");
+            paint.SetAttributeValue(Draw + "fill-color", null);
+            paint.SetAttributeValue(Draw + "stroke", "solid");
+            paint.SetAttributeValue(Svg + "stroke-color", "#6c21aa");
+            paint.SetAttributeValue(Svg + "stroke-width", "0.053cm");
+            change(legend, paint);
+        });
+
+    [Theory]
     [InlineData("opacity")]
     [InlineData("placed")]
     [InlineData("stacked")]
