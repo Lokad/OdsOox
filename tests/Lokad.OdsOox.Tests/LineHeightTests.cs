@@ -28,7 +28,7 @@ public sealed class LineHeightTests
     public async Task SourceModesAndUnitsMapWithoutConflatingRules(string value, string rule, string units)
     {
         using var input = Package("fo:line-height=\"" + value + "\""); var output = await TextDocumentConversionTests.ConvertBytes(input);
-        await Inspect(output, _ => { }); AssertNamedLineSpacing(output, rule, units);
+        await Inspect(output, _ => { }); AssertNamedLineSpacing(output, rule, units, value != "normal");
     }
 
     [Theory]
@@ -50,7 +50,7 @@ public sealed class LineHeightTests
         var output = await TextDocumentConversionTests.ConvertBytes(input);
         await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output)); var document = Read(zip, "word/document.xml");
         Assert.Equal("1", (string?)Assert.Single(document.Descendants(W + "widowControl")).Attribute(W + "val"));
-        AssertNamedLineSpacing(output, "auto", "276");
+        AssertNamedLineSpacing(output, "auto", "276", true);
     }
 
     [Theory]
@@ -62,7 +62,7 @@ public sealed class LineHeightTests
         var first = "fo:line-height=\"" + height + "\""; const string rest = "style:line-height-at-least=\"30pt\" style:line-spacing=\"6pt\"";
         using var a = Package(first + " " + rest); using var b = Package(rest + " " + first); var output = await TextDocumentConversionTests.ConvertBytes(a);
         Assert.Equal(output, await TextDocumentConversionTests.ConvertBytes(b)); await Inspect(output, _ => { });
-        AssertNamedLineSpacing(output, rule, units);
+        AssertNamedLineSpacing(output, rule, units, height != "normal");
     }
 
     [Theory]
@@ -216,13 +216,25 @@ public sealed class LineHeightTests
 
     [Fact]
     public Task AuthoredEqualOverrideAndNormalResetKeepTheirLineSpacingAndMargins() =>
-        AssertInheritedSpacingAsync("24pt", "exact", "480");
+        AssertInheritedSpacingAsync("fo:line-height=\"24pt\"", "exact", "480", true);
 
     [Fact]
     public Task NamedProportionalSpacingStaysEditableWithAnOrdinaryMarginChild() =>
-        AssertInheritedSpacingAsync("150%", "auto", "360");
+        AssertInheritedSpacingAsync("fo:line-height=\"150%\"", "auto", "360", true);
 
-    private static async Task AssertInheritedSpacingAsync(string sourceHeight, string rule, string value)
+    [Theory]
+    [InlineData("fo:line-height=\"50%\"", "120", true)]
+    [InlineData("fo:line-height=\"80%\"", "192", true)]
+    [InlineData("fo:line-height=\"100%\"", "240", true)]
+    [InlineData("fo:line-height=\"49.8%\"", "120", false)]
+    [InlineData("fo:line-height=\"49.99999999999999999999999999999999%\"", "120", false)]
+    [InlineData("fo:line-height=\"100.00000000000000000000000000000001%\"", "240", false)]
+    [InlineData("fo:line-height=\"normal\"", "240", false)]
+    [InlineData("style:line-spacing=\"0pt\"", "240", false)]
+    public Task HalfToSingleInheritanceDependsOnTheAuthoredHeight(string declaration, string value, bool inherited) =>
+        AssertInheritedSpacingAsync(declaration, "auto", value, inherited);
+
+    private static async Task AssertInheritedSpacingAsync(string declaration, string rule, string value, bool inherited)
     {
         const string content = """
             <text:p text:style-name="Fixed">inherits<text:line-break/>next line</text:p>
@@ -235,7 +247,7 @@ public sealed class LineHeightTests
             """;
         var automaticStyles = $"""
             <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Fixed">
-              <style:paragraph-properties fo:line-height="{sourceHeight}" fo:margin-top="6pt"/>
+              <style:paragraph-properties {declaration} fo:margin-top="6pt"/>
             </style:style>
             <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Fixed">
               <style:paragraph-properties fo:line-height="normal"/>
@@ -247,7 +259,7 @@ public sealed class LineHeightTests
         var styles = $"""
             <office:styles>
               <style:style style:name="Fixed" style:family="paragraph">
-                <style:paragraph-properties fo:line-height="{sourceHeight}" fo:margin-top="6pt"/>
+                <style:paragraph-properties {declaration} fo:margin-top="6pt"/>
               </style:style>
             </office:styles>
             """;
@@ -257,9 +269,10 @@ public sealed class LineHeightTests
         using var zip = new ZipArchive(new MemoryStream(output));
         var properties = Read(zip, "word/document.xml").Descendants(W + "pPr").ToArray();
         Assert.Equal(5, properties.Length);
-        Assert.Empty(properties[0].Elements(W + "spacing"));
+
         var targetStyles = Read(zip, "word/styles.xml");
         var named = FindStyle(targetStyles, "Fixed");
+        Assert.Equal((string?)named.Attribute(W + "styleId"), (string?)properties[0].Element(W + "pStyle")?.Attribute(W + "val"));
         var namedSpacing = Assert.Single(named.Descendants(W + "spacing"));
         Assert.Equal("120", (string?)namedSpacing.Attribute(W + "before"));
         Assert.Equal(value, (string?)namedSpacing.Attribute(W + "line"));
@@ -276,10 +289,15 @@ public sealed class LineHeightTests
         Assert.Equal((string?)named.Attribute(W + "styleId"), (string?)marginOnly.Element(W + "basedOn")?.Attribute(W + "val"));
         var margin = Assert.Single(marginOnly.Descendants(W + "spacing"));
         Assert.Equal("160", (string?)margin.Attribute(W + "before"));
-        Assert.Null(margin.Attribute(W + "line"));
-        Assert.Null(margin.Attribute(W + "lineRule"));
+        Assert.Equal(inherited ? null : value, (string?)margin.Attribute(W + "line"));
+        Assert.Equal(inherited ? null : rule, (string?)margin.Attribute(W + "lineRule"));
         Assert.Equal((string?)marginOnly.Attribute(W + "styleId"), (string?)properties[3].Element(W + "pStyle")?.Attribute(W + "val"));
-        Assert.Empty(properties[3].Elements(W + "spacing"));
+        foreach (var paragraph in new[] { properties[0], properties[3] })
+        {
+            var spacing = paragraph.Element(W + "spacing");
+            Assert.Equal(inherited ? null : value, (string?)spacing?.Attribute(W + "line"));
+            Assert.Equal(inherited ? null : rule, (string?)spacing?.Attribute(W + "lineRule"));
+        }
         var cell = Assert.Single(properties[4].Elements(W + "spacing"));
         Assert.Equal(value, (string?)cell.Attribute(W + "line"));
         Assert.Equal(rule, (string?)cell.Attribute(W + "lineRule"));
@@ -348,12 +366,12 @@ public sealed class LineHeightTests
     public async Task AdmissionAndCancellationAcrossLineHeightResolutionRefundTheRoot()
     { var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
-    private static void AssertNamedLineSpacing(byte[] output, string rule, string units)
+    private static void AssertNamedLineSpacing(byte[] output, string rule, string units, bool inherited)
     {
         using var zip = new ZipArchive(new MemoryStream(output));
         var properties = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "pPr"));
         var spacing = properties.Element(W + "spacing");
-        if (rule == "exact" || (rule == "auto" && int.Parse(units, System.Globalization.CultureInfo.InvariantCulture) > 240))
+        if (inherited)
         {
             Assert.Null(spacing);
             var id = (string?)Assert.Single(properties.Elements(W + "pStyle")).Attribute(W + "val");

@@ -786,8 +786,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
         // Duplicating the named style's line height can block a later style edit.
-        var inheritsNamedLine = format.Paragraph.LineSpacing is { CanOmitDuplicate: true } namedLine
-            && (definition is { Key.Scope: TextStyleScope.Named } && definition.Patch.Paragraph.LineSpacing == namedLine
+        var inheritsNamedLine = format.Paragraph.LineSpacing is { } namedLine
+            && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
                 || definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine)
             && !contextual && inherited == WordStyleFormat.Empty
             && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")

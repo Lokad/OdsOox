@@ -148,10 +148,6 @@ internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule R
 {
     // Writer rounds a proportional source line height to a whole percent for trailing spacing.
     public int RoundedPercent { get; init; }
-
-    // Above single spacing, only an authored percentage can use the auto rule.
-    public bool CanOmitDuplicate => Rule == WordLineSpacingRule.Exact
-        || this is { Rule: WordLineSpacingRule.Auto, Value: > 240 };
 }
 internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
 internal readonly record struct WordTabStop(int Position, string Alignment, string Leader, string? Delimiter);
@@ -271,7 +267,9 @@ internal readonly record struct TextFontAliases(string? Latin, string? Asian, st
     public bool Any => Latin is not null || Asian is not null || Complex is not null;
     public long Characters => (long)(Latin?.Length ?? 0) + (Asian?.Length ?? 0) + (Complex?.Length ?? 0);
 }
-internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string? next, string displayName, WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part, bool authorsOnlyTopMargin)
+internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string? next, string displayName,
+    WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part,
+    bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight)
 {
     public TextStyleKey Key { get; } = key;
     public string? Parent { get; } = parent;
@@ -283,6 +281,9 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public string Id { get; } = id;
     public string Part { get; } = part;
     public bool AuthorsOnlyTopMargin { get; } = authorsOnlyTopMargin;
+    public bool AuthorsInheritableLineHeight { get; } = key.Scope == TextStyleScope.Named
+        && (authorsHalfToSingleLineHeight
+            || patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } or { Rule: WordLineSpacingRule.Auto, Value: > 240 });
     public bool InheritsNamedLine { get; set; }
     public bool UsesDirectMargins { get; set; }
     public WordStyleFormat? Resolved { get; set; }
@@ -470,7 +471,7 @@ internal sealed class TextStyles : IDisposable
     }
 
     public void Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault,
-        bool authorsOnlyTopMargin)
+        bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight)
     {
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         hasNamedParagraphDisplayAliases |= !isDefault && key.Paragraph && key.Scope == TextStyleScope.Named
@@ -480,7 +481,7 @@ internal sealed class TextStyles : IDisposable
         AutomaticHyphenation |= patch.Paragraph.Hyphenation.Enabled == true;
         if (key.Paragraph && (isDefault || key.Scope == TextStyleScope.Named)) { ObserveJustification(patch.Paragraph); }
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
-            "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part, authorsOnlyTopMargin);
+            "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part, authorsOnlyTopMargin, authorsHalfToSingleLineHeight);
         if (isDefault)
         {
             if (!defaults.TryAdd(key.Family, value)) { context.Invalid("A default text style is duplicated."); }
@@ -519,7 +520,7 @@ internal sealed class TextStyles : IDisposable
             }
             value.UsesDirectMargins = RequiresDirectMargins(value);
             if (value.AuthorsOnlyTopMargin && !value.UsesDirectMargins
-                && FindNamed(true, value.Parent)?.Patch.Paragraph.LineSpacing is { CanOmitDuplicate: true } namedLine)
+                && FindNamed(true, value.Parent) is { AuthorsInheritableLineHeight: true, Patch.Paragraph.LineSpacing: { } namedLine })
             {
                 var format = ParagraphFormat(value);
                 value.InheritsNamedLine = format.Paragraph.LineSpacing == namedLine

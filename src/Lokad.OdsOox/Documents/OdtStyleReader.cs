@@ -157,6 +157,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var seenText = false;
         var seenParagraph = false;
         var onlyTopMargin = false;
+        var halfToSingleLineHeight = false;
         if (!xml.Reader.IsEmptyElement)
         {
             while (await xml.ReadAsync().ConfigureAwait(false))
@@ -174,7 +175,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenParagraph) { context.Invalid("Paragraph properties are duplicated."); }
                     seenParagraph = true;
-                    (paragraph, onlyTopMargin) = await ReadParagraphAsync(xml,
+                    (paragraph, onlyTopMargin, halfToSingleLineHeight) = await ReadParagraphAsync(xml,
                         isDefault ? ParagraphPropertyScope.DefaultParagraph : ParagraphPropertyScope.ParagraphStyle).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -189,7 +190,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         paragraph = paragraph with { Hyphenation = paragraph.Hyphenation.Overlay(textHyphenation) };
         styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master },
-            aliases, document, isDefault, canInheritNamedLine && onlyTopMargin && !seenText);
+            aliases, document, isDefault, canInheritNamedLine && onlyTopMargin && !seenText, halfToSingleLineHeight);
     }
 
     private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
@@ -232,7 +233,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a ruby style."); }
             }
         }
-        styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault, false);
+        styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault, false, false);
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(
@@ -481,10 +482,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return new(rgb);
     }
 
-    public async Task<(WordParagraphFormat Format, bool OnlyTopMargin)> ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
+    public async Task<(WordParagraphFormat Format, bool OnlyTopMargin, bool HalfToSingleLineHeight)> ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
     {
-        var format = ReadParagraph(xml, scope, out var onlyTopMargin);
-        if (xml.Reader.IsEmptyElement) { return (format, onlyTopMargin); }
+        var format = ReadParagraph(xml, scope, out var onlyTopMargin, out var halfToSingleLineHeight);
+        if (xml.Reader.IsEmptyElement) { return (format, onlyTopMargin, halfToSingleLineHeight); }
         var depth = xml.Reader.Depth; var seen = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -499,13 +500,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             { xml.Unsupported("This paragraph property child has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in paragraph properties."); }
         }
-        return (format, onlyTopMargin);
+        return (format, onlyTopMargin, halfToSingleLineHeight);
     }
 
-    private WordParagraphFormat ReadParagraph(XmlPart xml, ParagraphPropertyScope scope, out bool onlyTopMargin)
+    private WordParagraphFormat ReadParagraph(XmlPart xml, ParagraphPropertyScope scope, out bool onlyTopMargin,
+        out bool halfToSingleLineHeight)
     {
         tabs.ReadDefaults(xml, scope, this);
-        var format = new WordParagraphFormat { LineSpacing = ReadLineSpacing(xml.Reader) };
+        var format = new WordParagraphFormat { LineSpacing = ReadLineSpacing(xml.Reader, out halfToSingleLineHeight) };
         var acceptBorders = scope is ParagraphPropertyScope.ParagraphStyle or ParagraphPropertyScope.DefaultParagraph;
         WordParagraphBorderSide all = default, top = default, left = default, bottom = default, right = default;
         bool? join = null;
@@ -739,8 +741,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return count;
     }
 
-    private WordLineSpacing? ReadLineSpacing(XmlReader reader)
+    private WordLineSpacing? ReadLineSpacing(XmlReader reader, out bool halfToSingleLineHeight)
     {
+        halfToSingleLineHeight = false;
         // These declarations describe one inherited property. Local fo:line-height
         // takes precedence over either secondary declaration, independent of order.
         var height = reader.GetAttribute("line-height", Fo);
@@ -759,6 +762,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (!decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
                     || percent <= 0 || percent > int.MaxValue / 2.4m)
                 { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The line-height percentage is outside positive native line units."); }
+                // Single spacing also represents normal and exact-zero resets in DOCX.
+                halfToSingleLineHeight = IsHalfToSingleLineHeight(number, percent);
                 return Positive(decimal.Round(percent * 2.4m, 0, MidpointRounding.AwayFromZero), WordLineSpacingRule.Auto) with
                 { RoundedPercent = percent < 100.5m ? 0 : (int)decimal.Round(percent, 0, MidpointRounding.AwayFromZero) };
             }
@@ -778,6 +783,20 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             context.Unsupported("Extra inter-line spacing has no native font-independent mapping; inherited line height is retained.");
         }
         return null;
+
+        static bool IsHalfToSingleLineHeight(ReadOnlySpan<char> number, decimal percent)
+        {
+            // Decimal parsing can round a long fraction across either boundary.
+            var significant = number.TrimStart('0');
+            return percent switch
+            {
+                < 50m or > 100m => false,
+                50m => significant.StartsWith("50", StringComparison.Ordinal),
+                100m => !significant.StartsWith("100.", StringComparison.Ordinal)
+                    || significant[4..].IndexOfAnyInRange('1', '9') < 0,
+                _ => true
+            };
+        }
 
         WordLineSpacing? Physical(ReadOnlySpan<char> value, WordLineSpacingRule rule)
         {
