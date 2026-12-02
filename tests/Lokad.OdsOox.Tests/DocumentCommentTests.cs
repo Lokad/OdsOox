@@ -362,6 +362,60 @@ public sealed class DocumentCommentTests
     }
 
     [Theory]
+    [InlineData("direct")]
+    [InlineData("nested-span")]
+    [InlineData("nested-helper")]
+    [InlineData("tab-in-span")]
+    [InlineData("referenced")]
+    public async Task AWriterCrossingHelperBetweenStyledTextLeavesKeepsTheRestoredFormatting(string variant)
+    {
+        const string name = "__Annotation__17_9531";
+        const string helper = name + "____ Copy 1";
+        const string bookmark = "<text:bookmark text:name='" + helper + "'/>";
+        const string selected = "Historical words";
+        var token = variant == "nested-helper" ? "" : bookmark;
+        var left = "<text:span text:style-name='LeftStyle'>Removed" + (variant == "nested-helper" ? bookmark : "") + "</text:span>";
+        var right = "<text:span text:style-name='RightStyle'>"
+            + (variant == "nested-span" ? "<text:span text:style-name='RightStyle'>" + selected + "</text:span>" : selected)
+            + (variant == "tab-in-span" ? "<text:tab/>" : "") + "</text:span>";
+        var history = DocumentDeletionTests.Deletion("<text:p>" + left + " " + token + right + "</text:p>");
+        var annotation = Annotation(name, "<dc:creator>Reviewer</dc:creator>", "<text:p>crossing body</text:p>");
+        var body = "<text:tracked-changes>" + history + "</text:tracked-changes><text:p>Current | "
+            + "<text:change text:change-id='d'/>" + annotation + "<text:s/>| Survivor<office:annotation-end office:name='" + name + "'/>.</text:p>";
+        if (variant == "referenced")
+        { body += "<text:p><text:bookmark-ref text:ref-name='" + helper + "' text:reference-format='text'>cached</text:bookmark-ref></text:p>"; }
+        const string styled = "<style:style style:name='LeftStyle' style:family='text'><style:text-properties fo:color='#1254a1' fo:font-size='12pt'/></style:style>"
+            + "<style:style style:name='RightStyle' style:family='text'><style:text-properties fo:color='#a21936' fo:font-size='14pt' fo:font-weight='bold'/></style:style>";
+        using var input = TextDocumentConversionTests.Package(body, styled, "");
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var supported = variant == "direct";
+        await DocumentOutputAssertions.Inspect(await Convert(input, supported ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var start = Assert.Single(document.Descendants(W + "commentRangeStart"));
+            Assert.Equal(supported, start.Ancestors(W + "del").Any());
+            if (!supported) { return; }
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            Assert.Empty(deletion.Descendants(W + "bookmarkStart"));
+            CheckRun("Removed", "1254A1", "24", false);
+            CheckRun(selected, "A21936", "28", true);
+
+            void CheckRun(string text, string color, string size, bool bold)
+            {
+                var value = Assert.Single(deletion.Descendants(W + "delText"), n => n.Value == text);
+                var properties = value.Parent?.Element(W + "rPr");
+                Assert.Equal(color, (string?)properties?.Element(W + "color")?.Attribute(W + "val"));
+                Assert.Equal(size, (string?)properties?.Element(W + "sz")?.Attribute(W + "val"));
+                var weight = properties?.Element(W + "b");
+                Assert.Equal(bold, weight is not null && (string?)weight.Attribute(W + "val") is not ("0" or "false"));
+            }
+        });
+        if (supported) { Assert.Empty(sink.Diagnostics); }
+    }
+
+    [Theory]
     [InlineData("matched")]
     [InlineData("referenced-helper")]
     [InlineData("later-point-end")]

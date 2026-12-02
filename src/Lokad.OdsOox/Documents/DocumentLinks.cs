@@ -106,6 +106,10 @@ internal sealed class DocumentLinks : IDisposable
         var deletedText = false;
         var textAfterDeletedAnnotation = false;
         var deletedRangeText = false;
+        var formattedCrossingElements = -1;
+        var formattedSpanDepth = -1;
+        var formattedSpanHasText = false;
+        string? formattedCrossingHelper = null;
         LiveCrossing? liveCrossing = null;
         LiveCrossing? firstCrossing = null;
         var liveChangeMarks = 0;
@@ -131,6 +135,11 @@ internal sealed class DocumentLinks : IDisposable
                         || reader.NamespaceURI == OdfPackage.Text && reader.LocalName == "section") { revisions.ObserveStructure(frames[^1].Story); }
                 }
                 if (reader.Depth == depth) { break; }
+                if (reader.Depth == formattedSpanDepth)
+                {
+                    if (!formattedSpanHasText) { formattedCrossingElements = -1; }
+                    formattedSpanDepth = -1;
+                }
                 if (frames[^1].Depth == reader.Depth)
                 {
                     if (reader.Depth == depth + 2 && frames[^1].Kind == Grammar.Paragraph)
@@ -159,6 +168,11 @@ internal sealed class DocumentLinks : IDisposable
                             Admit(secondDeletedHelper is null ? 256 : 512);
                             (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(helper, secondDeletedHelper, default));
                         }
+                    }
+                    if (frames[^1].Kind == Grammar.DeletedParagraph && formattedCrossingElements == 3 && formattedCrossingHelper is { } styledHelper)
+                    {
+                        Admit(256);
+                        (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(styledHelper, null, default));
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
                     {
@@ -268,6 +282,8 @@ internal sealed class DocumentLinks : IDisposable
                         deletedText = false;
                         textAfterDeletedAnnotation = false;
                         deletedRangeText = false;
+                        formattedCrossingElements = writer ? 0 : -1;
+                        formattedCrossingHelper = null;
                     }
                 }
                 // Only the outer flow counts. A last table ends it without selecting a paragraph in a cell.
@@ -307,6 +323,26 @@ internal sealed class DocumentLinks : IDisposable
                     ordered.Add(section);
                 }
                 var bookmarkToken = IsBookmarkToken(xml);
+                // A styled crossing has one direct text-only span on each side of its helper.
+                // Keep the ordinary deleted-bookmark grammar independent of these spans.
+                if (formattedSpanDepth >= 0) { formattedCrossingElements = -1; }
+                else if (parent == Grammar.DeletedParagraph && formattedCrossingElements >= 0)
+                {
+                    if (formattedCrossingElements is 0 or 2 && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
+                        && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
+                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
+                    {
+                        formattedCrossingElements++;
+                        formattedSpanDepth = reader.Depth;
+                        formattedSpanHasText = false;
+                    }
+                    else if (formattedCrossingElements == 1 && ReadWriterHelper(xml) is { } styledHelper)
+                    {
+                        formattedCrossingHelper = styledHelper;
+                        formattedCrossingElements++;
+                    }
+                    else { formattedCrossingElements = -1; }
+                }
                 // Two crossing helpers need distinct offsets in the same plain deleted text.
                 if (parent == Grammar.DeletedParagraph && plainDeletion && writer
                     && deletedAnnotationHelper is not null && secondDeletedHelper is null && textAfterDeletedHelper
@@ -420,8 +456,14 @@ internal sealed class DocumentLinks : IDisposable
                         pageStoryFlow && kind is Grammar.Block or Grammar.Index or Grammar.List or Grammar.Item));
                 }
             }
+            else if (formattedSpanDepth >= 0)
+            {
+                if (reader.NodeType == XmlNodeType.Text) { formattedSpanHasText = true; }
+                else if (reader.NodeType == XmlNodeType.CDATA) { formattedCrossingElements = -1; }
+            }
             else if (frames[^1].Kind == Grammar.DeletedParagraph)
             {
+                if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { formattedCrossingElements = -1; }
                 if (deletedAnnotationHelper is not null && helperOwner is null
                     && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
                 { plainCommentDeletion = false; }
