@@ -30,7 +30,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<XmlSourcePosition, Source> sources = [];
     private readonly Dictionary<XmlSourcePosition, Source> ends = [];
-    private Dictionary<XmlSourcePosition, Source>? historicalAnchors;
+    private Dictionary<XmlSourcePosition, (Source First, Source? Second)>? historicalAnchors;
     private Dictionary<XmlSourcePosition, (Source First, Source? Second)>? crossingStarts;
     private readonly Dictionary<string, Source> names = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, List<DocumentComment>> occurrences = [];
@@ -75,15 +75,23 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    public void PlanHistoricalAnchor(XmlSourcePosition paragraph, XmlSourcePosition start, XmlSourcePosition? end, string? writerHelper)
+    public void PlanHistoricalAnchor(XmlSourcePosition paragraph, XmlSourcePosition start, XmlSourcePosition? end, string? writerHelper,
+        XmlSourcePosition? secondPoint)
     {
         var source = sources[start];
         if (end is { } position && (!ends.TryGetValue(position, out var paired) || !ReferenceEquals(paired, source))) { return; }
         if (writerHelper is not null && (!end.HasValue || !IsWriterAnnotationName(source.Name.AsSpan()))) { return; }
-        Admit(256 + (writerHelper?.Length ?? 0) * 8L);
+        Source? second = null;
+        if (secondPoint is { } next)
+        {
+            if (end.HasValue || writerHelper is not null || !IsWriterAnnotationName(source.Name.AsSpan())) { return; }
+            second = FindWriterPoint(next);
+            if (second is null || second.Name == source.Name) { return; }
+        }
+        Admit(256 + (writerHelper?.Length ?? 0) * 8L + (second is null ? 0 : 256));
         source.HistoricalRange = end.HasValue;
         source.WriterHelper = writerHelper;
-        (historicalAnchors ??= []).Add(paragraph, source);
+        (historicalAnchors ??= []).Add(paragraph, (source, second));
     }
 
     public static bool IsWriterHelperName(ReadOnlySpan<char> name)
@@ -120,9 +128,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             // Match historical points after discovery can rule out a later range end.
             if (pair.InteriorPoints.First is { } first)
             {
-                var point = FindPoint(first);
+                var point = FindWriterPoint(first);
                 if (point is null || pair.InteriorPoints.Second is { } next
-                    && (FindPoint(next) is not { } secondPoint || secondPoint.Name == point.Name)) { return null; }
+                    && (FindWriterPoint(next) is not { } secondPoint || secondPoint.Name == point.Name)) { return null; }
             }
             return planned.Second is null && Matches(pair.First, planned.First)
                 ? new CrossingCommentStarts(pair.First, Start(planned.First), null, 0, pair.InteriorPoints) : null;
@@ -135,9 +143,6 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         return inLiveOrder ? new(pair.First, firstId, secondHelper, secondId, default)
             : new(pair.First, secondId, secondHelper, firstId, default);
 
-        Source? FindPoint(XmlSourcePosition position)
-            => sources.TryGetValue(position, out var point) && !point.Range && IsWriterAnnotationName(point.Name.AsSpan()) ? point : null;
-
         int Start(Source source)
         {
             var id = NextId();
@@ -149,6 +154,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         static bool Matches(string helper, Source source)
             => helper.AsSpan(0, helper.Length - WriterHelperSuffix.Length).SequenceEqual(source.Name.AsSpan());
     }
+
+    private Source? FindWriterPoint(XmlSourcePosition position)
+        => sources.TryGetValue(position, out var point) && !point.Range && IsWriterAnnotationName(point.Name.AsSpan()) ? point : null;
 
     private static bool IsWriterAnnotationName(ReadOnlySpan<char> name)
     {
@@ -165,7 +173,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     {
         if (historicalAnchors is null) { return; }
         var sourceNames = names.GetAlternateLookup<ReadOnlySpan<char>>();
-        foreach (var source in historicalAnchors.Values)
+        foreach (var (source, _) in historicalAnchors.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (source.WriterHelper is not { } helper || links.HasWriterHelperUse(helper)) { continue; }
@@ -175,18 +183,20 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    private Source? HistoricalAnchor(XmlSourcePosition paragraph)
+    private (Source First, Source? Second)? HistoricalAnchor(XmlSourcePosition paragraph)
         // A start considered a point during discovery may later acquire an end outside the deletion.
         => historicalAnchors is not null && historicalAnchors.TryGetValue(paragraph, out var anchor)
-            && anchor.Range == anchor.HistoricalRange && (anchor.WriterHelper is null || anchor.IgnoreWriterHelper) ? anchor : null;
+            && anchor.First.Range == anchor.First.HistoricalRange && anchor.Second is not { Range: true }
+            && (anchor.First.WriterHelper is null || anchor.First.IgnoreWriterHelper) ? anchor : null;
 
     public bool HasHistoricalAnchor(XmlSourcePosition paragraph) => HistoricalAnchor(paragraph) is not null;
 
-    public bool IsHistoricalStart(XmlPart xml)
-        => HistoricalAnchor(xml.ParagraphPosition)?.Position == xml.AnnotationPosition;
+    public bool IsHistoricalStart(XmlSourcePosition paragraph, XmlSourcePosition annotation)
+        => HistoricalAnchor(paragraph) is { } anchor
+            && (anchor.First.Position == annotation || anchor.Second?.Position == annotation);
 
     public bool IsStaleWriterHelper(XmlPart xml)
-        => HistoricalAnchor(xml.ParagraphPosition) is { IgnoreWriterHelper: true, WriterHelper: { } helper }
+        => HistoricalAnchor(xml.ParagraphPosition) is { } anchor && anchor.First is { IgnoreWriterHelper: true, WriterHelper: { } helper }
             && xml.Reader.GetAttribute("name", OdfPackage.Text) == helper;
 
     public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart)

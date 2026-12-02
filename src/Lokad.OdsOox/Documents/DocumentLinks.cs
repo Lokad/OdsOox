@@ -98,7 +98,7 @@ internal sealed class DocumentLinks : IDisposable
         var plainMixedCrossing = false;
         XmlSourcePosition? deletedAnnotation = null;
         XmlSourcePosition? deletedAnnotationEnd = null;
-        XmlSourcePosition? secondMixedPoint = null;
+        XmlSourcePosition? secondDeletedPoint = null;
         string? deletedAnnotationHelper = null;
         string? secondDeletedHelper = null;
         var textAfterDeletedHelper = false;
@@ -153,11 +153,11 @@ internal sealed class DocumentLinks : IDisposable
                     if (frames[^1].Kind == Grammar.DeletedParagraph && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
                     {
                         if (plainCommentDeletion)
-                        { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, deletedAnnotationHelper); }
+                        { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, deletedAnnotationHelper, secondDeletedPoint); }
                         else if (plainMixedCrossing && deletedAnnotationHelper is { } crossingHelper)
                         {
                             Admit(256);
-                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(crossingHelper, null, new(annotation, secondMixedPoint)));
+                            (crossingHelperParagraphs ??= []).Add(deletedParagraph, new(crossingHelper, null, new(annotation, secondDeletedPoint)));
                         }
                     }
                     frames.RemoveAt(frames.Count - 1);
@@ -248,7 +248,7 @@ internal sealed class DocumentLinks : IDisposable
                         plainMixedCrossing = false;
                         deletedAnnotation = null;
                         deletedAnnotationEnd = null;
-                        secondMixedPoint = null;
+                        secondDeletedPoint = null;
                         deletedAnnotationHelper = null;
                         secondDeletedHelper = null;
                         textAfterDeletedHelper = false;
@@ -302,12 +302,20 @@ internal sealed class DocumentLinks : IDisposable
                     secondDeletedHelper = nextHelper;
                     textAfterDeletedHelper = false;
                 }
-                // In one text-only fragment, admit one interior point or nonempty range.
-                if (parent == Grammar.DeletedParagraph && plainCommentDeletion)
+                // A second point needs real intervening text, and it cannot complete a range.
+                if (parent == Grammar.DeletedParagraph && writer && deletedRangeText && secondDeletedPoint is null
+                    && (plainMixedCrossing || plainCommentDeletion && deletedAnnotationEnd is null && deletedAnnotationHelper is null)
+                    && xml.Is(OdfPackage.Office, "annotation"))
+                {
+                    secondDeletedPoint = xml.AnnotationPosition;
+                    textAfterDeletedAnnotation = false;
+                }
+                else if (parent == Grammar.DeletedParagraph && plainCommentDeletion)
                 {
                     if (deletedText && deletedAnnotation is null && xml.Is(OdfPackage.Office, "annotation"))
                     { deletedAnnotation = xml.AnnotationPosition; }
-                    else if (deletedRangeText && deletedAnnotationEnd is null && xml.Is(OdfPackage.Office, "annotation-end"))
+                    else if (deletedRangeText && deletedAnnotationEnd is null && secondDeletedPoint is null
+                        && xml.Is(OdfPackage.Office, "annotation-end"))
                     {
                         deletedAnnotationEnd = xml.AnnotationPosition;
                         textAfterDeletedAnnotation = false;
@@ -318,17 +326,10 @@ internal sealed class DocumentLinks : IDisposable
                     else if (!xml.Is(OdfPackage.Text, "s") || deletedAnnotationHelper is not null && deletedAnnotation is null)
                     { plainCommentDeletion = false; }
                 }
-                if (parent == Grammar.DeletedParagraph && !plainCommentDeletion)
+                else if (parent == Grammar.DeletedParagraph)
                 {
                     if (plainMixedCrossing)
-                    {
-                        if (secondMixedPoint is null && deletedRangeText && xml.Is(OdfPackage.Office, "annotation"))
-                        {
-                            secondMixedPoint = xml.AnnotationPosition;
-                            textAfterDeletedAnnotation = false;
-                        }
-                        else { plainMixedCrossing = xml.Is(OdfPackage.Text, "s"); }
-                    }
+                    { plainMixedCrossing = xml.Is(OdfPackage.Text, "s"); }
                     else if (plainDeletion && !hasDeletedGetters && deletedBookmarks == 1 && openDeletedRanges == 0
                         && deletedAnnotationHelper is not null && secondDeletedHelper is null && textAfterDeletedHelper
                         && deletedAnnotation is null && xml.Is(OdfPackage.Office, "annotation"))

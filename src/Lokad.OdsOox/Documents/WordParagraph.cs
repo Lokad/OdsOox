@@ -172,21 +172,22 @@ internal sealed partial class WordParagraph : IDisposable
         if (GroupedDeletion)
         {
             await writer.WriteEndElementAsync().ConfigureAwait(false);
-            GroupedDeletion = false;
+            GroupedDeletionParagraph = null;
             CrossingComments = null;
         }
     }
 
-    public bool GroupedDeletion { get; private set; }
+    public bool GroupedDeletion => GroupedDeletionParagraph.HasValue;
+    public XmlSourcePosition? GroupedDeletionParagraph { get; private set; }
     public CrossingCommentStarts? CrossingComments { get; private set; }
 
-    public async Task BeginGroupedDeletionAsync(CrossingCommentStarts? crossingComments)
+    public async Task BeginGroupedDeletionAsync(XmlSourcePosition paragraph, CrossingCommentStarts? crossingComments)
     {
         if (deletion is null || revisions is null || GroupedDeletion)
         { throw new InvalidOperationException("The grouped deletion requires one owned historical fragment."); }
         // Keep historical runs and their editable anchors in one native revision.
         await revisions.Next(deletion).StartAsync(writer).ConfigureAwait(false);
-        GroupedDeletion = true;
+        GroupedDeletionParagraph = paragraph;
         CrossingComments = crossingComments;
     }
 

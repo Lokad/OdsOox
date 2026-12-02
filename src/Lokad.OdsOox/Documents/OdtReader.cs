@@ -1225,8 +1225,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (xml.Is(OdfPackage.Office, "annotation"))
                 {
-                    var historicalStart = deletionBody is not null && paragraph.GroupedDeletion
-                        && (Comments.IsHistoricalStart(xml) || paragraph.CrossingComments?.InteriorPoints.Contains(xml.AnnotationPosition) == true);
+                    // Reading an earlier comment body can advance the XML cursor to a nested paragraph.
+                    var historicalStart = deletionBody is not null && paragraph.GroupedDeletionParagraph is { } deletedParagraph
+                        && (Comments.IsHistoricalStart(deletedParagraph, xml.AnnotationPosition)
+                            || paragraph.CrossingComments?.InteriorPoints.Contains(xml.AnnotationPosition) == true);
                     if ((deletionBody is not null && !historicalStart) || commentBody || stylesDocument || noteBody is not null)
                     {
                         context.Unsupported(deletionBody is not null
@@ -1457,7 +1459,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
                         var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition);
                         if (crossingComments.HasValue || comment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
-                        { await history.BeginGroupedDeletionAsync(crossingComments).ConfigureAwait(false); }
+                        { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments).ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;

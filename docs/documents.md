@@ -811,8 +811,9 @@ become points and extra ends are omitted with a warning. Comments anchored in no
 footers, text frames or other comments require loss permission and are omitted. Unsupported
 blocks, box geometry, initially open boxes and date captions also require loss permission.
 One point or nonempty range strictly inside a plain inline deletion in an ordinary
-body paragraph stays inside the native revision. Accept removes its anchor and
-comment. Reject restores the anchor with the deleted text. Boundary anchors and
+body paragraph stays inside the native revision. Two distinct Writer points
+separated by text can share the same deletion. Accept removes these anchors and
+comments. Reject restores them with the deleted text. Boundary anchors and
 comments mixed with other kinds of deleted content still require loss permission.
 Writer can save a temporary bookmark from a previous annotation name at the start
 of a complete historical range. The range is retained when the obsolete bookmark

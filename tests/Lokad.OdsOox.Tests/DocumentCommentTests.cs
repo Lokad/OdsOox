@@ -370,6 +370,64 @@ public sealed class DocumentCommentTests
         else { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("annotation in deleted content", StringComparison.Ordinal)); }
     }
 
+    [Theory]
+    [InlineData("two-points")]
+    [InlineData("later-second-point-end")]
+    [InlineData("same-point-name")]
+    [InlineData("adjacent-points")]
+    public async Task TwoPlainWriterPointsKeepTheirIndependentDeletedPositions(string variant)
+    {
+        const string firstName = "__Annotation__642_2029090819";
+        var secondName = variant == "same-point-name" ? firstName : "__Annotation__649_2029090819";
+        var outside = Annotation("outside", "", "<text:p>outside body</text:p>") + "Outside note<office:annotation-end office:name='outside'/>";
+        var first = Annotation(firstName, "<dc:creator>First Reviewer</dc:creator><dc:date>2026-12-02T10:30:00</dc:date>", "<text:p>first point</text:p>");
+        var second = Annotation(secondName, "<dc:creator>Second Reviewer</dc:creator><dc:date>2026-12-02T11:30:00</dc:date>", "<text:p>second point</text:p>");
+        var between = variant == "adjacent-points" ? "" : "Annotated words ";
+        var remainder = variant == "adjacent-points" ? "Annotated words DeletedRight" : "DeletedRight";
+        var history = DocumentDeletionTests.Deletion("<text:p>DeletedLeft " + first + between + second + remainder + "</text:p>");
+        var body = "<text:tracked-changes>" + history + "</text:tracked-changes><text:p>" + outside
+            + ". Left | <text:change text:change-id='d'/><text:s/>| Survivor"
+            + (variant == "later-second-point-end" ? "<office:annotation-end office:name='" + secondName + "'/>" : "") + ".</text:p>";
+        using var input = Source(body);
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var supported = variant == "two-points";
+        var output = await Convert(input, supported ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Equal(supported ? 3 : 1, comments.Length);
+            var outsideId = (string?)Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == "outside body").Attribute(W + "id");
+            Assert.Empty(Marker("commentReference", outsideId).Ancestors(W + "del"));
+            Assert.Equal("DeletedLeft Annotated words DeletedRight", string.Concat(document.Descendants(W + "delText").Select(e => e.Value)));
+            if (!supported) { return; }
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            CheckPoint("first point", "First Reviewer", "2026-12-02T10:30:00", "DeletedLeft ");
+            CheckPoint("second point", "Second Reviewer", "2026-12-02T11:30:00", "DeletedLeft Annotated words ");
+
+            XElement Marker(string name, string? id)
+                => Assert.Single(document.Descendants(W + name), e => (string?)e.Attribute(W + "id") == id);
+
+            void CheckPoint(string content, string author, string date, string historicalPrefix)
+            {
+                var point = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == content);
+                Assert.Equal(author, (string?)point.Attribute(W + "author"));
+                Assert.Equal(date, (string?)point.Attribute(W + "date"));
+                var id = (string?)point.Attribute(W + "id");
+                Assert.DoesNotContain(document.Descendants(W + "commentRangeStart"), e => (string?)e.Attribute(W + "id") == id);
+                Assert.DoesNotContain(document.Descendants(W + "commentRangeEnd"), e => (string?)e.Attribute(W + "id") == id);
+                var reference = Marker("commentReference", id);
+                Assert.Same(deletion, Assert.Single(reference.Ancestors(W + "del")));
+                Assert.Equal(historicalPrefix, string.Concat(deletion.Descendants(W + "delText")
+                    .Where(e => XNode.CompareDocumentOrder(e, reference) < 0).Select(e => e.Value)));
+            }
+        });
+        if (supported) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Equal(2, sink.Diagnostics.Count(diagnostic => diagnostic.Message.Contains("annotation in deleted content", StringComparison.Ordinal))); }
+    }
+
     [Fact]
     public async Task AStaleWriterHelperLeavesTheHistoricalCommentRangeAndIndependentBookmark()
     {
