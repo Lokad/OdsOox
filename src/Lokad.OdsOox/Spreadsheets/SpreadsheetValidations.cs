@@ -16,7 +16,10 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
-internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList);
+internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList)
+{
+    public bool RequiresFixedProjection { get; init; }
+}
 
 // Definitions precede tables in ODF. Native references remain live; source cells
 // are not evaluated or snapshotted into replacement criteria or lists.
@@ -75,16 +78,22 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
         var condition = Compile(source, basis, reader, allowEmpty, displayList);
         // Calc writes "no" for a hidden dropdown, including in its ODF 1.3 save.
+        var requiresFixedProjection = false;
         if (displayList == "no" && calcProducer && condition is
-            { Type: "list", First: ReferencedValidationOperand { Source: ReferencedValidationSource reference } }
-            && (reference.ListRange is { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
+            { Type: "list", First: ReferencedValidationOperand { Source: ReferencedValidationSource reference } })
+        {
+            // With blanks allowed, Excel can accept a nonmember if the projected source contains a blank.
+            requiresFixedProjection = !allowEmpty && reference is { FixedRectangularList: true, RectangularList: { } rectangle }
+                && FitsFixedProjection(ListAxis.Columns(rectangle).At(1), ListAxis.Rows(rectangle).At(1));
+            if (requiresFixedProjection
+                || reference.ListRange is { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
                     First: { Row: > 0, Column: > 0 }, Last: { Row: > 0, Column: > 0 } }
                 && formulas.ValidationSourceSheet(sourceSheet) is not null
-                // With blanks allowed, Excel can accept a nonmember if a named source contains a blank.
                 || !allowEmpty && (reference is { Kind: ValidationFormulaKind.ListReference, Scoped: true, Expression: { } identifier }
                     && formulas.IsUnshadowedFixedValidationVector(identifier)
-                    || reference.FixedNamedRectangle is { LocalProjectionBox: false, Cells: <= FixedProjectionReserve })))
-        { displayList = "none"; }
+                    || reference.FixedNamedRectangle is { LocalProjectionBox: false, Cells: <= FixedProjectionReserve }))
+            { displayList = "none"; }
+        }
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
         if (condition?.Type == "list" && displayList == "sort-ascending"
             && condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { IsDirectSingleCellList: true } })
@@ -112,7 +121,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             }
         }
         Retain(name.Length + (long)OperandLength(condition?.First) + OperandLength(condition?.Second));
-        rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none"));
+        rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none")
+        { RequiresFixedProjection = requiresFixedProjection });
 
         static int OperandLength(ValidationOperand? operand) => operand switch
         {

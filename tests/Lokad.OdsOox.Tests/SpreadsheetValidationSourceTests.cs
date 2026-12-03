@@ -49,6 +49,9 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("TRANSPOSE([$Other.$A$1:.$C$1])", "no", "LibreOffice/26.8.2.2", false, "'Other'!$A$1:$C$1")]
     [InlineData("[$Other.$A$1:.$A$3]", "no", "Independent", true, null)]
     [InlineData("[$Other.$A$1:.$B$3]", "no", "LibreOffice/26.8.2.2", true, null)]
+    [InlineData("[$Other.$A$1:.$B$129]", "no", "LibreOffice/26.8.2.2", false, null)]
+    [InlineData("[$Other.$A1:.$B3]", "no", "LibreOffice/26.8.2.2", false, null)]
+    [InlineData("[.$A$1:.$B$3]", "no", "LibreOffice/26.8.2.2", false, null)]
     [InlineData("[$Other.$A$1:.$A$3]", "invalid", "LibreOffice/26.8.2.2", false, null)]
     public async Task HiddenFixedListUsesTheNativeLiveReference(string expression, string display, string producer,
         bool allowBlank, string? expected)
@@ -69,6 +72,36 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
         Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
         CheckSource(book, rule, expected, inline: true);
+    }
+
+    [Fact]
+    public async Task HiddenCalcDirectRectangleAtCapacityRequiresTheLiveProjection()
+    {
+        using var input = ListWithDisplayMode("[$Other.$A$1:.$B$128]", "no", "LibreOffice/26.8.2.2", false);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        var diagnostic = Assert.Single(strict.Diagnostics);
+        Assert.Equal("A1", diagnostic.Cell);
+        Assert.Contains("reserves 256 entries", diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        output.SetLength(0);
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var box = Assert.Single(book.Descendants(S + "definedName"), n => (string?)n.Attribute("name") == "_OdsOox.ValidationFixed1.Box");
+        Assert.Equal("'Other'!$A$1:$B$128", box.Value);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+        Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value);
     }
 
     [Theory]
