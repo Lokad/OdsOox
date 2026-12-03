@@ -476,6 +476,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("de", "DE", MixedFractionSignField, true, "[$-407]# ??/??;[RED]\\(# ??/??\\)")]
     [InlineData("it", "IT", MixedFractionSignField, true, "[$-410]# ??/??;[RED]\\(# ??/??\\)")]
     [InlineData("es", "ES", MixedFractionSignField, true, "[$-C0A]# ??/??;[RED]\\(# ??/??\\)")]
+    [InlineData("es", "ES", ThreeDigitMixedFractionSignField, true, "[$-C0A]# ???/???;[RED]\\(# ???/???\\)")]
     [InlineData("nl", "NL", MixedFractionSignField, true, "[$-413]# ??/??;[RED]\\(# ??/??\\)")]
     public Task LocalizedFractionSignSectionsKeepTheirExplicitLocale(string language, string country, string field, bool red, string expected) =>
         AssertEditableSignSections("number", "", field, "", ClosingSignText, language, country, red, expected);
@@ -918,6 +919,7 @@ public sealed class SpreadsheetNumberFormatTests
     [Theory]
     [InlineData("fr", "FR", "40C")]
     [InlineData("de", "DE", "407")]
+    [InlineData("es", "ES", "C0A")]
     public Task RegionalGroupedFractionSignSectionsContinueToRequireLossPermission(string language, string country, string locale) =>
         AssertSignFallback((language, country, GroupedFractionSignField), (language, country, GroupedFractionSignField),
             $"[$-{locale}]\"(\"#,##0 ??/??\")\"");

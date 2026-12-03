@@ -148,7 +148,7 @@ Matching pictures and locales in both sign sections support these fraction forma
 
 - In en-US, en-GB and fr-FR, `# ??/??`, `??/??`, `# ???/???`, `???/???`, `# ?/8`,
   `# ?/16` and `# ??/32`. The two ungrouped mixed pictures `# ??/??` and `# ?/16`
-  also work in de-DE, it-IT, es-ES and nl-NL.
+  also work in de-DE, it-IT, es-ES and nl-NL. Spain also supports `# ???/???`.
 - In en-GB and fr-FR, the suffix ` ft` in both `# ??/??` branches. In en-US and en-GB,
   grouped `#,##0 ??/??` and `#,##0 ???/???` with that optional suffix in both branches,
   plus fixed `#,##0 ?/8` and `#,##0 ???/100`.

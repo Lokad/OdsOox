@@ -13,6 +13,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string UsEnglishLocale = "409";
     private const string BritishEnglishLocale = "809";
     private const string FrenchLocale = "40C";
+    private const string SpanishLocale = "C0A";
     private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
     private const string MyanmarLocale = "455";
@@ -69,7 +70,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
         var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
-        var regionalMixedFractionLocale = locale is "407" or "410" or "C0A" or "413";
+        var regionalMixedFractionLocale = locale is "407" or "410" or SpanishLocale or "413";
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || locale == UsEnglishLocale && kind == NumberFormatKind.Currency
             || (locale == FrenchLocale || regionalMixedFractionLocale) && kind == NumberFormatKind.Number)
@@ -210,6 +211,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 out blankWholeFraction, out pendingZeroDenominator);
                             if (signProfile && kind == NumberFormatKind.Number
                                 && (blankWholeFraction || fraction is ("# ??/??" or "# ?/16")
+                                    || locale == SpanishLocale && fraction == "# ???/???"
                                     || !regionalMixedFractionLocale && fraction is ("??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ??/32"
                                         or "# 00/??" or "00/??" or "# 000/???" or "000/???")
                                     || IsGroupedSignFraction(fraction)
@@ -1119,7 +1121,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "es-cu" => "5C0A",
             "es-do" => "1C0A",
             "es-ec" => "300A",
-            "es-es" => "C0A",
+            "es-es" => SpanishLocale,
             "es-gt" => "100A",
             "es-hn" => "480A",
             "es-mx" => "80A",
