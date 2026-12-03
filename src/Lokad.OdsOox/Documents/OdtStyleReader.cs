@@ -256,7 +256,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var definition = styles.Add(new(family == "paragraph" ? TextStyleFamily.Paragraph : TextStyleFamily.Character, scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master },
             aliases, document, isDefault, plainAutomaticChild && onlyTopMargin, halfToSingleLineHeight, indentOwnership,
-            plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualReset, plainNamedLineChild);
+            plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualReset,
+            plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualResetAndDirection, plainNamedLineChild);
         if (writerBodyClass) { styles.UseWriterBodyTextName(definition); }
         if (writerStandard) { styles.UseWriterStandardName(definition, writerStandardSingleSpacing); }
     }
@@ -314,7 +315,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
         }
         styles.Add(new(TextStyleFamily.Ruby, scope, name), parent, null, display, patch, default, document, isDefault, false, false,
-            StyleIndentOwnership.Materialized, false, false);
+            StyleIndentOwnership.Materialized, false, false, false);
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(
@@ -564,10 +565,17 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return new(rgb);
     }
 
-    internal enum ParagraphIndentDeclaration { None, Empty, Root, Local, PositiveFirstLine, EndAligned, MarginPair, MarginPairWithContextualReset }
+    internal enum ParagraphIndentDeclaration
+    {
+        None, Empty, Root, Local, PositiveFirstLine, EndAligned,
+        MarginPair, MarginPairWithContextualReset, MarginPairWithContextualResetAndDirection
+    }
 
     [Flags]
-    private enum IndentAttributes { Left = 1, Right = 2, FirstLine = 4, Top = 8, EndAlign = 16, Other = 32, Bottom = 64, Contextual = 128 }
+    private enum IndentAttributes
+    {
+        Left = 1, Right = 2, FirstLine = 4, Top = 8, EndAlign = 16, Other = 32, Bottom = 64, Contextual = 128, Direction = 256
+    }
 
     public async Task<(WordParagraphFormat Format, bool OnlyTopMargin, bool HalfToSingleLineHeight, ParagraphIndentDeclaration Indents)>
         ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
@@ -634,6 +642,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                         _ => IndentAttributes.Other
                     },
                     Style when name == "contextual-spacing" => IndentAttributes.Contextual,
+                    Style when name == "writing-mode" => IndentAttributes.Direction,
                     _ => IndentAttributes.Other
                 };
             }
@@ -841,6 +850,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             IndentAttributes.Top | IndentAttributes.Bottom when pairedMargins => ParagraphIndentDeclaration.MarginPair,
             IndentAttributes.Top | IndentAttributes.Bottom | IndentAttributes.Contextual
                 when pairedMargins && format.ContextualSpacing == false => ParagraphIndentDeclaration.MarginPairWithContextualReset,
+            IndentAttributes.Top | IndentAttributes.Bottom | IndentAttributes.Contextual | IndentAttributes.Direction
+                when pairedMargins && format is { ContextualSpacing: false, Direction: ParagraphDirection.LeftToRight or ParagraphDirection.RightToLeft }
+                => ParagraphIndentDeclaration.MarginPairWithContextualResetAndDirection,
             IndentAttributes.EndAlign => ParagraphIndentDeclaration.EndAligned,
             _ => ParagraphIndentDeclaration.None
         };

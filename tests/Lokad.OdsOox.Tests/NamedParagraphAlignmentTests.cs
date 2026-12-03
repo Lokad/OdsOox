@@ -657,6 +657,7 @@ public sealed class NamedParagraphAlignmentTests
             <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
             """;
         const string margins = """fo:margin-top="6pt" fo:margin-bottom="9pt" style:contextual-spacing="false" """;
+        var opposite = direction == "lr-tb" ? "rl-tb" : "lr-tb";
         var automatic = $"""
             <style:style style:name="Pair" style:family="paragraph" style:parent-style-name="Grandchild">
               <style:paragraph-properties {margins}/>
@@ -664,8 +665,11 @@ public sealed class NamedParagraphAlignmentTests
             <style:style style:name="DirectionMask" style:family="paragraph" style:parent-style-name="Grandchild">
               <style:paragraph-properties {margins} style:writing-mode="{direction}"/>
             </style:style>
+            <style:style style:name="OppositeDirectionMask" style:family="paragraph" style:parent-style-name="Grandchild">
+              <style:paragraph-properties {margins} style:writing-mode="{opposite}"/>
+            </style:style>
             <style:style style:name="Single" style:family="paragraph" style:parent-style-name="Grandchild">
-              <style:paragraph-properties fo:margin-top="6pt"/>
+              <style:paragraph-properties fo:margin-top="6pt" style:writing-mode="{direction}"/>
             </style:style>
             <style:style style:name="HeadingPair" style:family="paragraph" style:parent-style-name="Grandchild">
               <style:paragraph-properties {margins}/>
@@ -674,6 +678,8 @@ public sealed class NamedParagraphAlignmentTests
         const string body = """
             <text:p text:style-name="Pair">body pair</text:p>
             <text:p text:style-name="DirectionMask">local direction</text:p>
+            <text:p text:style-name="OppositeDirectionMask">opposite local direction</text:p>
+            <text:h text:style-name="DirectionMask" text:outline-level="1">shared local direction heading</text:h>
             <text:p text:style-name="Single">single margin</text:p>
             <text:h text:style-name="HeadingPair" text:outline-level="1">separate heading pair</text:h>
             <text:h text:style-name="Pair" text:outline-level="1">shared heading pair</text:h>
@@ -697,15 +703,32 @@ public sealed class NamedParagraphAlignmentTests
             Assert.Null(Value(node, "jc"));
             Assert.Null(Value(node, "bidi"));
         }
+        AssertDirectionMask("DirectionMask", "local direction", bidi);
+        AssertDirectionMask("OppositeDirectionMask", "opposite local direction", bidi == "0" ? "1" : "0");
         foreach (var node in new[]
         {
-            Style(styles, "DirectionMask"), Style(styles, "Single"), Style(styles, "HeadingPair"),
-            Paragraph(document, "local direction"), Paragraph(document, "single margin"),
+            Style(styles, "Single"), Style(styles, "HeadingPair"), Paragraph(document, "shared local direction heading"),
+            Paragraph(document, "single margin"),
             Paragraph(document, "separate heading pair"), Paragraph(document, "shared heading pair")
         })
         {
             Assert.Equal(alignment, Value(node, "jc"));
             Assert.Equal(bidi, Value(node, "bidi"));
+        }
+
+        void AssertDirectionMask(string styleName, string text, string expectedDirection)
+        {
+            var mask = Style(styles, styleName);
+            var bodyMask = Paragraph(document, text);
+            Assert.Equal(Id(grandchild), Parent(mask));
+            Assert.Equal(Id(mask), Value(bodyMask, "pStyle"));
+            Assert.Equal("120", Spacing(mask, "before"));
+            Assert.Equal("180", Spacing(mask, "after"));
+            foreach (var node in new[] { mask, bodyMask })
+            {
+                Assert.Null(Value(node, "jc"));
+                Assert.Equal(expectedDirection, Value(node, "bidi"));
+            }
         }
 
         static string? Parent(XElement style) => (string?)style.Element(W + "basedOn")?.Attribute(W + "val");

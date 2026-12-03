@@ -265,7 +265,7 @@ internal sealed record TextStyleReference(bool StylesDocument, string Name);
 internal enum TextStyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal enum TextStyleFamily { Character, Paragraph, Ruby }
 internal enum StyleIndentOwnership { Materialized, NamedRoot, NamedChild, Automatic, AutomaticMarginPair }
-internal enum NamedAlignmentUse { None, Alignment, AlignmentAndIndents, AlignmentIndentsAndDirection }
+internal enum NamedAlignmentUse { None, Alignment, AlignmentWithLocalDirection, AlignmentAndIndents, AlignmentIndentsAndDirection }
 internal enum NamedAlignmentGraph { None, Declared, Used }
 internal enum NamedAlignmentPath : byte { None, Owner, Child, Descendant }
 internal readonly record struct TextStyleKey(TextStyleFamily Family, TextStyleScope Scope, string Name)
@@ -280,7 +280,7 @@ internal readonly record struct TextFontAliases(string? Latin, string? Asian, st
 internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string? next, string displayName,
     WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part,
     bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight, StyleIndentOwnership indentOwnership, bool authorsPairedMarginsWithContextualReset,
-    bool plainNamedLineChild)
+    bool authorsPairedMarginsWithLocalDirection, bool plainNamedLineChild)
 {
     public TextStyleKey Key { get; } = key;
     public string? Parent { get; } = parent;
@@ -293,6 +293,8 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public string Part { get; } = part;
     public bool AuthorsOnlyTopMargin { get; } = authorsOnlyTopMargin;
     public bool AuthorsPairedMarginsWithContextualReset { get; } = authorsPairedMarginsWithContextualReset;
+    public bool AuthorsPairedMarginsWithLocalDirection { get; } = authorsPairedMarginsWithLocalDirection;
+    public bool AuthorsPairedMarginsForAlignment => AuthorsPairedMarginsWithContextualReset || AuthorsPairedMarginsWithLocalDirection;
     public bool AuthorsInheritableLineHeight { get; } = key.Scope == TextStyleScope.Named
         && (authorsHalfToSingleLineHeight
             || patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } or { Rule: WordLineSpacingRule.Auto, Value: > 240 });
@@ -534,7 +536,7 @@ internal sealed class TextStyles : IDisposable
 
     public TextStyleDefinition Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault,
         bool authorsOnlyTopMargin, bool authorsHalfToSingleLineHeight, StyleIndentOwnership indentOwnership, bool authorsPairedMarginsWithContextualReset,
-        bool plainNamedLineChild)
+        bool authorsPairedMarginsWithLocalDirection, bool plainNamedLineChild)
     {
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         hasNamedParagraphDisplayAliases |= !isDefault && key.Paragraph && key.Scope == TextStyleScope.Named
@@ -546,7 +548,7 @@ internal sealed class TextStyles : IDisposable
         if (key.Paragraph && (isDefault || key.Scope == TextStyleScope.Named)) { ObserveJustification(patch.Paragraph); }
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part, authorsOnlyTopMargin, authorsHalfToSingleLineHeight,
-            indentOwnership, authorsPairedMarginsWithContextualReset, plainNamedLineChild);
+            indentOwnership, authorsPairedMarginsWithContextualReset, authorsPairedMarginsWithLocalDirection, plainNamedLineChild);
         if (isDefault)
         {
             if (!defaults.TryAdd(key.Family, value)) { context.Invalid("A default text style is duplicated."); }
@@ -671,7 +673,7 @@ internal sealed class TextStyles : IDisposable
     public NamedAlignmentUse UseNamedAlignment(TextStyleDefinition? definition, WordStyleFormat format)
     {
         if (definition is not { NamedAlignmentOwner: { HasNamedAlignmentOverride: false, HasPlainNamedAlignmentChild: true } owner }
-            || definition.Key.Scope != TextStyleScope.Named && !definition.AuthorsPairedMarginsWithContextualReset)
+            || definition.Key.Scope != TextStyleScope.Named && !definition.AuthorsPairedMarginsForAlignment)
         { return NamedAlignmentUse.None; }
         var use = ResolveNamedAlignmentUse(definition, owner, format, out var followsGraph);
         if (followsGraph) { owner.AlignmentGraph = NamedAlignmentGraph.Used; }
@@ -698,15 +700,16 @@ internal sealed class TextStyles : IDisposable
         var indented = OwnsNamedAlignmentIndents(owner.Patch.Paragraph, format);
         if (!indented && !SupportsNamedAlignment(format)) { return NamedAlignmentUse.None; }
 
+        var localDirection = definition.AuthorsPairedMarginsWithLocalDirection;
+        var direction = localDirection ? definition.Patch.Paragraph.Direction : owner.Patch.Paragraph.Direction;
         var logical = owner.Patch.Paragraph.HasLogicalAlignment
-            && (format.Paragraph.Alignment, format.Paragraph.Direction)
-                == (owner.Patch.Paragraph.Alignment, owner.Patch.Paragraph.Direction);
+            && (format.Paragraph.Alignment, format.Paragraph.Direction) == (owner.Patch.Paragraph.Alignment, direction);
         var plainPath = (indented || logical) && owner.AlignmentGraph != NamedAlignmentGraph.None
             && definition.AlignmentPath != NamedAlignmentPath.None;
         if (!ReferenceEquals(definition, owner))
         {
             if (definition.Patch != WordStyleFormat.Empty
-                && !(logical && plainPath && definition.AuthorsPairedMarginsWithContextualReset)
+                && !(logical && plainPath && definition.AuthorsPairedMarginsForAlignment)
                 || indented && definition.IndentOwnership != StyleIndentOwnership.NamedChild)
             { return NamedAlignmentUse.None; }
             if (definition.Parent != owner.Key.Name && !plainPath) { return NamedAlignmentUse.None; }
@@ -714,6 +717,7 @@ internal sealed class TextStyles : IDisposable
         followsGraph = plainPath;
         // A right-aligned style can reload as logical end, so keep its explicit LTR direction.
         if (followsGraph && owner.Patch.Paragraph.Alignment == "center") { return NamedAlignmentUse.AlignmentIndentsAndDirection; }
+        if (localDirection) { return NamedAlignmentUse.AlignmentWithLocalDirection; }
         return indented ? NamedAlignmentUse.AlignmentAndIndents : NamedAlignmentUse.Alignment;
     }
 
@@ -1039,7 +1043,7 @@ internal sealed class TextStyles : IDisposable
                             _ => NamedAlignmentPath.None
                         }
                         // A terminal automatic child follows the graph without declaring it.
-                        : alignmentPath != NamedAlignmentPath.None && item.AuthorsPairedMarginsWithContextualReset
+                        : alignmentPath != NamedAlignmentPath.None && item.AuthorsPairedMarginsForAlignment
                             ? NamedAlignmentPath.Child
                             : NamedAlignmentPath.None;
                     if (alignmentPath == NamedAlignmentPath.Descendant

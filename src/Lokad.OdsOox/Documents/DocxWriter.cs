@@ -171,7 +171,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             Tabs = definition.UsesInheritedNamedTabs ? null : paragraph.Tabs,
                             Alignment = alignment != NamedAlignmentUse.None ? null : paragraph.Alignment,
                             Direction = alignment == NamedAlignmentUse.AlignmentIndentsAndDirection
-                                || alignment != NamedAlignmentUse.None && paragraph.HasLogicalAlignment
+                                || alignment is not (NamedAlignmentUse.None or NamedAlignmentUse.AlignmentWithLocalDirection) && paragraph.HasLogicalAlignment
                                 ? null : paragraph.Direction,
                             LineSpacing = definition.InheritsNamedLine ? null : paragraph.LineSpacing,
                             Left = useStyleIndents ? local.Left : paragraph.Left,

@@ -353,7 +353,7 @@ group and no paragraph default for the property.
 | --- | --- |
 | Centered or physical-right alignment | Unindented LTR paragraphs and a plain child. An explicit LTR owner can have positive side margins and a first line at or to the right of the body’s left edge. Alignment and indents follow a continuous chain of plain named styles. For a centered owner, direction also follows the chain. For a physical-right owner, direction stays explicit. |
 | Physical-left reset | Unindented LTR paragraphs, a plain child and a qualified physical-right named ancestor. Any intervening named styles must be plain. |
-| Logical start or end alignment | Unindented paragraphs inherit alignment and direction from an explicit LTR or RTL owner through plain named styles. A terminal automatic style can set both vertical margins and disable contextual spacing. |
+| Logical start or end alignment | Unindented paragraphs inherit alignment and direction from an explicit LTR or RTL owner through plain named styles. A terminal automatic style that sets both vertical margins and disables contextual spacing can keep its own explicit direction while inheriting alignment. |
 | `fo:keep-with-next` | Active on the owner |
 | `fo:keep-together` | Active on the owner, with fixed line height, inactive Keep With Next and disabled widow control |
 

@@ -1601,7 +1601,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 paragraph = paragraph with
                 {
                     Alignment = null,
-                    Direction = NamedAlignment == NamedAlignmentUse.AlignmentIndentsAndDirection || paragraph.HasLogicalAlignment
+                    Direction = NamedAlignment == NamedAlignmentUse.AlignmentIndentsAndDirection
+                        || NamedAlignment != NamedAlignmentUse.AlignmentWithLocalDirection && paragraph.HasLogicalAlignment
                         ? null : paragraph.Direction
                 };
             }
