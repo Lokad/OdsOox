@@ -972,7 +972,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 qualifiedLocalLinePlot = localLine && !unknownLocalOrientation && style?.RowSeriesDiagnostic is null
                     && !plotVertical && style?.HasThreeDimensionalProperty != true
                     && style?.Curve.Interpolation is (null or CurveInterpolation.Straight)
-                    && !manualPosition && !manualSize && (blankMode == ChartBlankMode.Gap || stackedLocalLine);
+                    && !manualPosition && !manualSize && (!groupedLine || stackedLocalLine);
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
             else if (xml.Is(Chart, "title"))

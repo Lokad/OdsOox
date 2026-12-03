@@ -233,6 +233,8 @@ public sealed class SpreadsheetChartLocalDataTests
 
     [Theory]
     [InlineData("line-sparse", "standard", "gap")]
+    [InlineData("line-sparse-span", "standard", "span")]
+    [InlineData("line-sparse-zero", "standard", "zero")]
     [InlineData("line-stacked-zero-sparse", "stacked", "zero")]
     [InlineData("line-stacked-zero-sparse-percent", "percentStacked", "zero")]
     public async Task LocalLineKeepsTheOriginalIndicesOfMissingNumericPoints(string mutation, string grouping, string blankMode)
@@ -1152,12 +1154,13 @@ public sealed class SpreadsheetChartLocalDataTests
         { series[0].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.$B$2:$B$4"); }
         var stacked = mutation.StartsWith("line-stacked", StringComparison.Ordinal);
         var percentage = mutation.EndsWith("-percent", StringComparison.Ordinal);
-        if (stacked)
+        if (stacked || mutation is "line-sparse-span" or "line-sparse-zero")
         {
             var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
             var properties = SpreadsheetChartTests.StyleProperties(document, plot, "LocalLineStack");
-            properties.SetAttributeValue(OdfChart + (percentage ? "percentage" : "stacked"), "true");
-            if (mutation != "line-stacked") { properties.SetAttributeValue(OdfChart + "treat-empty-cells", "use-zero"); }
+            if (stacked) { properties.SetAttributeValue(OdfChart + (percentage ? "percentage" : "stacked"), "true"); }
+            if (mutation != "line-stacked")
+            { properties.SetAttributeValue(OdfChart + "treat-empty-cells", mutation == "line-sparse-span" ? "ignore" : "use-zero"); }
         }
         var axis = Assert.Single(chart.Descendants(OdfChart + "axis"), e => (string?)e.Attribute(OdfChart + "dimension") == "y");
         var valueProperties = SpreadsheetChartTests.StyleProperties(document, axis, "LocalLineValueAxis");
