@@ -230,6 +230,8 @@ internal sealed record WordParagraphFormat
     }
 }
 
+internal enum RubyPlacement { Above, Below, InterCharacter }
+
 internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Paragraph)
 {
     public void ValidateTabDelimiters(ConversionContext context)
@@ -247,14 +249,14 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
     public int? NativeOutlineLevel => DefaultOutline is { } level ? (level == 0 ? 9 : level - 1) : Paragraph.OutlineLevel;
     public string? MasterPage { get; init; }
     public string? RubyAlignment { get; init; }
-    public bool? RubyBelow { get; init; }
+    public RubyPlacement? RubyPosition { get; init; }
     public bool ControlsLayout => MasterPage is not null || Paragraph.PageNumber is not null
         || Paragraph.BreakBefore is "page" or "column" || Paragraph.BreakAfter is "page" or "column";
     public static WordStyleFormat Empty { get; } = new(new(), new());
     public WordStyleFormat Overlay(WordStyleFormat child) => new(Run.Overlay(child.Run), Paragraph.Overlay(child.Paragraph))
     {
         ListStyle = child.ListStyle ?? ListStyle, DefaultOutline = child.DefaultOutline ?? DefaultOutline, MasterPage = child.MasterPage ?? MasterPage,
-        RubyAlignment = child.RubyAlignment ?? RubyAlignment, RubyBelow = child.RubyBelow ?? RubyBelow
+        RubyAlignment = child.RubyAlignment ?? RubyAlignment, RubyPosition = child.RubyPosition ?? RubyPosition
     };
 }
 

@@ -102,9 +102,17 @@ internal sealed partial class OdtReader
             {
                 if (hasTab)
                 { context.Unsupported("Word places tabs and guides differently inside ruby. Lossy conversion retains the editable base, tabs and guide with native Word layout."); }
-                if (rubyStyle.RubyBelow == true)
+                var alignment = rubyStyle.RubyAlignment;
+                if (rubyStyle.RubyPosition == RubyPlacement.Below)
                 { context.Unsupported("Word does not reserve space below the ruby base; the guide is placed above the base."); }
-                await paragraph.RubyAsync(rubyStyle.RubyAlignment, guide, guideFont, guideStyle, target => ReplayAsync(target, baseRuns)).ConfigureAwait(false);
+                else if (rubyStyle.RubyPosition == RubyPlacement.InterCharacter)
+                {
+                    if (baseRuns is [{ Kind: RubyTokenKind.Text, Text: { Length: 1 } text }]
+                        && text[0] is >= '一' and <= '鿿' && IsBopomofoSyllable(guide))
+                    { alignment = "rightVertical"; }
+                    else { context.Unsupported("This inter-character ruby has no qualified native right-side layout; the guide is placed above the base."); }
+                }
+                await paragraph.RubyAsync(alignment, guide, guideFont, guideStyle, target => ReplayAsync(target, baseRuns)).ConfigureAwait(false);
             }
         }
         return checkedTabGrid;
@@ -116,6 +124,13 @@ internal sealed partial class OdtReader
         }
 
         void AddToken(RubyTextToken token) { ReserveToken(0); baseRuns.Add(token); }
+    }
+
+    private static bool IsBopomofoSyllable(ReadOnlySpan<char> guide)
+    {
+        // The unmarked tone and a trailing tone mark use the same native guide carrier.
+        if (guide[^1] is '\u02CA' or '\u02C7' or '\u02CB') { guide = guide[..^1]; }
+        return guide.Length is >= 1 and <= 3 && guide.IndexOfAnyExceptInRange('\u3105', '\u3129') < 0;
     }
 
     private WordStyleFormat ReadRubyStyle(XmlPart xml)

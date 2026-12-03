@@ -90,6 +90,46 @@ public sealed class DocumentRubyTests
         Assert.Equal("12", Value(properties, "hps"));
     }
 
+    [Theory]
+    [InlineData("孔", "ㄎㄨㄥˇ", false, "rightVertical")]
+    [InlineData("孔", "ㄎㄨㄥ", false, "rightVertical")]
+    [InlineData("孔", "ㄎㄨㄥˇ", true, "center")]
+    [InlineData("孔子", "ㄎㄨㄥˇ", false, "center")]
+    [InlineData("孔", "reading", false, "center")]
+    public async Task WriterInterCharacterGuidePreservesTheQualifiedNativeSide(string text, string guide, bool reset, string alignment)
+    {
+        const string styles = """
+            <office:styles><style:style style:name="Parent" style:family="ruby"><style:ruby-properties
+             xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
+             style:ruby-align="center" style:ruby-position="below" loext:ruby-position="inter-character"/></style:style></office:styles>
+            """;
+        var automatic = "<style:style style:name=\"Child\" style:family=\"ruby\" style:parent-style-name=\"Parent\">"
+            + (reset ? "<style:ruby-properties style:ruby-position=\"above\"/>" : "") + "</style:style>";
+        using var source = Package("<text:p>Lead <text:ruby text:style-name=\"Child\"><text:ruby-base>" + text
+            + "</text:ruby-base><text:ruby-text>" + guide + "</text:ruby-text></text:ruby> Tail</text:p>", automatic, styles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var strict = new MemoryStream(); using var budget = new TrackingBudget(12 * 1024 * 1024);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(source, strict,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal(0, strict.Length);
+        Assert.Equal(0, budget.Current);
+        Assert.Contains("different spacing for inter-character ruby guides", Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal("styles.xml", sink.Diagnostics[0].Part);
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(alignment == "center" && !reset ? 2 : 1, sink.Diagnostics.Count);
+        Assert.Contains("different spacing for inter-character ruby guides", sink.Diagnostics[0].Message);
+        if (sink.Diagnostics.Count == 2) { Assert.Contains("no qualified native right-side layout", sink.Diagnostics[1].Message); }
+        await DocumentOutputAssertions.Inspect(bytes, path => Assert.Empty(TargetValidation.Validate(path)));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var ruby = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "ruby"));
+        Assert.Equal(alignment, Value(ruby.Element(W + "rubyPr"), "rubyAlign"));
+        Assert.Equal(text, Text(ruby.Element(W + "rubyBase")!));
+        Assert.Equal(guide, Text(ruby.Element(W + "rt")!));
+    }
+
     [Fact]
     public async Task RubyKeepsTheOrdinaryWhitespaceAcrossBothBoundaries()
     {

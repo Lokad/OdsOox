@@ -289,8 +289,20 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                     var position = xml.Reader.GetAttribute("ruby-position", Style);
                     if (alignment == "invalid" || position is not (null or "above" or "below"))
                     { context.Invalid("A ruby position or alignment is invalid."); }
-                    patch = patch with { RubyAlignment = alignment, RubyBelow = position is null ? null : position == "below" };
-                    xml.CheckAttributes((Style, "ruby-align"), (Style, "ruby-position"));
+                    var interCharacter = position == "below" && xml.Reader.GetAttribute("ruby-position", Loext) == "inter-character";
+                    var placement = position switch
+                    {
+                        "below" => interCharacter ? RubyPlacement.InterCharacter : RubyPlacement.Below,
+                        "above" => RubyPlacement.Above,
+                        _ => (RubyPlacement?)null
+                    };
+                    patch = patch with { RubyAlignment = alignment, RubyPosition = placement };
+                    if (interCharacter)
+                    {
+                        xml.CheckAttributes((Style, "ruby-align"), (Style, "ruby-position"), (Loext, "ruby-position"));
+                        context.Unsupported("Word uses different spacing for inter-character ruby guides, including the tone mark. Lossy conversion uses native right-side layout for a single Han base with a Bopomofo guide.");
+                    }
+                    else { xml.CheckAttributes((Style, "ruby-align"), (Style, "ruby-position")); }
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)

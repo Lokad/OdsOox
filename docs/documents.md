@@ -109,7 +109,7 @@ permission and keep supported text and formatting.
 
 | Feature | Editable mapping | Cases requiring loss permission |
 | --- | --- | --- |
-| Ruby | Formatted, aligned guide above the base. | Below-base guides move above. Edge or interior tabs with base characters keep the guide and tabs with changed positioning. Tabbed bases without characters or unsupported bases (including links, fields, line breaks or nested ruby) keep ordinary base content and lose the guide. |
+| Ruby | Formatted, aligned guide above the base. | Below-base guides move above. A single Han character with a Bopomofo guide can retain an editable right-side guide with diagnosed spacing differences. Edge or interior tabs with base characters keep the guide and tabs with changed positioning. Tabbed bases without characters or unsupported bases (including links, fields, line breaks or nested ruby) keep ordinary base content and lose the guide. |
 | Two-line text | Groups adjacent formatted runs with no brackets or matched `()`, `[]`, `<>` or `{}`. Word mode 14+. An unbound East Asian face uses the Latin face. | Other brackets are omitted. Word displays unbroken Latin words and digits on one reduced line. |
 | Kumimoji | Combines up to five leading Han, kana, Bopomofo or fullwidth Latin letters and digits at one size. Later text stays ordinary. | Unmapped glyphs, incompatible tracking or positioning, or markup in the prefix keep ordinary text. |
 
