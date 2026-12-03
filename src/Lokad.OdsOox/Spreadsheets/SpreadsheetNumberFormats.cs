@@ -45,6 +45,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             "Excel can display 0/1 for small nonzero values in this improper fraction picture.",
         (OdsNumberStyleReader.GermanLocale, "#,##0 ??/??") =>
             "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.",
+        (OdsNumberStyleReader.FrenchLocale, "#,##0 00/??" or "#,##0 000/???") =>
+            "Excel uses its configured grouping separator in this grouped fraction picture.",
         (OdsNumberStyleReader.FrenchLocale, "#,##0 ?/16") =>
             "Excel uses its configured grouping separator and can round fixed-sixteenth midpoint captions differently in this grouped fraction picture.",
         _ => null

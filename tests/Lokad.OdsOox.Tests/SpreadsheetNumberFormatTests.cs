@@ -188,6 +188,56 @@ public sealed class SpreadsheetNumberFormatTests
         return AssertSignFallback(("fr", "FR", field), ("fr", "FR", field), "[$-40C]\"(\"#,##0 00/??\")\"");
     }
 
+    [Theory]
+    [InlineData(2, 2, "#ff0000", true)]
+    [InlineData(3, 3, "#ff0000", true)]
+    [InlineData(2, 3, "#ff0000", false)]
+    [InlineData(2, 2, "#0000ff", false)]
+    public async Task NamedFrenchGroupedZeroFilledFractionsRequireMatchingRedSections(
+        int negativeWidth, int nonnegativeWidth, string rgb, bool qualified)
+    {
+        const string message = "Excel uses its configured grouping separator in this grouped fraction picture.";
+        var styles = AsymmetricFractionStyles(GroupedZeroFractionField(negativeWidth), GroupedZeroFractionField(nonnegativeWidth),
+            rgb, "fr", "FR").Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal);
+        using var source = SpreadsheetStyleTests.Package(styles, "", Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1234567.75"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1234567.75" table:formula="of:=-[.A1]"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(qualified, Assert.Single(strict.Diagnostics).Message == message);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        if (qualified)
+        {
+            Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        }
+        else
+        {
+            Assert.Contains(lossy.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
+            Assert.DoesNotContain(lossy.Diagnostics, diagnostic => diagnostic.Message == message);
+        }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "-1234567.75", "0", "1234567.75" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+        var mask = negativeWidth == 2 ? "#,##0 00/??" : "#,##0 000/???";
+        var code = qualified ? $@"[$-40C]{mask};[RED]\({mask}\)" : $"[$-40C]\"(\"{mask}\")\"";
+        Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
+
+        static string GroupedZeroFractionField(int width) => width == 2
+            ? WithZeroNumerator(GroupedFractionSignField, "2")
+            : WithZeroNumerator(ThreeDigitGroupedFractionSignField, "3");
+    }
+
     [Fact]
     public Task PartiallyZeroFilledFractionSignSectionsStillRequireLossPermission()
     {

@@ -162,7 +162,8 @@ Unequal-cap and blank-whole sign pairs require loss permission in differential f
 With loss permission, worksheet pictures retain the following red negative sections.
 
 - Matching it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99 keep parentheses.
-- Matching named fr-FR grouped fixed-sixteenth pictures.
+- Matching named fr-FR grouped pictures use fixed sixteenths or zero-filled numerators
+  with `#,##0 00/??` capped at 99 or `#,##0 000/???` capped at 999.
 - Named en-US pairs use fixed sixteenths for nonnegative values and fixed thirty-seconds for negatives.
 
 Calc's extended zero-filled numerators stay editable with explicit minima and worksheet
