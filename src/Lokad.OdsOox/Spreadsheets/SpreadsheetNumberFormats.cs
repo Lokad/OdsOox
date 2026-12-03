@@ -59,12 +59,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     or "#,##0 00/??\" ft\"" or "#,##0 000/???\" ft\"") =>
             "Excel uses its configured grouping separator in this grouped fraction picture.",
         (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale or OdsNumberStyleReader.GermanLocale,
-            "#,##0 ?/16" or "#,##0 ?/16\" m\"")
-            or (OdsNumberStyleReader.BritishEnglishLocale, "#,##0 ?/16\" ft\"") =>
+            "#,##0 ?/16" or "#,##0 ?/16\" m\"" or "#,##0 ?/16\" ft\"") =>
             "Excel uses its configured grouping separator and can round fixed-sixteenth midpoint captions differently in this grouped fraction picture.",
         (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale or OdsNumberStyleReader.GermanLocale,
-            "#,##0 ??/32" or "#,##0 ??/32\" m\"")
-            or (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale, "#,##0 ??/32\" ft\"") =>
+            "#,##0 ??/32" or "#,##0 ??/32\" m\"" or "#,##0 ??/32\" ft\"") =>
             "Excel uses its configured grouping separator and can round fixed-thirty-second midpoint captions differently in this grouped fraction picture.",
         _ => null
     };

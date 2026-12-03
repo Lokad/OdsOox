@@ -656,19 +656,21 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive };
                 }
             }
+            var regionalGroupedFixed = fractionDisplayLoss && signMask is ("#,##0 ?/16" or "#,##0 ??/32")
+                && locale is (FrenchLocale or BritishEnglishLocale or GermanLocale);
             var groupedZeroFilled = fractionDisplayLoss && signMask is ("#,##0 00/??" or "#,##0 000/???");
             var britishGroupedThreeDigitZeroFilled = locale == BritishEnglishLocale && signMask == "#,##0 000/???"
                 && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
             var feet = locale is (FrenchLocale or GermanLocale) && groupedZeroFilled || britishGroupedThreeDigitZeroFilled
                 || locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
-                || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???" or "#,##0 ??/32")
-                || locale == BritishEnglishLocale && signMask is ("#,##0 ?/16" or "#,##0 ??/32")
+                || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
+                || regionalGroupedFixed
                 || locale == GermanLocale && fractionDisplayLoss && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
                     && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
             var metres = locale is (FrenchLocale or GermanLocale) && groupedZeroFilled || britishGroupedThreeDigitZeroFilled
                 || (locale, signMask) is (GermanLocale, "#,##0 ???/???")
-                or (FrenchLocale or BritishEnglishLocale or GermanLocale, "#,##0 ?/16" or "#,##0 ??/32")
+                || regionalGroupedFixed
                 || (locale == BritishEnglishLocale && IsGroupedSignFraction(signMask)
                     || (locale, signMask) is (GermanLocale, "#,##0 ??/??")
                         or (FrenchLocale, "#,##0 ??/??" or "#,##0 ???/???"))

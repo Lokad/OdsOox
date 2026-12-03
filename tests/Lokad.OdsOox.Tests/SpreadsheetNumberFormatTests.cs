@@ -702,7 +702,8 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, "#ff0000", " m", " m", true)]
     [InlineData(false, "#ff0000", "", "", false)]
     [InlineData(true, "#ff0000", " m", "", false)]
-    [InlineData(true, "#ff0000", " ft", " ft", false)]
+    [InlineData(true, "#ff0000", " ft", " ft", true)]
+    [InlineData(false, "#ff0000", " ft", " ft", false)]
     [InlineData(true, "#0000ff", "", "", false)]
     public Task GermanGroupedSixteenthSignsRequireMatchingNamedMetrePictures(
         bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
@@ -751,11 +752,12 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(32, false, " m", " m", false)]
     [InlineData(16, true, " m", "", false)]
     [InlineData(32, true, " m", " ft", false)]
-    [InlineData(16, true, " ft", " ft", false)]
+    [InlineData(16, true, " ft", " ft", true)]
+    [InlineData(16, false, " ft", " ft", false)]
     [InlineData(32, true, " cm", " cm", false)]
     public Task FrenchGroupedFixedFractionSignsRequireMatchingNamedMetrePictures(
         int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
-        => AssertGroupedFixedFractionMetrePair(denominator, named, negativeUnit, nonnegativeUnit, ("fr", "FR", "40C"), qualified);
+        => AssertGroupedFixedFractionUnitPair(denominator, named, negativeUnit, nonnegativeUnit, ("fr", "FR", "40C"), qualified);
 
     [Theory]
     [InlineData(16, true, " m", " m", true)]
@@ -768,9 +770,9 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(32, true, " cm", " cm", false)]
     public Task BritishGroupedFixedFractionSignsRequireMatchingNamedMetrePictures(
         int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
-        => AssertGroupedFixedFractionMetrePair(denominator, named, negativeUnit, nonnegativeUnit, ("en", "GB", "809"), qualified);
+        => AssertGroupedFixedFractionUnitPair(denominator, named, negativeUnit, nonnegativeUnit, ("en", "GB", "809"), qualified);
 
-    private static Task AssertGroupedFixedFractionMetrePair(
+    private static Task AssertGroupedFixedFractionUnitPair(
         int denominator, bool named, string negativeUnit, string nonnegativeUnit, (string Language, string Country, string Code) locale, bool qualified)
     {
         var field = denominator == 16 ? GroupedSixteenthField : GroupedThirtySecondField;
@@ -787,7 +789,9 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, " m", " m", true)]
     [InlineData(false, "", "", false)]
     [InlineData(true, " m", "", false)]
-    [InlineData(true, " ft", " ft", false)]
+    [InlineData(true, " ft", " ft", true)]
+    [InlineData(false, " ft", " ft", false)]
+    [InlineData(true, " ft", " m", false)]
     public Task GermanGroupedThirtySecondSignsRequireMatchingNamedMetrePictures(
         bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
     {
