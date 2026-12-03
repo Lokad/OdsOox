@@ -464,6 +464,10 @@ Multi-area selections require loss permission.
 | `NPER` | Same scalar timing and cash flow rules as `PMT`. Equal and opposite balances give zero periods. Undefined real growth ratios give `#NUM!`. |
 | `RATE` | Same cash flow and timing rules. The guess selects the root. An omitted guess starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined rates or non-convergence give `#NUM!`. Nested `LET` scopes such as `FV` or `IF` require loss permission. |
 
+A whole-cell Calc `FV` can take `IRR` as its entire rate argument. `IRR` needs a
+local vertical range and a live local guess. The remaining `FV` operands can be
+local cells, numeric literals or permitted omissions.
+
 `SLN` and `SYD` intersect rows, columns and foreign-sheet rectangles at the
 caller's coordinates, including whole axes. A miss gives `#VALUE!` before
 coercion. `SUMPRODUCT` and paired statistics accept rectangles and live `INDEX`
