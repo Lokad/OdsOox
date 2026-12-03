@@ -43,7 +43,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     {
         (OdsNumberStyleReader.ItalianLocale, "??/??") =>
             "Excel can display 0/1 for small nonzero values in this improper fraction picture.",
-        (OdsNumberStyleReader.GermanLocale, "#,##0 ??/??") =>
+        (OdsNumberStyleReader.GermanLocale or OdsNumberStyleReader.FrenchLocale, "#,##0 ??/??")
+            or (OdsNumberStyleReader.FrenchLocale, "#,##0 ??/??\" ft\"") =>
             "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.",
         (OdsNumberStyleReader.FrenchLocale, "#,##0 00/??" or "#,##0 000/???") =>
             "Excel uses its configured grouping separator in this grouped fraction picture.",

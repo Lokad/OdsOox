@@ -1221,6 +1221,59 @@ public sealed class SpreadsheetNumberFormatTests
         AssertSignFallback(("fr", "FR", GroupedFractionSignField + FeetSignText), ("fr", "FR", GroupedFractionSignField + FeetSignText),
             "[$-40C]\"(\"#,##0 ??/??\" ft\"\")\"");
 
+    [Theory]
+    [InlineData(false, false, "#ff0000", true)]
+    [InlineData(true, true, "#ff0000", true)]
+    [InlineData(true, false, "#ff0000", false)]
+    [InlineData(false, false, "#0000ff", false)]
+    public async Task NamedFrenchGroupedOptionalFractionsRequireMatchingRedSections(
+        bool negativeFeet, bool nonnegativeFeet, string rgb, bool qualified)
+    {
+        const string message = "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
+        var negative = GroupedFractionSignField + (negativeFeet ? FeetSignText : "");
+        var nonnegative = GroupedFractionSignField + (nonnegativeFeet ? FeetSignText : "");
+        var styles = AsymmetricFractionStyles(negative, nonnegative, rgb, "fr", "FR")
+            .Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal);
+        using var source = SpreadsheetStyleTests.Package(styles, "", Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.0078125"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.0078125" table:formula="of:=-[.A1]"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(qualified, Assert.Single(strict.Diagnostics).Message == message);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        if (qualified)
+        {
+            Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        }
+        else
+        {
+            Assert.Contains(lossy.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
+            Assert.DoesNotContain(lossy.Diagnostics, diagnostic => diagnostic.Message == message);
+        }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "-0.0078125", "0", "0.0078125" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+        var code = (qualified, negativeFeet) switch
+        {
+            (true, false) => """[$-40C]#,##0 ??/??;[RED]\(#,##0 ??/??\)""",
+            (true, true) => "[$-40C]#,##0 ??/??\" ft\";[RED]\\(#,##0 ??/??\" ft)\"",
+            (false, true) => "[$-40C]\"(\"#,##0 ??/??\" ft\"\")\"",
+            _ => "[$-40C]\"(\"#,##0 ??/??\")\""
+        };
+        Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
+    }
+
     [Fact]
     public Task FrenchGroupedThreeDigitFractionStillRequiresLossPermission() =>
         AssertSignFallback(("fr", "FR", ThreeDigitGroupedFractionSignField), ("fr", "FR", ThreeDigitGroupedFractionSignField),
