@@ -22,6 +22,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public NumberSignSection Section { get; init; }
     public bool DirectColorReported { get; set; }
     public bool WorksheetOnlyComposite { get; set; }
+    public bool ThresholdAtOne { get; init; }
     public bool DifferentialLossReported { get; set; }
     public string? Composite { get; set; }
     public NumberFormatKind? CompositeKind { get; set; }
@@ -35,6 +36,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
+    public const string ThresholdFractionMask = "# ??/??";
     // Excel's custom format capacity varies by language version.
     private const int MaxCustomFormats = 200;
     private readonly ConversionContext context;
@@ -87,6 +89,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
                 || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
+            if (sign.ThresholdAtOne && (differentMasks
+                || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }
+                || definitions.ContainsKey(new(StyleScope.StylesAutomatic, target)))) { continue; }
             if (differentMasks && (definition.Kind != NumberFormatKind.Number
                 || sign is not { Mask: "# ???/???", LocaleId: "409", Color: NumberSectionColor.Red, NegativeBody: null }
                 || nonnegative is not { Mask: "# ??/??", Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
@@ -96,12 +101,14 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var positiveBody = differentMasks ? nonnegative.Mask : body;
             var positiveColor = nonnegative.Color.Token();
             var negativeColor = sign.Color.Token();
-            var composite = sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}"
+            // The explicit negative section suppresses Excel's automatic minus before the red parentheses.
+            var composite = sign.ThresholdAtOne ? $"[>=1]{locale}{positiveBody};{negativeColor}[<0]\\({body}\\);{negativeColor}\\({body}\\)"
+                : sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}"
                 : $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{body}\\)";
             if (composite.Length > 255) { continue; }
             Admit(composite.Length);
             sign.Composite = composite;
-            sign.WorksheetOnlyComposite |= differentMasks || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
+            sign.WorksheetOnlyComposite |= sign.ThresholdAtOne || differentMasks || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
             sign.VolatilePartner = RetainVolatilePartner(nonnegative);
         }
         foreach (var definition in definitions.Values)

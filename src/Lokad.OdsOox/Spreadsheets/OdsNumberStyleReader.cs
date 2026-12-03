@@ -87,6 +87,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         xml.CheckAttributes(volatileDiagnostic is null ? NumberStyleAttributes : VolatileNumberStyleAttributes);
         string? signMask = null;
         string? nonnegativeStyle = null;
+        var thresholdAtOne = false;
         string? positiveStyle = null;
         string? negativeStyle = null;
         string? zeroStyle = null;
@@ -382,6 +383,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var condition = xml.Reader.GetAttribute("condition", Style);
                         var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number;
                         if (signProfile && condition == "value()>=0") { nonnegativeStyle = target; }
+                        else if (condition == "value()>=1" && scope == StyleScope.Named && signProfile && locale == UsEnglishLocale
+                            && kind == NumberFormatKind.Number && signMask == SpreadsheetNumberFormats.ThresholdFractionMask
+                            && volatileDiagnostic is null && signMaps == 0 && signColors == 1 && sectionColor == NumberSectionColor.Red
+                            && !omittedFields && context.WarningsReported == initialWarnings
+                            && tokens.Count == 3 && tokens[0].Code == "\"(\"" && tokens[1].Code == signMask && tokens[2].Code == "\")\"")
+                        {
+                            nonnegativeStyle = target;
+                            thresholdAtOne = true;
+                        }
                         else if (hasExplicitSigns && condition == "value()>0") { positiveStyle = target; }
                         else if (hasExplicitSigns && condition == "value()<0") { negativeStyle = target; }
                         else if (textSectionsProfile && condition == "value()=0") { zeroStyle = target; }
@@ -627,7 +637,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || feetSuffix))
             {
                 return new(mask, locale, nonnegativeStyle, sectionColor, context.Part, null, feetSuffix ? signMask + "\" ft)\"" : null)
-                    { WorksheetOnlyComposite = blankWholeFraction };
+                    { WorksheetOnlyComposite = blankWholeFraction, ThresholdAtOne = thresholdAtOne };
             }
             return ReadStandaloneZeroSection();
 

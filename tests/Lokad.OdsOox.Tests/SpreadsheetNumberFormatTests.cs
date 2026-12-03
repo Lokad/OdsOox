@@ -328,6 +328,50 @@ public sealed class SpreadsheetNumberFormatTests
         => FractionPaintStyles(negative, nonnegative, "value()&gt;=0", true, rgb)
             .Replace("""style:name="Nonnegative" """, """style:name="Nonnegative" style:volatile="true" """, StringComparison.Ordinal);
 
+    [Fact]
+    public async Task NamedFractionThresholdKeepsExplicitNegativeAndDefaultRedSections()
+    {
+        await WithOutput(ThresholdFractionStyles(MixedFractionSignField, "value()&gt;=1"), "", Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.25"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.4995"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.999" table:formula="of:=[.D1]*2"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { "-0.25", "0", "-0", "0.4995", "0.999", "1" },
+                cells.Select(cell => (string?)cell.Element(Main + "v")));
+            Assert.Equal("D1*2", (string?)cells[4].Element(Main + "f"));
+            Assert.All(cells, cell => Assert.Equal(
+                """[>=1][$-409]# ??/??;[RED][<0]\(# ??/??\);[RED]\(# ??/??\)""", Code(zip, cell)));
+        });
+    }
+
+    [Theory]
+    [InlineData(MixedFractionSignField, "value()&gt;=2")]
+    [InlineData(ThreeDigitMixedFractionSignField, "value()&gt;=1")]
+    public async Task OtherFractionThresholdsAndUnmatchedPartnersKeepTheirDiagnosedPicture(string nonnegative, string condition)
+    {
+        using var source = SpreadsheetStyleTests.Package(ThresholdFractionStyles(nonnegative, condition), "", Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.999"/>
+            """));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await SpreadsheetFractionTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
+        using var output = new MemoryStream(bytes);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal("[$-409]\"(\"# ??/??\")\"", Code(zip, Cell(zip)));
+    }
+
+    private static string ThresholdFractionStyles(string nonnegative, string condition)
+        => AsymmetricFractionStyles(MixedFractionSignField, nonnegative, "#ff0000")
+            .Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal)
+            .Replace("value()&gt;=0", condition, StringComparison.Ordinal);
+
     private const string BlankWholeFixedFractionField = """
         <number:fraction number:min-integer-digits="2" number:min-numerator-digits="2" number:denominator-value="16"
             xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"

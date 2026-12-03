@@ -153,6 +153,8 @@ Matching pictures and locales in both sign sections support these fraction forma
   grouped `#,##0 ??/??` and `#,##0 ???/???` with that optional suffix in both branches,
   plus fixed `#,##0 ?/8` and `#,##0 ???/100`.
 - En-US worksheets support blue negative parentheses on `# ??/??` with maximum denominator 99.
+  Matching named en-US `# ??/??` pictures support a map at `value()>=1`, with red
+  parentheses below 1. This threshold picture requires loss permission in differential formats.
 
 Ungrouped en-US fixed-sixteenth worksheet pictures keep two blank whole slots and two optional
 numerator slots in standalone pictures and matching sign pairs. A Calc maximum numerator width equal to its
@@ -181,7 +183,8 @@ loss permission.
   General with a warning. Wider fixed-denominator padding is omitted with a warning.
 
 Fraction rounding changes only display. Numbers, formula caches and source units stay intact.
-Excel spacing and near-zero displays can differ from Calc. The editors can round halfway values differently in fixed fractions. At one denominator
+Excel spacing and near-zero displays can differ from Calc. Excel normalizes typed negative zero
+to positive zero. The editors can round halfway values differently in fixed fractions. At one denominator
 digit, Excel suppresses the mixed picture at `±0.0625` and shows `0/1` for the improper picture.
 Calc displays `±1/9`. At eight digits Excel suppresses `±1/99999999`. Wider pictures can yield
 different nonzero approximations. Excel retains all-nine pictures at widths 8–30 with zero or full
