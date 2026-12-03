@@ -14,6 +14,7 @@ internal sealed record ReferencedValidationOperand(ValidationSource Source) : Va
 internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second)
 {
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
+    public bool UseCallerDate1904BlankGuard { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList)
@@ -164,6 +165,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             expression = expression[3..].TrimStart();
         }
         var stem = type == "textLength" ? "cell-content-text-length" : "cell-content";
+        var date1904 = type == "date" && formulas.Date1904;
         OpenFormula.LocalValidationBase? localOrigin = null;
         string op;
         ReadOnlySpan<char> first;
@@ -184,7 +186,10 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             _ = BoundsSeparator(first, false, out var junction);
             if (junction) { return Unsupported(); }
             var value = Operand(first);
-            return value is null ? null : new(type, op, value, null);
+            return value is null ? null : new(type, op, value, null)
+            {
+                UseCallerDate1904BlankGuard = date1904 && op == "greaterThanOrEqual" && AbsoluteDateOwner(first, value) is not null
+            };
         }
         var comma = BoundsSeparator(expression, false, out _);
         if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
@@ -195,7 +200,29 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var groupedOrigin = trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time")
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
-        return new(type, op, lower, upper) { GroupedTemporalOrigin = groupedOrigin };
+        return new(type, op, lower, upper)
+        {
+            GroupedTemporalOrigin = groupedOrigin,
+            UseCallerDate1904BlankGuard = date1904 && !allowEmpty && (op switch
+            {
+                "notBetween" => lower is InlineValidationOperand literal && upper is InlineValidationOperand
+                    && TryNumber(first, out _) && TryNumber(second, out _)
+                    && literal.Value.Length + CurrentValidationCell.Length + "IF(ISBLANK(),NA(),)".Length <= 255,
+                "between" => AbsoluteDateOwner(first, lower) is { } firstOwner
+                    && string.Equals(firstOwner, AbsoluteDateOwner(second, upper), StringComparison.OrdinalIgnoreCase),
+                _ => false
+            })
+        };
+
+        string? AbsoluteDateOwner(ReadOnlySpan<char> source, ValidationOperand operand)
+        {
+            if (operand is not ReferencedValidationOperand
+                { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } }
+                || !IsBracketedValidationReference(source) || source.IndexOf(':') >= 0)
+            { return null; }
+            return OpenFormula.FixedLookupRange(source[1..^1].ToString(), out var owner).Bounds is { Rows: 1, Columns: 1 }
+                && owner is not null ? formulas.ValidationSourceSheet(owner) : null;
+        }
 
         ValidationOperand? Operand(ReadOnlySpan<char> value)
         {

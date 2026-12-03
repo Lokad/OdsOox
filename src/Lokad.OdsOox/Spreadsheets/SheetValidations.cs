@@ -190,16 +190,17 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
         var groupedTemporal = automaticCalculation && condition.GroupedTemporalOrigin is not null
             ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null;
+        var callerDate1904BlankGuard = singleCell && condition.UseCallerDate1904BlankGuard;
         var operandCaller = callerRelativeTimeBound ? null : cell;
-        var destination = callerRelativeTimeBound || temporal is not null || groupedTemporal is not null
+        var destination = callerRelativeTimeBound || callerDate1904BlankGuard || temporal is not null || groupedTemporal is not null
             ? SpreadsheetValidations.CurrentValidationCell : cell;
         var absoluteTemporalComparison = singleCell && condition is
         {
             Type: "date" or "time", Second: null,
             First: LocalValidationOperand { Offset: { FixedRow: true, FixedColumn: true } }
         };
-        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || absoluteTemporalComparison || temporal is not null || groupedTemporal is not null
-            || !explicitBlank && type != "custom");
+        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || callerDate1904BlankGuard
+            || absoluteTemporalComparison || temporal is not null || groupedTemporal is not null || !explicitBlank && type != "custom");
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);
         if (typed) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
