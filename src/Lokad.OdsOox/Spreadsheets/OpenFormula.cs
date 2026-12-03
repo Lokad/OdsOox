@@ -187,9 +187,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
-                if (TryCompileWorksheetNumberPredicate(frame, source.AsSpan(position + 1)) is { } numberPredicate)
+                if (TryCompileWorksheetNumericFunction(frame, source.AsSpan(position + 1)) is { } numericFunction)
                 {
-                    ReplaceTail(frame.Opening, numberPredicate, numeric: false);
+                    ReplaceTail(frame.Opening, numericFunction, numeric: tokens[frame.Opening].Text == "COUNT(");
                     position++;
                     operand = false;
                     continue;
@@ -694,7 +694,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (position == source.Length || quote) { Invalid(); }
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
-                var reference = Reference(source[start..position++], hasSavedReferenceError,
+                var worksheetCount = frames.Count > 1 && CanNormalizeWorksheetCount(frames[1]);
+                var reference = Reference(source[start..position++], hasSavedReferenceError || worksheetCount,
                     out var area, out var explicitRange, out var scalarCell, out var absentWorksheet);
                 if (reference is null) { return null; }
                 if (absentWorksheet)

@@ -4,15 +4,32 @@ internal sealed partial class OpenFormula
 {
     private static string CalcNumberPredicate(string cell) => $"(ISNUMBER({cell})+ISLOGICAL({cell})>0)";
 
-    private string? TryCompileWorksheetNumberPredicate(Frame frame, ReadOnlySpan<char> remaining)
+    private string? TryCompileWorksheetNumericFunction(Frame frame, ReadOnlySpan<char> remaining)
     {
-        if (!calcProducer || frame.Opening != 0 || frame.Mapped is not null || tokens[0].Text is not ("ISNUMBER(" or "IF(")
+        if (!calcProducer || frame.Opening != 0 || frame.Mapped is not null || tokens[0].Text is not ("ISNUMBER(" or "IF(" or "COUNT(")
             || !remaining.TrimStart().IsEmpty || namedDefinition || validationScalar || validationRange || InArrayCalculation())
         { return null; }
 
         if (tokens[0].Text == "ISNUMBER(" && frame.Separators == 0
             && IsLiveAuthoredCell((frame.Start, tokens.Count)))
         { return CalcNumberPredicate(Argument((frame.Start, tokens.Count))); }
+
+        if (CanNormalizeWorksheetCount(frame))
+        {
+            var (first, last) = Unwrap((frame.Start, tokens.Count));
+            if (last != first + 1 || tokens[first] is not
+                { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area } token
+                || area.First is not { Shape: 0, Sheet: null } || area.Last is not { Shape: 0, Sheet: null }
+                || area.First.Row > area.Last.Row || area.First.Column > area.Last.Column)
+            { return null; }
+
+            var reference = token.Text;
+            // Keep COUNT's treatment of a broken reference, including the
+            // reference form produced when an editor deletes the entire area.
+            var result = $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--{CalcNumberPredicate(reference)}),COUNT({reference}))";
+            CheckNesting(result, "COUNT");
+            return result;
+        }
 
         if (tokens[0].Text != "IF("
             || frame.ComparisonSelectionArguments is not [var condition, var whenTrue, var whenFalse])
@@ -39,6 +56,10 @@ internal sealed partial class OpenFormula
                 && tokens[first + 2].NumericLiteral;
         }
     }
+
+    private bool CanNormalizeWorksheetCount(Frame frame)
+        => calcProducer && frame is { Opening: 0, Separators: 0, Mapped: null } && tokens[0].Text == "COUNT("
+            && !namedDefinition && !validationScalar && !validationRange && !InArrayCalculation();
 
     private string? CompileType(MappedCall call)
     {

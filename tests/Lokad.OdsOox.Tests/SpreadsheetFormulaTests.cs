@@ -1147,6 +1147,33 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("LibreOffice/26.8", "COUNT([.B2])", "B2", true)]
+    [InlineData("LibreOffice/26.8", "COUNT([.B2:.B2])", "B2:B2", true)]
+    [InlineData("LibreOffice/26.8", "COUNT([.$A$2:.C4])", "$A$2:C4", true)]
+    [InlineData(null, "COUNT([.A2:.C4])", "COUNT(A2:C4)", false)]
+    [InlineData("Other Spreadsheet/1", "COUNT([.A2:.C4])", "COUNT(A2:C4)", false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4];[.B2])", "COUNT(A2:C4,B2)", false)]
+    [InlineData("LibreOffice/26.8", "1+COUNT([.A2:.C4])", "1+COUNT(A2:C4)", false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A:.A])", "COUNT(A:A)", false)]
+    public async Task WorksheetCountKeepsCalcLogicalCellsAndNumericCache(
+        string? generator, string source, string reference, bool normalize)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "3"), "");
+        if (generator is not null) { MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        var expected = normalize
+            ? $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0)),COUNT({reference}))"
+            : reference;
+        Assert.Equal(expected, formula.Value);
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("3", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
     [InlineData("LibreOffice/26.8", """of:=IF(ISNUMBER([.B2]);[.B2]*2;"n/a")""",
         """IF((ISNUMBER(B2)+ISLOGICAL(B2)>0),B2*2,"n/a")""")]
     [InlineData("LibreOffice/26.8", "of:=IF(ISNUMBER([.B2]);[.C2];-[.D2])",
