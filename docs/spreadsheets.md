@@ -551,6 +551,11 @@ pictures. Arbitrary format text and other codes require loss permission.
 `COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and
 rectangles. Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a
 rectangular delimiter, a scalar skip-empty flag and 252 text arguments.
+A whole-cell Calc formula with a literal text delimiter and `TRUE()` or
+`FALSE()` skip-empty flag renders Boolean payloads as `1` or `0` when its
+payload consists of literals and at most one direct local cell. Literal
+`"TRUE"` and `"FALSE"` remain text. Rectangular payloads use the editor's
+native coercion, which can spell Booleans differently.
 `CONCAT` reads in row order, treats omissions as empty text and supports
 more than 253 arguments. The editor controls text coercion and result
 length. Generated `LET` formulas keep operand order for `CONCAT`, `TEXTJOIN`

@@ -145,6 +145,42 @@ public sealed class TextFormulaScopeTests
         });
     }
 
+    [Theory]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];"end")""",
+        """_xlfn.TEXTJOIN("-",TRUE(),IF(ISLOGICAL(B2),--B2,IF(ISBLANK(B2),"",B2)),"end")""")]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";FALSE();[.$B$2];"end")""",
+        """_xlfn.TEXTJOIN("-",FALSE(),IF(ISLOGICAL($B$2),--$B$2,IF(ISBLANK($B$2),"",$B$2)),"end")""")]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();TRUE();FALSE();"TRUE";"FALSE")""",
+        """_xlfn.TEXTJOIN("-",TRUE(),1,0,"TRUE","FALSE")""")]
+    [InlineData(null, """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];TRUE())""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2,TRUE())""")]
+    [InlineData("Other Spreadsheet/1", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];TRUE())""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2,TRUE())""")]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];TRUE())""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,TRUE())""")]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];[.C2])""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2,C2)""")]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN([.C2];TRUE();[.B2];TRUE())""",
+        """_xlfn.TEXTJOIN(C2,TRUE(),B2,TRUE())""")]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";[.C2];[.B2];TRUE())""",
+        """_xlfn.TEXTJOIN("-",C2,B2,TRUE())""")]
+    [InlineData("LibreOffice/26.8", """LEN(COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];TRUE()))""",
+        """LEN(_xlfn.TEXTJOIN("-",TRUE(),B2,TRUE()))""")]
+    public async Task TextJoinNormalizesOnlyQualifiedCalcScalarPayloads(string? generator, string authored, string expected)
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "string", "saved"), "");
+        if (generator is not null) { MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>"); }
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f"));
+            Assert.Empty(formula.Attributes());
+            Assert.Equal(expected, formula.Value);
+            Assert.Equal("str", cell.Attribute("t")?.Value);
+            Assert.Equal("saved", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        });
+    }
+
     [Fact]
     public async Task TextJoinComposesItsDelimiterAndFlagAlongsideARange()
     {

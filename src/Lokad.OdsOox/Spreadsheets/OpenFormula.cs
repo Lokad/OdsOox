@@ -319,7 +319,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
                         "CHOOSE" when InFindOperand() || InTextPictureValueOperand() => CompileTrackedScalarChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
-                        TextJoin => CompileTextJoin(call),
+                        TextJoin => CompileTextJoin(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
                         Concat => CompileConcat(call),
                         _ when ComposesNativeArguments(call.Name) || ComposesTextArguments(call.Name)
                             || IsNativeReductionFunction(call.Name) && hasDatabaseSyntax == true

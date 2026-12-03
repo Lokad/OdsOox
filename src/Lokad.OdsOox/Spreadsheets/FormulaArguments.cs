@@ -962,15 +962,54 @@ internal sealed partial class OpenFormula
             || end == start + 2 && tokens[start].Text == "NA(" && tokens[start + 1].Text == ")";
     }
 
-    private string? CompileTextJoin(MappedCall call)
+    private string? CompileTextJoin(MappedCall call, bool wholeCell)
     {
         if (call.Arguments.Count < 3 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (call.Arguments.Count > 254)
         { return UnsupportedReference("TEXTJOIN exceeds the XLSX limit of 252 text arguments."); }
         if (!ScalarArgument(call, call.Arguments[1])) { return null; }
         if (!CheckSingleWorksheetAreas(call, "TEXTJOIN")) { return null; }
+        if (wholeCell && calcProducer && !authoredArray && !namedDefinition && !validationRange && !validationScalar
+            && TextLiteral(call.Arguments[0]) && NumericLogicalLiteral(call.Arguments[1].Start, call.Arguments[1].End) is not null
+            && ScalarCalcPayloads() is { } scalar)
+        {
+            var normalized = FutureCall("TEXTJOIN", scalar);
+            CheckNesting(normalized, "TEXTJOIN");
+            return normalized;
+        }
+
         var expression = FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
         return CompileComposedNative(call, "_xlfn.TEXTJOIN", expression);
+
+        string[]? ScalarCalcPayloads()
+        {
+            var operands = new string[call.Arguments.Count];
+            operands[0] = Argument(call.Arguments[0]);
+            operands[1] = Argument(call.Arguments[1]);
+            var liveCell = false;
+            for (var index = 2; index < operands.Length; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var argument = call.Arguments[index];
+                var (start, end) = argument;
+                if (NumericLogicalLiteral(start, end) is { } logical) { operands[index] = logical; }
+                else if (TextLiteral(argument) || TrySignedNumericLiteral(argument, out _))
+                { operands[index] = Argument(argument); }
+                else if (!liveCell && end == start + 1 && IsLiveAuthoredCell(argument)
+                    && tokens[start] is { ExplicitRange: false, Area.First.Sheet: null } token)
+                {
+                    liveCell = true;
+                    // Calc renders logical payloads as 1/0. Keep genuine blanks
+                    // empty in either skip-empty mode.
+                    operands[index] = NumericLogicals(token.Text, $"IF(ISBLANK({token.Text}),\"\",{token.Text})");
+                }
+                else { return null; }
+            }
+            return operands;
+        }
+
+        bool TextLiteral((int Start, int End) argument)
+            => argument.End == argument.Start + 1 && tokens[argument.Start].Text.StartsWith('"');
     }
 
     private string? CompileConcat(MappedCall call)

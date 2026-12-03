@@ -60,7 +60,10 @@ internal sealed partial class OpenFormula
     private static string PreserveSingletonMatrix(string matrix)
         => $"IF(IFERROR(ROWS({matrix})*COLUMNS({matrix}),1)=1,IF(_xlfn.SEQUENCE(1)>0,{matrix},0),{matrix})";
 
-    private static string NumericLogicals(string operand) => $"IF(ISLOGICAL({operand}),--{operand},{operand})";
+    private static string NumericLogicals(string operand) => NumericLogicals(operand, operand);
+
+    private static string NumericLogicals(string operand, string otherwise)
+        => $"IF(ISLOGICAL({operand}),--{operand},{otherwise})";
 
     private string PreserveReferenceArrayResult(string expression)
     {
