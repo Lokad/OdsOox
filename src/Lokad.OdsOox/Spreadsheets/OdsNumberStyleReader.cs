@@ -662,7 +662,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var metres = (locale, signMask) is (GermanLocale, "#,##0 ???/???")
                 or (FrenchLocale or BritishEnglishLocale or GermanLocale, "#,##0 ?/16" or "#,##0 ??/32")
                 || (locale == BritishEnglishLocale && IsGroupedSignFraction(signMask)
-                    || (locale, signMask) is (GermanLocale, "#,##0 ??/??"))
+                    || (locale, signMask) is (GermanLocale, "#,##0 ??/??")
+                        or (FrenchLocale, "#,##0 ??/??" or "#,##0 ???/???"))
                 && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
             var unit = metres && MatchesFractionSuffix(" m") ? " m" : feet && MatchesFractionSuffix(" ft") ? " ft" : null;
             var suffix = unit is not null;

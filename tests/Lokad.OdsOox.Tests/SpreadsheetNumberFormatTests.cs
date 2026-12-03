@@ -726,13 +726,31 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(99, true, "#ff0000", " cm", " cm", false)]
     public Task BritishGroupedVariableFractionSignsRequireMatchingNamedMetrePictures(
         int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+        => AssertGroupedVariableFractionMetrePair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, ("en", "GB", "809"), qualified);
+
+    [Theory]
+    [InlineData(99, true, "#ff0000", " m", " m", true)]
+    [InlineData(999, true, "#ff0000", " m", " m", true)]
+    [InlineData(99, false, "#ff0000", " m", " m", false)]
+    [InlineData(999, false, "#ff0000", " m", " m", false)]
+    [InlineData(99, true, "#ff0000", " m", "", false)]
+    [InlineData(999, true, "#ff0000", " m", " ft", false)]
+    [InlineData(999, true, "#0000ff", " m", " m", false)]
+    [InlineData(99, true, "#ff0000", " cm", " cm", false)]
+    public Task FrenchGroupedVariableFractionSignsRequireMatchingNamedMetrePictures(
+        int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+        => AssertGroupedVariableFractionMetrePair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, ("fr", "FR", "40C"), qualified);
+
+    private static Task AssertGroupedVariableFractionMetrePair(
+        int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit,
+        (string Language, string Country, string Code) locale, bool qualified)
     {
         const string displayLoss =
             "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
         var (field, mask) = denominatorCap == 99
             ? (GroupedFractionSignField, "#,##0 ??/??")
             : (ThreeDigitGroupedFractionSignField, "#,##0 ???/???");
-        return AssertGroupedFractionSignPair(named, rgb, Field(negativeUnit), Field(nonnegativeUnit), ("en", "GB", "809"),
+        return AssertGroupedFractionSignPair(named, rgb, Field(negativeUnit), Field(nonnegativeUnit), locale,
             (mask, displayLoss, negativeUnit), qualified);
 
         string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
