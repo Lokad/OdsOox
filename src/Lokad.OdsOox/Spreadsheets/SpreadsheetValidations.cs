@@ -218,25 +218,35 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var comma = BoundsSeparator(expression, false, out _);
         if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
-        if (date1904 && TryPresentDateIntervalLiteral(first, out var firstSerial)
-            && TryPresentDateIntervalLiteral(second, out var secondSerial)
-            && Math.Min(firstSerial, secondSerial) < 1)
+        if (date1904)
         {
-            var literalLower = first;
-            var literalUpper = second;
-            if (firstSerial > secondSerial)
+            var firstDateLiteral = TryPresentDateIntervalLiteral(first, out var firstSerial);
+            var secondDateLiteral = TryPresentDateIntervalLiteral(second, out var secondSerial);
+            if (firstDateLiteral && secondDateLiteral && Math.Min(firstSerial, secondSerial) < 1)
             {
-                literalLower = second;
-                literalUpper = first;
-            }
-            if (FitsDateLength(literalLower.Length, !allowEmpty) && FitsDateLength(literalUpper.Length, false))
-            {
-                return new(type, op, new InlineValidationOperand(literalLower.ToString()),
-                    new InlineValidationOperand(literalUpper.ToString()))
+                var literalLower = first;
+                var literalUpper = second;
+                if (firstSerial > secondSerial)
                 {
-                    UseCallerDate1904BlankGuard = true,
-                    UseGroupedFirstDayDate1904Guard = true
-                };
+                    literalLower = second;
+                    literalUpper = first;
+                }
+                if (FitsDateLength(literalLower.Length, !allowEmpty) && FitsDateLength(literalUpper.Length, false))
+                {
+                    return FirstDayInterval(new InlineValidationOperand(literalLower.ToString()),
+                        new InlineValidationOperand(literalUpper.ToString()));
+                }
+            }
+            // Keep the order when a bound is live. It can cross the literal after an edit.
+            if (firstDateLiteral && firstSerial < 1 && FitsDateLength(first.Length, true)
+                && IsAbsoluteDateCellSource(second))
+            {
+                return FirstDayInterval(new InlineValidationOperand(first.ToString()), Operand(second));
+            }
+            if (secondDateLiteral && secondSerial < 1 && FitsDateLength(second.Length, allowEmpty)
+                && IsAbsoluteDateCellSource(first))
+            {
+                return FirstDayInterval(Operand(first), new InlineValidationOperand(second.ToString()));
             }
         }
         var lower = Operand(first); if (lower is null) { return null; }
@@ -256,6 +266,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                         && FitsDateLiteral(first, lower, true))
         };
 
+        ValidationCondition? FirstDayInterval(ValidationOperand? lower, ValidationOperand? upper)
+            => lower is not null && upper is not null
+                ? new(type, op, lower, upper) { UseCallerDate1904BlankGuard = true, UseGroupedFirstDayDate1904Guard = true }
+                : null;
+
         // Calc saves an omitted interval bound as bare zero. Signed midnight is distinguishable.
         bool TryPresentDateIntervalLiteral(ReadOnlySpan<char> source, out double value)
             => TryNumber(source, out value)
@@ -270,14 +285,14 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 + (allowEmpty ? "IF(ISBLANK(),0,)".Length : "IF(ISBLANK(),NA(),)".Length) : 0);
 
         bool IsAbsoluteDateCell(ReadOnlySpan<char> source, ValidationOperand operand)
-        {
-            if (operand is not ReferencedValidationOperand
+            => operand is ReferencedValidationOperand
                 { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } }
-                || !IsBracketedValidationReference(source) || source.IndexOf(':') >= 0)
-            { return false; }
-            return OpenFormula.FixedLookupRange(source[1..^1].ToString(), out var owner).Bounds is { Rows: 1, Columns: 1 }
+                && IsAbsoluteDateCellSource(source);
+
+        bool IsAbsoluteDateCellSource(ReadOnlySpan<char> source)
+            => IsBracketedValidationReference(source) && source.IndexOf(':') < 0
+                && OpenFormula.FixedLookupRange(source[1..^1].ToString(), out var owner).Bounds is { Rows: 1, Columns: 1 }
                 && owner is not null && formulas.ValidationSourceSheet(owner) is not null;
-        }
 
         ValidationOperand? Operand(ReadOnlySpan<char> value)
         {

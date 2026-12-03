@@ -62,8 +62,8 @@ with numeric or elapsed formats fail. Cell formulas or used value-validation pre
 prevent conversion of such early typed dates. Prompt-only controls and unused rules are exempt.
 
 A source epoch of January 1, 1904 selects the native 1904 workbook setting when the workbook
-has no charts and all typed dates start on January 2, 1904. Calendar-formatted numeric values
-and literal date validation bounds start at serial 1. Stored numbers keep their values and typed
+has no charts and all typed dates start on January 2, 1904. Calendar-formatted numeric cell values
+start at serial 1. Stored numbers keep their values and typed
 calendar values use the 1904 serial. Calendar algorithms and dependent matching formulas require
 loss permission. The 1900 fallback for other 1904 workbooks or epochs also requires loss
 permission, as do displayed precision, partial-cell matching and iteration. `AutoCalculate`
@@ -1635,8 +1635,9 @@ row insertions. All six comparisons accept one explicit, sheet-qualified
 absolute cell. `between` and `notBetween` accept two such cells or one such cell and one
 decimal literal at least 1, under either blank policy. Both intervals also accept two
 such literals when blanks are denied.
-First-day literal intervals accept either bound order and blank policy, including
-grouped rules. Calc preserves `+0` and `-0` as explicit midnight bounds.
+First-day intervals accept either bound order and blank policy, including grouped
+rules. A first-day literal can pair with another literal or an explicit,
+sheet-qualified absolute cell. Calc preserves `+0` and `-0` as explicit midnight bounds.
 All six Calc 1904 DATE comparisons can use an explicit same-sheet relative or mixed cell
 at their declared singleton base. The relative axes follow independent worksheet edits.
 A singleton `>=` rule with an explicit relative bound outside this profile requires loss permission.

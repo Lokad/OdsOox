@@ -856,6 +856,34 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("-is-between(0.5,[$Entry.$B$1])", "between", false, "0.5", "_OdsOox.ValidationRange1", "NA()")]
+    [InlineData("-is-between([$Entry.$B$1],+0)", "between", true, "_OdsOox.ValidationRange1", "+0", "0")]
+    [InlineData("-is-not-between(-0,[$Entry.$B$1])", "notBetween", true, "-0", "_OdsOox.ValidationRange1", "1")]
+    [InlineData("-is-not-between([$Entry.$B$1],0.5)", "notBetween", false, "_OdsOox.ValidationRange1", "0.5", "NA()")]
+    public async Task Native1904DateFirstDayIntervalKeepsAnAbsoluteBoundAndCaller(string source, string operation,
+        bool allowBlank, string lower, string upper, string blankValue)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rule = Rule("Epoch", "date", source, allowBlank ? "true" : "false", "Entry.D1");
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(BoundCell("Epoch", true) + BoundCell("Epoch", true)));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        var defined = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName"));
+        Assert.Equal("'Entry'!$B$1", defined.Value);
+        Assert.Equal("1", (string?)defined.Attribute("hidden"));
+        Assert.Equal("date", (string?)native.Attribute("type"));
+        Assert.Equal(operation, (string?)native.Attribute("operator"));
+        Assert.Equal("D1:E2", (string?)native.Attribute("sqref"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native.Attribute("allowBlank"));
+        var guard = $"IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),{blankValue},";
+        Assert.Equal(guard + lower + ")", native.Element(ns + "formula1")?.Value);
+        Assert.Equal(allowBlank ? guard + upper + ")" : upper, native.Element(ns + "formula2")?.Value);
+    }
+
+    [Theory]
     [InlineData("-1")]
     [InlineData("0")]
     public async Task Native1904DateIntervalRetainsUnsupportedFirstDayAndEarlierLiteral(string threshold)
