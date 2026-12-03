@@ -60,12 +60,20 @@ internal sealed class ValidationCallerBand(string owner)
     public string? NativeFormula { get; set; }
 }
 
+internal sealed class ValidationRelativeDate(OpenFormula.RelativeValidationDate owner)
+{
+    public OpenFormula.RelativeValidationDate Owner { get; } = owner;
+    public string? NativeFormula { get; set; }
+    public List<ValidationGeometryName>? Anchors { get; set; }
+}
+
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
 {
     public string? Expression { get; set; } = expression;
     public string? PendingExpression { get; set; }
     public ValidationListRange? ListRange { get; set; }
     public ValidationCallerBand? HiddenCallerBand { get; set; }
+    public ValidationRelativeDate? RelativeDate { get; set; }
     public ValidationListRange? RectangularList { get; set; }
     public bool FixedRectangularList { get; set; }
     public NamedValidationRectangle? FixedNamedRectangle { get; init; }
@@ -93,6 +101,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
 
 internal sealed partial class SpreadsheetValidations
 {
+    private const string ValidationReferencePrefix = "_OdsOox.ValidationRange";
     private readonly List<ReferencedValidationSource> references = [];
     private Dictionary<(string Expression, string Basis), ReferencedValidationSource>? offsetSources;
     private bool referencesPrepared;
@@ -192,7 +201,7 @@ internal sealed partial class SpreadsheetValidations
         }
         if (expression is null && pending is null) { return null; }
         // Dotted native helper identities are outside the supported source name grammar.
-        var name = "_OdsOox.ValidationRange" + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
+        var name = ValidationReferencePrefix + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
         Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0) + (listRange?.Sheet?.Length ?? 0));
         var reference = new ReferencedValidationSource(name, expression, baseSheet, scoped, kind, predicateAllowEmpty)
         {
@@ -374,6 +383,56 @@ internal sealed partial class SpreadsheetValidations
 
     public const string CurrentValidationCell = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
+    public string? CallerRelativeDateFormula(ValidationOperand? operand, string sheet, ValidationRange binding, string blankBound)
+    {
+        if (operand is not ReferencedValidationOperand
+            { Source: ReferencedValidationSource { RelativeDate: { } date } reference }) { return null; }
+        var owner = date.Owner;
+        var basis = owner.Basis;
+        if (basis.Row != binding.FirstRow || basis.Column != binding.FirstColumn
+            || !basis.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)) { return null; }
+        if (date.NativeFormula is { } cached) { return cached; }
+
+        var id = reference.Name[ValidationReferencePrefix.Length..];
+        // The short dotted names keep the native validation formula within its
+        // length bound. Dotted source names cannot collide with these aliases.
+        const string names = "_OO.";
+        var target = names + "B" + id;
+        var prefix = OpenFormula.QuoteSheet(basis.Sheet) + "!";
+        var destination = prefix + "$" + XlsxWriter.ColumnName(owner.Column) + "$" + owner.Row.ToString(CultureInfo.InvariantCulture);
+        var anchors = new List<ValidationGeometryName>(5) { new(target, destination) };
+        var rowDelta = owner.FixedRow ? "0" : "ROW()-" + AxisPosition(true, basis.Row);
+        var columnDelta = owner.FixedColumn ? "0" : "COLUMN()-" + AxisPosition(false, basis.Column);
+        // An explicitly relative worksheet follows the recipient, but the
+        // original worksheet still supplies the tracked target coordinates.
+        var row = $"ROW({target})" + (owner.FixedRow ? "" : "+" + rowDelta);
+        var column = $"COLUMN({target})" + (owner.FixedColumn ? "" : "+" + columnDelta);
+        var formula = owner.FixedSheet ? $"OFFSET({target},{rowDelta},{columnDelta})" : $"INDIRECT(ADDRESS({row},{column},4))";
+        if (formula.Length + CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(),,)".Length > 255) { return null; }
+
+        Retain(128 + formula.Length + anchors.Sum(anchor => anchor.Name.Length + anchor.Expression.Length));
+        date.Anchors = anchors;
+        date.NativeFormula = formula;
+        return formula;
+
+        string AxisPosition(bool vertical, int index)
+        {
+            // The tail follows structural edits without following a cut of the
+            // original rule cell. If all of it is deleted, the surviving prefix
+            // locates the replacement boundary.
+            var coordinate = vertical ? "ROW" : "COLUMN";
+            var last = vertical ? SheetGeometry.MaxRows : SheetGeometry.MaxColumns;
+            var tail = names + (vertical ? "R" : "C") + id;
+            anchors.Add(new(tail, prefix + "$" + Axis(index) + ":$" + Axis(last)));
+            if (index == 1) { return $"IFERROR({coordinate}({tail}),1)"; }
+            var preceding = names + (vertical ? "P" : "Q") + id;
+            anchors.Add(new(preceding, prefix + "$" + Axis(1) + ":$" + Axis(index - 1)));
+            return $"IFERROR({coordinate}({tail}),IFERROR({coordinate}({preceding})+{coordinate}S({preceding}),1))";
+
+            string Axis(int value) => vertical ? value.ToString(CultureInfo.InvariantCulture) : XlsxWriter.ColumnName(value);
+        }
+    }
+
     public static bool IsComputedDateInterval(ValidationCondition condition)
         => condition.Type == "date" && condition.Second is not null && (Computed(condition.First) || Computed(condition.Second));
 
@@ -549,6 +608,10 @@ internal sealed partial class SpreadsheetValidations
         foreach (var reference in references)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
+            if (reference.RelativeDate?.Anchors is { } anchors)
+            {
+                foreach (var anchor in anchors) { yield return new(anchor.Name, null, anchor.Expression); }
+            }
             if (!reference.Used && reference.Parent?.Used != true) { continue; }
             if (reference.OffsetScopes is { } scopes)
             {

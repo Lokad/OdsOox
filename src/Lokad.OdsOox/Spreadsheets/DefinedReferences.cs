@@ -206,9 +206,17 @@ internal sealed partial class OpenFormula
     internal static string? ReadNameAliasBasis(string source)
         => source.Length <= MaxFormulaLength && ParseEndpoint(source).Address is { Shape: 0 } cell ? cell.Sheet : null;
 
-    internal static bool IsExplicitRelativeCellAtBase(string source, string basis)
-        => ParseEndpoint(source).Address is { Shape: 0, Sheet: { } sheet, Absolute: false }
-            && string.Equals(sheet, ReadNameAliasBasis(basis), StringComparison.OrdinalIgnoreCase);
+    internal readonly record struct RelativeValidationDate(LocalValidationBase Basis, int Row, int Column,
+        bool FixedRow, bool FixedColumn, bool FixedSheet);
+
+    internal static RelativeValidationDate? RelativeValidationDateAtBase(string source, string basis)
+    {
+        if (ParseEndpoint(source).Address is not { Shape: 0, Sheet: { } sheet, Absolute: false } endpoint
+            || ParseEndpoint(basis).Address is not { Shape: 0, Sheet: { } owner } origin
+            || !string.Equals(sheet, owner, StringComparison.OrdinalIgnoreCase)) { return null; }
+        return new(new(owner, origin.Row, origin.Column), endpoint.Row, endpoint.Column,
+            endpoint.FixedRow, endpoint.FixedColumn, endpoint.FixedSheet);
+    }
 
     // A selector declared at workbook scope still sees names at its definition base.
     // Local definitions use the prior visible name at their base.

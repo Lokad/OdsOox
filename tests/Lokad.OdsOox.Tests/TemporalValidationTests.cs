@@ -829,6 +829,130 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("Entry.A1", false, false, false)]
+    [InlineData("$Entry.A1", true, false, false)]
+    [InlineData("Entry.$A1", false, true, false)]
+    [InlineData("$Entry.$A1", true, true, false)]
+    [InlineData("Entry.A$1", false, false, true)]
+    [InlineData("$Entry.A$1", true, false, true)]
+    public async Task Calc1904DateComparisonTracksEachAuthoredRelativeAxis(string bound, bool ownerSheet,
+        bool fixedColumn, bool fixedRow)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rule = Rule("Tracked", "date", ">=[" + bound + "]", ownerSheet ? "true" : "false", "Entry.D1");
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(BoundCell("Tracked", false)));
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var name = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
+            .ToDictionary(n => (string?)n.Attribute("name") ?? "");
+        const string target = "_OO.B1";
+        Assert.Equal("'Entry'!$A$1", name[target].Value);
+        Assert.Equal(fixedRow, !name.ContainsKey("_OO.R1"));
+        Assert.Equal(fixedColumn, !name.ContainsKey("_OO.C1"));
+        if (!fixedRow) { Assert.Equal("'Entry'!$1:$1048576", name["_OO.R1"].Value); }
+        Assert.False(name.ContainsKey("_OO.P1"));
+        if (!fixedColumn)
+        {
+            Assert.Equal("'Entry'!$D:$XFD", name["_OO.C1"].Value);
+            Assert.Equal("'Entry'!$A:$C", name["_OO.Q1"].Value);
+        }
+        Assert.All(name.Values, item => Assert.Equal("1", (string?)item.Attribute("hidden")));
+        var validation = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal(ownerSheet ? "1" : "0", (string?)validation.Attribute("allowBlank"));
+        Assert.Equal("greaterThanOrEqual", (string?)validation.Attribute("operator"));
+        Assert.Equal("date", (string?)validation.Attribute("type"));
+        const string relativeRow = "ROW()-IFERROR(ROW(_OO.R1),1)";
+        const string relativeColumn = "COLUMN()-IFERROR(COLUMN(_OO.C1),IFERROR(COLUMN(_OO.Q1)+COLUMNS(_OO.Q1),1))";
+        var row = fixedRow ? "0" : relativeRow;
+        var column = fixedColumn ? "0" : relativeColumn;
+        var tracked = ownerSheet ? $"OFFSET({target},{row},{column})"
+            : $"INDIRECT(ADDRESS(ROW({target}){(fixedRow ? "" : "+" + row)},COLUMN({target}){(fixedColumn ? "" : "+" + column)},4))";
+        var formula = validation.Element(ns + "formula1")?.Value ?? "";
+        Assert.Equal($"IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),{(ownerSheet ? "0" : "NA()")},{tracked})", formula);
+        Assert.InRange(formula.Length, 1, 255);
+    }
+
+    [Fact]
+    public async Task Calc1904DateComparisonTracksOnlyItsAuthoredSingletonBinding()
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rules = string.Concat(
+            Rule("Shared", "date", ">=[$Entry.A1]", "false", "Entry.D1"),
+            Rule("Grouped", "date", ">=[$Entry.A4]", "false", "Entry.D4"),
+            Rule("SheetOnly", "date", ">=[Entry.$A$1]", "true", "Entry.D5"),
+            Rule("Unused", "date", ">=[$Entry.A6]", "false", "Entry.D6"));
+        var rows = string.Concat(BoundCell("Shared", false), "<table:table-row/>", BoundCell("Shared", false),
+            BoundCell("Grouped", true), BoundCell("SheetOnly", false));
+        var foreign = """
+            <table:table table:name="Other"><table:table-column table:number-columns-repeated="4"/>
+            <table:table-row><table:table-cell table:number-columns-repeated="3"/><table:table-cell table:content-validation-name="Shared"/></table:table-row>
+            </table:table>
+            """;
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rules
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + foreign);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal([("Entry", "D3"), ("Entry", "D5"), ("Other", "D1")], sink.Diagnostics.Select(d => (d.Sheet, d.Cell)));
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
+            .ToDictionary(n => (string?)n.Attribute("name") ?? "");
+        Assert.Equal("'Entry'!$A$1", names["_OO.B1"].Value);
+        Assert.Contains("INDEX(", names["_OdsOox.ValidationRange1"].Value, StringComparison.Ordinal);
+        Assert.False(names.ContainsKey("_OO.B2"));
+        Assert.False(names.ContainsKey("_OO.B3"));
+        Assert.False(names.ContainsKey("_OO.B4"));
+        var validators = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation")
+            .ToDictionary(n => (string?)n.Attribute("sqref") ?? "");
+        Assert.Contains("OFFSET(_OO.B1,", validators["D1"].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        Assert.Equal("IF(ISBLANK(D3),NA(),_OdsOox.ValidationRange1)", validators["D3"].Element(ns + "formula1")?.Value);
+        var other = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "dataValidation"));
+        Assert.Equal("IF(ISBLANK(D1),NA(),_OdsOox.ValidationRange1)", other.Element(ns + "formula1")?.Value);
+    }
+
+    [Fact]
+    public async Task Calc1904DateComparisonRetainsTheDiagnosticWhenTheLiveFormulaExceeds255Characters()
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string condition = ">=[Entry.A2]";
+        var leading = string.Concat(Enumerable.Range(1, 99).Select(i => Rule("Unused" + i, "date", condition, "false", "Entry.D2")));
+        var intervening = string.Concat(Enumerable.Range(101, 899).Select(i => Rule("Unused" + i, "date", condition, "false", "Entry.D2")));
+        var rules = leading + Rule("Limit", "date", condition, "false", "Entry.D2") + intervening
+            + Rule("Overflow", "date", ">=[Entry.A3]", "false", "Entry.D3");
+        var rows = "<table:table-row/>" + BoundCell("Limit", false) + BoundCell("Overflow", false);
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rules
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal("D3", Assert.Single(sink.Diagnostics).Cell);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var rulesByCell = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation")
+            .ToDictionary(n => (string?)n.Attribute("sqref") ?? "");
+        var limit = rulesByCell["D2"].Element(ns + "formula1")?.Value ?? "";
+        Assert.Equal(255, limit.Length);
+        Assert.Contains("_OO.B100", limit, StringComparison.Ordinal);
+        Assert.Equal("IF(ISBLANK(D3),NA(),_OdsOox.ValidationRange1000)", rulesByCell["D3"].Element(ns + "formula1")?.Value);
+        var nativeNames = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName");
+        Assert.DoesNotContain(nativeNames, name => (string?)name.Attribute("name") == "_OO.B1000");
+    }
+
+    [Theory]
     [InlineData("1904-01-01")]
     [InlineData("1903-12-31")]
     public async Task ADateBeforeTheNative1904RangeKeepsTheOriginalLossPolicy(string date)

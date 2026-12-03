@@ -189,13 +189,25 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             var value = Operand(first);
             if (value is null) { return null; }
             var callerBlankGuard = date1904 && IsAbsoluteDateCell(first, value);
+            var relativeDate = false;
+            if (date1904 && !callerBlankGuard && op == "greaterThanOrEqual" && basis is not null
+                && value is ReferencedValidationOperand
+                    { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } reference }
+                && IsBracketedValidationReference(first)
+                && OpenFormula.RelativeValidationDateAtBase(first[1..^1].ToString(), basis) is { } dateLocation)
+            {
+                relativeDate = true;
+                if (calcProducer && (!dateLocation.FixedRow || !dateLocation.FixedColumn)
+                    && formulas.ValidationSourceSheet(dateLocation.Basis.Sheet) is { } canonicalOwner)
+                {
+                    Retain(128 + canonicalOwner.Length);
+                    reference.RelativeDate = new(dateLocation with { Basis = dateLocation.Basis with { Sheet = canonicalOwner } });
+                }
+            }
             return new(type, op, value, null)
             {
                 UseCallerDate1904BlankGuard = callerBlankGuard,
-                HasRelativeDate1904ComparisonBound = date1904 && !callerBlankGuard && op == "greaterThanOrEqual"
-                    && basis is not null && value is ReferencedValidationOperand
-                        { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } }
-                    && IsBracketedValidationReference(first) && OpenFormula.IsExplicitRelativeCellAtBase(first[1..^1].ToString(), basis)
+                HasRelativeDate1904ComparisonBound = relativeDate
             };
         }
         var comma = BoundsSeparator(expression, false, out _);

@@ -219,7 +219,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
         // Keep local time bounds and the blank check at the copied cell.
         var singleCell = range.FirstColumn == range.LastColumn && range.FirstRow == range.LastRow;
-        if (singleCell && condition.HasRelativeDate1904ComparisonBound)
+        var relativeDate1904 = singleCell && condition.HasRelativeDate1904ComparisonBound
+            ? definitions.CallerRelativeDateFormula(condition.First, sheet, range, blankBound) : null;
+        if (singleCell && condition.HasRelativeDate1904ComparisonBound && relativeDate1904 is null)
         {
             var previous = context.Cell;
             context.Cell = cell;
@@ -246,7 +248,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
         var groupedTemporal = automaticCalculation && condition.GroupedTemporalOrigin is not null
             ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null;
-        var callerDate1904BlankGuard = singleCell && condition.UseCallerDate1904BlankGuard;
+        var callerDate1904BlankGuard = singleCell && (condition.UseCallerDate1904BlankGuard || relativeDate1904 is not null);
         var operandCaller = callerRelativeTimeBound ? null : cell;
         var destination = callerRelativeTimeBound || callerDate1904BlankGuard || temporal is not null || groupedTemporal is not null
             ? SpreadsheetValidations.CurrentValidationCell : cell;
@@ -278,7 +280,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!extended) { await Attribute("sqref", address).ConfigureAwait(false); }
         var formula = extended ? binding.SourceFormula ?? ExtendedFormula(condition)
             : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
-            : condition.First is { } first ? hiddenCallerFormula ?? groupedTemporal?.Lower ?? temporal ?? binding.SourceFormula
+            : condition.First is { } first ? hiddenCallerFormula ?? relativeDate1904 ?? groupedTemporal?.Lower ?? temporal ?? binding.SourceFormula
                 ?? definitions.OperandFormula(first, operandCaller, sheet, range)
             : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
         if (formula is not null)
