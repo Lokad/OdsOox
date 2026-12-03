@@ -1689,8 +1689,10 @@ are outside the profile.
 ### Print layout
 
 Table, master and page layouts inherit within their declaring part. Absolute same-sheet unions
-retain every print cell. Settings preserve common paper sizes, orientation, zero-default margins,
-order, centering, grid, headings, end comments, first-page numbering and contiguous print titles.
+retain every print cell. Settings preserve common paper sizes, orientation, margins, order,
+centering, grid, headings, end comments, first-page numbering and contiguous print titles. Missing
+margins use zero. Calc's referenced page layouts use 2 cm per missing edge when the workbook has
+no default page layout.
 
 | Layout | Supported behavior and limits |
 | --- | --- |

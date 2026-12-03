@@ -38,6 +38,41 @@ public sealed class SpreadsheetPrintTests
     }
 
     [Theory]
+    [InlineData("LibreOffice/26.8.2.2", "", false, CalcMargin, CalcMargin, CalcMargin, CalcMargin)]
+    [InlineData("LibreOffice/26.8.2.2", "fo:margin-top=\"0in\"", false, CalcMargin, CalcMargin, 0, CalcMargin)]
+    [InlineData("LibreOffice/26.8.2.2", "fo:margin=\"0in\"", false, 0, 0, 0, 0)]
+    [InlineData("LibreOffice/26.8.2.2", "fo:margin-top=\"0in\"", true, 0, .5, 0, .3)]
+    [InlineData("Other ODF producer", "", false, 0, 0, 0, 0)]
+    public async Task CalcPageMarginDefaultsRespectExplicitAndInheritedEdges(string generator, string properties,
+        bool inherited, double left, double right, double top, double bottom)
+    {
+        var styles = Definitions(properties);
+        if (inherited)
+        {
+            styles = styles.Replace("<office:styles>", """
+                <office:styles><style:default-page-layout>
+                  <style:page-layout-properties fo:margin-top="0.4in" fo:margin-right="0.5in" fo:margin-bottom="0.3in"/>
+                </style:default-page-layout>
+                """, StringComparison.Ordinal);
+        }
+        using var input = SpreadsheetStyleTests.Package(styles, "",
+            "<table:table table:name=\"Sheet\" table:style-name=\"Base\"/>");
+        MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>");
+        await Check(input, zip =>
+        {
+            var margins = Sheet(zip).Element(S + "pageMargins");
+            Assert.Equal(left, (double?)margins?.Attribute("left"));
+            Assert.Equal(right, (double?)margins?.Attribute("right"));
+            Assert.Equal(top, (double?)margins?.Attribute("top"));
+            Assert.Equal(bottom, (double?)margins?.Attribute("bottom"));
+            Assert.Equal(0, (double?)margins?.Attribute("header"));
+            Assert.Equal(0, (double?)margins?.Attribute("footer"));
+        });
+    }
+
+    private const double CalcMargin = 2.0 / 2.54;
+
+    [Theory]
     [InlineData("style:scale-to=\"85%\"", "0", "85", null, null)]
     [InlineData("style:scale-to-X=\"1\" style:scale-to-Y=\"2\"", "1", "100", "1", "2")]
     [InlineData("style:scale-to-X=\"3\"", "1", "100", "3", "0")]

@@ -183,6 +183,13 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
             {
                 if (!layouts.TryGetValue((master.Document, reference), out var layout)) { context.Invalid("A master page references a missing page layout in its declaring part."); }
                 patch = patch.Overlay(layout);
+                if (calcProducer && defaults is null)
+                {
+                    // Calc uses 2 cm for omitted edges in its saved page layouts.
+                    const double defaultMargin = 2.0 / 2.54;
+                    patch = patch with { Left = patch.Left ?? defaultMargin, Right = patch.Right ?? defaultMargin,
+                        Top = patch.Top ?? defaultMargin, Bottom = patch.Bottom ?? defaultMargin };
+                }
             }
             var header = master.Stories.ReservesHeader(patch.Header);
             var footer = master.Stories.ReservesFooter(patch.Footer);
