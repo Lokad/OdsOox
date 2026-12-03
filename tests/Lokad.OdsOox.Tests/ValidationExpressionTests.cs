@@ -171,10 +171,20 @@ public sealed class ValidationExpressionTests
             Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
             Assert.Equal(area, (string?)rule.Attribute("sqref"));
             var guard = "IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4)))," + blankBound + ",";
+            var lowerFormula = Assert.Single(rule.Elements(s + "formula1")).Value;
+            var upperFormula = Assert.Single(rule.Elements(s + "formula2")).Value;
+            if (!repeatedColumns)
+            {
+                Assert.StartsWith(guard + "IF(ISTEXT(", lowerFormula, StringComparison.Ordinal);
+                Assert.Contains("MIN(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", lowerFormula);
+                Assert.Contains("MAX(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", upperFormula);
+                var trackers = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml");
+                Assert.Equal(["R[0]C[-2]", "R[0]C[3]"], trackers.Descendants(s + "v").Select(value => value.Value));
+                return;
+            }
             const string upper = "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()+3>16384,16385,COLUMN()+3))";
-            Assert.Equal(guard + "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-2<1,16385,COLUMN()-2)))",
-                Assert.Single(rule.Elements(s + "formula1")).Value);
-            Assert.Equal(allowBlank ? guard + upper + ")" : upper, Assert.Single(rule.Elements(s + "formula2")).Value);
+            Assert.Equal(guard + "INDEX($A$1:$XFD$1048576,ROW(),IF(COLUMN()-2<1,16385,COLUMN()-2)))", lowerFormula);
+            Assert.Equal(allowBlank ? guard + upper + ")" : upper, upperFormula);
         });
     }
 
