@@ -188,7 +188,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             var value = Operand(first);
             return value is null ? null : new(type, op, value, null)
             {
-                UseCallerDate1904BlankGuard = date1904 && op == "greaterThanOrEqual" && AbsoluteDateOwner(first, value) is not null
+                UseCallerDate1904BlankGuard = date1904 && AbsoluteDateOwner(first, value) is not null
             };
         }
         var comma = BoundsSeparator(expression, false, out _);

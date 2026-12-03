@@ -629,6 +629,25 @@ public sealed class TemporalValidationTests
             BoundCell("Deny", false), BoundCell("AllowedInterval", false), BoundCell("Relative", false),
             BoundCell("Mixed", false), BoundCell("Decimal", false), BoundCell("Time", false),
             BoundCell("Long", false), BoundCell("Group", true));
+        (string Token, string Operator, string AllowedFallback)[] comparisons =
+        [
+            ("<=", "lessThanOrEqual", "0"),
+            (">", "greaterThan", "-1"),
+            ("<", "lessThan", "1"),
+            ("=", "equal", "0"),
+            ("!=", "notEqual", "1")
+        ];
+        var comparisonRow = 12;
+        foreach (var (token, op, _) in comparisons)
+        {
+            foreach (var allow in new[] { "false", "true" })
+            {
+                var name = op + allow;
+                rules += Rule(name, "date", token + "[$Entry.$A$1]", allow, "Entry.D" + comparisonRow);
+                rows += BoundCell(name, false);
+                comparisonRow++;
+            }
+        }
         using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rules
             + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
         using var output = await SpreadsheetFormulaTests.Convert(input);
@@ -651,6 +670,19 @@ public sealed class TemporalValidationTests
             Assert.Equal("0", (string?)validations[$"D{row}"].Attribute("allowBlank"));
         }
         Assert.StartsWith("IF(ISBLANK(D11),", validations["D11:E11"].Element(ns + "formula1")?.Value);
+        comparisonRow = 12;
+        foreach (var (_, op, fallback) in comparisons)
+        {
+            var denied = validations["D" + comparisonRow++];
+            var allowed = validations["D" + comparisonRow++];
+            Assert.Equal(op, (string?)denied.Attribute("operator"));
+            Assert.Equal(op, (string?)allowed.Attribute("operator"));
+            Assert.Equal("0", (string?)denied.Attribute("allowBlank"));
+            Assert.Equal("1", (string?)allowed.Attribute("allowBlank"));
+            var deniedFormula = denied.Element(ns + "formula1")?.Value ?? "";
+            Assert.StartsWith(caller + "NA(),_OdsOox.ValidationRange", deniedFormula);
+            Assert.StartsWith(caller + fallback + ",_OdsOox.ValidationRange", allowed.Element(ns + "formula1")?.Value);
+        }
     }
 
     [Theory]
