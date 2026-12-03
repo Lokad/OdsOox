@@ -14,6 +14,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string BritishEnglishLocale = "809";
     private const string FrenchLocale = "40C";
     private const string SpanishLocale = "C0A";
+    internal const string NetherlandsDutchLocale = "413";
     private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
     private const string MyanmarLocale = "455";
@@ -70,7 +71,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
         var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
-        var regionalMixedFractionLocale = locale is "407" or "410" or SpanishLocale or "413";
+        var regionalMixedFractionLocale = locale is "407" or "410" or SpanishLocale or NetherlandsDutchLocale;
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || locale == UsEnglishLocale && kind == NumberFormatKind.Currency
             || (locale == FrenchLocale || regionalMixedFractionLocale) && kind == NumberFormatKind.Number)
@@ -211,7 +212,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 out blankWholeFraction, out pendingZeroDenominator);
                             if (signProfile && kind == NumberFormatKind.Number
                                 && (blankWholeFraction || fraction is ("# ??/??" or "# ?/16")
-                                    || locale == SpanishLocale && fraction == "# ???/???"
+                                    || locale is (SpanishLocale or NetherlandsDutchLocale) && fraction == "# ???/???"
                                     || !regionalMixedFractionLocale && fraction is ("??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ??/32"
                                         or "# 00/??" or "00/??" or "# 000/???" or "000/???")
                                     || IsGroupedSignFraction(fraction)
@@ -606,6 +607,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 };
             }
             if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
+            // In nl-NL the wide picture is qualified only as the red negative mapped branch.
+            if (locale == NetherlandsDutchLocale && signMask == "# ???/???"
+                && (signMaps != 1 || sectionColor != NumberSectionColor.Red)) { return null; }
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
@@ -1151,7 +1155,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "lv-lv" => "426",
             "mk-mk" => "42F",
             "nl-be" => "813",
-            "nl-nl" => "413",
+            "nl-nl" => NetherlandsDutchLocale,
             "pl-pl" => "415",
             "pt-br" => "416",
             "pt-pt" => "816",

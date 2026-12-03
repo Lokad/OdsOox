@@ -93,7 +93,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }
                 || definitions.ContainsKey(new(StyleScope.StylesAutomatic, target)))) { continue; }
             if (differentMasks && (definition.Kind != NumberFormatKind.Number
-                || sign is not { Mask: "# ???/???", LocaleId: "409", Color: NumberSectionColor.Red, NegativeBody: null }
+                || sign is not { Mask: "# ???/???", LocaleId: "409" or OdsNumberStyleReader.NetherlandsDutchLocale,
+                    Color: NumberSectionColor.Red, NegativeBody: null }
                 || nonnegative is not { Mask: "# ??/??", Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
             var unit = definition.Kind == NumberFormatKind.Currency ? "[$$-409]" : "";
             var locale = unit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";

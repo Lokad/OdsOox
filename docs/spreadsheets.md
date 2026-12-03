@@ -158,8 +158,8 @@ Matching pictures and locales in both sign sections support these fraction forma
 
 Ungrouped en-US fixed-sixteenth worksheet pictures keep two blank whole slots and two optional
 numerator slots in standalone pictures and matching sign pairs. A Calc maximum numerator width equal to its
-explicit minimum is redundant on a fixed worksheet fraction. An en-US worksheet pair with red
-negatives can also mix caps of 99 for nonnegative values and 999 for negatives. These unequal
+explicit minimum is redundant on a fixed worksheet fraction. En-US and nl-NL worksheet pairs
+with red negatives can mix caps of 99 for nonnegative values and 999 for negatives. These unequal
 and blank-whole sign pairs require loss permission in differential formats.
 
 Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or

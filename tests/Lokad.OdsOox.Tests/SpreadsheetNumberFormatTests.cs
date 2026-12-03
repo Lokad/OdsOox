@@ -246,17 +246,18 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal(expected, Code(zip, Cell(zip)));
     }
 
-    private static string FractionPaintStyles(string negative, string nonnegative, string? condition, bool colorFirst, string rgb)
+    private static string FractionPaintStyles(string negative, string nonnegative, string? condition, bool colorFirst, string rgb,
+        string language = "en", string country = "US")
     {
         var color = $"""<style:text-properties fo:color="{rgb}"/>""";
         var map = condition is null ? "" : $"""<style:map style:condition="{condition}" style:apply-style-name="Nonnegative"/>""";
         var picture = "<number:text>(</number:text>" + negative + ClosingSignText;
         return $"""
             <office:automatic-styles>
-              <number:number-style style:name="Nonnegative" number:language="en" number:country="US">
+              <number:number-style style:name="Nonnegative" number:language="{language}" number:country="{country}">
                 {nonnegative}
               </number:number-style>
-              <number:number-style style:name="Negative" number:language="en" number:country="US">
+              <number:number-style style:name="Negative" number:language="{language}" number:country="{country}">
                 {(colorFirst ? color + picture : picture + color)}
                 {map}
               </number:number-style>
@@ -270,9 +271,18 @@ public sealed class SpreadsheetNumberFormatTests
     private const string AsymmetricFractionPicture = """[$-409]# ??/??;[RED]\(# ???/???\)""";
 
     [Fact]
-    public async Task DifferentMixedFractionCapsKeepTheirSignedPicturesAndLiveResults()
+    public Task DifferentMixedFractionCapsKeepTheirSignedPicturesAndLiveResults()
+        => CheckDifferentMixedFractionCaps("en", "US", AsymmetricFractionPicture, named: false);
+
+    [Fact]
+    public Task DutchMixedFractionCapsKeepTheirSignedPicturesAndLiveResults()
+        => CheckDifferentMixedFractionCaps("nl", "NL", AsymmetricFractionPicture.Replace("409", "413", StringComparison.Ordinal), named: true);
+
+    private static async Task CheckDifferentMixedFractionCaps(string language, string country, string expected, bool named)
     {
-        await WithOutput("", AsymmetricFractionStyles(ThreeDigitMixedFractionSignField, MixedFractionSignField, "#ff0000"), Table("""
+        var styles = AsymmetricFractionStyles(ThreeDigitMixedFractionSignField, MixedFractionSignField, "#ff0000", language, country);
+        var namedStyles = named ? styles.Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal) : "";
+        await WithOutput(namedStyles, named ? "" : styles, Table("""
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.009900990099"/>
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.009900990099" table:formula="of:=-[.A1]"/>
@@ -281,7 +291,7 @@ public sealed class SpreadsheetNumberFormatTests
             var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
             Assert.Equal(new[] { "0.009900990099", "0", "-0.009900990099" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
             Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
-            Assert.All(cells, cell => Assert.Equal(AsymmetricFractionPicture, Code(zip, cell)));
+            Assert.All(cells, cell => Assert.Equal(expected, Code(zip, cell)));
         });
     }
 
@@ -291,6 +301,19 @@ public sealed class SpreadsheetNumberFormatTests
     public async Task DifferentFractionCapsRequireTheQualifiedRedSignOrder(string negative, string nonnegative, string rgb)
     {
         using var source = SpreadsheetStyleTests.Package("", AsymmetricFractionStyles(negative, nonnegative, rgb),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.009900990099"/>"""));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+    }
+
+    [Theory]
+    [InlineData(MixedFractionSignField, ThreeDigitMixedFractionSignField, "#ff0000", "nl", "NL")]
+    [InlineData(ThreeDigitMixedFractionSignField, ThreeDigitMixedFractionSignField, "#ff0000", "nl", "NL")]
+    [InlineData(ThreeDigitMixedFractionSignField, MixedFractionSignField, "#0000ff", "nl", "NL")]
+    [InlineData(ThreeDigitMixedFractionSignField, MixedFractionSignField, "#ff0000", "de", "DE")]
+    public async Task LocalizedFractionCapsRequireTheQualifiedDutchRedSignOrder(string negative, string nonnegative, string rgb,
+        string language, string country)
+    {
+        using var source = SpreadsheetStyleTests.Package("", AsymmetricFractionStyles(negative, nonnegative, rgb, language, country),
             Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.009900990099"/>"""));
         await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
     }
@@ -324,8 +347,9 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal("[$-409]\"(\"# ???/???\")\"", (string?)dxf.Element(Main + "numFmt")?.Attribute("formatCode"));
     }
 
-    private static string AsymmetricFractionStyles(string negative, string nonnegative, string rgb)
-        => FractionPaintStyles(negative, nonnegative, "value()&gt;=0", true, rgb)
+    private static string AsymmetricFractionStyles(string negative, string nonnegative, string rgb,
+        string language = "en", string country = "US")
+        => FractionPaintStyles(negative, nonnegative, "value()&gt;=0", true, rgb, language, country)
             .Replace("""style:name="Nonnegative" """, """style:name="Nonnegative" style:volatile="true" """, StringComparison.Ordinal);
 
     [Fact]
