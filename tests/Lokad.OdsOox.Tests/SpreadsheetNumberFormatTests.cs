@@ -601,7 +601,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, "#ff0000", FixedFractionSignField, false)]
     public Task FrenchGroupedSixteenthSignsRequireTheQualifiedNamedRedPair(bool named, string rgb, string positive, bool qualified)
         => AssertGroupedFixedFractionSignPair(named, rgb, GroupedSixteenthField, positive, ("fr", "FR", "40C"),
-            ("#,##0 ?/16", GroupedSixteenthDisplayLoss), qualified);
+            ("#,##0 ?/16", GroupedSixteenthDisplayLoss, " ft"), qualified);
 
     [Theory]
     [InlineData(true, false, false, true)]
@@ -613,7 +613,7 @@ public sealed class SpreadsheetNumberFormatTests
         => AssertGroupedFixedFractionSignPair(named, "#ff0000",
             GroupedSixteenthField + (negativeFeet ? FeetSignText : ""),
             GroupedSixteenthField + (nonnegativeFeet ? FeetSignText : ""), ("en", "GB", "809"),
-            ("#,##0 ?/16", GroupedSixteenthDisplayLoss), qualified);
+            ("#,##0 ?/16", GroupedSixteenthDisplayLoss, " ft"), qualified);
 
     private const string GroupedThirtySecondField = """
         <number:fraction number:min-integer-digits="1" number:grouping="true"
@@ -632,7 +632,7 @@ public sealed class SpreadsheetNumberFormatTests
         => AssertGroupedFixedFractionSignPair(named, "#ff0000",
             GroupedThirtySecondField + (negativeFeet ? FeetSignText : ""),
             GroupedThirtySecondField + (nonnegativeFeet ? FeetSignText : ""), ("en", "GB", "809"),
-            ("#,##0 ??/32", GroupedThirtySecondDisplayLoss), qualified);
+            ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, " ft"), qualified);
 
     [Theory]
     [InlineData(true, false, false, true)]
@@ -644,10 +644,25 @@ public sealed class SpreadsheetNumberFormatTests
         => AssertGroupedFixedFractionSignPair(named, "#ff0000",
             GroupedThirtySecondField + (negativeFeet ? FeetSignText : ""),
             GroupedThirtySecondField + (nonnegativeFeet ? FeetSignText : ""), ("fr", "FR", "40C"),
-            ("#,##0 ??/32", GroupedThirtySecondDisplayLoss), qualified);
+            ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, " ft"), qualified);
+
+    [Theory]
+    [InlineData(true, "", "", true)]
+    [InlineData(true, " m", " m", true)]
+    [InlineData(false, "", "", false)]
+    [InlineData(true, " m", "", false)]
+    [InlineData(true, " ft", " ft", false)]
+    public Task GermanGroupedThirtySecondSignsRequireMatchingNamedMetrePictures(
+        bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
+    {
+        return AssertGroupedFixedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), ("de", "DE", "407"),
+            ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, negativeUnit), qualified);
+
+        static string Field(string unit) => unit.Length == 0 ? GroupedThirtySecondField : GroupedThirtySecondField + $"<number:text>{unit}</number:text>";
+    }
 
     private static async Task AssertGroupedFixedFractionSignPair(bool named, string rgb, string negative, string positive,
-        (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss) picture, bool qualified)
+        (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss, string Unit) picture, bool qualified)
     {
         var styles = AsymmetricFractionStyles(negative, positive, rgb, locale.Language, locale.Country);
         var content = Table("""
@@ -683,11 +698,11 @@ public sealed class SpreadsheetNumberFormatTests
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         Assert.Equal(new[] { "-1234567.75", "0", "2345.03125" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
         Assert.Equal("2345+1/32", (string?)cells[2].Element(Main + "f"));
-        var code = (qualified, negative.EndsWith(FeetSignText, StringComparison.Ordinal)) switch
+        var code = (qualified, negative.EndsWith($"<number:text>{picture.Unit}</number:text>", StringComparison.Ordinal)) switch
         {
             (true, false) => $$"""[$-{{locale.Code}}]{{picture.Mask}};[RED]\({{picture.Mask}}\)""",
-            (true, true) => $"[$-{locale.Code}]{picture.Mask}\" ft\";[RED]\\({picture.Mask}\" ft)\"",
-            (false, true) => $"[$-{locale.Code}]\"(\"{picture.Mask}\" ft\"\")\"",
+            (true, true) => $"[$-{locale.Code}]{picture.Mask}\"{picture.Unit}\";[RED]\\({picture.Mask}\"{picture.Unit})\"",
+            (false, true) => $"[$-{locale.Code}]\"(\"{picture.Mask}\"{picture.Unit}\"\")\"",
             _ => $"[$-{locale.Code}]\"(\"{picture.Mask}\")\""
         };
         Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));

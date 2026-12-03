@@ -54,7 +54,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale, "#,##0 ?/16")
             or (OdsNumberStyleReader.BritishEnglishLocale, "#,##0 ?/16\" ft\"") =>
             "Excel uses its configured grouping separator and can round fixed-sixteenth midpoint captions differently in this grouped fraction picture.",
-        (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale, "#,##0 ??/32" or "#,##0 ??/32\" ft\"") =>
+        (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale or OdsNumberStyleReader.GermanLocale, "#,##0 ??/32")
+            or (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale, "#,##0 ??/32\" ft\"")
+            or (OdsNumberStyleReader.GermanLocale, "#,##0 ??/32\" m\"") =>
             "Excel uses its configured grouping separator and can round fixed-thirty-second midpoint captions differently in this grouped fraction picture.",
         _ => null
     };
