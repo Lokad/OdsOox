@@ -970,16 +970,37 @@ internal sealed partial class OpenFormula
         if (!ScalarArgument(call, call.Arguments[1])) { return null; }
         if (!CheckSingleWorksheetAreas(call, "TEXTJOIN")) { return null; }
         if (wholeCell && calcProducer && !authoredArray && !namedDefinition && !validationRange && !validationScalar
-            && TextLiteral(call.Arguments[0]) && NumericLogicalLiteral(call.Arguments[1].Start, call.Arguments[1].End) is not null
-            && ScalarCalcPayloads() is { } scalar)
+            && TextLiteral(call.Arguments[0]) && NumericLogicalLiteral(call.Arguments[1].Start, call.Arguments[1].End) is not null)
         {
-            var normalized = FutureCall("TEXTJOIN", scalar);
-            CheckNesting(normalized, "TEXTJOIN");
-            return normalized;
+            var rectangle = RectangularCalcPayload();
+            if ((rectangle ?? ScalarCalcPayloads()) is { } qualified)
+            {
+                var normalized = FutureCall("TEXTJOIN", qualified);
+                CheckNesting(normalized, "TEXTJOIN");
+                // An ordinary cell formula causes Excel to intersect the range
+                // inside IF. The join still returns one text value in array mode.
+                requiresSingleCellArray |= rectangle is not null;
+                return normalized;
+            }
         }
 
         var expression = FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
         return CompileComposedNative(call, "_xlfn.TEXTJOIN", expression);
+
+        string[]? RectangularCalcPayload()
+        {
+            if (call.Arguments is not [var delimiter, var flag, var payload, var suffix] || !TextLiteral(suffix))
+            { return null; }
+
+            var (start, end) = payload;
+            if (end != start + 1 || tokens[start] is not
+                { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area } token
+                || area.First is not { Shape: 0, Sheet: null } || area.Last is not { Shape: 0, Sheet: null }
+                || area.Last.Row != area.First.Row + 1 || area.Last.Column != area.First.Column + 1)
+            { return null; }
+
+            return [Argument(delimiter), Argument(flag), NormalizePayload(token.Text), Argument(suffix)];
+        }
 
         string[]? ScalarCalcPayloads()
         {
@@ -1001,12 +1022,15 @@ internal sealed partial class OpenFormula
                     liveCell = true;
                     // Calc renders logical payloads as 1/0. Keep genuine blanks
                     // empty in either skip-empty mode.
-                    operands[index] = NumericLogicals(token.Text, $"IF(ISBLANK({token.Text}),\"\",{token.Text})");
+                    operands[index] = NormalizePayload(token.Text);
                 }
                 else { return null; }
             }
             return operands;
         }
+
+        static string NormalizePayload(string reference)
+            => NumericLogicals(reference, $"IF(ISBLANK({reference}),\"\",{reference})");
 
         bool TextLiteral((int Start, int End) argument)
             => argument.End == argument.Start + 1 && tokens[argument.Start].Text.StartsWith('"');

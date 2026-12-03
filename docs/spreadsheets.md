@@ -554,8 +554,9 @@ rectangular delimiter, a scalar skip-empty flag and 252 text arguments.
 A whole-cell Calc formula with a literal text delimiter and `TRUE()` or
 `FALSE()` skip-empty flag renders Boolean payloads as `1` or `0` when its
 payload consists of literals and at most one direct local cell. Literal
-`"TRUE"` and `"FALSE"` remain text. Rectangular payloads use the editor's
-native coercion, which can spell Booleans differently.
+`"TRUE"` and `"FALSE"` remain text. A direct local 2×2 payload followed
+by one literal text item uses a single-cell array under the same conditions.
+Other rectangular payloads use the editor's native Boolean coercion.
 `CONCAT` reads in row order, treats omissions as empty text and supports
 more than 253 arguments. The editor controls text coercion and result
 length. Generated `LET` formulas keep operand order for `CONCAT`, `TEXTJOIN`

@@ -181,6 +181,40 @@ public sealed class TextFormulaScopeTests
         });
     }
 
+    [Theory]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end")""",
+        """_xlfn.TEXTJOIN("-",TRUE(),IF(ISLOGICAL(B2:C3),--B2:C3,IF(ISBLANK(B2:C3),"",B2:C3)),"end")""", true)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";FALSE();[.B2:.C3];"end")""",
+        """_xlfn.TEXTJOIN("-",FALSE(),IF(ISLOGICAL(B2:C3),--B2:C3,IF(ISBLANK(B2:C3),"",B2:C3)),"end")""", true)]
+    [InlineData(null, """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end")""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,"end")""", false)]
+    [InlineData("Other Spreadsheet/1", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end")""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,"end")""", false)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C4];"end")""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2:C4,"end")""", false)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end";"tail")""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,"end","tail")""", false)]
+    [InlineData("LibreOffice/26.8", """LEN(COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end"))""",
+        """LEN(_xlfn.TEXTJOIN("-",TRUE(),B2:C3,"end"))""", false)]
+    public async Task TextJoinUsesOneCellArrayOnlyForTheQualifiedCalcRectangle(string? generator, string authored,
+        string expected, bool singleCellArray)
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "string", "saved"), "");
+        if (generator is not null) { MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>"); }
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f"));
+            Assert.Equal(singleCellArray ? "array" : null, (string?)formula.Attribute("t"));
+            Assert.Equal(singleCellArray ? "A1" : null, (string?)formula.Attribute("ref"));
+            Assert.Equal(expected, formula.Value);
+            Assert.Equal("str", (string?)cell.Attribute("t"));
+            Assert.Equal("saved", (string?)cell.Element(SpreadsheetPrintTests.S + "v"));
+            Assert.Null(cell.Attribute("cm"));
+            Assert.Null(zip.GetEntry("xl/metadata.xml"));
+        });
+    }
+
     [Fact]
     public async Task TextJoinComposesItsDelimiterAndFlagAlongsideARange()
     {
