@@ -1646,11 +1646,61 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal("b", cell.Attribute("t")?.Value);
         Assert.Equal(cached ? "1" : "0", cell.Element(S + "v")?.Value);
 
-        static string Count(string first, string second)
-            => $"IF(IFERROR(AND(ISREF({first}),ISREF({second})),FALSE()),SUM({Mask(first)},{Mask(second)}),0)";
-
-        static string Mask(string reference) => $"SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0))";
     }
+
+    [Theory]
+    [InlineData("IF((AND(left>right;otherRight<=otherLeft));\"ready\";\"missing\")",
+        "IF((AND(@>%,&<=^)),\"ready\",\"missing\")", "string", "ready", "str", "ready")]
+    [InlineData("IF(OR(otherLeft>otherRight;left>right);FALSE();TRUE())",
+        "IF(OR(^>&,@>%),FALSE(),TRUE())", "boolean", "false", "b", "0")]
+    [InlineData("IF(OR(otherLeft>otherRight;left>right);-17.5;0)",
+        "IF(OR(^>&,@>%),-17.5,0)", "float", "-17.5", "n", "-17.5")]
+    [InlineData("IF(AND(left>right;otherRight<=otherLeft);\"ready\";NA())",
+        "IF(AND(@>%,&<=^),\"ready\",NA())", "string", "ready", "str", "ready")]
+    [InlineData("IF(OR(otherLeft>otherRight;left>right);1/0;\"missing\")",
+        "IF(OR(^>&,@>%),1/0,\"missing\")", "string", "missing", "str", "missing")]
+    [InlineData("IF(AND(left>right;otherRight<=otherLeft);NA();1/0)",
+        "IF(AND(@>%,&<=^),NA(),1/0)", "string", "#N/A", "str", "#N/A")]
+    public async Task WorksheetCountLogicalConditionKeepsQualifiedLiteralResults(string source, string expected,
+        string sourceType, string sourceValue, string targetType, string targetValue)
+    {
+        using var input = LogicalCountPairInput(source, sourceType, sourceValue, calc: true);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.Equal(expected.Replace("@", Count("A2", "C4:C5"), StringComparison.Ordinal)
+            .Replace("%", Count("F4", "H4:H5"), StringComparison.Ordinal)
+            .Replace("^", Count("P2", "Q4:Q5"), StringComparison.Ordinal)
+            .Replace("&", Count("R4", "T4:T5"), StringComparison.Ordinal), formula.Value);
+        Assert.Equal(targetType, cell.Attribute("t")?.Value);
+        Assert.Equal(targetValue, cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("IF(AND(left>right;otherLeft>otherRight);\"TRUE\";FALSE())", "IF(AND(@>%,^>&),\"TRUE\",FALSE())")]
+    [InlineData("IF(OR(left>right;otherLeft>otherRight);NA();TRUE())", "IF(OR(@>%,^>&),NA(),TRUE())")]
+    [InlineData("IF(AND(left>right;otherLeft>otherRight);1/0;FALSE())", "IF(AND(@>%,^>&),1/0,FALSE())")]
+    [InlineData("IF(OR(left>right;otherLeft>otherRight);[.F9];[.G9])", "IF(OR(@>%,^>&),F9,G9)")]
+    [InlineData("IF(AND(left>right;otherLeft>otherRight)=TRUE();\"ready\";\"missing\")",
+        "IF(AND(@>%,^>&)=TRUE(),\"ready\",\"missing\")")]
+    [InlineData("N(IF(AND(left>right;otherLeft>otherRight);TRUE();FALSE()))", "N(IF(AND(@>%,^>&),TRUE(),FALSE()))")]
+    public async Task WorksheetCountLogicalConditionKeepsOtherIfConsumersNative(string source, string expected)
+    {
+        using var input = LogicalCountPairInput(source, cached: false, calc: true);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expected.Replace("@", "COUNT((A2,C4:C5))", StringComparison.Ordinal)
+            .Replace("%", "COUNT((F4,H4:H5))", StringComparison.Ordinal)
+            .Replace("^", "COUNT((P2,Q4:Q5))", StringComparison.Ordinal)
+            .Replace("&", "COUNT((R4,T4:T5))", StringComparison.Ordinal), Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    private static string Count(string first, string second)
+        => $"IF(IFERROR(AND(ISREF({first}),ISREF({second})),FALSE()),SUM({Mask(first)},{Mask(second)}),0)";
+
+    private static string Mask(string reference) => $"SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0))";
 
     [Theory]
     [InlineData(true, "AND(left>right;NA())", "AND(@>%,NA())")]
@@ -1684,12 +1734,15 @@ public sealed class SpreadsheetFormulaTests
     }
 
     private static MemoryStream LogicalCountPairInput(string source, bool cached, bool calc)
+        => LogicalCountPairInput(source, "boolean", cached ? "true" : "false", calc);
+
+    private static MemoryStream LogicalCountPairInput(string source, string type, string value, bool calc)
     {
         // Replace the longer placeholders first because they contain "left" and "right".
         var input = Input(Cell("of:=" + source.Replace("otherLeft", "COUNT([.P2]~[.Q4:.Q5])", StringComparison.Ordinal)
             .Replace("otherRight", "COUNT([.R4]~[.T4:.T5])", StringComparison.Ordinal)
             .Replace("left", "COUNT([.A2]~[.C4:.C5])", StringComparison.Ordinal)
-            .Replace("right", "COUNT([.F4]~[.H4:.H5])", StringComparison.Ordinal), "boolean", cached ? "true" : "false"), "");
+            .Replace("right", "COUNT([.F4]~[.H4:.H5])", StringComparison.Ordinal), type, value), "");
         if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>"); }
         return input;
     }

@@ -145,6 +145,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         WorksheetCountPredicate? worksheetCountPredicate = null;
         WorksheetCountUnionOperands worksheetCountUnions = default;
         WorksheetCountLogicalArgument? firstCountLogical = null;
+        WorksheetCountLogicalCondition? countLogicalCondition = null;
         WorksheetCountFallback? worksheetCountFallback = null;
         (int Start, int End)? leftCountUnion = null;
         TextJoinBranch? textJoinFirst = null, textJoinSecond = null;
@@ -194,8 +195,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
+                if (firstCountLogical is { } logical
+                    && ReadWorksheetCountLogicalCondition(frame, logical, worksheetCountUnions) is { } statusCondition)
+                { countLogicalCondition = statusCondition; }
                 if (TryCompileWorksheetScalarFunction(frame, source.AsSpan(position + 1), worksheetCountPredicate,
-                    worksheetCountUnions, firstCountLogical) is { } scalarFunction)
+                    worksheetCountUnions, firstCountLogical, countLogicalCondition) is { } scalarFunction)
                 {
                     if (frame.Mapped is not null) { mappedFunctions--; }
                     ReplaceTail(frame.Opening, scalarFunction, numeric: tokens[frame.Opening].Text is "COUNT(" or "N(");
@@ -509,7 +513,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, source.AsSpan(position))) { return Unsupported(MissingWorksheetOperator); }
                 ReducePower(frame, ref callSequence, ref powerText);
                 ReduceScalarComparison(frame, wholeFormula: false, worksheetCount: null, default);
-                if (frame.Separators == 0 && IsWorksheetCountLogical(frame))
+                if (frame.Separators == 0 && (IsWorksheetCountLogical(frame) || IsWorksheetCountLogicalCondition(frame, frames.Count - 1)))
                 {
                     if (worksheetCountUnions.Second is not null)
                     { firstCountLogical = new(tokens.Count, worksheetCountUnions); }

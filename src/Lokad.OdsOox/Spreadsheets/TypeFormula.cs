@@ -6,7 +6,7 @@ internal sealed partial class OpenFormula
 
     private string? TryCompileWorksheetScalarFunction(Frame frame, ReadOnlySpan<char> remaining,
         WorksheetCountPredicate? worksheetCount, WorksheetCountUnionOperands worksheetCountUnions,
-        WorksheetCountLogicalArgument? firstCountLogical)
+        WorksheetCountLogicalArgument? firstCountLogical, WorksheetCountLogicalCondition? countLogicalCondition)
     {
         if (IsWorksheetCountArithmetic(frame, remaining))
         {
@@ -17,7 +17,11 @@ internal sealed partial class OpenFormula
 
         if (firstCountLogical is { } first && frame.Separators == 1 && IsWorksheetCountLogical(frame)
             && frame.Start == first.End + 1 && remaining.TrimStart().IsEmpty)
-        { return CompileWorksheetCountLogical(frame, first, worksheetCountUnions); }
+        {
+            var expression = TryCompileWorksheetCountLogical(frame, first, worksheetCountUnions, out var overlength);
+            if (expression is not null) { CheckNesting(expression, "COUNT"); }
+            return overlength ? OverlengthWorksheetCount() : expression;
+        }
 
         if (frame is { Opening: 0, Separators: 0 } && tokens[0].Text is ("NOT(" or "N(") && remaining.TrimStart().IsEmpty
             && CompileWorksheetCountUnionComparison((frame.Start, tokens.Count), worksheetCountUnions) is { } predicate)
@@ -46,6 +50,17 @@ internal sealed partial class OpenFormula
         if (tokens[0].Text != "IF("
             || frame.ComparisonSelectionArguments is not [var condition, var whenTrue, var whenFalse])
         { return null; }
+
+        if (countLogicalCondition is { } logicalCondition && MatchesWorksheetCountLogicalCondition(condition, logicalCondition)
+            && HasQualifiedWorksheetCountLogicalArms(whenTrue, whenFalse))
+        {
+            if (logicalCondition.Expression is not { } expression) { return OverlengthWorksheetCount(); }
+            var argument = ParenthesizeWorksheetCount(expression, logicalCondition.Start - condition.Start);
+            var conditional = NativeCall("IF", [argument, TokenText(whenTrue), TokenText(whenFalse)]);
+            if (conditional.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
+            CheckNesting(conditional, "COUNT");
+            return conditional;
+        }
 
         // A mixed text/logical IF can keep the selected value but change Calc's result type after edits.
         if (ReadWorksheetCountStatusArm(whenTrue) is { } status && status == ReadWorksheetCountStatusArm(whenFalse)
@@ -113,20 +128,71 @@ internal sealed partial class OpenFormula
     private bool IsWorksheetCountLogical(Frame frame)
         => frame.Opening == 0 && tokens[0].Text is "AND(" or "OR(";
 
-    private string? CompileWorksheetCountLogical(Frame frame, WorksheetCountLogicalArgument first, WorksheetCountUnionOperands second)
+    private readonly record struct WorksheetCountLogicalCondition(int Start, int End, string? Expression);
+
+    private bool IsWorksheetCountLogicalCondition(Frame frame, int frameIndex)
     {
+        if (frameIndex < 2 || frame.Opening != frameIndex - 1 || tokens[frame.Opening].Text is not ("AND(" or "OR(")
+            || frames[1] is not { Opening: 0, Separators: 0 } || tokens[0].Text != "IF(")
+        { return false; }
+        for (var index = 2; index < frameIndex; index++)
+        {
+            if (frames[index].Function) { return false; }
+        }
+        return true;
+    }
+
+    private WorksheetCountLogicalCondition? ReadWorksheetCountLogicalCondition(Frame frame,
+        WorksheetCountLogicalArgument first, WorksheetCountUnionOperands second)
+    {
+        if (frame.Separators != 1 || frame.Start != first.End + 1 || !IsWorksheetCountLogicalCondition(frame, frames.Count))
+        { return null; }
+
+        var expression = TryCompileWorksheetCountLogical(frame, first, second, out var overlength);
+        if (expression is null && !overlength) { return null; }
+        var end = frame.Mapped is null ? tokens.Count + 1 : frame.Opening + 1;
+        return new(frame.Opening, end, expression);
+    }
+
+    private bool MatchesWorksheetCountLogicalCondition((int Start, int End) argument, WorksheetCountLogicalCondition condition)
+        => Unwrap(argument) == (condition.Start, condition.End);
+
+    private bool HasQualifiedWorksheetCountLogicalArms((int Start, int End) whenTrue, (int Start, int End) whenFalse)
+    {
+        var first = ReadWorksheetCountStatusArm(whenTrue);
+        var second = ReadWorksheetCountStatusArm(whenFalse);
+        if (first is not null && first == second) { return true; }
+        if (TrySignedNumericLiteral(whenTrue, out _) && TrySignedNumericLiteral(whenFalse, out _)) { return true; }
+
+        // A logical arm paired with an error can change Calc's observable result type.
+        return (first == WorksheetCountStatusArm.Text || IsQualifiedError(whenTrue))
+            && (second == WorksheetCountStatusArm.Text || IsQualifiedError(whenFalse));
+
+        bool IsQualifiedError((int Start, int End) arm)
+        {
+            var (start, end) = Unwrap(arm);
+            return IsLiteralOneDividedByZero(start, end)
+                || end == start + 2 && tokens[start].Text == "NA(" && tokens[start + 1].Text == ")";
+        }
+    }
+
+    private string? TryCompileWorksheetCountLogical(Frame frame, WorksheetCountLogicalArgument first,
+        WorksheetCountUnionOperands second, out bool overlength)
+    {
+        overlength = false;
         // Diagnose a size limit only after confirming both arguments are complete comparisons.
-        var left = TryCompileWorksheetCountUnionComparison((1, first.End), first.Operands, out var leftOverlength);
+        var left = TryCompileWorksheetCountUnionComparison((frame.Opening + 1, first.End), first.Operands, out var leftOverlength);
         if (left is null && !leftOverlength) { return null; }
         var right = TryCompileWorksheetCountUnionComparison((frame.Start, tokens.Count), second, out var rightOverlength);
         if (right is null && !rightOverlength) { return null; }
 
-        var opening = tokens[0].Text;
+        var opening = tokens[frame.Opening].Text;
         if (left is null || right is null || opening.Length + left.Length + right.Length + 2 > MaxFormulaLength)
-        { return OverlengthWorksheetCount(); }
-        var expression = opening + left + "," + right + ")";
-        CheckNesting(expression, "COUNT");
-        return expression;
+        {
+            overlength = true;
+            return null;
+        }
+        return opening + left + "," + right + ")";
     }
 
     private WorksheetCountPredicate? ReadWorksheetCountUnionOperand(MappedCall call, string carrier,
@@ -137,10 +203,9 @@ internal sealed partial class OpenFormula
         var function = frames.FindLastIndex(static frame => frame.Function);
         if (function >= 0)
         {
-            if (function != 1) { return null; }
-            var owner = frames[1];
-            if (!(owner is { Opening: 0, Separators: 0 } && tokens[0].Text is ("IF(" or "NOT(" or "N("))
-                && !(owner.Separators < 2 && IsWorksheetCountLogical(owner)))
+            var owner = frames[function];
+            if (!(function == 1 && owner is { Opening: 0, Separators: 0 } && tokens[0].Text is ("IF(" or "NOT(" or "N("))
+                && !(owner.Separators < 2 && (IsWorksheetCountLogical(owner) || IsWorksheetCountLogicalCondition(owner, function))))
             { return null; }
         }
 
@@ -213,11 +278,12 @@ internal sealed partial class OpenFormula
             overlength = true;
             return null;
         }
-        return Group(Group(first, leftGroups) + operation + Group(second, rightGroups), outerGroups);
-
-        static string Group(string expression, int groups)
-            => groups == 0 ? expression : new string('(', groups) + expression + new string(')', groups);
+        return ParenthesizeWorksheetCount(ParenthesizeWorksheetCount(first, leftGroups) + operation
+            + ParenthesizeWorksheetCount(second, rightGroups), outerGroups);
     }
+
+    private static string ParenthesizeWorksheetCount(string expression, int groups)
+        => groups == 0 ? expression : new string('(', groups) + expression + new string(')', groups);
 
     private enum WorksheetCountStatusArm { Text, Logical }
 

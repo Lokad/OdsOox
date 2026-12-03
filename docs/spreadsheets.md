@@ -663,6 +663,9 @@ a whole-cell `IF` whose branches are both text literals or both Boolean literals
 Whole-cell `NOT` and `N` accept the two-union comparison as their complete operand.
 `NOT` negates the Boolean result. `N` returns `1` for true and `0` for false.
 Whole-cell `AND` and `OR` accept exactly two such comparisons and return a Boolean.
+Either can drive a whole-cell `IF` with two text, two Boolean or two numeric literals.
+That `IF` can also pair text with `NA()` or `1/0`, or choose between those
+two errors. Only the selected branch supplies a result.
 A whole-cell scalar `IF` can use the comparison over one direct reference or union.
 Its branches accept scalar literals, direct cells and literal error expressions and
 evaluate only when selected. Separate references qualify for text-literal and
