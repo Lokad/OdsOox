@@ -172,7 +172,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                                 if (rangeStartsWithRoot) { stage = ReplyStage.FindText; return; }
                                 comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
                                 var maximum = threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies;
-                                if (parent.PlannedReplyCount == maximum) { break; }
+                                if (cellThread && threadResolved || parent.PlannedReplyCount == maximum) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindReply; return;
                             }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;
@@ -194,7 +194,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindReply:
                         if (xml.Is(OdfPackage.Office, "annotation")
                             && comments.sources[xml.AnnotationPosition] is { ParentName.Length: > 0 } child
-                            && (child.Name is null || cellThread && child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
+                            && (child.Name is null || cellThread && !threadResolved && child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
                             && child.ParentName == parent?.Name && TryAnnotation(xml, true, out var childResolved)
                             && childResolved == threadResolved)
                         {
@@ -243,7 +243,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             if (!xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0 } candidate) { return; }
             if (candidate.ParentName == "" || !TryAnnotation(xml, candidate.ParentName is not null, out threadResolved)
-                || cellThread && threadResolved) { return; }
+                || cellThread && threadResolved && candidate.ParentName is not null) { return; }
             if (candidate.ParentName is null) { parent = candidate; stage = ReplyStage.ParentBody; }
             else { reply = candidate; stage = ReplyStage.ReplyBody; }
         }
@@ -433,7 +433,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         var metadata = source.Metadata;
         if (metadata is null)
         {
-            metadata = await ReadMetadataAsync(xml, source, allowResolved, thread).ConfigureAwait(false);
+            metadata = await ReadMetadataAsync(xml, source, allowResolved || thread && source.ResolvedThread, thread)
+                .ConfigureAwait(false);
             source.Metadata = metadata;
         }
         else { await xml.SkipElementAsync().ConfigureAwait(false); }

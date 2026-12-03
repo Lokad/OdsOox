@@ -8,13 +8,15 @@ internal enum FieldRefreshNeeds { None = 0, ManualCache = 1, Unqualified = 2, In
 internal sealed class DocumentPlanningNeeds
 {
     private int bodyParagraphDepth = 3;
+    private bool hasTable;
 
     public bool Variables { get; private set; }
     public bool Regions { get; private set; }
     public bool NonBodyParagraphs { get; private set; }
     public bool Lists { get; private set; }
     public bool TextBoxes { get; private set; }
-    public bool HasTableOrDrawing { get; private set; }
+    public bool HasDrawing { get; private set; }
+    public bool HasTableOrDrawing => hasTable || HasDrawing;
     public bool TextBoxChains { get; private set; }
     public bool PageSequence { get; private set; }
     public bool NamedIndexSources { get; private set; }
@@ -47,7 +49,8 @@ internal sealed class DocumentPlanningNeeds
         }
         IndexEntryTemplates |= xml.Is(OdfPackage.Text, "table-of-content-entry-template");
         Lists |= xml.Is(OdfPackage.Text, "list");
-        HasTableOrDrawing |= xml.Reader.NamespaceURI is OdfPackage.Table or OdtGraphicStyleReader.Draw;
+        hasTable |= xml.Reader.NamespaceURI == OdfPackage.Table;
+        HasDrawing |= xml.Reader.NamespaceURI == OdtGraphicStyleReader.Draw;
         var depth = xml.Reader.Depth;
         // Only a direct section child can extend the ordinary body paragraph path.
         if (depth >= 3 && depth <= bodyParagraphDepth)

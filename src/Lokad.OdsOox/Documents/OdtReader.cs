@@ -203,11 +203,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             settings.ListLabelAlignmentIgnoresDirection(properties.Generator), settings.TabAtListIndent,
             settings.UnbreakableNumberings == false);
         // Certify the existing mode-15 shrinking decision before admitting a comment reply.
-        // Cell and drawing styles can contribute separate layout constraints at body write time.
+        // A body table alone does not impose legacy drawing layout.
         canKeepResolvedCommentThread = settings.ShrinkJustifiedLines == true && !settings.RequiresLegacyLeading
             && !settings.KeepsPageStartSpacing && !styles.HasPositiveHyphenationZoneDeclaration
             && (settings.TabAtListIndent || !numbering.UsesExplicitListTabs)
-            && !contentNeeds.HasTableOrDrawing && !storyNeeds.HasTableOrDrawing;
+            && !contentNeeds.HasDrawing && !storyNeeds.HasTableOrDrawing;
         tables.Prepare();
         graphics.Prepare();
         unqualifiedDrawingPolicies = drawingPolicies?.ApplicablePolicies() ?? DrawingPolicies.None;
@@ -1293,8 +1293,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                             && CurrentRevisions.ActiveCount == 0;
                         var allowResolved = liveDirectAnchor && depth == 3 && cellDepth == 0;
                         var allowThread = allowResolved || liveDirectAnchor && cellDepth == 1;
+                        var allowResolvedThread = canKeepResolvedCommentThread && styles.HasJustifiedParagraphs
+                            && (cellDepth == 1 || !contentNeeds.HasTableOrDrawing);
                         var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart, allowResolved, allowThread,
-                            canKeepResolvedCommentThread && styles.HasJustifiedParagraphs).ConfigureAwait(false);
+                            allowResolvedThread).ConfigureAwait(false);
                         if (comment is { StartsInDeletion: false }) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
                     }
                 }

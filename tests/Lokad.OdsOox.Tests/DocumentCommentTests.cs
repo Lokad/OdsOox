@@ -384,10 +384,15 @@ public sealed class DocumentCommentTests
     public Task ResolvedPointSiblingsUseAnAlreadySelectedModernLayout()
         => CheckResolvedThreadInModernLayout("two-resolved-replies", ["Root", "Reply", "Second"]);
 
+    [Fact]
+    public Task ResolvedCellPointPairUsesAnAlreadySelectedModernLayout()
+        => CheckResolvedThreadInModernLayout("cell", ["Root", "Reply"]);
+
     private static async Task CheckResolvedThreadInModernLayout(string boundary, string[] authors)
     {
         var range = boundary == "range";
-        using var source = range ? ResolvedRangeThread("modern") : ResolvedPointThread(boundary);
+        var cell = boundary == "cell";
+        using var source = range ? ResolvedRangeThread("modern") : ResolvedPointThread(boundary, cell);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -396,7 +401,7 @@ public sealed class DocumentCommentTests
             Assert.Equal(authors, thread.Select(comment => comment.Author));
             Assert.All(thread, comment =>
             {
-                Assert.Equal(new DocumentPosition(0, range ? 0 : 6), comment.Start);
+                Assert.Equal(new DocumentPosition(cell ? 1 : 0, range ? 0 : 6), comment.Start);
                 Assert.Equal(range ? new DocumentPosition(0, 16) : (DocumentPosition?)null, comment.End);
             });
 
@@ -484,7 +489,22 @@ public sealed class DocumentCommentTests
         return input;
     }
 
-    private static MemoryStream ResolvedPointThread(string boundary)
+    [Theory]
+    [InlineData("legacy-leading")]
+    [InlineData("later-positive-zone")]
+    [InlineData("later-drawing")]
+    public async Task ResolvedCellPointPairRequiresAnEarlyMode15Certificate(string boundary)
+    {
+        using var source = ResolvedPointThread(boundary, true);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("resolved annotation", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream ResolvedPointThread(string boundary) => ResolvedPointThread(boundary, false);
+
+    private static MemoryStream ResolvedPointThread(string boundary, bool cell)
     {
         const string extension = "xmlns:loext='urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0'";
         const string state = "loext:resolved='true'";
@@ -503,7 +523,7 @@ public sealed class DocumentCommentTests
             _ => ""
         };
         var neighbor = Annotation("independent", "<dc:creator>Independent</dc:creator>", "<text:p>Independent note.</text:p>");
-        var firstTag = boundary == "later-justification" ? "<text:p>" : """<text:p text:style-name="J">""";
+        var firstTag = cell || boundary == "later-justification" ? "<text:p>" : """<text:p text:style-name="J">""";
         var suffix = boundary switch
         {
             "later-justification" => """<text:p text:style-name="J">Later justification.</text:p>""",
@@ -511,7 +531,9 @@ public sealed class DocumentCommentTests
             "later-drawing" => """<text:p><draw:rect draw:style-name="G" text:anchor-type="as-char" svg:width="12pt" svg:height="6pt"/></text:p>""",
             _ => ""
         };
-        var body = firstTag + "before" + root + reply + extra + " follows " + neighbor + "</text:p>" + suffix;
+        var body = firstTag + "before" + root + reply + extra + " follows " + neighbor + "</text:p>";
+        if (cell) { body = """<text:p text:style-name="J">Justified lead.</text:p>""" + CellCommentThread(body, ""); }
+        body += suffix;
         var automatic = justified + (boundary switch
         {
             "later-positive-zone" => """
