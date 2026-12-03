@@ -202,6 +202,42 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("x", 1, "b", "[$-409]#,##0.0#")]
+    [InlineData("y", 2, "l", "[$-409]#,##0.00")]
+    public async Task LocalScatterKeepsExplicitEnUsGroupedDecimalAxis(string dimension, int requiredPlaces,
+        string position, string expectedPicture)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "scatter-local");
+        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+            XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+            var axis = Assert.Single(document.Descendants(OdfChart + "axis"),
+                item => (string?)item.Attribute(OdfChart + "dimension") == dimension);
+            var properties = SpreadsheetChartTests.StyleProperties(document, axis, "LocalScatterGroupedAxis");
+            var style = Assert.IsType<XElement>(properties.Parent);
+            style.SetAttributeValue(Style + "data-style-name", "LocalScatterGroupedPicture");
+            style.AddBeforeSelf(new XElement(number + "number-style", new XAttribute(Style + "name", "LocalScatterGroupedPicture"),
+                new XAttribute(number + "language", "en"), new XAttribute(number + "country", "US"),
+                new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"), new XAttribute(number + "grouping", "true"),
+                    new XAttribute(number + "decimal-places", "2"), new XAttribute(number + "min-decimal-places", requiredPlaces))));
+            SpreadsheetChartTests.Write(editable, Part, document);
+        }
+        source.Position = 0;
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var axes = chart.Descendants(C + "valAx").ToArray();
+        Assert.Equal(2, axes.Length);
+        var grouped = Assert.Single(axes, axis => (string?)axis.Element(C + "axPos")?.Attribute("val") == position);
+        var other = Assert.Single(axes, axis => axis != grouped);
+        Assert.Equal(expectedPicture, (string?)grouped.Element(C + "numFmt")?.Attribute("formatCode"));
+        Assert.Equal("0", (string?)grouped.Element(C + "numFmt")?.Attribute("sourceLinked"));
+        Assert.Equal("General", (string?)other.Element(C + "numFmt")?.Attribute("formatCode"));
+    }
+
+    [Theory]
     [InlineData(true, false, "leave-gap", "gap")]
     [InlineData(false, true, "ignore", "span")]
     [InlineData(true, true, "use-zero", "zero")]
