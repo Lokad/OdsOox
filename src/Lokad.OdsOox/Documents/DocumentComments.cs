@@ -255,7 +255,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindFirstEnd:
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
                         // Writer can include two direct styled text spans in the shared cell selection.
-                        if (cellThread && earlierRangeReply is null && styledSpans < 2 && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
+                        if (cellThread && styledSpans < 2 && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                             && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
                         {

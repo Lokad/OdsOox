@@ -445,9 +445,18 @@ public sealed class DocumentCommentTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SameCellRangeRepliesPreserveBothRangesAndParent(bool resolved)
+    public Task SameCellRangeRepliesPreserveBothRangesAndParent(bool resolved)
+        => CheckSameCellRangeReplies(resolved, false);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task SameCellStyledRangeRepliesPreserveBothRangesAndFormatting(bool resolved)
+        => CheckSameCellRangeReplies(resolved, true);
+
+    private static async Task CheckSameCellRangeReplies(bool resolved, bool styled)
     {
-        using var source = TwoSameCellRangeReplies(resolved, "");
+        using var source = TwoSameCellRangeReplies(resolved, "", styled);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -460,6 +469,16 @@ public sealed class DocumentCommentTests
             });
 
             using var zip = ZipFile.OpenRead(path);
+            if (styled)
+            {
+                var cell = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "tc").First();
+                var leading = Assert.Single(cell.Descendants(W + "r"), run => (string?)run.Element(W + "t") == "North");
+                Assert.NotNull(leading.Element(W + "rPr")?.Element(W + "b"));
+                var tail = Assert.Single(cell.Descendants(W + "r"),
+                    run => (string?)run.Element(W + "t") == (resolved ? " range" : " range text"));
+                var italic = tail.Element(W + "rPr")?.Element(W + "i");
+                Assert.Equal(resolved, italic is not null && (string?)italic.Attribute(W + "val") != "0");
+            }
             if (!resolved) { AssertOpenThreadLinks(zip, ["Second", "Reply"]); return; }
             XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
             XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
@@ -486,12 +505,12 @@ public sealed class DocumentCommentTests
     [InlineData("second-has-reply")]
     public async Task SameCellRangeRepliesRejectUnprovedGeometry(string boundary)
     {
-        using var source = TwoSameCellRangeReplies(false, boundary);
+        using var source = TwoSameCellRangeReplies(false, boundary, false);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = TwoSameCellRangeReplies(false, boundary);
+        using var fallback = TwoSameCellRangeReplies(false, boundary, false);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -499,16 +518,26 @@ public sealed class DocumentCommentTests
         });
     }
 
-    private static MemoryStream TwoSameCellRangeReplies(bool resolved, string boundary)
+    private static MemoryStream TwoSameCellRangeReplies(bool resolved, string boundary, bool styled)
     {
         const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
         var value = resolved ? "true" : "false";
         var root = ResolvedAnnotation("root", value, "<dc:creator>Root</dc:creator><text:p>Root.</text:p>");
         var markers = End("second") + (boundary == "mismatched-end" ? "x" : "") + End("reply") + End("root");
         var extra = boundary == "second-has-reply" ? Reply("Nested").Replace("'root'", "'second'", StringComparison.Ordinal) : "";
-        var paragraph = "<text:p>" + Reply("Second") + Reply("Reply") + root + "North range text" + markers + extra + "</text:p>";
+        const string styles = """
+            <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+            <style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
+            """;
+        var selection = "North range text";
+        if (styled)
+        {
+            selection = "<text:span text:style-name='Strong'>North</text:span>"
+                + (resolved ? "<text:span text:style-name='Emphasis'> range</text:span> text" : " range text");
+        }
+        var paragraph = "<text:p>" + Reply("Second") + Reply("Reply") + root + selection + markers + extra + "</text:p>";
         var lead = resolved ? """<text:p text:style-name="J">Justified lead.</text:p>""" : "";
-        var source = TextDocumentConversionTests.Package(lead + CellCommentThread(paragraph, ""), justified, "");
+        var source = TextDocumentConversionTests.Package(lead + CellCommentThread(paragraph, ""), justified + (styled ? styles : ""), "");
         if (resolved)
         {
             var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
