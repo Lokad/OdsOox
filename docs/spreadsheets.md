@@ -634,6 +634,9 @@ result stays Boolean. A complete scalar `IF` can use the same test with
 literals, direct cells, cell negation or the tested cell times a numeric literal.
 Standalone Calc `COUNT` counts logicals in direct local cells and ordered
 local ranges. Separate arguments count independently, including overlaps.
+A whole-cell scalar expression can negate a single-argument `COUNT` or use
+it with one numeric literal in a single addition, subtraction, multiplication
+or division. Parentheses around the `COUNT` operand are allowed.
 Blanks, text and cell errors are skipped. A translated formula beyond the
 XLSX length limit uses native `COUNT` with loss permission. After an editor
 deletes a complete argument, Excel drops its contribution immediately.

@@ -6,6 +6,13 @@ internal sealed partial class OpenFormula
 
     private string? TryCompileWorksheetNumericFunction(Frame frame, ReadOnlySpan<char> remaining)
     {
+        if (IsWorksheetCountArithmetic(frame, remaining))
+        {
+            var count = CompileWorksheetCount(frame);
+            if (count is not null) { CheckNesting(count, "COUNT"); }
+            return count;
+        }
+
         if (frame.Opening != 0 || frame.Mapped is not null || tokens[0].Text is not ("ISNUMBER(" or "IF(" or "COUNT(")
             || !remaining.TrimStart().IsEmpty || !IsCalcWorksheetFormula())
         { return null; }
@@ -50,6 +57,43 @@ internal sealed partial class OpenFormula
     private bool CanNormalizeWorksheetCount(Frame frame)
         => frame is { Opening: 0, Mapped: null } && tokens[0].Text == "COUNT("
             && (frame.Separators == 0 || frame.ComparisonSelectionArguments is not null) && IsCalcWorksheetFormula();
+
+    // Retain reference geometry before the closing parenthesis confirms the entire arithmetic expression.
+    private int WorksheetCountArithmeticPrefix(Frame frame, int enclosingFrameCount)
+    {
+        if (frame.Opening < 0 || tokens[frame.Opening].Text != "COUNT(" || frame.Mapped is not null
+            || frame.Separators != 0 || !IsCalcWorksheetFormula()) { return -1; }
+
+        var groups = enclosingFrameCount - 1;
+        var prefix = frame.Opening - groups;
+        if (prefix is < 0 or > 2
+            || prefix == 1 && tokens[0].Text != "-"
+            || prefix == 2 && (!tokens[0].NumericLiteral || !IsCountArithmeticOperator(tokens[1].Text)))
+        { return -1; }
+
+        for (var index = 0; index < groups; index++)
+        {
+            if (frames[index + 1].Function || tokens[prefix + index].Text != "(") { return -1; }
+        }
+        return prefix;
+    }
+
+    private bool IsWorksheetCountArithmetic(Frame frame, ReadOnlySpan<char> remaining)
+    {
+        var prefix = WorksheetCountArithmeticPrefix(frame, frames.Count);
+        if (prefix < 0) { return false; }
+        remaining = remaining.TrimStart();
+        for (var index = 1; index < frames.Count; index++)
+        {
+            if (remaining.IsEmpty || remaining[0] != ')') { return false; }
+            remaining = remaining[1..].TrimStart();
+        }
+        return prefix != 0 ? remaining.IsEmpty
+            : remaining.Length > 1 && IsCountArithmeticOperator(remaining[..1])
+                && TryFiniteNumber(remaining[1..].Trim(), out _);
+    }
+
+    private static bool IsCountArithmeticOperator(ReadOnlySpan<char> operation) => operation is "+" or "-" or "*" or "/";
 
     private bool IsCalcWorksheetFormula()
         => calcProducer && !namedDefinition && !validationScalar && !validationRange && !InArrayCalculation();

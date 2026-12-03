@@ -1153,7 +1153,6 @@ public sealed class SpreadsheetFormulaTests
     [InlineData(null, "COUNT([.A2:.C4])", "COUNT(A2:C4)", false)]
     [InlineData("Other Spreadsheet/1", "COUNT([.A2:.C4])", "COUNT(A2:C4)", false)]
     [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4];TRUE())", "COUNT(A2:C4,TRUE())", false)]
-    [InlineData("LibreOffice/26.8", "1+COUNT([.A2:.C4])", "1+COUNT(A2:C4)", false)]
     [InlineData("LibreOffice/26.8", "COUNT([.A:.A])", "COUNT(A:A)", false)]
     public async Task WorksheetCountKeepsCalcLogicalCellsAndNumericCache(
         string? generator, string source, string reference, bool normalize)
@@ -1169,6 +1168,38 @@ public sealed class SpreadsheetFormulaTests
             ? $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0)),COUNT({reference}))"
             : reference;
         Assert.Equal(expected, formula.Value);
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("3", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("LibreOffice/26.8", "1+COUNT([.A2:.C4])", "1+@", true, false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4])-1", "@-1", true, false)]
+    [InlineData("LibreOffice/26.8", "2*(COUNT([.A2:.C4]))", "2*(@)", true, false)]
+    [InlineData("LibreOffice/26.8", "1/COUNT([.A2:.C4])", "1/@", true, false)]
+    [InlineData("LibreOffice/26.8", "-COUNT([.A2:.C4])", "-@", true, false)]
+    [InlineData(null, "1+COUNT([.A2:.C4])", "1+COUNT(A2:C4)", false, false)]
+    [InlineData("LibreOffice/26.8", "1+COUNT([.A2:.C4];[.B2])", "1+COUNT(A2:C4,B2)", false, false)]
+    [InlineData("LibreOffice/26.8", "IF(FALSE();COUNT([.A2:.C4]);23)", "IF(FALSE(),COUNT(A2:C4),23)", false, false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4])+[.B2]", "COUNT(A2:C4)+B2", false, false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4])+1", "COUNT(A2:C4)+1", false, true)]
+    public async Task WorksheetCountInArithmeticKeepsItsQualifiedScalarScope(
+        string? generator, string source, string expression, bool normalize, bool array)
+    {
+        using var input = array ? SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Formulas"><table:table-row>
+              <table:table-cell table:formula="of:={source}" table:number-matrix-columns-spanned="1"
+                table:number-matrix-rows-spanned="1" office:value-type="float" office:value="3"/>
+            </table:table-row></table:table>
+            """) : Input(Cell("of:=" + source, "float", "3"), "");
+        if (generator is not null) { MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        const string typed = "IF(IFERROR(ISREF(A2:C4),FALSE()),SUMPRODUCT(--(ISNUMBER(A2:C4)+ISLOGICAL(A2:C4)>0)),COUNT(A2:C4))";
+        Assert.Equal(normalize ? expression.Replace("@", typed, StringComparison.Ordinal) : expression, formula.Value);
+        Assert.Equal(array ? "array" : null, formula.Attribute("t")?.Value);
         Assert.Equal("n", cell.Attribute("t")?.Value);
         Assert.Equal("3", cell.Element(S + "v")?.Value);
     }
