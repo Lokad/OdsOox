@@ -38,6 +38,10 @@ internal sealed class RowBuffer : IDisposable
         reservation = context.Reserve(budget, 256 * 1024);
     }
 
+    // After cell parsing, an empty row can reuse the admitted text scratch
+    // for several native row elements at a time.
+    public char[] AllocateEmptyRowWriteBuffer() => new char[4096];
+
     public string RetainText(StringBuilder builder)
     {
         Retain(builder.Length);

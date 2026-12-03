@@ -255,7 +255,43 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         return false;
     }
 
-    public async Task WriteRowAsync(XmlWriter writer, RowBuffer row, int number, RowFormat format, SheetGeometry geometry)
+    public async Task WriteRowsAsync(XmlWriter writer, RowBuffer row, int firstRow, int count, RowFormat format, SheetGeometry geometry)
+    {
+        if (count < 64 || row.Cells.Count != 0 || format.Hidden || format.Height is not { } height
+            || format.Optimal == true || styles.RowFormat(format.Style) is not null)
+        {
+            for (var index = 0; index < count; index++)
+            { await WriteRowAsync(writer, row, firstRow + index, format, geometry).ConfigureAwait(false); }
+            return;
+        }
+
+        // All fields in these empty rows are invariant numbers or fixed markup.
+        // Preserve the explicit row elements so that the sheet default cannot own their height.
+        const string prefix = "<row r=\"";
+        var suffix = "\" ht=\"" + height.ToString("R", CultureInfo.InvariantCulture) + "\" customHeight=\"1\" />";
+        var buffer = row.AllocateEmptyRowWriteBuffer();
+        var maximumRowLength = prefix.Length + SheetGeometry.MaxRows.ToString(CultureInfo.InvariantCulture).Length + suffix.Length;
+        var written = 0;
+        context.Cell = null;
+        for (var index = 0; index < count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (buffer.Length - written < maximumRowLength)
+            {
+                await writer.WriteRawAsync(buffer, 0, written).ConfigureAwait(false);
+                written = 0;
+            }
+            prefix.AsSpan().CopyTo(buffer.AsSpan(written));
+            written += prefix.Length;
+            _ = (firstRow + index).TryFormat(buffer.AsSpan(written), out var digits, provider: CultureInfo.InvariantCulture);
+            written += digits;
+            suffix.AsSpan().CopyTo(buffer.AsSpan(written));
+            written += suffix.Length;
+        }
+        await writer.WriteRawAsync(buffer, 0, written).ConfigureAwait(false);
+    }
+
+    private async Task WriteRowAsync(XmlWriter writer, RowBuffer row, int number, RowFormat format, SheetGeometry geometry)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         await writer.WriteStartElementAsync(null, "row", Main).ConfigureAwait(false);

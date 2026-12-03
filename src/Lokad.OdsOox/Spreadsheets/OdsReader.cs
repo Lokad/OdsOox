@@ -225,10 +225,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 {
                     // Excel also needs the fixed default on rows that are written.
                     if (layoutName is null) { format = format with { Height = layout.FixedRowHeight }; }
-                    for (var index = 0; index < repeat; index++)
-                    {
-                        await writer.WriteRowAsync(output, row, rowNumber + index, format, geometry).ConfigureAwait(false);
-                    }
+                    await writer.WriteRowsAsync(output, row, rowNumber, repeat, format, geometry).ConfigureAwait(false);
                 }
                 rowNumber = checked(rowNumber + repeat);
             }

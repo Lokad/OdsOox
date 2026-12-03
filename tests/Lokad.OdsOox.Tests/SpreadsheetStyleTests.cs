@@ -168,6 +168,36 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task RepeatedFixedRowsKeepTheirExplicitNativeHeights()
+    {
+        await WithOutput("", """
+            <office:automatic-styles>
+            <style:style style:name="Fixed" style:family="table-row"><style:table-row-properties style:row-height="18.25pt" style:use-optimal-row-height="false"/></style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Sizes">
+              <table:table-row table:style-name="Fixed" table:number-rows-repeated="160"><table:table-cell/></table:table-row>
+              <table:table-row table:style-name="Fixed"><table:table-cell office:value-type="float" office:value="7"/></table:table-row>
+              <table:table-row table:style-name="Fixed" table:visibility="collapse"><table:table-cell/></table:table-row>
+            </table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            var rows = sheet.Descendants(Main + "row").ToArray();
+            Assert.Equal(162, rows.Length);
+            for (var index = 0; index < rows.Length; index++)
+            {
+                Assert.Equal((index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), rows[index].Attribute("r")?.Value);
+                Assert.Equal("18.25", rows[index].Attribute("ht")?.Value);
+                Assert.Equal("1", rows[index].Attribute("customHeight")?.Value);
+            }
+            Assert.Equal("7", Assert.Single(rows[160].Descendants(Main + "v")).Value);
+            Assert.Equal("1", rows[^1].Attribute("hidden")?.Value);
+            Assert.Null(sheet.Root?.Element(Main + "sheetFormatPr")?.Attribute("defaultRowHeight"));
+        });
+    }
+
+    [Fact]
     public async Task DefaultPhysicalSizesDoNotExpandEmptyRows()
     {
         await WithOutput("""
