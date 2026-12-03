@@ -847,6 +847,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     || function == "INDEX" && CanProjectWorksheetIndex());
                 var captureWorksheetNumberCondition = calcProducer && function == "IF" && tokens.Count == 1 && call is null
                     && source.AsSpan(position).TrimStart().StartsWith("ISNUMBER(", StringComparison.OrdinalIgnoreCase);
+                var captureWorksheetCount = function == "COUNT" && tokens.Count == 1 && call is null
+                    && IsCalcWorksheetFormula() && source.AsSpan(position).Contains(';');
                 var failedGeometryChoice = FailedReferenceChoice(function);
                 var captureConditionalUnion = trackConditionalUnions && (function == "SUM" || function == "IF"
                     && frames.FindLast(static frame => frame.Function) is { Function: true } unionParent
@@ -855,7 +857,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     AbsentAtOpen = absentWorksheetReferences,
                     FailedGeometryChoice = failedGeometryChoice,
-                    ComparisonSelectionArguments = captureSelection || captureConditionalUnion || captureWorksheetNumberCondition
+                    ComparisonSelectionArguments = captureSelection || captureConditionalUnion || captureWorksheetNumberCondition || captureWorksheetCount
                         || failedGeometryChoice.Slot != 0
                         || trackAbsentWorksheetChoices && function is "IF" or "CHOOSE" or "IFERROR" or "IFNA"
                         ? call?.Arguments ?? [] : null

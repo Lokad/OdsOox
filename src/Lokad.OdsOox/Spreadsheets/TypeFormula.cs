@@ -6,29 +6,19 @@ internal sealed partial class OpenFormula
 
     private string? TryCompileWorksheetNumericFunction(Frame frame, ReadOnlySpan<char> remaining)
     {
-        if (!calcProducer || frame.Opening != 0 || frame.Mapped is not null || tokens[0].Text is not ("ISNUMBER(" or "IF(" or "COUNT(")
-            || !remaining.TrimStart().IsEmpty || namedDefinition || validationScalar || validationRange || InArrayCalculation())
+        if (frame.Opening != 0 || frame.Mapped is not null || tokens[0].Text is not ("ISNUMBER(" or "IF(" or "COUNT(")
+            || !remaining.TrimStart().IsEmpty || !IsCalcWorksheetFormula())
         { return null; }
 
         if (tokens[0].Text == "ISNUMBER(" && frame.Separators == 0
             && IsLiveAuthoredCell((frame.Start, tokens.Count)))
         { return CalcNumberPredicate(Argument((frame.Start, tokens.Count))); }
 
-        if (CanNormalizeWorksheetCount(frame))
+        if (tokens[0].Text == "COUNT(")
         {
-            var (first, last) = Unwrap((frame.Start, tokens.Count));
-            if (last != first + 1 || tokens[first] is not
-                { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area } token
-                || area.First is not { Shape: 0, Sheet: null } || area.Last is not { Shape: 0, Sheet: null }
-                || area.First.Row > area.Last.Row || area.First.Column > area.Last.Column)
-            { return null; }
-
-            var reference = token.Text;
-            // Keep COUNT's treatment of a broken reference, including the
-            // reference form produced when an editor deletes the entire area.
-            var result = $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--{CalcNumberPredicate(reference)}),COUNT({reference}))";
-            CheckNesting(result, "COUNT");
-            return result;
+            var count = CompileWorksheetCount(frame);
+            if (count is not null) { CheckNesting(count, "COUNT"); }
+            return count;
         }
 
         if (tokens[0].Text != "IF("
@@ -58,8 +48,39 @@ internal sealed partial class OpenFormula
     }
 
     private bool CanNormalizeWorksheetCount(Frame frame)
-        => calcProducer && frame is { Opening: 0, Separators: 0, Mapped: null } && tokens[0].Text == "COUNT("
-            && !namedDefinition && !validationScalar && !validationRange && !InArrayCalculation();
+        => frame is { Opening: 0, Mapped: null } && tokens[0].Text == "COUNT("
+            && (frame.Separators == 0 || frame.ComparisonSelectionArguments is not null) && IsCalcWorksheetFormula();
+
+    private bool IsCalcWorksheetFormula()
+        => calcProducer && !namedDefinition && !validationScalar && !validationRange && !InArrayCalculation();
+
+    private string? CompileWorksheetCount(Frame frame)
+    {
+        if (frame.Separators == 0) { return Term((frame.Start, tokens.Count)); }
+        if (frame.ComparisonSelectionArguments is not { Count: > 1 } arguments) { return null; }
+        var terms = new string[arguments.Count];
+        for (var index = 0; index < terms.Length; index++)
+        {
+            if (Term(arguments[index]) is not { } term) { return null; }
+            terms[index] = term;
+        }
+        if (4 + terms.Length + terms.Sum(term => term.Length) <= MaxFormulaLength) { return NativeCall("SUM", terms); }
+        context.Unsupported("Preserving Calc COUNT logical inputs exceeds the XLSX 8192-character bound. Lossy conversion retains native COUNT.");
+        return null;
+
+        string? Term((int Start, int End) argument)
+        {
+            var (first, last) = Unwrap(argument);
+            if (last != first + 1 || tokens[first] is not
+                { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area } token
+                || area.First is not { Shape: 0, Sheet: null } || area.Last is not { Shape: 0, Sheet: null }
+                || area.First.Row > area.Last.Row || area.First.Column > area.Last.Column)
+            { return null; }
+            var reference = token.Text;
+            // COUNT preserves the editor's treatment of a reference broken by deletion.
+            return $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--{CalcNumberPredicate(reference)}),COUNT({reference}))";
+        }
+    }
 
     private string? CompileType(MappedCall call)
     {

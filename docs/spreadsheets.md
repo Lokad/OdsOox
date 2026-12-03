@@ -629,10 +629,12 @@ With a `LibreOffice/` generator tag, standalone `ISNUMBER` on one live cell
 counts logicals as numbers. Blanks, text and errors give false. The saved
 result stays Boolean. A complete scalar `IF` can use the same test with
 literals, direct cells, cell negation or the tested cell times a numeric literal.
-Standalone Calc `COUNT` also counts logicals in one direct local cell or
-ordered local cell range. It skips blanks, text and cell errors. After an
-editor deletes the entire range, Excel shows zero immediately. Calc shows
-`#REF!` until the workbook is reopened, then zero.
+Standalone Calc `COUNT` counts logicals in direct local cells and ordered
+local ranges. Separate arguments count independently, including overlaps.
+Blanks, text and cell errors are skipped. A translated formula beyond the
+XLSX length limit uses native `COUNT` with loss permission. After an editor
+deletes a complete argument, Excel drops its contribution immediately.
+Calc shows `#REF!` until the workbook is reopened.
 
 `XOR` tests for an odd count of nonzero numbers or true logicals. Ranges,
 names and separate union members skip text and blanks. Direct text, text in

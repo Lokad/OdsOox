@@ -1152,7 +1152,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("LibreOffice/26.8", "COUNT([.$A$2:.C4])", "$A$2:C4", true)]
     [InlineData(null, "COUNT([.A2:.C4])", "COUNT(A2:C4)", false)]
     [InlineData("Other Spreadsheet/1", "COUNT([.A2:.C4])", "COUNT(A2:C4)", false)]
-    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4];[.B2])", "COUNT(A2:C4,B2)", false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4];TRUE())", "COUNT(A2:C4,TRUE())", false)]
     [InlineData("LibreOffice/26.8", "1+COUNT([.A2:.C4])", "1+COUNT(A2:C4)", false)]
     [InlineData("LibreOffice/26.8", "COUNT([.A:.A])", "COUNT(A:A)", false)]
     public async Task WorksheetCountKeepsCalcLogicalCellsAndNumericCache(
@@ -1171,6 +1171,51 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal(expected, formula.Value);
         Assert.Equal("n", cell.Attribute("t")?.Value);
         Assert.Equal("3", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("[.A2:.C4];[.B2]", "A2:C4,B2")]
+    [InlineData("[.$A$2:.C4];[.E2:.E4];[.A2:.C4]", "$A$2:C4,E2:E4,A2:C4")]
+    public async Task WorksheetCountKeepsSeparateLiveArguments(string source, string references)
+    {
+        using var input = Input(Cell("of:=COUNT(" + source + ")", "float", "6"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var terms = references.Split(',').Select(reference =>
+            $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0)),COUNT({reference}))");
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.Equal($"SUM({string.Join(',', terms)})", formula.Value);
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("6", cell.Element(S + "v")?.Value);
+    }
+
+    [Fact]
+    public async Task OverlengthWorksheetCountUsesNativeCountOnlyWithLossPermission()
+    {
+        var arguments = Enumerable.Repeat("[.A2:.C4]", 100);
+        using var input = Input(Cell($"of:=COUNT({string.Join(';', arguments)})", "float", "5"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+        Assert.Contains("8192", Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        output.SetLength(0);
+        output.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Contains("Lossy conversion retains native COUNT", Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Assert.Single(Cells(zip));
+        Assert.Equal($"COUNT({string.Join(',', Enumerable.Repeat("A2:C4", 100))})", cell.Element(S + "f")?.Value);
     }
 
     [Theory]
