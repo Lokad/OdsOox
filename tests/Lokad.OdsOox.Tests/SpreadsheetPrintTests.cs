@@ -33,6 +33,14 @@ public sealed class SpreadsheetPrintTests
     [InlineData("8.2681in", "5.8272in", "landscape", "11")]
     [InlineData("7.1654in", "10.1181in", "portrait", "13")]
     [InlineData("6.9291in", "9.8425in", "portrait", "34")]
+    [InlineData("16.5354in", "23.3862in", "portrait", "66")]
+    [InlineData("4.1339in", "5.8272in", "portrait", "70")]
+    [InlineData("5.8272in", "4.1339in", "landscape", "70")]
+    [InlineData("9.8425in", "13.898in", "portrait", "33")]
+    [InlineData("13.898in", "9.8425in", "landscape", "33")]
+    [InlineData("5.0398in", "7.1654in", "portrait", "88")]
+    [InlineData("6.378in", "9.0161in", "portrait", "28")]
+    [InlineData("8.661in", "4.3307in", "landscape", "27")]
     public async Task CalcPaperAliasesPreserveNamedPageSizes(string width, string height, string orientation, string paper)
     {
         using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"{height}\" style:print-orientation=\"{orientation}\"", "", "");
@@ -54,6 +62,19 @@ public sealed class SpreadsheetPrintTests
     {
         using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"11.6929in\"", "", "");
         if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        await Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Theory]
+    [InlineData("4.1374in", "5.8272in")]
+    [InlineData("9.839in", "13.898in")]
+    [InlineData("6.3819in", "9.0161in")]
+    [InlineData("10.1181in", "14.3307in")]
+    [InlineData("9.8425in", "13.9366in")]
+    public async Task CalcPaperAliasesDoNotRoundNearbyOrAmbiguousPaperSizes(string width, string height)
+    {
+        using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"{height}\"", "", "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         await Reject(input, ConversionFailure.UnsupportedContent);
     }
 

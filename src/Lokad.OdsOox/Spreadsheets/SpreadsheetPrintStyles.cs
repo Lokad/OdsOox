@@ -460,6 +460,8 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
     private static readonly (uint Id, double Width, double Height)[] CalcPaperAliases =
     [
         (8, 11.6929, 16.5354), (9, 8.2681, 11.6929), (11, 5.8272, 8.2681),
-        (13, 7.1654, 10.1181), (34, 6.9291, 9.8425)
+        (13, 7.1654, 10.1181), (27, 4.3307, 8.661), (28, 6.378, 9.0161),
+        (33, 9.8425, 13.898), (34, 6.9291, 9.8425), (66, 16.5354, 23.3862),
+        (70, 4.1339, 5.8272), (88, 5.0398, 7.1654)
     ];
 }
