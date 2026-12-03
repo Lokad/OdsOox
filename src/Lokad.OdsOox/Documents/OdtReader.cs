@@ -844,10 +844,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins))
             && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
-        var inheritsAlignmentIndents = false;
-        var usesNamedAlignment = ordinaryBody && !pages.HasUnmappedPageWritingMode
+        var namedAlignment = ordinaryBody && !pages.HasUnmappedPageWritingMode
             && nativeBase.Alignment == format.Paragraph.Alignment
-            && styles.UseNamedAlignment(definition, format, out inheritsAlignmentIndents);
+            ? styles.UseNamedAlignment(definition, format)
+            : NamedAlignmentUse.None;
+        var inheritsAlignmentIndents = namedAlignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine, usesStyleIndents || inheritsAlignmentIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
@@ -857,7 +858,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedKeepNext = ordinaryBody && nativeBase.KeepNext == true && styles.UseNamedKeepNext(definition, format),
             UsesNamedKeepLines = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
-            UsesNamedAlignment = usesNamedAlignment,
+            NamedAlignment = namedAlignment,
             UsesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format),
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
@@ -1580,7 +1581,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public bool OrdinaryBody { get; init; }
         public bool UsesNamedKeepNext { get; init; }
         public bool UsesNamedKeepLines { get; init; }
-        public bool UsesNamedAlignment { get; init; }
+        public NamedAlignmentUse NamedAlignment { get; init; }
         public bool UsesNamedTabs { get; init; }
         public bool HasLocalGlyphAlignment { get; init; }
         public int? ExtendedCommentId { get; init; }
@@ -1595,9 +1596,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (UsesNamedKeepNext) { paragraph = paragraph with { KeepNext = null }; }
             if (UsesNamedKeepLines) { paragraph = paragraph with { KeepLines = null }; }
-            if (UsesNamedAlignment)
+            if (NamedAlignment != NamedAlignmentUse.None)
             {
-                paragraph = paragraph with { Alignment = null, Direction = paragraph.HasLogicalAlignment ? null : paragraph.Direction };
+                paragraph = paragraph with
+                {
+                    Alignment = null,
+                    Direction = NamedAlignment == NamedAlignmentUse.AlignmentIndentsAndDirection || paragraph.HasLogicalAlignment
+                        ? null : paragraph.Direction
+                };
             }
             if (UsesNamedTabs) { paragraph = paragraph with { Tabs = null }; }
             if (!HasLocalGlyphAlignment && paragraph.GlyphAlignment is not null && paragraph.GlyphAlignment == NativeBase.GlyphAlignment)

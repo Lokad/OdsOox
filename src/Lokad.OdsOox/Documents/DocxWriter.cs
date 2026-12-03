@@ -158,7 +158,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     if (parent is not null)
                     {
                         var local = definition.Patch.Paragraph;
-                        var useStyleIndents = definition.UseStyleIndents || definition.UsesInheritedNamedAlignmentIndents;
+                        var alignment = styles.StyleNamedAlignment(definition, format);
+                        var useStyleIndents = definition.UseStyleIndents
+                            || alignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection;
                         paragraph = paragraph with
                         {
                             Before = definition.UsesDirectMargins ? null : local.Before,
@@ -167,8 +169,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             KeepNext = definition.UsesInheritedNamedKeep ? null : paragraph.KeepNext,
                             KeepLines = definition.UsesInheritedNamedKeepLines ? null : paragraph.KeepLines,
                             Tabs = definition.UsesInheritedNamedTabs ? null : paragraph.Tabs,
-                            Alignment = definition.UsesInheritedNamedAlignment ? null : paragraph.Alignment,
-                            Direction = definition.UsesInheritedNamedAlignment && paragraph.HasLogicalAlignment
+                            Alignment = alignment != NamedAlignmentUse.None ? null : paragraph.Alignment,
+                            Direction = alignment == NamedAlignmentUse.AlignmentIndentsAndDirection
+                                || alignment != NamedAlignmentUse.None && paragraph.HasLogicalAlignment
                                 ? null : paragraph.Direction,
                             LineSpacing = definition.InheritsNamedLine ? null : paragraph.LineSpacing,
                             Left = useStyleIndents ? local.Left : paragraph.Left,

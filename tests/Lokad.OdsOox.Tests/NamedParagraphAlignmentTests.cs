@@ -85,6 +85,90 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData("center", true, false)]
+    [InlineData("center", false, false)]
+    [InlineData("center", true, true)]
+    [InlineData("right", false, false)]
+    public async Task PlainGrandchildSharesAlignmentIndentsAndDirection(string alignment, bool writesMiddle, bool masksFirstLine)
+    {
+        var named = Named.Replace("fo:text-align=\"center\"", $"""
+            fo:text-align="{alignment}" style:writing-mode="lr-tb"
+            fo:margin-left="24pt" fo:margin-right="12pt" fo:text-indent="6pt"
+            """, StringComparison.Ordinal);
+        if (masksFirstLine)
+        {
+            named = named.Replace("""style:parent-style-name="Owner"/>""", """
+                style:parent-style-name="Owner">
+                    <style:paragraph-properties fo:text-indent="0pt"/>
+                </style:style>
+                """, StringComparison.Ordinal);
+        }
+        named += """
+            <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+            <style:style style:name="NamedLtr" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties style:writing-mode="lr-tb"/>
+            </style:style>
+            <style:style style:name="NamedRtl" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties style:writing-mode="rl-tb"/>
+            </style:style>
+            """;
+        const string automatic = """
+            <style:style style:name="LocalRtl" style:family="paragraph" style:parent-style-name="Grandchild">
+                <style:paragraph-properties style:writing-mode="rl-tb"/>
+            </style:style>
+            """;
+        var body = (writesMiddle ? Body : """<text:p text:style-name="Owner">owner</text:p>""") + """
+            <text:p text:style-name="Grandchild">grandchild</text:p>
+            <text:p text:style-name="NamedLtr">named ltr</text:p>
+            <text:p text:style-name="NamedRtl">named rtl</text:p>
+            <text:p text:style-name="LocalRtl">local rtl</text:p>
+            <table:table table:name="Boundary">
+                <table:table-column/>
+                <table:table-row><table:table-cell><text:p text:style-name="Grandchild">cell</text:p></table:table-cell></table:table-row>
+            </table:table>
+            """;
+        using var source = Package(body, automatic, Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var middle = Style(styles, "Child");
+        var grandchild = Style(styles, "Grandchild");
+        Assert.Equal(Id(owner), (string?)middle.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(middle), (string?)grandchild.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal("0", Value(owner, "bidi"));
+        Assert.Equal("120", Indent(owner)?.Attribute(W + "firstLine")?.Value);
+        var usesGraph = alignment == "center" && !masksFirstLine;
+        CheckInheritance(middle, usesGraph || writesMiddle && !masksFirstLine);
+        CheckInheritance(grandchild, usesGraph);
+        CheckInheritance(Paragraph(doc, "owner"), !masksFirstLine);
+        if (writesMiddle) { CheckInheritance(Paragraph(doc, "child"), !masksFirstLine); }
+        CheckInheritance(Paragraph(doc, "grandchild"), usesGraph);
+        Assert.Equal(Id(grandchild), Value(Paragraph(doc, "grandchild"), "pStyle"));
+
+        Assert.Equal("0", Value(Style(styles, "NamedLtr"), "bidi"));
+        Assert.Equal("1", Value(Style(styles, "NamedRtl"), "bidi"));
+        Assert.Equal("0", Value(Paragraph(doc, "named ltr"), "bidi"));
+        Assert.Equal("1", Value(Paragraph(doc, "named rtl"), "bidi"));
+        Assert.Equal("1", Value(Paragraph(doc, "local rtl"), "bidi"));
+
+        var cell = Paragraph(doc, "cell");
+        Assert.Equal("0", Value(cell, "bidi"));
+        Assert.Equal(alignment, Value(cell, "jc"));
+        Assert.Equal(masksFirstLine ? "0" : "120", Indent(cell)?.Attribute(W + "firstLine")?.Value);
+
+        void CheckInheritance(XElement paragraph, bool inheritsGeometry)
+        {
+            Assert.Equal(inheritsGeometry ? null : alignment, Value(paragraph, "jc"));
+            Assert.Equal(usesGraph ? null : "0", Value(paragraph, "bidi"));
+            if (inheritsGeometry) { Assert.Null(Indent(paragraph)); }
+            else { Assert.NotNull(Indent(paragraph)); }
+        }
+
+        static XElement? Indent(XElement paragraph) => paragraph.Element(W + "pPr")?.Element(W + "ind");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task PhysicalRightAlignmentKeepsTheNamedBranchUnlessADescendantOverridesIt(bool equalOverride)
