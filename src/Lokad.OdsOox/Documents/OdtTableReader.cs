@@ -218,6 +218,11 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                 for (var index = column; index < column + span; index++) { if (Active(index) is not null) { context.Invalid("Table cell merges overlap or a covered placeholder is missing."); } }
                 var cellFormat = CellFormat(column, cellXml.Reader.GetAttribute("style-name", Table));
                 CheckCellAttributes(cellXml, false);
+                if (cellFormat.DirectVerticalWriting && !(namedIndentGrid && format.Alignment == "left"
+                    && columns.Count > 1 && format.LeftMargin is null or 0 && format.CollapsingBorders == true
+                    && rowHeight is { Exact: true } && rowFormat.TextChangesOnly != false && headerDepth is null
+                    && !repeated && !cellRepeated && span == 1 && height == 1 && cellFormat.Vertical is null or "top"))
+                { cellFormat = cellFormat with { DirectVerticalWriting = false }; }
                 if (span > 1 || height > 1)
                 {
                     var range = new Merge(column, span, rowNumber, checked(rowNumber + height - 1), cellFormat);

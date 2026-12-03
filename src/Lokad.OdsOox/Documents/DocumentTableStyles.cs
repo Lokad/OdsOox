@@ -50,6 +50,7 @@ internal sealed record WordTablePatch
     public int? PaddingTop { get; init; }
     public int? PaddingBottom { get; init; }
     public string? Vertical { get; init; }
+    public bool DirectVerticalWriting { get; init; }
     public WordTablePatch Overlay(WordTablePatch child) => new()
     {
         Text = Text.Overlay(child.Text), Width = child.Width ?? Width, PercentWidth = child.PercentWidth ?? PercentWidth,
@@ -58,6 +59,8 @@ internal sealed record WordTablePatch
         LeftMargin = child.LeftMargin ?? LeftMargin, RowHeight = RowHeight.Overlay(child.RowHeight),
         CannotSplit = child.CannotSplit ?? CannotSplit, TextChangesOnly = child.TextChangesOnly ?? TextChangesOnly,
         Fill = child.Fill ?? Fill, Vertical = child.Vertical ?? Vertical,
+        // A lossy native direction is qualified only for the cell's own declaration.
+        DirectVerticalWriting = child.DirectVerticalWriting,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         CellBorderWidths = child.CellBorderWidths is { } widths ? CellBorderWidths?.Overlay(widths) ?? widths : CellBorderWidths,
         PaddingLeft = child.PaddingLeft ?? PaddingLeft, PaddingRight = child.PaddingRight ?? PaddingRight,

@@ -55,7 +55,11 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                     {
                         DocumentTableFamily.Table => "table-properties", DocumentTableFamily.Row => "table-row-properties",
                         DocumentTableFamily.Column => "table-column-properties", _ => "table-cell-properties"
-                    })) { patch = patch.Overlay(ReadProperties(xml, family)); }
+                    }))
+                    {
+                        var directContentStyle = scope == TextStyleScope.ContentAutomatic && !isDefault && parent is null;
+                        patch = patch.Overlay(ReadProperties(xml, family, directContentStyle));
+                    }
                     else
                     {
                         context.Unsupported("This document table property group has no preservation mapping and is omitted.");
@@ -71,7 +75,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
         styles.Add(new(family, scope, name), parent, patch, aliases, document, isDefault);
     }
 
-    private WordTablePatch ReadProperties(XmlPart xml, DocumentTableFamily family)
+    private WordTablePatch ReadProperties(XmlPart xml, DocumentTableFamily family, bool directContentStyle)
     {
         var patch = new WordTablePatch();
         WordBorder? all = null;
@@ -201,6 +205,13 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                     case "padding-bottom": patch = patch with { PaddingBottom = length }; break;
                     default: Unsupported(); break;
                 }
+            }
+            else if (ns == Style && name == "writing-mode" && family == DocumentTableFamily.Cell
+                && value == "tb-rl" && directContentStyle)
+            {
+                context.Unsupported("Vertical table-cell writing mode tb-rl has no exact native line and row geometry. "
+                    + "Lossy conversion uses editable vertical text in eligible fixed body cells and omits the direction elsewhere.");
+                patch = patch with { DirectVerticalWriting = true };
             }
             else if (ns == Style && name == "vertical-align" && family == DocumentTableFamily.Cell)
             {

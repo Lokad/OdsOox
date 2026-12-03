@@ -75,6 +75,7 @@ internal static class WordTableWriter
             { if (value is { } padding) { await WidthAsync(writer, side, padding, "dxa").ConfigureAwait(false); } }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        if (format.DirectVerticalWriting) { await Value(writer, "textDirection", "tbRlV").ConfigureAwait(false); }
         if (format.Vertical is { } vertical) { await Value(writer, "vAlign", vertical).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

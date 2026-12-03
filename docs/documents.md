@@ -510,6 +510,13 @@ padding, basic borders and vertical alignment. The nearest fixed or minimum row
 height applies independently. Optimal rows retain inherited minima and grow with
 content. Fixed heights round to at least one twip. The height limit is 31,680 twips.
 
+Direct cell `tb-rl` in eligible left-aligned fixed body tables uses editable Word
+`tbRlV` with loss permission. Native line and row geometry can differ. The mapping
+requires an unmerged, unrepeated top-aligned cell in a fixed-height body row, and
+an absolute multi-column grid with collapsed borders. Inherited directions and
+other shapes keep the direction omission. Writer can resave the native direction
+as `tbRl`, which changes glyph orientation when Word reopens that resave.
+
 Collapsing borders compare exact decimal lengths before rounding and take the
 wider edge. Side declarations override shorthand. Explicit double-border
 components determine total width and map to Word presets. Physical stroke order
