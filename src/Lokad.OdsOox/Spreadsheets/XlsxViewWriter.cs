@@ -32,11 +32,14 @@ internal static class XlsxViewWriter
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var view = settings.Views[id]; var table = view.Tables.GetValueOrDefault(name);
-            var modeX = table?.ModeX == 2; var modeY = table?.ModeY == 2;
+            var modeX = table?.ModeX is > 0; var modeY = table?.ModeY is > 0;
+            var frozenX = table?.ModeX == 2; var frozenY = table?.ModeY == 2;
             var left = table?.Left ?? 0; var top = modeY ? table?.Top ?? 0 : table?.Bottom ?? 0;
             var boundaryX = table?.TwipsX ?? table?.SplitX ?? 0; var boundaryY = table?.TwipsY ?? table?.SplitY ?? 0;
-            var right = modeX ? Math.Max(boundaryX, table?.Right ?? 0) : left;
-            var bottom = modeY ? Math.Max(boundaryY, table?.Bottom ?? 0) : top;
+            var right = modeX ? table!.Right : left;
+            var bottom = modeY ? table!.Bottom : top;
+            if (frozenX) { right = Math.Max(boundaryX, right); }
+            if (frozenY) { bottom = Math.Max(boundaryY, bottom); }
             var active = (table?.ActivePane ?? 2) & ((modeX ? 1 : 0) | (modeY ? 2 : 0));
             var zoom = table?.Zoom ?? view.Zoom ?? 100; var pageZoom = table?.PageZoom ?? view.PageZoom ?? 60;
             await writer.WriteStartElementAsync(null, "sheetView", Main).ConfigureAwait(false);
@@ -58,9 +61,9 @@ internal static class XlsxViewWriter
             if (modeX || modeY)
             {
                 await writer.WriteStartElementAsync(null, "pane", Main).ConfigureAwait(false);
-                if (modeX) { await Integer("xSplit", boundaryX - left).ConfigureAwait(false); }
-                if (modeY) { await Integer("ySplit", boundaryY - top).ConfigureAwait(false); }
-                await Attribute("state", "frozen").ConfigureAwait(false); await Attribute("activePane", Pane(active)).ConfigureAwait(false);
+                if (modeX) { await Integer("xSplit", frozenX ? boundaryX - left : boundaryX).ConfigureAwait(false); }
+                if (modeY) { await Integer("ySplit", frozenY ? boundaryY - top : boundaryY).ConfigureAwait(false); }
+                await Attribute("state", frozenX || frozenY ? "frozen" : "split").ConfigureAwait(false); await Attribute("activePane", Pane(active)).ConfigureAwait(false);
                 await Attribute("topLeftCell", Address(right, bottom)).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }

@@ -148,7 +148,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
                 item.GridColorIndex = index;
             }
             foreach (var (name, table) in item.Tables)
-            { context.CancellationToken.ThrowIfCancellationRequested(); context.Sheet = name; PrepareZoom(table); PrepareSplit(table); }
+            { context.CancellationToken.ThrowIfCancellationRequested(); context.Sheet = name; PrepareZoom(table); PrepareSplit(table, item.Preview); }
             context.Sheet = null;
         }
     }
@@ -533,7 +533,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             return value;
         }
     }
-    private void PrepareSplit(SheetView sheet)
+    private void PrepareSplit(SheetView sheet, bool preview)
     {
         if (sheet.ModeX == 2 && sheet.TwipsX is { } tx && sheet.Seen.Contains("HorizontalSplitPosition") && tx != sheet.SplitX
             || sheet.ModeY == 2 && sheet.TwipsY is { } ty && sheet.Seen.Contains("VerticalSplitPosition") && ty != sheet.SplitY)
@@ -543,6 +543,10 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (sheet.ModeY == 2) { _ = Coordinate(y, 1048576); if (y <= sheet.Top) { context.Invalid("A frozen row boundary must follow its visible origin."); } }
         if (sheet.ModeX == 1 || sheet.ModeY == 1)
         {
+            // Legacy movable positions are device pixels. Only use the explicitly authored physical distances.
+            if (!preview && sheet.ModeX != 2 && sheet.ModeY != 2
+                && (sheet.ModeX == 0 || sheet.TwipsX is > 0 and <= ushort.MaxValue)
+                && (sheet.ModeY == 0 || sheet.TwipsY is > 0)) { return; }
             context.Unsupported("Movable split panes are outside the qualified view profile; lossy conversion retains the current cell and unsplit scrolling.");
             if (sheet.ModeX == 1) { if ((sheet.ActivePane & 1) != 0) { sheet.Left = sheet.Right; } sheet.ModeX = 0; }
             if (sheet.ModeY == 1) { if ((sheet.ActivePane & 2) == 0) { sheet.Bottom = sheet.Top; } sheet.ModeY = 0; }

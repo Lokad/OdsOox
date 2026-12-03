@@ -46,6 +46,42 @@ public sealed class SpreadsheetViewTests
         Assert.Equal("frozen", (string?)pane?.Attribute("state")); Assert.Equal(active, (string?)pane?.Attribute("activePane")); Assert.Equal("data", Read(zip).Descendants(S + "t").Single().Value);
     }
 
+    [Theory]
+    [InlineData("1", "0", "3", "4120", null, "C9", "topRight", "C9,K19")]
+    [InlineData("0", "1", "2", null, "2616", "C4", "bottomLeft", "C4,K19")]
+    [InlineData("1", "1", "1", "4120", "2616", "C4", "topRight", "C4,K19,C9,F9")]
+    public async Task MovableTwipPanesPreserveAbsoluteDistanceAndIndependentOrigins(string x, string y, string active, string? columns,
+        string? rows, string origin, string activePane, string selectionCells)
+    {
+        var properties = Item("HorizontalSplitMode", "short", x) + Item("VerticalSplitMode", "short", y) + Item("ActiveSplitRange", "short", active)
+            + Item("HorizontalSplitPosition", "int", "343") + Item("VerticalSplitPosition", "int", "218")
+            + Item("HorizontalSplitPositionTwips", "int", "4120") + Item("VerticalSplitPositionTwips", "int", "2616")
+            + Item("PositionLeft", "int", "2") + Item("PositionRight", "int", "5") + Item("PositionTop", "int", "3") + Item("PositionBottom", "int", "8")
+            + Item("CursorPositionX", "int", "10") + Item("CursorPositionY", "int", "18");
+        using var input = Input(Settings(View("", properties)), 1); using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var view = Read(zip).Descendants(S + "sheetView").Single();
+        var pane = Assert.Single(view.Elements(S + "pane"));
+        Assert.Equal(origin, (string?)view.Attribute("topLeftCell"));
+        Assert.Equal(columns, (string?)pane.Attribute("xSplit")); Assert.Equal(rows, (string?)pane.Attribute("ySplit"));
+        Assert.Equal("split", (string?)pane.Attribute("state")); Assert.Equal(activePane, (string?)pane.Attribute("activePane"));
+        Assert.Equal(x == "1" ? "F9" : "C9", (string?)pane.Attribute("topLeftCell"));
+        Assert.Equal(selectionCells.Split(','), view.Elements(S + "selection").Select(s => (string?)s.Attribute("activeCell")));
+    }
+
+    [Theory]
+    [InlineData("1", null, false)]
+    [InlineData("1", "0", false)]
+    [InlineData("2", "3", false)]
+    [InlineData("1", "2616", true)]
+    public async Task MovableTwipsDoNotAdmitUnqualifiedCompanionPanes(string rowMode, string? rowTwips, bool preview)
+    {
+        var properties = Item("HorizontalSplitMode", "short", "1") + Item("HorizontalSplitPositionTwips", "int", "4120")
+            + Item("VerticalSplitMode", "short", rowMode) + Item("VerticalSplitPosition", "int", rowMode == "2" ? "3" : "218");
+        if (rowTwips is not null) { properties += Item("VerticalSplitPositionTwips", "int", rowTwips); }
+        using var input = Input(Settings(View(Item("ShowPageBreakPreview", "boolean", preview ? "true" : "false"), properties)), 1);
+        await Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
     [Fact]
     public async Task UnsplitScrollingUsesTheBottomLeftSourcePaneAndKeepsTheCellCursor()
     {
