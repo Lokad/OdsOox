@@ -442,6 +442,86 @@ public sealed class DocumentCommentTests
         return TextDocumentConversionTests.Package(CellCommentThread(body, ""), styles, "");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SameCellRangeRepliesPreserveBothRangesAndParent(bool resolved)
+    {
+        using var source = TwoSameCellRangeReplies(resolved, "");
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(new[] { "Second", "Reply", "Root" }, annotations.Annotations.Select(comment => comment.Author));
+            Assert.All(annotations.Annotations, comment =>
+            {
+                Assert.Equal(new DocumentPosition(resolved ? 1 : 0, 0), comment.Start);
+                Assert.Equal(new DocumentPosition(resolved ? 1 : 0, 16), comment.End);
+            });
+
+            using var zip = ZipFile.OpenRead(path);
+            if (!resolved) { AssertOpenThreadLinks(zip, ["Second", "Reply"]); return; }
+            XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+            XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            var ids = comments.Select(comment => (string?)comment.Elements(W + "p").Last().Attribute(w14 + "paraId")).ToArray();
+            Assert.All(ids, Assert.NotNull);
+            Assert.Equal(3, ids.Distinct().Count());
+            var entries = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
+            Assert.Equal(3, entries.Length);
+            foreach (var id in ids)
+            {
+                var entry = Assert.Single(entries, item => (string?)item.Attribute(w15 + "paraId") == id);
+                Assert.Equal("1", (string?)entry.Attribute(w15 + "done"));
+                Assert.Equal(id == ids[2] ? null : ids[2], (string?)entry.Attribute(w15 + "paraIdParent"));
+            }
+            var mode = Assert.Single(TextDocumentConversionTests.Read(zip, "word/settings.xml").Descendants(W + "compatSetting"),
+                item => item.Attribute(W + "name")?.Value == "compatibilityMode");
+            Assert.Equal("15", mode.Attribute(W + "val")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("mismatched-end")]
+    [InlineData("second-has-reply")]
+    public async Task SameCellRangeRepliesRejectUnprovedGeometry(string boundary)
+    {
+        using var source = TwoSameCellRangeReplies(false, boundary);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var fallback = TwoSameCellRangeReplies(false, boundary);
+        await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Null(zip.GetEntry("word/commentsExtended.xml"));
+        });
+    }
+
+    private static MemoryStream TwoSameCellRangeReplies(bool resolved, string boundary)
+    {
+        const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
+        var value = resolved ? "true" : "false";
+        var root = ResolvedAnnotation("root", value, "<dc:creator>Root</dc:creator><text:p>Root.</text:p>");
+        var markers = End("second") + (boundary == "mismatched-end" ? "x" : "") + End("reply") + End("root");
+        var extra = boundary == "second-has-reply" ? Reply("Nested").Replace("'root'", "'second'", StringComparison.Ordinal) : "";
+        var paragraph = "<text:p>" + Reply("Second") + Reply("Reply") + root + "North range text" + markers + extra + "</text:p>";
+        var lead = resolved ? """<text:p text:style-name="J">Justified lead.</text:p>""" : "";
+        var source = TextDocumentConversionTests.Package(lead + CellCommentThread(paragraph, ""), justified, "");
+        if (resolved)
+        {
+            var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
+            DocumentSettingsTests.AddSettings(source, DocumentSettingsTests.Group("configuration-settings", policy));
+        }
+        return source;
+
+        string Reply(string author) => ResolvedAnnotation(author.ToLowerInvariant(), value, $"<dc:creator>{author}</dc:creator><text:p>{author}.</text:p>")
+            .Replace("loext:resolved=", "loext:parent-name='root' loext:resolved=", StringComparison.Ordinal);
+
+        static string End(string name) => $"""<office:annotation-end office:name="{name}"/>""";
+    }
+
     private static void AssertOpenThreadLinks(ZipArchive zip, string[] replyAuthors)
     {
         XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
