@@ -663,6 +663,28 @@ public sealed class SpreadsheetNumberFormatTests
             ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, " ft"), qualified);
 
     [Theory]
+    [InlineData(16, true, " m", " m", true)]
+    [InlineData(32, true, " m", " m", true)]
+    [InlineData(16, false, " m", " m", false)]
+    [InlineData(32, false, " m", " m", false)]
+    [InlineData(16, true, " m", "", false)]
+    [InlineData(32, true, " m", " ft", false)]
+    [InlineData(16, true, " ft", " ft", false)]
+    [InlineData(32, true, " cm", " cm", false)]
+    public Task FrenchGroupedFixedFractionSignsRequireMatchingNamedMetrePictures(
+        int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
+    {
+        var field = denominator == 16 ? GroupedSixteenthField : GroupedThirtySecondField;
+        var picture = denominator == 16
+            ? ("#,##0 ?/16", GroupedSixteenthDisplayLoss, negativeUnit)
+            : ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, negativeUnit);
+        return AssertGroupedFixedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), ("fr", "FR", "40C"),
+            picture, qualified);
+
+        string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
+    }
+
+    [Theory]
     [InlineData(true, "", "", true)]
     [InlineData(true, " m", " m", true)]
     [InlineData(false, "", "", false)]

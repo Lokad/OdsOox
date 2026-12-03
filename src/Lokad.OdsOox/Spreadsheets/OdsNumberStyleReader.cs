@@ -655,13 +655,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive };
                 }
             }
-            var unit = locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
+            var feet = locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
                 || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???" or "#,##0 ??/32")
-                || locale == BritishEnglishLocale && signMask is ("#,##0 ?/16" or "#,##0 ??/32") ? " ft"
-                : locale == GermanLocale && signMask is ("#,##0 ???/???" or "#,##0 ?/16" or "#,##0 ??/32") ? " m" : null;
-            var suffix = unit is not null && (signMaps == 0 ? MatchesFractionLiteralTail(0, unit)
-                : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, unit + ")"));
+                || locale == BritishEnglishLocale && signMask is ("#,##0 ?/16" or "#,##0 ??/32");
+            var metres = (locale, signMask) is (GermanLocale, "#,##0 ???/???")
+                or (FrenchLocale or GermanLocale, "#,##0 ?/16" or "#,##0 ??/32");
+            var unit = metres && MatchesFractionSuffix(" m") ? " m" : feet && MatchesFractionSuffix(" ft") ? " ft" : null;
+            var suffix = unit is not null;
             var mask = suffix ? signMask + "\"" + unit + "\"" : signMask;
             if (signMaps == 0 && signColors == 0 && (mainCode == body || suffix))
             { return new(mask, locale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null); }
@@ -676,6 +677,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && signMaps == 0 && (signColors == 0 || signColors == 1 && palettePicture) && volatileDiagnostic is not null
                 ? new NumberSignStyle("", locale, null, sectionColor, context.Part, volatileDiagnostic, null) { Section = NumberSignSection.Zero }
                 : null;
+
+            bool MatchesFractionSuffix(string unit) => signMaps == 0 ? MatchesFractionLiteralTail(0, unit)
+                : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, unit + ")");
 
             bool MatchesFractionLiteralTail(int fieldIndex, ReadOnlySpan<char> expected)
             {
