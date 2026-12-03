@@ -6,6 +6,7 @@ namespace Lokad.OdsOox.Tests;
 public sealed class FilteredValidationTests
 {
     private const string SameSheetEmptyFallback = "COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"\")";
+    private const string CrossSheetEmptyFallback = "COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];\"\")";
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
     private static readonly XNamespace X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
     private static readonly XNamespace Xm = "http://schemas.microsoft.com/office/excel/2006/main";
@@ -175,6 +176,45 @@ public sealed class FilteredValidationTests
     }
 
     [Theory]
+    [InlineData("", true, false)]
+    [InlineData("", false, false)]
+    [InlineData(";\"\"", false, true)]
+    public async Task FilterWithSeparateValueAndMaskOwnersPreservesEmptyResult(string fallback, bool allowEmpty,
+        bool hasEmptyMember)
+    {
+        const string operands = "[$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4]";
+        using var input = SpreadsheetValidationSourceTests.Source($"COM.MICROSOFT.FILTER({operands}{fallback})", allowEmpty);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var result = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, result, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(result);
+
+        Assert.Contains("reserves 4 results and 5 source rows", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
+        Assert.Equal(allowEmpty ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+        var sheet = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        XElement Cell(string address) => Assert.Single(sheet.Descendants(S + "c"), cell => (string?)cell.Attribute("r") == address);
+        var guard = Cell("G1").Value;
+        Assert.Contains("ROWS('Entry'!$B$1:$B$4)<>ROWS('Other'!$A$1:$A$4)", guard, StringComparison.Ordinal);
+        if (hasEmptyMember)
+        {
+            Assert.EndsWith("SUMPRODUCT(--ISERROR($E$1:$E$5))>0)", guard, StringComparison.Ordinal);
+            Assert.Equal("\"\"", Cell("F6").Element(S + "f")?.Value);
+        }
+        else
+        {
+            Assert.EndsWith(",COUNTIF($E$1:$E$5,TRUE)=0)", guard, StringComparison.Ordinal);
+            Assert.Equal("e", (string?)Cell("F6").Attribute("t"));
+            Assert.Equal("#N/A", Cell("F6").Element(S + "v")?.Value);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task FilterWithLiteralFallbackKeepsSeparateValueAndMaskOwners(bool allowEmpty)
@@ -210,13 +250,13 @@ public sealed class FilteredValidationTests
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5];\"fallback\")", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", true, "operand has no mapping")]
     [InlineData(SameSheetEmptyFallback, true, "operand has no mapping")]
+    [InlineData(CrossSheetEmptyFallback, true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$3])", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];)", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5])", true, "operand has no mapping")]
-    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4])", true, "operand has no mapping")]
-    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];\"\")", true, "operand has no mapping")]
     public async Task UnavailableFiltersAreDiagnosedAndOmitted(string expression, bool automatic, string expected)
     {
-        using var input = SpreadsheetValidationSourceTests.Source(expression, allowEmpty: expression == SameSheetEmptyFallback);
+        using var input = SpreadsheetValidationSourceTests.Source(expression, allowEmpty: expression is SameSheetEmptyFallback or CrossSheetEmptyFallback);
         if (!automatic)
         {
             DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",

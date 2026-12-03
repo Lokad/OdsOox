@@ -1623,9 +1623,9 @@ can return a cell, vector or caller-relative rectangle. Selector names are scope
 the rule's sheet. Relative inputs and `INDEX` positions follow the validated cell.
 `OFFSET` anchors and one-axis `INDEX` results can keep editable ranges and aliases.
 With loss permission and automatic calculation, inline `FILTER` can select from
-absolute columns of 2–256 rows with the same starting row and length. Different
-source worksheets require a nonempty text literal fallback. On one worksheet, the
-fallback can also be omitted or explicitly empty. An explicit empty-string fallback
+absolute columns of 2–256 rows with the same starting row and length, on the same
+or separate worksheets. The fallback can be a text literal, omitted or explicitly
+empty. An explicit empty-string fallback
 requires a rule that disallows blanks and accepts a formula returning an empty
 string when there are no matches. Omitted fallbacks with no matches, mask errors,
 unequal lengths after edits and edits beyond the reserved results or one extra

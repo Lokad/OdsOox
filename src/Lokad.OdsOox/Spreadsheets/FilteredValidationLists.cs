@@ -35,8 +35,6 @@ internal sealed partial class SpreadsheetValidations
         if (hasFallback && (!Take(ref source, ";") || !ReadEntry(ref source, out literal, out length)
             || allowEmpty && length == 0 || !source.IsEmpty))
         { return null; }
-        // Independent source sheets are qualified with a nonempty literal fallback.
-        if (!sameSheet && length == 0) { return null; }
         var qualifier = OpenFormula.QuoteSheet(originalSheet);
         var valueReference = SourceRange(values, qualifier);
         var maskReference = SourceRange(mask, sameSheet ? qualifier : OpenFormula.QuoteSheet(originalMaskSheet));
