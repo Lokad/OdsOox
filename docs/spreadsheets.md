@@ -655,6 +655,8 @@ local `COUNT` unions in one of those operations, with optional parentheses. A co
 two direct local `COUNT` unions, with optional parentheses, or a direct `COUNT` form with a
 nonnegative integer literal up to 2^53 in either order. The two-union comparison can drive
 a whole-cell `IF` whose branches are both text literals or both Boolean literals.
+Whole-cell `NOT` and `N` accept the two-union comparison as their complete operand.
+`NOT` negates the Boolean result. `N` returns `1` for true and `0` for false.
 A whole-cell scalar `IF` can use the comparison over one direct reference or union.
 Its branches accept scalar literals, direct cells and literal error expressions and
 evaluate only when selected. Separate references qualify for text-literal and

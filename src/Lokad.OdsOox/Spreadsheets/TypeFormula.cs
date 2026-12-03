@@ -4,7 +4,7 @@ internal sealed partial class OpenFormula
 {
     private static string CalcNumberPredicate(string cell) => $"(ISNUMBER({cell})+ISLOGICAL({cell})>0)";
 
-    private string? TryCompileWorksheetNumericFunction(Frame frame, ReadOnlySpan<char> remaining,
+    private string? TryCompileWorksheetScalarFunction(Frame frame, ReadOnlySpan<char> remaining,
         WorksheetCountPredicate? worksheetCount, WorksheetCountUnionOperands worksheetCountUnions)
     {
         if (IsWorksheetCountArithmetic(frame, remaining))
@@ -12,6 +12,15 @@ internal sealed partial class OpenFormula
             var count = CompileWorksheetCount(frame);
             if (count is not null) { CheckNesting(count, "COUNT"); }
             return count;
+        }
+
+        if (frame is { Opening: 0, Separators: 0 } && tokens[0].Text is ("NOT(" or "N(") && remaining.TrimStart().IsEmpty
+            && CompileWorksheetCountUnionComparison((frame.Start, tokens.Count), worksheetCountUnions) is { } predicate)
+        {
+            var expression = tokens[0].Text + predicate + ")";
+            if (expression.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
+            CheckNesting(expression, "COUNT");
+            return expression;
         }
 
         if (frame.Opening != 0 || frame.Mapped is not null || tokens[0].Text is not ("ISNUMBER(" or "IF(" or "COUNT(")
@@ -100,7 +109,8 @@ internal sealed partial class OpenFormula
         if (call.Name != "COUNT" || call.Arguments.Count != 1 || !IsCalcWorksheetFormula()) { return null; }
 
         var function = frames.FindLastIndex(static frame => frame.Function);
-        if (function >= 0 && (function != 1 || frames[1] is not { Opening: 0, Separators: 0 } || tokens[0].Text != "IF("))
+        if (function >= 0 && (function != 1 || frames[1] is not { Opening: 0, Separators: 0 }
+            || tokens[0].Text is not ("IF(" or "NOT(" or "N(")))
         { return null; }
 
         if (count is { Shape: WorksheetCountShape.ReferenceUnion }) { return count; }

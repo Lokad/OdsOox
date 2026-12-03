@@ -1591,6 +1591,44 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("NOT(((left)>(right)))", "NOT(((@)>(%)))", true)]
+    [InlineData("N(left<>right)", "N(@<>%)", false)]
+    [InlineData("NOT(right<=((left)))", "NOT(%<=((@)))", true)]
+    [InlineData("N((right)>left)", "N((%)>@)", false)]
+    public async Task WorksheetCountUnionComparisonRetainsWholeCellNotAndNumber(string source, string expected, bool logical)
+    {
+        const string left = "IF(IFERROR(AND(ISREF(A2),ISREF(C4:C5)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(A2)+ISLOGICAL(A2)>0)),SUMPRODUCT(--(ISNUMBER(C4:C5)+ISLOGICAL(C4:C5)>0))),0)";
+        const string right = "IF(IFERROR(AND(ISREF(F4),ISREF(H4:H5)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(F4)+ISLOGICAL(F4)>0)),SUMPRODUCT(--(ISNUMBER(H4:H5)+ISLOGICAL(H4:H5)>0))),0)";
+        using var input = Input(Cell("of:=" + source.Replace("left", "COUNT([.A2]~[.C4:.C5])", StringComparison.Ordinal)
+            .Replace("right", "COUNT([.F4]~[.H4:.H5])", StringComparison.Ordinal),
+            logical ? "boolean" : "float", logical ? "true" : "1"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        Assert.Equal(expected.Replace("@", left, StringComparison.Ordinal).Replace("%", right, StringComparison.Ordinal),
+            cell.Element(S + "f")?.Value);
+        Assert.Equal(logical ? "b" : "n", cell.Attribute("t")?.Value);
+        Assert.Equal("1", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData(true, "N(left>right)+1", "N(@>%)+1")]
+    [InlineData(true, "NOT(N(left>right))", "NOT(N(@>%))")]
+    [InlineData(false, "N(left>right)", "N(@>%)")]
+    [InlineData(true, "NOT(left>(right+1))", "NOT(@>(%+1))")]
+    public async Task WorksheetCountUnionComparisonKeepsOtherUnaryContextsNative(bool calc, string source, string expected)
+    {
+        using var input = Input(Cell("of:=" + source.Replace("left", "COUNT([.A2]~[.C4:.C5])", StringComparison.Ordinal)
+            .Replace("right", "COUNT([.F4]~[.H4:.H5])", StringComparison.Ordinal), "float", "1"), "");
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expected.Replace("@", "COUNT((A2,C4:C5))", StringComparison.Ordinal)
+            .Replace("%", "COUNT((F4,H4:H5))", StringComparison.Ordinal), Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
     [InlineData("<", false)]
     [InlineData("<=", true)]
     public async Task WorksheetCountUnionComparisonBudgetsTheEntireOperator(string comparison, bool overlength)

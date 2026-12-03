@@ -193,9 +193,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
-                if (TryCompileWorksheetNumericFunction(frame, source.AsSpan(position + 1), worksheetCountPredicate, worksheetCountUnions) is { } numericFunction)
+                if (TryCompileWorksheetScalarFunction(frame, source.AsSpan(position + 1), worksheetCountPredicate, worksheetCountUnions) is { } scalarFunction)
                 {
-                    ReplaceTail(frame.Opening, numericFunction, numeric: tokens[frame.Opening].Text == "COUNT(");
+                    if (frame.Mapped is not null) { mappedFunctions--; }
+                    ReplaceTail(frame.Opening, scalarFunction, numeric: tokens[frame.Opening].Text is "COUNT(" or "N(");
                     position++;
                     operand = false;
                     continue;
