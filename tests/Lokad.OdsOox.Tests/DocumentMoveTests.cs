@@ -12,9 +12,16 @@ public sealed class DocumentMoveTests
     private const string Change = """<text:change text:change-id="from"/>""";
 
     [Fact]
-    public async Task WriterWholeParagraphMoveRetainsBothLinkedRevisionsAndTheIndependentInsertion()
+    public Task WriterWholeParagraphMoveRetainsBothLinkedRevisionsAndTheIndependentInsertion()
+        => AssertQualifiedMove(false);
+
+    [Fact]
+    public Task WriterUpwardMoveEndsBeforeTheSurvivingParagraphsIndependentInsertion()
+        => AssertQualifiedMove(true);
+
+    private static async Task AssertQualifiedMove(bool upward)
     {
-        using var source = Input("matching");
+        using var source = Input("matching", upward);
         await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
         {
             Assert.Empty(TargetValidation.Validate(path));
@@ -24,7 +31,7 @@ public sealed class DocumentMoveTests
             Assert.Equal(["Opening", Moved, "Stays here", Moved, "Tail edited"], paragraphs.Select(Text));
             Assert.Empty(body.Descendants(W + "delText"));
             var ranges = new List<string>();
-            foreach (var (side, paragraph) in new[] { ("From", paragraphs[1]), ("To", paragraphs[3]) })
+            foreach (var (side, paragraph) in new[] { (upward ? "To" : "From", paragraphs[1]), (upward ? "From" : "To", paragraphs[3]) })
             {
                 var move = W + ("move" + side);
                 var run = Assert.Single(paragraph.Elements(move));
@@ -35,6 +42,7 @@ public sealed class DocumentMoveTests
                 Assert.Same(paragraph, start.NextNode);
                 Assert.Same(paragraph, end.PreviousNode);
                 Assert.Equal((string?)start.Attribute(W + "id"), (string?)end.Attribute(W + "id"));
+                if (upward && side == "From") { Assert.Same(paragraphs[4], end.NextNode); }
                 ranges.Add(Assert.IsType<XAttribute>(start.Attribute(W + "name")).Value);
                 Assert.All(new[] { start, mark, run }, revision =>
                 {
@@ -62,9 +70,16 @@ public sealed class DocumentMoveTests
     [InlineData("repeat-source")]
     [InlineData("overlapping-insertion")]
     [InlineData("unverified-producer")]
-    public async Task UnqualifiedMovesKeepPriorStrictRefusalAndIndependentLossyHistories(string mutation)
+    public Task UnqualifiedMovesKeepPriorStrictRefusalAndIndependentLossyHistories(string mutation)
+        => AssertUnqualifiedMove(mutation, false);
+
+    [Fact]
+    public Task AnUpwardMoveWithAnInsertionCrossingTheSurvivingParagraphFallsBack()
+        => AssertUnqualifiedMove("crossing-tail", true);
+
+    private static async Task AssertUnqualifiedMove(string mutation, bool upward)
     {
-        using var source = Input(mutation);
+        using var source = Input(mutation, upward);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
@@ -83,11 +98,11 @@ public sealed class DocumentMoveTests
     [Fact]
     public async Task CandidateLookaheadRefundsRefusalAndCancellation()
     {
-        using var source = Input("matching");
+        using var source = Input("matching", false);
         await ConversionAdmissionAssertions.SweepAsync(source.ToArray(), Convert, 32 * 1024 * 1024);
     }
 
-    private static MemoryStream Input(string mutation)
+    private static MemoryStream Input(string mutation, bool upward)
     {
         var from = Definition("from", "Avery", "2")
             .Replace("text:insertion", "text:deletion", StringComparison.Ordinal)
@@ -97,10 +112,16 @@ public sealed class DocumentMoveTests
         var overlapping = mutation == "overlapping-insertion";
         var start = overlapping ? DocumentInsertionTests.Start("overlap") : "";
         var end = overlapping ? DocumentInsertionTests.End("overlap") : "";
-        var body = $"<text:p>{start}Opening</text:p><text:p>{Change}Stays here</text:p>"
-            + $"<text:p>{DocumentInsertionTests.Start("to")}{text}</text:p>"
-            + $"<text:p>{DocumentInsertionTests.End("to")}{end}Tail{DocumentInsertionTests.Start("edit")} edited{DocumentInsertionTests.End("edit")}</text:p>"
-            + (mutation == "repeat-source" ? $"<text:p>{Change}Second use</text:p>" : "");
+        var edit = DocumentInsertionTests.Start("edit") + " edited";
+        var editEnd = DocumentInsertionTests.End("edit");
+        var destination = $"<text:p>{DocumentInsertionTests.Start("to")}{text}</text:p>";
+        var destinationEnd = DocumentInsertionTests.End("to");
+        var body = $"<text:p>{start}Opening</text:p>";
+        body += upward
+            ? $"{destination}<text:p>{destinationEnd}Stays here</text:p><text:p>{Change}Tail{edit}"
+                + (mutation == "crossing-tail" ? $"</text:p><text:p>{editEnd}Following</text:p>" : $"{editEnd}</text:p>")
+            : $"<text:p>{Change}Stays here</text:p>{destination}<text:p>{destinationEnd}{end}Tail{edit}{editEnd}</text:p>";
+        if (mutation == "repeat-source") { body += $"<text:p>{Change}Second use</text:p>"; }
         var definitions = from + to + DocumentInsertionTests.Definition("edit", "Jo", Date)
             + (overlapping ? DocumentInsertionTests.Definition("overlap", "Jo", Date) : "");
         var source = Package(DocumentInsertionTests.Content(body, definitions, null), "", "");

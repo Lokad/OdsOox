@@ -20,6 +20,8 @@ internal sealed partial class DocumentRevisions
         else { additionalMoveMetadata = true; }
     }
 
+    private enum MovePhase { Seeking, Source, Destination, DestinationEnd, Complete }
+
     private sealed record MoveDefinition(string Name, uint Id, string Author, string Date, string? Style, string? Text);
     private sealed record ParagraphMove(string From, string To, XmlSourcePosition SourceParagraph, XmlSourcePosition DestinationParagraph);
 
@@ -30,6 +32,8 @@ internal sealed partial class DocumentRevisions
         using var scratch = context.Reserve(budget, 16 * 1024);
         var reader = xml.Reader;
         MoveDefinition? from = null, to = null;
+        string? independentInsertion = null;
+        var foundIndependentInsertion = false;
         while (await xml.ReadAsync().ConfigureAwait(false) && !(reader.Depth == 1 && xml.Is(OdfPackage.Office, "body"))) { }
         if (!await xml.ReadAsync().ConfigureAwait(false)) { return false; }
         while (reader.Depth == 2 && reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.Comment)
@@ -46,7 +50,18 @@ internal sealed partial class DocumentRevisions
                     if (reader.Depth != 4 || !xml.Is(OdfPackage.Text, "changed-region")) { continue; }
                     var authored = reader.GetAttribute("id", Xml) ?? reader.GetAttribute("id", OdfPackage.Text);
                     if (authored != firstMoveCandidate && authored != secondMoveCandidate)
-                    { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
+                    {
+                        if (!reader.IsEmptyElement && await xml.ReadAsync().ConfigureAwait(false))
+                        {
+                            if (reader.Depth == 5 && xml.Is(OdfPackage.Text, "insertion"))
+                            {
+                                independentInsertion = !foundIndependentInsertion && authored is not null ? aliases.GetValueOrDefault(authored) : null;
+                                foundIndependentInsertion = true;
+                            }
+                            while (reader.Depth > 4 && await xml.ReadAsync().ConfigureAwait(false)) { }
+                        }
+                        continue;
+                    }
                     var definition = await ReadMoveDefinitionAsync(xml, authored).ConfigureAwait(false);
                     if (definition is null) { return false; }
                     if (definition.Text is not null && from is null) { from = definition; }
@@ -58,19 +73,22 @@ internal sealed partial class DocumentRevisions
         }
         if (from is null || to is null || from.Id != to.Id || from.Author != to.Author || from.Date != to.Date) { return false; }
 
-        XmlSourcePosition source = default, destination = default;
-        var phase = 0;
+        XmlSourcePosition? source = null;
+        XmlSourcePosition destination = default;
+        var phase = MovePhase.Seeking;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.Depth == 2 && reader.NodeType == XmlNodeType.EndElement) { break; }
             if (reader.NodeType != XmlNodeType.Element) { continue; }
             if (reader.Depth == 3 && (OdtShapeReader.IsDrawing(reader) || xml.Is(OdfPackage.Text, "page-sequence"))) { return false; }
-            if (reader.Depth == 3 && xml.Is(OdfPackage.Text, "p") && !reader.IsEmptyElement && phase < 3)
+            if (reader.Depth == 3 && xml.Is(OdfPackage.Text, "p") && !reader.IsEmptyElement && phase != MovePhase.Complete)
             {
                 var paragraph = xml.ParagraphPosition;
                 var styleMatches = MoveStyleMatches(xml, from.Style);
                 if (!await xml.ReadAsync().ConfigureAwait(false)) { return false; }
-                if (phase == 0 && !IsMoveMarker("change", from.Name))
+                var deleted = IsMoveMarker("change", from.Name);
+                var inserted = IsMoveMarker("change-start", to.Name);
+                if (phase == MovePhase.Seeking && !deleted && !inserted)
                 {
                     if (IsPairMarker()) { return false; }
                     continue;
@@ -78,28 +96,50 @@ internal sealed partial class DocumentRevisions
                 if (!styleMatches) { return false; }
                 switch (phase)
                 {
-                    case 0:
-                        if (OmittedDeletion(xml.Position) || await ReadMoveTextAsync(xml, 3).ConfigureAwait(false) is not { Length: > 0 })
+                    case MovePhase.Seeking when deleted:
+                    case MovePhase.Source:
+                        var upward = phase == MovePhase.Source;
+                        if (!deleted || OmittedDeletion(xml.Position) || !await ReadSurvivorAsync(upward).ConfigureAwait(false))
                         { return false; }
                         source = paragraph;
+                        phase = upward ? MovePhase.Complete : MovePhase.Destination;
                         break;
-                    case 1:
-                        if (!IsMoveMarker("change-start", to.Name)
-                            || await ReadMoveTextAsync(xml, 3).ConfigureAwait(false) != from.Text) { return false; }
+                    case MovePhase.Seeking:
+                    case MovePhase.Destination:
+                        if (!inserted || await ReadMoveTextAsync(xml, 3, false).ConfigureAwait(false) != from.Text) { return false; }
                         destination = paragraph;
+                        phase = MovePhase.DestinationEnd;
                         break;
-                    default:
+                    case MovePhase.DestinationEnd:
                         if (!IsMoveMarker("change-end", to.Name)) { return false; }
+                        if (source is null && await ReadMoveTextAsync(xml, 3, false).ConfigureAwait(false) is not { Length: > 0 })
+                        { return false; }
+                        phase = source is null ? MovePhase.Source : MovePhase.Complete;
                         break;
                 }
-                phase++;
             }
-            else if (IsPairMarker() || phase is 1 or 2 && reader.Depth == 3) { return false; }
+            else if (IsPairMarker() || phase is not (MovePhase.Seeking or MovePhase.Complete) && reader.Depth == 3) { return false; }
         }
-        if (phase != 3) { return false; }
+        if (phase != MovePhase.Complete || source is not { } origin) { return false; }
         Admit(1024);
-        paragraphMove = new(from.Name, to.Name, source, destination);
+        paragraphMove = new(from.Name, to.Name, origin, destination);
         return true;
+
+        // Writer may append one independently tracked insertion to the surviving
+        // source paragraph. It starts after the deleted paragraph's join boundary.
+        async Task<bool> ReadSurvivorAsync(bool upward)
+        {
+            var adjacent = upward ? independentInsertion : null;
+            if (await ReadMoveTextAsync(xml, 3, adjacent is not null).ConfigureAwait(false) is not { Length: > 0 })
+            { return false; }
+            if (reader.NodeType == XmlNodeType.EndElement) { return true; }
+            if (adjacent is null || !IsMoveMarker("change-start", adjacent)) { return false; }
+            if (!await xml.ReadAsync().ConfigureAwait(false) || reader.Depth != 4 || reader.NodeType != XmlNodeType.Text) { return false; }
+            do { if (!await xml.ReadAsync().ConfigureAwait(false)) { return false; } }
+            while (reader.Depth == 4 && reader.NodeType == XmlNodeType.Text);
+            return reader.Depth == 4 && IsMoveMarker("change-end", adjacent)
+                && await xml.ReadAsync().ConfigureAwait(false) && reader.Depth == 3 && reader.NodeType == XmlNodeType.EndElement;
+        }
 
         string? MarkerName()
         {
@@ -131,12 +171,12 @@ internal sealed partial class DocumentRevisions
         {
             if (reader.Depth != 7 || reader.IsEmptyElement || xml.FirstUnsupportedAttribute() is not null) { return null; }
             if (xml.Is(DocumentAttribution.Dc, "creator") && author is null)
-            { if ((author = await ReadMoveTextAsync(xml, 7).ConfigureAwait(false)) is null || author.Length > 255) { return null; } }
+            { if ((author = await ReadMoveTextAsync(xml, 7, false).ConfigureAwait(false)) is null || author.Length > 255) { return null; } }
             else if (xml.Is(DocumentAttribution.Dc, "date") && date is null)
-            { if ((date = await ReadMoveTextAsync(xml, 7).ConfigureAwait(false)) is null || date.Length > 64) { return null; } }
+            { if ((date = await ReadMoveTextAsync(xml, 7, false).ConfigureAwait(false)) is null || date.Length > 64) { return null; } }
             else if (xml.Is(WriterExtension, "move-id") && id == 0)
             {
-                var value = await ReadMoveTextAsync(xml, 7).ConfigureAwait(false);
+                var value = await ReadMoveTextAsync(xml, 7, false).ConfigureAwait(false);
                 if (!uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out id) || id < 2) { return null; }
             }
             else { return null; }
@@ -147,7 +187,7 @@ internal sealed partial class DocumentRevisions
             if (reader.Depth != 6 || !xml.Is(OdfPackage.Text, "p") || reader.IsEmptyElement) { return null; }
             style = reader.GetAttribute("style-name", OdfPackage.Text);
             if (!MoveStyleMatches(xml, style)) { return null; }
-            text = await ReadMoveTextAsync(xml, 6).ConfigureAwait(false);
+            text = await ReadMoveTextAsync(xml, 6, false).ConfigureAwait(false);
             if (text is not { Length: > 0 } || !await xml.ReadAsync().ConfigureAwait(false)
                 || reader.Depth != 6 || !xml.Is(OdfPackage.Text, "p") || !reader.IsEmptyElement || !MoveStyleMatches(xml, style)
                 || !await xml.ReadAsync().ConfigureAwait(false)) { return null; }
@@ -164,14 +204,16 @@ internal sealed partial class DocumentRevisions
 
     // This profile is deliberately one nonempty plain paragraph, with no ambiguity from
     // repeated spaces, inline objects, style changes or multi-script run splitting.
-    private static async Task<string?> ReadMoveTextAsync(XmlPart xml, int depth)
+    private static async Task<string?> ReadMoveTextAsync(XmlPart xml, int depth, bool stopAtInsertion)
     {
         var text = new StringBuilder();
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
             if (reader.Depth == depth && reader.NodeType == XmlNodeType.EndElement) { return text.ToString(); }
-            if (reader.Depth != depth + 1 || reader.NodeType != XmlNodeType.Text) { return null; }
+            if (reader.Depth != depth + 1) { return null; }
+            if (stopAtInsertion && xml.Is(OdfPackage.Text, "change-start")) { return text.ToString(); }
+            if (reader.NodeType != XmlNodeType.Text) { return null; }
             int size;
             while ((size = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
             {

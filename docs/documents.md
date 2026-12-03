@@ -848,12 +848,13 @@ Typed dates and authors follow the [comment limits](#comments). Changed paragrap
 joins and restored breaks across paragraphs and repeated cells. Deleted content keeps supported
 spans, links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty story.
 
-One Writer move of a plain body paragraph past the next paragraph stays one review decision.
-Both sides need the same move identity, text and attribution, with one source point and a whole
-destination paragraph. The moved and retained source text allow up to 512 printable ASCII
-characters with ordinary single spaces. The participating paragraphs use the default or Writer
-Standard style with an empty same-style deletion join paragraph. Neighboring edits stay separate.
-Other moves require loss permission and keep the supported insertion and deletion histories.
+One Writer move of a plain body paragraph across its immediate neighbor stays one review decision
+in either direction. Both sides need the same move identity, text and attribution, with one source
+point and a whole destination paragraph. The participating default or Writer Standard paragraphs
+have up to 512 printable ASCII characters with ordinary single spaces in the moved and surviving
+plain text, and an empty same-style deletion join paragraph. An upward move can keep a separate
+inline insertion after the surviving source text. Other moves require loss permission and retain
+supported insertion and deletion histories.
 
 Ordinary paragraphs in visible default, first-page and even-page headers and footers keep separate
 local insertions, deletions and marks. Word uses document-wide recording. Conflicting story settings
