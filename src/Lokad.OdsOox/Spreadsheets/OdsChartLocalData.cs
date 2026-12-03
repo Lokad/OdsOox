@@ -97,6 +97,12 @@ internal sealed partial class OdsChartReader
             if (!valid) { return null; }
             if (type == "float")
             {
+                if (number == "NaN" && explicitText is null && text == "NaN")
+                {
+                    // Calc serializes an empty numeric chart slot as NaN.
+                    Admit(32);
+                    return new(null, true);
+                }
                 if (number is null || explicitText is not null || text is not null && text != number
                     || number.AsSpan().IndexOfAnyExcept("0123456789+-.eE") >= 0
                     || !double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
@@ -160,10 +166,11 @@ internal sealed partial class OdsChartReader
         }
     }
 
-    private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series, bool nonnegativeValues)
+    private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series,
+        bool nonnegativeValues, bool allowMissingValues)
     {
         var lastPoint = data.PointCount + 1;
-        if (series.Count != data.SeriesCount || data.SeriesCell(1, 1).Text is not null || categories is not { } range
+        if (series.Count != data.SeriesCount || data.SeriesCell(1, 1) != default || categories is not { } range
             || !Matches(range, 1, 2, lastPoint)) { return false; }
         for (var point = 2; point <= lastPoint; point++)
         {
@@ -189,7 +196,8 @@ internal sealed partial class OdsChartReader
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var cell = data.SeriesCell(point, seriesIndex);
-                if (!cell.Numeric || nonnegativeValues && cell.Text is { } number && number.StartsWith('-')) { return false; }
+                if (!cell.Numeric || cell.Text is null && !allowMissingValues
+                    || nonnegativeValues && cell.Text is { } number && number.StartsWith('-')) { return false; }
             }
         }
         return true;

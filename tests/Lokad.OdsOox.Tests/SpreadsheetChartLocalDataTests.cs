@@ -232,6 +232,32 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("line-sparse", "standard", "gap")]
+    [InlineData("line-stacked-zero-sparse", "stacked", "zero")]
+    [InlineData("line-stacked-zero-sparse-percent", "percentStacked", "zero")]
+    public async Task LocalLineKeepsTheOriginalIndicesOfMissingNumericPoints(string mutation, string grouping, string blankMode)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "lineChart"));
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Equal(grouping, (string?)plot.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal(blankMode, (string?)chart.Descendants(C + "dispBlanksAs").Single().Attribute("val"));
+        var axis = Assert.Single(chart.Descendants(C + "valAx"));
+        var picture = Assert.IsType<XElement>(axis.Element(C + "numFmt"));
+        Assert.Equal(grouping == "percentStacked" ? "[$-409]0%" : "[$-409]General", (string?)picture.Attribute("formatCode"));
+        Assert.Equal("0", (string?)picture.Attribute("sourceLinked"));
+        var values = plot.Descendants(C + "numLit").Last();
+        Assert.Equal("3", (string?)values.Element(C + "ptCount")?.Attribute("val"));
+        var points = values.Elements(C + "pt").ToArray();
+        Assert.Equal(new[] { "0", "2" }, points.Select(point => (string?)point.Attribute("idx")));
+        Assert.Equal(new[] { "8", "14" }, points.Select(point => point.Element(C + "v")?.Value));
+    }
+
+    [Theory]
     [InlineData(false, "400%", "200%", "400000", "200000")]
     [InlineData(true, "250%", "300%", "250000", "300000")]
     public async Task LocalLineDashesKeepIndependentStrokesAndDiagnoseTheSharedPreset(bool shared,
@@ -1124,19 +1150,23 @@ public sealed class SpreadsheetChartLocalDataTests
         }
         if (mutation == "line-bare-values")
         { series[0].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.$B$2:$B$4"); }
-        if (mutation == "line-stacked")
+        var stacked = mutation.StartsWith("line-stacked", StringComparison.Ordinal);
+        var percentage = mutation.EndsWith("-percent", StringComparison.Ordinal);
+        if (stacked)
         {
             var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
-            SpreadsheetChartTests.StyleProperties(document, plot, "LocalLineStack")
-                .SetAttributeValue(OdfChart + "stacked", "true");
+            var properties = SpreadsheetChartTests.StyleProperties(document, plot, "LocalLineStack");
+            properties.SetAttributeValue(OdfChart + (percentage ? "percentage" : "stacked"), "true");
+            if (mutation != "line-stacked") { properties.SetAttributeValue(OdfChart + "treat-empty-cells", "use-zero"); }
         }
         var axis = Assert.Single(chart.Descendants(OdfChart + "axis"), e => (string?)e.Attribute(OdfChart + "dimension") == "y");
         var valueProperties = SpreadsheetChartTests.StyleProperties(document, axis, "LocalLineValueAxis");
-        var fixedPicture = mutation.StartsWith("line-fixed-", StringComparison.Ordinal);
+        var sparse = mutation.Contains("-sparse", StringComparison.Ordinal);
+        var fixedPicture = mutation.StartsWith("line-fixed-", StringComparison.Ordinal) || sparse;
+        if (stacked && percentage) { valueProperties.SetAttributeValue(OdfChart + "interval-major", "0.2"); }
         valueProperties.SetAttributeValue(OdfChart + "link-data-style-to-source", fixedPicture ? "false" : "true");
         var valueStyle = Assert.IsType<XElement>(valueProperties.Parent);
         valueStyle.SetAttributeValue(Style + "data-style-name", "LocalLineValue");
-        var percentage = mutation.EndsWith("-percent", StringComparison.Ordinal);
         var digits = new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"));
         var places = mutation switch
         {
@@ -1148,7 +1178,7 @@ public sealed class SpreadsheetChartLocalDataTests
                 or "line-fixed-fr-fr-percent" or "line-fixed-fr-fr-mixed-percent" or "line-fixed-fr-fr-spaced-percent"
                 or "line-fixed-de-de-percent" or "line-fixed-grouped-decimal" => 2,
             "line-fixed-all-optional-decimal" or "line-fixed-en-gb-all-optional-percent" => 3,
-            "line-fixed-percent" => 0,
+            "line-fixed-percent" or "line-stacked-zero-sparse-percent" => 0,
             _ => (int?)null
         };
         if (places is { } count)
@@ -1176,6 +1206,7 @@ public sealed class SpreadsheetChartLocalDataTests
             "line-fixed-de-de-percent" => ("de", "DE"),
             "line-fixed-en-gb-percent" or "line-fixed-en-gb-all-optional-percent" => ("en", "GB"),
             "line-fixed-en-us" or "line-fixed-en-us-percent" => ("en", "US"),
+            _ when sparse => ("en", "US"),
             _ => (null, null)
         };
         if (language is not null)
@@ -1265,6 +1296,8 @@ public sealed class SpreadsheetChartLocalDataTests
                 Row(String("Q1"), Number("10"), Number("8")),
                 Row(String(mutation == "escaped-category" ? "East _x000D_ & Ã©tÃ©" : "Edited quarter"), specimen, Number("13")),
                 Row(String("Q3"), Number("15"), Number("14")));
+            if (mutation.Contains("-sparse", StringComparison.Ordinal))
+            { rows.Elements().ElementAt(1).Elements().Last().ReplaceWith(Number("NaN")); }
             if (mutation == "surplus-row") { rows.Add(Row(String("Unmapped"), Number("1"), Number("2"))); }
             chart.Add(new XElement(Table + "table", new XAttribute(Table + "name", "local-table"),
                 new XElement(Table + "table-header-columns", new XElement(Table + "table-column")),

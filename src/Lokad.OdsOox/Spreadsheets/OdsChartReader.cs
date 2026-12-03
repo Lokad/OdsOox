@@ -901,8 +901,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine || horizontalLegendPlot;
                 stackedLocalAreaByRows = rowSeriesStyle is not null && grouping != ChartGrouping.Standard
                     && style?.BlankMode == ChartBlankMode.Zero;
+                var stackedLocalLine = localLine && groupedLine && style?.BlankMode == ChartBlankMode.Zero;
                 plainLegendPlot = (grouping == ChartGrouping.Standard || horizontalLegendPlot || stackedLocalAreaByRows
-                        || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
+                        || stackedLocalLine || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
                     && (!plotVertical || horizontalLegendPlot)
                     && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
                 if (radar)
@@ -947,7 +948,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }
                 }
                 xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
-                admitWall = chartLocal && (bars || localLine) && !horizontalBars && grouping == ChartGrouping.Standard
+                admitWall = chartLocal && (bars || localLine) && !horizontalBars
+                    && (grouping == ChartGrouping.Standard || stackedLocalLine)
                     && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
@@ -970,7 +972,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 qualifiedLocalLinePlot = localLine && !unknownLocalOrientation && style?.RowSeriesDiagnostic is null
                     && !plotVertical && style?.HasThreeDimensionalProperty != true
                     && style?.Curve.Interpolation is (null or CurveInterpolation.Straight)
-                    && !manualPosition && !manualSize && blankMode == ChartBlankMode.Gap;
+                    && !manualPosition && !manualSize && (blankMode == ChartBlankMode.Gap || stackedLocalLine);
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
             else if (xml.Is(Chart, "title"))
@@ -1174,16 +1176,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
         bool HasQualifiedLocalTable() =>
             localData is not null && plot && valid && !horizontalBars
-            && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows)
+            && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows || qualifiedLocalLinePlot)
             && (!circular || clockwiseCircularSlices && series.Count == 1)
             && (!localArea || qualifiedLocalAreaPlot && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot }))
-            && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item =>
-                item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)))
+            && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => grouping == ChartGrouping.Standard
+                ? item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)
+                : item.Points is null && item.Marker.Symbol is null))
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
-            && MatchesLocalData(localData, categories, series, grouping == ChartGrouping.PercentStacked);
+            && MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
+                allowMissingValues: localLine);
 
         bool HasSupportedLocalLineValueFormat(ChartStyle? style, out string? displayLoss)
         {
@@ -1192,7 +1196,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (numberFormats?.FindDefinition(new(false, name)) is not
                 { Kind: NumberFormatKind.Number or NumberFormatKind.Percentage,
                     Picture: { StandardCode: var code, ExtendedCode: null } } format) { return false; }
-            if (format.Kind == NumberFormatKind.Number && code == "General") { return true; }
+            if (format.Kind == NumberFormatKind.Number && (code == "General"
+                || code == "[$-409]General" && style.LinkNumberFormat == false)) { return true; }
             if (style.LinkNumberFormat != false) { return false; }
             var picture = code.AsSpan();
             const string enUs = "[$-409]";
@@ -1237,7 +1242,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 Scale: { Logarithmic: false, Minimum: null, Maximum: null },
                 Ticks: { MajorInterval: 0.2, MinorDivisor: null, Major: null, Minor: null, MarksAtLabels: null } }
             && numberFormats?.FindDefinition(new(false, formatName)) is
-                { Kind: NumberFormatKind.Percentage, Picture: { StandardCode: "0%", ExtendedCode: null } };
+                { Kind: NumberFormatKind.Percentage, Picture: { StandardCode: var code, ExtendedCode: null } }
+            && (code == "0%" || localLine && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."

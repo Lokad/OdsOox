@@ -194,7 +194,7 @@ internal static class XlsxChartWriter
                 if (localData is not null)
                 {
                     await Start("tx").ConfigureAwait(false);
-                    await LiteralAsync(localData, 1, i + 2).ConfigureAwait(false);
+                    await LiteralAsync(localData.SeriesCell(1, i + 2)).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                 }
                 else if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
@@ -294,10 +294,10 @@ internal static class XlsxChartWriter
             await writer.WriteAttributeStringAsync(null, "val", null, text).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
-        async Task LiteralAsync(ChartLocalData data, int point, int seriesIndex)
+        async Task LiteralAsync(ChartLocalCell cell)
         {
             await Start("v").ConfigureAwait(false);
-            await XlsxWriter.WriteTextAsync(writer, data.SeriesCell(point, seriesIndex).Text
+            await XlsxWriter.WriteTextAsync(writer, cell.Text
                 ?? throw new InvalidOperationException("A bound chart-local cell has no value.")).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
@@ -317,9 +317,11 @@ internal static class XlsxChartWriter
             for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
+                var cell = data.SeriesCell(point, seriesIndex);
+                if (numeric && cell.Text is null) { continue; }
                 await Start("pt").ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "idx", null, Number(point - 2)).ConfigureAwait(false);
-                await LiteralAsync(data, point, seriesIndex).ConfigureAwait(false);
+                await LiteralAsync(cell).ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
             await End().ConfigureAwait(false);
