@@ -1542,7 +1542,6 @@ public sealed class SpreadsheetFormulaTests
     [InlineData(false, "COUNT([.A2]~[.C4:.C5])>=COUNT([.F4]~[.H4:.H5])", "COUNT((A2,C4:C5))>=COUNT((F4,H4:H5))")]
     [InlineData(true, "COUNT([.A2];[.C4:.C5])<=COUNT([.F4]~[.H4:.H5])", "COUNT(A2,C4:C5)<=COUNT((F4,H4:H5))")]
     [InlineData(true, "COUNT([.A2]~[.C4:.C5])<>COUNT([.F:.F]~[.H4:.H5])", "COUNT((A2,C4:C5))<>COUNT((F:F,H4:H5))")]
-    [InlineData(true, "(COUNT([.A2]~[.C4:.C5]))<COUNT([.F4]~[.H4:.H5])", "(COUNT((A2,C4:C5)))<COUNT((F4,H4:H5))")]
     public async Task WorksheetCountUnionComparisonKeepsAdjacentNativeScopes(bool calc, string source, string expected)
     {
         using var input = Input(Cell("of:=" + source, "boolean", "false"), "");
@@ -1550,6 +1549,45 @@ public sealed class SpreadsheetFormulaTests
         using var output = await Convert(input);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.Equal(expected, Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
+    [InlineData("(left)<right", "(@)<%")]
+    [InlineData("(((left)>((right))))", "(((@)>((%))))")]
+    [InlineData("left<>(right)", "@<>(%)")]
+    [InlineData("IF((left<=right);\"ready\";\"missing\")", "IF((@<=%),\"ready\",\"missing\")")]
+    [InlineData("IF((left)=(right);TRUE();FALSE())", "IF((@)=(%),TRUE(),FALSE())")]
+    [InlineData("IF(left>=((right));FALSE();TRUE())", "IF(@>=((%)),FALSE(),TRUE())")]
+    public async Task WorksheetCountUnionComparisonRetainsTransparentGroupsAndLiteralStatusArms(string source, string expected)
+    {
+        const string left = "IF(IFERROR(AND(ISREF(A2),ISREF(C4:C5)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(A2)+ISLOGICAL(A2)>0)),SUMPRODUCT(--(ISNUMBER(C4:C5)+ISLOGICAL(C4:C5)>0))),0)";
+        const string right = "IF(IFERROR(AND(ISREF(F4),ISREF(H4:H5)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(F4)+ISLOGICAL(F4)>0)),SUMPRODUCT(--(ISNUMBER(H4:H5)+ISLOGICAL(H4:H5)>0))),0)";
+        using var input = Input(Cell("of:=" + source.Replace("left", "COUNT([.A2]~[.C4:.C5])", StringComparison.Ordinal)
+            .Replace("right", "COUNT([.F4]~[.H4:.H5])", StringComparison.Ordinal), "boolean", "true"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        Assert.Equal(expected.Replace("@", left, StringComparison.Ordinal).Replace("%", right, StringComparison.Ordinal),
+            cell.Element(S + "f")?.Value);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal("1", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("IF(left>right;[.F9];TRUE())", "IF(@>%,F9,TRUE())")]
+    [InlineData("IF(left>right;\"TRUE\";FALSE())", "IF(@>%,\"TRUE\",FALSE())")]
+    [InlineData("(left>right)+1", "(@>%)+1")]
+    [InlineData("IF(left+1>right;TRUE();FALSE())", "IF(@+1>%,TRUE(),FALSE())")]
+    public async Task WorksheetCountUnionComparisonKeepsUnqualifiedScalarConsumersNative(string source, string expected)
+    {
+        using var input = Input(Cell("of:=" + source.Replace("left", "COUNT([.A2]~[.C4:.C5])", StringComparison.Ordinal)
+            .Replace("right", "COUNT([.F4]~[.H4:.H5])", StringComparison.Ordinal), "boolean", "false"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expected.Replace("@", "COUNT((A2,C4:C5))", StringComparison.Ordinal)
+            .Replace("%", "COUNT((F4,H4:H5))", StringComparison.Ordinal), Assert.Single(Cells(zip)).Element(S + "f")?.Value);
     }
 
     [Theory]

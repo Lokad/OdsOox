@@ -10,23 +10,29 @@ internal sealed partial class OpenFormula
     private int deferredScalarComparisons;
     private bool unqualifiedCaseComparison;
 
-    private void ReduceScalarComparison(Frame frame, bool wholeFormula, WorksheetCountPredicate? worksheetCount)
+    private void ReduceScalarComparison(Frame frame, bool wholeFormula, WorksheetCountPredicate? worksheetCount,
+        WorksheetCountUnionOperands worksheetCountUnions)
     {
         if (frame.Comparison == -1) { return; }
         if (frame.Comparison < 0) { unqualifiedCaseComparison |= CaseSensitive == true; return; }
         var supportedContext = !(frame.Union || namedDefinition && !InOffsetDefinition()
             || validationRange && !validationOffsetList || InArrayCalculation());
         if (!supportedContext && CaseSensitive != true) { return; }
-        if (supportedContext && wholeFormula && worksheetCount is { } count
-            && CompileWorksheetCountComparison((frame.Start, tokens.Count), count) is { } predicate)
+        if (supportedContext && wholeFormula)
         {
-            // The whole-formula group leaves its opening and closing parentheses on the token stream.
-            if (predicate.Length + 2 * (frames.Count - 1) > MaxFormulaLength) { OverlengthWorksheetCount(); }
-            else
+            var argument = (frame.Start, tokens.Count);
+            var predicate = CompileWorksheetCountUnionComparison(argument, worksheetCountUnions)
+                ?? (worksheetCount is { } count ? CompileWorksheetCountComparison(argument, count) : null);
+            if (predicate is not null)
             {
-                CheckNesting(predicate, "COUNT");
-                ReplaceTail(frame.Start, predicate, numeric: false);
-                return;
+                // The whole-formula group leaves its opening and closing parentheses on the token stream.
+                if (predicate.Length + 2 * (frames.Count - 1) > MaxFormulaLength) { OverlengthWorksheetCount(); }
+                else
+                {
+                    CheckNesting(predicate, "COUNT");
+                    ReplaceTail(frame.Start, predicate, numeric: false);
+                    return;
+                }
             }
         }
         var leftArgument = (frame.Start, frame.Comparison);

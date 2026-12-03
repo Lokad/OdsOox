@@ -5,7 +5,7 @@ internal sealed partial class OpenFormula
     private static string CalcNumberPredicate(string cell) => $"(ISNUMBER({cell})+ISLOGICAL({cell})>0)";
 
     private string? TryCompileWorksheetNumericFunction(Frame frame, ReadOnlySpan<char> remaining,
-        WorksheetCountPredicate? worksheetCount)
+        WorksheetCountPredicate? worksheetCount, WorksheetCountUnionOperands worksheetCountUnions)
     {
         if (IsWorksheetCountArithmetic(frame, remaining))
         {
@@ -33,6 +33,15 @@ internal sealed partial class OpenFormula
             || frame.ComparisonSelectionArguments is not [var condition, var whenTrue, var whenFalse])
         { return null; }
 
+        // A mixed text/logical IF can keep the selected value but change Calc's result type after edits.
+        if (ReadWorksheetCountStatusArm(whenTrue) is { } status && status == ReadWorksheetCountStatusArm(whenFalse)
+            && CompileWorksheetCountUnionComparison(condition, worksheetCountUnions) is { } unionComparison)
+        {
+            var conditional = NativeCall("IF", [unionComparison, TokenText(whenTrue), TokenText(whenFalse)]);
+            if (conditional.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
+            CheckNesting(conditional, "COUNT");
+            return conditional;
+        }
         if (worksheetCount is { } countOperand
             && CompileWorksheetCountConditional(condition, whenTrue, whenFalse, countOperand) is { } countConditional)
         { return countConditional; }
@@ -83,6 +92,22 @@ internal sealed partial class OpenFormula
         return term is not null || overlength ? new(carrier, term, shape) : null;
     }
 
+    private readonly record struct WorksheetCountUnionOperands(WorksheetCountPredicate? First, WorksheetCountPredicate? Second);
+
+    private WorksheetCountPredicate? ReadWorksheetCountUnionOperand(MappedCall call, string carrier,
+        WorksheetCountPredicate? count)
+    {
+        if (call.Name != "COUNT" || call.Arguments.Count != 1 || !IsCalcWorksheetFormula()) { return null; }
+
+        var function = frames.FindLastIndex(static frame => frame.Function);
+        if (function >= 0 && (function != 1 || frames[1] is not { Opening: 0, Separators: 0 } || tokens[0].Text != "IF("))
+        { return null; }
+
+        if (count is { Shape: WorksheetCountShape.ReferenceUnion }) { return count; }
+        var term = CompileWorksheetCountUnion(call.Arguments[0], out var overlength);
+        return term is not null || overlength ? new(carrier, term, WorksheetCountShape.ReferenceUnion) : null;
+    }
+
     private string? CompileWorksheetCountConditional((int Start, int End) condition,
         (int Start, int End) whenTrue, (int Start, int End) whenFalse, WorksheetCountPredicate count)
     {
@@ -115,26 +140,44 @@ internal sealed partial class OpenFormula
         return countFirst ? term + operation + threshold.Text : threshold.Text + operation + term;
     }
 
-    private string? CompileWorksheetCountUnionComparison(WorksheetCountPredicate left, WorksheetCountPredicate right)
+    private string? CompileWorksheetCountUnionComparison((int Start, int End) argument, WorksheetCountUnionOperands operands)
     {
-        if (frames.Count != 1 || tokens.Count != 3 || left.Shape != WorksheetCountShape.ReferenceUnion
-            || right.Shape != WorksheetCountShape.ReferenceUnion
-            || !ReferenceEquals(tokens[0].Text, left.Carrier) || !ReferenceEquals(tokens[2].Text, right.Carrier)
-            || !IsWorksheetCountComparison(tokens[1].Text))
+        if (operands is not { First: { } left, Second: { } right }) { return null; }
+        var (start, end) = Unwrap(argument);
+        if (end - start < 3) { return null; }
+        var operationIndex = Math.Max(start, tokens[start].GroupEnd) + 1;
+        if (operationIndex >= end - 1 || !IsWorksheetCountComparison(tokens[operationIndex].Text)) { return null; }
+
+        var (leftStart, leftEnd) = Unwrap((start, operationIndex));
+        var (rightStart, rightEnd) = Unwrap((operationIndex + 1, end));
+        if (leftEnd != leftStart + 1 || rightEnd != rightStart + 1
+            || !ReferenceEquals(tokens[leftStart].Text, left.Carrier) || !ReferenceEquals(tokens[rightStart].Text, right.Carrier))
         { return null; }
 
-        var operation = tokens[1].Text;
+        var operation = tokens[operationIndex].Text;
+        var leftGroups = leftStart - start;
+        var rightGroups = rightStart - operationIndex - 1;
+        var outerGroups = start - argument.Start;
         if (left.Term is not { } first || right.Term is not { } second
-            || first.Length + operation.Length + second.Length > MaxFormulaLength)
+            || first.Length + operation.Length + second.Length + 2 * (leftGroups + rightGroups + outerGroups) > MaxFormulaLength)
         { return OverlengthWorksheetCount(); }
-        return first + operation + second;
+        return Group(Group(first, leftGroups) + operation + Group(second, rightGroups), outerGroups);
+
+        static string Group(string expression, int groups)
+            => groups == 0 ? expression : new string('(', groups) + expression + new string(')', groups);
     }
 
+    private enum WorksheetCountStatusArm { Text, Logical }
+
     private bool IsWorksheetCountStatusArm((int Start, int End) argument)
+        => ReadWorksheetCountStatusArm(argument) is not null;
+
+    private WorksheetCountStatusArm? ReadWorksheetCountStatusArm((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
-        return end == start + 1 && (tokens[start].AuthoredLiteral ?? tokens[start].Text).StartsWith('"')
-            || NumericLogicalLiteral(start, end) is not null;
+        if (end == start + 1 && (tokens[start].AuthoredLiteral ?? tokens[start].Text).StartsWith('"'))
+        { return WorksheetCountStatusArm.Text; }
+        return NumericLogicalLiteral(start, end) is not null ? WorksheetCountStatusArm.Logical : null;
     }
 
     private static bool IsWorksheetCountComparison(string operation) => operation is "=" or "<>" or "<" or "<=" or ">" or ">=";
