@@ -40,7 +40,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private int permutationBindings;
     private int compactPermutationBindings;
     private bool hasPermutationProduct;
-    private bool authoredArray;
+    private MatrixExtent? authoredMatrix;
+    private bool authoredArray => authoredMatrix is not null;
     private bool arrayFormula;
     private bool requiresSingleCellArray;
     private bool WritesArrayFormula => authoredArray || arrayFormula || requiresSingleCellArray;
@@ -65,7 +66,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 
     private readonly record struct ComposedSwitch(string Carrier, int Offset, int Length, string[] Arguments);
 
-    public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress, bool authoredArray)
+    public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress, MatrixExtent? matrix)
     {
         tokens.Clear();
         frames.Clear();
@@ -93,7 +94,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         filtersPossibleBlanks = false;
         ordinaryIndexArithmetic = false;
         hasPermutationProduct = false;
-        this.authoredArray = authoredArray;
+        authoredMatrix = matrix;
         arrayFormula = false;
         usesGeneratedText = false;
         usesNumberCodePoints = false;
@@ -340,7 +341,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
                         Filter => CompileFilter(call, source.AsSpan(position + 1)),
-                        Take or Drop => CompileSlice(call),
+                        Take or Drop => CompileSlice(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
                         Expand => CompileExpand(call),
                         HStack or VStack => CompileStack(call),
                         ToCol or ToRow => CompileFlatten(call),

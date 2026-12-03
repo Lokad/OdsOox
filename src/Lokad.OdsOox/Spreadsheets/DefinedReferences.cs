@@ -16,7 +16,7 @@ internal sealed partial class OpenFormula
     {
         namedSelectorDefinition = name;
         namedSelectorPositionMemory = positionMemory;
-        try { return Translate(source, namespaceUri, start, definition: true, basis, authoredArray: false); }
+        try { return Translate(source, namespaceUri, start, definition: true, basis, matrix: null); }
         finally { namedSelectorDefinition = null; namedSelectorPositionMemory = null; }
     }
 

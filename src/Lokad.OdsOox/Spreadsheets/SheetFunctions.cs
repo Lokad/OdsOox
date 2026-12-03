@@ -1,7 +1,7 @@
 namespace Lokad.OdsOox;
 
 [Flags]
-internal enum WorksheetFormulaFeatures { None = 0, WorkbookCount = 1, SheetIndices = 2, SheetAddresses = 4 }
+internal enum WorksheetFormulaFeatures { None = 0, WorkbookCount = 1, SheetIndices = 2, SheetAddresses = 4, DynamicArrays = 8 }
 
 internal sealed partial class OpenFormula
 {

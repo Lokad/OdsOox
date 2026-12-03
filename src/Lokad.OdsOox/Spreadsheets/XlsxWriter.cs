@@ -298,6 +298,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 context.Cell = address;
                 await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
+                if (cell.Formula is { } formulaMetadata && formulaMetadata.WorksheetFeatures.HasFlag(WorksheetFormulaFeatures.DynamicArrays))
+                { await writer.WriteAttributeStringAsync(null, "cm", null, "1").ConfigureAwait(false); }
                 var style = styles.CellFormat(cell.Style, format.Style, geometry.ColumnStyle(cell.Column + repeat));
                 style = styles.AlignmentStyle(style, cell.Kind, cell.Formula is not null);
                 style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value);
@@ -438,6 +440,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             context.Sheet = null;
         }
         var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;
+        var usesDynamicArrays = validations.HasRectangularProjections || worksheetFeatures.HasFlag(WorksheetFormulaFeatures.DynamicArrays);
         int? addressSheet = null;
         if (worksheetFeatures.HasFlag(WorksheetFormulaFeatures.SheetAddresses))
         {
@@ -671,7 +674,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
         }).ConfigureAwait(false);
         await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, settings.GridColors, context).WriteAsync).ConfigureAwait(false);
-        if (validations.HasRectangularProjections)
+        if (usesDynamicArrays)
         { await WritePartAsync("xl/metadata.xml", SpreadsheetValidations.WriteProjectionMetadataAsync).ConfigureAwait(false); }
         foreach (var part in properties.Parts)
         {
@@ -689,7 +692,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await Relationship(writer, "rId" + Invariant(index), "worksheet", "worksheets/sheet" + Invariant(index) + ".xml").ConfigureAwait(false);
             }
             await Relationship(writer, "rIdStyles", "styles", "styles.xml").ConfigureAwait(false);
-            if (validations.HasRectangularProjections)
+            if (usesDynamicArrays)
             { await Relationship(writer, "rIdSheetMetadata", "sheetMetadata", "metadata.xml").ConfigureAwait(false); }
             if (theme is not null) { await DocumentTheme.WriteRelationshipAsync(writer).ConfigureAwait(false); }
             await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
@@ -725,7 +728,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Override("/xl/workbook.xml", "sheet").ConfigureAwait(false);
             await Override("/xl/styles.xml", "styles").ConfigureAwait(false);
-            if (validations.HasRectangularProjections) { await Override("/xl/metadata.xml", "sheetMetadata").ConfigureAwait(false); }
+            if (usesDynamicArrays) { await Override("/xl/metadata.xml", "sheetMetadata").ConfigureAwait(false); }
             await rdf.WriteContentTypesAsync(writer).ConfigureAwait(false);
             if (theme is not null) { await DocumentTheme.WriteContentTypeAsync(writer, "xl").ConfigureAwait(false); }
             foreach (var part in properties.Parts)

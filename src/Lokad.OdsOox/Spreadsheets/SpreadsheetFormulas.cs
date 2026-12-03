@@ -116,7 +116,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public string? CompileInlineValidationFormula(string source)
     {
         Admit();
-        return compiler.Translate(source, OpenFormula.Namespace, 0, false, null, authoredArray: false)?.Expression;
+        return compiler.Translate(source, OpenFormula.Namespace, 0, false, null, matrix: null)?.Expression;
     }
 
     public OpenFormula.LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis,
@@ -154,7 +154,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     {
         if (source is null) { return null; }
         Admit();
-        if (Translate(xml, source, authoredArray: matrix is not null) is not { } parsed) { return null; }
+        if (Translate(xml, source, matrix) is not { } parsed) { return null; }
         if (earlyCalendar) { CalendarConflict(); }
         HasCells = true;
         UsesNumberCodePoints |= parsed.UsesNumberCodePoints;
@@ -225,14 +225,14 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                     {
                         context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A named range exceeds the XLSX formula-length bound.");
                     }
-                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, 3, true, baseAddress, authoredArray: false);
+                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, 3, true, baseAddress, matrix: null);
                 }
                 else
                 {
                     var (uri, start) = OpenFormula.NamedFormulaHeader(expression, xml.Reader, context.CancellationToken);
                     formula = positionMemory is not null
                         ? compiler.TranslateNamedReferenceSelector(name, expression, uri, start, baseAddress, positionMemory)
-                        : compiler.Translate(expression, uri, start, definition: true, baseAddress, authoredArray: false);
+                        : compiler.Translate(expression, uri, start, definition: true, baseAddress, matrix: null);
                 }
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
                 if (formula is { } compiled && RetainOffsetReferences(compiler.DefinedOffsetAnchors ?? [],
@@ -277,10 +277,10 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
         }
     }
 
-    private CellFormula? Translate(XmlPart xml, string source, bool authoredArray)
+    private CellFormula? Translate(XmlPart xml, string source, MatrixExtent? matrix)
     {
         var colon = source.IndexOf(':');
-        return compiler.Translate(source, colon <= 0 ? null : xml.Reader.LookupNamespace(source[..colon]), colon + 1, false, null, authoredArray);
+        return compiler.Translate(source, colon <= 0 ? null : xml.Reader.LookupNamespace(source[..colon]), colon + 1, false, null, matrix);
     }
 
     private async Task RequireEmptyAsync(XmlPart xml)

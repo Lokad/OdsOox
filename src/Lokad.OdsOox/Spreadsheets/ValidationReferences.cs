@@ -576,7 +576,7 @@ internal sealed partial class OpenFormula
         validationName = SpreadsheetValidations.RequiresExpressionCompilation(kind) ? resolveName : null;
         try
         {
-            if (Translate(source, Namespace, 0, true, basis, authoredArray: false) is not { } expression) { return null; }
+            if (Translate(source, Namespace, 0, true, basis, matrix: null) is not { } expression) { return null; }
             var (start, end) = Unwrap((0, tokens.Count));
             if (validationOffsetList && (end != start + 1 || !tokens[start].OffsetReference))
             {
