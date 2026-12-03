@@ -257,6 +257,12 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var operandCaller = callerRelativeTimeBound ? null : cell;
         var destination = callerRelativeTimeBound || callerDate1904BlankGuard || temporal is not null || groupedTemporal is not null
             ? definitions.CurrentValidationCell : cell;
+        if (!singleCell && callerDate1904BlankGuard
+            && condition is { First: ReferencedValidationOperand, Second: ReferencedValidationOperand })
+        {
+            // Calc can rebase an adjacent validation's guard when saving an edited group.
+            destination = "INDEX(" + destination + ",1,1)";
+        }
         var absoluteTemporalComparison = singleCell && condition is
         {
             Type: "date" or "time", Second: null,

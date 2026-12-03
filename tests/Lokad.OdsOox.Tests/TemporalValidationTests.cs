@@ -741,6 +741,37 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("-is-between([$Entry.$A$1],[$Other.$B$1])", "between", true, "'Entry'!$A$1", "'Other'!$B$1", "0")]
+    [InlineData("-is-between([$Other.$B$1],[$Entry.$A$1])", "between", false, "'Other'!$B$1", "'Entry'!$A$1", "NA()")]
+    [InlineData("-is-not-between([$Entry.$A$2],[$Entry.$A$1])", "notBetween", true, "'Entry'!$A$2", "'Entry'!$A$1", "1")]
+    [InlineData("-is-not-between([$Entry.$A$1],[$Other.$B$1])", "notBetween", false, "'Entry'!$A$1", "'Other'!$B$1", "NA()")]
+    public async Task Native1904DateIntervalKeepsBothAbsoluteBoundsAcrossGroupedCells(string source,
+        string operation, bool allowBlank, string lower, string upper, string blankValue)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var rule = Rule("Pair", "date", source, allowBlank ? "true" : "false", "Entry.D1");
+        var rows = BoundCell("Pair", true) + BoundCell("Pair", true);
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        var defined = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName").ToArray();
+        Assert.Equal([lower, upper], defined.Select(name => name.Value));
+        Assert.All(defined, name => Assert.Equal("1", (string?)name.Attribute("hidden")));
+        Assert.Equal("date", (string?)native.Attribute("type"));
+        Assert.Equal(operation, (string?)native.Attribute("operator"));
+        Assert.Equal("D1:E2", (string?)native.Attribute("sqref"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native.Attribute("allowBlank"));
+        var guard = $"IF(ISBLANK(INDEX(INDIRECT(ADDRESS(ROW(),COLUMN(),4)),1,1)),{blankValue},";
+        Assert.Equal(guard + "_OdsOox.ValidationRange1)", native.Element(ns + "formula1")?.Value);
+        Assert.Equal(allowBlank ? guard + "_OdsOox.ValidationRange2)" : "_OdsOox.ValidationRange2",
+            native.Element(ns + "formula2")?.Value);
+    }
+
+    [Theory]
     [InlineData("-is-between([$Entry.$B$1],1.25)", "between", true, "_OdsOox.ValidationRange1", "1.25", "0")]
     [InlineData("-is-between(1,[$Entry.$B$1])", "between", false, "1", "_OdsOox.ValidationRange1", "NA()")]
     [InlineData("-is-not-between([$Entry.$B$1],43831.25)", "notBetween", false, "_OdsOox.ValidationRange1", "43831.25", "NA()")]

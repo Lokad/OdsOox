@@ -1643,10 +1643,11 @@ and caches can retain invalid entries.
 
 In qualified 1904 workbooks, numeric DATE comparisons keep the denied-blank check on each
 recipient, including in groups. All six comparisons accept one explicit, sheet-qualified
-absolute cell. Single-cell intervals accept two such cells under either blank policy.
-Intervals pairing one such cell with a decimal literal at least 1 keep the blank check
-on each recipient, including after copies and insertions. They accept either bound order
-and blank policy. Intervals also accept two literals at least 1 when blanks are denied.
+absolute cell. Grouped and single-cell intervals keep the blank check on each recipient,
+including after copies and insertions, when both bounds are such cells or one bound is
+such a cell and the other is a decimal literal of at least 1. Both bound orders and blank
+policies fit this profile within the 255-character native validation formula limit.
+Intervals also accept two literals at least 1 when blanks are denied.
 First-day intervals accept either bound order and blank policy, including grouped rules.
 A first-day literal can pair with another literal or an explicit, sheet-qualified absolute cell.
 Calc preserves `+0` and `-0` as explicit midnight bounds.

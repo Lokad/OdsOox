@@ -257,15 +257,14 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
         var absoluteLower = date1904 && IsAbsoluteDateCell(first, lower);
         var absoluteUpper = date1904 && IsAbsoluteDateCell(second, upper);
-        var absoluteAndLiteral = absoluteLower && FitsDateLiteral(second, upper, allowEmpty)
+        var groupedCallerGuard = absoluteLower && (absoluteUpper || FitsDateLiteral(second, upper, allowEmpty))
             || absoluteUpper && FitsDateLiteral(first, lower, true);
         return new(type, op, lower, upper)
         {
             GroupedTemporalOrigin = groupedOrigin,
-            UseGroupedDate1904BlankGuard = absoluteAndLiteral,
-            UseCallerDate1904BlankGuard = date1904
-                && (absoluteAndLiteral || absoluteLower && absoluteUpper
-                    || !allowEmpty && FitsDateLiteral(second, upper, false) && FitsDateLiteral(first, lower, true))
+            UseGroupedDate1904BlankGuard = groupedCallerGuard,
+            UseCallerDate1904BlankGuard = groupedCallerGuard || date1904 && !allowEmpty
+                && FitsDateLiteral(second, upper, false) && FitsDateLiteral(first, lower, true)
         };
 
         ValidationCondition? FirstDayInterval(ValidationOperand? lower, ValidationOperand? upper)
