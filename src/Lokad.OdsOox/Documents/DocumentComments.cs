@@ -194,7 +194,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindReply:
                         if (xml.Is(OdfPackage.Office, "annotation")
                             && comments.sources[xml.AnnotationPosition] is { ParentName.Length: > 0 } child
-                            && (child.Name is null || cellThread && !threadResolved && child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
+                            && (child.Name is null || cellThread && child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
                             && child.ParentName == parent?.Name && TryAnnotation(xml, true, out var childResolved)
                             && childResolved == threadResolved)
                         {
@@ -242,8 +242,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             if (!xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0 } candidate) { return; }
-            if (candidate.ParentName == "" || !TryAnnotation(xml, candidate.ParentName is not null, out threadResolved)
-                || cellThread && threadResolved && candidate.ParentName is not null) { return; }
+            if (candidate.ParentName == "" || !TryAnnotation(xml, candidate.ParentName is not null, out threadResolved)) { return; }
             if (candidate.ParentName is null) { parent = candidate; stage = ReplyStage.ParentBody; }
             else { reply = candidate; stage = ReplyStage.ReplyBody; }
         }

@@ -392,10 +392,18 @@ public sealed class DocumentCommentTests
     public Task ResolvedCellPointSiblingsUseAnAlreadySelectedModernLayout()
         => CheckResolvedThreadInModernLayout("two-resolved-replies", ["Root", "Reply", "Second"], true);
 
+    [Fact]
+    public Task ResolvedCellReplyFirstRangeUsesAnAlreadySelectedModernLayout()
+        => CheckResolvedThreadInModernLayout("range", ["Reply", "Root"], true);
+
+    [Fact]
+    public Task ResolvedCellRootFirstRangeUsesAnAlreadySelectedModernLayout()
+        => CheckResolvedThreadInModernLayout("root-first-range", ["Root", "Reply"], true);
+
     private static async Task CheckResolvedThreadInModernLayout(string boundary, string[] authors, bool cell)
     {
-        var range = boundary == "range";
-        using var source = range ? ResolvedRangeThread("modern") : ResolvedPointThread(boundary, cell);
+        var range = boundary is "range" or "root-first-range";
+        using var source = range ? ResolvedRangeThread("modern", cell, boundary == "root-first-range") : ResolvedPointThread(boundary, cell);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -405,7 +413,7 @@ public sealed class DocumentCommentTests
             Assert.All(thread, comment =>
             {
                 Assert.Equal(new DocumentPosition(cell ? 1 : 0, range ? 0 : 6), comment.Start);
-                Assert.Equal(range ? new DocumentPosition(0, 16) : (DocumentPosition?)null, comment.End);
+                Assert.Equal(range ? new DocumentPosition(cell ? 1 : 0, 16) : (DocumentPosition?)null, comment.End);
             });
 
             using var zip = ZipFile.OpenRead(path);
@@ -476,15 +484,27 @@ public sealed class DocumentCommentTests
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
-    private static MemoryStream ResolvedRangeThread(string boundary)
+    private static MemoryStream ResolvedRangeThread(string boundary) => ResolvedRangeThread(boundary, false, false);
+
+    private static MemoryStream ResolvedRangeThread(string boundary, bool cell, bool rootFirst)
     {
         const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
-        var body = CoextensiveReply("ordinary")
+        var body = CoextensiveReply(rootFirst ? "root-first" : "ordinary")
             .Replace("<text:p><office:annotation", """<text:p text:style-name="J"><office:annotation""", StringComparison.Ordinal)
             .Replace(""" office:name="root">""", """
                  office:name="root" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:resolved="true">
                 """, StringComparison.Ordinal);
         if (boundary != "mixed-resolution") { body = body.Replace("loext:resolved='false'", "loext:resolved='true'", StringComparison.Ordinal); }
+        if (cell)
+        {
+            if (!rootFirst)
+            {
+                const string rootEnd = """<office:annotation-end office:name="root"/>""";
+                const string replyEnd = """<office:annotation-end office:name="reply"/>""";
+                body = body.Replace(rootEnd + replyEnd, replyEnd + rootEnd, StringComparison.Ordinal);
+            }
+            body = """<text:p text:style-name="J">Justified lead.</text:p>""" + CellCommentThread(body, "");
+        }
         var input = TextDocumentConversionTests.Package(body, justified, "");
         var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
         if (boundary == "legacy-leading") { policy += DocumentSettingsTests.Item("AddExternalLeading", "boolean", "false"); }
