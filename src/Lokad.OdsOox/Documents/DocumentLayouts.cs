@@ -35,7 +35,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var hasBlock = false;
         var bodyContent = false;
         var plainParagraphPageFlow = !hasPageSequence;
-        var hasNestedSection = false;
+        var nestedSectionCount = 0;
         var transparentSections = true;
         var enabled = pages.HasPageSettings;
         string? pending = null;
@@ -87,9 +87,10 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             }
             else if (parent.Kind == Kind.Block && r.NamespaceURI == OdfPackage.Text && r.LocalName is "section" or "table-of-content" or "index-title")
             {
-                plainParagraphPageFlow &= (parent.Depth == 2 || parent.Depth == 3 && !hasNestedSection)
+                // Admit a single nested chain of at most three transparent sections.
+                plainParagraphPageFlow &= (parent.Depth == 2 || nestedSectionCount < 2 && parent.Depth == 3 + nestedSectionCount)
                     && xml.Is(OdfPackage.Text, "section") && r.GetAttribute("display", OdfPackage.Text) is null or "true";
-                hasNestedSection |= parent.Depth > 2;
+                if (plainParagraphPageFlow && parent.Depth > 2) { nestedSectionCount++; }
                 var protect = ReadProtection(r, context);
                 var columns = pages.Section(r.GetAttribute("style-name", OdfPackage.Text));
                 transparentSections &= !protect && columns.Same(DocumentColumns.Single);
@@ -106,7 +107,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         if (hasBlock && !current.Columns.Same(page.Columns))
         { End(); current = new(page, page.Columns, "continuous", null) { ProtectionRegion = current.ProtectionRegion }; enabled = true; }
         Final = enabled ? current : null;
-        PlainParagraphPageFlow = plainParagraphPageFlow && (!hasNestedSection || transparentSections)
+        PlainParagraphPageFlow = plainParagraphPageFlow && (nestedSectionCount == 0 || transparentSections)
             && SingleSection && !MultipleColumns && !HasProtectedSections
             && Final is { NumberStart: null, Page.LinePitch: null };
         if (!hasBlock) { pages.SelectPage(page, activeMaster); }

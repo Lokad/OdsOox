@@ -239,7 +239,46 @@ public sealed class NamedParagraphPageBreakTests
     }
 
     [Theory]
-    [InlineData("<text:section text:name=\"Deep\"><text:p>deep</text:p></text:section>")]
+    [InlineData("")]
+    [InlineData("<text:p>preceding body</text:p>")]
+    public async Task NamedPageBreakTransfersThroughOneThreeLevelSectionChain(string predecessor)
+    {
+        var body = $"""
+            {predecessor}
+            <text:section text:name="Outer">
+              <text:section text:name="Inner">
+                <text:section text:name="Deep">
+                  <text:p text:style-name="Child">entry</text:p>
+                  <text:p text:style-name="Owner">later</text:p>
+                </text:section>
+                <text:p text:style-name="Reset">reset</text:p>
+              </text:section>
+              <text:p>outer tail</text:p>
+            </text:section>
+            <text:section text:name="Peer">
+              <text:p>independent</text:p>
+            </text:section>
+            """;
+        using var source = Package(body, "", Styles);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.Equal("1", Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal("0", Value(reset, "pageBreakBefore"));
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        foreach (var (text, style) in new[] { ("entry", child), ("later", owner), ("reset", reset) })
+        {
+            var paragraph = Paragraph(document, text);
+            Assert.Equal((string?)style.Attribute(W + "styleId"), Value(paragraph, "pStyle"));
+            Assert.Null(Value(paragraph, "pageBreakBefore"));
+        }
+        Assert.Equal(new[] { "Outer", "Inner", "Deep", "Peer" },
+            document.Descendants(W + "bookmarkStart").Select(element => (string?)element.Attribute(W + "name")));
+        Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
+    [Theory]
+    [InlineData("<text:section text:name=\"Deep\"><text:section text:name=\"Fourth\"><text:p>fourth</text:p></text:section></text:section>")]
     [InlineData("</text:section><text:section text:name=\"Other\"><text:p>other</text:p>")]
     public async Task MoreThanOneNestedRegionKeepsTheOriginalBreakOwnership(string extra)
     {

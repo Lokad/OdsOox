@@ -7,8 +7,7 @@ internal enum FieldRefreshNeeds { None = 0, ManualCache = 1, Unqualified = 2, In
 // Observe omitted subtrees too: their fields/declarations still require source validation.
 internal sealed class DocumentPlanningNeeds
 {
-    private bool inTopLevelSection;
-    private bool inNestedSection;
+    private int bodyParagraphDepth = 3;
 
     public bool Variables { get; private set; }
     public bool Regions { get; private set; }
@@ -49,19 +48,12 @@ internal sealed class DocumentPlanningNeeds
         IndexEntryTemplates |= xml.Is(OdfPackage.Text, "table-of-content-entry-template");
         Lists |= xml.Is(OdfPackage.Text, "list");
         HasTableOrDrawing |= xml.Reader.NamespaceURI is OdfPackage.Table or OdtGraphicStyleReader.Draw;
-        switch (xml.Reader.Depth)
-        {
-            case 3:
-                inTopLevelSection = xml.Is(OdfPackage.Text, "section");
-                inNestedSection = false;
-                break;
-            case 4:
-                inNestedSection = inTopLevelSection && xml.Is(OdfPackage.Text, "section");
-                break;
-        }
+        var depth = xml.Reader.Depth;
+        // Only a direct section child can extend the ordinary body paragraph path.
+        if (depth >= 3 && depth <= bodyParagraphDepth)
+        { bodyParagraphDepth = depth < 6 && xml.Is(OdfPackage.Text, "section") ? depth + 1 : depth; }
         NonBodyParagraphs |= xml.Is(OdfPackage.Text, "h")
-            || xml.Is(OdfPackage.Text, "p") && xml.Reader.Depth != 3 && !(inTopLevelSection && xml.Reader.Depth == 4)
-                && !(inNestedSection && xml.Reader.Depth == 5);
+            || xml.Is(OdfPackage.Text, "p") && depth != bodyParagraphDepth;
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
         if (CheckFieldRefresh) { FieldRefresh |= ObserveFieldRefresh(xml, bodyStory); }
         if (CheckHiddenTextPrinting && !HasHiddenText && xml.Reader.NamespaceURI == OdfPackage.Text)
