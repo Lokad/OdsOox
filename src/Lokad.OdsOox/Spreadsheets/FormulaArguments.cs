@@ -16,6 +16,7 @@ internal sealed partial class OpenFormula
         public int? StackEagerFrom { get; set; }
         public bool LaterLogicalErrorInspector { get; init; }
         public bool FinanceIndex { get; init; }
+        public bool HasFutureValueIrr { get; set; }
         public bool OffsetSelector { get; init; }
         public bool ClassifiesFailedOffset { get; set; }
         public MathClassifierOperand? ClassifyingMathPrimary { get; set; }

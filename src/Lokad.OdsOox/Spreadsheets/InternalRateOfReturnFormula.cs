@@ -2,14 +2,44 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string FutureValueAreaDiagnostic = "FV requires scalar arguments. Explicit areas have no qualified mapping.";
+
+    private bool RegisterFutureValueIrrRange(MappedCall? call, ReferenceEnd first, ReferenceEnd last)
+    {
+        if (call is not { Name: "IRR", Opening: 1, Arguments.Count: 0 }
+            || frames.Count != 3 || frames[2].Start != tokens.Count
+            || frames[1].Mapped is not { Name: "FV", Opening: 0, Arguments.Count: 0 } futureValue
+            || first is not { Sheet: null, Shape: 0 } || last is not { Sheet: null, Shape: 0 }
+            || first.Column != last.Column || first.Row >= last.Row
+            || !IsCalcWorksheetFormula())
+        { return false; }
+        call.HasFutureValueIrr = futureValue.HasFutureValueIrr = true;
+        return true;
+    }
+
+    private bool IsDirectLocalFinanceCell((int Start, int End) argument)
+        => argument.End == argument.Start + 1 && tokens[argument.Start] is
+            { AuthoredReference: true, ScalarCell: true, ContainsAbsentWorksheet: false, Area.First.Sheet: null, Area.Last.Sheet: null }
+            && !tokens[argument.Start].Text.Contains('!');
+
+    private static string PreserveFinanceReference(string reference, string value)
+        => $"IF(IFERROR(ISREF({reference}),FALSE()),{value},{ReferenceErrorFormula})";
+
     private string? CompileIrr(MappedCall call)
     {
         if (call.Arguments.Count is not (1 or 2)) { Invalid(); }
+        if (call.HasFutureValueIrr
+            && (call.Arguments is not [var cashFlows, var authoredGuess]
+                || cashFlows.End != cashFlows.Start + 1
+                || tokens[cashFlows.Start] is not { AuthoredReference: true, ExplicitRange: true, Area: not null }
+                || !IsDirectLocalFinanceCell(authoredGuess)))
+        { return UnsupportedReference(FutureValueAreaDiagnostic); }
         if (call.Arguments.Count == 2 && !ScalarArgument(call, call.Arguments[1]) || !CheckSingleWorksheetAreas(call, "IRR"))
         { return null; }
         if (ReadPeriodicReturnInput(call) is not { } input) { return null; }
 
-        var scope = new LetScope(CalendarPrefix(call, "_xlpm.i_", InLetComposition()), nested: false);
+        var scope = call.HasFutureValueIrr ? new LetScope("", nested: true, NextVariableBalanceBinding)
+            : new LetScope(CalendarPrefix(call, "_xlpm.i_", InLetComposition()), nested: false);
         var guess = call.Arguments.Count == 1 ? "0.1" : call.Arguments[1].Start == call.Arguments[1].End ? "0"
             : BindCalcScalarNumber(scope, "g", call.Arguments[1], emptyTextIsZero: false);
         if (!input.IsSequence)
@@ -49,6 +79,13 @@ internal sealed partial class OpenFormula
         if (flows.SelectionSize is { } selected) { evaluated = $"IF({selected}=1,#VALUE!,{evaluated})"; }
         evaluated = $"IF(ISERROR({guess}),{guess},{evaluated})";
         if (flows.SelectionError is { } selectionError) { evaluated = $"IF(ISERROR({selectionError}),{selectionError},{evaluated})"; }
+        if (call.HasFutureValueIrr)
+        {
+            // Calc retains its native non-convergence and broken-range errors.
+            var guessReference = Argument(call.Arguments[1]);
+            var native = PreserveFinanceReference(guessReference, NativeCall("IRR", [input.Expression, guessReference]));
+            evaluated = $"IF({CalcRegexAvailable},{native},{evaluated})";
+        }
         return FinishCashFlowFormula(call, scope, evaluated);
     }
 

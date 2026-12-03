@@ -1313,6 +1313,51 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("[.G3];[.G4];[.G5];[.G6]")]
+    [InlineData("[.G3];;[.$G$5];")]
+    [InlineData("8;-5;[.G5]")]
+    public async Task FutureValueComposesACompleteCalcIrrRate(string terms)
+    {
+        var formula = $"of:=FV(IRR([.A2:.A6];[.F2]);{terms})";
+        using var input = Input(Cell(formula, "float", "404.305"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var stored = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)stored.Attribute("t"));
+        Assert.Equal("A1", (string?)stored.Attribute("ref"));
+        Assert.StartsWith("_xlfn.LET(", stored.Value);
+        Assert.DoesNotContain("_xlfn.LET(", stored.Value["_xlfn.LET(".Length..], StringComparison.Ordinal);
+        Assert.Contains("IF(IFERROR(ISREF(F2),FALSE()),IRR(A2:A6,F2),INDEX(0,2,1))", stored.Value, StringComparison.Ordinal);
+        Assert.Contains("IF(IFERROR(ISREF(", stored.Value, StringComparison.Ordinal);
+        Assert.True(stored.Value.Length <= 8192);
+        Assert.Equal("n", (string?)cell.Attribute("t"));
+        Assert.Equal("404.305", (string?)cell.Element(S + "v"));
+    }
+
+    [Theory]
+    [InlineData("FV(IRR([.A2:.A6]);[.G3];[.G4])")]
+    [InlineData("FV(IRR([.A2:.A6];[.F2])+1;[.G3];[.G4])")]
+    [InlineData("FV(IRR([.A2:.B6];[.F2]);[.G3];[.G4])")]
+    [InlineData("FV([.F2];[.G3];IRR([.A2:.A6];[.F2]))")]
+    [InlineData("FV(IRR([.A2:.A6];[.F2]);[.G3];[.G4])+1")]
+    public async Task FutureValueRetainsAdjacentIrrAreaDiagnostics(string expression)
+    {
+        using var input = Input(Cell("of:=" + expression, "float", "17"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("FV requires scalar arguments. Explicit areas have no qualified mapping.",
+            Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData(true, "IFERROR(COUNT([.A2:.A4];[.C2]);FALSE())", "IFERROR(COUNT(A2:A4,C2),FALSE())")]
     [InlineData(true, "IFERROR(COUNT([.A2];[.C2]);[.B2])", "IFERROR(COUNT(A2,C2),B2)")]
     [InlineData(true, "IFERROR(COUNT([.A2];[.C2]);0)+1", "IFERROR(COUNT(A2,C2),0)+1")]

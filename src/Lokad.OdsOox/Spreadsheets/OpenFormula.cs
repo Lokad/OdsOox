@@ -307,7 +307,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsParityFunction(call.Name) => CompileParity(call),
                         _ when IsQuotientFunction(call.Name) => CompileQuotientFunction(call),
                         _ when IsDirectedRounding(call.Name) => CompileDirectedRounding(call),
-                        _ when IsScalarFinance(call.Name) => CompileScalarFinance(call),
+                        _ when IsScalarFinance(call.Name) => CompileScalarFinance(call, source.AsSpan(position + 1)),
                         _ when call.OffsetSelector => CompileOffsetSelector(call),
                         "IFERROR" or "IFNA" when hasSavedReferenceError && call.Arguments.Count == 2
                             && IsSavedReferenceError(call.Arguments[0]) && InPositionReferenceArgument(frames.Count - 1)
@@ -1274,6 +1274,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (InBitwiseArgument() && !ReducesArea())
             { return UnsupportedReference("Bitwise functions require scalar arguments. Explicit areas have no qualified mapping."); }
             if (!RegisterDepreciationArea(consumer, first.Value, inheritedEnd)
+                && !RegisterFutureValueIrrRange(consumer, first.Value, inheritedEnd)
                 && ScalarFunctionRequirement(allowCombinatorialArrays: true) is { } scalar && !ReducesArea())
             { return UnsupportedReference(scalar + " Explicit areas have no qualified mapping."); }
         }

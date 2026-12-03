@@ -11,7 +11,7 @@ internal sealed partial class OpenFormula
         => name is "FV" or "PV" or "PMT" or "NPER" or "RATE" or "IPMT" or "PPMT" or "CUMIPMT" or "CUMPRINC"
             or "EFFECT" or "NOMINAL" or "RRI" or "PDURATION" or "ISPMT" or "SLN" or "SYD" or "DB" or "DDB" or "VDB";
 
-    private string? CompileScalarFinance(MappedCall call)
+    private string? CompileScalarFinance(MappedCall call, ReadOnlySpan<char> remaining)
     {
         if (call.Name == "VDB") { return CompileVariableBalance(call); }
 
@@ -35,6 +35,11 @@ internal sealed partial class OpenFormula
             _ => (3, 5)
         };
         if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
+        if (call.HasFutureValueIrr
+            && (!remaining.TrimStart().IsEmpty || GeneratedLetOperand(call.Arguments[0]) is null
+                || call.Arguments.Skip(1).Any(argument => argument.Start != argument.End
+                    && !IsDirectLocalFinanceCell(argument) && !TrySignedNumericLiteral(argument, out _))))
+        { return UnsupportedReference(FutureValueAreaDiagnostic); }
         if (call.FinanceArrayOperandCount > 0) { return CompileArrayDepreciation(call); }
         var intersections = call.FinanceIntersectionCount == 0 ? null : call.Arguments.Select(IntersectionCount).ToArray();
         if (intersections is not null && intersections.Sum() != call.FinanceIntersectionCount)
@@ -72,7 +77,8 @@ internal sealed partial class OpenFormula
         var prefix = CalendarPrefix(call, stem, nested);
         // Leave room for the solver when annuity formulas are composed.
         var binding = 0;
-        var scope = decliningBalance ? new LetScope(prefix, nested, NextDecliningBalanceBinding)
+        var scope = call.HasFutureValueIrr ? new LetScope("", nested, NextVariableBalanceBinding)
+            : decliningBalance ? new LetScope(prefix, nested, NextDecliningBalanceBinding)
             : compact ? new LetScope(prefix, nested, () => prefix + Dimension(++binding)) : new LetScope(prefix, nested);
         List<((int Start, int End) Argument, string Raw, string Number, bool Eager, string? SelectionFailure)> supplied = [];
         var first = Number(0, depreciation ? "cost" : solveRate || call.Name == "RRI" ? "period" : "rate");
@@ -135,6 +141,9 @@ internal sealed partial class OpenFormula
             if (eager) { result = PreserveFinanceOperandError(argument, raw, result, selectionFailure); }
         }
         var expression = scope.Finish(call, result);
+        if (call.HasFutureValueIrr && (expression.Length > MaxFormulaLength
+            || expression.AsSpan(LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal)))
+        { return UnsupportedReference(FutureValueAreaDiagnostic); }
         CheckNesting(expression, call.Name);
         // RATE's iteration state contains two array elements even though the result is scalar.
         if (solveRate) { arrayFormula = true; }
@@ -168,7 +177,14 @@ internal sealed partial class OpenFormula
                 return value;
             }
             var directReference = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
-            var raw = BindFinanceOperand(scope, stem, argument, out var selectionFailure);
+            string? selectionFailure = null;
+            string raw;
+            if (call.HasFutureValueIrr && IsDirectLocalFinanceCell(argument))
+            {
+                var reference = Argument(argument);
+                raw = scope.Bind(stem + "raw", PreserveFinanceReference(reference, reference));
+            }
+            else { raw = BindFinanceOperand(scope, stem, argument, out selectionFailure); }
             var number = BindCalcNumberWithBlankCells(scope, stem, raw, directReference);
             // A direct reference can produce a coercion error, never an earlier expression error.
             supplied.Add((argument, raw, number, !directReference, selectionFailure));
