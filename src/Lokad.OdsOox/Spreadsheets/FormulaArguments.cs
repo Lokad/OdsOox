@@ -972,27 +972,33 @@ internal sealed partial class OpenFormula
         if (wholeCell && calcProducer && !authoredArray && !namedDefinition && !validationRange && !validationScalar
             && TextLiteral(call.Arguments[0]) && NumericLogicalLiteral(call.Arguments[1].Start, call.Arguments[1].End) is not null)
         {
-            if (CalcPayloads(out var singleCellArray) is { } qualified)
+            if (CalcPayloads(out var singleCellArray, out var multipleCells) is { } qualified)
             {
                 var normalized = FutureCall("TEXTJOIN", qualified);
-                CheckNesting(normalized, "TEXTJOIN");
-                // An ordinary cell formula causes Excel to intersect the range
-                // inside IF. The join still returns one text value in array mode.
-                requiresSingleCellArray |= singleCellArray;
-                return normalized;
+                if (multipleCells && normalized.Length > MaxFormulaLength)
+                { context.Unsupported("Preserving Calc TEXTJOIN payloads exceeds the XLSX 8192-character bound. Lossy conversion retains native TEXTJOIN."); }
+                else
+                {
+                    CheckNesting(normalized, "TEXTJOIN");
+                    // An ordinary cell formula causes Excel to intersect the range
+                    // inside IF. The join still returns one text value in array mode.
+                    requiresSingleCellArray |= singleCellArray;
+                    return normalized;
+                }
             }
         }
 
         var expression = FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
         return CompileComposedNative(call, "_xlfn.TEXTJOIN", expression);
 
-        string[]? CalcPayloads(out bool singleCellArray)
+        string[]? CalcPayloads(out bool singleCellArray, out bool multipleCells)
         {
             singleCellArray = false;
+            multipleCells = false;
             var operands = new string[call.Arguments.Count];
             operands[0] = Argument(call.Arguments[0]);
             operands[1] = Argument(call.Arguments[1]);
-            var liveReference = false;
+            var firstCell = -1;
             for (var index = 2; index < operands.Length; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -1001,20 +1007,35 @@ internal sealed partial class OpenFormula
                 if (NumericLogicalLiteral(start, end) is { } logical) { operands[index] = logical; }
                 else if (TextLiteral(argument) || TrySignedNumericLiteral(argument, out _))
                 { operands[index] = Argument(argument); }
-                else if (!liveReference && end == start + 1)
+                else if (!singleCellArray && end == start + 1)
                 {
                     var token = tokens[start];
-                    singleCellArray = IsOrderedLocalRectangle(token);
-                    if (!singleCellArray && !(token is { ExplicitRange: false, Area.First.Sheet: null }
-                        && IsLiveAuthoredCell(argument)))
-                    { return null; }
-
-                    liveReference = true;
-                    // Calc renders logical payloads as 1/0. Keep genuine blanks
-                    // empty in either skip-empty mode.
-                    operands[index] = NormalizePayload(token.Text);
+                    if (firstCell < 0 && IsOrderedLocalRectangle(token))
+                    {
+                        singleCellArray = true;
+                        operands[index] = NormalizePayload(token.Text);
+                    }
+                    else if (token is { ExplicitRange: false, Area.First.Sheet: null } && IsLiveAuthoredCell(argument))
+                    {
+                        if (firstCell < 0)
+                        {
+                            firstCell = index;
+                            operands[index] = token.Text;
+                        }
+                        else
+                        {
+                            multipleCells = true;
+                            operands[index] = NormalizeLivePayload(token.Text);
+                        }
+                    }
+                    else { return null; }
                 }
                 else { return null; }
+            }
+            if (firstCell >= 0)
+            {
+                var reference = operands[firstCell];
+                operands[firstCell] = multipleCells ? NormalizeLivePayload(reference) : NormalizePayload(reference);
             }
             return operands;
         }
@@ -1025,8 +1046,14 @@ internal sealed partial class OpenFormula
                 && area.Last.Row >= area.First.Row && area.Last.Column >= area.First.Column
                 && (area.Last.Row > area.First.Row || area.Last.Column > area.First.Column);
 
+        // Logical fields use Calc's 1/0 spelling. Keep physical blanks empty
+        // in either skip-empty mode and preserve errors in their original field order.
         static string NormalizePayload(string reference)
             => NumericLogicals(reference, $"IF(ISBLANK({reference}),\"\",{reference})");
+
+        // A deleted field must stay a reference error when Calc reopens the XLSX.
+        static string NormalizeLivePayload(string reference)
+            => $"IF(IFERROR(ISREF({reference}),FALSE()),{NormalizePayload(reference)},{ReferenceErrorFormula})";
 
         bool TextLiteral((int Start, int End) argument)
             => argument.End == argument.Start + 1 && tokens[argument.Start].Text.StartsWith('"');

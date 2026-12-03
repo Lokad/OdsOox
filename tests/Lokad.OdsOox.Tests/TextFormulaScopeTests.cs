@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Xml.Linq;
 
 namespace Lokad.OdsOox.Tests;
@@ -157,6 +158,10 @@ public sealed class TextFormulaScopeTests
     [InlineData("Other Spreadsheet/1", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];TRUE())""",
         """_xlfn.TEXTJOIN("-",TRUE(),B2,TRUE())""")]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];[.C2])""",
+        """_xlfn.TEXTJOIN("-",TRUE(),@B2,@C2)""")]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";FALSE();"start";[.B2];FALSE();[.$C$2];[.B2])""",
+        """_xlfn.TEXTJOIN("-",FALSE(),"start",@B2,0,@$C$2,@B2)""")]
+    [InlineData("Other Spreadsheet/1", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];[.C2])""",
         """_xlfn.TEXTJOIN("-",TRUE(),B2,C2)""")]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN([.C2];TRUE();[.B2];TRUE())""",
         """_xlfn.TEXTJOIN(C2,TRUE(),B2,TRUE())""")]
@@ -173,10 +178,45 @@ public sealed class TextFormulaScopeTests
             var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
             var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f"));
             Assert.Empty(formula.Attributes());
-            Assert.Equal(expected, formula.Value);
+            Assert.Equal(expected.Replace("@B2", GuardedField("B2"), StringComparison.Ordinal)
+                .Replace("@C2", GuardedField("C2"), StringComparison.Ordinal)
+                .Replace("@$C$2", GuardedField("$C$2"), StringComparison.Ordinal), formula.Value);
             Assert.Equal("str", cell.Attribute("t")?.Value);
             Assert.Equal("saved", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
         });
+
+        static string GuardedField(string reference)
+            => $"IF(IFERROR(ISREF({reference}),FALSE()),IF(ISLOGICAL({reference}),--{reference},IF(ISBLANK({reference}),\"\",{reference})),INDEX(0,2,1))";
+    }
+
+    [Fact]
+    public async Task TextJoinOverlengthScalarPayloadsRequireLossPermission()
+    {
+        const string prefix = """COM.MICROSOFT.TEXTJOIN("-";TRUE();""";
+        var fields = Enumerable.Repeat("[.$B$2]", 100);
+        var authored = prefix + string.Join(';', fields) + ")";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "string", "saved"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("8192", Assert.Single(strict.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+
+        input.Position = 0;
+        output.SetLength(0);
+        output.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Contains("Lossy conversion retains native TEXTJOIN", Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("""_xlfn.TEXTJOIN("-",TRUE(),""" + string.Join(',', Enumerable.Repeat("$B$2", 100)) + ")",
+            cell.Element(SpreadsheetPrintTests.S + "f")?.Value);
+        Assert.Equal("saved", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
     }
 
     [Theory]
