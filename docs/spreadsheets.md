@@ -463,11 +463,14 @@ Multi-area selections require loss permission.
 | `EFFECT`, `NOMINAL` | At least one period before approximate flooring. `EFFECT` accepts a zero rate. `NOMINAL` requires a positive rate and gives `#VALUE!` at zero. |
 | `RRI`, `PDURATION` | `RRI` requires positive periods and a nonzero starting value. Zero ending value yields −100%. Opposite-sign balances need a whole reciprocal period count. `PDURATION` requires positive inputs and can return negative durations. |
 | `NPER` | Same scalar timing and cash flow rules as `PMT`. Equal and opposite balances give zero periods. Undefined real growth ratios give `#NUM!`. |
-| `RATE` | Same cash flow and timing rules. The guess selects the root. An omitted guess starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined rates or non-convergence give `#NUM!`. Nested `LET` scopes such as `FV` or `IF` require loss permission. |
+| `RATE` | Same cash flow and timing rules. The guess selects the root. An omitted guess starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined rates or non-convergence give `#NUM!`. General `LET` composition needs loss permission. |
 
 A whole-cell Calc `FV` can take `IRR` as its entire rate argument. `IRR` needs a
 local vertical range and a live local guess. The remaining `FV` operands can be
 local cells, numeric literals or permitted omissions.
+It can also take a `RATE` with six direct local cell arguments, including a live
+guess. This profile needs a local period cell and accepts other local cells or
+permitted omissions for the remaining `FV` operands.
 
 `SLN` and `SYD` intersect rows, columns and foreign-sheet rectangles at the
 caller's coordinates, including whole axes. A miss gives `#VALUE!` before
