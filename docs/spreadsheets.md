@@ -1409,7 +1409,8 @@ their cells. Manifest-declared clustered columns, automatic unstacked and row-or
 areas, automatic unstacked lines, and single-series clockwise pies or doughnuts can use one explicit
 chart-local table. Plain string categories, series names and numeric values stay editable as literals
 in General format. With loss permission, local line series retain rectangular dash patterns with
-one positive whole-percent length and gap. The XLSX strokes keep independent dash settings.
+one segment or two groups of one or two segments each. Lengths and the shared gap use positive
+whole percentages of stroke width. The XLSX strokes keep independent dash settings.
 Editing a shared named preset in Calc can change several series together.
 Local lines require straight opaque strokes without markers and the gap policy
 for empty cells. Their value axes support General and fixed unlinked formats such as `0.00`, with

@@ -731,10 +731,8 @@ internal static class XlsxChartWriter
                 if (stroke.Dash != default)
                 {
                     await writer.WriteStartElementAsync("a", "custDash", A).ConfigureAwait(false);
-                    await writer.WriteStartElementAsync("a", "ds", A).ConfigureAwait(false);
-                    await writer.WriteAttributeStringAsync(null, "d", null, Number(stroke.Dash.Length)).ConfigureAwait(false);
-                    await writer.WriteAttributeStringAsync(null, "sp", null, Number(stroke.Dash.Space)).ConfigureAwait(false);
-                    await End().ConfigureAwait(false);
+                    await DashSegmentsAsync(stroke.Dash.FirstLength, stroke.Dash.FirstCount).ConfigureAwait(false);
+                    await DashSegmentsAsync(stroke.Dash.SecondLength, stroke.Dash.SecondCount).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                 }
                 else if (stroke != default)
@@ -745,6 +743,17 @@ internal static class XlsxChartWriter
                 }
             }
             await End().ConfigureAwait(false);
+
+            async Task DashSegmentsAsync(int length, int count)
+            {
+                for (var index = 0; index < count; index++)
+                {
+                    await writer.WriteStartElementAsync("a", "ds", A).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "d", null, Number(length)).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "sp", null, Number(stroke.Dash.Space)).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+            }
         }
 
         async Task NoFillAsync()

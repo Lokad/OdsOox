@@ -305,14 +305,43 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LocalLineDashRejectsAnAdditionalSegmentOrDormantLength(bool active)
+    [InlineData("1", "1", "137000,420000")]
+    [InlineData("2", "1", "137000,137000,420000")]
+    [InlineData("1", "2", "137000,420000,420000")]
+    [InlineData("2", "2", "137000,137000,420000,420000")]
+    public async Task LocalLineDashKeepsBothSegmentGroupsInOrder(string firstCount, string secondCount, string lengths)
+    {
+        using var source = await LocalLineDashAsync("420%", "223%", 1, false, dash =>
+        {
+            dash.SetAttributeValue(Draw + "dots1", firstCount);
+            dash.SetAttributeValue(Draw + "dots1-length", "137%");
+            dash.SetAttributeValue(Draw + "dots2", secondCount);
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("cannot retain shared editing", Assert.Single(diagnostics.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var custom = Assert.Single(chart.Descendants(A + "custDash"));
+        Assert.Equal(lengths.Split(','), custom.Elements(A + "ds").Select(stop => (string?)stop.Attribute("d")));
+        Assert.All(custom.Elements(A + "ds"), stop => Assert.Equal("223000", (string?)stop.Attribute("sp")));
+    }
+
+    [Theory]
+    [InlineData(null, "300%", "rect")]
+    [InlineData("3", "300%", "rect")]
+    [InlineData("1", "0.4cm", "rect")]
+    [InlineData("1", "300%", "round")]
+    public async Task LocalLineDashRejectsUnqualifiedSegmentGroups(string? count, string length, string style)
     {
         using var source = await LocalLineDashAsync("400%", "200%", 1, false, dash =>
         {
-            if (active) { dash.SetAttributeValue(Draw + "dots1", "1"); }
-            dash.SetAttributeValue(Draw + "dots1-length", "300%");
+            dash.SetAttributeValue(Draw + "dots1", count);
+            dash.SetAttributeValue(Draw + "dots1-length", length);
+            dash.SetAttributeValue(Draw + "style", style);
         });
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);

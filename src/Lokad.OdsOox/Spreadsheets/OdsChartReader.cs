@@ -74,7 +74,7 @@ internal readonly record struct ChartDataLabel(ChartLabelFields? Fields, string?
         { Formats = Formats.Inherit(parent.Formats), Text = Text ?? parent.Text, ManualOffset = ManualOffset };
 }
 internal readonly record struct ChartTicks(ChartTickMark Major, ChartTickMark Minor, double? MajorUnit, double? MinorUnit);
-internal readonly record struct ChartStrokeDash(int Length, int Space);
+internal readonly record struct ChartStrokeDash(int FirstLength, int FirstCount, int SecondLength, int SecondCount, int Space);
 internal readonly record struct ChartStroke(string? Color, long? Width, int? Opacity, bool? Visible)
 {
     public ChartStrokeDash Dash { get; init; }

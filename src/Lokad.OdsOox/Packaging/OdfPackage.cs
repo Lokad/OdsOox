@@ -234,16 +234,23 @@ internal sealed class OdfPackage
         var reader = xml.Reader;
         if (!reader.IsEmptyElement || string.IsNullOrWhiteSpace(reader.GetAttribute("name", Draw))
             || reader.GetAttribute("style", Draw) != "rect") { return default; }
-        var segment = (reader.GetAttribute("dots1", Draw), reader.GetAttribute("dots2", Draw)) switch
-        {
-            ("1", null) when reader.GetAttribute("dots2-length", Draw) is null => reader.GetAttribute("dots1-length", Draw),
-            (null, "1") when reader.GetAttribute("dots1-length", Draw) is null => reader.GetAttribute("dots2-length", Draw),
-            _ => null
-        };
-        if (!ReadUnits(segment, out var length) || !ReadUnits(reader.GetAttribute("distance", Draw), out var space)
+        if (!ReadSegment("dots1", "dots1-length", out var firstCount, out var firstLength)
+            || !ReadSegment("dots2", "dots2-length", out var secondCount, out var secondLength)
+            || !ReadUnits(reader.GetAttribute("distance", Draw), out var space)
             || xml.FirstUnsupportedAttribute((Draw, "name"), (Draw, "style"), (Draw, "dots1"), (Draw, "dots1-length"),
                 (Draw, "dots2"), (Draw, "dots2-length"), (Draw, "distance"), (Draw, "display-name")) is not null) { return default; }
-        return new(length, space);
+        if (firstCount == 0) { return secondCount == 1 ? new(secondLength, 1, 0, 0, space) : default; }
+        if (secondCount == 0 && firstCount != 1) { return default; }
+        return new(firstLength, firstCount, secondLength, secondCount, space);
+
+        bool ReadSegment(string countName, string lengthName, out int count, out int length)
+        {
+            var repeats = reader.GetAttribute(countName, Draw);
+            var units = reader.GetAttribute(lengthName, Draw);
+            count = repeats switch { "1" => 1, "2" => 2, _ => 0 };
+            length = 0;
+            return count > 0 ? ReadUnits(units, out length) : repeats is null && units is null;
+        }
 
         static bool ReadUnits(string? text, out int encoded)
         {
