@@ -141,6 +141,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasDatabaseSyntax = null;
         bool? hasTypedDatabaseSyntax = null;
         var hasSavedReferenceError = source.Contains("#REF!", StringComparison.Ordinal);
+        (string Carrier, string Term)? worksheetCountCondition = null;
         var hasUnreducedArea = false;
         var absentWorksheetReferences = 0;
         var trackAbsentWorksheetChoices = source.Contains('[') && HasFunctionSyntax(source, "IFERROR(");
@@ -187,7 +188,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
-                if (TryCompileWorksheetNumericFunction(frame, source.AsSpan(position + 1)) is { } numericFunction)
+                if (TryCompileWorksheetNumericFunction(frame, source.AsSpan(position + 1), worksheetCountCondition) is { } numericFunction)
                 {
                     ReplaceTail(frame.Opening, numericFunction, numeric: tokens[frame.Opening].Text == "COUNT(");
                     position++;
@@ -403,6 +404,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (call.Name == "N" && call.Arguments is [var numeric] && IsLiveAuthoredCell(numeric)
                         && frames.Count != 0 && frames[^1].Mapped is { Name: "COUNTIF" or "SUMIF", Arguments.Count: 1 } criteria)
                     { criteria.LiveNumericCriterionArgument = call.Opening; }
+                    if (WorksheetCountConditionTerm(call) is { } countConditionTerm)
+                    { worksheetCountCondition = (rendered, countConditionTerm); }
                     ReplaceMapped(call, rendered);
                     if (liveUnionChoice is not null)
                     { tokens[^1] = tokens[^1] with { ConditionalSumChoice = liveUnionChoice with { End = tokens.Count } }; }

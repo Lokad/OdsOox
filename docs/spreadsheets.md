@@ -631,8 +631,11 @@ Standalone Calc `COUNT` counts logicals in direct local cells and ordered
 local ranges. Separate arguments count independently, including overlaps.
 A whole-cell scalar expression can negate a single-argument `COUNT` or use
 it with one numeric literal in a single addition, subtraction, multiplication
-or division. Parentheses around the `COUNT` operand are allowed.
-Blanks, text and cell errors are skipped. A translated formula beyond the
+or division. Parentheses around the `COUNT` operand are allowed. A whole-cell
+scalar `IF` can compare a single-argument `COUNT` directly with a nonnegative
+integer literal up to 2^53 in either order. The branches accept scalar literals, direct cells
+and literal error expressions, and evaluate only when selected. COUNT skips
+blanks, text and cell errors. A translated formula beyond the
 XLSX length limit uses native `COUNT` with loss permission. After an editor
 deletes a complete argument, Excel drops its contribution immediately.
 Calc shows `#REF!` until the workbook is reopened.

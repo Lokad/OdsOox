@@ -1205,6 +1205,32 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("LibreOffice/26.8", "IF(COUNT([.A2:.C4])>=2;[.F9];[.G9])", "IF(@>=2,F9,G9)", true)]
+    [InlineData("LibreOffice/26.8", "IF(2<=COUNT([.A2:.C4]);TRUE();FALSE())", "IF(2<=@,TRUE(),FALSE())", true)]
+    [InlineData("LibreOffice/26.8", "IF(COUNT([.A2:.C4])=2;1/0;NA())", "IF(@=2,1/0,NA())", true)]
+    [InlineData(null, "IF(COUNT([.A2:.C4])>=2;[.F9];[.G9])", "IF(COUNT(A2:C4)>=2,F9,G9)", false)]
+    [InlineData("LibreOffice/26.8", "IF(COUNT([.A2:.C4];[.B2])>=2;5;6)", "IF(COUNT(A2:C4,B2)>=2,5,6)", false)]
+    [InlineData("LibreOffice/26.8", "IF(COUNT([.A:.A])>=2;5;6)", "IF(COUNT(A:A)>=2,5,6)", false)]
+    [InlineData("LibreOffice/26.8", "IF(COUNT([.A2:.C4])>=2.5;5;6)", "IF(COUNT(A2:C4)>=2.5,5,6)", false)]
+    [InlineData("LibreOffice/26.8", "IF(FALSE();COUNT([.A2:.C4]);23)", "IF(FALSE(),COUNT(A2:C4),23)", false)]
+    [InlineData("LibreOffice/26.8", "IF(COUNT([.A2:.C4])>=2;5;6)+1", "IF(COUNT(A2:C4)>=2,5,6)+1", false)]
+    public async Task WorksheetCountPredicateKeepsScalarIfBranches(
+        string? generator, string source, string expression, bool normalize)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "6"), "");
+        if (generator is not null) { MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        const string typed = "IF(IFERROR(ISREF(A2:C4),FALSE()),SUMPRODUCT(--(ISNUMBER(A2:C4)+ISLOGICAL(A2:C4)>0)),COUNT(A2:C4))";
+        Assert.Equal(normalize ? expression.Replace("@", typed, StringComparison.Ordinal) : expression, formula.Value);
+        Assert.Empty(formula.Attributes());
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("6", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
     [InlineData("[.A2:.C4];[.B2]", "A2:C4,B2")]
     [InlineData("[.$A$2:.C4];[.E2:.E4];[.A2:.C4]", "$A$2:C4,E2:E4,A2:C4")]
     public async Task WorksheetCountKeepsSeparateLiveArguments(string source, string references)

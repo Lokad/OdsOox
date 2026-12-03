@@ -4,7 +4,8 @@ internal sealed partial class OpenFormula
 {
     private static string CalcNumberPredicate(string cell) => $"(ISNUMBER({cell})+ISLOGICAL({cell})>0)";
 
-    private string? TryCompileWorksheetNumericFunction(Frame frame, ReadOnlySpan<char> remaining)
+    private string? TryCompileWorksheetNumericFunction(Frame frame, ReadOnlySpan<char> remaining,
+        (string Carrier, string Term)? worksheetCount)
     {
         if (IsWorksheetCountArithmetic(frame, remaining))
         {
@@ -32,6 +33,14 @@ internal sealed partial class OpenFormula
             || frame.ComparisonSelectionArguments is not [var condition, var whenTrue, var whenFalse])
         { return null; }
 
+        if (worksheetCount is { } countOperand && CompileWorksheetCountCondition(condition, countOperand) is { } countCondition
+            && IsQualifiedClassifierScalar(whenTrue) && IsQualifiedClassifierScalar(whenFalse))
+        {
+            var conditional = NativeCall("IF", [countCondition, TokenText(whenTrue), TokenText(whenFalse)]);
+            CheckNesting(conditional, "COUNT");
+            return conditional;
+        }
+
         var (start, end) = Unwrap(condition);
         if (end < start + 3 || tokens[start].Text != "ISNUMBER(" || tokens[end - 1].Text != ")"
             || !IsLiveAuthoredCell((start + 1, end - 1)))
@@ -53,6 +62,28 @@ internal sealed partial class OpenFormula
                 && tokens[first + 2].NumericLiteral;
         }
     }
+
+    private string? WorksheetCountConditionTerm(MappedCall call)
+        => call is { Name: "COUNT", Opening: 1 or 3, Arguments: [var argument] }
+            && frames.Count == 2 && frames[1] is { Opening: 0, Separators: 0, ComparisonSelectionArguments: not null }
+            && tokens[0].Text == "IF(" && IsCalcWorksheetFormula()
+            ? CompileWorksheetCountTerm(argument) : null;
+
+    private string? CompileWorksheetCountCondition((int Start, int End) condition, (string Carrier, string Term) count)
+    {
+        var (start, end) = condition;
+        if (end != start + 3) { return null; }
+        var countFirst = ReferenceEquals(tokens[start].Text, count.Carrier);
+        var operation = tokens[start + 1].Text;
+        var threshold = tokens[countFirst ? end - 1 : start];
+        if ((!countFirst && !ReferenceEquals(tokens[end - 1].Text, count.Carrier)) || !IsWorksheetCountComparison(operation)
+            || !threshold.TryNumericLiteral(out var value) || value != Math.Truncate(value)
+            || value is < 0 or > (1L << 53))
+        { return null; }
+        return countFirst ? count.Term + operation + threshold.Text : threshold.Text + operation + count.Term;
+    }
+
+    private static bool IsWorksheetCountComparison(string operation) => operation is "=" or "<>" or "<" or "<=" or ">" or ">=";
 
     private bool CanNormalizeWorksheetCount(Frame frame)
         => frame is { Opening: 0, Mapped: null } && tokens[0].Text == "COUNT("
@@ -100,30 +131,30 @@ internal sealed partial class OpenFormula
 
     private string? CompileWorksheetCount(Frame frame)
     {
-        if (frame.Separators == 0) { return Term((frame.Start, tokens.Count)); }
+        if (frame.Separators == 0) { return CompileWorksheetCountTerm((frame.Start, tokens.Count)); }
         if (frame.ComparisonSelectionArguments is not { Count: > 1 } arguments) { return null; }
         var terms = new string[arguments.Count];
         for (var index = 0; index < terms.Length; index++)
         {
-            if (Term(arguments[index]) is not { } term) { return null; }
+            if (CompileWorksheetCountTerm(arguments[index]) is not { } term) { return null; }
             terms[index] = term;
         }
         if (4 + terms.Length + terms.Sum(term => term.Length) <= MaxFormulaLength) { return NativeCall("SUM", terms); }
         context.Unsupported("Preserving Calc COUNT logical inputs exceeds the XLSX 8192-character bound. Lossy conversion retains native COUNT.");
         return null;
+    }
 
-        string? Term((int Start, int End) argument)
-        {
-            var (first, last) = Unwrap(argument);
-            if (last != first + 1 || tokens[first] is not
-                { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area } token
-                || area.First is not { Shape: 0, Sheet: null } || area.Last is not { Shape: 0, Sheet: null }
-                || area.First.Row > area.Last.Row || area.First.Column > area.Last.Column)
-            { return null; }
-            var reference = token.Text;
-            // COUNT preserves the editor's treatment of a reference broken by deletion.
-            return $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--{CalcNumberPredicate(reference)}),COUNT({reference}))";
-        }
+    private string? CompileWorksheetCountTerm((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        if (last != first + 1 || tokens[first] is not
+            { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area } token
+            || area.First is not { Shape: 0, Sheet: null } || area.Last is not { Shape: 0, Sheet: null }
+            || area.First.Row > area.Last.Row || area.First.Column > area.Last.Column)
+        { return null; }
+        var reference = token.Text;
+        // COUNT preserves the editor's treatment of a reference broken by deletion.
+        return $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--{CalcNumberPredicate(reference)}),COUNT({reference}))";
     }
 
     private string? CompileType(MappedCall call)
