@@ -160,7 +160,7 @@ Sign pairs match by picture and locale unless specified.
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
 | Named de-DE grouped worksheet pairs with loss permission | Red negatives in cap-99, cap-999, fixed sixteenth or fixed thirty-second pictures can keep matching ` m`. Grouping, small-nonzero captions and fixed-denominator midpoints can differ. |
 | Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft` or ` m`. Cap-99 and cap-999 pairs also keep matching ` m`. Grouping, midpoint and small-nonzero captions can differ. |
-| Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99), `#,##0 ???/???` (999) and `#,##0 ??/32` can keep matching ` ft`. Fixed `#,##0 ?/16` and `#,##0 ??/32` can keep matching ` m`. Zero-filled `#,##0 00/??` (99) and `#,##0 000/???` (999) also qualify. |
+| Named fr-FR grouped worksheet pairs with loss permission | Red negatives in cap-99 and cap-999 variable pictures can keep matching ` ft` or ` m`. Fixed `#,##0 ?/16` keeps matching ` m` and `#,##0 ??/32` keeps either suffix. Zero-filled `#,##0 00/??` and `#,##0 000/???` also qualify. |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
 sign pairs. Fixed sixteenths use two optional numerator slots. With loss permission,
@@ -568,7 +568,8 @@ The same editable fields work in both arms of a whole-cell `IF` that tests a dir
 local cell with `ISBLANK`, `ISERROR` or `ISNA`. Each arm accepts a text literal or eligible
 `TEXTJOIN`. Whole-cell `IFERROR` and `IFNA` accept an eligible `TEXTJOIN` and either
 a text literal or a second eligible `TEXTJOIN`. The 8,192-character limit covers the
-combined formula.
+combined formula. A direct local-cell fallback requires loss permission because its
+result type can change after deletion and reopening.
 `CONCAT` reads in row order, treats omissions as empty text and supports
 more than 253 arguments. The editor controls text coercion and result
 length. Generated `LET` formulas keep operand order for `CONCAT`, `TEXTJOIN`
@@ -1420,13 +1421,12 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   Stacks require explicit zero handling and preserve sparse value positions. Percentage stacks
   need nonnegative data, an automatic value range, 20% ticks and an independent `0%` axis in the
   default or en-US locale.
-- **Local scatter charts** use automatic layout, unlinked General axes and at least one
-  numeric X and Y pair per series. Each series has independent X and Y literals and an
-  editable name. Missing numeric coordinates retain their indices with explicit gap or zero
-  handling, or span handling on connected series. Generated headings and row numbers stay
-  implicit. With loss permission, opaque straight lines or marker-only series keep square,
-  diamond and circle markers of equal width and height in whole points or Calc's
-  equivalent hundredth-millimeter sizes. Marker paint can stay fixed after a series color edit.
+- **Local scatter charts** use automatic layout and unlinked General axes. Each series gets
+  an editable name and independent X and Y literals from rows or columns, with at least one
+  complete numeric pair. Explicit gap and zero policies preserve missing coordinates. Connected
+  series also support span. Generated headings stay implicit. With loss permission, opaque
+  straight lines and marker-only series keep square, diamond and circle markers with equal
+  dimensions in whole points or Calc's equivalent. Marker paint can stay fixed after a series color edit.
 - **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as zero.
   Unmarked stacks require explicit zero handling. Percentage stacks also require nonnegative data,
   an automatic value range, 20% ticks and an independent `0%` axis in the default or en-US locale.
@@ -1615,8 +1615,9 @@ after copies and row insertions. All six comparisons accept one explicit, sheet-
 absolute cell. `between` and `notBetween` accept two such cells or one such cell and one
 decimal literal at least 1, under either blank policy. Both intervals also accept two
 such literals when blanks are denied.
-Single-cell 1904 DATE `>=` rules with an explicit same-sheet relative or mixed cell bound
-require loss permission. A native editor can resolve the bound to a different cell after edits.
+A Calc 1904 DATE `>=` rule can use an explicit same-sheet relative or mixed cell at its
+declared singleton base. Its coordinate axes follow independent worksheet edits. Other
+singleton bindings with that explicitly relative bound require loss permission.
 
 Single-cell date or time comparisons with a fully absolute local bound use the
 native flag for allowed blanks. The following relative rules follow copies within
