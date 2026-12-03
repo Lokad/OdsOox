@@ -122,6 +122,57 @@ public sealed class FilteredValidationTests
         Assert.EndsWith("SUMPRODUCT(--ISERROR($I$1:$I$5))>0)", Cell("K1").Element(S + "f")?.Value, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task EmptyFilterFallbackKeepsFormulaMembershipOnlyWhenBlanksAreDisallowed()
+    {
+        const string condition = "of:cell-content-is-in-list(COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];&quot;&quot;))";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Allow" table:condition="{{condition}}"/>
+              <table:content-validation table:name="Reject" table:allow-empty-cell="false" table:condition="{{condition}}"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Allow"/>
+              <table:table-cell table:content-validation-name="Reject"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var result = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, result, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(result);
+
+        Assert.Collection(sink.Diagnostics,
+            warning => Assert.Contains("operand has no mapping", warning.Message, StringComparison.Ordinal),
+            warning =>
+            {
+                Assert.Equal("A1", warning.Cell);
+                Assert.Contains("outside the supported validation profile", warning.Message, StringComparison.Ordinal);
+            },
+            warning =>
+            {
+                Assert.Equal("B1", warning.Cell);
+                Assert.Contains("reserves 4 results and 5 source rows", warning.Message, StringComparison.Ordinal);
+            });
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
+        Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("B1", rule.Element(Xm + "sqref")?.Value);
+        Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value, StringComparison.Ordinal);
+
+        var sheet = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        string Cell(string address) => Assert.Single(sheet.Descendants(S + "c"), cell => (string?)cell.Attribute("r") == address).Value;
+        Assert.Equal("\"\"", Assert.Single(sheet.Descendants(S + "c"), cell => (string?)cell.Attribute("r") == "F6").Element(S + "f")?.Value);
+        Assert.Equal("COUNTIF($E$1:$E$5,TRUE)=0", Cell("E6"));
+        Assert.EndsWith("SUMPRODUCT(--ISERROR($E$1:$E$5))>0)", Cell("G1"), StringComparison.Ordinal);
+        Assert.Equal("#N/A", Cell("G2"));
+        Assert.Equal("MAX(1,COUNTIF($E$1:$E$5,TRUE))", Cell("G3"));
+    }
+
     [Theory]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$257];[$Other.$B$1:.$B$257];\"fallback\")", true, "256-entry admission limit")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", false, "requires automatic calculation")]
@@ -133,7 +184,7 @@ public sealed class FilteredValidationTests
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5])", true, "operand has no mapping")]
     public async Task UnavailableFiltersAreDiagnosedAndOmitted(string expression, bool automatic, string expected)
     {
-        using var input = SpreadsheetValidationSourceTests.Source(expression);
+        using var input = SpreadsheetValidationSourceTests.Source(expression, allowEmpty: expression.EndsWith(";\"\")", StringComparison.Ordinal));
         if (!automatic)
         {
             DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",

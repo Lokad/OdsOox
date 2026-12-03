@@ -1344,6 +1344,7 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     internal static MemoryStream Source(string expression) => Source(expression, "");
+    internal static MemoryStream Source(string expression, bool allowEmpty) => Source(expression, "", true, "$Entry.$D$4", allowEmpty);
     internal static MemoryStream SourceWithoutBase(string expression) => SourceWithoutBase(expression, true);
     internal static MemoryStream SourceWithoutBase(string expression, bool bound) => Source(expression, "", bound, null);
     private static MemoryStream Source(string expression, string definitions) => Source(expression, definitions, true);
@@ -1351,8 +1352,13 @@ public sealed class SpreadsheetValidationSourceTests
         => Source(expression, definitions, bound, "$Entry.$D$4");
 
     private static MemoryStream Source(string expression, string definitions, bool bound, string? basis)
+        => Source(expression, definitions, bound, basis, allowEmpty: false);
+
+    private static MemoryStream Source(string expression, string definitions, bool bound, string? basis, bool allowEmpty)
     {
-        var rule = SpreadsheetValidationTests.Rule("of:cell-content-is-in-list(" + expression + ")", "table:allow-empty-cell=\"false\"" + (basis is null ? "" : " table:base-cell-address=\"" + System.Security.SecurityElement.Escape(basis) + "\""), "");
+        var blank = allowEmpty ? "true" : "false";
+        var baseAddress = basis is null ? "" : " table:base-cell-address=\"" + System.Security.SecurityElement.Escape(basis) + "\"";
+        var rule = SpreadsheetValidationTests.Rule("of:cell-content-is-in-list(" + expression + ")", "table:allow-empty-cell=\"" + blank + "\"" + baseAddress, "");
         var rows = "<table:table-row><table:table-cell office:value-type=\"string\" office:string-value=\"One\"/><table:table-cell/><table:table-cell/><table:table-cell" + (bound ? " table:content-validation-name=\"Rule\"" : "") + " office:value-type=\"string\" office:string-value=\"stored\"/></table:table-row>";
         return SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + rule + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + "<table:table table:name=\"Other\"><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\" office:string-value=\"Other\"/></table:table-row></table:table>" + definitions);
     }

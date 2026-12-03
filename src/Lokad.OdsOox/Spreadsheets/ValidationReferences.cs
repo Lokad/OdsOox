@@ -97,12 +97,12 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
-    private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis)
+    private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis, bool allowEmpty)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         if (!source.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         var body = source[..^1].Trim();
-        if (ReadFilteredValidationList(body) is { } filtered)
+        if (ReadFilteredValidationList(body, allowEmpty) is { } filtered)
         {
             return formulas.TryValidationBase(basis, out _)
                 ? new("list", "between", filtered, null) : null;

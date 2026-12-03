@@ -1615,8 +1615,9 @@ matched absolute columns on the same worksheet. The fallback can be omitted
 or a nonempty text literal. The original columns must contain 2–256 rows.
 The projection reserves that many results and one extra source row for edits.
 Zero matches with the fallback omitted, mask errors and edits beyond either
-reserve reject nonblank entries. An explicit empty string fallback and named
-`FILTER` expressions remain unsupported.
+reserve reject nonblank entries. An explicit empty-string fallback requires a
+rule that disallows blanks. With no matches it accepts a formula returning an
+empty string. Named `FILTER` expressions remain unsupported.
 
 One `LET` scope can supply each selector list, inline `OFFSET` position or size, and
 computed projected `INDEX` position. Relative coordinates on fixed sheets inside

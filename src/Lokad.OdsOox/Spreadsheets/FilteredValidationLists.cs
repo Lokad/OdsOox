@@ -13,7 +13,7 @@ internal sealed partial class SpreadsheetValidations
 {
     private Dictionary<FilteredValidationInput, FixedProjection>? filteredProjections;
 
-    private FilteredValidationList? ReadFilteredValidationList(ReadOnlySpan<char> body)
+    private FilteredValidationList? ReadFilteredValidationList(ReadOnlySpan<char> body, bool allowEmpty)
     {
         const string prefix = OpenFormula.Filter + "(";
         if (!body.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || body[^1] != ')') { return null; }
@@ -28,15 +28,17 @@ internal sealed partial class SpreadsheetValidations
         { return null; }
         scoped ReadOnlySpan<char> literal = default;
         var length = 0;
-        if (!source.IsEmpty && (!Take(ref source, ";") || !ReadEntry(ref source, out literal, out length)
-            || length == 0 || !source.IsEmpty))
+        // Excel can bypass list membership when its entire source is empty and blanks are allowed.
+        var hasFallback = !source.IsEmpty;
+        if (hasFallback && (!Take(ref source, ";") || !ReadEntry(ref source, out literal, out length)
+            || allowEmpty && length == 0 || !source.IsEmpty))
         { return null; }
         var qualifier = OpenFormula.QuoteSheet(originalSheet);
         var valueReference = SourceRange(values);
         var maskReference = SourceRange(mask);
         Retain(128 + (long)length + valueReference.Length + maskReference.Length);
         return new(new(valueReference, maskReference, values.Rows,
-            length == 0 ? null : literal.ToString().Replace("\"\"", "\"", StringComparison.Ordinal)));
+            hasFallback ? literal.ToString().Replace("\"\"", "\"", StringComparison.Ordinal) : null));
 
         string SourceRange(LookupRangeBounds area)
         {
@@ -124,9 +126,11 @@ internal sealed partial class SpreadsheetValidations
         else
         {
             await WriteFixedProjectionFormulaAsync(writer, mask + number, matches + "=0").ConfigureAwait(false);
-            if (filter.Input.Fallback is { } fallback)
-            { await WriteValidationListTextAsync(writer, value + number, fallback).ConfigureAwait(false); }
-            else { await WriteProjectionErrorCellAsync(writer, value + number).ConfigureAwait(false); }
+            if (filter.Input.Fallback is not { } fallback)
+            { await WriteProjectionErrorCellAsync(writer, value + number).ConfigureAwait(false); }
+            else if (fallback.Length == 0)
+            { await WriteFixedProjectionFormulaAsync(writer, value + number, "\"\"").ConfigureAwait(false); }
+            else { await WriteValidationListTextAsync(writer, value + number, fallback).ConfigureAwait(false); }
         }
     }
 }

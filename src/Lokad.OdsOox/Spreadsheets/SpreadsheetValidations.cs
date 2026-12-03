@@ -122,7 +122,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
             expression = expression[(colon + 1)..].Trim();
         }
-        if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression, basis); }
+        if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression, basis, allowEmpty); }
         if (Take(ref expression, "is-true-formula("))
         {
             if (!expression.EndsWith(")", StringComparison.Ordinal) || expression[..^1].Trim().IsEmpty)

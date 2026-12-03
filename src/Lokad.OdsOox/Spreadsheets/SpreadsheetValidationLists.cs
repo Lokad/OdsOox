@@ -27,9 +27,9 @@ internal sealed partial class SpreadsheetValidations
     private readonly List<ValidationSourceSheet> sourceSheets = [];
     private long retainedListEntries;
 
-    private ValidationCondition? CompileList(ReadOnlySpan<char> source, string? basis)
+    private ValidationCondition? CompileList(ReadOnlySpan<char> source, string? basis, bool allowEmpty)
     {
-        if (source.Length != 0 && source[0] != '"') { return CompileSourceList(source, basis); }
+        if (source.Length != 0 && source[0] != '"') { return CompileSourceList(source, basis, allowEmpty); }
         var remaining = source; var count = 0; long characters = 0;
         while (true)
         {
