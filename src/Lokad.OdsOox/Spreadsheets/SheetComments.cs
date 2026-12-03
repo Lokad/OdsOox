@@ -3,6 +3,7 @@ namespace Lokad.OdsOox;
 internal sealed record SpreadsheetComment(string Author, string Text, IReadOnlyList<TextRun> Runs,
     bool Visible, decimal? X, decimal? Y, decimal Width, decimal Height, string Alignment)
 {
+    public string? Vertical { get; init; }
     public DrawingShadow? Shadow { get; init; }
     public bool StrokeDisabled { get; init; }
     public string? FillColor { get; init; }

@@ -90,6 +90,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var fillColor = solidFill && stableOpacity ? paint.FillColor : null;
         var retained = comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), visible, x, y, width, height, alignment ?? "Left")
         {
+            Vertical = paint.Vertical,
             Shadow = paint.Shadow.Resolve(context),
             StrokeDisabled = paint.Stroke == "none",
             FillColor = fillColor,
@@ -102,6 +103,11 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         { context.Unsupported("A disabled annotation background has no qualified Excel mapping; the note uses the default fill."); }
         else if (retained && solidFill && fillColor is null && declaredPaint.FillOpacity is not (null or 100000))
         { context.Unsupported("This annotation background opacity has no qualified Excel mapping; the note uses the default fill."); }
+
+        if (retained && declaredPaint.GrowHeight == false)
+        { context.Unsupported("A fixed annotation height has no qualified Excel mapping; the initial height is retained but the note may resize as text changes."); }
+        if (retained && paint.Vertical == "justify")
+        { context.Unsupported("Vertical justification in annotations retains the Excel alignment setting without qualified text layout fidelity."); }
 
         void CheckPunctuation(bool? hanging)
         {

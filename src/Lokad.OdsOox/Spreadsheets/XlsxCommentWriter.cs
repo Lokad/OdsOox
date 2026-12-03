@@ -103,7 +103,13 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
             await writer.WriteStartElementAsync("x", "ClientData", Excel).ConfigureAwait(false);
             await Attribute("ObjectType", "Note").ConfigureAwait(false);
             await Value("AutoFill", "False").ConfigureAwait(false);
-            await Value("TextVAlign", "Top").ConfigureAwait(false);
+            await Value("TextVAlign", note.Vertical switch
+            {
+                "middle" => "Center",
+                "bottom" => "Bottom",
+                "justify" => "Justify",
+                _ => "Top"
+            }).ConfigureAwait(false);
             await Value("TextHAlign", note.Alignment).ConfigureAwait(false);
             await Value("Row", (placement.Row - 1).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
             await Value("Column", (placement.Column - 1).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);

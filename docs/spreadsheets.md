@@ -1562,6 +1562,9 @@ and multiple notes per cell require loss permission. The first note survives
 within that profile. Explicit or inherited nonblack colors on active solid
 outlines, including the default solid stroke, require loss permission. Excel
 uses its default outline color. Authored stroke opacity has a separate diagnostic.
+Note text can align to the top, center or bottom of its box. Vertical justification
+retains the native setting with loss permission. A fixed-height note keeps its
+initial height with loss permission and may resize after text edits.
 
 ## Validation and filters
 

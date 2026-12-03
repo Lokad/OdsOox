@@ -278,6 +278,85 @@ public sealed class SpreadsheetCommentTests
     }
 
     [Fact]
+    public async Task NoteVerticalAlignmentUsesResolvedGraphicStyleAndKeepsTopAsDefault()
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var styles = $"""
+            <style:style {draw} style:name="Top" style:family="graphic">
+              <style:graphic-properties draw:textarea-vertical-align="top"/>
+            </style:style>
+            <style:style style:name="Inherited" style:family="graphic" style:parent-style-name="Center"/>
+            <style:style {draw} style:name="Bottom" style:family="graphic" style:parent-style-name="Center">
+              <style:graphic-properties draw:textarea-vertical-align="bottom"/>
+            </style:style>
+            """;
+        var notes = new[] { null, "Top", "Inherited", "Bottom" }.Select((style, index) =>
+            Note($"<dc:creator>Author</dc:creator><text:p>Note {index}</text:p>",
+                style is null ? "" : $"{draw} office:display=\"true\" draw:style-name=\"{style}\""));
+        var cells = string.Join("</table:table-cell><table:table-cell>", notes);
+        using var source = SpreadsheetStyleTests.Package($"""
+            <office:styles>
+              <style:style {draw} style:name="Center" style:family="graphic">
+                <style:graphic-properties draw:textarea-vertical-align="middle" draw:auto-grow-height="true"/>
+              </style:style>
+            </office:styles>
+            """, "<office:automatic-styles>" + styles + "</office:automatic-styles>",
+            "<table:table table:name=\"Notes\"><table:table-column table:number-columns-repeated=\"4\"/><table:table-row><table:table-cell>"
+                + cells + "</table:table-cell></table:table-row></table:table>");
+        await Check(source, zip =>
+        {
+            var shapes = Shapes(zip).Descendants(V + "shape").ToArray();
+            Assert.Equal(["Top", "Top", "Center", "Bottom"], shapes.Select(s => s.Descendants(X + "TextVAlign").Single().Value));
+            Assert.Empty(shapes[0].Descendants(X + "Visible"));
+            Assert.Single(shapes[2].Descendants(X + "Visible"));
+            Assert.Equal(["0", "1", "2", "3"], shapes.Select(s => s.Descendants(X + "Column").Single().Value));
+            var comments = Notes(zip);
+            Assert.Equal("Author", Assert.Single(comments.Descendants(S + "author")).Value);
+            Assert.Equal(["Note 0", "Note 1", "Note 2", "Note 3"], comments.Descendants(S + "t").Select(t => t.Value));
+        });
+    }
+
+    [Theory]
+    [InlineData("middle", "false", "Center", "A fixed annotation height")]
+    [InlineData("justify", "true", "Justify", "Vertical justification in annotations")]
+    public async Task UnqualifiedNoteVerticalLayoutRequiresPermissionWhileKeepingTheNativeAlignment(
+        string vertical, string grow, string native, string message)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var styles = $"""
+            <style:style {draw} style:name="Note" style:family="graphic">
+              <style:graphic-properties draw:textarea-vertical-align="{vertical}" draw:auto-grow-height="{grow}"/>
+            </style:style>
+            """;
+        using var source = Source(Note("<text:p>Visible note</text:p>", $"{draw} draw:style-name=\"Note\" office:display=\"true\""), styles, "", "");
+        using var rejected = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, rejected, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var diagnostic = Assert.Single(strict.Diagnostics);
+        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, diagnostic.Code);
+        Assert.Equal(ConversionDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.StartsWith(message, diagnostic.Message);
+        Assert.Equal("content.xml", diagnostic.Part);
+        Assert.Equal("Notes", diagnostic.Sheet);
+        Assert.Equal("A1", diagnostic.Cell);
+        Assert.Equal(0, budget.Current);
+
+        source.Position = 0;
+        using var target = new MemoryStream();
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, target, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(lossy.Diagnostics));
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(target);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        Assert.Equal(native, Assert.Single(Shapes(zip).Descendants(X + "TextVAlign")).Value);
+        Assert.Single(Shapes(zip).Descendants(X + "Visible"));
+        Assert.Equal("Visible note", Assert.Single(Notes(zip).Descendants(S + "t")).Value);
+    }
+
+    [Fact]
     public async Task DiscardedNotePaintDoesNotAddAnotherLossWarning()
     {
         const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
