@@ -110,6 +110,9 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         { context.Unsupported("A fixed annotation height has no qualified Excel mapping; the initial height is retained but the note may resize as text changes."); }
         if (retained && paint.Vertical == "justify")
         { context.Unsupported("Vertical justification in annotations retains the Excel alignment setting without qualified text layout fidelity."); }
+        // A bound note uses its resolved graphic padding. An unbound note uses Calc's own caption defaults.
+        if (retained && graphicName is not null && (paint.Left is > 0 || paint.Top is > 0 || paint.Right is > 0 || paint.Bottom is > 0))
+        { context.Unsupported("Annotation text padding has no qualified Excel mapping; the native note uses its default insets."); }
 
         void CheckPunctuation(bool? hanging)
         {

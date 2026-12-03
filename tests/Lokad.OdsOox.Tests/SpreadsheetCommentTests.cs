@@ -277,6 +277,62 @@ public sealed class SpreadsheetCommentTests
         Assert.Equal("Note", Assert.Single(Notes(zip).Descendants(S + "t")).Value);
     }
 
+    [Theory]
+    [InlineData("direct", true)]
+    [InlineData("parent", true)]
+    [InlineData("family", true)]
+    [InlineData("reset", false)]
+    [InlineData("unbound", false)]
+    [InlineData("unused", false)]
+    public async Task OnlyActivePositivePaddingOnBoundNotesRequiresLossPermission(string source, bool diagnosed)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        const string padding = "fo:padding-bottom=\"0.15in\"";
+        var defaults = source is "family" or "unbound"
+            ? $"<style:default-style style:family=\"graphic\"><style:graphic-properties {padding}/></style:default-style>" : "";
+        var parent = source is "parent" or "reset" or "unused"
+            ? $"<style:style style:name=\"Parent\" style:family=\"graphic\"><style:graphic-properties {padding}/></style:style>" : "";
+        var link = source is "parent" or "reset" ? "style:parent-style-name=\"Parent\"" : "";
+        var local = source switch { "direct" => padding, "reset" => "fo:padding=\"0in\"", _ => "" };
+        var automatic = $"<office:automatic-styles><style:style style:name=\"Caption\" style:family=\"graphic\" {link}><style:graphic-properties {local}/></style:style></office:automatic-styles>";
+        var note = Note("<dc:creator>Ada</dc:creator><text:p>Editable note</text:p>", source == "unbound" ? "" : draw + " draw:style-name=\"Caption\"");
+        using var input = SpreadsheetStyleTests.Package("<office:styles>" + defaults + parent + "</office:styles>", automatic,
+            "<table:table table:name=\"Notes\"><table:table-column/><table:table-row><table:table-cell>" + note + "</table:table-cell></table:table-row></table:table>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var strict = new MemoryStream();
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (diagnosed)
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+                input, strict, new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            var error = Assert.Single(strictSink.Diagnostics);
+            Assert.Equal("Annotation text padding has no qualified Excel mapping; the native note uses its default insets.", error.Message);
+            Assert.Equal("content.xml", error.Part); Assert.Equal("A1", error.Cell);
+            input.Position = 0;
+            var lossySink = new SpreadsheetConversionTests.DiagnosticSink(); using var lossy = new MemoryStream();
+            await SpreadsheetConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), budget, lossySink, CancellationToken.None);
+            Assert.Equal(error with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(lossySink.Diagnostics));
+            await CheckNote(lossy);
+        }
+        else
+        {
+            await SpreadsheetConverter.ConvertAsync(input, strict, new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None);
+            Assert.Empty(strictSink.Diagnostics);
+            await CheckNote(strict);
+        }
+        Assert.Equal(0, budget.Current);
+
+        static async Task CheckNote(MemoryStream output)
+        {
+            await SpreadsheetFormulaTests.Validate(output);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+            Assert.Equal("A1", (string?)Assert.Single(Notes(zip).Descendants(S + "comment")).Attribute("ref"));
+            Assert.Equal("Editable note", Assert.Single(Notes(zip).Descendants(S + "t")).Value);
+            Assert.Equal("Ada", Assert.Single(Notes(zip).Descendants(S + "author")).Value);
+            Assert.Null(Assert.Single(Shapes(zip).Descendants(V + "textbox")).Attribute("inset"));
+        }
+    }
+
     [Fact]
     public async Task NoteVerticalAlignmentUsesResolvedGraphicStyleAndKeepsTopAsDefault()
     {
