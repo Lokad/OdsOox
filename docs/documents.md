@@ -825,28 +825,29 @@ Zero maximum footnote-area height means unbounded. Finite caps are unsupported.
 ## Comments
 
 Main-story points and ranges, including spans across paragraphs and tables, stay editable.
-Repeats get distinct bodies and IDs. Paragraphs and lists keep supported spans, links, bookmarks,
-fields and PNG/JPEG/SVG pictures. Editing native styles leaves resolved comment formatting fixed.
+Repeats get distinct bodies and IDs. Comment paragraphs and lists keep supported spans, links,
+bookmarks, fields and PNG/JPEG/SVG pictures. Native style edits leave resolved comment formatting fixed.
 
-Writer's resolved state stays editable for uniquely anchored comments in top-level body
-paragraphs when the comment body contains plain paragraphs. Absent or false resolution stays open.
-In a top-level body paragraph, a named Writer point root can keep one or two consecutive
-unnamed replies at the same point, immediately after the root. A single ranged reply can
-share its root's plain text range if it starts immediately before and ends immediately
-after the root markers. These threads must be unresolved and use plain paragraphs in each
-comment body. Other replies and resolved comments outside these profiles require loss permission.
+In top-level body paragraphs with plain comment bodies, these Writer states stay editable.
+
+| State | Anchor |
+| --- | --- |
+| Resolved comment | Unique anchor. Absent or false resolution stays open. |
+| Open point thread | Named root immediately followed by one or two consecutive unnamed replies at the same point. |
+| Open range thread | One reply encloses the root's plain text range, with markers immediately outside the root's markers. |
+
+Other replies and resolved comments require loss permission.
 
 Authors and initials allow 255 and nine UTF-16 units. Missing authors become empty strings.
 Initials and typed dates keep their presence or absence. Dates require four-digit positive
 years, and hour 24 advances to midnight with fractions and offsets intact. Invalid values fail.
 
-Ranges need unique names and one story. Points can repeat names. Unmatched ends are ignored.
+Ranges need unique names and must stay in one story. Points can repeat names. Unmatched ends are ignored.
 Across repeats, extra starts become points and extra ends are omitted with a warning. Anchors
-in notes, headers, footers, text frames or comments are omitted with loss permission. Unmapped
-blocks, box geometry, initially open boxes and date captions also require permission.
+in notes, headers, footers, text frames or comments are omitted with loss permission, which is
+also required for unmapped blocks, box geometry, initially open boxes and date captions.
 
-In ordinary body paragraphs, boundary anchors and mixed deleted content require loss
-permission outside these profiles.
+These deletion profiles apply in ordinary body paragraphs.
 
 | Anchor | Supported deletion profile |
 | --- | --- |
@@ -855,9 +856,10 @@ permission outside these profiles.
 | Crossing | An unreferenced Writer helper starts a range in a once-used plain inline deletion, ending in the same live paragraph. Two ranges may share a surviving start and end at distinct positions. Two deletions can each hold one start if the first range ends before the second deletion and both helpers are unreferenced. |
 | Crossing with points | One crossing range and one or two distinct interior points separated by text share a plain inline deletion. |
 
-A crossing helper can also sit between two direct text-only styled spans, which keep
-their supported formatting. The live start may be direct or wrapped in an annotation-only
-styled span. Surviving text can use a separate styled span before the direct range end.
+A crossing helper can sit between two direct text-only styled spans. The live start can be
+direct or in an annotation-only styled span, and surviving text can use a separate styled span
+before the direct end. Supported formatting survives. Other boundary anchors and mixed deleted
+content require loss permission.
 
 Accept removes contained comments and keeps surviving crossing ranges. Reject restores
 contained anchors with deleted text and crossing starts by annotation name.
@@ -869,18 +871,16 @@ Typed dates and authors follow the [comment limits](#comments). Changed paragrap
 joins and restored breaks across paragraphs and repeated cells. Deleted content keeps supported
 spans, links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty story.
 
-A leading deletion used once can keep the second of two plain removed body paragraphs
-in its own named style. Only alignment, left indent and spacing before may differ from
-the survivor's style. The empty join must have the survivor's style. Both removed paragraphs
-share one review decision. The first uses the survivor's properties, matching Writer after reopen.
+A once-used leading deletion of two plain body paragraphs keeps both under one review decision.
+The first and empty join use the survivor's style. The second can keep a named style differing
+only in alignment, left indent and spacing before.
 
-One Writer move of a plain body paragraph across its immediate neighbor stays one review decision
-in either direction. Both sides need the same move identity, text and attribution, with one source
-point and a whole destination paragraph. The participating default or Writer Standard paragraphs
-have up to 512 printable ASCII characters with ordinary single spaces in the moved and surviving
-plain text, and an empty same-style deletion join paragraph. An upward move can keep a separate
-inline insertion after the surviving source text. Other moves require loss permission and retain
-supported insertion and deletion histories.
+One Writer move of a plain body paragraph across its immediate neighbor stays a single review
+decision in either direction. A source point and whole destination paragraph must share move identity,
+text and attribution. Moved and surviving default or Writer Standard paragraphs allow up to
+512 printable ASCII characters with ordinary single spaces and need an empty same-style
+deletion join. An upward move can keep a separate inline insertion after the surviving source
+text. Other moves keep supported insertion and deletion histories with loss permission.
 
 Ordinary paragraphs in visible default, first-page and even-page headers and footers keep separate
 local insertions, deletions and marks. Word uses document-wide recording. Conflicting story settings
@@ -892,13 +892,13 @@ cell. Insertion needs exactly one U+200D at the end of the first cell's insertio
 plain insertion in each other cell. Other row changes keep supported text history with loss permission.
 
 Deleting a plain middle item in a top-level body list keeps decimal numbering with a period.
-Removed and empty join paragraphs need matching list and paragraph styles. The change point starts
-the next plain item. On rejection, one native counter numbers the restored item and the contiguous
-plain same-style suffix up to its next ordinary explicit restart or list end. One explicit backward
-continuation can extend into a second matching ordinary root list. Other suffixes keep editable
-deleted text under surviving numbering. Explicit historical restarts, nested lists, overlaps,
-unresolved continuations and incompatible change points require loss permission. Word can review
-numbering separately.
+The removed and empty join paragraphs need matching list and paragraph styles. The change
+point starts the next plain item. Rejecting the deletion uses one native counter through the
+restored item and contiguous plain same-style items, up to an ordinary explicit restart or
+list end. One explicit backward continuation can extend into a second matching ordinary root
+list. Other suffixes keep editable deleted text under surviving numbering. Explicit historical
+restarts, nested lists, overlaps, unresolved continuations and incompatible change points
+require loss permission. Word can review numbering separately.
 
 Character-format changes with a prior text style use native run-property revisions within
 one ordinary paragraph. Reject restores prior run properties. One change can produce separate
