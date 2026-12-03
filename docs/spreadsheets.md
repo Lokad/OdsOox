@@ -1636,15 +1636,15 @@ and caches can retain invalid entries.
 | Live bounds | One cell, supported name or scalar expression. Date expressions and rolling times need the default epoch. Date expressions rebase local references in either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
-In qualified 1904 workbooks, numeric DATE comparisons keep the denied-blank check on the
-recipient, including in groups. Single-cell DATE rules also keep that check after copies and
-row insertions. All six comparisons accept one explicit, sheet-qualified
-absolute cell. `between` and `notBetween` accept two such cells or one such cell and one
-decimal literal at least 1, under either blank policy. Both intervals also accept two
-such literals when blanks are denied.
-First-day intervals accept either bound order and blank policy, including grouped
-rules. A first-day literal can pair with another literal or an explicit,
-sheet-qualified absolute cell. Calc preserves `+0` and `-0` as explicit midnight bounds.
+In qualified 1904 workbooks, numeric DATE comparisons keep the denied-blank check on each
+recipient, including in groups. All six comparisons accept one explicit, sheet-qualified
+absolute cell. Single-cell intervals accept two such cells under either blank policy.
+Intervals pairing one such cell with a decimal literal at least 1 keep the blank check
+on each recipient, including after copies and insertions. They accept either bound order
+and blank policy. Intervals also accept two literals at least 1 when blanks are denied.
+First-day intervals accept either bound order and blank policy, including grouped rules.
+A first-day literal can pair with another literal or an explicit, sheet-qualified absolute cell.
+Calc preserves `+0` and `-0` as explicit midnight bounds.
 All six Calc 1904 DATE comparisons can use an explicit same-sheet relative or mixed cell
 at their declared singleton base. The relative axes follow independent worksheet edits.
 A singleton `>=` rule with an explicit relative bound outside this profile requires loss permission.

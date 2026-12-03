@@ -249,9 +249,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
         var groupedTemporal = automaticCalculation && condition.GroupedTemporalOrigin is not null
             ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null;
-        // Qualified first-day intervals and literal comparisons guard the caller throughout a grouped range.
+        // Qualified 1904 DATE bounds guard the caller throughout a grouped range.
         var callerDate1904BlankGuard = condition.UseCallerDate1904BlankGuard
-            && (singleCell || condition.UseGroupedFirstDayDate1904Guard
+            && (singleCell || condition.UseGroupedDate1904BlankGuard
                 || condition is { First: InlineValidationOperand, Second: null })
             || singleCell && relativeDate1904 is not null;
         var operandCaller = callerRelativeTimeBound ? null : cell;

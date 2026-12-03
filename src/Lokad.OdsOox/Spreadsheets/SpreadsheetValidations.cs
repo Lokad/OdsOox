@@ -15,7 +15,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
 {
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
     public bool UseCallerDate1904BlankGuard { get; init; }
-    public bool UseGroupedFirstDayDate1904Guard { get; init; }
+    public bool UseGroupedDate1904BlankGuard { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -257,18 +257,20 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
         var absoluteLower = date1904 && IsAbsoluteDateCell(first, lower);
         var absoluteUpper = date1904 && IsAbsoluteDateCell(second, upper);
+        var absoluteAndLiteral = absoluteLower && FitsDateLiteral(second, upper, allowEmpty)
+            || absoluteUpper && FitsDateLiteral(first, lower, true);
         return new(type, op, lower, upper)
         {
             GroupedTemporalOrigin = groupedOrigin,
+            UseGroupedDate1904BlankGuard = absoluteAndLiteral,
             UseCallerDate1904BlankGuard = date1904
-                && (absoluteLower && (absoluteUpper || FitsDateLiteral(second, upper, allowEmpty))
-                    || (absoluteUpper || !allowEmpty && FitsDateLiteral(second, upper, false))
-                        && FitsDateLiteral(first, lower, true))
+                && (absoluteAndLiteral || absoluteLower && absoluteUpper
+                    || !allowEmpty && FitsDateLiteral(second, upper, false) && FitsDateLiteral(first, lower, true))
         };
 
         ValidationCondition? FirstDayInterval(ValidationOperand? lower, ValidationOperand? upper)
             => lower is not null && upper is not null
-                ? new(type, op, lower, upper) { UseCallerDate1904BlankGuard = true, UseGroupedFirstDayDate1904Guard = true }
+                ? new(type, op, lower, upper) { UseCallerDate1904BlankGuard = true, UseGroupedDate1904BlankGuard = true }
                 : null;
 
         // Calc saves an omitted interval bound as bare zero. Signed midnight is distinguishable.
