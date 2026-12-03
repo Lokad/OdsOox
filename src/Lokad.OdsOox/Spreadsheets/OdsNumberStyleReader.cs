@@ -265,6 +265,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             {
                                 if (replacement == "" && minimumDecimals == 0)
                                 { Unsupported("An empty decimal replacement leaves a decimal point in Excel on whole numbers. Optional decimal digits are retained."); }
+                                else if (chart && element == "number" && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+                                    && replacement is null && minimumDecimals == 0)
+                                { Unsupported("An optional-decimal chart format leaves a decimal point in Excel on whole numbers. Optional decimal digits are retained."); }
                                 else if (replacement is not (null or "" or " "))
                                 { Unsupported("This decimal replacement has no native picture. Ordinary decimal digits are retained."); }
                                 code += "." + new string('0', minimumDecimals) + new string(replacement == " " ? '?' : '#', decimals - minimumDecimals);

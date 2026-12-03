@@ -1015,6 +1015,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
         var categories = xAxis?.Categories;
         if (localData is not null) { localData.SeriesByRows = rowSeriesStyle is not null; }
+        string? localLineAxisDisplayLoss = null;
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
         if (localLineWallDiagnostic is not null)
         {
@@ -1049,6 +1050,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             if (localLine && series.Exists(item => item.Marker.Symbol is not null))
             { context.Unsupported("Chart-local line markers retain their authored paint. The marker paint can stay fixed when the series line color changes."); }
+            if (localLineAxisDisplayLoss is not null) { context.Unsupported(localLineAxisDisplayLoss); }
         }
         else if (localTable && !worksheetLinked)
         {
@@ -1170,12 +1172,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => item.Points is null))
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
-            && (localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style) : yAxis?.Style?.LinkNumberFormat != true)
+            && (localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
             && MatchesLocalData(localData, categories, series, grouping == ChartGrouping.PercentStacked);
 
-        bool HasSupportedLocalLineValueFormat(ChartStyle? style)
+        bool HasSupportedLocalLineValueFormat(ChartStyle? style, out string? displayLoss)
         {
+            displayLoss = null;
             if (style?.DataStyle is not { } name) { return true; }
             if (numberFormats?.FindDefinition(new(false, name)) is not
                 { Kind: NumberFormatKind.Number or NumberFormatKind.Percentage,
@@ -1184,18 +1187,26 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (style.LinkNumberFormat != false) { return false; }
             var picture = code.AsSpan();
             const string enUs = "[$-409]";
+            const string frFr = "[$-" + OdsNumberStyleReader.FrenchLocale + "]";
+            const string deDe = "[$-" + OdsNumberStyleReader.GermanLocale + "]";
+            var regionalPercentage = format.Kind == NumberFormatKind.Percentage
+                && (picture.StartsWith(frFr, StringComparison.Ordinal) || picture.StartsWith(deDe, StringComparison.Ordinal));
             if (picture.StartsWith(enUs, StringComparison.Ordinal)
-                || picture.StartsWith("[$-809]", StringComparison.Ordinal)) { picture = picture[enUs.Length..]; }
+                || picture.StartsWith("[$-809]", StringComparison.Ordinal) || regionalPercentage) { picture = picture[enUs.Length..]; }
             if (format.Kind == NumberFormatKind.Percentage)
             {
                 if (!picture.EndsWith("%", StringComparison.Ordinal)) { return false; }
                 picture = picture[..^1];
-                if (picture.SequenceEqual("0")) { return true; }
+                if (picture.SequenceEqual("0")) { return !regionalPercentage; }
             }
             if (picture.Length <= 2 || !picture.StartsWith("0.", StringComparison.Ordinal)) { return false; }
             var decimals = picture[2..];
             var optional = decimals.IndexOfAnyExcept('0');
-            return optional < 0 || optional > 0 && decimals[optional..].IndexOfAnyExcept('#') < 0;
+            if (optional >= 0 && (optional == 0 && regionalPercentage || decimals[optional..].IndexOfAnyExcept('#') >= 0))
+            { return false; }
+            if (regionalPercentage)
+            { displayLoss = "A locale-tagged chart-local percentage axis can show the editor's decimal separator. The editable axis format is retained."; }
+            return true;
         }
 
         static bool HasSupportedLocalLineMarker(MarkerStyle style, bool dashed)

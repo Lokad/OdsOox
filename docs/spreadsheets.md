@@ -1402,8 +1402,11 @@ name in the first column.
 
 - **Local lines** use straight opaque strokes and gaps for empty cells. Value axes
   support General and unlinked pictures such as `0.00`, `0%` and `0.0#%`. Use default, en-US or
-  en-GB formats with one required integer digit. A decimal point needs at least one required
-  fractional digit, with optional digits allowed after it.
+  en-GB formats with one required integer digit. Strict mode requires at least one required
+  fractional digit if the picture has a decimal point. With loss permission, default, en-US and en-GB
+  pictures can make every fractional digit optional. Some editors show the decimal separator
+  when the digits disappear. Plain French and German percentage pictures with a required
+  fractional digit stay editable with loss permission. The editor can use its own decimal separator.
   With loss permission, solid series can use named square, diamond, circle, cross, plus,
   up-arrow or horizontal-bar markers. These use equal dimensions in whole points or
   Calc's equivalent hundredth-millimeter sizes. Marker paint can stay fixed when the

@@ -447,6 +447,43 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("line-fixed-all-optional-decimal", "0.###", "leaves a decimal point in Excel")]
+    [InlineData("line-fixed-all-optional-percent", "0.##%", "leaves a decimal point in Excel")]
+    [InlineData("line-fixed-all-optional-no-replacement-percent", "0.##%", "optional-decimal chart format leaves a decimal point in Excel")]
+    [InlineData("line-fixed-en-gb-all-optional-percent", "[$-809]0.###%", "leaves a decimal point in Excel")]
+    [InlineData("line-fixed-fr-fr-percent", "[$-40C]0.00%", "editor's decimal separator")]
+    [InlineData("line-fixed-fr-fr-mixed-percent", "[$-40C]0.0#%", "editor's decimal separator")]
+    [InlineData("line-fixed-de-de-percent", "[$-407]0.00%", "editor's decimal separator")]
+    public async Task ChartLocalValueAxisStaysEditableWithADisplayDiagnostic(string mutation, string picture, string warning)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var message = Assert.Single(diagnostics.Diagnostics).Message;
+        Assert.Contains(warning, message, StringComparison.Ordinal);
+
+        diagnostics.Diagnostics.Clear();
+        source.Position = 0;
+        output.SetLength(0);
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(diagnostics.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var format = Assert.IsType<XElement>(Assert.Single(chart.Descendants(C + "valAx")).Element(C + "numFmt"));
+        Assert.Equal(picture, (string?)format.Attribute("formatCode"));
+        Assert.Equal("0", (string?)format.Attribute("sourceLinked"));
+        var line = Assert.Single(chart.Descendants(C + "lineChart"));
+        Assert.Empty(line.Descendants(C + "f"));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(line.Elements(C + "ser").First(), "numLit"));
+    }
+
+    [Theory]
     [InlineData("line-wall-solid", true)]
     [InlineData("line-wall-outline", false)]
     [InlineData("line-wall-opacity", false)]
@@ -533,7 +570,7 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("line-fixed-grouped-decimal")]
     [InlineData("line-fixed-fr-fr")]
     [InlineData("line-linked-percent")]
-    [InlineData("line-fixed-all-optional-percent")]
+    [InlineData("line-fixed-fr-fr-spaced-percent")]
     [InlineData("line-translucent")]
     public async Task UnqualifiedLocalLineIsDiagnosedAndOmitted(string mutation)
     {
@@ -980,7 +1017,10 @@ public sealed class SpreadsheetChartLocalDataTests
             "line-fixed-three-decimals" => 3,
             "line-fixed-en-us" or "line-fixed-en-us-percent" or "line-fixed-fr-fr" or "line-linked-alternate-format"
                 or "line-fixed-optional-decimal" or "line-fixed-optional-percent" or "line-fixed-all-optional-percent"
-                or "line-fixed-grouped-decimal" => 2,
+                or "line-fixed-all-optional-no-replacement-percent"
+                or "line-fixed-fr-fr-percent" or "line-fixed-fr-fr-mixed-percent" or "line-fixed-fr-fr-spaced-percent"
+                or "line-fixed-de-de-percent" or "line-fixed-grouped-decimal" => 2,
+            "line-fixed-all-optional-decimal" or "line-fixed-en-gb-all-optional-percent" => 3,
             "line-fixed-percent" => 0,
             _ => (int?)null
         };
@@ -989,26 +1029,32 @@ public sealed class SpreadsheetChartLocalDataTests
             digits.SetAttributeValue(number + "decimal-places", count);
             var minimum = mutation switch
             {
-                "line-fixed-optional-decimal" or "line-fixed-optional-percent" => 1,
-                "line-fixed-all-optional-percent" => 0,
+                "line-fixed-optional-decimal" or "line-fixed-optional-percent" or "line-fixed-fr-fr-mixed-percent" => 1,
+                "line-fixed-all-optional-percent" or "line-fixed-all-optional-no-replacement-percent" or "line-fixed-all-optional-decimal"
+                    or "line-fixed-en-gb-all-optional-percent" => 0,
                 _ => count
             };
             digits.SetAttributeValue(number + "min-decimal-places", minimum);
-            if (minimum < count) { digits.SetAttributeValue(number + "decimal-replacement", ""); }
+            if (minimum < count && mutation != "line-fixed-all-optional-no-replacement-percent")
+            { digits.SetAttributeValue(number + "decimal-replacement", ""); }
         }
         if (mutation == "line-fixed-grouped-decimal") { digits.SetAttributeValue(number + "grouping", "true"); }
         var format = new XElement(number + (percentage ? "percentage-style" : "number-style"),
             new XAttribute(Style + "name", "LocalLineValue"), digits);
-        if (percentage) { format.Add(new XElement(number + "text", "%")); }
-        if (mutation is "line-fixed-en-us" or "line-fixed-en-us-percent" or "line-fixed-en-gb-percent" or "line-fixed-fr-fr")
+        if (percentage) { format.Add(new XElement(number + "text", mutation == "line-fixed-fr-fr-spaced-percent" ? "\u00a0%" : "%")); }
+        (string? language, string? country) = mutation switch
         {
-            format.SetAttributeValue(number + "language", mutation == "line-fixed-fr-fr" ? "fr" : "en");
-            format.SetAttributeValue(number + "country", mutation switch
-            {
-                "line-fixed-fr-fr" => "FR",
-                "line-fixed-en-gb-percent" => "GB",
-                _ => "US"
-            });
+            "line-fixed-fr-fr" or "line-fixed-fr-fr-percent" or "line-fixed-fr-fr-mixed-percent" or "line-fixed-fr-fr-spaced-percent"
+                => ("fr", "FR"),
+            "line-fixed-de-de-percent" => ("de", "DE"),
+            "line-fixed-en-gb-percent" or "line-fixed-en-gb-all-optional-percent" => ("en", "GB"),
+            "line-fixed-en-us" or "line-fixed-en-us-percent" => ("en", "US"),
+            _ => (null, null)
+        };
+        if (language is not null)
+        {
+            format.SetAttributeValue(number + "language", language);
+            format.SetAttributeValue(number + "country", country);
         }
         valueStyle.AddBeforeSelf(format);
         if (mutation.StartsWith("line-wall-", StringComparison.Ordinal))
