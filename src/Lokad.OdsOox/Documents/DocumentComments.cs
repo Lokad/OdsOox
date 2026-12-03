@@ -140,7 +140,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     }
 
     // Writer serializes same-range replies outside their roots, with adjacent markers.
-    // Cell ranges and two-reply body ranges close in the order they open.
+    // Cell ranges close in opening order. Writer body resaves can reverse all three markers in a two-reply range.
     // At a shared point it writes the named root immediately before its unnamed replies.
     public struct CoextensiveReplyScan
     {
@@ -148,6 +148,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private bool cellThread;
         private bool threadResolved;
         private bool rangeStartsWithRoot;
+        private bool reversedRangeEnds;
         private int styledSpans;
         private ReplyStage stage;
         private Source? reply;
@@ -255,10 +256,17 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             stage = ReplyStage.FindSpanText;
                             return;
                         }
-                        if (stage == ReplyStage.FindFirstEnd && Closes(xml, comments,
-                            !rangeStartsWithRoot && (cellThread || earlierRangeReply is not null) ? earlierRangeReply ?? reply : parent))
-                        { stage = ReplyStage.FindSecondEnd; return; }
-                        break;
+                        if (stage != ReplyStage.FindFirstEnd) { break; }
+                        var firstEnd = !rangeStartsWithRoot && (cellThread || earlierRangeReply is not null)
+                            ? earlierRangeReply ?? reply : parent;
+                        if (!Closes(xml, comments, firstEnd))
+                        {
+                            if (cellThread || earlierRangeReply is null || !Closes(xml, comments, rangeStartsWithRoot ? reply : parent))
+                            { break; }
+                            reversedRangeEnds = true;
+                        }
+                        stage = ReplyStage.FindSecondEnd;
+                        return;
                     case ReplyStage.FindSecondEnd:
                         if (earlierRangeReply is not null)
                         {
@@ -275,8 +283,10 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         }
                         break;
                     case ReplyStage.FindLastEnd:
+                        var lastEnd = rangeStartsWithRoot ? reply : parent;
+                        if (reversedRangeEnds) { lastEnd = rangeStartsWithRoot ? parent : earlierRangeReply; }
                         if (earlierRangeReply is not null && reply is not null && parent is not null
-                            && Closes(xml, comments, rangeStartsWithRoot ? reply : parent))
+                            && Closes(xml, comments, lastEnd))
                         {
                             var parentTerminal = rangeStartsWithRoot ? firstTerminal : terminal;
                             var secondTerminal = rangeStartsWithRoot ? terminal : firstTerminal;
@@ -343,7 +353,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private void Reset()
         {
             stage = ReplyStage.FindAnnotation;
-            threadResolved = rangeStartsWithRoot = false;
+            threadResolved = rangeStartsWithRoot = reversedRangeEnds = false;
             styledSpans = 0;
             parent = reply = earlierRangeReply = null;
             terminal = firstTerminal = earlierRangeTerminal = null;

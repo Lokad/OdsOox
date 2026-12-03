@@ -446,19 +446,19 @@ public sealed class DocumentCommentTests
     [InlineData(false)]
     [InlineData(true)]
     public Task SameCellRangeRepliesPreserveBothRangesAndParent(bool resolved)
-        => CheckRangeReplies(resolved, styled: false, rootFirst: false, cell: true);
+        => CheckRangeReplies(resolved, styled: false, rootFirst: false, cell: true, reversed: false);
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public Task SameCellStyledRangeRepliesPreserveBothRangesAndFormatting(bool resolved)
-        => CheckRangeReplies(resolved, styled: true, rootFirst: false, cell: true);
+        => CheckRangeReplies(resolved, styled: true, rootFirst: false, cell: true, reversed: false);
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public Task RootFirstSameCellRangeRepliesPreserveBothRangesAndFormatting(bool resolved)
-        => CheckRangeReplies(resolved, styled: true, rootFirst: true, cell: true);
+        => CheckRangeReplies(resolved, styled: true, rootFirst: true, cell: true, reversed: false);
 
     [Theory]
     [InlineData(false, false)]
@@ -466,11 +466,19 @@ public sealed class DocumentCommentTests
     [InlineData(true, false)]
     [InlineData(true, true)]
     public Task OrdinaryBodyRangeRepliesPreserveBothRangesAndFormatting(bool rootFirst, bool resolved)
-        => CheckRangeReplies(resolved, styled: true, rootFirst, cell: false);
+        => CheckRangeReplies(resolved, styled: true, rootFirst, cell: false, reversed: false);
 
-    private static async Task CheckRangeReplies(bool resolved, bool styled, bool rootFirst, bool cell)
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task OrdinaryBodyRangeRepliesPreserveReversedEnds(bool rootFirst, bool resolved)
+        => CheckRangeReplies(resolved, styled: true, rootFirst, cell: false, reversed: true);
+
+    private static async Task CheckRangeReplies(bool resolved, bool styled, bool rootFirst, bool cell, bool reversed)
     {
-        using var source = TwoRangeReplies(resolved, "", styled, rootFirst, cell);
+        using var source = TwoRangeReplies(resolved, reversed ? "reverse-ends" : "", styled, rootFirst, cell);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -523,20 +531,24 @@ public sealed class DocumentCommentTests
     [InlineData("mismatched-end")]
     [InlineData("second-has-reply")]
     public Task SameCellRangeRepliesRejectUnprovedGeometry(string boundary)
-        => CheckSameCellRangeReplyFallback(boundary, rootFirst: false);
+        => CheckRangeReplyFallback(boundary, rootFirst: false, cell: true);
 
     [Fact]
     public Task RootFirstSameCellRangeRepliesRejectOutOfOrderEnds()
-        => CheckSameCellRangeReplyFallback("wrong-end-order", rootFirst: true);
+        => CheckRangeReplyFallback("wrong-end-order", rootFirst: true, cell: true);
 
-    private static async Task CheckSameCellRangeReplyFallback(string boundary, bool rootFirst)
+    [Fact]
+    public Task OrdinaryBodyRangeRepliesRejectPartiallyReversedEnds()
+        => CheckRangeReplyFallback("partial-reverse", rootFirst: true, cell: false);
+
+    private static async Task CheckRangeReplyFallback(string boundary, bool rootFirst, bool cell)
     {
-        using var source = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell: true);
+        using var source = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell: true);
+        using var fallback = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -552,6 +564,11 @@ public sealed class DocumentCommentTests
         var markers = rootFirst ? End("root") + End("second") + End("reply")
             : End("second") + (boundary == "mismatched-end" ? "x" : "") + End("reply") + End("root");
         if (boundary == "wrong-end-order") { markers = End("second") + End("root") + End("reply"); }
+        if (boundary == "reverse-ends")
+        {
+            markers = rootFirst ? End("reply") + End("second") + End("root") : End("root") + End("reply") + End("second");
+        }
+        if (boundary == "partial-reverse") { markers = End("reply") + End("root") + End("second"); }
         var extra = boundary == "second-has-reply" ? Reply("Nested").Replace("'root'", "'second'", StringComparison.Ordinal) : "";
         const string styles = """
             <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
