@@ -633,55 +633,53 @@ only the first expanded copy. Nested text boxes require loss permission.
 
 ### Equations
 
-Inline formula objects use editable Word math from inline MathML or a frame link to a
-manifest-declared formula directory. StarMath must match supported MathML, including
-explicit `func` spelling, brace direction and both operand scopes.
+Inline MathML and frames linking to manifest-declared formula directories use editable Word math.
+StarMath must match supported MathML, including explicit `func` spelling, brace direction
+and both operand scopes. With loss permission, unverified StarMath and unsupported MathML keep any
+supported preview and omit editable math.
 
-- **Tokens and grouping.** Identifiers, numbers, fixed operators, text, rows and square or
-  indexed roots. StarMath also supports escaped quotes in quoted text, decimal and scientific
-  numbers, infinity, Greek names, unary signs and Latin trigonometric, exponential and
-  logarithmic keywords. Juxtaposition keeps grouping, including a function and its differential.
-- **Fonts and variants.** MathML tokens and `mstyle` support normal, italic, bold and bold
-  italic. Sans-serif and monospace use native alphabets where available, or editable text
-  runs. StarMath `bold`, `nbold`, `italic` and `nitalic` scope weight and slant independently.
-  `font serif`, `font sans` and `font fixed` apply to identifiers, numbers, function names and
-  quoted text. Greek symbols and operators retain native styling. Formula settings supply
-  declared fonts. Liberation Serif, Liberation Sans and Liberation Mono map to Times New
-  Roman, Arial and Courier New. Other retained fonts depend on availability.
-- **Color and size.** Both formats color tokens and native marks, including fraction rules,
-  radicals and delimiters. StarMath RGBA keeps transparency. Separately colored delimiter
-  marks use literal operators with loss permission. MathML point and percentage sizes and
-  StarMath `size` use half-points. Fractions and scripts keep explicit operand sizes.
-  Relative StarMath sizes use declared base and script sizes or Writer defaults.
-- **Scripts and fences.** One script pair per side and ordinary centered scripts allow mixed
-  placement and missing slots. Right-side `rsub`/`rsup` and `sub`/`sup` accept either
-  source order. `mfenced` and expanded operator rows retain paired or one-sided fences and
-  uniform separators, including `mline`. Mixed separators use diagnosed literal tokens.
-  Fixed and growing edges keep independent sizes, including nested pairs.
-- **Fractions and hidden math.** Fractions keep bars, zero thickness or bevels. Custom
-  thickness or argument alignment needs loss permission. `over`, `frac` and `wideslash`
-  keep grouping. `binom` stacks two rows. `/` and `slash` use linear fractions.
-  Multiplication, division and fixed reverse slashes retain glyphs and grouping.
-  `widebslash` uses a fixed reverse slash and both operands with loss permission.
-  MathML `mphantom` and StarMath `phantom` reserve space for editable hidden expressions.
-- **Matrices and arrays.** MathML tables pad short matrix rows with empty cells. Consistent
-  table, row and cell alignment sets columns. Conflicts use the table default with a diagnostic.
-  StarMath stacks and centered `newline` lines use arrays. Uniform left or right alignment
-  uses a one-column matrix. Blank lines stay editable. Stack alignment overrides, spanning
-  cells and labeled rows need loss permission.
+- **Tokens and grouping.** Identifiers, numbers, fixed operators, text, rows and square or indexed
+  roots. StarMath also supports escaped quotes in quoted text, decimal and scientific numbers,
+  infinity, Greek names, unary signs and Latin trigonometric, exponential and logarithmic keywords.
+  Juxtaposition keeps groups, including functions with differentials.
+- **Fonts and variants.** MathML tokens and `mstyle` support normal, italic, bold and bold italic.
+  Sans-serif and monospace use native alphabets where available or editable text runs. StarMath
+  `bold`, `nbold`, `italic` and `nitalic` scope weight and slant independently. `font serif`,
+  `font sans` and `font fixed` apply to identifiers, numbers, function names and quoted text.
+  Greek symbols and operators retain native styling. Formula settings supply fonts.
+  Liberation Serif, Liberation Sans and Liberation Mono map to Times New Roman, Arial and
+  Courier New.
+  Other retained fonts depend on availability.
+- **Color and size.** Both formats color tokens, fraction rules, radicals and delimiter marks. StarMath RGBA keeps transparency. Separately colored delimiter marks use literal
+  operators with loss permission. MathML point and percentage sizes and StarMath `size` use
+  half-points. Fractions and scripts keep explicit operand sizes. Relative StarMath sizes use
+  declared base and script sizes or Writer defaults.
+- **Scripts and fences.** One script pair per side and ordinary centered scripts allow mixed placement and missing slots. Right-side `rsub`/`rsup` and
+  `sub`/`sup` accept either order.
+  `mfenced` and expanded operator rows keep paired or one-sided fences and uniform separators including `mline`. Mixed separators use diagnosed literal tokens.
+  Fixed and growing edges, including nested pairs, keep independent sizes.
+- **Fractions and hidden math.** Fractions keep bars, zero thickness or bevels. Custom thickness or argument alignment requires
+  loss permission. `over`, `frac` and `wideslash` keep grouping.
+  `binom` stacks two rows. `/` and `slash` use linear fractions. Multiplication, division and
+  fixed reverse slashes retain glyphs and grouping. `widebslash` keeps both operands and a
+  fixed reverse slash with loss permission. MathML `mphantom` and StarMath `phantom` reserve space for
+  editable hidden expressions.
+- **Matrices and arrays.** MathML pads short rows with empty cells. Consistent table, row and
+  cell alignment sets columns. Conflicts use the table default with a warning. StarMath
+  stacks and centered `newline` lines use arrays. Uniform left or right alignment uses a one-column
+  matrix. Blank lines stay editable. Stack alignment overrides, spanning cells and labeled rows need
+  loss permission.
 - **Accents and braces.** Fixed hats, dots and tildes, stretched vector arrows and spanning
   overlines and underlines stay editable. Stretched hats and fixed-width vectors need loss
-  permission. Word limits hat width and stretches vectors. Stretching overbraces and
-  underbraces use native grouping characters with editable upper or lower annotation limits.
-- **Large operators and limits.** Grouped sums, products and integrals keep operands and
-  bounds. Side bounds use n-ary operators, vertical bounds use limit elements above or below
-  inline operators, and mixed positions survive. `lim`, `liminf` and `limsup` keep lower
-  bounds and grouped operands. StarMath `from` and `to` bounds stay vertical.
+  permission. Word limits hat width and stretches vectors. Stretching overbraces and underbraces use native grouping
+  characters with editable upper or lower annotation limits.
+- **Large operators and limits.** Grouped sums, products and integrals keep operands and bounds.
+  Native n-ary operators carry side bounds. Limits above or below inline operators carry vertical
+  bounds. Mixed positions survive. `lim`, `liminf` and `limsup` keep lower bounds and
+  grouped operands. StarMath `from` and `to` stay vertical.
 
 Fixed dimensions, custom offsets, floating placement, other stretching and unmapped formula
-formatting require loss permission. Supported expressions use native inline layout.
-Unverified StarMath and unsupported MathML keep any supported preview and omit editable
-math with loss permission. Other object settings and display behavior are diagnosed.
+formatting require loss permission. Other object settings and display behavior are diagnosed.
 
 ### Pages and sections
 
