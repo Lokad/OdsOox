@@ -158,8 +158,10 @@ Sign pairs match by picture and locale unless specified.
 | Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999, with optional matching ` m` in both signs. |
 | Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99) or `#,##0 ???/???` (999) with optional matching ` ft`, fixed sixteenths, and zero-filled `#,##0 00/??` (99) or `#,##0 000/???` (999). |
 
-En-US ungrouped fixed sixteenths keep two blank whole slots and two optional
-numerator slots in standalone worksheet pictures and matching sign pairs.
+Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
+sign pairs. Fixed sixteenths use two optional numerator slots. With loss permission,
+`?? ??/??` and `?? ???/???` keep matching red negative sections and diagnose near-zero
+rounding differences.
 Differential formats require loss permission for blank-whole pairs. A Calc
 maximum numerator width equal to its explicit minimum is redundant in a fixed
 worksheet fraction.
@@ -629,12 +631,12 @@ Deleting a complete member of that union makes the whole count zero.
 A whole-cell scalar expression can negate `COUNT` over one direct reference
 or union, or combine it with one numeric literal in a single addition,
 subtraction, multiplication or division. Parentheses around the `COUNT`
-operand are allowed. A whole-cell scalar `IF` can compare the same count
-directly with a nonnegative integer literal up to 2^53 in either order.
-The branches accept scalar literals,
-direct cells and literal error expressions, and evaluate only when selected.
-Separate direct COUNT references also qualify in this predicate when both
-branches are text literals or `TRUE()`/`FALSE()`. With numeric or live-cell
+operand are allowed. A complete Boolean comparison can compare any of these
+direct COUNT forms with a nonnegative integer literal up to 2^53 in either order.
+A whole-cell scalar `IF` can use the comparison over one direct reference or union.
+Its branches accept scalar literals, direct cells and literal error expressions and
+evaluate only when selected. Separate references qualify for text-literal and
+`TRUE()`/`FALSE()` branches. With numeric or live-cell
 branches, Calc can show a selected number as logical after deleting a COUNT
 argument and reopening. COUNT skips
 blanks, text and cell errors. A translated formula beyond the
@@ -1415,9 +1417,10 @@ name in the first column.
   cross, plus, up-arrow or horizontal-bar markers. These use equal dimensions in whole points or
   Calc's equivalent hundredth-millimeter sizes. Marker paint can stay fixed when the
   series line color changes.
-  With loss permission, rectangular dashes keep one segment or two groups of one or two segments.
-  Lengths and gaps use positive whole percentages of stroke width. XLSX keeps independent
-  strokes. A named Calc preset can change several series together.
+  With loss permission, one segment or two groups of one or two segments stay editable with
+  whole-percentage lengths and gaps. Rectangular presets use flat caps by default. Explicit
+  square caps and round caps with gaps above 198% of the stroke width work with either preset
+  shape. Shared preset edits require changing each stroke in XLSX.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit
   `chart:treat-empty-cells="use-zero"`. Percentage stacks also need nonnegative data,
   an automatic value range, a 20% major interval and an independent `0%` axis format.
@@ -1559,7 +1562,8 @@ Legacy Excel notes retain authors, Unicode rich text, repeated attachments,
 physical boxes, visibility, alignment and shadows alongside cell values and
 pictures. Dates, initials, ranges, lists, links, unmapped geometry/effects
 and multiple notes per cell require loss permission. The first note survives
-within that profile. Explicit or inherited nonblack colors on active solid
+within that profile. Active black solid outlines keep explicit positive widths.
+Explicit or inherited nonblack colors on active solid
 outlines, including the default solid stroke, require loss permission. Excel
 uses its default outline color. Authored stroke opacity has a separate diagnostic.
 Note text can align to the top, center or bottom of its box. Vertical justification
@@ -1626,7 +1630,7 @@ Relative sheet displacement and multi-sheet areas require loss permission.
 | List source | Binding and copy behavior |
 | --- | --- |
 | Hidden absolute sources | Direct absolute vectors accept ODF `none` or Calc `no` with producer metadata. With blanks disallowed, Calc `no` covers unshadowed workbook names for direct absolute cells and vectors. Fully absolute rectangles with an explicit source sheet, unshadowed workbook names, and worksheet-local bindings including one-hop aliases use the lossy projection below. |
-| Inline `TRANSPOSE` with producer Calc `no` | One direct absolute row or column of at least two cells. Shown lists need a mapping for Calc's recipient-cell caption formatting. |
+| Inline `TRANSPOSE` with producer Calc `no` | One direct absolute row or column of at least two cells. With an explicit base and blanks disallowed, fixed absolute rectangles on an explicit worksheet use the lossy projection below. Showing the list later can expose different item order and captions. |
 | Rectangles | Automatic calculation and `TOCOL` flatten values in row order into one hidden-sheet column. Dropdowns display numbers in General. Copies of direct caller-sheet lists need destination coverage. Explicit sources stay fixed, and computed lists can keep the original sheet. |
 | Fixed rectangles with loss permission | Tracks insertions in fully absolute rectangles of up to 256 initial cells. Supports absolute workbook or sheet names, unshadowed one-hop workbook aliases and one-hop aliases to direct rectangles in their own sheet scope. Identical direct sources share a projection. Copied names follow range edits or alias rebinding. Other recognized fixed bindings are omitted with a diagnostic. |
 | Workbook-named vector with fixed sheet and column | Two relative row endpoints follow each validated row on the source or another binding sheet, including copies within it. Workbook name edits and renames stay live. |
