@@ -35,6 +35,46 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData("center", "0pt", true)]
+    [InlineData("right", "0pt", true)]
+    [InlineData("center", "6pt", false)]
+    public async Task PhysicalAlignmentAndNamedSideMarginsShareTheOwner(string alignment, string firstLine, bool inherits)
+    {
+        var named = Named.Replace("fo:text-align=\"center\"", $"""
+            fo:text-align="{alignment}" style:writing-mode="lr-tb"
+            fo:margin-left="24pt" fo:margin-right="12pt" fo:text-indent="{firstLine}"
+            """, StringComparison.Ordinal);
+        const string body = Body + """<text:h text:style-name="Child" text:outline-level="1">heading</text:h>""";
+        using var source = Package(body, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        Assert.Equal(alignment, Value(owner, "jc"));
+        Assert.Equal(Id(owner), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(owner), Value(Paragraph(doc, "owner"), "pStyle"));
+        Assert.Equal(Id(child), Value(Paragraph(doc, "child"), "pStyle"));
+        AssertIndent(owner);
+        foreach (var node in new[] {child, Paragraph(doc, "owner"), Paragraph(doc, "child")})
+        {
+            Assert.Equal(inherits ? null : alignment, Value(node, "jc"));
+            if (inherits) { Assert.Null(node.Element(W + "pPr")?.Element(W + "ind")); }
+            else { AssertIndent(node); }
+        }
+        Assert.Equal(alignment, Value(Paragraph(doc, "heading"), "jc"));
+        AssertIndent(Paragraph(doc, "heading"));
+
+        void AssertIndent(XElement node)
+        {
+            var indent = node.Element(W + "pPr")?.Element(W + "ind");
+            Assert.Equal("480", (string?)indent?.Attribute(W + "left"));
+            Assert.Equal("240", (string?)indent?.Attribute(W + "right"));
+            Assert.Equal(firstLine == "0pt" ? "0" : "120", (string?)indent?.Attribute(W + "firstLine"));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task PhysicalRightAlignmentKeepsTheNamedBranchUnlessADescendantOverridesIt(bool equalOverride)

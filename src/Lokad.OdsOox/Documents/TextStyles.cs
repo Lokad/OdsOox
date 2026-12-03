@@ -308,6 +308,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasNamedAlignmentOverride { get; set; }
     public bool HasPlainNamedAlignmentChild { get; set; }
     public bool UsesInheritedNamedAlignment { get; set; }
+    public bool UsesInheritedNamedAlignmentIndents { get; set; }
     public TextStyleDefinition? NamedPageBreakOwner { get; set; }
     public bool HasIncompatiblePageBreakChild { get; set; }
     public bool HasPlainPageBreakChild { get; set; }
@@ -663,16 +664,22 @@ internal sealed class TextStyles : IDisposable
         return true;
     }
 
-    public bool UseNamedAlignment(TextStyleDefinition? definition, WordStyleFormat format)
+    public bool UseNamedAlignment(TextStyleDefinition? definition, WordStyleFormat format, out bool inheritsIndents)
     {
+        inheritsIndents = false;
         if (definition is not { Key.Scope: TextStyleScope.Named,
-                NamedAlignmentOwner: { HasNamedAlignmentOverride: false, HasPlainNamedAlignmentChild: true } owner }
-            || !SupportsNamedAlignment(format)) { return false; }
+                NamedAlignmentOwner: { HasNamedAlignmentOverride: false, HasPlainNamedAlignmentChild: true } owner })
+        { return false; }
+        var indented = OwnsNamedAlignmentIndents(owner.Patch.Paragraph, format);
+        if (!indented && !SupportsNamedAlignment(format)) { return false; }
         if (!ReferenceEquals(definition, owner))
         {
-            if (definition.Parent != owner.Key.Name || definition.Patch != WordStyleFormat.Empty) { return false; }
+            if (definition.Parent != owner.Key.Name || definition.Patch != WordStyleFormat.Empty
+                || indented && definition.IndentOwnership != StyleIndentOwnership.NamedChild) { return false; }
             definition.UsesInheritedNamedAlignment = true;
+            definition.UsesInheritedNamedAlignmentIndents |= indented;
         }
+        inheritsIndents = indented;
         return true;
     }
 
@@ -972,9 +979,11 @@ internal sealed class TextStyles : IDisposable
                             && patch.Paragraph.Direction is ParagraphDirection.LeftToRight or ParagraphDirection.RightToLeft);
                     // A physical left reset can own its plain child across an unchanged named right chain.
                     var resetsRight = alignment == "left" && inheritedAlignment == "right" && hasPlainNamedRightAlignmentChain;
-                    if ((startsAlignment || resetsRight) && item.Key.Scope == TextStyleScope.Named && SupportsNamedAlignment(result))
+                    var ownsIndents = startsAlignment && OwnsNamedAlignmentIndents(patch.Paragraph, result);
+                    if ((startsAlignment || resetsRight) && item.Key.Scope == TextStyleScope.Named
+                        && (ownsIndents || SupportsNamedAlignment(result)))
                     { namedAlignmentOwner = item; }
-                    hasPlainNamedRightAlignmentChain = alignment == "right" && ReferenceEquals(namedAlignmentOwner, item);
+                    hasPlainNamedRightAlignmentChain = alignment == "right" && !ownsIndents && ReferenceEquals(namedAlignmentOwner, item);
                 }
                 else
                 {
@@ -1042,6 +1051,14 @@ internal sealed class TextStyles : IDisposable
         && (paragraph.HasLogicalAlignment
             ? paragraph.Direction is ParagraphDirection.LeftToRight or ParagraphDirection.RightToLeft
             : paragraph is { Alignment: "center" or "left" or "right", Direction: not ParagraphDirection.RightToLeft });
+
+    private static bool OwnsNamedAlignmentIndents(WordParagraphFormat local, WordStyleFormat format)
+        => local is { Alignment: "center" or "right", Direction: ParagraphDirection.LeftToRight,
+                Left: > 0, Right: > 0, FirstLine: 0 }
+            && SupportsNamedStyleGeometry(format)
+            && format.Paragraph is { Direction: ParagraphDirection.LeftToRight, Tabs: null }
+            && (format.Paragraph.Alignment, format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
+                == (local.Alignment, local.Left, local.Right, local.FirstLine);
 
     private static bool SupportsNamedPageBreak(WordStyleFormat format)
         => SupportsNamedLineGeometry(format with { Paragraph = format.Paragraph with { BreakBefore = null } });

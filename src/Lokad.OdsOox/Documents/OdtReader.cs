@@ -844,8 +844,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins))
             && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
+        var inheritsAlignmentIndents = false;
+        var usesNamedAlignment = ordinaryBody && !pages.HasUnmappedPageWritingMode
+            && nativeBase.Alignment == format.Paragraph.Alignment
+            && styles.UseNamedAlignment(definition, format, out inheritsAlignmentIndents);
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine, usesStyleIndents,
+            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine, usesStyleIndents || inheritsAlignmentIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"))
         {
@@ -853,8 +857,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedKeepNext = ordinaryBody && nativeBase.KeepNext == true && styles.UseNamedKeepNext(definition, format),
             UsesNamedKeepLines = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
-            UsesNamedAlignment = ordinaryBody && !pages.HasUnmappedPageWritingMode
-                && nativeBase.Alignment == format.Paragraph.Alignment && styles.UseNamedAlignment(definition, format),
+            UsesNamedAlignment = usesNamedAlignment,
             UsesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format),
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,

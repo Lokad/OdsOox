@@ -158,6 +158,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     if (parent is not null)
                     {
                         var local = definition.Patch.Paragraph;
+                        var useStyleIndents = definition.UseStyleIndents || definition.UsesInheritedNamedAlignmentIndents;
                         paragraph = paragraph with
                         {
                             Before = definition.UsesDirectMargins ? null : local.Before,
@@ -170,9 +171,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             Direction = definition.UsesInheritedNamedAlignment && paragraph.HasLogicalAlignment
                                 ? null : paragraph.Direction,
                             LineSpacing = definition.InheritsNamedLine ? null : paragraph.LineSpacing,
-                            Left = definition.UseStyleIndents ? local.Left : paragraph.Left,
-                            Right = definition.UseStyleIndents ? local.Right : paragraph.Right,
-                            FirstLine = definition.UseStyleIndents ? local.FirstLine : paragraph.FirstLine
+                            Left = useStyleIndents ? local.Left : paragraph.Left,
+                            Right = useStyleIndents ? local.Right : paragraph.Right,
+                            FirstLine = useStyleIndents ? local.FirstLine : paragraph.FirstLine
                         };
                     }
                     var indent = TextStyles.AutomaticIndentOverride(styles.AutomaticIndentCharacters(format),
