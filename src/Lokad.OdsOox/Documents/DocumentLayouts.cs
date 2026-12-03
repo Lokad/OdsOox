@@ -35,15 +35,14 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var hasBlock = false;
         var bodyContent = false;
         var plainParagraphPageFlow = !hasPageSequence;
-        var nestedSectionCount = 0;
+        var nestedChainCount = 0;
         var nestedInCurrentRoot = false;
-        var parallelNestedSections = false;
+        var hasThreeLevelChain = false;
         var nestedOwnersConsistent = true;
-        TextStyleDefinition? firstNestedOwner = null;
-        TextStyleDefinition? secondNestedOwner = null;
-        var firstNestedBreak = false;
-        var firstNestedDormantEntry = false;
-        var secondNestedBreak = false;
+        var laterNestedChainsActive = true;
+        var firstOwnerHasLaterNestedBreak = false;
+        var nestedChain = default((TextStyleDefinition? Owner, bool Active, bool Dormant));
+        var firstNestedChain = nestedChain;
         var transparentSections = true;
         var enabled = pages.HasPageSettings;
         string? pending = null;
@@ -84,14 +83,12 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                     // A first-block break can stay dormant while a later use of its own owner establishes the graph.
                     if (parent.Depth != 2 && parent.Before == previous)
                     { plainParagraphPageFlow &= format.Paragraph.BreakBefore == "page"; }
-                    if (plainParagraphPageFlow && parent.Depth == 4)
+                    if (plainParagraphPageFlow && parent.Depth == 4 && nestedInCurrentRoot)
                     {
-                        var sectionOwner = nestedSectionCount == 1
-                            ? firstNestedOwner ??= breakOwner
-                            : secondNestedOwner ??= breakOwner;
-                        nestedOwnersConsistent &= ReferenceEquals(sectionOwner, breakOwner);
+                        nestedChain.Owner ??= breakOwner;
+                        nestedOwnersConsistent &= ReferenceEquals(nestedChain.Owner, breakOwner);
                         // The document's first block has no planned break until content precedes it.
-                        firstNestedDormantEntry |= nestedSectionCount == 1 && !hasBlock && format.Paragraph.BreakBefore == "page";
+                        nestedChain.Dormant |= nestedChainCount == 1 && !hasBlock && format.Paragraph.BreakBefore == "page";
                     }
                 }
                 Block(format, false, parent.Columns, parent.Protection, definition);
@@ -111,16 +108,17 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 if (parent.Depth == 2) { nestedInCurrentRoot = false; }
                 else if (plainParagraphPageFlow)
                 {
-                    // A second nested section extends the same chain or starts one under a different root.
-                    var extendsChain = parent.Depth == 4 && nestedInCurrentRoot;
-                    plainParagraphPageFlow = nestedSectionCount < 2
-                        && (extendsChain || parent.Depth == 3 && !nestedInCurrentRoot);
-                    if (plainParagraphPageFlow)
+                    if (parent.Depth == 3 && !nestedInCurrentRoot && !hasThreeLevelChain)
                     {
-                        nestedSectionCount++;
-                        parallelNestedSections = nestedSectionCount == 2 && !extendsChain;
+                        FinishNestedChain();
+                        // The final check only distinguishes zero, one, two, and multiple chains.
+                        if (nestedChainCount < 3) { nestedChainCount++; }
+                        nestedChain = default;
                         nestedInCurrentRoot = true;
                     }
+                    else if (parent.Depth == 4 && nestedInCurrentRoot && nestedChainCount == 1 && !hasThreeLevelChain)
+                    { hasThreeLevelChain = true; }
+                    else { plainParagraphPageFlow = false; }
                 }
                 var protect = ReadProtection(r, context);
                 var columns = pages.Section(r.GetAttribute("style-name", OdfPackage.Text));
@@ -138,13 +136,32 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         if (hasBlock && !current.Columns.Same(page.Columns))
         { End(); current = new(page, page.Columns, "continuous", null) { ProtectionRegion = current.ProtectionRegion }; enabled = true; }
         Final = enabled ? current : null;
-        PlainParagraphPageFlow = plainParagraphPageFlow && (nestedSectionCount == 0 || transparentSections)
-            && (!parallelNestedSections || nestedOwnersConsistent && firstNestedOwner is not null && secondNestedOwner is not null
-                && (!ReferenceEquals(firstNestedOwner, secondNestedOwner)
-                    || secondNestedBreak && (firstNestedBreak || firstNestedDormantEntry)))
-            && SingleSection && !MultipleColumns && !HasProtectedSections
+        FinishNestedChain();
+        var qualifiedNestedChains = nestedChainCount switch
+        {
+            <= 1 => true,
+            2 => nestedOwnersConsistent && (!ReferenceEquals(firstNestedChain.Owner, nestedChain.Owner)
+                || nestedChain.Active && (firstNestedChain.Active || firstNestedChain.Dormant)),
+            _ => nestedOwnersConsistent && laterNestedChainsActive
+                && (firstNestedChain.Active || firstNestedChain.Dormant && firstOwnerHasLaterNestedBreak)
+        };
+        PlainParagraphPageFlow = plainParagraphPageFlow && (nestedChainCount == 0 || transparentSections)
+            && qualifiedNestedChains && SingleSection && !MultipleColumns && !HasProtectedSections
             && Final is { NumberStart: null, Page.LinePitch: null };
         if (!hasBlock) { pages.SelectPage(page, activeMaster); }
+
+        void FinishNestedChain()
+        {
+            if (nestedChainCount == 0) { return; }
+            nestedOwnersConsistent &= nestedChain.Owner is not null;
+            if (nestedChainCount == 1) { firstNestedChain = nestedChain; }
+            else
+            {
+                laterNestedChainsActive &= nestedChain.Active;
+                firstOwnerHasLaterNestedBreak |= nestedChain.Active
+                    && ReferenceEquals(firstNestedChain.Owner, nestedChain.Owner);
+            }
+        }
 
         void Push(Kind kind, DocumentColumns? columns, XmlSourcePosition? protection, bool requiresRange)
         {
@@ -242,12 +259,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 if (plainParagraphPageFlow && before == "nextPage" && definition?.NamedPageBreakOwner is { } owner)
                 {
                     owner.HasPlannedNamedPageBreak = true;
-                    // Record actual breaks separately from a dormant first entry.
-                    if (frames[^1].Depth == 4)
-                    {
-                        firstNestedBreak |= nestedSectionCount == 1;
-                        secondNestedBreak |= nestedSectionCount == 2;
-                    }
+                    if (frames[^1].Depth == 4 && nestedInCurrentRoot) { nestedChain.Active = true; }
                 }
             }
             if (!hasBlock) { current = new(nextPage, columns, "nextPage", number) { FirstPage = firstPage, ProtectionRegion = protection }; }

@@ -403,6 +403,81 @@ public sealed class NamedParagraphPageBreakTests
         Assert.Single(document.Descendants(W + "sectPr"));
     }
 
+    [Theory]
+    [InlineData("ABC", "active", true)]
+    [InlineData("ABA", "active", true)]
+    [InlineData("ABCA", "active", true)]
+    [InlineData("ABA", "dormant", true)]
+    [InlineData("ABC", "outside", false)]
+    [InlineData("ABC", "competing", false)]
+    [InlineData("ABC", "last-reset-only", false)]
+    public async Task MultipleNestedChaptersUseOnlyTheirOwnPlannedPageBreaks(string ownerOrder, string profile, bool transfers)
+    {
+        const string extraStyles = """
+            <style:style style:name="Flow" style:family="paragraph"/>
+            <style:style style:name="BOwner" style:family="paragraph">
+              <style:paragraph-properties fo:break-before="page"/>
+            </style:style>
+            <style:style style:name="BChild" style:family="paragraph" style:parent-style-name="BOwner"/>
+            <style:style style:name="BReset" style:family="paragraph" style:parent-style-name="BOwner">
+              <style:paragraph-properties fo:break-before="auto" fo:break-after="auto"/>
+            </style:style>
+            <style:style style:name="COwner" style:family="paragraph">
+              <style:paragraph-properties fo:break-before="page"/>
+            </style:style>
+            <style:style style:name="CChild" style:family="paragraph" style:parent-style-name="COwner"/>
+            <style:style style:name="CReset" style:family="paragraph" style:parent-style-name="COwner">
+              <style:paragraph-properties fo:break-before="auto" fo:break-after="auto"/>
+            </style:style>
+            """;
+        var firstDormant = profile is "dormant" or "outside";
+        var body = string.Concat(ownerOrder.Select((owner, index) =>
+        {
+            var prefix = owner == 'A' ? "" : owner.ToString();
+            var lastResetOnly = index == ownerOrder.Length - 1 && profile == "last-reset-only";
+            var entryStyle = lastResetOnly ? "Flow" : prefix + "Child";
+            var laterStyle = index == 0 && firstDormant || lastResetOnly ? "Flow"
+                : index == 1 && profile == "competing" ? "COwner" : prefix + "Owner";
+            return $"""
+                <text:section text:name="Outer{index}">
+                  <text:section text:name="Inner{index}">
+                    <text:p text:style-name="{entryStyle}">entry {index}</text:p>
+                    <text:p text:style-name="{laterStyle}">later {index}</text:p>
+                    <text:p text:style-name="{prefix}Reset">reset {index}</text:p>
+                  </text:section>
+                </text:section>
+                <text:p>between {index}</text:p>
+                """;
+        }));
+        if (profile == "outside") { body += """<text:p text:style-name="Owner">outside use</text:p>"""; }
+        using var source = Package(body, "", Styles.Replace("</office:styles>", extraStyles + "</office:styles>", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        for (var index = 0; index < ownerOrder.Length; index++)
+        {
+            var prefix = ownerOrder[index] == 'A' ? "" : ownerOrder[index].ToString();
+            var owner = Style(styles, prefix + "Owner");
+            var child = Style(styles, prefix + "Child");
+            var reset = Style(styles, prefix + "Reset");
+            Assert.Equal(transfers ? "1" : null, Value(owner, "pageBreakBefore"));
+            Assert.Null(Value(child, "pageBreakBefore"));
+            Assert.Equal(transfers ? "0" : null, Value(reset, "pageBreakBefore"));
+            Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+            var entry = Paragraph(document, $"entry {index}");
+            var lastResetOnly = index == ownerOrder.Length - 1 && profile == "last-reset-only";
+            var entryStyle = lastResetOnly ? Style(styles, "Flow") : child;
+            Assert.Equal((string?)entryStyle.Attribute(W + "styleId"), Value(entry, "pStyle"));
+            Assert.Equal(!transfers && index > 0 && !lastResetOnly ? "1" : null, Value(entry, "pageBreakBefore"));
+            Assert.Equal(!transfers && (index > 0 || !firstDormant) && !lastResetOnly ? "1" : null,
+                Value(Paragraph(document, $"later {index}"), "pageBreakBefore"));
+            Assert.Null(Value(Paragraph(document, $"reset {index}"), "pageBreakBefore"));
+        }
+        if (profile == "outside") { Assert.Equal("1", Value(Paragraph(document, "outside use"), "pageBreakBefore")); }
+        Assert.Equal(ownerOrder.Length * 2, document.Descendants(W + "bookmarkStart").Count());
+        Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
     private static string ParallelSections(string firstEntry, string firstLater, string otherChild, string otherOwner, string otherReset) => $"""
             <text:section text:name="FirstOuter">
               <text:section text:name="FirstInner">
