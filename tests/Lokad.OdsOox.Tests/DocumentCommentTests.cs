@@ -554,9 +554,16 @@ public sealed class DocumentCommentTests
         => CheckRangeReplyFallback("partial-reverse", rootFirst: true, cell: true);
 
     [Fact]
-    public async Task OrdinaryBodyRangeRepliesPreserveOneInteriorTab()
+    public Task OrdinaryBodyRangeRepliesPreserveOneInteriorTab()
+        => CheckRangeRepliesWithInteriorTab(cell: false);
+
+    [Fact]
+    public Task SameCellRangeRepliesPreserveOneInteriorTab()
+        => CheckRangeRepliesWithInteriorTab(cell: true);
+
+    private static async Task CheckRangeRepliesWithInteriorTab(bool cell)
     {
-        using var source = TwoRangeReplies(false, "interior-tab", styled: false, rootFirst: false, cell: false);
+        using var source = TwoRangeReplies(false, "interior-tab", styled: false, rootFirst: false, cell);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -581,6 +588,10 @@ public sealed class DocumentCommentTests
     [InlineData("repeated-tab")]
     public Task OrdinaryBodyRangeRepliesRejectOtherTabPositions(string boundary)
         => CheckRangeReplyFallback(boundary, rootFirst: false, cell: false);
+
+    [Fact]
+    public Task SameCellRangeRepliesRejectTwoInteriorTabs()
+        => CheckRangeReplyFallback("repeated-tab", rootFirst: false, cell: true);
 
     private static async Task CheckRangeReplyFallback(string boundary, bool rootFirst, bool cell)
     {
