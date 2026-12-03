@@ -117,6 +117,24 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COUNTIF([.A1:.A3];">="&N([.C1]))""", """COUNTIF(A1:A3,">="&N(C1))""")]
+    [InlineData("""SUMIF([.A1:.A3];">="&N([.C1]);[.B1:.B3])""", """SUMIF(A1:A3,">="&N(C1),B1:B3)""")]
+    public async Task LiveNumericThresholdKeepsRangeAndThresholdBindings(string source, string native)
+    {
+        using var input = Input(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains(native, formula.Value);
+        Assert.Contains("VALUE(", formula.Value);
+        Assert.Contains("STANDARDIZE(", formula.Value);
+        Assert.Contains("POWER(2,-48)", formula.Value);
+        Assert.Contains("ISLOGICAL(A1:A3)", formula.Value);
+    }
+
+    [Theory]
     [InlineData("COUNTIF()")]
     [InlineData("COUNTIF([.A1])")]
     [InlineData("COUNTIF([.A1];1;[.B1])")]
@@ -184,6 +202,13 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COM.MICROSOFT.MINIFS([.C1:.C3];[.A1:.C1];1)")]
     [InlineData("COM.MICROSOFT.MAXIFS([.C1:.C3];[.A1:.A3];[.B1])")]
     [InlineData("MAXIFS([.C1:.C3];[.A1:.A3];1)")]
+    [InlineData("""COUNTIF([.A1:.A3];">="&[.C1])""")]
+    [InlineData("""COUNTIF([.A1:.A3];">="&([.C1]+0))""")]
+    [InlineData("""COUNTIF([.A1:.A3];">"&N([.C1]))""")]
+    [InlineData("""SUMIF([.A1:.A3];">="&N([.C1]);[.B1:.B2])""")]
+    [InlineData("""SUMIF([.A1:.A3];">="&N([.C1]))""")]
+    [InlineData("""COUNTIF([.A1:.C1];">="&N([.D1]))""")]
+    [InlineData("""1+COUNTIF([.A1:.A3];">="&N([.C1]))""")]
     public async Task UnqualifiedCriteriaFailStrictAndRetainTheOriginalCacheWithLossPermission(string source)
     {
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);

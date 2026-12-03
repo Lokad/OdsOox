@@ -13,7 +13,7 @@ internal sealed partial class OpenFormula
     private static bool IsMultipleCriteria(string name)
         => name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs;
 
-    private string? CompileCriteria(MappedCall call)
+    private string? CompileCriteria(MappedCall call, bool wholeCell)
     {
         if (IsMultipleCriteria(call.Name)) { return CompileMultipleCriteria(call); }
         if (call.Arguments.Count is < 2 or > 3 || call.Name == "COUNTIF" && call.Arguments.Count != 2) { Invalid(); }
@@ -28,9 +28,56 @@ internal sealed partial class OpenFormula
             if (destination is null) { return null; }
             (reference, sum) = AlignCriteriaAreas(bounds, destination.Value.Area);
         }
+        if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
         return CompileCriteriaResult(call.Name, predicate, sum, predicateDepth);
+    }
+
+    private string? TryCompileLiveOrderedCriteria(MappedCall call, string range, string values)
+    {
+        if (namedDefinition || validationScalar || validationRange || InArrayCalculation()
+            || call.Name is not ("COUNTIF" or "SUMIF") || !VectorLength(call.Arguments[0], out var height)
+            || call.Name == "SUMIF" && (call.Arguments.Count != 3 || !VectorLength(call.Arguments[2], out var valueHeight) || valueHeight != height))
+        { return null; }
+
+        var (start, end) = Unwrap(call.Arguments[1]);
+        if (end != start + 3 || tokens[start].Text != "\">=\"" || tokens[start + 1].Text != "&"
+            || call.LiveNumericCriterionArgument != start + 2)
+        { return null; }
+
+        var input = tokens[start + 2].Text;
+        var criterion = $"\">=\"&{input}";
+        var native = call.Name == "COUNTIF" ? NativeCall(call.Name, [range, criterion])
+            : NativeCall(call.Name, [range, criterion, values]);
+        var scope = new LetScope(CalendarPrefix(call, "_xlpm.criteria.", nested: true), nested: true);
+        var raw = scope.Bind("raw", input);
+        var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
+
+        // Calc parses the rendered criterion. Integers below 2^53 already round-trip exactly.
+        var threshold = scope.Bind("threshold", $"IF({integral},{raw},VALUE({rendered}))");
+        var valid = scope.Bind("valid", NumericCriteriaKey(range));
+        var key = scope.Bind("key", $"IF({valid},IFERROR({range}*1,0),0)");
+        // The shared comparison bindings are pointwise on these numeric operands.
+        var (available, difference) = BindComparisonDifference(scope, key, threshold);
+        var compare = $"IF({available},{difference}>=0,SIGN({key})>=SIGN({threshold}))";
+        var result = CompileCriteriaResult(call.Name, $"IF({valid},--({compare}),0)", values, nesting: 1);
+        var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{scope.Finish(call, result)}))";
+        CheckNesting(expression, call.Name);
+        return expression;
+
+        bool VectorLength((int Start, int End) argument, out int length)
+        {
+            var (first, last) = Unwrap(argument);
+            length = 0;
+            if (last != first + 1 || tokens[first] is not
+                { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area }
+                || area.First.Shape != 0)
+            { return false; }
+            var (left, top, right, bottom) = CriteriaBounds(area);
+            length = bottom - top + 1;
+            return left == right;
+        }
     }
 
     private string? CompileMultipleCriteria(MappedCall call)

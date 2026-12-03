@@ -37,6 +37,9 @@ internal sealed partial class OpenFormula
         => BindCalcNumberText(scope, "", raw, pointwise);
 
     private static string BindCalcNumberText(LetScope scope, string stem, string raw, bool pointwise)
+        => BindCalcNumberText(scope, stem, raw, pointwise, out _);
+
+    private static string BindCalcNumberText(LetScope scope, string stem, string raw, bool pointwise, out string exactInteger)
     {
         const string integerLimit = "POWER(2,53)";
         const string chunk = "1E8";
@@ -55,7 +58,7 @@ internal sealed partial class OpenFormula
         var scientific = scope.Bind(stem + "sci", $"SUBSTITUTE(TEXT({number},\"0.##############E+000\"),{separator}&\"E\",\"E\")");
 
         // Excel's ordinary text conversion can round a 16-digit integer. Both chunks fit its precision.
-        var exactInteger = pointwise
+        exactInteger = pointwise
             ? $"({Difference(magnitude, integerLimit)}<0)*({Difference(magnitude, floor)}=0)"
             : $"AND({Difference(magnitude, integerLimit)}<0,{Difference(magnitude, floor)}=0)";
         var integerText = $"IF({leading}>0,{sign}&TEXT({leading},\"0\")&TEXT({tail},\"00000000\"),TEXT({number},\"0\"))";

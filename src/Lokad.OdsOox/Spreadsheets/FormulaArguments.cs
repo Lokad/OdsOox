@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula
         public int Opening { get; } = opening;
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
+        public int LiveNumericCriterionArgument { get; set; } = -1;
         public int? StackEagerFrom { get; set; }
         public bool LaterLogicalErrorInspector { get; init; }
         public bool FinanceIndex { get; init; }
@@ -1105,7 +1106,9 @@ internal sealed partial class OpenFormula
         => $"IFERROR({NumericComparisonPredicate(range, value, comparison)},0)";
 
     private static string NumericComparisonPredicate(string range, string value, string comparison)
-        => $"((ISNUMBER({range})+ISLOGICAL({range}))>0)*({range}*1{comparison}({value}))";
+        => $"({NumericCriteriaKey(range)})*({range}*1{comparison}({value}))";
+
+    private static string NumericCriteriaKey(string range) => $"(ISNUMBER({range})+ISLOGICAL({range}))>0";
 
     private static string TextPredicate(string range, string value)
     {

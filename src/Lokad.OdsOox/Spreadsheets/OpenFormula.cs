@@ -254,7 +254,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     mappedFunctions--;
                     var expression = call.Name switch
                     {
-                        _ when IsCriteriaFunction(call.Name) => CompileCriteria(call),
+                        _ when IsCriteriaFunction(call.Name) => CompileCriteria(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
                         _ when IsDatabaseFunction(call.Name) => CompileDatabaseFunction(call),
                         _ when IsBitwiseOperation(call.Name) => CompileBitwiseOperation(call),
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
@@ -399,6 +399,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (call.Name == "IF" && InAggregateQuantileArgument()
                         && IsAggregateQuantileBlankChoice(call) && ReferenceEquals(rendered, expression))
                     { aggregateQuantileBlankChoice = rendered; }
+                    if (call.Name == "N" && call.Arguments is [var numeric] && IsLiveAuthoredCell(numeric)
+                        && frames.Count != 0 && frames[^1].Mapped is { Name: "COUNTIF" or "SUMIF", Arguments.Count: 1 } criteria)
+                    { criteria.LiveNumericCriterionArgument = call.Opening; }
                     ReplaceMapped(call, rendered);
                     if (liveUnionChoice is not null)
                     { tokens[^1] = tokens[^1] with { ConditionalSumChoice = liveUnionChoice with { End = tokens.Count } }; }
