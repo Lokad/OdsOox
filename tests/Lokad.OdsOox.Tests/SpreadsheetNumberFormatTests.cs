@@ -396,6 +396,62 @@ public sealed class SpreadsheetNumberFormatTests
             .Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal)
             .Replace("value()&gt;=0", condition, StringComparison.Ordinal);
 
+    [Fact]
+    public async Task ItalianImproperSignSectionsKeepEditableValuesWithOneRoundingDiagnostic()
+    {
+        const string message = "Excel can display 0/1 for small nonzero values in this improper fraction picture.";
+        const string picture = """[$-410]??/??;[RED]\(??/??\)""";
+        using var source = ItalianImproperFraction(ImproperFractionSignField, "#ff0000");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "-0.0078125", "0", "0.0078125" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+        Assert.All(cells, cell => Assert.Equal(picture, Code(zip, cell)));
+    }
+
+    [Theory]
+    [InlineData(ImproperFractionSignField, "#0000ff", false)]
+    [InlineData(ThreeDigitImproperFractionSignField, "#ff0000", false)]
+    [InlineData(ImproperFractionSignField, "#ff0000", true)]
+    public async Task OtherItalianImproperSignSectionsKeepTheSinglePicture(string nonnegative, string rgb, bool grouping)
+    {
+        using var source = ItalianImproperFraction(nonnegative, rgb, grouping);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c");
+        Assert.All(cells, cell => Assert.Equal("[$-410]\"(\"??/??\")\"", Code(zip, cell)));
+    }
+
+    private static MemoryStream ItalianImproperFraction(string nonnegative, string rgb, bool grouping = false)
+    {
+        var named = AsymmetricFractionStyles(ImproperFractionSignField, nonnegative, rgb, "it", "IT")
+            .Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal);
+        if (grouping) { named = named.Replace("<number:fraction ", "<number:fraction number:grouping=\"true\" ", StringComparison.Ordinal); }
+        return SpreadsheetStyleTests.Package(named, "", Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.0078125"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.0078125" table:formula="of:=-[.A1]"/>
+            """));
+    }
+
     private const string BlankWholeFixedFractionField = """
         <number:fraction number:min-integer-digits="2" number:min-numerator-digits="2" number:denominator-value="16"
             xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"

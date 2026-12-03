@@ -89,6 +89,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
                 || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
+            var italianImproper = sign is { LocaleId: OdsNumberStyleReader.ItalianLocale, Mask: "??/??" };
+            if (italianImproper && (differentMasks || sign.Color != NumberSectionColor.Red
+                || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
             if (sign.ThresholdAtOne && (differentMasks
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }
                 || definitions.ContainsKey(new(StyleScope.StylesAutomatic, target)))) { continue; }
@@ -107,9 +110,14 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 : sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}"
                 : $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{body}\\)";
             if (composite.Length > 255) { continue; }
+            if (italianImproper)
+            {
+                Report(sign, "Excel can display 0/1 for small nonzero values in this improper fraction picture.");
+            }
             Admit(composite.Length);
             sign.Composite = composite;
-            sign.WorksheetOnlyComposite |= sign.ThresholdAtOne || differentMasks || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
+            sign.WorksheetOnlyComposite |= italianImproper || sign.ThresholdAtOne || differentMasks
+                || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
             sign.VolatilePartner = RetainVolatilePartner(nonnegative);
         }
         foreach (var definition in definitions.Values)
