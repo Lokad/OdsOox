@@ -1620,9 +1620,9 @@ after copies and row insertions. All six comparisons accept one explicit, sheet-
 absolute cell. `between` and `notBetween` accept two such cells or one such cell and one
 decimal literal at least 1, under either blank policy. Both intervals also accept two
 such literals when blanks are denied.
-A Calc 1904 DATE `>=` rule can use an explicit same-sheet relative or mixed cell at its
-declared singleton base. Its coordinate axes follow independent worksheet edits. Other
-singleton bindings with that explicitly relative bound require loss permission.
+All six Calc 1904 DATE comparisons can use an explicit same-sheet relative or mixed cell
+at their declared singleton base. The relative axes follow independent worksheet edits.
+A singleton `>=` rule with an explicit relative bound outside this profile requires loss permission.
 
 Single-cell date or time comparisons with a fully absolute local bound use the
 native flag for allowed blanks. The following relative rules follow copies within
