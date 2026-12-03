@@ -833,10 +833,12 @@ fields and PNG/JPEG/SVG pictures. Editing native styles leaves resolved comment 
 
 Writer's resolved state stays editable for uniquely anchored comments in top-level body
 paragraphs when the comment body contains plain paragraphs. Absent or false resolution stays open.
-A single unresolved Writer reply remains linked to its root when both comments cover the
-same plain text range in one top-level body paragraph. Their markers must be adjacent on
-each side of the range, and both bodies must use plain paragraphs. Point, nested and other
-replies require loss permission, as do resolved comments outside the profile above.
+A single unresolved Writer reply remains linked to its root when both comments share one
+text point or cover the same plain text range in a top-level body paragraph. Both comment
+bodies must use plain paragraphs. A named point root must be followed immediately by the
+unnamed point reply. A ranged reply must start immediately before and end immediately after
+the root markers. Other replies and resolved comments outside these profiles require loss
+permission.
 
 Authors and initials allow 255 and nine UTF-16 units. Missing authors become empty strings.
 Initials and typed dates keep their presence or absence. Dates require four-digit positive

@@ -174,6 +174,90 @@ public sealed class DocumentCommentTests
         Assert.Contains(lossySink.Diagnostics, item => item.Message.Contains("parent-name", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task ASharedPointReplyKeepsBothReferencesAndTheExactRootIdentity()
+    {
+        using var source = Source(PointReply("ordinary"));
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(3, annotations.Annotations.Count);
+            var root = annotations.Annotations.Single(comment => comment.Author == "Root");
+            var reply = annotations.Annotations.Single(comment => comment.Author == "Reply");
+            Assert.Equal(["Root first.", "Root last."], root.Paragraphs);
+            Assert.Equal(["Reply body."], reply.Paragraphs);
+            Assert.Equal(new DocumentPosition(0, 6), root.Start);
+            Assert.Equal(root.Start, reply.Start);
+            Assert.Null(root.End);
+            Assert.Null(reply.End);
+
+            using var zip = ZipFile.OpenRead(path);
+            XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+            XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Null(comments[0].Elements(W + "p").First().Attribute(w14 + "paraId"));
+            var rootId = comments[0].Elements(W + "p").Last().Attribute(w14 + "paraId")?.Value;
+            var replyId = comments[1].Elements(W + "p").Single().Attribute(w14 + "paraId")?.Value;
+            Assert.NotNull(rootId);
+            Assert.NotNull(replyId);
+            Assert.NotEqual(rootId, replyId);
+            var entry = Assert.Single(TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx"));
+            Assert.Equal(replyId, entry.Attribute(w15 + "paraId")?.Value);
+            Assert.Equal(rootId, entry.Attribute(w15 + "paraIdParent")?.Value);
+            Assert.Null(entry.Attribute(w15 + "done"));
+        });
+    }
+
+    [Theory]
+    [InlineData("separated")]
+    [InlineData("ranged-root")]
+    [InlineData("named-reply")]
+    [InlineData("wrong-parent")]
+    [InlineData("second-reply")]
+    [InlineData("ambiguous-root")]
+    public async Task OnlyTheQualifiedSharedPointShapeImportsItsParent(string boundary)
+    {
+        using var strict = Source(PointReply(boundary));
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, strictSink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+
+        using var lossy = Source(PointReply(boundary));
+        var lossySink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, lossySink), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            var reply = Assert.Single(annotations.Annotations, comment => comment.Author == "Reply");
+            Assert.Equal(["Reply body."], reply.Paragraphs);
+            Assert.Null(reply.End);
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Null(zip.GetEntry("word/commentsExtended.xml"));
+        });
+        Assert.Contains(lossySink.Diagnostics, item => item.Message.Contains("parent-name", StringComparison.Ordinal));
+    }
+
+    private static string PointReply(string boundary)
+    {
+        var root = Annotation("root", "<dc:creator>Root</dc:creator>", "<text:p>Root first.</text:p><text:p>Root last.</text:p>");
+        var parent = boundary == "wrong-parent" ? "independent" : "root";
+        var reply = Annotation(boundary == "named-reply" ? "reply" : null, "<dc:creator>Reply</dc:creator>", "<text:p>Reply body.</text:p>")
+            .Replace("<office:annotation", $"<office:annotation xmlns:loext='urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0' loext:parent-name='{parent}'",
+                StringComparison.Ordinal);
+        var neighbor = Annotation("independent", "<dc:creator>Independent</dc:creator>", "<text:p>Independent note.</text:p>");
+        var middle = boundary == "separated" ? " " : "";
+        var end = boundary == "ranged-root" ? """<office:annotation-end office:name="root"/>""" : "";
+        var extra = boundary switch
+        {
+            "second-reply" => reply.Replace("<dc:creator>Reply", "<dc:creator>Second", StringComparison.Ordinal),
+            "ambiguous-root" => root,
+            _ => ""
+        };
+        return "<text:p>before" + root + middle + reply + "follows" + end + extra + neighbor + "</text:p>";
+    }
+
     private static string CoextensiveReply(string boundary)
     {
         var root = Annotation("root", "<dc:creator>Root</dc:creator>",
