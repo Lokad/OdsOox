@@ -1555,47 +1555,50 @@ uses its default outline color. Authored stroke opacity has a separate diagnosti
 ### Validation
 
 Whole, decimal, date, time and text-length rules cover filled, blank, repeated and
-covered cells. They support six comparisons, inclusive between, not-between and prompts
-without validation. Plain messages, dropdowns and stop, warning and information actions
-survive. Defaults allow blanks and hide prompts and errors. Stored values and caches can
-contain invalid entries.
+covered cells. They support six comparisons, inclusive between and not-between.
+Plain messages, prompt-only rules, dropdowns and stop, warning and information
+actions survive. Defaults allow blanks and hide prompts and errors. Saved values
+and caches can retain invalid entries.
 
 | Rule | Supported inputs and limits |
 | --- | --- |
-| Literal bounds | Decimals keep XML spelling. The early-calendar guard requires loss permission before 1900-03-01 (serial 61). Fractional days and multi-day times survive. |
-| Literal lists | Used lists get collision-free names and very hidden sheets. Order, duplicates, empty and formula-like text, punctuation and Unicode survive. At most 1,048,576 items of 32,767 UTF-16 units each. |
-| Live lists | One area or supported name, including relative, whole-axis and cross-sheet references. A cell or vector uses an inline range when it fits. Named lists with blanks can bypass Excel membership checks. |
-| Live bounds | One cell, supported name or scalar expression. Dates and rolling clock bounds need the default epoch. Date expressions rebase local references and accept either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
-| Custom | `is-true-formula` uses scalar predicates. Zero is false, nonzero numbers are true and errors reject input. Editors coerce text. The expression handles blanks with `allowBlank` off, including blank-only constraints. Pinned Calc can reject allowed blanks and some caller-sheet names. |
+| Literal bounds | Decimals keep XML spelling. Dates before 1900-03-01 (serial 61) require loss permission. Fractional days and multi-day times survive. |
+| Literal lists | Used lists get collision-free names and very hidden sheets. They preserve order, duplicates, empty and formula-like text, punctuation and Unicode. Limits are 1,048,576 items and 32,767 UTF-16 units per item. |
+| Live lists | One area or supported name, including relative, whole-axis and cross-sheet references. Cells or vectors use inline ranges when they fit. Named lists with blanks can bypass Excel membership checks. |
+| Live bounds | One cell, supported name or scalar expression. Dates and rolling times need the default epoch. Date expressions rebase local references in either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
+| Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
-| Date or time rule | Blank policy and reference behavior |
-| --- | --- |
-| Computed date interval | With blanks disallowed, a failing `DATEVALUE([.B1])`-style bound contributes zero if the other bound is a direct fully relative cell. Either bound order follows same-sheet and cross-sheet copies through reopen. |
-| Single-cell date or time comparison, one fully absolute local bound | Uses the native blank flag when blanks are allowed. |
-| Single-cell time comparison or interval, fully relative local bounds | Follows same-sheet and cross-sheet copies through reopen. An interval can pair one relative bound with a literal that fits the native formula limit. Bounds can refer to other rows. |
-| Grouped time interval, two fully relative same-row bounds | Follows copies. See the insertion conditions below. |
+Single-cell date or time comparisons with a fully absolute local bound use the
+native flag for allowed blanks. The following relative rules follow copies within
+or across sheets and persist after reopening.
 
-With automatic calculation, grouped TIME and default-calendar DATE intervals
-can follow row and column insertions when the base is the first cell of the
-group on the authored worksheet. Both bounds must be fully relative.
+- A failing computed date bound such as `DATEVALUE([.B1])` counts as zero when an
+  interval disallows blanks and pairs it with a direct fully relative cell, in either order.
+- Single-cell time comparisons and intervals with fully relative local bounds qualify,
+  including bounds on other rows. An interval can pair a relative bound with a literal
+  within native formula limits.
+- Grouped time intervals qualify for copy tracking with two fully relative same-row bounds.
 
-- For multi-row ranges with bounds above-left and below-right, `between`
-  supports either blank policy and `notBetween` requires blanks allowed.
-- For multi-row ranges with both bounds above the group in the caller's column,
-  `between` requires blanks allowed and `notBetween` requires blanks disallowed.
-- With both bounds on the base row and on opposite sides of its column,
-  `between` supports ranges spanning multiple columns when blanks are allowed.
-  TIME also supports a single column spanning multiple rows with either blank policy.
+Grouped TIME and default-calendar DATE intervals track row and column insertions
+with automatic calculation, two fully relative bounds and the first group cell
+on the authored sheet as the base.
 
-Tracked group bounds treat blanks and errors as zero. Text bounds reject numeric
-entries. DATE retains fractional days. Editor decisions can differ on text and
-error inputs. Excel can reject error-valued entries that Calc accepts.
+| Bound locations and group shape | `between` | `notBetween` |
+| --- | --- | --- |
+| Above-left and below-right of a multi-row group | Either blank policy | Blanks allowed |
+| Both above a multi-row group in the caller's column | Blanks allowed | Blanks disallowed |
+| Opposite sides of the base column, on its row, in a multi-column group | Blanks allowed | — |
+| Same row and opposite sides, one column across multiple rows, TIME only | Either blank policy | — |
 
-With automatic calculation, single-cell DATE or TIME less-than tracks a fixed local
-row at the caller's column. Greater-than-or-equal tracks a fixed local column at the
-caller's row. Copies use the destination sheet. Text bounds reject numeric entries for
-less-than, while `#N/A` bounds compare as zero for greater-than-or-equal. Other mixed
-offsets use native references.
+Tracked group bounds treat blanks and errors as zero, reject numeric entries
+against text bounds, and retain fractional DATE days. Editors can differ on text
+and errors. Excel can reject error-valued entries that Calc accepts.
+
+With automatic calculation, two mixed-reference single-cell DATE or TIME rules
+follow the destination sheet on copy. Less-than fixes the local row, uses the caller's
+column and rejects numbers against text bounds. Greater-than-or-equal fixes the local
+column, uses the caller's row and treats `#N/A` bounds as zero. Other mixed offsets use
+native references.
 
 Rectangular lists flatten in row order on hidden sheets. Each list needs automatic
 calculation and `TOCOL` and must fit one XLSX column. Dropdowns display numbers in
