@@ -251,7 +251,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (stage == ReplyStage.FindText && rangeStartsWithRoot && TryStartRangeSibling(xml, comments)) { return; }
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
                         if (stage == ReplyStage.FindFirstEnd && earlierRangeReply is not null
-                            && !containsTab && styledSpans == 0 && xml.Is(OdfPackage.Text, "tab") && reader.IsEmptyElement
+                            && !containsTab && (cellThread || styledSpans == 0)
+                            && xml.Is(OdfPackage.Text, "tab") && reader.IsEmptyElement
                             && xml.FirstUnsupportedAttribute() is null)
                         {
                             containsTab = true;
@@ -259,7 +260,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             return;
                         }
                         // Writer can include two direct styled text spans in a shared selection.
-                        if (!containsTab && (cellThread || earlierRangeReply is not null) && styledSpans < 2
+                        if ((cellThread || !containsTab && earlierRangeReply is not null) && styledSpans < 2
                             && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                             && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)

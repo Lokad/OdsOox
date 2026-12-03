@@ -555,15 +555,20 @@ public sealed class DocumentCommentTests
 
     [Fact]
     public Task OrdinaryBodyRangeRepliesPreserveOneInteriorTab()
-        => CheckRangeRepliesWithInteriorTab(cell: false);
+        => CheckRangeRepliesWithInteriorTab(cell: false, styled: false);
 
     [Fact]
     public Task SameCellRangeRepliesPreserveOneInteriorTab()
-        => CheckRangeRepliesWithInteriorTab(cell: true);
+        => CheckRangeRepliesWithInteriorTab(cell: true, styled: false);
 
-    private static async Task CheckRangeRepliesWithInteriorTab(bool cell)
+    [Fact]
+    public Task SameCellRangeRepliesPreserveStyledSelectionWithInteriorTab()
+        => CheckRangeRepliesWithInteriorTab(cell: true, styled: true);
+
+    private static async Task CheckRangeRepliesWithInteriorTab(bool cell, bool styled)
     {
-        using var source = TwoRangeReplies(false, "interior-tab", styled: false, rootFirst: false, cell);
+        using var source = TwoRangeReplies(false, styled ? "styled-interior-tab" : "interior-tab",
+            styled, rootFirst: false, cell);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -579,6 +584,14 @@ public sealed class DocumentCommentTests
             AssertOpenThreadLinks(zip, ["Second", "Reply"]);
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
             Assert.Single(document.Descendants(W + "r").Elements(W + "tab"));
+            if (styled)
+            {
+                var runs = document.Descendants(W + "r").Where(run => run.Element(W + "t") is not null).ToArray();
+                var bold = Assert.Single(runs, run => (string?)run.Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val") == "1");
+                Assert.Equal("Nor", bold.Element(W + "t")?.Value);
+                var italic = Assert.Single(runs, run => (string?)run.Element(W + "rPr")?.Element(W + "i")?.Attribute(W + "val") == "1");
+                Assert.Equal("text", italic.Element(W + "t")?.Value);
+            }
         });
     }
 
@@ -593,14 +606,19 @@ public sealed class DocumentCommentTests
     public Task SameCellRangeRepliesRejectTwoInteriorTabs()
         => CheckRangeReplyFallback("repeated-tab", rootFirst: false, cell: true);
 
+    [Fact]
+    public Task SameCellRangeRepliesRejectTabInsideStyledSpan()
+        => CheckRangeReplyFallback("nested-styled-tab", rootFirst: false, cell: true);
+
     private static async Task CheckRangeReplyFallback(string boundary, bool rootFirst, bool cell)
     {
-        using var source = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell);
+        var styled = rootFirst || boundary == "nested-styled-tab";
+        using var source = TwoRangeReplies(false, boundary, styled, rootFirst, cell);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell);
+        using var fallback = TwoRangeReplies(false, boundary, styled, rootFirst, cell);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -634,7 +652,16 @@ public sealed class DocumentCommentTests
             "repeated-tab" => "North<text:tab/><text:tab/>range text",
             _ => "North range text"
         };
-        if (styled)
+        if (boundary == "styled-interior-tab")
+        {
+            selection = "<text:span text:style-name='Strong'>Nor</text:span>th<text:tab/>range "
+                + "<text:span text:style-name='Emphasis'>text</text:span>";
+        }
+        else if (boundary == "nested-styled-tab")
+        {
+            selection = "<text:span text:style-name='Strong'>North<text:tab/>range</text:span> text";
+        }
+        else if (styled)
         {
             selection = rootFirst
                 ? "North <text:span text:style-name='Strong'>range</text:span>"
