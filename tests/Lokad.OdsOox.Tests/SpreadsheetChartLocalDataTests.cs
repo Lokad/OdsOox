@@ -275,6 +275,66 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("line-unmarked", false, "cubic-spline", "1", "0", null)]
+    [InlineData("line-unmarked", true, "b-spline", "1", "0", null)]
+    [InlineData("line-unmarked", false, "cubic-spline", null, "1", "Native chart smoothing approximates the ODF spline.")]
+    [InlineData("line-unmarked", true, "b-spline", "14", "1", "Native chart smoothing approximates the ODF spline.")]
+    [InlineData("line-unmarked", true, "step-center-x", null, "0", "Stepped chart interpolation has no native mapping. Straight segments are used.")]
+    [InlineData("line-stacked-zero-sparse-percent", true, "cubic-spline", "20", "1", "Native chart smoothing approximates the ODF spline.")]
+    public async Task LocalLineInterpolationKeepsEditableLiterals(string mutation, bool byRows, string interpolation,
+        string? resolution, string smooth, string? warning)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mutation, byRows);
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var plot = Assert.Single(chart.Descendants(OdfChart + "plot-area"));
+            var style = SpreadsheetChartTests.StyleProperties(chart, plot, "LocalLineCurve");
+            style.SetAttributeValue(OdfChart + "interpolation", interpolation);
+            style.SetAttributeValue(OdfChart + "spline-resolution", resolution);
+            if (interpolation == "b-spline") { style.SetAttributeValue(OdfChart + "spline-order", "2"); }
+            SpreadsheetChartTests.Write(zip, Part, chart);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        if (warning is not null)
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Contains(warning, Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+            Assert.Equal(0, budget.Current);
+            output.SetLength(0);
+            source.Position = 0;
+            diagnostics.Diagnostics.Clear();
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+            Assert.Contains(warning, Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None);
+            Assert.Empty(diagnostics.Diagnostics);
+        }
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
+        var converted = SpreadsheetConversionTests.ReadXml(workbook, "xl/charts/chart1.xml");
+        var line = Assert.Single(converted.Descendants(C + "lineChart"));
+        Assert.Empty(line.Descendants(C + "f"));
+        Assert.Equal(smooth, (string?)line.Element(C + "smooth")?.Attribute("val"));
+        var series = line.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Plan", "Actual" }, series.Select(item => item.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series[0], "numLit"));
+        Assert.All(series, item =>
+        {
+            Assert.Equal(smooth, (string?)item.Element(C + "smooth")?.Attribute("val"));
+            Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(item, "strLit"));
+        });
+    }
+
+    [Theory]
     [InlineData(false, "400%", "200%", "400000", "200000")]
     [InlineData(true, "250%", "300%", "250000", "300000")]
     public async Task LocalLineDashesKeepIndependentStrokesAndDiagnoseTheSharedPreset(bool shared,

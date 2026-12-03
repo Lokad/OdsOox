@@ -971,7 +971,6 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && !manualPosition && !manualSize && blankMode == ChartBlankMode.Zero;
                 qualifiedLocalLinePlot = localLine && !unknownLocalOrientation
                     && !plotVertical && style?.HasThreeDimensionalProperty != true
-                    && style?.Curve.Interpolation is (null or CurveInterpolation.Straight)
                     && !manualPosition && !manualSize && (!groupedLine || stackedLocalLine);
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
@@ -1052,7 +1051,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     : localArea
                         ? LocalAreaDiagnostic()
                         : localLine
-                            ? "A chart-local line chart requires automatic unstacked straight lines with opaque strokes, supported series markers and value-axis format, and complete typed local categories, series labels and values. The chart is omitted."
+                            ? "A chart-local line chart requires automatic layout, qualified opaque strokes, markers and value-axis format, and typed local categories, series labels and values. The chart is omitted."
                             : "A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
@@ -1281,7 +1280,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             // At unit resolution ODF joins just the original points, even for a spline.
             if (curve.Interpolation == CurveInterpolation.Spline && curve.SingleInterval != true)
             {
-                xml.Unsupported("Native chart smoothing approximates the ODF spline. The worksheet points remain linked.");
+                xml.Unsupported(localLine ? "Native chart smoothing approximates the ODF spline."
+                    : "Native chart smoothing approximates the ODF spline. The worksheet points remain linked.");
                 return true;
             }
             if (curve.Interpolation == CurveInterpolation.Stepped)
