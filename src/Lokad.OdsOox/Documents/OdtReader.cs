@@ -1289,9 +1289,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     else
                     {
-                        var allowResolved = reader.Depth == 4 && depth == 3 && cellDepth == 0 && !suppressIdentities
-                            && !historicalStart && CurrentRevisions.ActiveCount == 0;
-                        var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart, allowResolved,
+                        var liveDirectAnchor = reader.Depth == depth + 1 && !suppressIdentities && !historicalStart
+                            && CurrentRevisions.ActiveCount == 0;
+                        var allowResolved = liveDirectAnchor && depth == 3 && cellDepth == 0;
+                        var allowThread = allowResolved || liveDirectAnchor && cellDepth == 1;
+                        var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart, allowResolved, allowThread,
                             canKeepResolvedCommentThread && styles.HasJustifiedParagraphs).ConfigureAwait(false);
                         if (comment is { StartsInDeletion: false }) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
                     }

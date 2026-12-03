@@ -182,7 +182,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             var reader = xml.Reader;
             if (depth >= 0 || reader.IsEmptyElement || !owner.observed
                 || owner.sourceStories.TryGetValue(story, out var state) && state.Active.Count != 0
-                || !Single("number-rows-repeated", reader)
+                || !OdtTableReader.HasSingleExtent(reader, "number-rows-repeated")
                 || tables.Find(DocumentTableFamily.Row, reader.GetAttribute("style-name", OdfPackage.Table)).TextChangesOnly != false)
             { return; }
             position = xml.Position; depth = reader.Depth;
@@ -204,8 +204,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (reader.NodeType == XmlNodeType.Element)
             {
                 if (childDepth == 1 && xml.Is(OdfPackage.Table, "table-cell") && !reader.IsEmptyElement && cellCount < cells.Length
-                    && Single("number-columns-repeated", reader) && Single("number-columns-spanned", reader)
-                    && Single("number-rows-spanned", reader))
+                    && OdtTableReader.HasSingleExtent(reader, "number-columns-repeated") && OdtTableReader.HasSingleExtent(reader, "number-columns-spanned")
+                    && OdtTableReader.HasSingleExtent(reader, "number-rows-spanned"))
                 {
                     stage = CellStage.BeforeParagraph; insertion = null;
                     joiners = 0; lastCharacter = default; hasInsertedText = false;
@@ -256,10 +256,6 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         }
 
         private enum CellStage { BeforeParagraph, Paragraph, Deleted, Inserting, Inserted }
-
-        private static bool Single(string attribute, XmlReader reader)
-            => reader.GetAttribute(attribute, OdfPackage.Table) is not { } value
-                || uint.TryParse(value.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed) && parsed == 1;
 
         public void Dispose() => memory.Dispose();
     }

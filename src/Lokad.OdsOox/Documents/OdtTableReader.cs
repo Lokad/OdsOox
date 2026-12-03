@@ -366,6 +366,10 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         }
     }
 
+    public static bool HasSingleExtent(XmlReader reader, string attribute)
+        => reader.GetAttribute(attribute, OdfPackage.Table) is not { } value
+            || uint.TryParse(value.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed) && parsed == 1;
+
     private long Count(XmlPart xml, string name, ulong maximum)
     {
         var value = xml.Reader.GetAttribute(name, Table);

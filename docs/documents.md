@@ -824,13 +824,15 @@ Main-story points and ranges, including spans across paragraphs and tables, stay
 Repeats get distinct bodies and IDs. Comment paragraphs and lists keep supported spans, links,
 bookmarks, fields and PNG/JPEG/SVG pictures. Native style edits leave resolved comment formatting fixed.
 
-These Writer comment forms stay editable in top-level body paragraphs with plain comment bodies.
+These Writer comment forms stay editable with plain comment bodies. The first three forms use
+top-level body paragraphs.
 
 | Form | Anchor |
 | --- | --- |
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in an open thread and up to two qualify in a resolved thread. |
 | Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
+| Open table-cell point pair | One unnamed reply immediately follows the named root at the same point in a direct paragraph of an unmerged, nonrepeated cell in a top-level body table. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.
 Resolved threads require qualified justified shrinking to select Word mode 15 before the

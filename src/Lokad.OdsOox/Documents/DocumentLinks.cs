@@ -86,7 +86,9 @@ internal sealed class DocumentLinks : IDisposable
         var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup, bool PageStoryFlow)>
             { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false, pageStory?.Display == true) };
         var depth = xml.Reader.Depth;
-        var replyScan = new DocumentComments.CoextensiveReplyScan(depth + 3);
+        var replyScan = new DocumentComments.CoextensiveReplyScan();
+        var replyRow = false;
+        var replyCell = false;
         var plainPage = pageStory is { Display: true };
         var pageMarker = false;
         var declarationsDepth = -1;
@@ -118,7 +120,7 @@ internal sealed class DocumentLinks : IDisposable
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
-            if (!story && reader.NodeType != XmlNodeType.Element) { replyScan.Observe(xml, comments, false); }
+            if (!story && reader.NodeType != XmlNodeType.Element) { replyScan.Observe(xml, comments); }
             if (rows is not null) { await rows.ObserveAsync(xml).ConfigureAwait(false); }
             if (!story)
             {
@@ -251,7 +253,27 @@ internal sealed class DocumentLinks : IDisposable
                 var groupMember = frames[^1].DrawingGroup;
                 observe(xml, bodyInline, groupMember);
                 comments.Observe(xml, frames[^1].Story, bodyInline);
-                if (!story) { replyScan.Observe(xml, comments, parent == Grammar.Block && xml.Is(OdfPackage.Text, "p")); }
+                if (!story)
+                {
+                    // Direct tables are children of office:text, with rows and cells one level below each other.
+                    if (reader.Depth == depth + 3)
+                    {
+                        replyRow = parent == Grammar.Table && xml.Is(OdfPackage.Table, "table-row")
+                            && OdtTableReader.HasSingleExtent(reader, "number-rows-repeated");
+                    }
+                    if (reader.Depth == depth + 4)
+                    {
+                        replyCell = replyRow && parent == Grammar.Row && xml.Is(OdfPackage.Table, "table-cell")
+                            && OdtTableReader.HasSingleExtent(reader, "number-columns-repeated")
+                            && OdtTableReader.HasSingleExtent(reader, "number-columns-spanned")
+                            && OdtTableReader.HasSingleExtent(reader, "number-rows-spanned");
+                    }
+                    var bodyParagraph = reader.Depth == depth + 2 && parent == Grammar.Block;
+                    var cellParagraph = reader.Depth == depth + 5 && replyCell && parent == Grammar.Cell;
+                    if ((bodyParagraph || cellParagraph) && xml.Is(OdfPackage.Text, "p"))
+                    { replyScan.BeginParagraph(reader.Depth, cellParagraph); }
+                    else { replyScan.Observe(xml, comments); }
+                }
                 if (writer && !story && crossingHelperParagraphs is not null && parent == Grammar.Paragraph && reader.Depth == depth + 3)
                 {
                     if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "change" or "change-start" or "change-end")

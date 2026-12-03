@@ -126,9 +126,10 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
 
     // Writer serializes same-range replies outside their roots, with adjacent markers.
     // At a shared point it writes the named root immediately before its unnamed replies.
-    public struct CoextensiveReplyScan(int depth)
+    public struct CoextensiveReplyScan
     {
-        private bool paragraph;
+        private int depth;
+        private bool cellPointPair;
         private bool threadResolved;
         private ReplyStage stage;
         private Source? reply;
@@ -136,16 +137,23 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private XmlSourcePosition? terminal;
         private XmlSourcePosition? firstTerminal;
 
-        public void Observe(XmlPart xml, DocumentComments comments, bool bodyParagraph)
+        public void BeginParagraph(int paragraphDepth, bool cell)
         {
+            depth = paragraphDepth + 1;
+            cellPointPair = cell;
+            Reset();
+        }
+
+        public void Observe(XmlPart xml, DocumentComments comments)
+        {
+            if (depth == 0) { return; }
             var reader = xml.Reader;
-            if (reader.Depth == depth - 1)
+            if (reader.Depth < depth)
             {
-                paragraph = bodyParagraph;
+                depth = 0;
                 Reset();
                 return;
             }
-            if (!paragraph) { return; }
 
             if (reader.Depth == depth)
             {
@@ -160,7 +168,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             if (parent is not null && reply is not null)
                             {
                                 comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
-                                if (parent.PlannedReplyCount == (threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies)) { break; }
+                                if (cellPointPair || parent.PlannedReplyCount == (threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies))
+                                { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindPointReply; return;
                             }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;
@@ -224,9 +233,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             if (!xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0 } candidate) { return; }
-            if (candidate.ParentName is null && TryAnnotation(xml, false, out threadResolved))
+            if (candidate.ParentName is null && TryAnnotation(xml, false, out threadResolved) && (!cellPointPair || !threadResolved))
             { parent = candidate; stage = ReplyStage.ParentBody; }
-            else if (candidate.ParentName is { Length: > 0 } && TryAnnotation(xml, true, out threadResolved))
+            else if (!cellPointPair && candidate.ParentName is { Length: > 0 } && TryAnnotation(xml, true, out threadResolved))
             { reply = candidate; stage = ReplyStage.ReplyBody; }
         }
 
@@ -397,7 +406,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public bool IsStaleWriterHelper(XmlSourcePosition paragraph, string? name)
         => HistoricalAnchor(paragraph)?.HelperOwner is { IgnoreWriterHelper: true, WriterHelper: { } helper } && name == helper;
 
-    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart, bool allowResolved, bool allowResolvedThread)
+    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart, bool allowResolved, bool allowThread, bool allowResolvedThread)
     {
         if (!sources.TryGetValue(xml.AnnotationPosition, out var source)) { context.Invalid("A source annotation identity was not indexed."); }
         if (!source.Eligible && !historicalStart)
@@ -407,7 +416,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             return null;
         }
         DocumentComment? reply = null, parent = null;
-        var thread = allowResolved && (!source.ResolvedThread || allowResolvedThread) && (source.Range
+        var thread = allowThread && (!source.ResolvedThread || allowResolvedThread) && (source.Range
             ? source.ThreadParent is not null && open.Count == 0
                 || source.ThreadReply is { } child && open.Count == 1 && open.TryGetValue(child, out reply)
                     && reply.Metadata.TerminalParagraph.HasValue

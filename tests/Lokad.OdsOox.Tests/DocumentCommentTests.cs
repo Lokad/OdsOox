@@ -281,6 +281,52 @@ public sealed class DocumentCommentTests
     }
 
     [Fact]
+    public async Task SameCellPointReplyRetainsItsCellAndParent()
+    {
+        using var source = Source(CellPointThread(""));
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var cell = document.Descendants(W + "tc").First();
+            var markers = cell.Descendants(W + "commentReference").Select(item => item.Attribute(W + "id")?.Value ?? "").ToArray();
+            Assert.Equal(["0", "1", "2"], markers);
+            Assert.Empty(document.Descendants(W + "commentRangeStart"));
+            Assert.Contains("neighbor", document.Descendants(W + "tc").Last().Value, StringComparison.Ordinal);
+
+            XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+            XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            var root = Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == "Root");
+            var reply = Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == "Reply");
+            var rootId = root.Elements(W + "p").Last().Attribute(w14 + "paraId")?.Value;
+            var replyId = reply.Elements(W + "p").Last().Attribute(w14 + "paraId")?.Value;
+            Assert.NotNull(rootId);
+            Assert.NotNull(replyId);
+            Assert.NotEqual(rootId, replyId);
+            var entry = Assert.Single(TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx"));
+            Assert.Equal(replyId, entry.Attribute(w15 + "paraId")?.Value);
+            Assert.Equal(rootId, entry.Attribute(w15 + "paraIdParent")?.Value);
+            Assert.Null(entry.Attribute(w15 + "done"));
+        });
+    }
+
+    [Fact]
+    public async Task RepeatedRowKeepsItsUnqualifiedPointReplyDiagnostic()
+    {
+        using var source = Source(CellPointThread(""" table:number-rows-repeated="2" """));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static string CellPointThread(string rowAttributes)
+        => "<table:table><table:table-column table:number-columns-repeated='2'/><table:table-row" + rowAttributes + ">"
+           + "<table:table-cell>" + PointReply("ordinary") + "</table:table-cell>"
+           + "<table:table-cell><text:p>neighbor</text:p></table:table-cell></table:table-row></table:table>";
+
+    [Fact]
     public Task ResolvedPointPairUsesAnAlreadySelectedModernLayout() => CheckResolvedThreadInModernLayout("modern", ["Root", "Reply"]);
 
     [Fact]
