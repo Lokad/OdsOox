@@ -876,6 +876,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedLocalAreaPlot = false;
         var qualifiedLocalLinePlot = false;
         var qualifiedLocalScatterPlot = false;
+        ChartBlankMode? localScatterBlankMode = null;
         var stackedLocalAreaByRows = false;
         var horizontalBars = false;
         var includeHiddenCells = true;
@@ -987,6 +988,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && !manualPosition && !manualSize && (!groupedLine || stackedLocalLine);
                 qualifiedLocalScatterPlot = localScatter && !unknownLocalOrientation && rowSeriesStyle is null
                     && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize && !smooth;
+                localScatterBlankMode = style?.BlankMode;
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
             else if (xml.Is(Chart, "title"))
@@ -1207,7 +1209,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
                 : localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
-            && (localScatter ? MatchesLocalScatterData(localData, categories, series)
+            && (localScatter ? MatchesLocalScatterData(localData, categories, series, localScatterBlankMode)
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
                     allowMissingValues: localLine || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard));
 

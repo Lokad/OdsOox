@@ -209,7 +209,8 @@ internal sealed partial class OdsChartReader
         return true;
     }
 
-    private bool MatchesLocalScatterData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series)
+    private bool MatchesLocalScatterData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series,
+        ChartBlankMode? explicitBlankMode)
     {
         var lastPoint = data.PointCount + 1;
         if (data.SeriesByRows || data.SeriesCount != 2 * series.Count || data.SeriesCell(1, 1) != default
@@ -236,12 +237,19 @@ internal sealed partial class OdsChartReader
                 || value.DataLabel.HasCaptionSettings || value.Points is not null
                 || value.XErrorBar is not null || value.YErrorBar is not null || value.Trendlines is not null)
             { return false; }
+            var allowMissingPoints = explicitBlankMode is ChartBlankMode.Gap or ChartBlankMode.Zero
+                || explicitBlankMode == ChartBlankMode.Span && value.Stroke.Visible != false;
+            var hasCompletePoint = false;
             for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (data.SeriesCell(point, xIndex) is not { Text: not null, Numeric: true }
-                    || data.SeriesCell(point, yIndex) is not { Text: not null, Numeric: true }) { return false; }
+                var xCell = data.SeriesCell(point, xIndex);
+                var yCell = data.SeriesCell(point, yIndex);
+                var complete = xCell.Text is not null && yCell.Text is not null;
+                if (!xCell.Numeric || !yCell.Numeric || !complete && !allowMissingPoints) { return false; }
+                hasCompletePoint |= complete;
             }
+            if (!hasCompletePoint) { return false; }
         }
         return true;
 

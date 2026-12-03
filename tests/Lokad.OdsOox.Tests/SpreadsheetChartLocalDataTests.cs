@@ -96,6 +96,51 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData(true, false, "leave-gap", "gap")]
+    [InlineData(false, true, "ignore", "span")]
+    [InlineData(true, true, "use-zero", "zero")]
+    public async Task LocalScatterKeepsTheOriginalIndicesOfMissingCoordinates(bool missingX, bool missingY,
+        string sourceBlankMode, string targetBlankMode)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "scatter-local");
+        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+            var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
+            SpreadsheetChartTests.StyleProperties(document, plot, "LocalSparseScatterPlot")
+                .SetAttributeValue(OdfChart + "treat-empty-cells", sourceBlankMode);
+            var rows = Assert.Single(document.Descendants(Table + "table-rows"));
+            var cells = rows.Elements(Table + "table-row").ElementAt(1).Elements(Table + "table-cell").ToArray();
+            if (missingX) { cells[1].ReplaceWith(Number("NaN")); }
+            if (missingY) { cells[2].ReplaceWith(Number("NaN")); }
+            cells[4].ReplaceWith(Number("0"));
+            SpreadsheetChartTests.Write(editable, Part, document);
+        }
+        source.Position = 0;
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Equal(targetBlankMode, (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+        var series = chart.Descendants(C + "ser").ToArray();
+        Assert.Equal(2, series.Length);
+        AssertPoints(series[0], "xVal", missingX ? new[] { "-3", "12" } : ["-3", "2", "12"], missingX);
+        AssertPoints(series[0], "yVal", missingY ? new[] { "10", "15" } : ["10", "72.125", "15"], missingY);
+        AssertPoints(series[1], "xVal", ["-5", "6", "9"]);
+        AssertPoints(series[1], "yVal", ["8", "0", "14"]);
+
+        static void AssertPoints(XElement series, string field, string[] expected, bool missing = false)
+        {
+            var values = Assert.IsType<XElement>(series.Element(C + field)?.Element(C + "numLit"));
+            Assert.Equal("3", (string?)values.Element(C + "ptCount")?.Attribute("val"));
+            var points = values.Elements(C + "pt").ToArray();
+            Assert.Equal(missing ? new[] { "0", "2" } : ["0", "1", "2"], points.Select(point => (string?)point.Attribute("idx")));
+            Assert.Equal(expected, points.Select(point => point.Element(C + "v")?.Value));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task LocalScatterKeepsNamedSeriesMarkersAndLineVisibility(bool pointsOnly)
@@ -1657,7 +1702,8 @@ public sealed class SpreadsheetChartLocalDataTests
             static XElement Row(params XElement[] cells) => new(Table + "table-row", cells);
             static XElement String(string text) => new(Table + "table-cell",
                 new XAttribute(Office + "value-type", "string"), new XElement(Text + "p", text));
-            static XElement Number(string text) => new(Table + "table-cell",
-                new XAttribute(Office + "value-type", "float"), new XAttribute(Office + "value", text), new XElement(Text + "p", text));
         });
+
+    private static XElement Number(string text) => new(Table + "table-cell",
+        new XAttribute(Office + "value-type", "float"), new XAttribute(Office + "value", text), new XElement(Text + "p", text));
 }
