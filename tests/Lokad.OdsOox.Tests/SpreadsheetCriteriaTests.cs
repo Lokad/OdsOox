@@ -117,10 +117,20 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
-    [InlineData("""COUNTIF([.A1:.A3];">="&N([.C1]))""", """COUNTIF(A1:A3,">="&N(C1))""")]
-    [InlineData("""SUMIF([.A1:.A3];">="&N([.C1]);[.B1:.B3])""", """SUMIF(A1:A3,">="&N(C1),B1:B3)""")]
-    public async Task LiveNumericThresholdKeepsRangeAndThresholdBindings(string source, string native)
+    [InlineData("COUNTIF", ">=")]
+    [InlineData("COUNTIF", ">")]
+    [InlineData("COUNTIF", "<=")]
+    [InlineData("COUNTIF", "<")]
+    [InlineData("SUMIF", ">=")]
+    [InlineData("SUMIF", ">")]
+    [InlineData("SUMIF", "<=")]
+    [InlineData("SUMIF", "<")]
+    public async Task LiveNumericThresholdKeepsRangeAndThresholdBindings(string function, string comparison)
     {
+        var sourceValues = function == "SUMIF" ? ";[.B1:.B3]" : "";
+        var nativeValues = function == "SUMIF" ? ",B1:B3" : "";
+        var source = $"""{function}([.A1:.A3];"{comparison}"&N([.C1]){sourceValues})""";
+        var native = $"""{function}(A1:A3,"{comparison}"&N(C1){nativeValues})""";
         using var input = Input(source);
         using var output = await SpreadsheetFormulaTests.Convert(input);
         await SpreadsheetFormulaTests.Validate(output);
@@ -128,10 +138,15 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var formula = Assert.IsType<XElement>(Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Contains(native, formula.Value);
-        Assert.Contains("VALUE(", formula.Value);
+        Assert.Contains("""MID(1.5&"",2,1)""", formula.Value);
+        Assert.Contains("RIGHT(_xlpm.criteria.0.parse.sci,5)=\"E+308\"", formula.Value);
+        Assert.Contains("TEXT(5*VALUE(_xlpm.criteria.0.parse.d)", formula.Value);
+        Assert.Contains("""&"E+307")),VALUE(_xlpm.criteria.0.t.text)))""", formula.Value);
         Assert.Contains("STANDARDIZE(", formula.Value);
         Assert.Contains("POWER(2,-48)", formula.Value);
         Assert.Contains("ISLOGICAL(A1:A3)", formula.Value);
+        Assert.Contains($".p{comparison}0,SIGN(", formula.Value);
+        Assert.Contains($".key){comparison}SIGN(", formula.Value);
     }
 
     [Theory]
@@ -204,7 +219,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("MAXIFS([.C1:.C3];[.A1:.A3];1)")]
     [InlineData("""COUNTIF([.A1:.A3];">="&[.C1])""")]
     [InlineData("""COUNTIF([.A1:.A3];">="&([.C1]+0))""")]
-    [InlineData("""COUNTIF([.A1:.A3];">"&N([.C1]))""")]
+    [InlineData("""COUNTIF([.A1:.A3];"="&N([.C1]))""")]
+    [InlineData("""COUNTIF([.A1:.A3];"<>"&N([.C1]))""")]
     [InlineData("""SUMIF([.A1:.A3];">="&N([.C1]);[.B1:.B2])""")]
     [InlineData("""SUMIF([.A1:.A3];">="&N([.C1]))""")]
     [InlineData("""COUNTIF([.A1:.C1];">="&N([.D1]))""")]

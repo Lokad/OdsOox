@@ -42,25 +42,25 @@ internal sealed partial class OpenFormula
         { return null; }
 
         var (start, end) = Unwrap(call.Arguments[1]);
-        if (end != start + 3 || tokens[start].Text != "\">=\"" || tokens[start + 1].Text != "&"
-            || call.LiveNumericCriterionArgument != start + 2)
+        if (end != start + 3 || tokens[start].Text is not ("\">=\"" or "\">\"" or "\"<=\"" or "\"<\"")
+            || tokens[start + 1].Text != "&" || call.LiveNumericCriterionArgument != start + 2)
         { return null; }
 
+        var comparison = tokens[start].Text[1..^1];
         var input = tokens[start + 2].Text;
-        var criterion = $"\">=\"&{input}";
+        var criterion = $"{tokens[start].Text}&{input}";
         var native = call.Name == "COUNTIF" ? NativeCall(call.Name, [range, criterion])
             : NativeCall(call.Name, [range, criterion, values]);
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.criteria.", nested: true), nested: true);
         var raw = scope.Bind("raw", input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
 
-        // Calc parses the rendered criterion. Integers below 2^53 already round-trip exactly.
-        var threshold = scope.Bind("threshold", $"IF({integral},{raw},VALUE({rendered}))");
+        var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
         var valid = scope.Bind("valid", NumericCriteriaKey(range));
         var key = scope.Bind("key", $"IF({valid},IFERROR({range}*1,0),0)");
         // The shared comparison bindings are pointwise on these numeric operands.
         var (available, difference) = BindComparisonDifference(scope, key, threshold);
-        var compare = $"IF({available},{difference}>=0,SIGN({key})>=SIGN({threshold}))";
+        var compare = $"IF({available},{difference}{comparison}0,SIGN({key}){comparison}SIGN({threshold}))";
         var result = CompileCriteriaResult(call.Name, $"IF({valid},--({compare}),0)", values, nesting: 1);
         var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{scope.Finish(call, result)}))";
         CheckNesting(expression, call.Name);
@@ -78,6 +78,27 @@ internal sealed partial class OpenFormula
             length = bottom - top + 1;
             return left == right;
         }
+    }
+
+    private static string BindOrderedCriteriaThreshold(LetScope scope, string raw, string rendered, string integral)
+    {
+        // A value just below 1E308 can round into the upper decimal decade.
+        var separator = scope.Bind("parse.sep", "MID(1.5&\"\",2,1)");
+        var scientific = scope.Bind("parse.sci", $"IF(ABS({raw})>=1E307,TEXT({raw},\"0\"&{separator}&\"##############E+000\"),\"\")");
+        var upper = scope.Bind("parse.upper", $"RIGHT({scientific},5)=\"E+308\"");
+        var exact = scope.Bind("parse.exact", $"SIGN(STANDARDIZE(ABS({raw}),{CalcRoundTripMagnitude(LargestNumberTexts.Length)},1))>=0");
+        var mantissa = scope.Bind("parse.m", $"IF({upper},LEFT({scientific},LEN({scientific})-5),\"\")");
+        var digits = scope.Bind("parse.d", $"SUBSTITUTE(SUBSTITUTE({mantissa},{separator},\"\"),\"-\",\"\")");
+
+        // VALUE rejects exponent +308 in Excel. The at-most-15-digit mantissa
+        // times five remains an exact integer. Parsing at exponent +307 and
+        // doubling then rounds exactly as parsing the original decimal.
+        var halfDigits = scope.Bind("parse.h", $"IF(AND({upper},NOT({exact})),TEXT(5*VALUE({digits}),\"0\"),\"\")");
+        var half = $"IF({raw}<0,\"-\",\"\")&LEFT({halfDigits})&IF(LEN({halfDigits})>1,{separator}&MID({halfDigits},2,15),\"\")&\"E+307\"";
+
+        // The largest doubles round-trip exactly through their dedicated text.
+        // The lower path retains the existing formatted and exact-integer rules.
+        return $"IF({integral},{raw},IF({upper},IF({exact},{raw},2*VALUE({half})),VALUE({rendered})))";
     }
 
     private string? CompileMultipleCriteria(MappedCall call)

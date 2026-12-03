@@ -70,13 +70,15 @@ internal sealed partial class OpenFormula
         var upperText = "\"" + LargestNumberTexts[^1] + "\"";
         for (var i = LargestNumberTexts.Length - 2; i >= 0; i--)
         {
-            upperText = $"IF({Difference(magnitude, UpperMagnitude(i + 1))}=0,\"{LargestNumberTexts[i]}\",{upperText})";
+            upperText = $"IF({Difference(magnitude, CalcRoundTripMagnitude(i + 1))}=0,\"{LargestNumberTexts[i]}\",{upperText})";
         }
-        var above = $"{Difference(magnitude, UpperMagnitude(LargestNumberTexts.Length))}>=0";
+        var above = $"{Difference(magnitude, CalcRoundTripMagnitude(LargestNumberTexts.Length))}>=0";
         var scientificText = $"IF({above},{sign}&{upperText},{scientific})";
         return $"IF({exactInteger},{integerText},IF({useScientific},{scientificText},{number}&\"\"))";
 
         static string Difference(string value, string boundary) => $"SIGN(STANDARDIZE({value},{boundary},1))";
-        static string UpperMagnitude(int index) => FormattableString.Invariant($"(POWER(2,53)-{index})*POWER(2,971)");
     }
+
+    private static string CalcRoundTripMagnitude(int index)
+        => FormattableString.Invariant($"(POWER(2,53)-{index})*POWER(2,971)");
 }

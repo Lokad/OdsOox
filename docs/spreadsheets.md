@@ -1120,11 +1120,12 @@ become `TRUE` or `FALSE`. Numbers use editor text conversion.
 | Literal | Punctuation is literal. |
 | Wildcard | `*`, `?`, `~*`, `~?`, `~~`. Active wildcards require **Microsoft 365** or equivalent `REGEXTEST` support. |
 
-Standalone `COUNTIF` and `SUMIF` also accept the literal `">="` concatenated
-with `N` of one live worksheet cell. The range is a direct column vector.
+Standalone `COUNTIF` and `SUMIF` also accept `"<"`, `"<="`, `">"` or `">="`
+concatenated with `N` of one live worksheet cell. The range is a direct column vector.
 `SUMIF` uses an explicit value vector of equal height. The comparison uses
 Calc's rendered threshold and approximate comparison, with exact integers
-below 2^53 kept separate. Blanks and text in the threshold cell become zero.
+below 2^53 kept separate. Scientific thresholds in the upper finite decade
+retain the rendered precision. Blanks and text in the threshold cell become zero.
 Excel can flush subnormal numeric inputs to zero. Other dynamic criteria,
 locale-dependent criteria coercion, tilde escapes outside the listed forms,
 ordered text criteria and 3-D criteria ranges require loss permission.
