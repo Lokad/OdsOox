@@ -1397,6 +1397,8 @@ Local area plots use zero for empty cells. Their ranges use a dot before each se
 endpoint, as in `local-table.A2:.A4`. A plot with `chart:series-source="rows"` uses the top row after
 the blank corner for categories and each later row for one series, with its name in the first column.
 Row-oriented stacked areas require an automatic plot and explicit `chart:treat-empty-cells="use-zero"`.
+This includes percentage stacking for nonnegative data with an automatic value range, an authored
+20% major interval and an independent `0%` axis picture. An all-zero category stays at zero.
 
 An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
 white background. Chart-local clustered columns keep one wall styled only with solid RGB fill,

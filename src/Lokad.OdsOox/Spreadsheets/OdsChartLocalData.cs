@@ -160,7 +160,7 @@ internal sealed partial class OdsChartReader
         }
     }
 
-    private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series)
+    private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series, bool nonnegativeValues)
     {
         var lastPoint = data.PointCount + 1;
         if (series.Count != data.SeriesCount || data.SeriesCell(1, 1).Text is not null || categories is not { } range
@@ -188,7 +188,8 @@ internal sealed partial class OdsChartReader
             for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (!data.SeriesCell(point, seriesIndex).Numeric) { return false; }
+                var cell = data.SeriesCell(point, seriesIndex);
+                if (!cell.Numeric || nonnegativeValues && cell.Text is { } number && number.StartsWith('-')) { return false; }
             }
         }
         return true;

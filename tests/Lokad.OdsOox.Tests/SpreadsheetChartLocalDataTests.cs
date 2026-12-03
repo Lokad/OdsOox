@@ -236,6 +236,12 @@ public sealed class SpreadsheetChartLocalDataTests
     public Task LocalStackedAreaByRowsKeepsAuthoredSeriesCoordinatesAndPaint()
         => AssertLocalAreaByRowsAsync("row-stacked", "stacked");
 
+    [Theory]
+    [InlineData("row-percent-fixed")]
+    [InlineData("row-percent-zero")]
+    public Task LocalPercentAreaByRowsKeepsFixedAxisAndEditableValues(string mutation)
+        => AssertLocalAreaByRowsAsync(mutation, "percentStacked");
+
     private static async Task AssertLocalAreaByRowsAsync(string mutation, string grouping)
     {
         using var source = await LocalAreaAsync(mutation);
@@ -250,13 +256,22 @@ public sealed class SpreadsheetChartLocalDataTests
         var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
         var area = Assert.Single(chart.Descendants(C + "areaChart"));
         Assert.Equal(grouping, (string?)area.Element(C + "grouping")?.Attribute("val"));
+        if (grouping == "percentStacked")
+        {
+            var valueAxis = Assert.Single(chart.Descendants(C + "valAx"));
+            Assert.Equal("0.2", (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
+            var format = Assert.IsType<XElement>(valueAxis.Element(C + "numFmt"));
+            Assert.Equal("0%", (string?)format.Attribute("formatCode"));
+            Assert.Equal("0", (string?)format.Attribute("sourceLinked"));
+        }
         Assert.Equal("zero", (string?)chart.Descendants(C + "dispBlanksAs").Single().Attribute("val"));
         var series = area.Elements(C + "ser").ToArray();
         Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, series.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
         Assert.All(series, s => Assert.Equal(new[] { "Planned", "Actual" }, Points(s, "strLit")));
-        Assert.Equal(new[] { "10", "8" }, Points(series[0], "numLit"));
-        Assert.Equal(new[] { "72", "13" }, Points(series[1], "numLit"));
-        Assert.Equal(new[] { "15", "14" }, Points(series[2], "numLit"));
+        var zero = mutation == "row-percent-zero";
+        Assert.Equal(new[] { "10", zero ? "0" : "8" }, Points(series[0], "numLit"));
+        Assert.Equal(new[] { "72", zero ? "0" : "13" }, Points(series[1], "numLit"));
+        Assert.Equal(new[] { "15", zero ? "0" : "14" }, Points(series[2], "numLit"));
         Assert.Empty(chart.Descendants(C + "f"));
         var paint = Assert.IsType<XElement>(chart.Descendants(C + "legend").Single().Element(C + "spPr"));
         Assert.Equal("EFC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
@@ -275,6 +290,10 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("row-stacked-implicit-zero")]
     [InlineData("row-stacked-manual")]
     [InlineData("row-percent")]
+    [InlineData("row-percent-signed")]
+    [InlineData("row-percent-custom-format")]
+    [InlineData("row-percent-custom-unit")]
+    [InlineData("row-percent-axis-linked")]
     [InlineData("column-series")]
     [InlineData("unknown-series")]
     [InlineData("inherited-plot-style")]
@@ -298,7 +317,8 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(Part, strict.Part);
         var requiresOrientationDiagnostic = mutation.StartsWith("row-", StringComparison.Ordinal)
             || mutation is "column-series" or "unknown-series";
-        var groupedRows = mutation.StartsWith("row-stacked", StringComparison.Ordinal) || mutation == "row-percent";
+        var groupedRows = mutation.StartsWith("row-stacked", StringComparison.Ordinal)
+            || mutation.StartsWith("row-percent", StringComparison.Ordinal);
         if (requiresOrientationDiagnostic)
         { Assert.Contains(groupedRows ? "legend" : "series-source", strict.Message, StringComparison.Ordinal); }
         diagnostics.Diagnostics.Clear();
@@ -350,7 +370,35 @@ public sealed class SpreadsheetChartLocalDataTests
                     properties.SetAttributeValue(OdfChart + "series-source", orientation);
                 }
                 var stackedRows = mutation.StartsWith("row-stacked", StringComparison.Ordinal);
-                var percentRows = mutation == "row-percent";
+                var percentRows = mutation.StartsWith("row-percent", StringComparison.Ordinal);
+                if (percentRows && mutation != "row-percent")
+                {
+                    XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+                    var valueAxis = Assert.Single(plot.Elements(OdfChart + "axis"), node =>
+                        (string?)node.Attribute(OdfChart + "dimension") == "y");
+                    var axisProperties = SpreadsheetChartTests.StyleProperties(part, valueAxis, "FixedPercentAxis");
+                    var fixedAxis = Assert.IsType<XElement>(axisProperties.Parent);
+                    fixedAxis.SetAttributeValue(Style + "data-style-name", "LocalPercent");
+                    axisProperties.SetAttributeValue(OdfChart + "link-data-style-to-source",
+                        mutation == "row-percent-axis-linked" ? "true" : "false");
+                    axisProperties.SetAttributeValue(OdfChart + "interval-major",
+                        mutation == "row-percent-custom-unit" ? "0.25" : "0.2");
+                    fixedAxis.AddBeforeSelf(new XElement(number + "percentage-style",
+                        new XAttribute(Style + "name", "LocalPercent"),
+                        new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"),
+                            new XAttribute(number + "decimal-places", mutation == "row-percent-custom-format" ? "1" : "0")),
+                        new XElement(number + "text", "%")));
+                    if (mutation == "row-percent-zero" || mutation == "row-percent-signed")
+                    {
+                        foreach (var row in chart.Descendants(Table + "table-row").Skip(1))
+                        {
+                            var cell = row.Elements(Table + "table-cell").ElementAt(2);
+                            var value = mutation == "row-percent-zero" ? "0" : "-1";
+                            cell.SetAttributeValue(Office + "value", value);
+                            Assert.IsType<XElement>(cell.Element(Text + "p")).Value = value;
+                        }
+                    }
+                }
                 if (stackedRows || percentRows)
                 {
                     properties.SetAttributeValue(OdfChart + (stackedRows ? "stacked" : "percentage"), "true");

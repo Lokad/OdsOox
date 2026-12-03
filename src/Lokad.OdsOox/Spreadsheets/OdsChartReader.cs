@@ -876,7 +876,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var groupedLine = line && grouping != ChartGrouping.Standard;
                 var horizontalLegendPlot = worksheetLinked && bars && plotVertical;
                 var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine || horizontalLegendPlot;
-                stackedLocalAreaByRows = rowSeriesStyle is not null && grouping == ChartGrouping.Stacked
+                stackedLocalAreaByRows = rowSeriesStyle is not null && grouping != ChartGrouping.Standard
                     && style?.BlankMode == ChartBlankMode.Zero;
                 plainLegendPlot = (grouping == ChartGrouping.Standard || horizontalLegendPlot || stackedLocalAreaByRows
                         || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
@@ -1139,9 +1139,20 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!localArea || qualifiedLocalAreaPlot && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot }))
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
-            && yAxis?.Style?.LinkNumberFormat != true && MatchesLocalData(localData, categories, series);
+            && yAxis?.Style?.LinkNumberFormat != true
+            && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
+            && MatchesLocalData(localData, categories, series, grouping == ChartGrouping.PercentStacked);
 
-        string LocalAreaDiagnostic() => rowSeriesStyle is not null && grouping != ChartGrouping.Standard
+        bool HasQualifiedLocalPercentAxis() =>
+            yAxis?.Style is { LinkNumberFormat: false, DataStyle: { } formatName, Reversed: not true,
+                Scale: { Logarithmic: false, Minimum: null, Maximum: null },
+                Ticks: { MajorInterval: 0.2, MinorDivisor: null, Major: null, Minor: null, MarksAtLabels: null } }
+            && numberFormats?.FindDefinition(new(false, formatName)) is
+                { Kind: NumberFormatKind.Percentage, Picture: { StandardCode: "0%", ExtendedCode: null } };
+
+        string LocalAreaDiagnostic() => rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
+            ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."
+            : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked
             ? "A chart-local area chart requires an automatic stacked plot with explicit zero handling and complete typed row-oriented local categories, series labels and values. The chart is omitted."
             : "A chart-local area chart requires an automatic unstacked plot and complete typed local categories, series labels and values. The chart is omitted.";
 
