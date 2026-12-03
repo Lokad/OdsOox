@@ -854,7 +854,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedKeepLines = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
             UsesNamedAlignment = ordinaryBody && !pages.HasUnmappedPageWritingMode
-                && nativeBase.Alignment == "center" && styles.UseNamedAlignment(definition, format),
+                && nativeBase.Alignment == format.Paragraph.Alignment && styles.UseNamedAlignment(definition, format),
             UsesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format),
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,

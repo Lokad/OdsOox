@@ -1022,7 +1022,7 @@ internal sealed class TextStyles : IDisposable
             LineSpacing: { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } };
 
     private static bool SupportsNamedAlignment(WordStyleFormat format) => SupportsNamedLineGeometry(format)
-        && format.Paragraph is { Alignment: "center", Left: null or 0, Right: null or 0, FirstLine: null or 0 };
+        && format.Paragraph is { Alignment: "center" or "right", Left: null or 0, Right: null or 0, FirstLine: null or 0 };
 
     private static bool SupportsNamedPageBreak(WordStyleFormat format)
         => SupportsNamedLineGeometry(format with { Paragraph = format.Paragraph with { BreakBefore = null } });

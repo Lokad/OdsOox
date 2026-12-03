@@ -35,6 +35,43 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PhysicalRightAlignmentKeepsTheNamedBranchUnlessADescendantOverridesIt(bool equalOverride)
+    {
+        var named = Named.Replace("center", "right", StringComparison.Ordinal);
+        var body = Body;
+        if (equalOverride)
+        {
+            named += """
+                <style:style style:name="Override" style:family="paragraph" style:parent-style-name="Child">
+                  <style:paragraph-properties fo:text-align="right"/>
+                </style:style>
+                """;
+            body += """<text:p text:style-name="Override">override</text:p>""";
+        }
+        using var source = Package(body, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var direct = equalOverride ? "right" : null;
+        Assert.Equal("right", Value(owner, "jc"));
+        Assert.Equal(direct, Value(child, "jc"));
+        Assert.Equal(Id(owner), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(owner), Value(Paragraph(document, "owner"), "pStyle"));
+        Assert.Equal(Id(child), Value(Paragraph(document, "child"), "pStyle"));
+        Assert.Equal(direct, Value(Paragraph(document, "owner"), "jc"));
+        Assert.Equal(direct, Value(Paragraph(document, "child"), "jc"));
+        if (equalOverride)
+        {
+            Assert.Equal("right", Value(Style(styles, "Override"), "jc"));
+            Assert.Equal("right", Value(Paragraph(document, "override"), "jc"));
+        }
+    }
+
+    [Theory]
     [InlineData(true, "center")]
     [InlineData(false, "left")]
     public async Task EqualAndResetOverridesKeepTheirOwnBranch(bool named, string alignment)
@@ -55,7 +92,9 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
-    [InlineData("fo:text-align=\"right\"", "right")]
+    [InlineData("fo:text-align=\"end\"", "end")]
+    [InlineData("fo:text-align=\"right\" style:writing-mode=\"rl-tb\"", "start")]
+    [InlineData("fo:text-align=\"right\" fo:margin-left=\"5pt\"", "right")]
     [InlineData("fo:text-align=\"center\" style:writing-mode=\"rl-tb\"", "center")]
     [InlineData("fo:text-align=\"center\" fo:margin-left=\"5pt\"", "center")]
     public async Task OtherAlignmentOrGeometryKeepsDirectValues(string properties, string native)

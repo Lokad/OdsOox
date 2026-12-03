@@ -351,7 +351,7 @@ group and no paragraph default for the property.
 
 | Property | Additional requirements |
 | --- | --- |
-| Centered alignment | Unindented LTR paragraphs and a plain child |
+| Centered or physical-right alignment | Unindented LTR paragraphs and a plain child |
 | `fo:keep-with-next` | Active on the owner |
 | `fo:keep-together` | Active on the owner, with fixed line height, inactive Keep With Next and disabled widow control |
 
