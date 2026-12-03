@@ -724,6 +724,8 @@ internal static class XlsxChartWriter
             await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false);
             // An omitted native width can import as a one-point line instead of the source hairline.
             await writer.WriteAttributeStringAsync(null, "w", null, Number(stroke.Width ?? 0)).ConfigureAwait(false);
+            if (stroke.Dash.Cap != ChartDashCap.Default)
+            { await writer.WriteAttributeStringAsync(null, "cap", null, stroke.Dash.Cap == ChartDashCap.Round ? "rnd" : "sq").ConfigureAwait(false); }
             if (stroke.Visible == false) { await NoFillAsync().ConfigureAwait(false); }
             else
             {

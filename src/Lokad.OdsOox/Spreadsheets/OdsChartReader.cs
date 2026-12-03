@@ -74,7 +74,11 @@ internal readonly record struct ChartDataLabel(ChartLabelFields? Fields, string?
         { Formats = Formats.Inherit(parent.Formats), Text = Text ?? parent.Text, ManualOffset = ManualOffset };
 }
 internal readonly record struct ChartTicks(ChartTickMark Major, ChartTickMark Minor, double? MajorUnit, double? MinorUnit);
-internal readonly record struct ChartStrokeDash(int FirstLength, int FirstCount, int SecondLength, int SecondCount, int Space);
+internal enum ChartDashCap { Default, Round, Square }
+internal readonly record struct ChartStrokeDash(int FirstLength, int FirstCount, int SecondLength, int SecondCount, int Space)
+{
+    public ChartDashCap Cap { get; init; }
+}
 internal readonly record struct ChartStroke(string? Color, long? Width, int? Opacity, bool? Visible)
 {
     public ChartStrokeDash Dash { get; init; }
@@ -363,14 +367,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     context.Grow(scratch, estimate);
                     if (stroke.Kind?.Trim() == "dash" && reader.GetAttribute("stroke-dash", Draw) is { } dashName)
                     {
-                        stroke = stroke with { Dash = package.FindChartDash(context.Part, dashName) };
+                        stroke = stroke with { Dash = package.FindChartDash(context.Part, dashName, reader.GetAttribute("stroke-linecap", Svg)) };
                     }
                     graphic = new(stroke, fill);
-                    graphicOnly &= stroke.Dash == default
-                        ? xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
-                            (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"))
-                        : xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
-                            (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"), (Draw, "stroke-dash"));
+                    // The last two attributes are retained only when the dash and its explicit cap qualify.
+                    ReadOnlySpan<(string, string)> attributes = [(Draw, "stroke"), (Svg, "stroke-color"),
+                        (Svg, "stroke-width"), (Svg, "stroke-opacity"), (Draw, "fill"), (Draw, "fill-color"),
+                        (Draw, "opacity"), (Draw, "stroke-dash"), (Svg, "stroke-linecap")];
+                    var end = stroke.Dash == default ? ^2 : stroke.Dash.Cap == ChartDashCap.Default ? ^1 : ^0;
+                    graphicOnly &= xml.CheckAttributes(attributes[..end]);
                     await ChildrenAsync(xml, () =>
                     {
                         graphicOnly = false;

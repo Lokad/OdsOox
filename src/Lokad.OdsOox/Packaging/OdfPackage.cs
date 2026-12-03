@@ -28,7 +28,7 @@ internal sealed class OdfPackage
     private int unreadEquations;
     // Companion references are covered by the admitted package index.
     private List<(string Part, bool Metadata)>? chartCompanions;
-    private Dictionary<string, Dictionary<string, ChartStrokeDash>>? chartDashes;
+    private Dictionary<string, Dictionary<string, ChartDashDefinition>>? chartDashes;
     private IMemoryReservation? chartDashReservation;
     private long chartDashBytes;
 
@@ -153,15 +153,35 @@ internal sealed class OdfPackage
         }
     }
 
-    public ChartStrokeDash FindChartDash(string part, string name)
-        => chartDashes is not null && chartDashes.TryGetValue(part, out var styles)
-            && styles.TryGetValue(name, out var dash) ? dash : default;
+    public ChartStrokeDash FindChartDash(string part, string name, string? lineCap)
+    {
+        if (chartDashes is null || !chartDashes.TryGetValue(part, out var styles)
+            || !styles.TryGetValue(name, out var definition) || definition.Dash == default) { return default; }
+        var dash = definition.Dash;
+        // DrawingML includes round caps in custom dash lengths. A 99% shift also keeps
+        // Calc from reading the shortest compensated dash as its default one-width dash.
+        const int roundCap = 99000;
+        return lineCap switch
+        {
+            "round" when dash.Space > 2 * roundCap && dash.FirstLength <= int.MaxValue - roundCap
+                && dash.SecondLength <= int.MaxValue - roundCap => dash with
+                {
+                    FirstLength = dash.FirstLength + roundCap,
+                    SecondLength = dash.SecondCount == 0 ? 0 : dash.SecondLength + roundCap,
+                    Space = dash.Space - roundCap,
+                    Cap = ChartDashCap.Round
+                },
+            "square" => dash with { Cap = ChartDashCap.Square },
+            _ when !definition.Rounded => dash,
+            _ => default
+        };
+    }
 
     private async Task CheckChartStylesAsync(XmlPart xml, string part)
     {
         var root = false;
         var section = 0;
-        Dictionary<string, ChartStrokeDash>? dashes = null;
+        Dictionary<string, ChartDashDefinition>? dashes = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -230,19 +250,23 @@ internal sealed class OdfPackage
         }
     }
 
-    private static ChartStrokeDash ParseChartDash(XmlPart xml)
+    private readonly record struct ChartDashDefinition(ChartStrokeDash Dash, bool Rounded);
+
+    private static ChartDashDefinition ParseChartDash(XmlPart xml)
     {
         var reader = xml.Reader;
+        var shape = reader.GetAttribute("style", Draw);
         if (!reader.IsEmptyElement || string.IsNullOrWhiteSpace(reader.GetAttribute("name", Draw))
-            || reader.GetAttribute("style", Draw) != "rect") { return default; }
+            || shape is not ("rect" or "round")) { return default; }
         if (!ReadSegment("dots1", "dots1-length", out var firstCount, out var firstLength)
             || !ReadSegment("dots2", "dots2-length", out var secondCount, out var secondLength)
             || !ReadUnits(reader.GetAttribute("distance", Draw), out var space)
             || xml.FirstUnsupportedAttribute((Draw, "name"), (Draw, "style"), (Draw, "dots1"), (Draw, "dots1-length"),
                 (Draw, "dots2"), (Draw, "dots2-length"), (Draw, "distance"), (Draw, "display-name")) is not null) { return default; }
-        if (firstCount == 0) { return secondCount == 1 ? new(secondLength, 1, 0, 0, space) : default; }
+        var rounded = shape == "round";
+        if (firstCount == 0) { return secondCount == 1 ? new(new(secondLength, 1, 0, 0, space), rounded) : default; }
         if (secondCount == 0 && firstCount != 1) { return default; }
-        return new(firstLength, firstCount, secondLength, secondCount, space);
+        return new(new(firstLength, firstCount, secondLength, secondCount, space), rounded);
 
         bool ReadSegment(string countName, string lengthName, out int count, out int length)
         {

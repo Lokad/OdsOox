@@ -16,6 +16,7 @@ public sealed class SpreadsheetChartLocalDataTests
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
 
     [Theory]
     [InlineData("Planned & current", "72.125")]
@@ -363,6 +364,39 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("round", "round", "230%", "rnd", "236000,484000", "131000")]
+    [InlineData("rect", "round", "223%", "rnd", "236000,484000", "124000")]
+    [InlineData("round", "square", "223%", "sq", "137000,385000", "223000")]
+    [InlineData("rect", "round", "198%", null, "137000,385000", "198000")]
+    public async Task LocalLineDashKeepsQualifiedExplicitCaps(string shape, string cap, string space, string? nativeCap,
+        string lengths, string nativeSpace)
+    {
+        using var source = await LocalLineDashAsync("385%", space, 1, false, dash =>
+        {
+            dash.SetAttributeValue(Draw + "style", shape);
+            dash.SetAttributeValue(Draw + "dots1", "1");
+            dash.SetAttributeValue(Draw + "dots1-length", "137%");
+        }, "line-unmarked", cap);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("cannot retain shared editing", StringComparison.Ordinal));
+        Assert.Equal(nativeCap is null, diagnostics.Diagnostics.Any(row => row.Message.Contains("stroke-linecap", StringComparison.Ordinal)));
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var line = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Descendants(C + "lineChart"));
+        var series = line.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series[0], "numLit"));
+        var stroke = Assert.IsType<XElement>(series[0].Element(C + "spPr")?.Element(A + "ln"));
+        Assert.Equal(nativeCap, (string?)stroke.Attribute("cap"));
+        var stops = stroke.Descendants(A + "ds").ToArray();
+        Assert.Equal(lengths.Split(','), stops.Select(stop => (string?)stop.Attribute("d")));
+        Assert.All(stops, stop => Assert.Equal(nativeSpace, (string?)stop.Attribute("sp")));
+        Assert.Null(series[1].Element(C + "spPr")?.Element(A + "ln")?.Attribute("cap"));
+    }
+
+    [Theory]
     [InlineData(null, "300%", "rect")]
     [InlineData("3", "300%", "rect")]
     [InlineData("1", "0.4cm", "rect")]
@@ -413,7 +447,7 @@ public sealed class SpreadsheetChartLocalDataTests
         => LocalLineDashAsync(length, space, seriesCount, duplicate, changeDash, "line-unmarked");
 
     private static async Task<MemoryStream> LocalLineDashAsync(string length, string space, int seriesCount, bool duplicate,
-        Action<XElement>? changeDash, string mutation)
+        Action<XElement>? changeDash, string mutation, string? lineCap = null)
     {
         var source = await LocalChartAsync("Plan", "72.125", mutation);
         try
@@ -429,6 +463,7 @@ public sealed class SpreadsheetChartLocalDataTests
                     var graphic = Assert.Single(style.Elements(Style + "graphic-properties"));
                     graphic.SetAttributeValue(Draw + "stroke", "dash");
                     graphic.SetAttributeValue(Draw + "stroke-dash", "NamedDash");
+                    graphic.SetAttributeValue(Svg + "stroke-linecap", lineCap);
                 }
                 SpreadsheetChartTests.Write(zip, Part, document);
                 var dash = new XElement(Draw + "stroke-dash", new XAttribute(Draw + "name", "NamedDash"),
