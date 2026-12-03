@@ -5,6 +5,7 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class FilteredValidationTests
 {
+    private const string SameSheetEmptyFallback = "COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"\")";
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
     private static readonly XNamespace X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
     private static readonly XNamespace Xm = "http://schemas.microsoft.com/office/excel/2006/main";
@@ -174,17 +175,48 @@ public sealed class FilteredValidationTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FilterWithLiteralFallbackKeepsSeparateValueAndMaskOwners(bool allowEmpty)
+    {
+        const string expression = "COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];\"fallback\")";
+        using var input = SpreadsheetValidationSourceTests.Source(expression, allowEmpty);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var result = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, result, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(result);
+
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("D1", warning.Cell);
+        Assert.Contains("reserves 4 results and 5 source rows", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
+        Assert.Equal(allowEmpty ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("D1", rule.Element(Xm + "sqref")?.Value);
+        var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        string Cell(string address) => Assert.Single(helper.Descendants(S + "c"), cell => (string?)cell.Attribute("r") == address).Value;
+        Assert.Contains("INDEX('Entry'!$B$1:$B$4,1)", Cell("E1"), StringComparison.Ordinal);
+        Assert.Contains("INDEX('Other'!$A$1:$A$4,1)", Cell("F1"), StringComparison.Ordinal);
+        Assert.Contains("ROWS('Entry'!$B$1:$B$4)<>ROWS('Other'!$A$1:$A$4)", Cell("G1"), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$257];[$Other.$B$1:.$B$257];\"fallback\")", true, "256-entry admission limit")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", false, "requires automatic calculation")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5];\"fallback\")", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", true, "operand has no mapping")]
-    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];\"fallback\")", true, "operand has no mapping")]
-    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"\")", true, "operand has no mapping")]
+    [InlineData(SameSheetEmptyFallback, true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];)", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5])", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4])", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];\"\")", true, "operand has no mapping")]
     public async Task UnavailableFiltersAreDiagnosedAndOmitted(string expression, bool automatic, string expected)
     {
-        using var input = SpreadsheetValidationSourceTests.Source(expression, allowEmpty: expression.EndsWith(";\"\")", StringComparison.Ordinal));
+        using var input = SpreadsheetValidationSourceTests.Source(expression, allowEmpty: expression == SameSheetEmptyFallback);
         if (!automatic)
         {
             DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
@@ -199,7 +231,10 @@ public sealed class FilteredValidationTests
         Assert.Contains(expected, sink.Diagnostics[0].Message, StringComparison.Ordinal);
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
-        Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Contains(expected, sink.Diagnostics[0].Message, StringComparison.Ordinal);
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Empty(sheet.Descendants(S + "dataValidation"));
+        Assert.Empty(sheet.Descendants(X14 + "dataValidation"));
         Assert.Equal(2, SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "sheet").Count());
     }
 

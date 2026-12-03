@@ -23,9 +23,11 @@ internal sealed partial class SpreadsheetValidations
             || !ReadRange(ref source, out var maskRange, out var maskSheet)
             || valueRange is not { Columns: 1, Rows: > 1 } values || maskRange is not { Columns: 1 } mask
             || values.Top != mask.Top || values.Rows != mask.Rows
-            || !string.Equals(sheet, maskSheet, StringComparison.OrdinalIgnoreCase)
-            || sheet is null || formulas.ValidationSourceSheet(sheet) is not { } originalSheet)
+            || sheet is null || maskSheet is null || formulas.ValidationSourceSheet(sheet) is not { } originalSheet)
         { return null; }
+        var sameSheet = string.Equals(sheet, maskSheet, StringComparison.OrdinalIgnoreCase);
+        var originalMaskSheet = sameSheet ? originalSheet : formulas.ValidationSourceSheet(maskSheet);
+        if (originalMaskSheet is null) { return null; }
         scoped ReadOnlySpan<char> literal = default;
         var length = 0;
         // Excel can bypass list membership when its entire source is empty and blanks are allowed.
@@ -33,14 +35,16 @@ internal sealed partial class SpreadsheetValidations
         if (hasFallback && (!Take(ref source, ";") || !ReadEntry(ref source, out literal, out length)
             || allowEmpty && length == 0 || !source.IsEmpty))
         { return null; }
+        // Independent source sheets are qualified with a nonempty literal fallback.
+        if (!sameSheet && length == 0) { return null; }
         var qualifier = OpenFormula.QuoteSheet(originalSheet);
-        var valueReference = SourceRange(values);
-        var maskReference = SourceRange(mask);
+        var valueReference = SourceRange(values, qualifier);
+        var maskReference = SourceRange(mask, sameSheet ? qualifier : OpenFormula.QuoteSheet(originalMaskSheet));
         Retain(128 + (long)length + valueReference.Length + maskReference.Length);
         return new(new(valueReference, maskReference, values.Rows,
             hasFallback ? literal.ToString().Replace("\"\"", "\"", StringComparison.Ordinal) : null));
 
-        string SourceRange(LookupRangeBounds area)
+        static string SourceRange(LookupRangeBounds area, string qualifier)
         {
             var column = XlsxWriter.ColumnName(area.Left);
             return $"{qualifier}!${column}${Invariant(area.Top)}:${column}${Invariant(area.Top + area.Rows - 1)}";
