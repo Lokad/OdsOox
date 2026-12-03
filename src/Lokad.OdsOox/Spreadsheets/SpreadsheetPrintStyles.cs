@@ -68,7 +68,7 @@ internal sealed record SheetPrintLayout(PrintLayout Layout, uint? Paper, string 
 }
 
 // Owns print definitions and resolved master-page settings, not worksheet contents.
-internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionContext context, SpreadsheetStyles styles) : IDisposable
+internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionContext context, SpreadsheetStyles styles, bool calcProducer) : IDisposable
 {
     private const string Style = OdsStyleReader.Style;
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
@@ -142,7 +142,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                     var kind = xml.Reader.LocalName;
                     if (!seen.Add(kind)) { context.Invalid("A print header/footer variant is duplicated."); }
                     Retain(255); // Admit the retained string before the reader copies its bounded builder.
-                    var (text, display) = await new OdsPrintStoryReader(styles, budget, context).ReadAsync(xml, document).ConfigureAwait(false);
+                    var (text, display) = await new OdsPrintStoryReader(styles, budget, context, calcProducer).ReadAsync(xml, document).ConfigureAwait(false);
                     stories = kind switch
                     {
                         "header" => stories with { Header = text, HeaderDisabled = !display },

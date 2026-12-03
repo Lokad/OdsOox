@@ -120,6 +120,45 @@ public sealed class SpreadsheetHeaderTests
         Assert.Equal(Prefix + "cached", SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
     }
 
+    [Theory]
+    [InlineData("LibreOffice/26.8.2.2", "2001-02-03", "", false, true)]
+    [InlineData("LibreOffice/26.8.2.2", "2026-11-14", " text:fixed=\"false\"", false, true)]
+    [InlineData("Other producer", "2001-02-03", "", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "2026-02-30", "", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "2001-02-03", " text:fixed=\"true\"", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "2001-02-03", " text:date-adjust=\"P1D\"", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "2001-02-03", "", true, false)]
+    public async Task CalcCurrentPrintDateUsesOnlyTheOrdinaryNumericCache(string producer, string date, string attributes, bool datePicture, bool live)
+    {
+        var picture = datePicture ? "<number:date-style style:name=\"N\"><number:year/></number:date-style>"
+            : "<number:number-style style:name=\"N\"><number:number number:decimal-places=\"2\" number:min-integer-digits=\"1\"/></number:number-style>";
+        using var input = Source("<style:header><text:p><text:date style:data-style-name=\"N\" text:date-value=\"" + date + "\""
+            + attributes + ">00/00/0000</text:date>, <text:time>00:00:00</text:time></text:p></style:header>", Geometry, picture);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>" + producer + "</meta:generator>");
+        if (!live)
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+            input.Position = 0;
+        }
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(live ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+            budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        if (live) { Assert.Empty(sink.Diagnostics); }
+        else
+        {
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal("styles.xml", diagnostic.Part);
+            Assert.Equal("This fixed, formatted or adjusted print field retains its literal cache.", diagnostic.Message);
+        }
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(Prefix + (live ? "&D" : "00/00/0000") + ", &T",
+            SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
     [Fact]
     public async Task ExplicitZeroPageAdjustmentsKeepCurrentPageFieldsLive()
     {

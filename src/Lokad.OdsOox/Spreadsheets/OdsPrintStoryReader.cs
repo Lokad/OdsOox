@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 // Native print stories are bounded by Excel's 255-character format, including commands.
 // Source spans stream with depth-only scratch; empty spans never retain processed history.
-internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context, bool calcProducer)
 {
     private const string Style = OdsStyleReader.Style;
     private const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
@@ -137,7 +137,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
             { var text = xml.Is(Text, "tab") ? "\t" : "\n"; xml.CheckAttributes(); Literal(text); await EmptyAsync(xml).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
-                var code = Field(xml);
+                var code = Field(xml, document);
                 if (code is not null)
                 {
                     Flush();
@@ -152,7 +152,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         }
     }
 
-    private string? Field(XmlPart xml)
+    private string? Field(XmlPart xml, bool document)
     {
         var r = xml.Reader; string? code = null; var supported = true;
         if (r.NamespaceURI == Text)
@@ -170,12 +170,21 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         }
         if (code is null) { context.Unsupported("This print field or inline element retains only its literal cache."); return null; }
         var clockField = code is "&D" or "&T";
+        // Calc resaves current print dates with a numeric placeholder style and a cached date.
+        var calcDateCache = code == "&D" && calcProducer
+            && r.GetAttribute("date-value", Text) is { } date
+            && DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+            && r.GetAttribute("data-style-name", Style) is { } name
+            && styles.Numbers.FindDefinition(new(document, name)) is
+                { Kind: NumberFormatKind.Number, Picture: { StandardCode: "0.00", ExtendedCode: null }, Sign: null };
         if (r.MoveToFirstAttribute())
         {
             do
             {
                 if (r.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
                 if (r.NamespaceURI == Text && r.LocalName == "fixed") { if (Boolean(r.Value)) { supported = false; } }
+                else if (calcDateCache && (r.NamespaceURI == Text && r.LocalName == "date-value"
+                    || r.NamespaceURI == Style && r.LocalName == "data-style-name")) { }
                 else if (clockField) { supported = false; }
                 else if (r.NamespaceURI == Style && r.LocalName == "num-format" && r.Value == "1") { }
                 else if (r.NamespaceURI == Style && r.LocalName == "num-letter-sync" && !Boolean(r.Value)) { }

@@ -40,11 +40,11 @@ public static class SpreadsheetConverter
         await package.CheckChartCompanionsAsync(properties).ConfigureAwait(false);
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
-        using var styles = new SpreadsheetStyles(scope, context);
+        var calcProducer = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
+        using var styles = new SpreadsheetStyles(scope, context, calcProducer);
         using var filters = new SpreadsheetFilters(scope, context);
         using var lookupNames = new LookupRangeNames(scope, context);
         await filters.ReadAsync(package, lookupNames, sheets, styles.TabIntervals, styles.ShapeUnderlines, styles.Decorations).ConfigureAwait(false);
-        var calcProducer = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
         using var formulas = new SpreadsheetFormulas(sheets, filters, lookupNames, calcProducer, scope, context);
         using var validations = new SpreadsheetValidations(formulas, sheets, scope, context);
         using var settings = new SpreadsheetSettings(scope, context);
