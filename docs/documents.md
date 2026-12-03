@@ -698,9 +698,10 @@ authored margins.
 A master-style group can keep a named page-before break editable on its owner and plain
 immediate child in ordinary single-column body flow without a line grid. An immediate named
 child with an explicit `auto` reset keeps the break off. The named graph can also remain
-editable in visible, unprotected top-level sections that share the body geometry, including
-an opening break. At the start of the body, the opening break is dormant until content precedes
-it. The same owner needs a later active break. Nested sections, incompatible descendants,
+editable in visible, unprotected sections that share the body geometry, including one nested
+section. An opening break is dormant until content precedes it and qualifies at the body start
+when the same owner has a later active break. Named regions become bookmarks. Deeper or
+multiple nested sections, incompatible descendants,
 other stories, tables, headings, other section-entry controls, active break-after or column
 breaks, and page masters or restarts keep their direct break and section behavior.
 
@@ -833,7 +834,7 @@ top-level body paragraphs.
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in an open thread and up to two qualify in a resolved thread. |
 | Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
-| Open table-cell pair | In a direct paragraph of an unmerged, nonrepeated cell in a top-level body table, one unnamed reply immediately follows the named root at a point. For a shared plain text range, both adjoining marker pairs use reply-first order. |
+| Open table-cell pair | In a direct paragraph of an unmerged, nonrepeated cell in a top-level body table, one unnamed reply immediately follows the named root at a point. A shared plain text range has adjoining markers at each end and closes in the same root/reply order it opens. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.
 Resolved threads require qualified justified shrinking to select Word mode 15 before the

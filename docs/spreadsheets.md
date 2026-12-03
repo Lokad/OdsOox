@@ -156,6 +156,7 @@ Sign pairs match by picture and locale unless specified.
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR pictures, or grouped en-US and en-GB pictures. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
 | Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999, with optional matching ` m` in both signs. |
+| Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16`, with optional matching ` ft`. The grouping separator and midpoint captions can differ. |
 | Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99) or `#,##0 ???/???` (999) with optional matching ` ft`, fixed sixteenths, and zero-filled `#,##0 00/??` (99) or `#,##0 000/???` (999). |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
@@ -1417,6 +1418,8 @@ name in the first column.
   cross, plus, up-arrow or horizontal-bar markers. These use equal dimensions in whole points or
   Calc's equivalent hundredth-millimeter sizes. Marker paint can stay fixed when the
   series line color changes.
+  Individual square, diamond and circle markers can also keep their glyph and size with
+  inherited series paint. The same paint caveat applies to their color after a series edit.
   With loss permission, one segment or two groups of one or two segments stay editable with
   whole-percentage lengths and gaps. Rectangular presets use flat caps by default. Explicit
   square caps and round caps with gaps above 198% of the stroke width work with either preset
@@ -1704,7 +1707,9 @@ no default page layout.
 
 Header and footer loss permission covers Latin fallback for script-specific fonts in live names
 and dates, fractional sizes, automatic color, images, tables, dynamic sizing or spacing, borders
-and backgrounds. Empty background-image resets are accepted.
+and backgrounds. With loss permission, a Calc automatic story reserves the larger of its
+minimum height and body gap. Edits can change native text layout. Empty background-image resets
+are accepted.
 
 Native defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and
 disabled `PrinterPaperFromSetup`. Other values need loss permission.
