@@ -35,7 +35,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public const string Meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
     public const int MaximumWriterHelperNameLength = 64;
     private const int MaximumOpenPointReplies = 3;
-    private const int MaximumResolvedPointReplies = 2;
+    private const int MaximumResolvedPointReplies = 3;
     private const string WriterExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private const string WriterHelperSuffix = "____ Copy 1";
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);

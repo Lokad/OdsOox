@@ -400,6 +400,14 @@ public sealed class DocumentCommentTests
     public Task ResolvedCellRootFirstRangeUsesAnAlreadySelectedModernLayout()
         => CheckResolvedThreadInModernLayout("root-first-range", ["Root", "Reply"], true);
 
+    [Fact]
+    public Task ThreeResolvedBodyPointRepliesUseAnAlreadySelectedModernLayout()
+        => CheckResolvedThreadInModernLayout("three-resolved-replies", ["Root", "Reply", "Second", "Third"], false);
+
+    [Fact]
+    public Task ThreeResolvedCellPointRepliesUseAnAlreadySelectedModernLayout()
+        => CheckResolvedThreadInModernLayout("three-resolved-replies", ["Root", "Reply", "Second", "Third"], true);
+
     private static async Task CheckResolvedThreadInModernLayout(string boundary, string[] authors, bool cell)
     {
         var range = boundary is "range" or "root-first-range";
@@ -450,7 +458,7 @@ public sealed class DocumentCommentTests
     [InlineData("later-drawing")]
     [InlineData("mixed-resolution")]
     [InlineData("mixed-second-reply")]
-    [InlineData("three-resolved-replies")]
+    [InlineData("four-resolved-replies")]
     public async Task ResolvedThreadFallbackReportsTheParentAttributeAtItsSource(string boundary)
     {
         using var strict = ResolvedPointThread(boundary);
@@ -538,11 +546,13 @@ public sealed class DocumentCommentTests
         var reply = Annotation(null, "<dc:creator>Reply</dc:creator>", "<text:p>Reply body.</text:p>")
             .Replace("<office:annotation", $"<office:annotation {extension}{resolved} loext:parent-name='root'", StringComparison.Ordinal);
         var second = reply.Replace("<dc:creator>Reply", "<dc:creator>Second", StringComparison.Ordinal);
+        var third = reply.Replace("<dc:creator>Reply", "<dc:creator>Third", StringComparison.Ordinal);
         var extra = boundary switch
         {
             "two-resolved-replies" => second,
             "mixed-second-reply" => second.Replace(state, "", StringComparison.Ordinal),
-            "three-resolved-replies" => second + reply.Replace("<dc:creator>Reply", "<dc:creator>Third", StringComparison.Ordinal),
+            "three-resolved-replies" => second + third,
+            "four-resolved-replies" => second + third + reply.Replace("<dc:creator>Reply", "<dc:creator>Fourth", StringComparison.Ordinal),
             _ => ""
         };
         var neighbor = Annotation("independent", "<dc:creator>Independent</dc:creator>", "<text:p>Independent note.</text:p>");
