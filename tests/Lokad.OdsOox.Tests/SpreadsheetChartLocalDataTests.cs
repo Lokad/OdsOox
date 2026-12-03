@@ -1086,7 +1086,8 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("diamond", "9pt", "9", "plain")]
     [InlineData("square", "8pt", "8", "same")]
     [InlineData("square", "8pt", null, "paint")]
-    [InlineData("circle", "6pt", null, "repeat")]
+    [InlineData("circle", "6pt", "6", "repeat")]
+    [InlineData("circle", "6pt", null, "repeat-overrun")]
     [InlineData("star", "8pt", null, "plain")]
     public async Task LocalLinePointMarkersKeepOnlyQualifiedGeometry(string symbol, string width, string? size, string mode)
     {
@@ -1098,7 +1099,8 @@ public sealed class SpreadsheetChartLocalDataTests
             series.Elements(OdfChart + "data-point").Remove();
             var point = new XElement(OdfChart + "data-point");
             series.Add(new XElement(OdfChart + "data-point"), point);
-            if (mode == "repeat") { point.SetAttributeValue(OdfChart + "repeated", "2"); }
+            if (mode is "repeat" or "repeat-overrun")
+            { point.SetAttributeValue(OdfChart + "repeated", mode == "repeat" ? "2" : "3"); }
             var properties = SpreadsheetChartTests.StyleProperties(document, point, "LocalPoint");
             properties.SetAttributeValue(OdfChart + "symbol-type", "named-symbol");
             properties.SetAttributeValue(OdfChart + "symbol-name", symbol);
@@ -1128,12 +1130,16 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Empty(chart.Descendants(C + "f"));
         var line = chart.Elements(C + "ser").First();
         Assert.Equal(new[] { "10", "72.125", "15" }, Points(line, "numLit"));
-        var marker = Assert.Single(line.Elements(C + "dPt"));
-        Assert.Equal("1", (string?)marker.Element(C + "idx")?.Attribute("val"));
-        Assert.Equal(symbol, (string?)marker.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val"));
-        Assert.Equal(size, (string?)marker.Element(C + "marker")?.Element(C + "size")?.Attribute("val"));
-        Assert.Equal("285BC4", (string?)Assert.Single(marker.Descendants(A + "srgbClr")).Attribute("val"));
-        Assert.Null(marker.Element(C + "spPr"));
+        var points = line.Elements(C + "dPt").ToArray();
+        var indices = points.Select(point => (string?)point.Element(C + "idx")?.Attribute("val"));
+        Assert.Equal(mode == "repeat" ? new[] { "1", "2" } : ["1"], indices);
+        Assert.All(points, point =>
+        {
+            Assert.Equal(symbol, (string?)point.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val"));
+            Assert.Equal(size, (string?)point.Element(C + "marker")?.Element(C + "size")?.Attribute("val"));
+            Assert.Equal("285BC4", (string?)Assert.Single(point.Descendants(A + "srgbClr")).Attribute("val"));
+            Assert.Null(point.Element(C + "spPr"));
+        });
     }
 
     [Theory]

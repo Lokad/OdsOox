@@ -1448,8 +1448,9 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   percentage pictures with a required fractional digit also need loss permission for separators.
   With loss permission, solid or qualified dashed series keep square, diamond, circle, cross, plus,
   up-arrow and horizontal-bar markers of equal width and height in whole points or Calc's equivalent
-  hundredth-millimeter sizes. Points also keep individual square, diamond and circle glyphs and
-  sizes with inherited series paint. Marker paint can stay fixed after a series color edit.
+  hundredth-millimeter sizes. Point overrides with inherited series paint keep square, diamond
+  and circle glyphs and sizes at each index, including in-range repeats. Marker paint may lag a
+  series color edit or stay fixed.
   Dashes keep one segment or two groups of one or two segments with whole-percentage lengths and
   gaps, with loss permission. Rectangular presets default to flat caps. Either preset shape accepts
   square caps and round caps with gaps above 198% of stroke width. Shared presets become separate strokes.
