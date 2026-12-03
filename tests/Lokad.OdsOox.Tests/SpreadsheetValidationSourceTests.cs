@@ -126,7 +126,9 @@ public sealed class SpreadsheetValidationSourceTests
         MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>");
         if (expected is null)
         {
-            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            var failure = range == "$Other.$A$1:.$B$3" && !allowBlank && !shadow
+                && generator == "LibreOffice/26.8.2.2" ? ConversionFailure.UnsupportedContent : ConversionFailure.InvalidInput;
+            await SpreadsheetPrintTests.Reject(input, failure);
             return;
         }
 
@@ -1073,6 +1075,58 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.NotEqual(rules[0].Element(X14 + "formula1")?.Value, rules[2].Element(X14 + "formula1")?.Value);
         Assert.Equal(rules[0].Element(X14 + "formula1")?.Value, Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml")
             .Descendants(X14 + "formula1")).Value);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task HiddenCalcRectanglesUseTheLiveBoundNameWithBlanksDisallowed(bool allowBlank, bool shadow)
+    {
+        var blank = allowBlank ? "true" : "false";
+        var local = shadow ? """
+            <table:named-expressions><table:named-range table:name="aLiAsChOiCeS"
+              table:cell-range-address="$Other.$A$1:.$A$2"/></table:named-expressions>
+            """ : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Hidden" table:display-list="no" table:allow-empty-cell="{{blank}}"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(AliasChoices)"/>
+              <table:content-validation table:name="Shown" table:allow-empty-cell="false"
+                table:base-cell-address="$Entry.$B$1" table:condition="of:cell-content-is-in-list(AliasChoices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Hidden"/>
+              <table:table-cell table:content-validation-name="Shown"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row>{{local}}</table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Other.$A$1:.$B$2"/>
+              <table:named-expression table:name="AliasChoices" table:expression="Choices"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        if (allowBlank || shadow)
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            return;
+        }
+
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal("A1", Assert.Single(sink.Diagnostics).Cell);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var names = book.Descendants(S + "definedName").ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+        Assert.Equal("Choices", names["AliasChoices"]);
+        Assert.Equal("AliasChoices", names["_OdsOox.ValidationFixed1.Box"]);
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(["1", "0"], rules.Select(r => (string?)r.Attribute("showDropDown")));
+        Assert.Equal(["0", "0"], rules.Select(r => (string?)r.Attribute("allowBlank")));
+        Assert.Equal(rules[0].Element(X14 + "formula1")?.Value, rules[1].Element(X14 + "formula1")?.Value);
     }
 
     [Theory]

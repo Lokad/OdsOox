@@ -1637,9 +1637,10 @@ resolve on the base sheet and use caller coordinates. Undefined names and sheets
 unresolved. Relative sheet displacement and multi-sheet areas require loss permission.
 
 - **Hidden lists.** Direct absolute vectors accept ODF `none` or Calc `no` with producer
-  metadata. Calc `no` also covers unshadowed workbook names for direct absolute cells or vectors
-  with blanks disallowed, and complete inline `TRANSPOSE` of one direct absolute row or
-  column with at least two cells. Names follow edits. Shown `TRANSPOSE` lists require
+  metadata. With blanks disallowed, Calc `no` also covers unshadowed workbook names for
+  direct absolute cells, vectors or rectangles, and unshadowed one-hop workbook aliases
+  to rectangular names. Rectangles use the lossy projection below. Hidden lists also
+  support complete inline `TRANSPOSE` of one direct absolute row or column with at least two cells. Names follow edits. Shown `TRANSPOSE` lists require
   a different mapping because Calc formats matrix captions using the recipient cell.
 - **Rectangles.** Automatic calculation and `TOCOL` flatten the list in row order on a
   hidden sheet within one XLSX column. Dropdowns display numbers in General. On copies,
