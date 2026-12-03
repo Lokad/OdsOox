@@ -35,7 +35,6 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var hasBlock = false;
         var bodyContent = false;
         var plainParagraphPageFlow = !hasPageSequence;
-        var hasFlowSection = false;
         var enabled = pages.HasPageSettings;
         string? pending = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -86,9 +85,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             }
             else if (parent.Kind == Kind.Block && r.NamespaceURI == OdfPackage.Text && r.LocalName is "section" or "table-of-content" or "index-title")
             {
-                plainParagraphPageFlow &= !hasFlowSection && parent.Depth == 2 && xml.Is(OdfPackage.Text, "section")
+                plainParagraphPageFlow &= parent.Depth == 2 && xml.Is(OdfPackage.Text, "section")
                     && r.GetAttribute("display", OdfPackage.Text) is null or "true";
-                hasFlowSection = true;
                 var protect = ReadProtection(r, context);
                 XmlSourcePosition? protection = protect ? xml.Position : null;
                 Push(Kind.Block, pages.Section(r.GetAttribute("style-name", OdfPackage.Text)), protection, protect || parent.Protection is not null);

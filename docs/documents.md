@@ -699,10 +699,10 @@ authored margins.
 A master-style group can keep a named page-before break editable on its owner and plain
 immediate child in ordinary single-column body flow without a line grid. An immediate named
 child with an explicit `auto` reset keeps the break off. The named graph can also remain
-editable in one visible, unprotected section that shares the body geometry, including an
-opening page break after a preceding body paragraph. Incompatible descendants, other stories,
-tables, headings, other section-entry controls, active break-after or column breaks, and page
-masters or restarts keep their direct break and section behavior.
+editable in visible, unprotected top-level sections that share the body geometry, including
+an opening page break after a preceding body paragraph. Nested sections, incompatible descendants,
+other stories, tables, headings, other section-entry controls, active break-after or column
+breaks, and page masters or restarts keep their direct break and section behavior.
 
 Editable horizontal grids need Word-compatible metrics, explicit base height and zero ruby
 height. Snap flags inherit and reset. Disabling the grid clears inheritance and omits validated

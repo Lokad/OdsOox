@@ -115,6 +115,59 @@ public sealed class NamedParagraphPageBreakTests
         Assert.Single(document.Descendants(W + "sectPr"));
     }
 
+    [Theory]
+    [InlineData("plain", true)]
+    [InlineData("nested", false)]
+    [InlineData("columns", false)]
+    [InlineData("protected", false)]
+    public async Task NamedPageBreakTransfersAcrossTransparentSiblingSections(string secondLayout, bool transfers)
+    {
+        const string automatic = """
+            <style:style style:name="Columns" style:family="section">
+              <style:section-properties><style:columns fo:column-count="2" fo:column-gap="0in"/></style:section-properties>
+            </style:style>
+            """;
+        var sectionAttributes = secondLayout switch
+        {
+            "columns" => """ text:style-name="Columns" """,
+            "protected" => """ text:protected="true" """,
+            _ => ""
+        };
+        var second = $"""
+            <text:section text:name="Second"{sectionAttributes}>
+              <text:p text:style-name="Child">second opening</text:p>
+              <text:p text:style-name="Reset">second reset</text:p>
+            </text:section>
+            """;
+        var nested = secondLayout == "nested";
+        var body = $"""
+            <text:p>lead</text:p>
+            <text:section text:name="First">
+              <text:p text:style-name="Owner">first opening</text:p>
+              <text:p text:style-name="Child">first child</text:p>
+              <text:p text:style-name="Reset">first reset</text:p>
+              {(nested ? second : "")}
+            </text:section>
+            <text:p>between</text:p>
+            {(nested ? "" : second)}
+            <text:p>tail</text:p>
+            """;
+        using var source = Package(body, automatic, Styles);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.Equal(transfers ? "1" : null, Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal(transfers ? "0" : null, Value(reset, "pageBreakBefore"));
+        foreach (var text in new[] { "first opening", "first child" })
+        {
+            Assert.Equal(transfers ? null : "1", Value(Paragraph(document, text), "pageBreakBefore"));
+        }
+        var changesGeometry = secondLayout is "columns" or "protected";
+        Assert.Equal(transfers || changesGeometry ? null : "1", Value(Paragraph(document, "second opening"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "second reset"), "pageBreakBefore"));
+        Assert.Equal(changesGeometry ? 3 : 1, document.Descendants(W + "sectPr").Count());
+    }
+
     [Fact]
     public async Task AutomaticResetPreventsTransferringTheSharedNamedGraph()
     {
