@@ -452,6 +452,60 @@ public sealed class SpreadsheetNumberFormatTests
             """));
     }
 
+    [Fact]
+    public async Task GermanGroupedFractionsKeepEditableSignSectionsWithOneDisplayDiagnostic()
+    {
+        const string message = "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
+        const string code = """[$-407]#,##0 ??/??;[RED]\(#,##0 ??/??\)""";
+        using var source = GermanGroupedFraction(GroupedFractionSignField, "#ff0000");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "-1234567.75", "0", "1234567.75" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+        Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
+    }
+
+    [Theory]
+    [InlineData(GroupedFractionSignField, "#0000ff")]
+    [InlineData(ThreeDigitGroupedFractionSignField, "#ff0000")]
+    public async Task OtherGermanGroupedSignSectionsKeepTheirSingleSectionFallback(string nonnegative, string rgb)
+    {
+        using var source = GermanGroupedFraction(nonnegative, rgb);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c");
+        Assert.All(cells, cell => Assert.Equal("[$-407]\"(\"#,##0 ??/??\")\"", Code(zip, cell)));
+    }
+
+    private static MemoryStream GermanGroupedFraction(string nonnegative, string rgb)
+    {
+        var named = AsymmetricFractionStyles(GroupedFractionSignField, nonnegative, rgb, "de", "DE")
+            .Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal);
+        return SpreadsheetStyleTests.Package(named, "", Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1234567.75"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1234567.75" table:formula="of:=-[.A1]"/>
+            """));
+    }
+
     private const string BlankWholeFixedFractionField = """
         <number:fraction number:min-integer-digits="2" number:min-numerator-digits="2" number:denominator-value="16"
             xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"

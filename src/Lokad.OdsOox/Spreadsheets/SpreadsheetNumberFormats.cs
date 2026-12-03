@@ -37,6 +37,15 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
 {
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
+
+    internal static string? FractionSignDisplayLoss(string? locale, string mask) => (locale, mask) switch
+    {
+        (OdsNumberStyleReader.ItalianLocale, "??/??") =>
+            "Excel can display 0/1 for small nonzero values in this improper fraction picture.",
+        (OdsNumberStyleReader.GermanLocale, "#,##0 ??/??") =>
+            "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.",
+        _ => null
+    };
     // Excel's custom format capacity varies by language version.
     private const int MaxCustomFormats = 200;
     private readonly ConversionContext context;
@@ -89,8 +98,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
                 || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
-            var italianImproper = sign is { LocaleId: OdsNumberStyleReader.ItalianLocale, Mask: "??/??" };
-            if (italianImproper && (differentMasks || sign.Color != NumberSectionColor.Red
+            var displayLoss = FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
+            if (displayLoss is not null && (differentMasks || sign.Color != NumberSectionColor.Red
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
             if (sign.ThresholdAtOne && (differentMasks
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }
@@ -110,13 +119,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 : sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}"
                 : $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{body}\\)";
             if (composite.Length > 255) { continue; }
-            if (italianImproper)
-            {
-                Report(sign, "Excel can display 0/1 for small nonzero values in this improper fraction picture.");
-            }
+            if (displayLoss is not null) { Report(sign, displayLoss); }
             Admit(composite.Length);
             sign.Composite = composite;
-            sign.WorksheetOnlyComposite |= italianImproper || sign.ThresholdAtOne || differentMasks
+            sign.WorksheetOnlyComposite |= displayLoss is not null || sign.ThresholdAtOne || differentMasks
                 || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
             sign.VolatilePartner = RetainVolatilePartner(nonnegative);
         }

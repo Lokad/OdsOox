@@ -18,6 +18,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
     internal const string ItalianLocale = "410";
+    internal const string GermanLocale = "407";
     private const string MyanmarLocale = "455";
     private const string PersianLocale = "429";
     private const string SaudiArabicLocale = "401";
@@ -72,7 +73,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
         var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
-        var regionalMixedFractionLocale = locale is "407" or ItalianLocale or SpanishLocale or NetherlandsDutchLocale;
+        var regionalMixedFractionLocale = locale is GermanLocale or ItalianLocale or SpanishLocale or NetherlandsDutchLocale;
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || locale == UsEnglishLocale && kind == NumberFormatKind.Currency
             || (locale == FrenchLocale || regionalMixedFractionLocale) && kind == NumberFormatKind.Number)
@@ -89,6 +90,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         xml.CheckAttributes(volatileDiagnostic is null ? NumberStyleAttributes : VolatileNumberStyleAttributes);
         string? signMask = null;
+        var fractionDisplayLoss = false;
         string? nonnegativeStyle = null;
         var thresholdAtOne = false;
         string? positiveStyle = null;
@@ -211,12 +213,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 && volatileDiagnostic is null && signMaps == 0 && signColors == 0 && context.WarningsReported == initialWarnings;
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
+                            fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping)
+                                && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
                             if (signProfile && kind == NumberFormatKind.Number
                                 && (blankWholeFraction || fraction is ("# ??/??" or "# ?/16")
                                     || locale is (SpanishLocale or NetherlandsDutchLocale) && fraction == "# ???/???"
                                     || !regionalMixedFractionLocale && fraction is ("??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ??/32"
                                         or "# 00/??" or "00/??" or "# 000/???" or "000/???")
-                                    || locale == ItalianLocale && !fractionGrouping && fraction == "??/??"
+                                    || fractionDisplayLoss
                                     || IsGroupedSignFraction(fraction)
                                     || englishSignLocale && fraction is ("#,##0 00/??" or "#,##0 000/???" or "#,##0 ?/8" or "#,##0 ???/100")))
                             { signMask = fraction; }
@@ -612,7 +616,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             // In nl-NL the wide picture is qualified only as the red negative mapped branch.
             if (locale == NetherlandsDutchLocale && signMask == "# ???/???"
                 && (signMaps != 1 || sectionColor != NumberSectionColor.Red)) { return null; }
-            if (locale == ItalianLocale && signMask == "??/??" && signMaps == 0 && volatileDiagnostic is null) { return null; }
+            if (fractionDisplayLoss && signMaps == 0 && volatileDiagnostic is null) { return null; }
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
@@ -1116,7 +1120,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "fr-sn" => "280C",
             "de-at" => "C07",
             "de-ch" => "807",
-            "de-de" => "407",
+            "de-de" => GermanLocale,
             "de-li" => "1407",
             "de-lu" => "1007",
             "es-419" => "580A",

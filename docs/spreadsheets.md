@@ -156,8 +156,9 @@ Matching pictures and locales in both sign sections support these fraction forma
   Matching named en-US `# ??/??` pictures support a map at `value()>=1`, with red
   parentheses below 1. This threshold picture requires loss permission in differential formats.
 
-With loss permission, matching it-IT improper worksheet pictures `??/??` capped at 99
-retain red parentheses for negatives. Excel can show `0/1` for small nonzero values.
+With loss permission, matching it-IT improper `??/??` and de-DE grouped `#,##0 ??/??`
+worksheet pictures capped at 99 retain red parentheses for negatives. Excel can display
+zero for small nonzero values. Grouped captions use Excel's configured separator.
 
 Ungrouped en-US fixed-sixteenth worksheet pictures keep two blank whole slots and two optional
 numerator slots in standalone pictures and matching sign pairs. A Calc maximum numerator width equal to its
