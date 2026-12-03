@@ -312,7 +312,11 @@ public sealed class NamedParagraphPageBreakTests
         var otherChild = sharedOwner ? "Child" : "OtherChild";
         var otherOwner = sharedOwner ? "Owner" : "OtherOwner";
         var otherReset = sharedOwner ? "Reset" : "OtherReset";
-        var body = ParallelSections(firstLater, otherChild, otherOwner, otherReset);
+        const string firstEntry = """<text:p text:style-name="Child">first entry</text:p>""";
+        var body = sharedOwner
+            ? """<text:p text:style-name="Child">leading body</text:p>"""
+                + ParallelSections("<text:p>first entry</text:p>", firstLater, otherChild, otherOwner, otherReset)
+            : ParallelSections(firstEntry, firstLater, otherChild, otherOwner, otherReset);
         using var source = Package(body, "", Styles.Replace("</office:styles>", other + "</office:styles>", StringComparison.Ordinal));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var (owner, child, reset, document) = Properties(zip);
@@ -343,7 +347,8 @@ public sealed class NamedParagraphPageBreakTests
             </style:style>
             """;
         const string firstLater = """<text:p text:style-name="Owner">first later</text:p>""";
-        var body = ParallelSections(firstLater, "Child", competingOwner ? "Competitor" : "Owner", "Reset");
+        const string firstEntry = """<text:p text:style-name="Child">first entry</text:p>""";
+        var body = ParallelSections(firstEntry, firstLater, "Child", competingOwner ? "Competitor" : "Owner", "Reset");
         using var source = Package(body, "", Styles.Replace("</office:styles>", competitor + "</office:styles>", StringComparison.Ordinal));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var (owner, child, reset, document) = Properties(zip);
@@ -367,10 +372,41 @@ public sealed class NamedParagraphPageBreakTests
         Assert.Single(document.Descendants(W + "sectPr"));
     }
 
-    private static string ParallelSections(string firstLater, string otherChild, string otherOwner, string otherReset) => $"""
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DormantFirstNestedBreakRequiresALiveBreakInTheSecondChain(bool secondActive)
+    {
+        const string neutral = """<style:style style:name="Flow" style:family="paragraph"/>""";
+        const string firstEntry = """<text:p text:style-name="Child">first entry</text:p>""";
+        var body = ParallelSections(firstEntry, "<text:p>first later</text:p>",
+            secondActive ? "Child" : "Flow", secondActive ? "Owner" : "Flow", "Reset")
+            + """<text:p text:style-name="Owner">outside owner</text:p>""";
+        using var source = Package(body, "", Styles.Replace("</office:styles>", neutral + "</office:styles>", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.Equal(secondActive ? "1" : null, Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal(secondActive ? "0" : null, Value(reset, "pageBreakBefore"));
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal((string?)child.Attribute(W + "styleId"), Value(Paragraph(document, "first entry"), "pStyle"));
+        Assert.Null(Value(Paragraph(document, "first entry"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "other entry"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "other later"), "pageBreakBefore"));
+        Assert.Equal(secondActive ? null : "1", Value(Paragraph(document, "outside owner"), "pageBreakBefore"));
+        foreach (var text in new[] { "first reset", "other reset" })
+        {
+            var paragraph = Paragraph(document, text);
+            Assert.Equal((string?)reset.Attribute(W + "styleId"), Value(paragraph, "pStyle"));
+            Assert.Null(Value(paragraph, "pageBreakBefore"));
+        }
+        Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
+    private static string ParallelSections(string firstEntry, string firstLater, string otherChild, string otherOwner, string otherReset) => $"""
             <text:section text:name="FirstOuter">
               <text:section text:name="FirstInner">
-                <text:p text:style-name="Child">first entry</text:p>
+                {firstEntry}
                 {firstLater}
                 <text:p text:style-name="Reset">first reset</text:p>
               </text:section>

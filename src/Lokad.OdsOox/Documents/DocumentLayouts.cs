@@ -42,6 +42,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         TextStyleDefinition? firstNestedOwner = null;
         TextStyleDefinition? secondNestedOwner = null;
         var firstNestedBreak = false;
+        var firstNestedDormantEntry = false;
         var secondNestedBreak = false;
         var transparentSections = true;
         var enabled = pages.HasPageSettings;
@@ -89,6 +90,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                             ? firstNestedOwner ??= breakOwner
                             : secondNestedOwner ??= breakOwner;
                         nestedOwnersConsistent &= ReferenceEquals(sectionOwner, breakOwner);
+                        // The document's first block has no planned break until content precedes it.
+                        firstNestedDormantEntry |= nestedSectionCount == 1 && !hasBlock && format.Paragraph.BreakBefore == "page";
                     }
                 }
                 Block(format, false, parent.Columns, parent.Protection, definition);
@@ -137,7 +140,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         Final = enabled ? current : null;
         PlainParagraphPageFlow = plainParagraphPageFlow && (nestedSectionCount == 0 || transparentSections)
             && (!parallelNestedSections || nestedOwnersConsistent && firstNestedOwner is not null && secondNestedOwner is not null
-                && (!ReferenceEquals(firstNestedOwner, secondNestedOwner) || firstNestedBreak && secondNestedBreak))
+                && (!ReferenceEquals(firstNestedOwner, secondNestedOwner)
+                    || secondNestedBreak && (firstNestedBreak || firstNestedDormantEntry)))
             && SingleSection && !MultipleColumns && !HasProtectedSections
             && Final is { NumberStart: null, Page.LinePitch: null };
         if (!hasBlock) { pages.SelectPage(page, activeMaster); }
@@ -238,7 +242,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 if (plainParagraphPageFlow && before == "nextPage" && definition?.NamedPageBreakOwner is { } owner)
                 {
                     owner.HasPlannedNamedPageBreak = true;
-                    // A shared owner needs an actual break in each independently nested chain.
+                    // Record actual breaks separately from a dormant first entry.
                     if (frames[^1].Depth == 4)
                     {
                         firstNestedBreak |= nestedSectionCount == 1;
