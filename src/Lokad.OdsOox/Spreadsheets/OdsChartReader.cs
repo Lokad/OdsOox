@@ -1182,15 +1182,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (style.LinkNumberFormat != false) { return false; }
             var picture = code.AsSpan();
             const string enUs = "[$-409]";
-            if (picture.StartsWith(enUs, StringComparison.Ordinal)) { picture = picture[enUs.Length..]; }
+            if (picture.StartsWith(enUs, StringComparison.Ordinal)
+                || picture.StartsWith("[$-809]", StringComparison.Ordinal)) { picture = picture[enUs.Length..]; }
             if (format.Kind == NumberFormatKind.Percentage)
             {
                 if (!picture.EndsWith("%", StringComparison.Ordinal)) { return false; }
                 picture = picture[..^1];
                 if (picture.SequenceEqual("0")) { return true; }
             }
-            return picture.Length > 2 && picture.StartsWith("0.", StringComparison.Ordinal)
-                && picture[2..].IndexOfAnyExcept('0') < 0;
+            if (picture.Length <= 2 || !picture.StartsWith("0.", StringComparison.Ordinal)) { return false; }
+            var decimals = picture[2..];
+            var optional = decimals.IndexOfAnyExcept('0');
+            return optional < 0 || optional > 0 && decimals[optional..].IndexOfAnyExcept('#') < 0;
         }
 
         bool HasQualifiedLocalPercentAxis() =>
