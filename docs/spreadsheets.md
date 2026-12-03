@@ -1585,7 +1585,6 @@ and caches can retain invalid entries.
 | --- | --- |
 | Literal bounds | Decimals keep XML spelling. Dates before 1900-03-01 (serial 61) require loss permission. Fractional days and multi-day times survive. |
 | Literal lists | Used lists get collision-free names and very hidden sheets. They preserve order, duplicates, empty and formula-like text, punctuation and Unicode. Limits are 1,048,576 items and 32,767 UTF-16 units per item. |
-| Live lists | One area or supported name, including relative, whole-axis and cross-sheet references. Cells or vectors use inline ranges when they fit. Named lists with blanks can bypass Excel membership checks. |
 | Live bounds | One cell, supported name or scalar expression. Dates and rolling times need the default epoch. Date expressions rebase local references in either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
@@ -1621,62 +1620,49 @@ column and rejects numbers against text bounds. Greater-than-or-equal fixes the 
 column, uses the caller's row and treats `#N/A` bounds as zero. Other mixed offsets use
 native references.
 
-For direct absolute row and column sources, hidden dropdowns accept both the ODF
-spelling `none` and Calc's saved spelling `no` with its producer metadata.
-Calc's spelling also qualifies for an unshadowed workbook name bound to a direct
-absolute vector when the rule disallows blanks. The native rule follows name edits.
-A complete `TRANSPOSE` of one direct absolute row or column with at least two cells
-uses that vector as the live source for Calc's hidden lists. Shown lists require a
-different mapping because Calc formats array captions using the recipient cell.
+Live lists use one area or supported name, including relative, whole-axis and cross-sheet
+references. Cells and vectors use inline ranges when they fit. Named sources with blanks
+can bypass Excel membership checks. The base defaults to A1 on the first source sheet.
+Explicit bases need an existing cell and sheet. Unqualified areas follow the caller. Names
+resolve on the base sheet and use caller coordinates. Undefined names and sheets stay
+unresolved. Relative sheet displacement and multi-sheet areas require loss permission.
 
-Rectangular lists flatten in row order on hidden sheets. Each list needs automatic
-calculation and `TOCOL` and must fit one XLSX column. Dropdowns display numbers in
-General. Direct caller-sheet lists follow cross-sheet copies where the destination has
-projection coverage and have no entries elsewhere. Explicit sources stay fixed.
-Computed lists can keep the original sheet on a copy.
+- **Hidden lists.** Direct absolute vectors accept ODF `none` or Calc `no` with producer
+  metadata. Calc `no` also covers unshadowed workbook names for direct absolute vectors
+  with blanks disallowed, and complete inline `TRANSPOSE` of one direct absolute row or
+  column with at least two cells. Names follow edits. Shown `TRANSPOSE` lists require
+  a different mapping because Calc formats matrix captions using the recipient cell.
+- **Rectangles.** Automatic calculation and `TOCOL` flatten the list in row order on a
+  hidden sheet within one XLSX column. Dropdowns display numbers in General. On copies,
+  direct caller-sheet lists need projection coverage on the destination. Explicit sources
+  stay fixed and computed lists can keep the original sheet. Lossy conversion tracks
+  insertions in fully absolute rectangles with up to 256 initial cells. Identical direct
+  sources share a projection. This covers absolute workbook and worksheet names,
+  unshadowed one-hop workbook aliases and one-hop aliases to direct rectangles in their
+  own worksheet scope. Copies keep the bound names, which follow range edits or alias
+  rebinding. Other recognized fixed bindings are omitted with a diagnostic. Excel resizes
+  the spill to the worksheet row limit. Above 256 cells, Calc rejects nonempty entries
+  and follows the original blank policy. Insertions can affect other projected lists in Calc.
+- **Computed references.** `OFFSET` requires one dimension fixed at one. `INDEX`, `IF`
+  and `CHOOSE` return cells, vectors or caller-relative rectangles. Selector names use
+  the rule's sheet scope. Relative inputs and `INDEX` positions follow the validated cell.
+  `OFFSET` anchors and one-axis `INDEX` results can keep live ranges and aliases. Each
+  selector list, inline `OFFSET` position or size, and computed projected `INDEX` position
+  can use one `LET` scope. Fixed-sheet relative coordinates in inline `LET` require loss
+  permission. Selected out-of-grid rectangles give `#REF!`. Other out-of-grid bindings
+  may require loss permission.
+- **Inline `FILTER`.** Lossy conversion with automatic calculation supports two absolute
+  columns of 2–256 rows with the same starting row and length, on the same or separate
+  sheets. A text literal fallback is optional. An explicit empty fallback accepts a
+  formula-produced empty string at zero matches and requires blanks disallowed. Without
+  a fallback, zero matches reject nonblank entries. Mask errors, unequal edited lengths
+  and edits beyond the result reserve or one extra source row also reject nonblank
+  entries. Named `FILTER` expressions are unsupported.
 
-With loss permission, rectangles of up to 256 initial cells follow insertions when
-the sheet and both endpoints are absolute. Matching direct sources share a projection.
-This covers absolute workbook and worksheet names, unshadowed one-hop workbook
-aliases and one-hop aliases to direct rectangles in their own worksheet scope. Copies
-keep their bound names. Names follow range edits and aliases follow rebinding. Other
-recognized bindings are omitted with a diagnostic. Excel resizes the spill to the
-worksheet row limit. Above 256 cells, Calc rejects nonempty entries and follows the
-original blank rule. Insertions can change membership for other projected lists in Calc.
-
-Computed `OFFSET` lists need one dimension fixed at one. `INDEX`, `IF` and `CHOOSE`
-can return a cell, vector or caller-relative rectangle. Selector names are scoped to
-the rule's sheet. Relative inputs and `INDEX` positions follow the validated cell.
-`OFFSET` anchors and one-axis `INDEX` results can keep editable ranges and aliases.
-With loss permission and automatic calculation, inline `FILTER` can select from
-absolute columns of 2–256 rows with the same starting row and length, on the same
-or separate worksheets. The fallback can be a text literal, omitted or explicitly
-empty. An explicit empty-string fallback
-requires a rule that disallows blanks and accepts a formula returning an empty
-string when there are no matches. Omitted fallbacks with no matches, mask errors,
-unequal lengths after edits and edits beyond the reserved results or one extra
-source row reject nonblank entries. Named `FILTER` expressions remain unsupported.
-
-One `LET` scope can supply each selector list, inline `OFFSET` position or size, and
-computed projected `INDEX` position. Relative coordinates on fixed sheets inside
-inline `LET` need loss permission. Selected out-of-grid rectangles return `#REF!`.
-Other out-of-grid bindings may need loss permission.
-
-The base defaults to A1 on the first source sheet. Explicit bases need existing
-cells and sheets. Unqualified areas follow the caller. Names resolve on the base
-sheet and use caller coordinates. Undefined names and sheets stay unresolved.
-Relative sheet displacement and multi-sheet areas require loss permission.
-
-Workbook names with a fixed source sheet and column and two relative row endpoints
-follow each validated row, including when its sheet differs from the source and on
-copies within the binding sheet. Editing or renaming the workbook name keeps its binding.
-A fixed source row with two relative column endpoints follows the validated column
-on copies and tracks edits to the source row. This supports single-sheet workbooks
-and direct workbook names used by one other worksheet. Two receiving sheets
-can share the editable workbook name when each uses its own rules and lookup
-base and the range starts at the caller's column and extends right. Those sheets
-can share the name with direct worksheet `SUM` and scalar `INDEX` formulas.
-Other shared consumers and aliases retain the original mapping.
+| Relative workbook-named vector | Copy and edit behavior |
+| --- | --- |
+| Fixed source sheet and column, two relative row endpoints | Follows each validated row on the source sheet or a different binding sheet, including copies within the binding sheet. The binding follows edits or renames of the workbook name. |
+| Fixed source row, two relative column endpoints | Follows the validated column on copy and tracks source-row edits in single-sheet workbooks and for direct workbook names used by one other sheet. Two receiving sheets can share the editable workbook name with distinct rules and bases when the range starts at the caller's column and extends right. Those sheets can share the name with direct worksheet `SUM` and scalar `INDEX`. Other shared consumers and aliases use ordinary mapping. |
 
 Sorting leaves a direct one-cell dropdown live. Other sorted dropdowns keep authored
 order with a warning. Unsupported rules are omitted with binding diagnostics. Rich
