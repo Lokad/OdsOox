@@ -758,7 +758,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
                 && number >= minimum && number <= maximum) { return number; }
             xml.Unsupported("The chart " + name + (nonnegative
-                ? " is outside the qualified 0â€“100% range. The offset is omitted."
+                ? " is outside the qualified 0–100% range. The offset is omitted."
                 : " is outside the native range. The default is used."));
             return null;
         }

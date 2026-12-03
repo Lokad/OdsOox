@@ -1535,7 +1535,7 @@ public sealed class SpreadsheetChartLocalDataTests
             if (mutation == "formula-cell") { specimen.SetAttributeValue(Table + "formula", "of:=72"); }
             var rows = new XElement(Table + "table-rows",
                 Row(String("Q1"), Number("10"), Number("8")),
-                Row(String(mutation == "escaped-category" ? "East _x000D_ & ÃƒÂ©tÃƒÂ©" : "Edited quarter"), specimen, Number("13")),
+                Row(String(mutation == "escaped-category" ? "East _x000D_ & Ã©tÃ©" : "Edited quarter"), specimen, Number("13")),
                 Row(String("Q3"), Number("15"), Number("14")));
             if (mutation.Contains("-sparse", StringComparison.Ordinal))
             { rows.Elements().ElementAt(1).Elements().Last().ReplaceWith(Number("NaN")); }
