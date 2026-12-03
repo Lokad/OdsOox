@@ -6,12 +6,13 @@ internal sealed partial class OpenFormula
     {
         if (call.Arguments.Count < 3)
         { return UnsupportedReference("AGGREGATE requires a function code, an option and data."); }
-        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (1 or 2 or 3 or 4 or 5 or 9 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19))
-        { return UnsupportedReference("AGGREGATE requires a literal AVERAGE (1), COUNT (2), COUNTA (3), MAX (4), MIN (5), SUM (9), MEDIAN (12), MODE (13), LARGE (14), SMALL (15), PERCENTILE.INC (16), QUARTILE.INC (17), PERCENTILE.EXC (18), or QUARTILE.EXC (19) function code."); }
+        if (!TrySignedNumericLiteral(call.Arguments[0], out var function) || function is not (1 or 2 or 3 or 4 or 5 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19))
+        { return UnsupportedReference("AGGREGATE requires a literal AVERAGE (1), COUNT (2), COUNTA (3), MAX (4), MIN (5), STDEV (7), STDEVP (8), SUM (9), VAR (10), VARP (11), MEDIAN (12), MODE (13), LARGE (14), SMALL (15), PERCENTILE.INC (16), QUARTILE.INC (17), PERCENTILE.EXC (18), or QUARTILE.EXC (19) function code."); }
         if (!TrySignedNumericLiteral(call.Arguments[1], out var option) || option is < 0 or > 7 || option != Math.Truncate(option))
         { return UnsupportedReference("AGGREGATE requires a literal integer option from 0 to 7."); }
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation())
         { return UnsupportedReference("AGGREGATE requires a scalar worksheet formula."); }
+        var dispersion = function is 7 or 8 or 10 or 11;
         var rank = function is 14 or 15;
         var quantile = IsLiveAggregateQuantile(function);
         string? selectorAddZeroCell = null;
@@ -54,11 +55,15 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("AGGREGATE requires exactly one explicit same-sheet data rectangle."); }
 
         var reductionName = function switch { 4 => "MAX", 5 => "MIN", 12 => "MEDIAN", _ => null };
-        if (function is 1 or 13 || reductionName is not null)
+        if (function is 1 or 13 || dispersion || reductionName is not null)
         {
             var requirement = function switch
             {
-                1 => "AVERAGE requires", 12 => "MEDIAN requires", 13 => "MODE requires", _ => "MAX and MIN require"
+                1 => "AVERAGE requires",
+                7 or 8 or 10 or 11 => "STDEV, STDEVP, VAR and VARP require",
+                12 => "MEDIAN requires",
+                13 => "MODE requires",
+                _ => "MAX and MIN require"
             };
             if (option != 6)
             { return UnsupportedReference($"AGGREGATE {requirement} option 6."); }
@@ -117,6 +122,8 @@ internal sealed partial class OpenFormula
         }
         if (function == 1)
         { return CompileAggregateAverage(reference); }
+        if (dispersion)
+        { return CompileAggregateDispersion(code, reference, population: function is 8 or 11, deviation: function is 7 or 8); }
         if (function == 13)
         { return CompileAggregateMode(code, reference); }
         if (reductionName is not null)

@@ -898,6 +898,16 @@ numeric values, and ignore data errors.
   adds the two center values before halving. AVERAGE sums down columns with
   compensation and Calc's final cancellation rule. Excel can round subnormal
   operands and results to zero.
+- STDEV (7), STDEVP (8), VAR (10) and VARP (11) use a compensated mean
+  and Calc's approximate subtraction before squaring residuals. Sample
+  functions require two values, and population functions require one.
+  Insufficient data gives `#DIV/0!`. Excel retains normal results when squares
+  are subnormal, and can round subnormal inputs and outputs to zero. These
+  functions take one ordered rectangle on the formula worksheet and admit
+  up to 1,048,576 positions at conversion. After range growth beyond this
+  bound, Calc continues to use its native reduction and Excel reports
+  `#NUM!` when the sample has enough qualifying values. Full deletion of
+  the live range returns `#REF!` through reopening.
 - MODE (13) selects the smallest tied mode and returns `#VALUE!` when no value
   repeats. It uses a live typed sample and preserves `#REF!` after full range
   deletion and reopening. Excel can round subnormal inputs and modes to zero.

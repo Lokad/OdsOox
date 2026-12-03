@@ -6,6 +6,13 @@ internal sealed partial class OpenFormula
 
     private string CompileAggregateAverage(string reference)
     {
+        // AVERAGE can treat the failed INDEX area as an empty sample on complete deletion.
+        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE(1,6,{AggregateCalcArea(reference)}),ROWS({reference}))";
+        return RenderAggregateArray(calc, AggregateAverageExcel(reference));
+    }
+
+    private static string AggregateAverageExcel(string reference)
+    {
         var extent = new LetScope(AggregateAveragePrefix, nested: false);
         var rows = extent.Bind("rows", $"ROWS({reference})");
         var size = extent.Bind("size", $"{rows}*COLUMNS({reference})");
@@ -39,11 +46,7 @@ internal sealed partial class OpenFormula
         var (final, sum, residual) = AggregateAverageAddition("final", total, error, last);
         var complete = Finish(snap, $"IF({close},0,{Finish(final, $"{AverageAdd(sum, residual)}/{count}")})");
         var mean = Finish(result, $"IF({count}=0,#DIV/0!,IF({last}=0,0,{complete}))");
-        var excel = Finish(extent, $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{Finish(fold, mean)})");
-
-        // AVERAGE can treat the failed INDEX area as an empty sample on complete deletion.
-        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE(1,6,{AggregateCalcArea(reference)}),ROWS({reference}))";
-        return RenderAggregateArray(calc, excel);
+        return Finish(extent, $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{Finish(fold, mean)})");
 
         static string Finish(LetScope scope, string value) => scope.Finish(value, logical: false, out _);
         static string State(string total, string error, string last, string count) => FutureCall("HSTACK", [total, error, last, count]);
