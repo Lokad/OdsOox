@@ -41,6 +41,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var nestedOwnersConsistent = true;
         TextStyleDefinition? firstNestedOwner = null;
         TextStyleDefinition? secondNestedOwner = null;
+        var firstNestedBreak = false;
+        var secondNestedBreak = false;
         var transparentSections = true;
         var enabled = pages.HasPageSettings;
         string? pending = null;
@@ -135,7 +137,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         Final = enabled ? current : null;
         PlainParagraphPageFlow = plainParagraphPageFlow && (nestedSectionCount == 0 || transparentSections)
             && (!parallelNestedSections || nestedOwnersConsistent && firstNestedOwner is not null && secondNestedOwner is not null
-                && !ReferenceEquals(firstNestedOwner, secondNestedOwner))
+                && (!ReferenceEquals(firstNestedOwner, secondNestedOwner) || firstNestedBreak && secondNestedBreak))
             && SingleSection && !MultipleColumns && !HasProtectedSections
             && Final is { NumberStart: null, Page.LinePitch: null };
         if (!hasBlock) { pages.SelectPage(page, activeMaster); }
@@ -234,7 +236,15 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 // also leaves an authored empty preceding paragraph as a counted line.
                 AdmitBoundary(); pageBreaks.Add(xml.Position); jump = null; enabled = true;
                 if (plainParagraphPageFlow && before == "nextPage" && definition?.NamedPageBreakOwner is { } owner)
-                { owner.HasPlannedNamedPageBreak = true; }
+                {
+                    owner.HasPlannedNamedPageBreak = true;
+                    // A shared owner needs an actual break in each independently nested chain.
+                    if (frames[^1].Depth == 4)
+                    {
+                        firstNestedBreak |= nestedSectionCount == 1;
+                        secondNestedBreak |= nestedSectionCount == 2;
+                    }
+                }
             }
             if (!hasBlock) { current = new(nextPage, columns, "nextPage", number) { FirstPage = firstPage, ProtectionRegion = protection }; }
             else if (different || jump is not null)

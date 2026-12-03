@@ -296,7 +296,7 @@ public sealed class NamedParagraphPageBreakTests
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
-    [InlineData(true, true)]
+    [InlineData(false, true)]
     public async Task ParallelNestedSectionsRequireIndependentNamedBreakOwners(bool firstActive, bool sharedOwner)
     {
         const string other = """
@@ -312,7 +312,62 @@ public sealed class NamedParagraphPageBreakTests
         var otherChild = sharedOwner ? "Child" : "OtherChild";
         var otherOwner = sharedOwner ? "Owner" : "OtherOwner";
         var otherReset = sharedOwner ? "Reset" : "OtherReset";
-        var body = $"""
+        var body = ParallelSections(firstLater, otherChild, otherOwner, otherReset);
+        using var source = Package(body, "", Styles.Replace("</office:styles>", other + "</office:styles>", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        var styles = Read(zip, "word/styles.xml");
+        Assert.Equal(firstActive && !sharedOwner ? "1" : null, Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal(firstActive && !sharedOwner ? "0" : null, Value(reset, "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? null : "1", Value(Style(styles, "OtherOwner"), "pageBreakBefore"));
+        Assert.Null(Value(Style(styles, "OtherChild"), "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? null : "0", Value(Style(styles, "OtherReset"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "first entry"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "first later"), "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? "1" : null, Value(Paragraph(document, "other entry"), "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? "1" : null, Value(Paragraph(document, "other later"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "first reset"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "other reset"), "pageBreakBefore"));
+        Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParallelNestedSectionsWithActiveBreaksCanShareOneNamedOwner(bool competingOwner)
+    {
+        const string competitor = """
+            <style:style style:name="Competitor" style:family="paragraph">
+              <style:paragraph-properties fo:break-before="page"/>
+            </style:style>
+            """;
+        const string firstLater = """<text:p text:style-name="Owner">first later</text:p>""";
+        var body = ParallelSections(firstLater, "Child", competingOwner ? "Competitor" : "Owner", "Reset");
+        using var source = Package(body, "", Styles.Replace("</office:styles>", competitor + "</office:styles>", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.Equal(competingOwner ? null : "1", Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal(competingOwner ? null : "0", Value(reset, "pageBreakBefore"));
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Null(Value(Paragraph(document, "first entry"), "pageBreakBefore"));
+        foreach (var text in new[] { "first later", "other entry", "other later" })
+        {
+            Assert.Equal(competingOwner ? "1" : null, Value(Paragraph(document, text), "pageBreakBefore"));
+        }
+        foreach (var text in new[] { "first reset", "other reset" })
+        {
+            var paragraph = Paragraph(document, text);
+            Assert.Equal((string?)reset.Attribute(W + "styleId"), Value(paragraph, "pStyle"));
+            Assert.Null(Value(paragraph, "pageBreakBefore"));
+        }
+        Assert.Equal(new[] { "FirstOuter", "FirstInner", "OtherOuter", "OtherInner" },
+            document.Descendants(W + "bookmarkStart").Select(element => (string?)element.Attribute(W + "name")));
+        Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
+    private static string ParallelSections(string firstLater, string otherChild, string otherOwner, string otherReset) => $"""
             <text:section text:name="FirstOuter">
               <text:section text:name="FirstInner">
                 <text:p text:style-name="Child">first entry</text:p>
@@ -329,25 +384,6 @@ public sealed class NamedParagraphPageBreakTests
               </text:section>
             </text:section>
             """;
-        using var source = Package(body, "", Styles.Replace("</office:styles>", other + "</office:styles>", StringComparison.Ordinal));
-        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
-        var (owner, child, reset, document) = Properties(zip);
-        var styles = Read(zip, "word/styles.xml");
-        Assert.Equal(firstActive && !sharedOwner ? "1" : null, Value(owner, "pageBreakBefore"));
-        Assert.Null(Value(child, "pageBreakBefore"));
-        Assert.Equal(firstActive && !sharedOwner ? "0" : null, Value(reset, "pageBreakBefore"));
-        Assert.Equal(sharedOwner ? null : "1", Value(Style(styles, "OtherOwner"), "pageBreakBefore"));
-        Assert.Null(Value(Style(styles, "OtherChild"), "pageBreakBefore"));
-        Assert.Equal(sharedOwner ? null : "0", Value(Style(styles, "OtherReset"), "pageBreakBefore"));
-        Assert.Null(Value(Paragraph(document, "first entry"), "pageBreakBefore"));
-        Assert.Equal(sharedOwner ? "1" : null, Value(Paragraph(document, "first later"), "pageBreakBefore"));
-        Assert.Equal(sharedOwner ? "1" : null, Value(Paragraph(document, "other entry"), "pageBreakBefore"));
-        Assert.Equal(sharedOwner ? "1" : null, Value(Paragraph(document, "other later"), "pageBreakBefore"));
-        Assert.Null(Value(Paragraph(document, "first reset"), "pageBreakBefore"));
-        Assert.Null(Value(Paragraph(document, "other reset"), "pageBreakBefore"));
-        Assert.Single(document.Descendants(W + "sectPr"));
-    }
-
     [Fact]
     public async Task AutomaticResetPreventsTransferringTheSharedNamedGraph()
     {
