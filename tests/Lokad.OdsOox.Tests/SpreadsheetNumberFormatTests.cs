@@ -808,7 +808,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(99, true, "#ff0000", " cm", " cm", false)]
     public Task BritishGroupedVariableFractionSignsRequireMatchingNamedMetrePictures(
         int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
-        => AssertGroupedVariableFractionMetrePair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, ("en", "GB", "809"), qualified);
+        => AssertGroupedVariableFractionUnitPair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, ("en", "GB", "809"), qualified);
 
     [Theory]
     [InlineData(99, true, "#ff0000", " m", " m", true)]
@@ -821,9 +821,22 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(99, true, "#ff0000", " cm", " cm", false)]
     public Task FrenchGroupedVariableFractionSignsRequireMatchingNamedMetrePictures(
         int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
-        => AssertGroupedVariableFractionMetrePair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, ("fr", "FR", "40C"), qualified);
+        => AssertGroupedVariableFractionUnitPair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, ("fr", "FR", "40C"), qualified);
 
-    private static Task AssertGroupedVariableFractionMetrePair(
+    [Theory]
+    [InlineData(99, true, "#ff0000", " ft", " ft", true)]
+    [InlineData(999, true, "#ff0000", " ft", " ft", true)]
+    [InlineData(99, false, "#ff0000", " ft", " ft", false)]
+    [InlineData(999, false, "#ff0000", " ft", " ft", false)]
+    [InlineData(99, true, "#ff0000", " ft", "", false)]
+    [InlineData(999, true, "#ff0000", " ft", " m", false)]
+    [InlineData(999, true, "#0000ff", " ft", " ft", false)]
+    [InlineData(99, true, "#ff0000", " cm", " cm", false)]
+    public Task GermanGroupedVariableFractionFeetRequireMatchingNamedRedSections(
+        int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+        => AssertGroupedVariableFractionUnitPair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, ("de", "DE", "407"), qualified);
+
+    private static Task AssertGroupedVariableFractionUnitPair(
         int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit,
         (string Language, string Country, string Code) locale, bool qualified)
     {
