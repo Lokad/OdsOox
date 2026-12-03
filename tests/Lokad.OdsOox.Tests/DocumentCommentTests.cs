@@ -446,22 +446,29 @@ public sealed class DocumentCommentTests
     [InlineData(false)]
     [InlineData(true)]
     public Task SameCellRangeRepliesPreserveBothRangesAndParent(bool resolved)
-        => CheckSameCellRangeReplies(resolved, false);
+        => CheckSameCellRangeReplies(resolved, styled: false, rootFirst: false);
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public Task SameCellStyledRangeRepliesPreserveBothRangesAndFormatting(bool resolved)
-        => CheckSameCellRangeReplies(resolved, true);
+        => CheckSameCellRangeReplies(resolved, styled: true, rootFirst: false);
 
-    private static async Task CheckSameCellRangeReplies(bool resolved, bool styled)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task RootFirstSameCellRangeRepliesPreserveBothRangesAndFormatting(bool resolved)
+        => CheckSameCellRangeReplies(resolved, styled: true, rootFirst: true);
+
+    private static async Task CheckSameCellRangeReplies(bool resolved, bool styled, bool rootFirst)
     {
-        using var source = TwoSameCellRangeReplies(resolved, "", styled);
+        using var source = TwoSameCellRangeReplies(resolved, "", styled, rootFirst);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
             Assert.Empty(annotations.Errors);
-            Assert.Equal(new[] { "Second", "Reply", "Root" }, annotations.Annotations.Select(comment => comment.Author));
+            var authors = rootFirst ? new[] { "Root", "Second", "Reply" } : ["Second", "Reply", "Root"];
+            Assert.Equal(authors, annotations.Annotations.Select(comment => comment.Author));
             Assert.All(annotations.Annotations, comment =>
             {
                 Assert.Equal(new DocumentPosition(resolved ? 1 : 0, 0), comment.Start);
@@ -472,10 +479,11 @@ public sealed class DocumentCommentTests
             if (styled)
             {
                 var cell = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "tc").First();
-                var leading = Assert.Single(cell.Descendants(W + "r"), run => (string?)run.Element(W + "t") == "North");
+                var leading = Assert.Single(cell.Descendants(W + "r"),
+                    run => (string?)run.Element(W + "t") == (rootFirst ? "range" : "North"));
                 Assert.NotNull(leading.Element(W + "rPr")?.Element(W + "b"));
-                var tail = Assert.Single(cell.Descendants(W + "r"),
-                    run => (string?)run.Element(W + "t") == (resolved ? " range" : " range text"));
+                var tailText = rootFirst ? " text" : resolved ? " range" : " range text";
+                var tail = Assert.Single(cell.Descendants(W + "r"), run => (string?)run.Element(W + "t") == tailText);
                 var italic = tail.Element(W + "rPr")?.Element(W + "i");
                 Assert.Equal(resolved, italic is not null && (string?)italic.Attribute(W + "val") != "0");
             }
@@ -492,7 +500,8 @@ public sealed class DocumentCommentTests
             {
                 var entry = Assert.Single(entries, item => (string?)item.Attribute(w15 + "paraId") == id);
                 Assert.Equal("1", (string?)entry.Attribute(w15 + "done"));
-                Assert.Equal(id == ids[2] ? null : ids[2], (string?)entry.Attribute(w15 + "paraIdParent"));
+                var rootId = ids[rootFirst ? 0 : 2];
+                Assert.Equal(id == rootId ? null : rootId, (string?)entry.Attribute(w15 + "paraIdParent"));
             }
             var mode = Assert.Single(TextDocumentConversionTests.Read(zip, "word/settings.xml").Descendants(W + "compatSetting"),
                 item => item.Attribute(W + "name")?.Value == "compatibilityMode");
@@ -503,14 +512,21 @@ public sealed class DocumentCommentTests
     [Theory]
     [InlineData("mismatched-end")]
     [InlineData("second-has-reply")]
-    public async Task SameCellRangeRepliesRejectUnprovedGeometry(string boundary)
+    public Task SameCellRangeRepliesRejectUnprovedGeometry(string boundary)
+        => CheckSameCellRangeReplyFallback(boundary, rootFirst: false);
+
+    [Fact]
+    public Task RootFirstSameCellRangeRepliesRejectOutOfOrderEnds()
+        => CheckSameCellRangeReplyFallback("wrong-end-order", rootFirst: true);
+
+    private static async Task CheckSameCellRangeReplyFallback(string boundary, bool rootFirst)
     {
-        using var source = TwoSameCellRangeReplies(false, boundary, false);
+        using var source = TwoSameCellRangeReplies(false, boundary, rootFirst, rootFirst);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = TwoSameCellRangeReplies(false, boundary, false);
+        using var fallback = TwoSameCellRangeReplies(false, boundary, rootFirst, rootFirst);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -518,12 +534,14 @@ public sealed class DocumentCommentTests
         });
     }
 
-    private static MemoryStream TwoSameCellRangeReplies(bool resolved, string boundary, bool styled)
+    private static MemoryStream TwoSameCellRangeReplies(bool resolved, string boundary, bool styled, bool rootFirst)
     {
         const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
         var value = resolved ? "true" : "false";
         var root = ResolvedAnnotation("root", value, "<dc:creator>Root</dc:creator><text:p>Root.</text:p>");
-        var markers = End("second") + (boundary == "mismatched-end" ? "x" : "") + End("reply") + End("root");
+        var markers = rootFirst ? End("root") + End("second") + End("reply")
+            : End("second") + (boundary == "mismatched-end" ? "x" : "") + End("reply") + End("root");
+        if (boundary == "wrong-end-order") { markers = End("second") + End("root") + End("reply"); }
         var extra = boundary == "second-has-reply" ? Reply("Nested").Replace("'root'", "'second'", StringComparison.Ordinal) : "";
         const string styles = """
             <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
@@ -532,10 +550,15 @@ public sealed class DocumentCommentTests
         var selection = "North range text";
         if (styled)
         {
-            selection = "<text:span text:style-name='Strong'>North</text:span>"
-                + (resolved ? "<text:span text:style-name='Emphasis'> range</text:span> text" : " range text");
+            selection = rootFirst
+                ? "North <text:span text:style-name='Strong'>range</text:span>"
+                    + (resolved ? "<text:span text:style-name='Emphasis'> text</text:span>" : " text")
+                : "<text:span text:style-name='Strong'>North</text:span>"
+                    + (resolved ? "<text:span text:style-name='Emphasis'> range</text:span> text" : " range text");
         }
-        var paragraph = "<text:p>" + Reply("Second") + Reply("Reply") + root + selection + markers + extra + "</text:p>";
+        var replies = Reply("Second") + Reply("Reply");
+        var starts = rootFirst ? root + replies : replies + root;
+        var paragraph = "<text:p>" + starts + selection + markers + extra + "</text:p>";
         var lead = resolved ? """<text:p text:style-name="J">Justified lead.</text:p>""" : "";
         var source = TextDocumentConversionTests.Package(lead + CellCommentThread(paragraph, ""), justified + (styled ? styles : ""), "");
         if (resolved)
