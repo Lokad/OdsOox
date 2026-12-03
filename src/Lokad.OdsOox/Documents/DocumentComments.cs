@@ -89,9 +89,10 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    private void PlanReply(Source reply, Source parent, XmlSourcePosition? replyTerminal, XmlSourcePosition? parentTerminal)
+    private void PlanReply(Source reply, Source parent, XmlSourcePosition? replyTerminal, XmlSourcePosition? parentTerminal, bool resolved)
     {
         reply.ThreadParent = parent;
+        reply.ResolvedThread = parent.ResolvedThread = resolved;
         reply.ThreadParagraph = replyTerminal;
         if (parent.ThreadReply is null) { parent.ThreadReply = reply; }
         else { parent.HasSecondPointReply = true; }
@@ -126,6 +127,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public struct CoextensiveReplyScan(int depth)
     {
         private bool paragraph;
+        private bool pointRootResolved;
         private ReplyStage stage;
         private Source? reply;
         private Source? parent;
@@ -155,15 +157,15 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         {
                             if (parent is not null && reply is not null)
                             {
-                                comments.PlanReply(reply, parent, lastReply, firstTerminal);
-                                if (parent.HasSecondPointReply) { break; }
+                                comments.PlanReply(reply, parent, lastReply, firstTerminal, pointRootResolved);
+                                if (pointRootResolved || parent.HasSecondPointReply) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindPointReply; return;
                             }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;
                         }
                         break;
                     case ReplyStage.FindParent:
-                        if (xml.Is(OdfPackage.Office, "annotation") && OrdinaryAnnotation(xml, false)
+                        if (xml.Is(OdfPackage.Office, "annotation") && TryAnnotation(xml, false, out var rangedResolved) && !rangedResolved
                             && comments.sources[xml.AnnotationPosition] is { Name.Length: > 0, ParentName: null } root
                             && root.Name == reply?.ParentName)
                         { parent = root; stage = ReplyStage.ParentBody; return; }
@@ -178,7 +180,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindPointReply:
                         if (xml.Is(OdfPackage.Office, "annotation")
                             && comments.sources[xml.AnnotationPosition] is { Name: null, ParentName.Length: > 0 } point
-                            && point.ParentName == parent?.Name && OrdinaryAnnotation(xml, true))
+                            && point.ParentName == parent?.Name && TryAnnotation(xml, true, out var pointResolved)
+                            && pointResolved == pointRootResolved)
                         { reply = point; stage = ReplyStage.ReplyBody; return; }
                         Reset();
                         StartAnnotation(xml, comments);
@@ -200,7 +203,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             && ReferenceEquals(closedReply, reply) && parent is not null
                             && xml.FirstUnsupportedAttribute((OdfPackage.Office, "name")) is null)
                         {
-                            comments.PlanReply(closedReply, parent, firstTerminal, terminal);
+                            comments.PlanReply(closedReply, parent, firstTerminal, terminal, false);
                         }
                         break;
                 }
@@ -219,25 +222,30 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             if (!xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0 } candidate) { return; }
-            if (candidate.ParentName is null && OrdinaryAnnotation(xml, false))
+            if (candidate.ParentName is null && TryAnnotation(xml, false, out pointRootResolved))
             { parent = candidate; stage = ReplyStage.ParentBody; }
-            else if (candidate.ParentName is { Length: > 0 } && OrdinaryAnnotation(xml, true))
+            else if (candidate.ParentName is { Length: > 0 } && TryAnnotation(xml, true, out var resolved) && !resolved)
             { reply = candidate; stage = ReplyStage.ReplyBody; }
         }
 
-        private static bool OrdinaryAnnotation(XmlPart xml, bool reply)
-            => !xml.Reader.IsEmptyElement && Open(xml.Reader.GetAttribute("resolved", WriterExtension))
-                && Open(xml.Reader.GetAttribute("display", OdfPackage.Office))
+        private static bool TryAnnotation(XmlPart xml, bool reply, out bool resolved)
+        {
+            resolved = false;
+            var resolution = xml.Reader.GetAttribute("resolved", WriterExtension);
+            var display = xml.Reader.GetAttribute("display", OdfPackage.Office);
+            return !xml.Reader.IsEmptyElement
+                && (resolution is null || OdfLexical.TryBoolean(resolution.AsSpan().Trim(" \t\r\n"), out resolved))
+                && (display is null || OdfLexical.TryBoolean(display.AsSpan().Trim(" \t\r\n"), out var visible) && !visible)
                 && (reply ? xml.FirstUnsupportedAttribute((OdfPackage.Office, "name"), (OdfPackage.Office, "display"),
                               (WriterExtension, "resolved"), (WriterExtension, "parent-name"))
                     : xml.FirstUnsupportedAttribute((OdfPackage.Office, "name"), (OdfPackage.Office, "display"),
                         (WriterExtension, "resolved"))) is null;
-
-        private static bool Open(string? value) => value is null || OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var on) && !on;
+        }
 
         private void Reset()
         {
             stage = ReplyStage.FindAnnotation;
+            pointRootResolved = false;
             parent = reply = null;
             terminal = firstTerminal = null;
         }
@@ -387,7 +395,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public bool IsStaleWriterHelper(XmlSourcePosition paragraph, string? name)
         => HistoricalAnchor(paragraph)?.HelperOwner is { IgnoreWriterHelper: true, WriterHelper: { } helper } && name == helper;
 
-    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart, bool allowResolved)
+    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart, bool allowResolved, bool allowResolvedThread)
     {
         if (!sources.TryGetValue(xml.AnnotationPosition, out var source)) { context.Invalid("A source annotation identity was not indexed."); }
         if (!source.Eligible && !historicalStart)
@@ -397,7 +405,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             return null;
         }
         DocumentComment? reply = null, parent = null;
-        var thread = allowResolved && (source.Range
+        var thread = allowResolved && (!source.ResolvedThread || allowResolvedThread) && (source.Range
             ? source.ThreadParent is not null && open.Count == 0
                 || source.ThreadReply is { } child && open.Count == 1 && open.TryGetValue(child, out reply)
                     && reply.Metadata.TerminalParagraph.HasValue
@@ -563,6 +571,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public Source? ThreadParent { get; set; }
         public Source? ThreadReply { get; set; }
         public bool HasSecondPointReply { get; set; }
+        public bool ResolvedThread { get; set; }
         public XmlSourcePosition? ThreadParagraph { get; set; }
         public int ReplyClaims { get; set; }
         public bool Eligible { get; set; } = eligible;

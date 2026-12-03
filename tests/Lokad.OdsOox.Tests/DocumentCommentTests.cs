@@ -272,6 +272,116 @@ public sealed class DocumentCommentTests
         });
     }
 
+    [Fact]
+    public async Task ResolvedPointPairUsesAnAlreadySelectedModernLayout()
+    {
+        using var source = ResolvedPointThread("modern");
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            var thread = annotations.Annotations.Where(comment => comment.Author != "Independent").ToArray();
+            Assert.Equal(["Root", "Reply"], thread.Select(comment => comment.Author));
+            Assert.All(thread, comment =>
+            {
+                Assert.Equal(new DocumentPosition(0, 6), comment.Start);
+                Assert.Null(comment.End);
+            });
+
+            using var zip = ZipFile.OpenRead(path);
+            XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+            XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Null(comments[0].Elements(W + "p").First().Attribute(w14 + "paraId"));
+            var ids = comments.Take(2).Select(comment => comment.Elements(W + "p").Last()
+                .Attribute(w14 + "paraId")?.Value).ToArray();
+            Assert.All(ids, Assert.NotNull);
+            Assert.NotEqual(ids[0], ids[1]);
+            var entries = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
+            Assert.Equal(ids, entries.Select(entry => entry.Attribute(w15 + "paraId")?.Value));
+            Assert.All(entries, entry => Assert.Equal("1", entry.Attribute(w15 + "done")?.Value));
+            Assert.Null(entries[0].Attribute(w15 + "paraIdParent"));
+            Assert.Equal(ids[0], entries[1].Attribute(w15 + "paraIdParent")?.Value);
+            var mode = Assert.Single(TextDocumentConversionTests.Read(zip, "word/settings.xml").Descendants(W + "compatSetting"),
+                item => item.Attribute(W + "name")?.Value == "compatibilityMode");
+            Assert.Equal("15", mode.Attribute(W + "val")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("default-mode")]
+    [InlineData("legacy-leading")]
+    [InlineData("later-justification")]
+    [InlineData("later-positive-zone")]
+    [InlineData("later-drawing")]
+    [InlineData("mixed-resolution")]
+    [InlineData("two-resolved-replies")]
+    public async Task ResolvedThreadFallbackReportsTheParentAttributeAtItsSource(string boundary)
+    {
+        using var strict = ResolvedPointThread(boundary);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, strictSink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+
+        using var lossy = ResolvedPointThread(boundary);
+        var lossySink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, lossySink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+            var state = Assert.Single(TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx"));
+            Assert.Equal("1", state.Attribute(w15 + "done")?.Value);
+            Assert.Null(state.Attribute(w15 + "paraIdParent"));
+        });
+        Assert.Contains(lossySink.Diagnostics, item => item.Message.Contains("parent-name", StringComparison.Ordinal));
+    }
+
+    private static MemoryStream ResolvedPointThread(string boundary)
+    {
+        const string extension = "xmlns:loext='urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0'";
+        const string state = "loext:resolved='true'";
+        const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
+        var root = Annotation("root", "<dc:creator>Root</dc:creator>", "<text:p>Root first.</text:p><text:p>Root last.</text:p>")
+            .Replace("<office:annotation", $"<office:annotation {extension} {state}", StringComparison.Ordinal);
+        var resolved = boundary == "mixed-resolution" ? "" : " " + state;
+        var reply = Annotation(null, "<dc:creator>Reply</dc:creator>", "<text:p>Reply body.</text:p>")
+            .Replace("<office:annotation", $"<office:annotation {extension}{resolved} loext:parent-name='root'", StringComparison.Ordinal);
+        var extra = boundary == "two-resolved-replies"
+            ? reply.Replace("<dc:creator>Reply", "<dc:creator>Second", StringComparison.Ordinal) : "";
+        var neighbor = Annotation("independent", "<dc:creator>Independent</dc:creator>", "<text:p>Independent note.</text:p>");
+        var firstTag = boundary == "later-justification" ? "<text:p>" : """<text:p text:style-name="J">""";
+        var suffix = boundary switch
+        {
+            "later-justification" => """<text:p text:style-name="J">Later justification.</text:p>""",
+            "later-positive-zone" => """<text:p text:style-name="Zone">Later paragraph with a zone.</text:p>""",
+            "later-drawing" => """<text:p><draw:rect draw:style-name="G" text:anchor-type="as-char" svg:width="12pt" svg:height="6pt"/></text:p>""",
+            _ => ""
+        };
+        var body = firstTag + "before" + root + reply + extra + " follows " + neighbor + "</text:p>" + suffix;
+        var automatic = justified + (boundary switch
+        {
+            "later-positive-zone" => """
+                <style:style style:name="Zone" style:family="paragraph">
+                    <style:text-properties fo:hyphenate="true" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:hyphenation-zone="720"/>
+                </style:style>
+                """,
+            "later-drawing" => """
+                <style:style style:name="G" style:family="graphic"><style:graphic-properties style:vertical-rel="baseline" style:vertical-pos="bottom" draw:fill="solid" draw:fill-color="#22CC55" draw:stroke="none"/></style:style>
+                """,
+            _ => ""
+        });
+        var input = TextDocumentConversionTests.Package(body, automatic, "");
+        if (boundary != "default-mode")
+        {
+            var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
+            if (boundary == "legacy-leading")
+            { policy += DocumentSettingsTests.Item("AddExternalLeading", "boolean", "false"); }
+            DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", policy));
+        }
+        return input;
+    }
+
     private static string PointReply(string boundary)
     {
         var root = Annotation("root", "<dc:creator>Root</dc:creator>", "<text:p>Root first.</text:p><text:p>Root last.</text:p>");

@@ -354,6 +354,7 @@ internal sealed class TextStyles : IDisposable
     public int? ConsecutiveHyphenLimit => hyphenLimit.Value;
     public bool? DoNotHyphenateCaps => hyphenCaps.Value;
     public int? HyphenationZone => hyphenZone.UniformValue;
+    public bool HasPositiveHyphenationZoneDeclaration { get; private set; }
     public bool HasJustifiedParagraphs { get; private set; }
     public bool AutomaticIndentIgnoresLineSpacing { get; set; }
     public bool InvertParagraphBorderSpacing { get; set; }
@@ -534,6 +535,7 @@ internal sealed class TextStyles : IDisposable
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
         AutomaticHyphenation |= patch.Paragraph.Hyphenation.Enabled == true;
+        HasPositiveHyphenationZoneDeclaration |= patch.Paragraph.Hyphenation.Zone is > 0;
         if (key.Paragraph && (isDefault || key.Scope == TextStyleScope.Named)) { ObserveJustification(patch.Paragraph); }
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part, authorsOnlyTopMargin, authorsHalfToSingleLineHeight,

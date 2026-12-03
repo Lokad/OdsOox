@@ -12,6 +12,7 @@ internal sealed class DocumentPlanningNeeds
     public bool NonBodyParagraphs { get; private set; }
     public bool Lists { get; private set; }
     public bool TextBoxes { get; private set; }
+    public bool HasTableOrDrawing { get; private set; }
     public bool TextBoxChains { get; private set; }
     public bool PageSequence { get; private set; }
     public bool NamedIndexSources { get; private set; }
@@ -44,6 +45,7 @@ internal sealed class DocumentPlanningNeeds
         }
         IndexEntryTemplates |= xml.Is(OdfPackage.Text, "table-of-content-entry-template");
         Lists |= xml.Is(OdfPackage.Text, "list");
+        HasTableOrDrawing |= xml.Reader.NamespaceURI is OdfPackage.Table or OdtGraphicStyleReader.Draw;
         NonBodyParagraphs |= xml.Is(OdfPackage.Text, "h")
             || xml.Reader.Depth != 3 && xml.Is(OdfPackage.Text, "p");
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
