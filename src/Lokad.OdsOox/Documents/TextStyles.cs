@@ -304,6 +304,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasPlainNamedKeepLinesChild { get; set; }
     public bool UsesInheritedNamedKeepLines { get; set; }
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }
+    public bool HasPlainNamedRightAlignmentChain { get; set; }
     public bool HasNamedAlignmentOverride { get; set; }
     public bool HasPlainNamedAlignmentChild { get; set; }
     public bool UsesInheritedNamedAlignment { get; set; }
@@ -883,6 +884,7 @@ internal sealed class TextStyles : IDisposable
         TextStyleDefinition? namedKeepOwner = null;
         TextStyleDefinition? namedKeepLinesOwner = null;
         TextStyleDefinition? namedAlignmentOwner = null;
+        var hasPlainNamedRightAlignmentChain = false;
         TextStyleDefinition? namedPageBreakOwner = null;
         TextStyleDefinition? namedTabOwner = null;
         WordStyleFormat result;
@@ -897,6 +899,7 @@ internal sealed class TextStyles : IDisposable
                 namedKeepOwner = current.NamedKeepOwner;
                 namedKeepLinesOwner = current.NamedKeepLinesOwner;
                 namedAlignmentOwner = current.NamedAlignmentOwner;
+                hasPlainNamedRightAlignmentChain = current.HasPlainNamedRightAlignmentChain;
                 namedPageBreakOwner = current.NamedPageBreakOwner;
                 namedTabOwner = current.NamedTabOwner;
                 break;
@@ -967,17 +970,22 @@ internal sealed class TextStyles : IDisposable
                     var startsAlignment = inheritedAlignment is null && (alignment is "center" or "right"
                         || patch.Paragraph.HasLogicalAlignment
                             && patch.Paragraph.Direction is ParagraphDirection.LeftToRight or ParagraphDirection.RightToLeft);
-                    // A distinct physical left reset can own its plain child without reviving the right branch.
-                    var resetsRight = alignment == "left" && inheritedAlignment == "right"
-                        && namedAlignmentOwner is not null && item.Parent == namedAlignmentOwner.Key.Name;
+                    // A physical left reset can own its plain child across an unchanged named right chain.
+                    var resetsRight = alignment == "left" && inheritedAlignment == "right" && hasPlainNamedRightAlignmentChain;
                     if ((startsAlignment || resetsRight) && item.Key.Scope == TextStyleScope.Named && SupportsNamedAlignment(result))
                     { namedAlignmentOwner = item; }
+                    hasPlainNamedRightAlignmentChain = alignment == "right" && ReferenceEquals(namedAlignmentOwner, item);
                 }
-                else if (namedAlignmentOwner is not null && item.Key.Scope == TextStyleScope.Named
-                    && item.Parent == namedAlignmentOwner.Key.Name && item.Patch == WordStyleFormat.Empty)
-                { namedAlignmentOwner.HasPlainNamedAlignmentChild = true; }
+                else
+                {
+                    var plainNamed = item.Key.Scope == TextStyleScope.Named && patch == WordStyleFormat.Empty;
+                    hasPlainNamedRightAlignmentChain &= plainNamed;
+                    if (plainNamed && namedAlignmentOwner is not null && item.Parent == namedAlignmentOwner.Key.Name)
+                    { namedAlignmentOwner.HasPlainNamedAlignmentChild = true; }
+                }
             }
             item.NamedAlignmentOwner = namedAlignmentOwner;
+            item.HasPlainNamedRightAlignmentChain = hasPlainNamedRightAlignmentChain;
             if (useNamedPageBreakGraph && item.Key.Paragraph)
             {
                 if (namedPageBreakOwner is null)

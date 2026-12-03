@@ -120,6 +120,53 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData(1, false, true)]
+    [InlineData(2, false, true)]
+    [InlineData(2, true, false)]
+    public async Task LeftResetCanOwnItsChildAcrossPlainBridges(int bridgeCount, bool bridgeOverride, bool transfers)
+    {
+        const string ancestor = """
+            <style:style style:name="Ancestor" style:family="paragraph">
+              <style:paragraph-properties fo:text-align="right" fo:line-height="18pt"/>
+            </style:style>
+            """;
+        var bridgeProperties = bridgeOverride ? """<style:paragraph-properties fo:text-align="right"/>""" : "";
+        var named = ancestor + $"""
+            <style:style style:name="Bridge1" style:family="paragraph" style:parent-style-name="Ancestor">
+              {bridgeProperties}
+            </style:style>
+            """;
+        if (bridgeCount == 2)
+        {
+            named += """<style:style style:name="Bridge2" style:family="paragraph" style:parent-style-name="Bridge1"/>""";
+        }
+        named += $"""
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Bridge{bridgeCount}">
+              <style:paragraph-properties fo:text-align="left"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            """;
+        var body = Body + $"""<text:p text:style-name="Bridge{bridgeCount}">bridge</text:p>""";
+        using var source = Package(body, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var bridge = Style(styles, $"Bridge{bridgeCount}");
+        Assert.Equal("left", Value(owner, "jc"));
+        Assert.Equal(Id(bridge), (string?)owner.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(owner), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        var direct = transfers ? null : "left";
+        Assert.Equal(direct, Value(child, "jc"));
+        Assert.Equal(Id(owner), Value(Paragraph(document, "owner"), "pStyle"));
+        Assert.Equal(Id(child), Value(Paragraph(document, "child"), "pStyle"));
+        Assert.Equal(direct, Value(Paragraph(document, "owner"), "jc"));
+        Assert.Equal(direct, Value(Paragraph(document, "child"), "jc"));
+        Assert.Equal("right", Value(Paragraph(document, "bridge"), "jc"));
+    }
+
+    [Theory]
     [InlineData(true, "center")]
     [InlineData(false, "left")]
     public async Task EqualAndResetOverridesKeepTheirOwnBranch(bool named, string alignment)
