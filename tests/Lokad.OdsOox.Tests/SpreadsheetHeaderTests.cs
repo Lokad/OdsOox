@@ -313,6 +313,63 @@ public sealed class SpreadsheetHeaderTests
         await SpreadsheetPrintTests.Reject(tooLong, ConversionFailure.UnsupportedInput);
     }
 
+    [Theory]
+    [InlineData("&amp;tail", 1)]
+    [InlineData("🧮tail", 1)]
+    [InlineData("<text:file-name text:display=\"full\">cached</text:file-name>tail", 3)]
+    [InlineData("<text:span text:style-name=\"Rich\">tail</text:span>", 5)]
+    public async Task LossyOverflowKeepsCompleteCommandsAndScalars(string tail, int free)
+    {
+        const string style = "<style:style style:name=\"Rich\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style>";
+        var fill = new string('n', 255 - Prefix.Length - free);
+        using var input = Source("<style:header><text:p>" + fill + tail + "</text:p></style:header>"
+            + "<style:footer><text:p>footer <text:page-number>9</text:page-number></text:p></style:footer>", Geometry, style);
+        var sheet = await ClipStory(input);
+        Assert.Equal(Prefix + fill, sheet.Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+        Assert.Equal(Prefix + "footer &P", sheet.Descendants(SpreadsheetPrintTests.S + "oddFooter").Single().Value);
+        Assert.Contains("body", sheet.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ScriptAwareOverflowKeepsEarlierEscapesAndLiveFields()
+    {
+        const string style = "<style:style style:name=\"Scripts\" style:family=\"paragraph\"><style:text-properties style:font-family-asian=\"Arial\"/></style:style>";
+        const string page = "<text:page-number text:select-page=\"current\">9</text:page-number>";
+        const string encodedStart = "&P&&";
+        var fill = new string('漢', 255 - Prefix.Length - encodedStart.Length + 1);
+        using var input = Source("<style:header><text:p text:style-name=\"Scripts\">" + page + "&amp;" + fill
+            + "<text:page-count>99</text:page-count></text:p></style:header>", Geometry, style);
+        var sheet = await ClipStory(input);
+        Assert.Equal(Prefix + encodedStart + new string('漢', 255 - Prefix.Length - encodedStart.Length),
+            sheet.Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
+    [Fact]
+    public async Task InvalidContentAfterTheFittingPrefixStillFails()
+    {
+        using var input = Source("<style:header><text:p>" + new string('a', 500) + "<text:s text:c=\"0\"/></text:p></style:header>", Geometry, "");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        using var result = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, result,
+            new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.InvalidInput, failure.Failure);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static async Task<XElement> ClipStory(Stream input)
+    {
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        using var result = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, result, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("255-character bound", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(result);
+        using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
+        return SpreadsheetPrintTests.Sheet(zip);
+    }
+
     [Fact]
     public async Task ParagraphAndSpanStylesResolveInTheirDeclaringPartAndInheritNamedParents()
     {
@@ -395,5 +452,8 @@ public sealed class SpreadsheetHeaderTests
     {
         using var input = Source("<style:header><text:p><text:s text:c=\"" + count + "\"/></text:p></style:header>", Geometry, "");
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedInput);
+        input.Position = 0;
+        var sheet = await ClipStory(input);
+        Assert.Equal(Prefix + new string(' ', 255 - Prefix.Length), sheet.Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
     }
 }

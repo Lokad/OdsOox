@@ -8,6 +8,7 @@ namespace Lokad.OdsOox;
 // Source spans stream with depth-only scratch; empty spans never retain processed history.
 internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context, bool calcProducer, string? documentTitle)
 {
+    private const int NativeLimit = 255;
     private const string Style = OdsStyleReader.Style;
     private const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     private const string GeneratedTitleCache = "???";
@@ -26,6 +27,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private bool hasText;
     private string alignment = "center";
     private bool lastWasField;
+    private bool clipped;
     private IMemoryReservation? scratch;
 
     public async Task<(string Text, bool Display)> ReadAsync(XmlPart xml, bool document)
@@ -71,7 +73,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         if (display && titleCaches is { Count: > 0 } && documentTitle is { } title)
         {
             var encoded = title.Replace("&", "&&", StringComparison.Ordinal);
-            if (output.Length + (encoded.Length - GeneratedTitleCache.Length) * titleCaches.Count <= 255)
+            if (output.Length + (encoded.Length - GeneratedTitleCache.Length) * titleCaches.Count <= NativeLimit)
             {
                 for (var i = titleCaches.Count - 1; i >= 0; i--)
                 {
@@ -119,7 +121,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                     if (titleCacheLength == GeneratedTitleCache.Length)
                     {
                         FlushLiteral();
-                        (titleCaches ??= []).Add(output.Length - GeneratedTitleCache.Length);
+                        if (!clipped) { (titleCaches ??= []).Add(output.Length - GeneratedTitleCache.Length); }
                     }
                     titleDepth = -1;
                 }
@@ -166,7 +168,11 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                     var number = value.AsSpan().Trim(); if (!number.IsEmpty && number[0] == '+') { number = number[1..]; }
                     if (number.IsEmpty || number.IndexOfAnyExceptInRange('0', '9') >= 0 || number.IndexOfAnyExcept('0') < 0)
                     { context.Invalid("A print story space count must be a positive integer."); }
-                    if (!uint.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var spaces) || spaces > 255) { Limit(); }
+                    if (!uint.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var spaces) || spaces > NativeLimit)
+                    {
+                        if (!context.AllowsLossy) { Limit(); }
+                        count = NativeLimit;
+                    }
                     else { count = (int)spaces; }
                 }
                 Literal(new string(' ', count)); await EmptyAsync(xml).ConfigureAwait(false);
@@ -187,7 +193,10 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                     Flush();
                     if (font.HasVariants && code is not ("&P" or "&N"))
                     { context.Unsupported("Script-specific fonts for a dynamic print field have no native font selector; Latin formatting is retained."); }
-                    Format(font.Latin); Add(code); textScript = TextScript.Latin;
+                    var start = output.Length;
+                    Format(font.Latin);
+                    if (!Add(code)) { output.Length = start; }
+                    textScript = TextScript.Latin;
                     content = true; hasText = true; lastWasField = code is not ("&D" or "&T");
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
@@ -277,10 +286,18 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     }
     private void AppendLiteral(ReadOnlySpan<char> value, FontSet selected)
     {
+        if (clipped) { return; }
         if (!styles.HasScriptFonts) { WriteLiteral(value, selected.Latin); return; }
         if (literal.Length != 0 && literalFont != selected) { FlushLiteral(); }
-        if (value.Length > 255 - literal.Length) { Limit(); }
-        literalFont = selected; literal.Append(value);
+        if (clipped) { return; }
+        literalFont = selected;
+        var available = NativeLimit - literal.Length;
+        if (value.Length <= available) { literal.Append(value); return; }
+        if (!context.AllowsLossy) { Limit(); }
+        if (available > 0 && char.IsHighSurrogate(value[available - 1])) { available--; }
+        literal.Append(value[..available]);
+        FlushLiteral();
+        Clip();
     }
     private void FlushLiteral()
     {
@@ -296,11 +313,22 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     }
     private void WriteLiteral(ReadOnlySpan<char> value, FontSpec selected)
     {
+        if (clipped) { return; }
+        var start = output.Length;
         Format(selected);
         // &P/&N may consume a following signed integer as a field adjustment.
         if (lastWasField && value[0] is '+' or '-') { Add("&K" + (selected.Color is { } color ? color[2..] : "000000")); }
         lastWasField = false;
-        foreach (var c in value) { if (c == '&') { Add("&&"); } else { Check(1); output.Append(c); } }
+        var position = 0;
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var width = rune.Utf16SequenceLength;
+            if (!Fits(rune.Value == '&' ? 2 : width)) { break; }
+            if (rune.Value == '&') { output.Append("&&"); }
+            else { output.Append(value.Slice(position, width)); }
+            position += width;
+        }
+        if (position == 0) { output.Length = start; }
     }
     private void Flush()
     { FlushSpace(); FlushLiteral(); }
@@ -333,8 +361,26 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         if ((previous?.Strike ?? false) != value.Strike) { Add("&S"); }
         emitted = value;
     }
-    private void Add(string value) { Check(value.Length); output.Append(value); }
-    private void Check(int count) { if (count > 255 - output.Length) { Limit(); } }
+    private bool Add(string value)
+    {
+        if (!Fits(value.Length)) { return false; }
+        output.Append(value);
+        return true;
+    }
+    private bool Fits(int count)
+    {
+        if (clipped) { return false; }
+        if (count <= NativeLimit - output.Length) { return true; }
+        Clip();
+        return false;
+    }
+    private void Clip()
+    {
+        if (!context.AllowsLossy) { Limit(); }
+        if (clipped) { return; }
+        context.Unsupported("The encoded header/footer exceeds Excel's 255-character bound. Lossy conversion retains the fitting prefix and omits the remaining text and fields.");
+        clipped = true;
+    }
     private void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The encoded header/footer exceeds Excel's 255-character bound.");
     private bool Boolean(string value)
     {
