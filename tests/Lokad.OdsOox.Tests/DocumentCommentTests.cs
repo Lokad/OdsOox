@@ -280,21 +280,23 @@ public sealed class DocumentCommentTests
         });
     }
 
-    [Fact]
-    public async Task SameCellPointReplyRetainsItsCellAndParent()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SameCellPointRepliesRetainTheirCellAndParent(bool siblings)
     {
-        using var source = Source(CellCommentThread(PointReply("ordinary"), ""));
+        using var source = Source(CellCommentThread(PointReply(siblings ? "siblings" : "ordinary"), ""));
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             using var zip = ZipFile.OpenRead(path);
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
             var cell = document.Descendants(W + "tc").First();
             var markers = cell.Descendants(W + "commentReference").Select(item => item.Attribute(W + "id")?.Value ?? "").ToArray();
-            Assert.Equal(["0", "1", "2"], markers);
+            Assert.Equal(siblings ? new[] { "0", "1", "2", "3" } : new[] { "0", "1", "2" }, markers);
             Assert.Empty(document.Descendants(W + "commentRangeStart"));
             Assert.Contains("neighbor", document.Descendants(W + "tc").Last().Value, StringComparison.Ordinal);
 
-            AssertOpenThreadLink(zip);
+            AssertOpenThreadLinks(zip, siblings ? ["Reply", "Second"] : ["Reply"]);
         });
     }
 
@@ -338,26 +340,30 @@ public sealed class DocumentCommentTests
             var cell = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "tc").First();
             Assert.Equal(2, cell.Descendants(W + "commentRangeStart").Count());
             Assert.Equal(2, cell.Descendants(W + "commentRangeEnd").Count());
-            AssertOpenThreadLink(zip);
+            AssertOpenThreadLinks(zip, ["Reply"]);
         });
     }
 
-    private static void AssertOpenThreadLink(ZipArchive zip)
+    private static void AssertOpenThreadLinks(ZipArchive zip, string[] replyAuthors)
     {
         XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
         XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
         var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
         var root = Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == "Root");
-        var reply = Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == "Reply");
         var rootId = root.Elements(W + "p").Last().Attribute(w14 + "paraId")?.Value;
-        var replyId = reply.Elements(W + "p").Last().Attribute(w14 + "paraId")?.Value;
         Assert.NotNull(rootId);
-        Assert.NotNull(replyId);
-        Assert.NotEqual(rootId, replyId);
-        var entry = Assert.Single(TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx"));
-        Assert.Equal(replyId, entry.Attribute(w15 + "paraId")?.Value);
-        Assert.Equal(rootId, entry.Attribute(w15 + "paraIdParent")?.Value);
-        Assert.Null(entry.Attribute(w15 + "done"));
+        var ids = replyAuthors.Select(author => Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == author)
+            .Elements(W + "p").Last().Attribute(w14 + "paraId")?.Value).ToArray();
+        Assert.All(ids, Assert.NotNull);
+        Assert.Equal(ids.Length, ids.Distinct().Count());
+        Assert.DoesNotContain(rootId, ids);
+        var entries = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
+        Assert.Equal(ids, entries.Select(entry => entry.Attribute(w15 + "paraId")?.Value));
+        Assert.All(entries, entry =>
+        {
+            Assert.Equal(rootId, entry.Attribute(w15 + "paraIdParent")?.Value);
+            Assert.Null(entry.Attribute(w15 + "done"));
+        });
     }
 
     [Fact]

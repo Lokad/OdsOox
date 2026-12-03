@@ -35,6 +35,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public const string Meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
     public const int MaximumWriterHelperNameLength = 64;
     private const int MaximumOpenPointReplies = 3;
+    private const int MaximumCellOpenPointReplies = 2;
     private const int MaximumResolvedPointReplies = 2;
     private const string WriterExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private const string WriterHelperSuffix = "____ Copy 1";
@@ -171,8 +172,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             {
                                 if (rangeStartsWithRoot) { stage = ReplyStage.FindText; return; }
                                 comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
-                                if (cellThread || parent.PlannedReplyCount == (threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies))
-                                { break; }
+                                var maximum = cellThread ? MaximumCellOpenPointReplies
+                                    : threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies;
+                                if (parent.PlannedReplyCount == maximum) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindReply; return;
                             }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;
@@ -194,7 +196,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindReply:
                         if (xml.Is(OdfPackage.Office, "annotation")
                             && comments.sources[xml.AnnotationPosition] is { ParentName.Length: > 0 } child
-                            && (child.Name is null || cellThread && child.Name is { Length: > 0 })
+                            && (child.Name is null || cellThread && child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
                             && child.ParentName == parent?.Name && TryAnnotation(xml, true, out var childResolved)
                             && childResolved == threadResolved)
                         {
